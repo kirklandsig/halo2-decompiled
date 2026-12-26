@@ -24,11 +24,7 @@
 #include "ai.h"
 #include "array_sort.h"
 
-enum
-{
-	k_isolated_search_minimum_nodes = 8,
-	k_maximum_firing_position_candidates = 0x200
-};
+enum { k_isolated_search_minimum_nodes = 8 };
 
 #define k_target_path_distance_limit 20.0f
 #define k_hazard_avoidance_weight 10.0f

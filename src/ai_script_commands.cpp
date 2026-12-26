@@ -651,7 +651,7 @@ void ai_set_close_approach(long ai_index, bool allow_approach)
 	s_actor_datum *actor = ai_actor_iterator_next(&iterator);
 	while (actor)
 	{
-		actor->use_close_approach = allow_approach;
+		actor->is_close_approach_enabled = allow_approach;
 		actor = ai_actor_iterator_next(&iterator);
 	}
 }

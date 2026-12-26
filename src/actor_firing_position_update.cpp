@@ -33,13 +33,13 @@ enum
 bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 {
 	// Keep both pool lookups here so the compiler preserves the order of the loads.
-	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 	s_actor_firing_position_state *attack_state = (s_actor_firing_position_state *)slot->local_variables;
 	bool result = true;
 	if (actor->can_update_path && !actor->is_passenger)
 	{
 		s_prop_node_view *prop = (s_prop_node_view *)(g_prop_references->data +
-			(actor->prop_ref_index & 0xffff) * sizeof(s_prop_node_view));
+			(actor->prop_ref_index & k_record_pool_index_mask) * sizeof(s_prop_node_view));
 		bool should_reposition = false;
 		dword *crouch_settings = (dword *)actor_get_character_crouch_settings(actor_index);
 

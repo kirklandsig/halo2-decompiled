@@ -101,7 +101,7 @@ struct s_actor_combat_view
 	byte unknown741[3];
 	s_path_node_position aim_position;
 	real target_distance;
-	vector3f aim_direction;
+	vector3f combat_direction;
 	real aim_distance;
 	s_path_node_position aim_base; /* Point saved at the start of the burst. */
 	point3f aim_point_base; /* World position before the burst sweep. */
@@ -130,6 +130,7 @@ CHECK_OFFSET(s_actor_combat_view, special_cooldown_ticks, 0x708);
 CHECK_OFFSET(s_actor_combat_view, burst_distance, 0x71c);
 CHECK_OFFSET(s_actor_combat_view, target, 0x724);
 CHECK_OFFSET(s_actor_combat_view, aim_position, 0x744);
+CHECK_OFFSET(s_actor_combat_view, combat_direction, 0x758);
 CHECK_OFFSET(s_actor_combat_view, aim_base, 0x768);
 CHECK_OFFSET(s_actor_combat_view, projectile_error, 0x7bc);
 CHECK_OFFSET(s_actor_combat_view, outgoing_damage_scale, 0x7c0);
@@ -150,34 +151,8 @@ struct s_combat_ramp
 	real seconds;
 };
 
-/* The part of the character's weapon settings used for bursts and special attacks.
-   Distances are in world units. Easy and Normal share a firing pattern ramp. */
-struct s_combat_weapon_entry
-{
-	dword flags;
-	byte unknown04[0xc - 0x4];
-	real maximum_firing_range;
-	real minimum_range;
-	byte unknown14[0x1c - 0x14];
-	real scatter_distance;
-	byte unknown20[0x78 - 0x20];
-	short special_mode; /* Hold the primary trigger or request the second barrel. */
-	short special_type; /* Selects the test in actor_can_commit_special_fire. */
-	real special_chance; /* Probability per attempt. */
-	real special_delay; /* Base cooldown in seconds, before adding up to 1.5 seconds. */
-	real special_damage_scale; /* Only positive values multiply the burst damage scale. */
-	real special_projectile_error; /* Added to the firing pattern's spread angle, in radians. */
-	byte unknown8c[0x98 - 0x8c];
-	s_combat_ramp difficulty[k_firing_ramp_count];
-};
-
 CHECK_SIZE(s_combat_ramp, 0xc);
-CHECK_OFFSET(s_combat_weapon_entry, maximum_firing_range, 0xc);
-CHECK_OFFSET(s_combat_weapon_entry, scatter_distance, 0x1c);
-CHECK_OFFSET(s_combat_weapon_entry, special_mode, 0x78);
-CHECK_OFFSET(s_combat_weapon_entry, special_type, 0x7a);
-CHECK_OFFSET(s_combat_weapon_entry, special_damage_scale, 0x84);
-CHECK_OFFSET(s_combat_weapon_entry, difficulty, 0x98);
+CHECK_OFFSET(s_combat_ramp, final_blend_bits, 4);
 
 /* Keeps the target during a burst and mirrors the trigger commands on the offhand weapon.
    A blocked firing line extends the burst. Even a failed grenade attempt takes priority this tick. */

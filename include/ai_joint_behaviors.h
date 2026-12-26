@@ -12,7 +12,6 @@
 enum
 {
 	k_maximum_joint_participants = 10,
-	k_maximum_joint_invitations = 4,
 	k_lowest_participant_priority = 8,
 
 	_participant_invited = 0,
@@ -21,7 +20,22 @@ enum
 	_participant_accepted
 };
 
-struct s_joint_header;
+/* An invitation identifies the behavior and joint and gives the expiration time in game ticks. */
+struct s_joint_header
+{
+	short type;
+	byte unknown02[2];
+	long joint_index;
+	long expiration_time;
+};
+
+// The invitation starts at target_index in s_ai_event_payload and occupies its last 12 bytes.
+struct s_joint_invitation_request
+{
+	long message_type;
+	long prop_ref_index; /* Stalking sets this while gathering candidates. */
+	s_joint_header invitation;
+};
 
 /* One place in the joint. An invitation can displace another only if the old priority
    is below both 8 and the new priority. Higher scores keep guests in an overfull joint. */

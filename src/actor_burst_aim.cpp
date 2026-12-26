@@ -3,7 +3,7 @@
    then moves until the burst ends. */
 
 #include "angles.h"
-#include "actor_firing_update.h"
+#include "character_tag_accessors.h"
 #include "actor_datum.h"
 #include "props.h"
 #include "base_definitions.h"
@@ -30,7 +30,7 @@ enum { k_reverse_burst_side_flag = 0x8000 };
 void actor_prepare_burst_aim(long actor_index, byte const *firing_pattern, byte const *weapon_settings)
 {
 	s_combat_blend_values const *pattern = (s_combat_blend_values const *)firing_pattern;
-	s_combat_weapon_entry const *entry = (s_combat_weapon_entry const *)weapon_settings;
+	s_character_weapon_settings const *entry = (s_character_weapon_settings const *)weapon_settings;
 	s_actor_combat_view *actor = (s_actor_combat_view *)actor_get(actor_index);
 	bool scatter = false;
 

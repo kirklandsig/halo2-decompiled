@@ -116,7 +116,7 @@ short __stdcall actor_behavior_joint_search_priority(long actor_index)
 			else
 			{
 				s_slot_entry_iterator iterator;
-				s_slot_memory_entry *entry;
+				s_joint_invitation *entry;
 
 				iterator.actor_index = actor_index;
 				iterator.reference.block_or_type = _behavior_joint_search;
@@ -159,7 +159,7 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 		// Invitations identify the same target by object, since each actor has its own prop reference.
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_slot_entry_iterator iterator;
-		s_slot_memory_entry *entry;
+		s_joint_invitation *entry;
 
 		iterator.actor_index = actor_index;
 		iterator.reference.block_or_type = _behavior_joint_search;

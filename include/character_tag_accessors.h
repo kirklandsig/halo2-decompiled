@@ -137,13 +137,14 @@ struct s_character_weapon_settings
 {
 	union
 	{
+		dword flags;
 		byte flags_low;
 		struct
 		{
 			byte requires_stationary_fire : 1;
 		};
 	};
-	byte unknown01[7];
+	byte unknown04[4];
 	long weapon_tag_index;
 	real maximum_firing_range;
 	real minimum_range;
@@ -161,17 +162,19 @@ struct s_character_weapon_settings
 	real aim_maximum_distance;
 	real aim_minimum_fraction;
 	real aim_maximum_fraction;
-	byte unknown48[0x58 - 0x48];
+	real delay_lower; /* Seconds before the first burst. */
+	real delay_upper;
+	byte unknown50[0x58 - 0x50];
 	real death_fire_chance; /* clamped to 0.1 through 0.6 before the bonus for pursuit or a nearby target */
 	real death_fire_duration; /* seconds, clamped to 0.8 through 1.3 or drawn from that range if zero */
 	vector3f weapon_aim_offset; /* firing position search ignores a near-zero offset */
 	byte unknown6c[0x78 - 0x6c];
-	short special_mode;
-	short special_type;
+	short special_mode; /* Hold the primary trigger or request the second barrel. */
+	short special_type; /* Selects the test in actor_can_commit_special_fire. */
 	real special_chance;
 	real special_delay; /* seconds before random variation */
-	real special_damage_scale;
-	real special_projectile_error;
+	real special_damage_scale; /* Only positive values multiply the burst damage scale. */
+	real special_projectile_error; /* Added to the pattern's spread angle in radians. */
 	/* Ammunition left when the actor dies. A positive bound enables each range.
 	   The round count, drawn inclusively, overrides the fraction for the first magazine. */
 	real minimum_ammunition_fraction;
@@ -197,6 +200,8 @@ CHECK_OFFSET(s_character_weapon_settings, aim_minimum_distance, 0x38);
 CHECK_OFFSET(s_character_weapon_settings, aim_maximum_distance, 0x3c);
 CHECK_OFFSET(s_character_weapon_settings, aim_minimum_fraction, 0x40);
 CHECK_OFFSET(s_character_weapon_settings, aim_maximum_fraction, 0x44);
+CHECK_OFFSET(s_character_weapon_settings, delay_lower, 0x48);
+CHECK_OFFSET(s_character_weapon_settings, delay_upper, 0x4c);
 CHECK_OFFSET(s_character_weapon_settings, death_fire_chance, 0x58);
 CHECK_OFFSET(s_character_weapon_settings, death_fire_duration, 0x5c);
 CHECK_OFFSET(s_character_weapon_settings, weapon_aim_offset, 0x60);
@@ -346,6 +351,8 @@ struct s_character_tracking_settings
 	real full_score_distance;
 };
 CHECK_SIZE(s_character_tracking_settings, 0x14);
+CHECK_OFFSET(s_character_tracking_settings, minimum_time, 4);
+CHECK_OFFSET(s_character_tracking_settings, maximum_time, 8);
 CHECK_OFFSET(s_character_tracking_settings, minimum_inspection_distance, 0xc);
 
 // The grace period postpones the distance check. All durations are in seconds.

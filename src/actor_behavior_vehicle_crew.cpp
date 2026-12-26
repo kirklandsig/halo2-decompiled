@@ -159,6 +159,7 @@ short __stdcall actor_behavior_vehicle_halt_evaluate(long actor_index, s_slot *s
 	s_vehicle_halt_slot *state = (s_vehicle_halt_slot *)slot;
 	short result = g_actor_behavior_result_continue;
 
+	// As in the original, halt start leaves prop_ref_index at zero, which passes the test against NONE.
 	if (state->prop_ref_index == NONE || actor_get(actor_index)->attention_player_index == NONE)
 		result = g_actor_behavior_result_none;
 	return result;
@@ -495,6 +496,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 					short player_index = ai_player_index_get(iterator.datum_index);
 					if (player)
 					{
+						// As in the original, driver_seat can differ from the reserved seat number on an attached unit.
 						if (player->unit_index == seat_object_index && player->reserved_seat_index == driver_seat &&
 							player->seat_reservation_ticks > 0)
 							goto done;

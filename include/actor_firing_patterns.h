@@ -15,9 +15,8 @@ enum
 	_special_fire_gunner = 3
 };
 
-struct s_equipped_weapon_tag;
-struct s_combat_delay;
-struct s_combat_wait_range;
+struct s_weapon_definition;
+struct s_character_weapon_settings;
 union vector3f;
 struct s_path_node_position;
 
@@ -44,6 +43,8 @@ struct s_combat_blend_values
 };
 
 CHECK_SIZE(s_combat_blend_values, 0x40);
+CHECK_OFFSET(s_combat_blend_values, minimum_separation_time, 0x28);
+CHECK_OFFSET(s_combat_blend_values, maximum_separation_time, 0x2c);
 
 /* Direct and gunner attacks need a prop firing target and a threat at least as high as _threat_perceived.
    The gunner attack also requires a gunner. Delayed fire needs no firing target, a threat at least as high
@@ -54,14 +55,14 @@ bool __fastcall actor_can_attempt_special_fire(long actor_index, short special_t
 bool __fastcall actor_is_firing_at_target(long actor_index);
 
 /* Returns the definition of the current weapon or null if the actor has no weapon. */
-s_equipped_weapon_tag *__fastcall actor_lookup_equipped_weapon_tag(long actor_index);
+s_weapon_definition *__fastcall actor_lookup_equipped_weapon_tag(long actor_index);
 
 /* Sets a random delay scaled by difficulty. Forced fire and a remembered or reacquiring prop clear the delay
    and return false. A null delay alone gives zero ticks but still returns true. */
-bool __fastcall actor_start_initial_fire_delay(long actor_index, s_combat_delay const *delay);
+bool __fastcall actor_start_initial_fire_delay(long actor_index, s_character_weapon_settings const *delay);
 
 /* Draws the wait between bursts in seconds, scales it for the team and stores the result in ticks. */
-void __fastcall actor_set_recovery_time(long actor_index, s_combat_wait_range const *range);
+void __fastcall actor_set_recovery_time(long actor_index, s_combat_blend_values const *range);
 
 /* Writes the unit's aim within its limits. A gunner uses the weapon holder when available. Some vehicles aim
    straight ahead. */

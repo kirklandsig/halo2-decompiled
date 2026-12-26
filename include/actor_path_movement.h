@@ -88,7 +88,7 @@ struct s_actor_moving
 	byte unknown32a[0x338 - 0x32a];
 	long prop_ref_index; /* Combat target chosen by threat assessment, or NONE. */
 	byte unknown33c[0x350 - 0x33c];
-	long low_threat_ticks;
+	long lost_contact_ticks;
 	byte unknown354[0x3e4 - 0x354];
 	byte can_cross_broken_surfaces;
 	byte unknown3e5[0x484 - 0x3e5];

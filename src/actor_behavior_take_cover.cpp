@@ -793,18 +793,8 @@ struct s_cover_pathfinding_view
 	void *pathfinding;
 };
 
-struct s_cover_location_record
-{
-	byte unknown00[0x40];
-	dword active[1];
-	byte unknown44[0x484 - 0x44];
-};
-
 CHECK_OFFSET(s_cover_pathfinding_view, pathfinding_count, 0xc4);
 CHECK_OFFSET(s_cover_pathfinding_view, pathfinding, 0xc8);
-CHECK_OFFSET(s_cover_location_record, active, 0x40);
-CHECK_SIZE(s_cover_location_record, 0x484);
-
 // Collects up to 32 markers and their types from the nearest eligible object in a four-unit search.
 // An upright marker facing away from target_position lets the actor attach to the cover record.
 // That counts as success even if no marker projects onto a path. Failure clears the cover owner.
@@ -870,7 +860,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 					((s_cover_pathfinding_view *)g_loaded_level_section)->pathfinding)
 				{
 					long record_index = NONE;
-					s_cover_location_record *record = NULL;
+					s_dynamic_firing_set *record = NULL;
 					for (short marker_index = 0; marker_index < marker_count; ++marker_index)
 					{
 						s_object_marker *marker = &markers[marker_index];
@@ -898,7 +888,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 										break;
 									dynamic_firing_points_set_owner(actor_index, closest_object_index);
 									dynamic_firing_points_attach_actor(record_index, actor_index);
-									record = (s_cover_location_record *)g_ai_dynamic_firing_points->data + (record_index & 0xffff);
+									record = (s_dynamic_firing_set *)g_ai_dynamic_firing_points->data + (record_index & 0xffff);
 									result = true;
 								}
 

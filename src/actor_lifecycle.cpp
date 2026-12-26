@@ -90,7 +90,6 @@
 #define k_vehicle_arrival_radius 0.5f
 #define k_actor_arrival_radius 0.3f
 #define k_minimum_arrival_radius 0.2f
-#define k_clump_search_margin k_clump_outer_radius
 #define k_periodic_update_interval 0.5f
 #define k_airborne_delay 0.2f
 #define k_jump_gravity 6.417322635650635f
@@ -99,8 +98,7 @@
 enum
 {
 	k_sight_checks_per_tick = 5,
-	k_unlimited_jump_class = 7,
-	_behavior_combat_group = 14
+	k_unlimited_jump_class = 7
 };
 
 // Start each tick facing, aiming and looking as before, with no movement or firing.
@@ -113,7 +111,7 @@ void actor_reset_unit_controls(long actor_index)
 	actor->output_looking = actor->look_direction;
 	actor->unit_action_requests = 0;
 	actor->primary_weapon_trigger = 0.0f;
-	actor->secondary_weapon_trigger = 0.0f;
+	actor->offhand_weapon_trigger = 0.0f;
 	actor->movement = *g_real_math_zero_vector3d;
 	actor->unknown800 = NONE;
 	actor->animation_mode = _animation_mode_default;
@@ -226,7 +224,7 @@ s_actor_moving *actor_find_next_nearby(s_actor_point_request *request)
 				{
 					vector3f delta;
 					vector3d_from_points3d(&request->point, &group->center, &delta);
-					if (sqrt(length_sq3f(&delta)) < request->radius + k_clump_search_margin)
+					if (sqrt(length_sq3f(&delta)) < request->radius + k_clump_outer_radius)
 					{
 						request->current_clump_index = request->group_index;
 						request->actors.next_index = ((s_clump *)g_clumps->data)[request->current_clump_index & 0xffff].first_actor_index;
@@ -343,7 +341,7 @@ bool actor_get_firing_direction(long actor_index, vector3f *direction)
 	{
 		s_prop_tracking_view *view = prop_view_get_by_index(actor->prop_ref_index);
 		if (view && view->threat_level > _threat_perceived &&
-			actor_behavior_find_level(*index_reference, _behavior_combat_group) != NONE && actor->target_type > 0)
+			actor_behavior_find_level(*index_reference, _behavior_combat) != NONE && actor->target_type > 0)
 		{
 			*direction = ((s_actor_view *)actor)->combat_direction;
 			result = direction->i * direction->i + direction->j * direction->j + direction->k * direction->k > 0.0f;
@@ -431,7 +429,7 @@ void actor_apply_unit_controls(long actor_index)
 		state.buttons = actor->unit_action_requests;
 		state.throttle = actor->movement;
 		*(real *)&state.main_fire_pull = actor->primary_weapon_trigger;
-		*(real *)&state.offhand_fire_pull = actor->secondary_weapon_trigger;
+		*(real *)&state.offhand_fire_pull = actor->offhand_weapon_trigger;
 		state.aiming_mode = actor->output_aiming_mode;
 		state.desired_heading = actor->output_reference;
 		state.target_direction = actor->output_aiming;
@@ -807,20 +805,16 @@ void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long pl
 
 enum
 {
-	k_initial_alert_state = 0,
 	k_start_inactive_bit = 10,
 	k_start_unalerted_flag = 1,
 	k_start_hidden_flag = 0x10,
 	k_start_climbing = 1,
 	k_start_flying = 2,
-	k_can_take_off_flag = 0x20,
 	// Keep the array reads below. Direct field access changes how the compiler pairs the loads.
 	k_body_vitality = offsetof(s_character_vitality_settings, body_vitality) / sizeof(real),
 	k_shield_vitality = offsetof(s_character_vitality_settings, shield_vitality) / sizeof(real),
 	k_high_difficulty_body_vitality = offsetof(s_character_vitality_settings, high_difficulty_body_vitality) / sizeof(real),
-	k_high_difficulty_shield_vitality = offsetof(s_character_vitality_settings, high_difficulty_shield_vitality) / sizeof(real),
-	k_draw_best_weapon = 1,
-	k_give_offhand_weapon = 5
+	k_high_difficulty_shield_vitality = offsetof(s_character_vitality_settings, high_difficulty_shield_vitality) / sizeof(real)
 };
 
 // Returns the actor index for a new unit or swarm, or NONE. With substitute set, the squad can
@@ -916,7 +910,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 			{
 				s_actor_view *actor = actor_get(actor_index);
 				if (placement->flags & k_start_unalerted_flag)
-					actor->alert_state = k_initial_alert_state;
+					actor->alert_state = k_alert_inactive;
 				/* A positive distance sends the actor straight ahead from its starting position. */
 				if (placement->movement_distance > 0.0f)
 				{
@@ -936,7 +930,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 					case k_start_flying:
 					{
 						s_character_movement_view *movement = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
-						if (movement && (movement->flags & k_can_take_off_flag))
+						if (movement && (movement->flags & k_movement_flight_flag))
 						{
 							s_unit_request request;
 							request.type = _unit_request_takeoff;
@@ -1045,7 +1039,7 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 		unit_strip_weapons(unit_index);
 		object_placement_set_defaults(placement, primary_tag, unit_index, 0);
 		long weapon = object_new_from_placement(placement);
-		if (weapon != NONE && !unit_give_weapon(unit_index, weapon, k_draw_best_weapon))
+		if (weapon != NONE && !unit_give_weapon(unit_index, weapon, _give_weapon_best_immediate))
 			object_request_deletion(weapon);
 	}
 	if (secondary_tag != NONE)
@@ -1055,8 +1049,8 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 		if (weapon != NONE)
 		{
 			byte *general_flags = (byte *)character_general_settings_get(character_index);
-			if (!((*general_flags & k_character_try_offhand_flag) && unit_give_weapon(unit_index, weapon, k_give_offhand_weapon)) &&
-				!unit_give_weapon(unit_index, weapon, k_draw_best_weapon))
+			if (!((*general_flags & k_character_try_offhand_flag) && unit_give_weapon(unit_index, weapon, _give_weapon_offhand)) &&
+				!unit_give_weapon(unit_index, weapon, _give_weapon_best_immediate))
 				object_request_deletion(weapon);
 		}
 	}
@@ -1375,7 +1369,6 @@ void c_actor_removal::actor_remove_with_objects(bool free_immediately)
 
 enum
 {
-	k_combat_activity = 4,
 	k_death_fire_minimum_alert = 3,
 	k_unit_death_fire_flag = 1,
 	k_death_fire_buttons = 0x210000
@@ -1395,7 +1388,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_weapon_settings *weapon_options = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
 	// Only a combatant with a running drop timer and a weapon in hand can keep firing.
-	if (actor->activity_mode == k_combat_activity && actor->alert_state >= k_death_fire_minimum_alert && actor->unit_index != NONE)
+	if (actor->activity_mode == _activity_alert && actor->alert_state >= k_death_fire_minimum_alert && actor->unit_index != NONE)
 	{
 		s_ai_object *unit = ai_object_get(actor->unit_index);
 		s_record_pool *objects = g_object_headers;

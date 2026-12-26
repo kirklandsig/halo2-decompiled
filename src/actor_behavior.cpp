@@ -571,10 +571,10 @@ void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *
 			state->visit.arrived = true;
 			actor->aiming_mode = _actor_aim_while_moving;
 			actor->aiming_direction_type = _actor_direction_prop;
-			actor->aiming_target.object_index = state->visit.prop_ref_index;
+			actor->aiming_target.prop_ref_index = state->visit.prop_ref_index;
 			actor->looking_mode = _actor_look_requested;
 			actor->looking_direction_type = _actor_direction_prop;
-			actor->looking_target.object_index = state->visit.prop_ref_index;
+			actor->looking_target.prop_ref_index = state->visit.prop_ref_index;
 			actor->unknown444 = NONE;
 			actor->should_crouch_at_rest = true;
 			actor->should_crouch_while_moving = false;
@@ -800,13 +800,13 @@ void __stdcall actor_behavior_vehicle_board_control(long actor_index, s_slot *sl
 {
 	s_vehicle_board_slot_state *state = (s_vehicle_board_slot_state *)slot;
 
-	if (state->has_aim_direction)
+	if (state->boarding.has_aim_direction)
 	{
 		s_actor_view *actor = actor_get(actor_index);
 
 		actor->aiming_mode = _actor_aim_to_fire;
 		actor->aiming_direction_type = _actor_direction_vector;
-		actor->aiming_target.point = state->aim_direction;
+		actor->aiming_target.point = state->boarding.aim_direction;
 	}
 }
 

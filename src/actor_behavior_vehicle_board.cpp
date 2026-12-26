@@ -36,24 +36,6 @@ enum
 #define k_boarding_abort_speed_scale 1.2f
 #define k_boarding_aim_distance 1.5f
 
-// Movement reads local_variables directly. The other callbacks use s_vehicle_board_slot_state.
-struct s_boarding_state
-{
-	long prop_ref_index;
-	long vehicle_index;
-	short target_seat_index;
-	short boarding_seat_index;
-	bool entry_complete;
-	bool requested_target_seat;
-	bool can_approach_vertically;
-	bool has_aim_direction;
-	point3f aim_direction;
-	byte unknown1c[sizeof(s_slot) - sizeof(s_slot_header) - 0x1c];
-};
-
-CHECK_SIZE(s_boarding_state, sizeof(s_slot) - sizeof(s_slot_header));
-CHECK_OFFSET(s_boarding_state, aim_direction, 0x10);
-
 struct s_character_boarding_settings
 {
 	byte flags;
@@ -160,7 +142,7 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 	s_vehicle_board_slot_state *state = (s_vehicle_board_slot_state *)slot;
 	short result = g_actor_behavior_result_none;
 
-	if (actor->prop_ref_index == state->prop_ref_index && state->vehicle_index != NONE)
+	if (actor->prop_ref_index == state->boarding.prop_ref_index && state->boarding.vehicle_index != NONE)
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = vehicle_board_prop_view_get(node->view_index);
@@ -175,13 +157,13 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 			result = g_actor_behavior_result_continue;
 			unit = object_get(actor->unit_index);
 			target = object_get(node->object_index);
-			target_still_seated = target->parent_index == state->vehicle_index &&
-				target->seat_index == state->target_seat_index;
+			target_still_seated = target->parent_index == state->boarding.vehicle_index &&
+				target->seat_index == state->boarding.target_seat_index;
 
 			// On foot, abandon the route if the rider leaves or the vehicle gets away.
 			if (actor->vehicle_index == NONE)
 			{
-				state->entry_complete = false;
+				state->boarding.entry_complete = false;
 				if (target_still_seated)
 				{
 					s_character_boarding_settings *character =
@@ -204,12 +186,12 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 				actor_reset_movement_goal(actor_index);
 				result = g_actor_behavior_result_none;
 			}
-			else if (unit->parent_index == state->vehicle_index && unit->seat_index == state->boarding_seat_index)
+			else if (unit->parent_index == state->boarding.vehicle_index && unit->seat_index == state->boarding.boarding_seat_index)
 			{
 				// Wait for entry to finish before attacking from the boarding seat.
-				if (state->entry_complete)
+				if (state->boarding.entry_complete)
 				{
-					if (!target_still_seated && state->requested_target_seat)
+					if (!target_still_seated && state->boarding.requested_target_seat)
 						result = g_actor_behavior_result_none;
 				}
 				else
@@ -220,7 +202,7 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 					if (unit_animation_get_current_names(actor->unit_index, &animation_mode, &animation_action))
 					{
 						if (animation_action != _animation_enter)
-							state->entry_complete = true;
+							state->boarding.entry_complete = true;
 					}
 					else
 					{
@@ -278,31 +260,19 @@ bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot
 		short seat = vehicle_choose_boarding_seat(actor_index, vehicle_index, unit->seat_index, vertical);
 		if (seat != NONE)
 		{
-			state->prop_ref_index = actor->prop_ref_index;
-			state->vehicle_index = unit->parent_index;
-			state->target_seat_index = unit->seat_index;
-			state->boarding_seat_index = seat;
-			state->entry_complete = false;
-			state->requested_target_seat = false;
-			state->has_aim_direction = false;
-			state->can_approach_vertically = vertical;
+			state->boarding.prop_ref_index = actor->prop_ref_index;
+			state->boarding.vehicle_index = unit->parent_index;
+			state->boarding.target_seat_index = unit->seat_index;
+			state->boarding.boarding_seat_index = seat;
+			state->boarding.entry_complete = false;
+			state->boarding.requested_target_seat = false;
+			state->boarding.has_aim_direction = false;
+			state->boarding.can_approach_vertically = vertical;
 			result = true;
 		}
 	}
 	return result;
 }
-
-// actor_score_seat_approach writes the entry point, direction and approach tests.
-struct s_seat_approach_result
-{
-	point3f point;
-	vector3f direction;
-	real score;
-	bool close;
-	bool facing;
-	bool approaching;
-};
-CHECK_SIZE(s_seat_approach_result, 0x20);
 
 // Approach and enter the boarding seat. Once idle, request the target seat once,
 // then strike on subsequent returns to idle if the rider is still there.

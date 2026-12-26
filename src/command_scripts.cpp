@@ -294,33 +294,6 @@ struct s_joint_cs_datum
 	byte unknown8b;
 };
 
-/* What the present order keeps for the actor, or for each creature of its swarm.
-   For a move by heading, direction is the travel direction and facing_mode_or_ticks the facing axis.
-   For a jump, direction.i and .j hold forward and upward speeds. facing_mode_or_ticks counts down
-   the run before or after the jump request, while ticks limits the whole order. */
-struct s_cs_state
-{
-	short ticks;
-	byte wait_flags;
-	byte action_flags;
-	short order_result;
-	byte unknown6[2];
-	union
-	{
-		struct
-		{
-			short facing_mode_or_ticks;
-			byte unknowna[2];
-			vector3f direction;
-		};
-		s_path_node_position swarm_destination;
-	};
-	point3f origin;
-};
-
-CHECK_SIZE(s_cs_state, 0x24);
-CHECK_OFFSET(s_cs_state, order_result, 0x4);
-
 /* A swarm tracks the same order separately in each creature's AI data. */
 struct s_creature_cs_view
 {
@@ -2220,8 +2193,8 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 	}
 	else
 	{
-		result = proc(actor_index, actor->unit_index, &((s_actor_cs_view *)actor)->order, cs_index);
-		actor->script_result = result;
+		result = proc(actor_index, actor->unit_index, &actor->order, cs_index);
+		actor->order.order_result = result;
 	}
 	return result;
 }

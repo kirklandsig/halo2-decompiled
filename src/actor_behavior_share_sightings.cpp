@@ -97,7 +97,7 @@ long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slo
 		if (view)
 		{
 			s_slot_entry_iterator iterator;
-			s_slot_memory_entry *entry;
+			s_joint_invitation *entry;
 
 			// Decline every invitation except the first one accepted for this object.
 			iterator.actor_index = actor_index;

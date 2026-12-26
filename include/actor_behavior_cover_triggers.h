@@ -13,7 +13,7 @@ enum { k_cover_no_timer = 0x7fff };
 struct s_character_cover_thresholds
 {
 	byte unknown00[4];
-	real minimum_seconds; /* A negative duration keeps the actor in cover indefinitely. */
+	real minimum_seconds; /* A negative draw keeps the actor in cover indefinitely. */
 	real maximum_seconds;
 	real health_limit; /* Both body and shield vitality must be at or below their limits. */
 	real shield_limit;
@@ -53,8 +53,8 @@ extern s_slot_handler_0 g_actor_behavior_cover_rear;
 extern s_slot_handler_1 g_actor_behavior_cover_group;
 
 /* Returns zero when ready to regroup, otherwise the stored cover or peek ticks, or k_cover_no_timer if
-   the group or an initialized timer is missing. The count can go negative. Indefinite cover has no
-   separate return value. */
+   the group or an initialized timer is missing. The count can go negative. Indefinite cover leaves the
+   stored count unchanged but still marks the timer initialized. */
 short __fastcall actor_cover_get_remaining_ticks(long actor_index);
 
 /* Returns zero priority for behaviors that need a separate trigger to start. */

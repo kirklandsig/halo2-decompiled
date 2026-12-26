@@ -1334,7 +1334,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					}
 
 					// For a jump between different frames, test the endpoints in world space.
-					if (!(surface->transition_flags & 1) &&
+					if (!(surface->transition_flags & k_skip_jump_feasibility_flag) &&
 						surface->source_output_index != surface->destination_output_index)
 					{
 						point3f const *from_vertex = &pathfinding->vertices[surface->takeoff_start_vertex_index];

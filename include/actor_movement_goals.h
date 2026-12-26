@@ -8,21 +8,6 @@
 #include "path_point_positions.h"
 #include "layout_checks.h"
 
-/* A set in g_ai_dynamic_firing_points gives its cover markers a path node and sector. */
-struct s_dynamic_firing_points_view
-{
-	short salt;
-	short type;
-	byte unknown04[8];
-	s_path_node_position point;
-	byte unknown1c[0x34 - 0x1c];
-	long sector;
-	byte unknown38[0x484 - 0x38];
-};
-CHECK_SIZE(s_dynamic_firing_points_view, 0x484);
-CHECK_OFFSET(s_dynamic_firing_points_view, point, 0xc);
-CHECK_OFFSET(s_dynamic_firing_points_view, sector, 0x34);
-
 /* The actor keeps the requested goal here, starting at s_actor_view::goal_type.
    Path planning resolves it to a destination before searching. */
 struct s_actor_movement_goal

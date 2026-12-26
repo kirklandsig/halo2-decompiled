@@ -41,7 +41,7 @@ static void port_test(void)
 	time.ticks_per_second = 30;
 	for (int i = 0; i < 6; i++)
 	{
-		s_combat_delay delay;
+		s_character_weapon_settings delay;
 
 		memcpy(&delay.delay_lower, &delays[i].seconds, 4);
 		delay.delay_upper = delay.delay_lower;

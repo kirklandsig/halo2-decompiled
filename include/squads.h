@@ -203,12 +203,13 @@ CHECK_OFFSET(s_squad_datum, bsp_index, 0x7e);
 CHECK_OFFSET(s_squad_datum, target_object_index, 0x80);
 CHECK_OFFSET(s_squad_datum, enabled_types, 0x84);
 
-/* The actors (g_actors), 0x888 bytes each. s_actor_view (actor_get in slot_handler.h) is another view of the
-   same array. next_actor_index links the actors of a squad, or those of the unassigned list. */
+/* Squad links and packed status flags in g_actors. See s_actor_view in actor_datum.h for the
+   behavior slots and commands. next_actor_index links a squad or the unassigned list. */
 struct s_actor_datum
 {
-	byte unknown000[7];
-	bool swarm;                    /* For a swarm, swarm_index selects a record in g_swarms. */
+	short salt;
+	byte unknown002[5];
+	bool is_swarm;                 /* For a swarm, swarm_index selects a record in g_swarms. */
 	byte needs_reactivation;
 	bool is_awake;
 	bool is_unassigned;
@@ -231,7 +232,7 @@ struct s_actor_datum
 	byte unknown080[0x86 - 0x80];
 	short alert_state;
 	byte unknown088[0x223 - 0x88];
-	bool use_close_approach;
+	bool is_close_approach_enabled;
 	union
 	{
 		byte status_flags[0x228 - 0x224];
@@ -239,20 +240,20 @@ struct s_actor_datum
 		{
 			byte avoids_vehicles;
 			/* For non-swarm actors, unit_flags also records aggressive pursuit. */
-			bool is_aggressive_pursuit;
-			bool has_triggered_pursuit;
+			bool is_pursuing_aggressively;
+			bool has_handled_pursuit_action;
 			byte reached_firing_position_flag;
 		};
 	};
 	bool is_blind;
 	byte unknown229[0x238 - 0x229];
 	point3f position;
-	byte unknown244[0x250 - 0x244];
+	vector3f object_forward;
 	s_location object_location;
 	byte unknown258[0x26c - 0x258];
 	long vehicle_index;
 	byte unknown270[0x306 - 0x270];
-	short state_ticks;             /* Ticks of combat inactivity. An actor can still count as engaged for 20 seconds. */
+	short combat_inactivity_ticks; /* Ticks of combat inactivity. An actor can still count as engaged for 20 seconds. */
 	byte unknown308[0x328 - 0x308];
 	short threat_level;
 	byte unknown32a[0x3f4 - 0x32a];
@@ -269,11 +270,13 @@ struct s_actor_datum
 CHECK_OFFSET(s_actor_datum, starting_location_name, 0x38);
 CHECK_OFFSET(s_actor_datum, previous_squad_index, 0x34);
 CHECK_SIZE(s_actor_datum, 0x888);
+CHECK_OFFSET(s_actor_datum, salt, 0);
+CHECK_OFFSET(s_actor_datum, object_forward, 0x244);
 CHECK_OFFSET(s_actor_datum, bsp_index, 0x3e);
 CHECK_OFFSET(s_actor_datum, object_location, 0x250);
 CHECK_OFFSET(s_actor_datum, threat_level, 0x328);
 CHECK_OFFSET(s_actor_datum, location_record_index, 0x3f4);
-CHECK_OFFSET(s_actor_datum, is_aggressive_pursuit, 0x225);
+CHECK_OFFSET(s_actor_datum, is_pursuing_aggressively, 0x225);
 CHECK_OFFSET(s_actor_datum, character_index, 0x54);
 CHECK_OFFSET(s_actor_datum, fire_inhibit_ticks, 0x620);
 

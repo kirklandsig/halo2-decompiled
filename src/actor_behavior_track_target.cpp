@@ -82,7 +82,7 @@ short __stdcall actor_behavior_tracking_priority(long actor_index)
 }
 
 /* What the behavior keeps in its slot, after the slot header. */
-struct s_tracking_state
+struct s_target_tracking_state
 {
 	bool is_finished;
 	bool unknown01;
@@ -92,23 +92,14 @@ struct s_tracking_state
 	short duration_ticks;
 	byte unknown0e[0x34 - 0xe];
 };
-
-/* Start of the character's tracking settings. Crouching takes precedence over half throttle. */
-struct s_character_search_duration
-{
-	dword flags;
-	real minimum_time;
-	real maximum_time;
-};
-CHECK_OFFSET(s_character_search_duration, minimum_time, 4);
-CHECK_OFFSET(s_character_search_duration, maximum_time, 8);
+CHECK_SIZE(s_target_tracking_state, sizeof(s_slot) - sizeof(s_slot_header));
 
 // Ends when the place has been checked, with a call if the group allows one, or when the target is lost.
 // @retail 0x1b2630
 short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_tracking_state *state = (s_tracking_state *)slot->local_variables;
+	s_target_tracking_state *state = (s_target_tracking_state *)slot->local_variables;
 	short result = g_actor_behavior_result_continue;
 
 	if (state->is_finished)
@@ -155,7 +146,7 @@ static c_slot_mask_initializer actor_track_target_initialize_mask(g_actor_behavi
 // @retail 0x1b2770
 bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 {
-	s_tracking_state *state = (s_tracking_state *)slot->local_variables;
+	s_target_tracking_state *state = (s_target_tracking_state *)slot->local_variables;
 	s_actor_view *actor = actor_get(actor_index);
 	// The second actor_get matches the original's code.
 	s_prop_node_view *node = prop_node_get(actor_get(actor_index)->prop_ref_index);
@@ -283,13 +274,13 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 // @retail 0x1b2bb0
 void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 {
-	s_tracking_state *state = (s_tracking_state *)slot->local_variables;
+	s_target_tracking_state *state = (s_target_tracking_state *)slot->local_variables;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->prop_ref_index != NONE)
 	{
 		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
-		s_character_search_duration *character;
+		s_character_tracking_settings *character;
 
 		actor->wants_weapon_raised = true;
 		if (actor->is_moving)
@@ -320,7 +311,7 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 		}
 		if (view && view->search_mode == _search_last_known_position)
 			actor->wants_to_fire = actor_get_target_threat_level(actor) >= _threat_recently_seen;
-		character = (s_character_search_duration *)actor_get_character_tracking_settings(actor_index);
+		character = (s_character_tracking_settings *)actor_get_character_tracking_settings(actor_index);
 		if (character)
 		{
 			if (character->flags & k_tracking_crouch_flag)
@@ -346,7 +337,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
 	// The success result is volatile so it stays on the stack to match the original's code.
 	volatile bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
-	s_tracking_state *state = (s_tracking_state *)slot->local_variables;
+	s_target_tracking_state *state = (s_target_tracking_state *)slot->local_variables;
 	s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 	s_prop_state_view *target_observation = prop_node_state(node);
 	s_prop_view_fields *view = prop_node_view(node);
@@ -366,8 +357,8 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
 	}
 	else
 	{
-		s_character_search_duration *character =
-			(s_character_search_duration *)actor_get_character_tracking_settings(actor_index);
+		s_character_tracking_settings *character =
+			(s_character_tracking_settings *)actor_get_character_tracking_settings(actor_index);
 		duration = character ? random_real_between(&g_random_seeds->deterministic_seed, NULL, 0,
 			character->minimum_time, character->maximum_time) : k_default_investigation_seconds;
 		if (!squad_has_nearby_firing_position(actor_index, &view->investigation_destination, view->investigation_sector_index,
@@ -375,6 +366,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
 			goto failed;
 	}
 	long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * duration);
+	// As in the original, tracking never decrements remaining_ticks, so elapsed aim time stays zero.
 	state->remaining_ticks = (short)ticks;
 	state->duration_ticks = (short)ticks;
 	state->unknown08 = 0;
@@ -384,7 +376,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
 	{
 		if (view->search_mode == _search_last_known_position)
 		{
-			s_ai_prop *prop = (s_ai_prop *)(g_props->data + (node->prop_index & 0xffff) * (long)sizeof(s_ai_prop));
+			s_ai_prop *prop = (s_ai_prop *)(g_props->data + (node->prop_index & k_record_pool_index_mask) * (long)sizeof(s_ai_prop));
 			/* The clump shares this flag so only one actor announces the start of the search. */
 			if (!prop->was_search_start_announced)
 				prop->was_search_start_announced = ai_dialogue_request_actor_line(

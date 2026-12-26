@@ -67,7 +67,6 @@ enum
 	k_path_marker_climb_mask = 0x1800,
 	k_path_marker_leap_mask = 0xe0,
 	k_obstacle_transition_mask = k_path_marker_vault_mask | k_path_marker_climb_mask,
-	k_block_jump_flag = 1,
 	k_minimum_obstacle_jump_bit = 1,
 	_weave_second_half = 1,
 	k_perch_memory_seconds = 4,
@@ -995,8 +994,9 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			{
 				lined_up = true;
 			}
+			// On an ordinary jump, the flag that skips the path test also stops the actor here.
 			if (!lined_up || (surface && surface->type == _path_surface_jump &&
-				TEST_FIELD_BIT(surface->transition_flags & k_block_jump_flag)))
+				TEST_FIELD_BIT(surface->transition_flags & k_skip_jump_feasibility_flag)))
 			{
 				actor->control.movement.state.is_moving = false;
 				break;

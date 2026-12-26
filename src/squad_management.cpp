@@ -1890,7 +1890,7 @@ void squad_update_statistics(long squad_index)
 			count = *(word *)&swarm->creature_count;
 		}
 		squad->unit_count += count;
-		squad->swarm_creature_count += actor->swarm * count;
+		squad->swarm_creature_count += actor->is_swarm * count;
 		squad->average_vitality += health;
 		// The compiler must keep this combat test as a call.
 #pragma inline_depth(0)

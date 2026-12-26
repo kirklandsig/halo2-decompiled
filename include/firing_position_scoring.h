@@ -205,7 +205,9 @@ struct s_firing_position_search_context
 	bool uses_flag_bonus;
 	byte unknown699;
 	short preferred_flags; /* The bonus requires every usage flag to be in this mask. No flags also qualifies. */
-	byte unknown69c[0x6a0 - 0x69c]; /* Starts with restricts_default_areas. */
+	bool restricts_default_areas;
+	byte unknown69d;
+	short area_type_mask;
 	long flight_point_cache; /* First four bytes of the request's s_flight_point_list. Pass its address for the list. */
 };
 CHECK_OFFSET(s_firing_position_search_context, has_weapon_aim_offset, 0x5fc);

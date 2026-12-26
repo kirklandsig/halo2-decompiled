@@ -341,9 +341,8 @@ struct s_counter_behavior_state
 CHECK_SIZE(s_counter_behavior_state, sizeof(s_slot));
 
 /* The boarding behavior tracks the approach seat and the seat the actor wants to take. */
-struct s_vehicle_board_slot_state
+struct s_boarding_state
 {
-	s_slot_header header;
 	long prop_ref_index;
 	long vehicle_index;
 	short target_seat_index;
@@ -353,12 +352,20 @@ struct s_vehicle_board_slot_state
 	bool can_approach_vertically;
 	bool has_aim_direction;
 	point3f aim_direction;
-	byte unknown28[sizeof(s_slot) - 0x28];
+	byte unknown1c[sizeof(s_slot) - sizeof(s_slot_header) - 0x1c];
+};
+CHECK_SIZE(s_boarding_state, sizeof(s_slot) - sizeof(s_slot_header));
+CHECK_OFFSET(s_boarding_state, aim_direction, 0x10);
+
+struct s_vehicle_board_slot_state
+{
+	s_slot_header header;
+	s_boarding_state boarding;
 };
 CHECK_SIZE(s_vehicle_board_slot_state, sizeof(s_slot));
-CHECK_OFFSET(s_vehicle_board_slot_state, target_seat_index, 0x14);
-CHECK_OFFSET(s_vehicle_board_slot_state, entry_complete, 0x18);
-CHECK_OFFSET(s_vehicle_board_slot_state, aim_direction, 0x1c);
+CHECK_OFFSET(s_vehicle_board_slot_state, boarding.target_seat_index, 0x14);
+CHECK_OFFSET(s_vehicle_board_slot_state, boarding.entry_complete, 0x18);
+CHECK_OFFSET(s_vehicle_board_slot_state, boarding.aim_direction, 0x1c);
 
 /* After a search, the actor settles when the target comes within 1.25 units. A new target or
    a distance over 3.75 units clears both flags. */

@@ -50,7 +50,8 @@ enum
 enum
 {
 	_actor_target_none = 0,
-	k_actor_target_prop = 1
+	k_actor_target_prop = 1,
+	k_actor_target_point = 2
 };
 
 enum
@@ -74,7 +75,8 @@ enum
 
 #define k_hazard_prediction_seconds 1.5f
 
-/* A higher type takes precedence. For equal types the nearer object wins. */
+/* A higher type takes precedence. An equal type must beat hazard_distance, which stays
+   zero from selection until the next distance measurement. */
 enum
 {
 	_hazard_none = 0,
@@ -89,16 +91,6 @@ enum
 	_hazard_hostile_or_unassigned = 0,
 	_hazard_friendly = 1,
 	_hazard_own = 2
-};
-
-/* The actor keeps an invitation to take part in a joint behavior until it expires.
-   The slot owner calls the same entry s_joint_invitation. */
-struct s_slot_memory_entry
-{
-	short type;
-	short participant_index; /* The actor's place in the joint behavior. */
-	long joint_index;
-	long time; /* Expiration tick. */
 };
 
 /* A ground point and its pathfinding sector, cached by the actor or used in a position search. */
@@ -121,7 +113,8 @@ union u_actor_target
 {
 	point3f point;
 	vector3f vector;
-	long object_index; /* A prop reference for _actor_direction_prop, an object index for _actor_direction_object. */
+	long prop_ref_index; /* _actor_direction_prop */
+	long object_index; /* _actor_direction_object */
 };
 
 /* A point the actor moves to or aims at, relative to its reference frame. */
@@ -155,11 +148,39 @@ struct s_actor_jump_parameters
 };
 CHECK_SIZE(s_actor_jump_parameters, 0x10);
 
-/* One entry in g_actors. Times are game ticks. An index of NONE means the actor has no such
-   unit, squad, target or other reference. */
+/* What the present order keeps for the actor, or for each creature of its swarm.
+   For a move by heading, direction is the travel direction and facing_mode_or_ticks the facing axis.
+   For a jump, direction.i and .j hold forward and upward speeds. facing_mode_or_ticks counts down
+   the run before or after the jump request, while ticks limits the whole order. */
+struct s_cs_state
+{
+	short ticks;
+	byte wait_flags;
+	byte action_flags;
+	short order_result;
+	byte unknown6[2];
+	union
+	{
+		struct
+		{
+			short facing_mode_or_ticks;
+			byte unknowna[2];
+			vector3f direction;
+		};
+		s_path_node_position swarm_destination;
+	};
+	point3f origin;
+};
+
+CHECK_SIZE(s_cs_state, 0x24);
+CHECK_OFFSET(s_cs_state, order_result, 0x4);
+
+/* One entry in g_actors. The squad code uses s_actor_datum in squads.h for the squad links
+   and packed status flags. Times are game ticks. NONE means the actor has no such reference. */
 struct s_actor_view
 {
-	byte unknown000[0x4 - 0x0];
+	short salt;
+	byte unknown002[2];
 	short behavior_class;
 	byte can_update;
 	bool is_swarm;
@@ -174,7 +195,7 @@ struct s_actor_view
 		bool is_unassigned;
 		byte unassigned_flag;
 	};
-	bool flag00b; /* Scripts can set this while the actor is unassigned. */
+	bool unassigned_actor_flag; /* Scripts can set this while the actor is unassigned. */
 	union
 	{
 		bool is_cleanup_eligible;
@@ -252,7 +273,7 @@ struct s_actor_view
 	s_slot slots[k_actor_behavior_depth];
 	short current; /* Deepest occupied level, or NONE. */
 	byte unknown192[0x194 - 0x192];
-	s_slot_memory_entry memory[NUMBEROF(((s_slot_owner_entry *)0)->joint_invitations)];
+	s_joint_invitation joint_invitations[k_slot_invitation_count];
 	s_slot_entry behavior_requests[NUMBEROF(((s_slot_owner_entry *)0)->entries)];
 	/* Each child timer holds the tick when it was last set or NONE. Melee uses 3, leap melee 4,
 	   cover pressure 9 and sideways evasion 10. */
@@ -315,7 +336,7 @@ struct s_actor_view
 	/* Position, vehicle seat, facing and health as of the last update from the unit. */
 	point3f head_position;
 	point3f position;
-	byte unknown244[0xc];
+	vector3f object_forward; /* Facing of the sampled object. */
 	s_location object_location;
 	vector3f velocity;
 	bool is_airborne;
@@ -431,7 +452,7 @@ struct s_actor_view
 	long threat_prop_ref_index; /* Threat to retreat from. */
 	long sight_blocker_index;
 	byte threat_detection_flags[0x350 - 0x34c]; /* A recent sighting sets the first byte. */
-	long low_threat_ticks; /* NONE at creation. Current contact resets the count. */
+	long lost_contact_ticks; /* NONE at creation. Current contact resets the count. */
 	union
 	{
 		bool reduces_target_bonus;
@@ -900,7 +921,7 @@ struct s_actor_view
 	};
 	vector3f movement; /* Movement throttle. */
 	real primary_weapon_trigger;
-	real secondary_weapon_trigger; /* Offhand weapon. */
+	real offhand_weapon_trigger;
 	vector3f output_reference;
 	vector3f output_aiming;
 	vector3f output_looking;
@@ -909,15 +930,14 @@ struct s_actor_view
 	/* Command scripts queued for this actor. */
 	long first_command_script_index;
 	long active_command_script_index;	/* Currently running script, or NONE. */
-	byte unknown860[8];
-	short script_result;
-	byte unknown86a[0x888 - 0x86a];
+	byte unknown860[4];
+	s_cs_state order;
 };
 
-CHECK_SIZE(s_slot_memory_entry, 0xc);
-CHECK_OFFSET(s_slot_memory_entry, participant_index, 0x2);
-CHECK_OFFSET(s_slot_memory_entry, joint_index, 0x4);
-CHECK_OFFSET(s_slot_memory_entry, time, 0x8);
+CHECK_SIZE(s_joint_invitation, 0xc);
+CHECK_OFFSET(s_joint_invitation, participant_index, 0x2);
+CHECK_OFFSET(s_joint_invitation, joint_index, 0x4);
+CHECK_OFFSET(s_joint_invitation, expiration_time, 0x8);
 CHECK_SIZE(s_location_view, 0x14);
 CHECK_OFFSET(s_location_view, sector_index, 0x10);
 CHECK_SIZE(s_reference_entry, 0x6);
@@ -928,6 +948,7 @@ CHECK_SIZE(s_actor_point_entry, 0x1c);
 CHECK_OFFSET(s_actor_point_entry, surface_index, 8);
 CHECK_OFFSET(s_actor_point_entry, point, 0xc);
 CHECK_SIZE(s_actor_view, 0x888);
+CHECK_OFFSET(s_actor_view, salt, 0);
 CHECK_OFFSET(s_actor_view, behavior_class, 0x4);
 CHECK_OFFSET(s_actor_view, is_swarm, 0x7);
 CHECK_OFFSET(s_actor_view, needs_reactivation, 0x8);
@@ -935,7 +956,7 @@ CHECK_OFFSET(s_actor_view, awake_flag, 0x9);
 CHECK_OFFSET(s_actor_view, is_awake, 0x9);
 CHECK_OFFSET(s_actor_view, unassigned_flag, 0xa);
 CHECK_OFFSET(s_actor_view, is_unassigned, 0xa);
-CHECK_OFFSET(s_actor_view, flag00b, 0xb);
+CHECK_OFFSET(s_actor_view, unassigned_actor_flag, 0xb);
 CHECK_OFFSET(s_actor_view, cleanup_flag, 0xc);
 CHECK_OFFSET(s_actor_view, is_cleanup_eligible, 0xc);
 CHECK_OFFSET(s_actor_view, pending_deletion, 0xd);
@@ -980,6 +1001,7 @@ CHECK_OFFSET(s_actor_view, flying, 0x229);
 CHECK_OFFSET(s_actor_view, deployable_weapon_flag, 0x22a);
 CHECK_OFFSET(s_actor_view, head_position, 0x22c);
 CHECK_OFFSET(s_actor_view, position, 0x238);
+CHECK_OFFSET(s_actor_view, object_forward, 0x244);
 CHECK_OFFSET(s_actor_view, position.x, 0x238);
 CHECK_OFFSET(s_actor_view, position.y, 0x23c);
 CHECK_OFFSET(s_actor_view, position.z, 0x240);
@@ -1044,7 +1066,7 @@ CHECK_OFFSET(s_actor_view, target_marker_valid, 0x340);
 CHECK_OFFSET(s_actor_view, target_marker_flag, 0x340);
 CHECK_OFFSET(s_actor_view, threat_prop_ref_index, 0x344);
 CHECK_OFFSET(s_actor_view, sight_blocker_index, 0x348);
-CHECK_OFFSET(s_actor_view, low_threat_ticks, 0x350);
+CHECK_OFFSET(s_actor_view, lost_contact_ticks, 0x350);
 CHECK_OFFSET(s_actor_view, reduces_target_bonus, 0x354);
 CHECK_OFFSET(s_actor_view, reduce_target_bonus_flag, 0x354);
 CHECK_OFFSET(s_actor_view, hazard_type, 0x358);
@@ -1215,7 +1237,7 @@ CHECK_OFFSET(s_actor_view, animation_mode, 0x7fc);
 CHECK_OFFSET(s_actor_view, unknown800, 0x800);
 CHECK_OFFSET(s_actor_view, output_aiming_mode, 0x80c);
 CHECK_OFFSET(s_actor_view, primary_weapon_trigger, 0x820);
-CHECK_OFFSET(s_actor_view, secondary_weapon_trigger, 0x824);
+CHECK_OFFSET(s_actor_view, offhand_weapon_trigger, 0x824);
 CHECK_OFFSET(s_actor_view, output_reference, 0x828);
 CHECK_OFFSET(s_actor_view, output_aiming, 0x834);
 CHECK_OFFSET(s_actor_view, output_looking, 0x840);
@@ -1223,10 +1245,11 @@ CHECK_OFFSET(s_actor_view, output_point, 0x84c);
 CHECK_OFFSET(s_actor_view, unit_action_requests, 0x810);
 CHECK_OFFSET(s_actor_view, first_command_script_index, 0x858);
 CHECK_OFFSET(s_actor_view, active_command_script_index, 0x85c);
-CHECK_OFFSET(s_actor_view, script_result, 0x868);
+CHECK_OFFSET(s_actor_view, order, 0x864);
+CHECK_OFFSET(s_actor_view, order.order_result, 0x868);
 CHECK_OFFSET(s_actor_view, look_left, 0x2b4);
 CHECK_OFFSET(s_actor_view, slots, 0x90);
-CHECK_OFFSET(s_actor_view, memory, 0x194);
+CHECK_OFFSET(s_actor_view, joint_invitations, 0x194);
 CHECK_OFFSET(s_actor_view, behavior_requests, 0x1c4);
 CHECK_OFFSET(s_actor_view, times, 0x1e8);
 CHECK_OFFSET(s_actor_view, can_reuse_firing_position, 0x3f0);

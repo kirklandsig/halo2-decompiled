@@ -25,15 +25,6 @@ enum
 
 #define k_initial_lowest_score 3.4028235e38f
 
-/* An invitation identifies the behavior and joint and gives the expiration time in game ticks. */
-struct s_joint_header
-{
-	short type;
-	byte unknown02[2];
-	long joint_index;
-	long expiration_time;
-};
-
 // Both layouts have the same create and leave callbacks. Only the leader gathers candidates.
 // A group chooses a child where an ordinary joint behavior updates the actor directly.
 typedef long (__stdcall *t_joint_create)(long actor_index, s_joint_behavior_state *behavior);
@@ -71,14 +62,6 @@ struct s_joint_group_definition
 
 #define JOINT_DEFINITION(type) ((s_joint_behavior_definition *)g_actor_behavior_handler_table[(type)])
 #define JOINT_GROUP_DEFINITION(type) ((s_joint_group_definition *)g_actor_behavior_handler_table[(type)])
-
-// The invitation starts at target_index in s_ai_event_payload and occupies its last 12 bytes.
-struct s_joint_invitation_request
-{
-	long message_type;
-	long unknown04;
-	s_joint_header invitation;
-};
 
 CHECK_SIZE(s_joint_invitation_request, sizeof(s_ai_event_payload));
 
@@ -133,7 +116,7 @@ short joint_find_invitation(long actor_index, long joint_index)
 	short result = NONE;
 	s_slot_owner_entry *actor = ACTOR_ENTRY(actor_index);
 
-	for (short i = 0; i < k_maximum_joint_invitations; i++)
+	for (short i = 0; i < k_slot_invitation_count; i++)
 	{
 		if (actor->joint_invitations[i].type != NONE && actor->joint_invitations[i].joint_index == joint_index)
 		{
@@ -170,7 +153,7 @@ short joint_choose_invitation_slot(long actor_index, short priority)
 	short lowest_priority = k_lowest_participant_priority;
 	short lowest_invitation = NONE;
 
-	for (short i = 0; i < k_maximum_joint_invitations; i++)
+	for (short i = 0; i < k_slot_invitation_count; i++)
 	{
 		s_joint_invitation *invitation = &actor->joint_invitations[i];
 
@@ -309,7 +292,7 @@ void joint_reject_participant(long joint_index, short participant_index)
 	{
 		s_slot_owner_entry *actor = ACTOR_ENTRY(participant->actor_index);
 
-		for (short i = 0; i < k_maximum_joint_invitations; i++)
+		for (short i = 0; i < k_slot_invitation_count; i++)
 		{
 			s_joint_invitation *invitation = &actor->joint_invitations[i];
 
@@ -405,7 +388,7 @@ void joint_limit_participants(long joint_index, short maximum_participants)
 		{
 			s_slot_owner_entry *actor = ACTOR_ENTRY(participant->actor_index);
 
-			for (short j = 0; j < k_maximum_joint_invitations; j++)
+			for (short j = 0; j < k_slot_invitation_count; j++)
 			{
 				if (actor->joint_invitations[j].joint_index == joint_index)
 				{
@@ -683,7 +666,7 @@ bool actor_has_joint_invitation(long actor_index, short type)
 	bool result = false;
 	s_slot_owner_entry *actor = ACTOR_ENTRY(actor_index);
 
-	for (short i = 0; i < k_maximum_joint_invitations; i++)
+	for (short i = 0; i < k_slot_invitation_count; i++)
 	{
 		if (actor->joint_invitations[i].type == type &&
 			actor->joint_invitations[i].expiration_time > g_game_time_globals->game_time)

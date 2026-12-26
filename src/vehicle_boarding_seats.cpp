@@ -9,19 +9,6 @@
 
 #define k_untargeted_boarding_score_scale 0.5f
 
-/* actor_score_seat_approach scores distance and seat controls. Facing is a separate test. */
-struct s_seat_approach_result
-{
-	point3f point;
-	vector3f direction;
-	real score;
-	bool close;
-	bool facing;
-	bool approaching;
-};
-CHECK_OFFSET(s_seat_approach_result, score, 0x18);
-CHECK_SIZE(s_seat_approach_result, 0x20);
-
 // Score available seats with entry animations. A general boarding seat gets half its
 // score, including bonuses. Equal scores favor the first seat in the tag.
 // @retail 0x1bf890

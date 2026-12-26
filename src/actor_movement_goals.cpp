@@ -16,6 +16,7 @@
 #include "actor_path_movement.h"
 #include "path_point_positions.h"
 #include "actor_movement_goals.h"
+#include "dynamic_firing_points.h"
 #include "real_math_types.h"
 #include "firing_position_ownership.h"
 #include <string.h>
@@ -112,8 +113,8 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *pose, long actor_index,
 		// Face opposite the horizontal projection of the marker's up axis.
 		if (!markers)
 			goto done;
-		s_dynamic_firing_points_view *record = (s_dynamic_firing_points_view *)(g_ai_dynamic_firing_points->data +
-			(reference.block_or_type & k_dynamic_firing_set_index_mask) * sizeof(s_dynamic_firing_points_view));
+		s_dynamic_firing_set *record = (s_dynamic_firing_set *)(g_ai_dynamic_firing_points->data +
+			(reference.block_or_type & k_dynamic_firing_set_index_mask) * sizeof(s_dynamic_firing_set));
 		if (record->type != _dynamic_firing_set_cover)
 			goto done;
 		point3f const *point = &markers[reference.entry_index].point;
@@ -155,7 +156,7 @@ bool actor_set_cover_pose_goal(s_actor_cover_pose const *pose, long actor_index,
 			adjusted = *point;
 		path_node_point_from_world(record->point.output_index, &adjusted, &approach_point.point);
 		approach_point.output_index = record->point.output_index;
-		if (!path_find_reachable_sector(&record->point.point, &approach_point.point, record->sector, &sector))
+		if (!path_find_reachable_sector(&record->point.point, &approach_point.point, record->sector_index, &sector))
 			goto done;
 	}
 

@@ -1192,14 +1192,7 @@ void clump_detach_member(long clump_index, long actor_index)
 	}
 }
 
-/* The last five areas searched for this prop, each a pair of zone and area indices.
-   See s_prop_search_history_view in actor_behavior_target_search.cpp. */
-struct s_prop_notice_view
-{
-	short fields[10];
-};
-
-// The copy keeps damage as two whole words. Initialization writes them as floats.
+// This view of s_ai_prop copies damage and current_area as whole words and the history counters as bytes.
 struct s_prop_copy_view
 {
 	short salt;
@@ -1231,13 +1224,15 @@ struct s_prop_copy_view
 	byte unknown37;
 	long last_attack_call_time;
 	short has_pending_allegiance_change;
-	s_prop_notice_view notice;
+	s_prop_search_history history;
 	byte history_index;
-	byte visited_area_count;
+	byte history_count;
 	long current_area;
 	s_actor_object_observation observed;
 };
 CHECK_SIZE(s_prop_copy_view, sizeof(s_ai_prop));
+CHECK_OFFSET(s_prop_copy_view, history, 0x3e);
+CHECK_OFFSET(s_prop_copy_view, current_area, 0x54);
 CHECK_OFFSET(s_prop_copy_view, observed, 0x58);
 
 // Record who controls the object and how its team stands with the clump.
@@ -1312,7 +1307,7 @@ void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index
 	*(real *)&prop->damage_dealt = 0.0f;
 	*(real *)&prop->damage_received = 0.0f;
 	prop->is_body_claimed = false;
-	prop->visited_area_count = false;
+	prop->history_count = false;
 	prop->history_index = false;
 	*(bool *)&prop->has_pending_allegiance_change = false;
 	prop->was_enemy_seen = false;
@@ -1332,9 +1327,9 @@ void clump_prop_copy_observations(s_prop_copy_view *destination, s_prop_copy_vie
 	destination->damage_received = source->damage_received;
 	destination->observed = source->observed;
 	destination->history_index = source->history_index;
-	destination->visited_area_count = source->visited_area_count;
+	destination->history_count = source->history_count;
 	destination->current_area = source->current_area;
-	destination->notice = source->notice;
+	destination->history = source->history;
 	destination->was_enemy_seen = source->was_enemy_seen;
 	destination->was_search_start_announced = source->was_search_start_announced;
 	destination->was_group_search_announced = source->was_group_search_announced;

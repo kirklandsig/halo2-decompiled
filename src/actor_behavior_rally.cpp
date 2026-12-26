@@ -220,7 +220,7 @@ long __stdcall actor_behavior_joint_rally_join(long actor_index, s_slot *slot)
 {
 	s_joint_behavior_state *state = (s_joint_behavior_state *)slot;
 	s_slot_entry_iterator iterator;
-	s_slot_memory_entry *invitation;
+	s_joint_invitation *invitation;
 	long joint_index;
 
 	iterator.actor_index = actor_index;

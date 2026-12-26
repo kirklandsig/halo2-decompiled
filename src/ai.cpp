@@ -6,6 +6,7 @@
 #include "ai_projectile_clearance.h"
 #include "actor_movement.h"
 #include "actor_movement_goals.h"
+#include "dynamic_firing_points.h"
 #include "actor_path_movement.h"
 #include "actor_vehicle_turns.h"
 #include "player_datum.h"
@@ -499,7 +500,7 @@ void ai_allocate_game_state(void)
 		sizeof(s_actor_joint_state), 0, g_game_state_allocator);
 	g_ai_event_audible_source_cluster = NONE;
 	g_ai_dynamic_firing_points = data_new_inlined("dynamic firing points", k_maximum_dynamic_firing_points,
-		sizeof(s_dynamic_firing_points_view), 0, g_game_state_allocator);
+		sizeof(s_dynamic_firing_set), 0, g_game_state_allocator);
 	command_script_pools_initialize();
 	vocalization_queues_initialize();
 	g_ai_scene_started_flags = game_state_reserve_block("ai 5044d0", NULL, k_ai_scene_started_flags_size);
@@ -1298,11 +1299,11 @@ long __stdcall actor_create(long definition_index)
 			memory_index = 0;
 			do
 			{
-				*(short *)((byte *)actor + (long)offsetof(s_actor_view, memory) +
-					memory_index * (long)sizeof(s_slot_memory_entry) + (long)offsetof(s_slot_memory_entry, type)) = NONE;
+				*(short *)((byte *)actor + (long)offsetof(s_actor_view, joint_invitations) +
+					memory_index * (long)sizeof(s_joint_invitation) + (long)offsetof(s_joint_invitation, type)) = NONE;
 				++memory_index;
 			}
-			while (memory_index < (long)NUMBEROF(actor->memory));
+			while (memory_index < (long)NUMBEROF(actor->joint_invitations));
 
 			// Start on foot with no script, vehicle or planned route.
 			actor->first_command_script_index = NONE;
@@ -1380,7 +1381,7 @@ long __stdcall actor_create(long definition_index)
 			actor->prop_ref_index = NONE;
 			actor->target_marker = 0;
 			actor->target_marker_flag = 0;
-			actor->low_threat_ticks = NONE;
+			actor->lost_contact_ticks = NONE;
 			actor->threat_prop_ref_index = NONE;
 			actor->sight_blocker_index = NONE;
 			actor->reduce_target_bonus_flag = 0;

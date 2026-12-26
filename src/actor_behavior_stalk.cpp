@@ -50,13 +50,6 @@ CHECK_OFFSET(s_stalk_slot, prop_ref_index, 0x1c);
 CHECK_OFFSET(s_stalk_slot, remaining_ticks, 0x20);
 
 long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot);
-/* the start of the request that joint_initiate hands to the invite callback */
-struct s_stalk_invitation_request
-{
-	long unknown0;
-	long prop_ref_index;
-};
-
 // Counts down the time left to reach the target.
 // @retail 0x1b8360
 void __stdcall actor_behavior_stalk_tick(long actor_index, s_slot *slot, long joint_address)
@@ -238,7 +231,7 @@ PRIVATE __forceinline s_actor_view *actor_stalk_next_member(long *index, long *c
 
 // Returns the number of other clump members added as candidates for a stalking invitation.
 // @retail 0x1b83b0
-short __stdcall actor_behavior_stalk_invite(long actor_index, long joint_index, s_slot *slot, s_stalk_invitation_request *request)
+short __stdcall actor_behavior_stalk_invite(long actor_index, long joint_index, s_slot *slot, s_joint_invitation_request *request)
 {
 	long count = 0;
 	s_actor_view *actor = actor_get(actor_index);
@@ -290,7 +283,7 @@ long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot)
 	iterator.actor_index = actor_index;
 	iterator.reference.block_or_type = _behavior_stalk;
 	iterator.reference.entry_index = NONE;
-	s_slot_memory_entry *entry;
+	s_joint_invitation *entry;
 	// The stalk slot pointer stays in a register across the invitation loop to match the original's code.
 	register s_stalk_slot *state = (s_stalk_slot *)slot;
 	long joint_index = NONE;

@@ -9,6 +9,7 @@
 #include "firing_position_approaches.h"
 
 enum { k_after_search_preferred_flags = 1 };
+enum { k_maximum_firing_position_candidates = 0x200 };
 
 struct s_object_marker;
 
@@ -149,7 +150,8 @@ struct s_firing_position_request
 	byte unknown699;
 	short preferred_flags; /* The bonus applies if all the position's usage flags are in this mask. */
 	bool restricts_default_areas; /* Skip default areas only if the order lists a preferred area. */
-	byte unknown69d[0x6a0 - 0x69d];
+	byte unknown69d;
+	short area_type_mask; /* Bit n includes squad areas of type n. */
 
 	/* The flight planner reuses points gathered from the search areas. */
 	s_flight_point_list flight_point_cache;
@@ -176,6 +178,7 @@ CHECK_OFFSET(s_firing_position_request, preferred_inspection_distance, 0x688);
 CHECK_OFFSET(s_firing_position_request, required_zone_index, 0x68e);
 CHECK_OFFSET(s_firing_position_request, required_area_index, 0x690);
 CHECK_OFFSET(s_firing_position_request, preferred_reference, 0x694);
+CHECK_OFFSET(s_firing_position_request, area_type_mask, 0x69e);
 CHECK_OFFSET(s_firing_position_request, flight_point_cache.point_count, 0x754);
 
 /* Starts a fresh request with a bonus for matching usage flags and a random fallback if nothing is in range. */
@@ -192,12 +195,12 @@ inline void request_initialize(s_firing_position_request *request)
    A null request skips the search-specific filters. A supplied request can gain flight points and an area mask. */
 short __stdcall firing_position_collect_candidates(
 	long actor_index, s_firing_position_candidate_view *entries, long maximum_count,
-	s_firing_position_request const *request);
+	s_firing_position_request *request);
 
-/* Fills in the request despite the const parameter. Returns the best reference or g_firing_position_none.
+/* Fills in the target and movement limits in the request. Returns the best reference or g_firing_position_none.
    On success the optional reports give the candidate and any other claimant, or NONE. path_found says
    whether scratch holds reusable path data, even if no position won. Swarms leave all outputs untouched. */
-s_reference actor_find_firing_position(long actor_index, s_firing_position_request const *request,
+s_reference actor_find_firing_position(long actor_index, s_firing_position_request *request,
 	s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *path_found);
 
 #endif

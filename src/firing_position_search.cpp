@@ -15,6 +15,8 @@
 #include "slot_handler.h"
 #include "actor_shared_records.h"
 #include "firing_position_ownership.h"
+#include "dynamic_firing_points.h"
+#include "layout_checks.h"
 #include <float.h>
 #include "firing_position_scoring.h"
 
@@ -72,7 +74,6 @@ enum
 
 #define k_dynamic_firing_position_flag 0x8000
 #define k_dynamic_firing_position_index_mask 0x7fff
-#define k_dynamic_firing_points_record_size 0x484
 #define k_firing_position_perch_bit 5
 #define k_firing_position_standing_bit 6
 #define k_firing_position_perch_flag 0x20
@@ -101,7 +102,7 @@ bool firing_position_is_eligible(s_reference_filter_view const *filter, long act
 // @retail 0x2613d0
 bool firing_position_is_suitable(long actor_index, s_reference reference, s_firing_position_search *search)
 {
-	s_firing_position_request const *request = (s_firing_position_request const *)search;
+	s_firing_position_request *request = (s_firing_position_request *)search;
 	s_actor_view *actor = actor_get(actor_index);
 	s_firing_position_definition_view *definition = firing_position_resolve_reference(reference);
 	bool result = false;
@@ -121,7 +122,8 @@ bool firing_position_is_suitable(long actor_index, s_reference reference, s_firi
 				byte *candidate = (byte *)&entry;
 				if (reference.block_or_type & k_dynamic_firing_position_flag)
 					entry.cover_side = *(short *)(g_ai_dynamic_firing_points->data +
-						(reference.block_or_type & k_dynamic_firing_position_index_mask) * k_dynamic_firing_points_record_size + reference.entry_index * 2 + 0x444);
+						(reference.block_or_type & k_dynamic_firing_position_index_mask) * (long)sizeof(s_dynamic_firing_set) +
+						reference.entry_index * 2 + (long)offsetof(s_dynamic_firing_set, marker_types));
 				else
 				{
 					dword flags = (dword)(long)(short)definition->flags;
@@ -183,7 +185,7 @@ s_reference firing_position_search_with_fallback(s_firing_position_search *searc
 	{
 		request->allows_random_fallback = true;
 	}
-	reference = actor_find_firing_position(actor_index, (s_firing_position_request const *)search, entry,
+	reference = actor_find_firing_position(actor_index, (s_firing_position_request *)search, entry,
 		displaced_actor_index_out, buffer, has_valid_search_path_out);
 
 	if (REFERENCE_EQUAL(reference, g_firing_position_none) &&
@@ -607,7 +609,7 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
             // Only omit default areas (0) if requested and the list contains a preferred area.
             short area_type_mask = 4;
             if (*((bool *)actor + 0x3f2)) area_type_mask |= 2;
-            if (!*search_reference || !*((bool *)*search_reference + 0x69c)) area_type_mask |= 1;
+            if (!*search_reference || !(*search_reference)->restricts_default_areas) area_type_mask |= 1;
             if ((area_type_mask & 4) && !(area_type_mask & 1))
             {
                 bool found = false;
@@ -624,7 +626,7 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
                 }
                 if (!found) area_type_mask |= 1;
             }
-            if (*search_reference) *(short *)((byte *)*search_reference + 0x69e) = area_type_mask;
+            if (*search_reference) (*search_reference)->area_type_mask = area_type_mask;
             for (short index = 0; index < list->count; ++index)
             {
                 s_squad_selection *reference = !squad->alternate_areas ?
@@ -657,7 +659,7 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
 // A squad-area search can leave the dynamic points out when the squad has a target and its areas gave some.
 // @retail 0x261d20
 short __stdcall firing_position_collect_candidates(long actor_index, s_firing_position_candidate_view *entries, long maximum_count,
-	s_firing_position_request const *request)
+	s_firing_position_request *request)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long count = 0;
@@ -681,7 +683,7 @@ short __stdcall firing_position_collect_candidates(long actor_index, s_firing_po
 					goto done;
 			}
 		}
-		byte *list = g_ai_dynamic_firing_points->data + (list_index & 0xffff) * k_dynamic_firing_points_record_size;
+		byte *list = g_ai_dynamic_firing_points->data + (list_index & 0xffff) * (long)sizeof(s_dynamic_firing_set);
 		for (short index = 0; index < *(short *)(list + 8) && (short)count < maximum_count; ++index)
 		{
 			s_reference reference = { index, (word)(list_index | k_dynamic_firing_position_flag) };
@@ -689,7 +691,7 @@ short __stdcall firing_position_collect_candidates(long actor_index, s_firing_po
 				firing_position_candidate_initialize(reference, &entries[(short)count]))
 			{
 				if (*(short *)(list + 2) == _dynamic_firing_points_cover)
-					entries[(short)count].cover_side = ((short *)(list + 0x444))[index];
+					entries[(short)count].cover_side = ((short *)(list + (long)offsetof(s_dynamic_firing_set, marker_types)))[index];
 				++count;
 			}
 		}
@@ -705,10 +707,10 @@ done:
 // limit is 80 units for positive steering modes, 30 for flying actors and 15 otherwise.
 // A squad-area search has no target; otherwise an explicit point takes priority over the threat (for retreat) or target.
 // @retail 0x261510
-void __stdcall firing_position_search_prepare(long actor_index, s_firing_position_request const *request)
+void __stdcall firing_position_search_prepare(long actor_index, s_firing_position_request *request)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_firing_position_request *parameters = (s_firing_position_request *)request;
+	s_firing_position_request *parameters = request;
 	s_firing_position_search_context *context = (s_firing_position_search_context *)request;
 
 	if (actor->steering_mode > _actor_steer_unit)

@@ -114,6 +114,7 @@ struct s_vehicle_physics_definition
 /* All vehicle physics types share this layout. maximum_steering_angle is in degrees, maximum_turn_rate in degrees
    per second and unmanned_pitch in radians. lift scales both gravity in vehicle_scale_impulse and the
    lift that opposes it in flight. */
+/* Vehicle entry uses s_vehicle_tag_view for the seat pointer and individual flag bits. */
 struct s_vehicle_tag_definition : s_unit_definition
 {
 	dword flags;

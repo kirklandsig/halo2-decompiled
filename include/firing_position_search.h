@@ -35,10 +35,10 @@ bool __fastcall firing_position_evaluate_fallback(
 bool __fastcall squad_has_nearby_firing_position(
 	long actor_index, s_path_node_position const *point, long sector, real radius, real path_distance);
 
-/* Fills in the request in place despite the const parameter. A zero travel limit becomes 80 world
+/* Fills in the request in place. A zero travel limit becomes 80 world
    units for a positive steering mode, otherwise 30 for a flying actor or 15 for other actors.
    Squad area searches have no target. Otherwise an explicit point takes precedence over the retreat
    threat or current target. */
-void __stdcall firing_position_search_prepare(long actor_index, s_firing_position_request const *request);
+void __stdcall firing_position_search_prepare(long actor_index, s_firing_position_request *request);
 
 #endif

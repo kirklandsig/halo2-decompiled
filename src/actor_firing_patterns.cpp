@@ -57,7 +57,7 @@ PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *actor)
 	s_prop_tracking_view *view;
 	result = actor->target_type == _actor_target_none && actor->prop_ref_index != NONE &&
 		(view = prop_view_get_by_index(actor->prop_ref_index)) != NULL && view->threat_level >= _threat_remembered &&
-		(real)actor->low_threat_ticks * g_game_time_globals->seconds_per_tick >= k_delayed_special_seconds;
+		(real)actor->lost_contact_ticks * g_game_time_globals->seconds_per_tick >= k_delayed_special_seconds;
 	return result;
 }
 
@@ -100,34 +100,24 @@ bool actor_is_firing_at_target(long actor_index)
 
 // Returns the definition of the current weapon or null if the actor has no weapon.
 // @retail 0x1fe0e0
-s_equipped_weapon_tag *actor_lookup_equipped_weapon_tag(long actor_index)
+s_weapon_definition *actor_lookup_equipped_weapon_tag(long actor_index)
 {
-	s_equipped_weapon_tag *result = NULL;
+	s_weapon_definition *result = NULL;
 	long weapon_index = actor_find_active_weapon(actor_index);
 
 	if (weapon_index != NONE)
 	{
 		s_moving_object *weapon = moving_object_get(weapon_index);
 
-		result = (s_equipped_weapon_tag *)g_tag_instances[weapon->tag_index & 0xffff].bytes;
+		result = (s_weapon_definition *)g_tag_instances[weapon->tag_index & 0xffff].bytes;
 	}
 	return result;
 }
 
-/* The weapon settings' range of seconds to wait before the first burst. */
-struct s_combat_delay
-{
-	byte unknown00[0x48];
-	real delay_lower;
-	real delay_upper;
-};
-CHECK_OFFSET(s_combat_delay, delay_lower, 0x48);
-CHECK_OFFSET(s_combat_delay, delay_upper, 0x4c);
-
 // Forced fire and prop states at or above the remembered threshold skip the delay.
 // Missing settings give zero ticks but still count as starting the delay.
 // @retail 0x1fee20
-bool actor_start_initial_fire_delay(long actor_index, s_combat_delay const *delay)
+bool actor_start_initial_fire_delay(long actor_index, s_character_weapon_settings const *delay)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool skip_delay = actor->is_fire_forced;
@@ -150,23 +140,13 @@ bool actor_start_initial_fire_delay(long actor_index, s_combat_delay const *dela
 	return !skip_delay;
 }
 
-/* The wait between bursts, in seconds, in a firing pattern (s_combat_blend_values). */
-struct s_combat_wait_range
-{
-	byte unknown00[0x28];
-	real lower;
-	real upper;
-};
-CHECK_OFFSET(s_combat_wait_range, lower, offsetof(s_combat_blend_values, minimum_separation_time));
-CHECK_OFFSET(s_combat_wait_range, upper, offsetof(s_combat_blend_values, maximum_separation_time));
-
 // Scale the random wait between bursts by the team's difficulty modifier.
 // @retail 0x1fed70
-void actor_set_recovery_time(long actor_index, s_combat_wait_range const *range)
+void actor_set_recovery_time(long actor_index, s_combat_blend_values const *range)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	double upper = range->upper;
-	double lower = range->lower;
+	double upper = range->maximum_separation_time;
+	double lower = range->minimum_separation_time;
 	real seconds = (real)(lower + (upper - lower) * slot_random());
 	seconds *= game_get_allegiance_modifier(k_burst_recovery_row, ((s_actor_view *)actor)->team);
 	actor->firing_state_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
@@ -200,14 +180,6 @@ void actor_resolve_aim_direction(long actor_index, vector3f *direction)
 	unit_clamp_aim_direction(object_index, direction, false);
 }
 
-struct s_combat_blend_block
-{
-	byte unknown00[8];
-	long count;
-	s_combat_blend_values *values;
-};
-CHECK_SIZE(s_combat_blend_block, 0x10);
-
 // Gives the firing pattern for the current weapon. With two or more patterns the first two are blended,
 // from the first at blend 0 to the second at 1. False when the character has no pattern for the weapon.
 // @retail 0x1fe1e0
@@ -217,18 +189,18 @@ bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_va
 	long weapon_index = actor_find_active_weapon(actor_index);
 	if (weapon_index != NONE)
 	{
-		s_combat_blend_block *block = (s_combat_blend_block *)actor_get_character_firing_pattern_settings(
+		s_character_weapon_extra *block = (s_character_weapon_extra *)actor_get_character_firing_pattern_settings(
 			actor_index, moving_object_get(weapon_index)->tag_index);
-		if (block && block->count > 0)
+		if (block && block->firing_patterns.count > 0)
 		{
 			// A lone pattern supplies all values without interpolation.
-			s_combat_blend_values const *lower = &block->values[0];
+			s_combat_blend_values const *lower = &((s_combat_blend_values *)block->firing_patterns.address)[0];
 			result = true;
-			if (block->count < 2)
+			if (block->firing_patterns.count < 2)
 				*pattern_out = *lower;
 			else
 			{
-				s_combat_blend_values const *upper = &block->values[1];
+				s_combat_blend_values const *upper = &((s_combat_blend_values *)block->firing_patterns.address)[1];
 				/* Written this way to match the original's code. */
 				real blended_rate = *(real const volatile *)&upper->firing_rate;
 				blended_rate *= blend;

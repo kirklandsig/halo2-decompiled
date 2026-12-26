@@ -258,7 +258,7 @@ long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot
 		iterator.actor_index = actor_index;
 		iterator.reference.block_or_type = _behavior_provoke_ally;
 		iterator.reference.entry_index = NONE;
-		for (s_slot_memory_entry *entry = joint_next_unexpired_invitation(&iterator); entry; entry =
+		for (s_joint_invitation *entry = joint_next_unexpired_invitation(&iterator); entry; entry =
 			joint_next_unexpired_invitation(&iterator))
 		{
 			if (joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))

@@ -212,10 +212,11 @@ struct s_actor_object_sample
 {
 	point3f point;
 	point3f center;
-	vector3f direction;
+	vector3f object_forward;
 	s_location location;
 	vector3f velocity;
 };
+CHECK_OFFSET(s_actor_object_sample, object_forward, 0x18);
 
 // Samples the object's world position and facing, but takes velocity and location from the root object.
 // The sight point is the head marker on bipeds and vehicles and the world position on other objects.
@@ -227,7 +228,7 @@ void actor_sample_object_motion(long object_index, s_actor_object_sample *sample
 	point3f *point_output = &(*sample_reference)->point;
 	s_object_common_datum *object = actor_query_object(object_index);
 	object_get_world_position(object_index, &(*sample_reference)->center);
-	(*sample_reference)->direction = object->forward;
+	(*sample_reference)->object_forward = object->forward;
 	if ((1 << object->object_type) & k_object_unit_mask)
 	{
 		s_object_marker marker;
@@ -585,16 +586,16 @@ void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty)
 	command_script_clear_queue(actor_index);
 
 	// Withdraw outstanding invitations before releasing group membership.
-	for (short memory_index = 0; memory_index < k_maximum_joint_invitations; memory_index++)
+	for (short memory_index = 0; memory_index < k_slot_invitation_count; memory_index++)
 	{
-		if (actor->memory[memory_index].type != NONE)
+		if (actor->joint_invitations[memory_index].type != NONE)
 		{
 			s_actor_view *owner = actor_get(actor_index);
-			s_slot_memory_entry *memory = &owner->memory[memory_index];
+			s_joint_invitation *memory = &owner->joint_invitations[memory_index];
 			joint_state *joint = (joint_state *)(g_joint_states->data + (memory->joint_index & 0xffff) * (long)sizeof(joint_state));
 			joint->participants[memory->participant_index].actor_index = NONE;
 			joint->participants[memory->participant_index].status = _participant_withdrawn;
-			owner->memory[memory_index].type = NONE;
+			owner->joint_invitations[memory_index].type = NONE;
 		}
 	}
 

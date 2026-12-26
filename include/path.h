@@ -17,6 +17,9 @@ enum
 	k_path_saved_link_size = 8
 };
 
+/* Jump surfaces with this bit skip the feasibility test between different path nodes. */
+enum { k_skip_jump_feasibility_flag = 1 };
+
 /* actor_build_path_settings combines character, style and vehicle limits for one search. */
 struct s_path_settings
 {

@@ -134,8 +134,8 @@ inline s_unit_record *actor_unit_get(long object_index)
 	return (s_unit_record *)OBJECT_DATUM_AT(object_index);
 }
 
-// state_ticks is the combat inactivity timer. An awake actor with a threat above search complete
-// counts as engaged for up to 20 seconds of inactivity unless it is retreating.
+// An awake actor with a threat above search complete counts as engaged for up to 20 seconds
+// of inactivity unless it is retreating.
 // @retail 0x1e1de0
 bool actor_is_engaged_in_combat(long actor_index)
 {
@@ -143,7 +143,7 @@ bool actor_is_engaged_in_combat(long actor_index)
 	bool result = true;
 
 	if (actor->is_awake && actor->threat_level > _threat_search_complete &&
-		actor->state_ticks <= g_game_time_globals->ticks_per_second * k_combat_state_seconds)
+		actor->combat_inactivity_ticks <= g_game_time_globals->ticks_per_second * k_combat_state_seconds)
 	{
 		if (actor_behavior_find_level(actor_index, _behavior_retreat_group) != NONE)
 			result = false;
@@ -162,7 +162,7 @@ void actor_request_death(long actor_index, bool silent, bool keep_actor)
 	s_actor_datum *actor = actor_datum_get(actor_index);
 	long squad_index = actor->squad_index;
 
-	if (actor->swarm)
+	if (actor->is_swarm)
 	{
 		if (actor->swarm_index != NONE)
 			swarm_request_creature_deaths(actor->swarm_index, silent);

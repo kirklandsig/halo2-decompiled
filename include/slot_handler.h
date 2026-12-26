@@ -564,7 +564,7 @@ static inline real slot_random_range(real lower, real upper)
 s_tag_element *actor_get_character_vehicle_entry(long actor_index, long definition_index);
 
 /* Advance to the next matching invitation whose expiration tick is still ahead, or return NULL. */
-s_slot_memory_entry *joint_next_unexpired_invitation(s_slot_entry_iterator *iterator);
+s_joint_invitation *joint_next_unexpired_invitation(s_slot_entry_iterator *iterator);
 
 /* Defaults for behaviors that need no work on start, stop or removal. */
 static bool __stdcall slot_start_true(long actor_index, s_slot *slot)

@@ -50,7 +50,7 @@ enum
 
 struct s_pathfinding_data;
 
-/* The evasion test reads the pathfinding block of the current structure BSP, if present. */
+/* Evasion and ramming read the pathfinding block of the current structure BSP, if present. */
 struct s_evasion_structure
 {
 	byte unknown00[0xc4];
