@@ -44,8 +44,8 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
 # The Windows program's: the host layer, which gives it and the port's other host code C's and POSIX's calls, and every file
 # but the gamepads' and the places' Linux ones.
 WINDOWS_HOST_LAYER = ["host_windows.c", "host_windows_files.c", "host_windows_threads.c"]
-WINDOWS_RUNTIME = ["clock_threads.c", "errors.c", "handles.c", "files.c", "saves.c", "paths.c", "drives.c", "times.c",
-                   "memory.c", "code_memory.c", "console.c", "map_packs.c", "save_folders.c", "save_signatures.c", "input.c",
+WINDOWS_RUNTIME = ["clock_threads.c", "game_waits.c", "errors.c", "handles.c", "files.c", "saves.c", "paths.c", "drives.c",
+                   "times.c", "memory.c", "code_memory.c", "console.c", "map_packs.c", "save_folders.c", "save_signatures.c", "input.c",
                    "gamepad_script.c", "gamepad_windows.c",
                    "gamepad_windows_maps.c", "gamepad_reports.c", "gamepad_playstation.c", "gamepad_nintendo.c",
                    "places_windows.c",
@@ -326,7 +326,8 @@ RANKED = [
 ]
 
 # what the runtime gives the port's own host code (the host_*.h headers), as this Linux build has it
-HOST_CALLS = ["port_host_path", "port_host_saves_rest", "port_evdev_attach", "port_gamepad_script_check",
+HOST_CALLS = ["port_host_path", "port_host_saves_rest", "port_host_game_waits",
+              "port_evdev_attach", "port_gamepad_script_check",
               "port_gamepad_script_port", "port_gamepad_backend_calls", "port_gamepad_port_calls", "port_gamepad_stop_rumble",
               "port_host_map_twin", "port_host_unmap_twin", "port_host_physical_protect_call",
               "port_sse_fixup_install", "port_sse_fixup_moves", "port_host_fault_stack", "port_host_interrupt",

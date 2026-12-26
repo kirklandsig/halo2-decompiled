@@ -75,7 +75,8 @@ HOST_TESTS = (
     ("host/decode_test.c", "decode", "random textures ", "a texture's texels as bytes"),
     ("host/code_test.c", "code", "code tries ", "the driver's code kept from run to run"),
     ("host/fraction_test.c", "fraction", "fraction words ", "a depth word's fraction, the exact inverse and root"),
-    ("host/slow_test.c", "slow", "slow frames' lines", "the lines for slow frames"))
+    ("host/slow_test.c", "slow", "slow frames' lines", "the lines for slow frames"),
+    ("host/blank_test.c", "blank", "waits for a blank", "the game's wait for the display"))
 
 # checks of single places in the drawing (faults_test.cpp), a run of the program for each part: on the headless device
 # with eight drawing threads, and on the backend the parts that say something of it (room, wrap and half are the

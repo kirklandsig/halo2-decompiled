@@ -84,7 +84,10 @@ static int port_time_stack[PORT_TIME_DEPTH];
 static uint64_t port_time_since[PORT_TIME_DEPTH];
 static int port_time_depth;
 static uint64_t port_time_last, port_time_frame_start;
-static uint64_t port_time_last_worked, port_time_game_worked;
+/* the measured thread's processor time: at its last look, and what it had since
+   the last frame outside the rare parts */
+static uint64_t port_time_last_worked, port_time_worked_outside;
+static unsigned long port_time_blank_waits; /* since the last frame */
 static uint64_t port_time_first;
 
 static struct port_time_totals port_time_all;
@@ -115,6 +118,17 @@ static int port_time_asked(void)
 		port_time_wanted = (times && *times) || (frames && *frames) ? 2 : port_slow_over() != 0;
 	}
 	return port_time_wanted;
+}
+
+/* whether somebody reads what the thread worked and waited: the lines about
+   slow frames, or the app's report */
+static int port_slow_wanted(void)
+{
+#ifdef PORT_ANDROID_APP
+	return 1;
+#else
+	return port_slow_over() != 0;
+#endif
 }
 
 /* the parts that come some tens of times in a frame at most, and may be
@@ -152,18 +166,39 @@ static int port_time_part_now(void)
 	return i ? port_time_stack[i - 1] : PORT_TIME_GAME;
 }
 
-/* the time since the last look at the clock to the part it belongs to; the
-   thread's processor time of what is the game's own beside it */
+/* the time since the last look at the clock to the part it belongs to */
 static uint64_t port_time_look(void)
 {
-	uint64_t const now = port_time_now(), worked = port_time_wanted == 1 ? port_time_worked() : 0;
-	int const part = port_time_part_now();
-	port_time_all.ns[part] += now - port_time_last;
-	if (part == PORT_TIME_GAME)
-		port_time_game_worked += worked - port_time_last_worked;
+	uint64_t const now = port_time_now();
+	port_time_all.ns[port_time_part_now()] += now - port_time_last;
 	port_time_last = now;
-	port_time_last_worked = worked;
 	return now;
+}
+
+static int port_time_is_rare(int part)
+{
+	return part >= 0 && (port_time_rare >> part & 1);
+}
+
+/* the thread goes from one part to another. In the rare ones it may sleep, or
+   a driver works for it. What it works in the others is asked for only where
+   it comes to a rare one or leaves it, some tens of times in a frame: the
+   system's call for it takes longer than a look at the clock, and a frame has
+   thousands of draws' parts */
+static void port_time_goes(int from, int to)
+{
+	uint64_t worked;
+	if (port_time_is_rare(from) == port_time_is_rare(to) || !port_slow_wanted())
+		return;
+	worked = port_time_worked();
+	if (!port_time_is_rare(from))
+		port_time_worked_outside += worked - port_time_last_worked;
+	port_time_last_worked = worked;
+}
+
+void port_time_blank_wait(void)
+{
+	port_time_blank_waits++;
 }
 
 /* whether this thread is the measured one (the first to ask is; none
@@ -180,7 +215,7 @@ static int port_time_measured(void)
 	{
 		port_time_owner = port_time_this_thread();
 		port_time_first = port_time_last = port_time_frame_start = port_time_now();
-		port_time_last_worked = port_time_wanted == 1 ? port_time_worked() : 0;
+		port_time_last_worked = port_time_worked();
 		__sync_synchronize();
 		port_time_claimed = 2;
 		return 1;
@@ -201,7 +236,10 @@ void port_time_enter(int part)
 	if (port_time_wanted == 1 && !(port_time_rare >> part & 1))
 		part = PORT_TIME_UNTIMED;
 	else
+	{
 		now = port_time_look();
+		port_time_goes(port_time_part_now(), part);
+	}
 	if (port_time_depth < PORT_TIME_DEPTH)
 	{
 		port_time_stack[port_time_depth] = part;
@@ -229,6 +267,7 @@ void port_time_leave(void)
 	}
 	now = port_time_look();
 	part = port_time_stack[--port_time_depth];
+	port_time_goes(part, port_time_part_now());
 	/* a wait for the host device, by the part that asked for it */
 	if (part == PORT_TIME_WAIT)
 	{
@@ -237,6 +276,23 @@ void port_time_leave(void)
 		port_time_all.waits[asker]++;
 		port_slow_waited(now - port_time_since[port_time_depth]);
 	}
+}
+
+/* the game's waits for another thread since the last frame (port/runtime;
+   this folder's tests have none) */
+extern __typeof__(port_host_game_waits) port_host_game_waits __attribute__((weak));
+
+static void port_time_waits(struct port_game_waits *out, struct port_game_waits *at_frame)
+{
+	struct port_game_waits all;
+	int i;
+	if (!port_host_game_waits)
+		return;
+	port_host_game_waits(&all);
+	for (i = 0; i < PORT_WORKS; i++)
+		out->ns[i] = all.ns[i] - at_frame->ns[i];
+	out->own_ns = all.own_ns - at_frame->own_ns;
+	*at_frame = all;
 }
 
 static FILE *port_time_file;
@@ -261,27 +317,33 @@ void port_time_frame(void)
 		ns[i] = port_time_all.ns[i] - port_time_at_frame.ns[i];
 		waits += port_time_all.waits[i] - port_time_at_frame.waits[i];
 	}
-#ifdef PORT_ANDROID_APP
-	measure_picture(frame, ns);
-#endif
 	draws = port_target_counts.backend_draws + port_target_counts.software_draws;
 	triangles = port_target_counts.triangles;
-	if (port_slow_over())
+	if (port_slow_wanted())
 	{
+		static struct port_game_waits waits_at_frame;
 		struct port_slow_frame slow;
+		uint64_t const worked = port_time_worked();
 		memset(&slow, 0, sizeof(slow));
 		slow.frame_ns = frame;
 		memcpy(slow.ns, ns, sizeof(slow.ns));
-		/* (with every part timed the game's thread is not looked at: its
-		   work is then all the time in no part) */
-		slow.worked_ns = port_time_wanted == 1 && port_time_last_worked ? port_time_game_worked : frame;
+		port_time_worked_outside += worked - port_time_last_worked;
+		port_time_last_worked = worked;
+		slow.worked_ns = worked ? port_time_worked_outside : frame;
+		port_time_worked_outside = 0;
+		port_time_waits(&slow.waits, &waits_at_frame);
+		slow.held = port_time_blank_waits > 1 ? port_time_blank_waits - 1 : 0;
 		slow.second = (unsigned long)((now - port_time_first) / 1000000000u);
 		slow.draws = draws - port_time_at_frame.draws;
 		slow.triangles = triangles - port_time_at_frame.triangles;
 		slow.on_card = port_vulkan_on();
-		port_slow_frame(&slow);
+#ifdef PORT_ANDROID_APP
+		measure_picture(&slow);
+#endif
+		if (port_slow_over())
+			port_slow_frame(&slow);
 	}
-	port_time_game_worked = 0;
+	port_time_blank_waits = 0;
 	if (!port_time_file_asked)
 	{
 		char const *path = getenv("HALO2_PORT_GRAPHICS_TIMES");
@@ -357,6 +419,22 @@ void port_time_count(int what)
 {
 	if (what >= 0 && what < 4)
 		port_time_all.counts[what]++;
+}
+
+void port_time_all_parts(int all)
+{
+	static int raised;
+	if (all && port_time_wanted == 1)
+	{
+		raised = 1;
+		port_time_wanted = 2;
+	}
+	else if (!all && raised)
+	{
+		raised = 0;
+		port_time_last_worked = port_time_worked();
+		port_time_wanted = 1;
+	}
 }
 
 void port_time_totals_get(struct port_time_totals *out)

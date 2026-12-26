@@ -21,7 +21,10 @@
    memory with a target in rows (as the sky that water mirrors does with
    others of the frame), and each is drawn over in part by turns, so that every word of the
    one has to be in its place in the other: nothing comes back for that
-   either. */
+   either. Part five: a picture drawn once for each of its levels, as the
+   game draws the light that water throws on a wall, and read as one
+   texture; two of them in one draw, and again after one level alone was
+   drawn over. */
 
 #include "test_drawing.h"
 
@@ -421,6 +424,70 @@ static void shared_draw(int k, int first, int frame)
 	D3DDevice_SetTexture(0, NULL);
 }
 
+/* part five */
+enum { PICTURES = 2, STEPS = 3 };
+static D3DTexture *leveled[2][PICTURES];   /* drawn into, and the same words written into the memory */
+
+static void leveled_make(void)
+{
+	for (int way = 0; way < 2; way++)
+		for (int k = 0; k < PICTURES; k++)
+			leveled[way][k] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, LEVELS, 0, (D3DFORMAT)(k ? 0x07 : 0x06), D3DRTYPE_TEXTURE);
+}
+
+/* a level gets the noise from a row and a column on, one of its own for each picture, level and step */
+static void level_fill(int way, int k, int level, int step)
+{
+	int const side = SIDE >> level, from = 1 + 5 * k + 3 * level + 7 * step;
+	D3DLOCKED_RECT source, locked;
+	if (!way)
+	{
+		D3DSurface *const surface = D3DTexture_GetSurfaceLevel2(leveled[way][k], level);
+		shared_target(surface, side, side);
+		corner_of corners[4];
+		for (int i = 0; i < 4; i++)
+		{
+			corner_of const at = { i == 1 || i == 2 ? (float)side : 0.0f, i >= 2 ? (float)side : 0.0f, 1.0f, { { 0 } } };
+			corners[i] = at;
+			corners[i].sets[0][0] = at.x + from;
+			corners[i].sets[0][1] = at.y + from;
+			corners[i].sets[0][3] = 1.0f;
+		}
+		quad(corners);
+		D3DDevice_SetTexture(0, NULL);
+		D3DResource_Release(surface);
+		return;
+	}
+	D3DTexture_LockRect(noise, 0, &source, NULL, 0);
+	D3DTexture_LockRect(leveled[way][k], level, &locked, NULL, 0);
+	for (int y = 0; y < side; y++)
+		for (int x = 0; x < side; x++)
+			((DWORD *)locked.pBits)[swizzled(x, y, side, side)] = ((DWORD const *)((BYTE const *)source.pBits +
+				((y + from) % SIDE) * source.Pitch))[(x + from) % SIDE];
+	D3DTexture_UnlockRect(leveled[way][k], level);
+	D3DTexture_UnlockRect(noise, 0);
+}
+
+/* both pictures in rectangles that shrink them past their last level, by the nearest level and by two of them; the
+   second is read where the first pushes it, in the same draw */
+static void leveled_read(int way, int step)
+{
+	static float const sides[5] = { 64.0f, 45.0f, 27.0f, 16.0f, 9.0f }, m[4] = { 0.11f, -0.07f, 0.05f, 0.13f };
+	D3DDevice_SetTexture(0, leveled[way][0]);
+	D3DDevice_SetTexture(1, leveled[way][1]);
+	for (int i = 0; i < 20; i++)
+	{
+		int const shown = i / 5 % 2;
+		sampler_states(0, i & 1 ? D3DTEXF_LINEAR : D3DTEXF_POINT, i < 10 ? D3DTEXF_POINT : D3DTEXF_LINEAR, 1, 1);
+		sampler_states(1, i & 1 ? D3DTEXF_POINT : D3DTEXF_LINEAR, i < 10 ? D3DTEXF_LINEAR : D3DTEXF_POINT, 1, 1);
+		push_numbers(1, m);
+		use_pixel_program(2, 0, 0, shown);
+		plain_quad(i % 5 * 70.0f + i / 10 * 350.0f, step * 160.0f + shown * 70.0f, sides[i % 5], 1.0f);
+	}
+	D3DDevice_SetTexture(0, NULL);
+	D3DDevice_SetTexture(1, NULL);
+}
+
 static D3DSurface *g_back, *g_depth;
 static D3DVIEWPORT8 const g_view = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 static unsigned long g_brought;   /* copies from the backend's images to the memory while targets were read as textures */
@@ -542,8 +609,43 @@ static void reads_in_shared_memory(void)
 			words = (words ^ ((DWORD const *)locked.pBits)[i]) * 16777619u;
 		D3DTexture_UnlockRect(shared[k], 0);
 	}
-	printf("water %d %08lx\nwater %d %08lx\nbrought back %lu\n", FRAMES + 1, (unsigned long)sum, FRAMES + 2,
-		(unsigned long)words, g_brought);
+	printf("water %d %08lx\nwater %d %08lx\n", FRAMES + 1, (unsigned long)sum, FRAMES + 2, (unsigned long)words);
+}
+
+/* pictures drawn a level at a time, read with their levels, against the same words written into the memory. A step
+   draws all levels, or one of one picture alone, and reads both */
+static void reads_levels_that_were_drawn(void)
+{
+	DWORD sums[2] = { 0, 0 };
+	unsigned long before[8], after[8];
+	bool same = true;
+	leveled_make();
+	for (int frame = 0; frame < 4; frame++)
+	{
+		int const way = frame & 1;
+		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
+		port_backend_counts(before);
+		begin_picture();
+		for (int step = 0; step < STEPS; step++)
+		{
+			for (int k = 0; k < PICTURES; k++)
+				for (int level = 0; level < LEVELS; level++)
+					if (!step || (k == step - 1 && level == step))
+						level_fill(way, k, level, step + frame / 2);
+			D3DDevice_SetRenderTarget(g_back, g_depth);
+			D3DDevice_SetViewport(&g_view);
+			leveled_read(way, step);
+		}
+		port_backend_counts(after);
+		g_brought += after[4] - before[4];
+		sums[way] = checksum(g_back, WIDTH, HEIGHT);
+		same = same && (!way || sums[0] == sums[1]);
+		D3DDevice_Swap(0);
+		D3DResource_Release(g_back);
+	}
+	printf("water %d %08lx\nbrought back %lu\n", FRAMES + 3, (unsigned long)sums[0], g_brought);
+	TEST_CHECK("water", "a picture drawn a level at a time and read with its levels gives what the same words in the memory "
+		"give, two of them in one draw, and after one level was drawn over", same);
 }
 
 int main()
@@ -572,6 +674,7 @@ int main()
 	random_frames();
 	reads_what_was_drawn();
 	reads_in_shared_memory();
+	reads_levels_that_were_drawn();
 	port_backend_counts(counts);
 	printf("frames checked %lu, different %lu, draws on the backend %lu\n", counts[6], counts[7], counts[0]);
 	D3DResource_Release(g_depth);

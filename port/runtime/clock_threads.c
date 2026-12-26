@@ -18,7 +18,8 @@
      semaphore counting queued tasks (at most 150), all waited on with
      INFINITE; no result of these calls is read.
    - SwitchToThread and Sleep(0) (dialog_callbacks.cpp) give up the processor
-     while the game polls for a task to finish.
+     while the game polls for a task to finish. The first counts the time
+     (game_waits.c).
    - GetCurrentThreadId: saved_game_locations.cpp and saved_game_file_lock.cpp compare
      it with a thread recorded earlier. */
 
@@ -38,6 +39,7 @@
 #endif
 
 #include "runtime.h"
+#include "game_waits.h"
 #include "monotonic.h"
 #include "host_faults.h" /* port_host_fault_stack */
 
@@ -160,7 +162,7 @@ void __stdcall port_OutputDebugStringA(char const *text)
 PORT_EXPORT(SwitchToThread, "_SwitchToThread@0");
 void WINAPI port_SwitchToThread(void)
 {
-	sched_yield();
+	port_wait_turn(__builtin_return_address(0));
 }
 
 PORT_EXPORT(Sleep, "_Sleep@4");

@@ -237,6 +237,7 @@ public class Test {
         assert saved.startsWith("Run cut off") && !saved.contains("Private");
         assert saved.contains("Pictures 17, menus 3 mean 17 ms, levels 2 mean 34 ms");
         assert saved.contains("Time in ms, game 32, vertex 7, drawing 35, driver 22, chip wait 15, showing 6, pacing 1");
+        assert saved.contains("Waiting in ms, checkpoint 3, level data 9, map copy 4, saves 1, files 2, memory 8, processor 11, pictures held 14");
         assert saved.contains("First picture pending, programs 5");
         assert Bridge.stop() == 0;
         String end = run.finish(LastRun.Ending.PLAYER, Bridge.result());
@@ -244,7 +245,7 @@ public class Test {
         File file = new File(folder, "last-run.txt");
         assert !new String(Files.readAllBytes(file.toPath()), "UTF-8").contains("Private");
         try (FileWriter out = new FileWriter(file, true)) {
-            out.write("Pictures 1, menus Private, levels 0\nTime in ms, game 0, vertex Player\n" +
+            out.write("Pictures 1, menus Private, levels 0\nTime in ms, game 0, vertex Player\nWaiting in ms, checkpoint Player\n" +
                     "First picture 3500 ms, programs 5 level.map\nwindow: /Private/maps\n");
         }
         assert new LastRun(folder).read().equals(end);

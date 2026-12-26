@@ -82,15 +82,18 @@ void port_android_program_made(void)
 	pthread_mutex_unlock(&session->lock);
 }
 
-static void measure_picture(uint64_t frame, const uint64_t ns[PORT_TIME_PARTS])
+_Static_assert(PORT_WORKS == sizeof(((struct port_pictures *)0)->files) / sizeof(uint64_t), "one time for each kind of file work");
+
+static void measure_picture(const struct port_slow_frame *picture)
 {
+	const uint64_t *ns = picture->ns;
 	pthread_mutex_lock(&session->lock);
 	struct port_pictures *p = &session->progress.pictures;
 	if (current_picture != LOADING)
 	{
 		struct port_picture_times *group = current_picture == MENU ? &p->menus : &p->levels;
 		group->count++;
-		group->ns += frame;
+		group->ns += picture->frame_ns;
 	}
 	/* These parts are exclusive. The window handoff is timed with the
 	   frame file. Pacing is a separate wait imposed by the game. */
@@ -103,5 +106,9 @@ static void measure_picture(uint64_t frame, const uint64_t ns[PORT_TIME_PARTS])
 	p->wait += ns[PORT_TIME_WAIT];
 	p->show += ns[PORT_TIME_PRESENT] + ns[PORT_TIME_FILE];
 	p->pace += ns[PORT_TIME_PACE];
+	for (int i = 0; i < PORT_WORKS; i++)
+		p->files[i] += picture->waits.ns[i];
+	p->still += port_slow_rest(picture).still;
+	p->held += picture->held;
 	pthread_mutex_unlock(&session->lock);
 }

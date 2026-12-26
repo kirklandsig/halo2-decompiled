@@ -83,6 +83,7 @@ paths, and the tests compare the two pixel for pixel.
 | **Frames left out, measurements, notes** | |
 | `graphics_frames.c` | which presented frames are drawn |
 | `graphics_time.c`, `graphics_slow.c` | where a frame's time goes; the log's line for a slow frame |
+| `blank_wait.cpp` | the game's own wait for the display. The console's is a loop that keeps the processor busy for most of a picture; here the thread sleeps until the same blank |
 | `graphics_record.c`, `graphics_passed.c` | a record of the words the game writes into the push buffer itself; the device's own list of what the game sets and it does not carry out |
 | **Headers** | |
 | `graphics.h` | the headers by subject, all of them, for tests and other folders; a file here includes those it uses. `graphics_core.h` is what every file needs. Those with `_internal.h`, `graphics_present.h` and `graphics_stages.h` are for the few files their first lines name. `graphics_test_calls.h` and `pixel_counts.h` have what the tests ask the device besides the game's calls: its counts and switches |
@@ -505,6 +506,12 @@ the software path has, so a texel's value is the same.
 - **Render targets are read from their own images**, without a copy, where the
   texture is the target's whole surface, also under a colour sign. A draw that
   reads the target it draws into reads a copy made on the card.
+- **A picture with levels of its own.** The light that water throws on a wall is a
+  small moving picture, drawn anew for each such light of each view, once for each of
+  its three levels; some materials have one too. Each level is a target with an image
+  of its own, and the texture is made of them on the card, again when one has changed.
+  Nothing of it comes back to the memory: that would be a wait for the card a level,
+  21 in one picture of three views, and every texture compared again after each.
 - **How many.** 1,024 images and 768 MB; past that the one unread for longest goes.
   Where the processor draws, past 384 MB those go that no draw has read for ten
   seconds, never what a view reads in every frame.
@@ -628,8 +635,28 @@ game stutter can send (`HALO2_PORT_SLOW_FRAMES`):
 
     graphics: a slow frame, 1:05 into the run: 200 ms, those before it 33. 120 ms the card's driver made 2 shaders that nothing had drawn with before; 40 ms 30 textures were made ready for the card (12.4 MB); ...
 
+The words tell work from waiting:
+
+| Words | What it was |
+| --- | --- |
+| the game worked and drew | the processor time of the game's thread: its own code, vertices, triangles. A loop that waits is not in it |
+| the game waited for (its checkpoint, a level's data, a map's copy on its way to the disk, a save, a file) | a loop of the game that asks for the end of some file work, named by the file the file thread had in hand. "Memory or another thread": it had none |
+| the game held 2 pictures back | after a return to a checkpoint, a cut or a new part of a level the game makes three pictures and shows the last, once its textures and shapes are read. The console does the same: 100 ms on any processor |
+| waited for the display | the frame did little else: the one before it was late, or the PC was |
+| the game's thread stood still | it had no processor, or it read a file itself |
+
 After 24 lines one comes every four seconds at most, and a last one at the program's
 end sums them up (`graphics_slow.c`).
+
+**A rate that stays low** is another matter: a picture that takes 45 ms again and again is
+no slow one beside those before it. When fewer than 28 pictures a second came for two
+seconds (at 50 Hz fewer than 23), the parts of the next 30 are timed, and if those were
+slow too a line has their mean, again every 900 pictures while it lasts:
+
+    graphics: 22.2 pictures a second, 1:03 into the run. One took 45.0 ms: 21.8 the game, 3.0 triangles and clears, 7.0 vertices, 2.3 textures compared, 11.0 waiting for the card (a picture the game reads: 10.5, 21.0 times; ...). In it: draws 412, triangles 31200, passes 2, copies 21, pictures brought back from the card 21, textures compared 168 (10752 KB)
+
+A wait that comes many times in a picture, or a picture brought back in every one, is a
+fault of the port's. Until the rate falls this costs an addition a frame.
 
 ## A card that is lost, hangs or is short of memory
 
@@ -723,7 +750,7 @@ None of them is needed: the port's start files choose the graphics card.
 | `HALO2_PORT_VULKAN_DEVICE` | a part of the card's name, where there are several |
 | `HALO2_PORT_RASTER_HALF` | `1`: the software path works out every second row of the scene and gives it to the row below too; `2`: every second column too; the menus, text and display keep every pixel |
 | `HALO2_PORT_RASTER_THREADS` | the software path's drawing threads, up to 32 (unset: by the processors) |
-| `HALO2_PORT_SLOW_FRAMES` | the milliseconds from which a frame gets its line in the log (unset 60); `0`: none does |
+| `HALO2_PORT_SLOW_FRAMES` | the milliseconds from which a frame gets its line in the log (unset 60); `0`: none does, nor does a rate that stays low |
 
 ### The backend's room and its shaders
 
@@ -834,7 +861,7 @@ run that only turns a setting must leave the very same pictures and depth words.
 | names, settings | the screens in `test.py` | every name the device defines is one the game uses, with the symbol a game object refers to; the settings told here are those the files read |
 | calls | `device_test.cpp` | each of the 89 names does what its callers rely on; start-up, reset and shutdown in the game's order; memory level over forty resets |
 | push record | `record_test.cpp` | the recorder's table for each of the five writers |
-| host programs | `host/program_test.c`, `wide_test.c`, `stream_test.c`, `limits_test.c`, `shapes_test.c`, `slow_test.c`, `decode_test.c`, `fraction_test.c` | random vertex programs, triangles, streams, lists and textures: every faster form gives the plain one's bits, not-a-number included; the device at its limits; a damaged file of shapes; the words of a slow frame's line; every depth word to a depth buffer's fraction and back; one over every fraction, and its square root, in the shaders' exact steps, and every whole number over a constant |
+| host programs | `host/program_test.c`, `wide_test.c`, `stream_test.c`, `limits_test.c`, `shapes_test.c`, `slow_test.c`, `blank_test.c`, `decode_test.c`, `fraction_test.c` | random vertex programs, triangles, streams, lists and textures: every faster form gives the plain one's bits, not-a-number included; the device at its limits; a damaged file of shapes; the words of a slow frame's line; every depth word to a depth buffer's fraction and back; one over every fraction, and its square root, in the shaders' exact steps, and every whole number over a constant |
 | numbers C leaves open | the same and `code_test.c`, on a build that stops at them | no number too large for its whole number, no address past the end |
 | the frame's pixels | `frame_test.cpp`, about twenty ways | clears, viewports, locks, the flip, the window on its library's dummy driver, the frame file on its thread, no Vulkan device to be had |
 | geometry | `draw_test.cpp`, the same ways and the vertex settings | primitives of every kind the game gives, lines (48 anywhere against the console's rule), points, push words, streams, reused vertices |
@@ -843,7 +870,7 @@ run that only turns a setting must leave the very same pictures and depth words.
 | equal depth | `depth_test.cpp`, ten runs | surfaces drawn, cleared or written through a lock, then drawn again where the depth is equal: no pixel is missed, on both depth formats, also when all shaders or some divide by the reciprocal; a depth offset of so many steps moves each word by that many, in each of the software path's loops too |
 | stipple, outside | `stipple_test.cpp`, `outside_test.cpp` | random patterns, with depth, stencil and counts; triangles left out change no pixel |
 | two sides, brightness | `twosided_test.cpp`, `gamma_test.cpp` | a colour for each side in every vertex form; the curve on the file and the window, once |
-| water | `water_test.cpp` | texture mode 6 against its rule, fed by a pair, a compressed texture and one of whole colours under every colour sign, and by one the frame has just drawn, also where that shares its memory with a target in rows: nothing comes back from the card for it |
+| water | `water_test.cpp` | texture mode 6 against its rule, fed by a pair, a compressed texture and one of whole colours under every colour sign, and by one the frame has just drawn, also where that shares its memory with a target in rows, and by pictures drawn a level at a time, two in one draw: nothing comes back from the card for any of them |
 | cards that are not here | `draw_test.cpp`, `pixel_test.cpp`, `twosided_test.cpp`, `water_test.cpp` under the watch, thirty-six runs; three of the programs on a card maker's own driver open without its card, eighteen runs, where one is installed | made-up cards that answer as the three big makers' usual ones and three phones' do, one whose first memory the processor sees is not coherent, all dividing by a reciprocal, one with the specification's least limits, no feature and no extension, its queues in one family or two: the same pictures, and nothing asked past what each promises; the driver makes every shader and pipeline for each generation of its cards (no pixel is looked at) |
 | the lighter way | `pixel_test.cpp`, `draw_test.cpp`, `twosided_test.cpp`, `frame_test.cpp`, sixteen runs, on the software driver and as three phones; six more cards choose | every scene within 8 steps of the exact picture, but for 64 pixels at edges; who takes it unasked |
 | what a player is told | `draw_test.cpp` under the watch, eleven runs | no loader, one without a call, layers of other programs', no driver, no device, a driver that does not start, two cards, a name neither has, a first card that cannot be opened: the log's line for each, and the processor draws wherever no card can |

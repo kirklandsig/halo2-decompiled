@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <inttypes.h>
 #include "app.h"
+#include "../../runtime/host_waits.h"
 #ifdef __ANDROID__
 #include <android/native_window_jni.h>
 #endif
@@ -67,7 +68,7 @@ static uint64_t mean(struct port_picture_times group)
 
 METHOD(jbyteArray, last)(CLASS)
 {
-	char text[4096 + 512], first[32];
+	char text[4096 + 1024], first[32];
 	struct port_progress status = port_status();
 	struct port_pictures p = status.pictures;
 	if (p.first_ns)
@@ -75,16 +76,20 @@ METHOD(jbyteArray, last)(CLASS)
 	else
 		strcpy(first, "pending");
 	/* The game's circular log can wrap in the middle of a frame. Keep
-	   the three complete lines separate until the reader asks for them. */
+	   the four complete lines separate until the reader asks for them. */
 	port_last(text, 4096);
 	size_t used = strlen(text);
 	snprintf(text + used, sizeof(text) - used,
 		"\nPictures %" PRIu64 ", menus %" PRIu64 " mean %" PRIu64 " ms, levels %" PRIu64 " mean %" PRIu64 " ms\n"
 		"Time in ms, game %" PRIu64 ", vertex %" PRIu64 ", drawing %" PRIu64 ", driver %" PRIu64
 		", chip wait %" PRIu64 ", showing %" PRIu64 ", pacing %" PRIu64 "\n"
+		"Waiting in ms, checkpoint %" PRIu64 ", level data %" PRIu64 ", map copy %" PRIu64 ", saves %" PRIu64
+		", files %" PRIu64 ", memory %" PRIu64 ", processor %" PRIu64 ", pictures held %" PRIu64 "\n"
 		"First picture %s, programs %" PRIu64 "\n",
 		status.frames, p.menus.count, mean(p.menus), p.levels.count, mean(p.levels),
-		ms(p.game), ms(p.vertex), ms(p.draw), ms(p.driver), ms(p.wait), ms(p.show), ms(p.pace), first, p.programs);
+		ms(p.game), ms(p.vertex), ms(p.draw), ms(p.driver), ms(p.wait), ms(p.show), ms(p.pace),
+		ms(p.files[PORT_WORK_CHECKPOINT]), ms(p.files[PORT_WORK_LEVEL]), ms(p.files[PORT_WORK_COPY]), ms(p.files[PORT_WORK_SAVE]),
+		ms(p.files[PORT_WORK_FILE]), ms(p.files[PORT_WORK_NONE]), ms(p.still), p.held, first, p.programs);
 	return utf8(env, text);
 }
 

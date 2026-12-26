@@ -61,7 +61,7 @@ start several times, `player_checks.py` the ways a desktop starts the program, a
 | Test | What it tries |
 | --- | --- |
 | `clock_threads_test.cpp`, `times_test.cpp`, `time_stamp_test.cpp` | the clock, threads, mutexes, semaphores, waits; the file times; the processor's counter as the game reads it |
-| `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, names in another case, two handles on one file, the flushes and the length of a map's copy, times to 100 ns; a user Windows names no folder for; the game's file code |
+| `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, names in another case, two handles on one file, the flushes and the length of a map's copy, the game's waits by their file, times to 100 ns; a user Windows names no folder for; the game's file code |
 | `memory_test.cpp` | blocks, the physical memory, one block at two addresses, written code |
 | `places_test.cpp` | something put into a fixed place before the program's first instruction |
 | `console_test.cpp` | settings, saved games, two copies at one save, signatures, launching |
@@ -138,6 +138,7 @@ Files with no game name of their own:
 | `gamepad_reports.c`, `gamepad_playstation.c`, `gamepad_nintendo.c` | Windows: the pads read by their own reports, and what each kind's say |
 | `gamepad_script.c` | the scripted gamepad |
 | `drives.c` | what is wrong with the drives' folders, in words; the lock against a second copy |
+| `game_waits.c`, `game_waits.h` | how long the game's thread waited in its loops, by the file the file thread had in hand |
 | `player.c` | Linux: a start with no terminal, the log, the message windows; both: the lines for the player |
 | `log_limit.c` | the log's length |
 | `saves.c` | writing and recovering individual save files and reserving disk space |
@@ -183,6 +184,7 @@ include the headers alike. Each header's comments have the details.
 | | `port_host_player_note(prefix, text)` | the same line with no message window |
 | | `port_host_player_unread()` | 1 where nobody reads the standard error |
 | | `port_host_player_no_window(why)` | the window could not be opened ("No window to open") |
+| `host_waits.h` | `port_host_game_waits(out)` | the waits of the calling thread, which is the game's from its first call on. Such a loop keeps the processor busy, so the thread's own time cannot tell it from work |
 | `host_faults.h` | `port_sse_fixup_install()`, `port_sse_fixup_moves(places)` | the fix-up in front of whatever handles faults; its counts. Code that sets a SIGSEGV action of its own calls the first again after it |
 | | `port_host_fault_stack()` | Linux: a signal stack for the calling thread. **Host code calls it first in each thread it starts with `pthread_create`** |
 | | `port_host_interrupt()`; `port_host_end_limit(status)` | ends the run as Ctrl+C does; Linux: an end by `exit` that is about to begin gets its 15 seconds |
@@ -286,7 +288,8 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `
 - **The copies go to the disk as they are written**, as on the console: a thread of the runtime's (`port_flusher` in
   `files.c`) flushes a file the game opened unbuffered, 4 MB and more at a time. The game has one thread for files,
   textures and sounds alike. It waits 0.15 s at most for such a flush, and not for the next four where that was too
-  short: another program keeps the disk busy. It waits for the disk at a copy's end and from 32 MB behind. A flush
+  short: another program keeps the disk busy. It waits no longer either once the game stands and waits for it, as at
+  a return to a checkpoint: the flush goes on beside it. It waits for the disk at a copy's end and from 32 MB behind. A flush
   that fails is a later write's failure, so no copy with a lost piece gets the header that calls it whole, and one cut
   off, also by the power, is made again.
 

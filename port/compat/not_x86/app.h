@@ -23,6 +23,11 @@ struct port_pictures
 {
 	struct port_picture_times menus, levels;
 	uint64_t game, vertex, draw, driver, wait, show, pace;
+	/* Of the game's time, what it waited for another thread, by what the
+	   file thread had in hand (enum port_file_work in host_waits.h). Then
+	   what the game, vertex and drawing parts had no processor for, and
+	   the pictures the game made and held back. */
+	uint64_t files[6], still, held;
 	/* Active time since launch. Zero means no picture yet or no wait. */
 	uint64_t first_ns, programs, waiting_since;
 };

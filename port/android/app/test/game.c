@@ -16,7 +16,8 @@ int port_start(const struct port_setting_pair *files, size_t count)
 	status = (struct port_progress){.state = PORT_RUNNING, .frames = 17, .nanoseconds = 2999999999,
 		.pictures = {.menus = {3, 51000000}, .levels = {2, 67000000}, .programs = 5, .waiting_since = 1000000000,
 			.game = 32000000, .vertex = 7000000, .draw = 35000000, .wait = 15000000,
-			.driver = 22000000, .show = 6000000, .pace = 1000000}};
+			.driver = 22000000, .show = 6000000, .pace = 1000000, .still = 11000000, .held = 14,
+			.files = {8000000, 3000000, 9000000, 4000000, 1000000, 2000000}}};
 	return 0;
 }
 

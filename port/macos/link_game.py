@@ -25,9 +25,7 @@ sys.dont_write_bytecode = True
 
 
 # plain C inside the image, by its file name
-GUEST_C = ["port/macos/guest/strings.c", "port/macos/guest/vblank_wait.c"]
-# the game's functions a file of port/macos/guest stands before: the game's own takes this name
-BEFORE = {"?main_time_wait_for_vblank@@YAXXZ": "port_mac_vblank_original"}
+GUEST_C = ["port/macos/guest/strings.c"]
 
 
 def load(name, path):
@@ -159,10 +157,7 @@ def main():
     def copy(numbered):
         number, obj = numbered
         new, names = out / "copies" / ("%05d_%s" % (number, obj.name)), out / "copies" / ("%05d.map" % number)
-        # a definition another file stands before is renamed; who calls the name reaches that file
-        own_names = {n for n, k in tables[obj] if k in "TW"} if obj.parent != out / "own" else set()
-        names.write_text("".join("%s %s\n" % (n, n in own_names and BEFORE.get(n) or n.replace("@", "~"))
-                                 for n in sorted({n for n, _ in tables[obj]}) if "@" in n))
+        names.write_text("".join("%s %s\n" % (n, n.replace("@", "~")) for n in sorted({n for n, _ in tables[obj]}) if "@" in n))
         run(["llvm-objcopy"] + arm.GAME_COPY + ["--weaken-symbol=" + n for n in weak.get(obj, [])] +
             ["--redefine-syms=" + str(names), obj, new])
         names.unlink()

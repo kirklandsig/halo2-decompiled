@@ -98,6 +98,12 @@ starting another game. The report includes
 * time on the drawing thread for the game, vertex programs, other drawing,
   making programs, waiting for the chip, showing pictures and pacing.
   Work done in parallel appears only where this thread waits for it.
+* what the game waited for, as part of its time: its checkpoint, a level's
+  data, a map's copy on its way to storage, saves, other files, memory.
+  "Processor" is the time in which the game, vertex and drawing parts had
+  none. "Pictures held" counts those the game makes and does not show at a
+  return to a checkpoint, a cut or a new place, three for one as on the
+  console.
 * active time from launch to the first visible menu or level picture and
   the number of drawing programs made by then. Pauses stop the clock.
 

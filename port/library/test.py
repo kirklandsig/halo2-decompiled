@@ -123,7 +123,8 @@ def measure(family, game, base, log):
     if family == "compression":
         for n in ("loop_allocator", "loop_allocator_zlib"):
             support.append(compile_one(game, ROOT / "src" / (n + ".cpp"), log))
-        support.append(compile_one(host, base / "runtime" / "clock_threads.c", log))
+        for n in ("clock_threads", "game_waits"):
+            support.append(compile_one(host, base / "runtime" / (n + ".c"), log))
     if family == "pages":
         support.append(compile_one(host, base / "compat" / "msvc_runtime.c", log))
     fixture = compile_one(game, LIBRARY / (family + "_test.cpp"), log)

@@ -386,6 +386,11 @@ long g_415440; char *g_415444, *g_415448, *g_415460, *g_4154d8, *g_46fbf0; unsig
 struct s_current_game *g_current_game;
 void sound_system_update_while_waiting(void) {}
 bool cutscene_is_playing(void) { return false; }
+/* and the counts of its wait for the display (port/graphics/blank_wait.cpp) */
+struct s_connection_counter { long low, high; } g_main_time_last_frame_vblank_count;
+struct s_counters_storage { s_connection_counter current, previous; } g_counters_storage;
+struct s_frame_timing { short frame_interval, requested_interval; bool frame_due; } g_frame_timing;
+__int64 g_main_time_wait_begin_vblank_count, g_main_time_wait_end_vblank_count;
 /* and for a player who aims with the mouse itself (port/window/mouse_look.cpp) */
 struct s_record_pool *g_player_records, *g_object_headers;
 struct s_tag_header_globals *g_globals_tag;

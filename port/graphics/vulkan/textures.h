@@ -377,6 +377,8 @@ static int port_vk_texture_unchanged(struct port_vulkan_texture *texture, struct
 		!port_vk_texture_spans(s, levels, hashed, texture->kept, 1);
 	port_vk_compare_count[0]++;
 	port_vk_memory_compares[0]++;
+	port_slow_count(PORT_SLOW_COMPARES, 1);
+	port_slow_count(PORT_SLOW_COMPARE_BYTES, (unsigned long)texture->kept_size);
 	if (same)
 		port_vk_texture_compared(texture);
 	else
