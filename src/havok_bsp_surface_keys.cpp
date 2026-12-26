@@ -154,9 +154,8 @@ struct s_object_header_view
 	s_object_view *object;
 };
 
-// Finds the model, the collision model, the permutations of the regions and the transforms of the nodes of an
-// object. Returns false and sets nothing if the object has no collision model. The volatile read is there to
-// match the original's code.
+// Finds the object's model, collision model, selected region permutations and node transforms. Leaves the lookup
+// untouched if either model is missing. The volatile read is there to match the original's code.
 // @retail 0x1efb40
 bool s_collision_model_lookup::initialize(long object_handle)
 {
@@ -307,7 +306,11 @@ bool s_collision_model_walk::advance()
 	{
 		s_item *bsp_entry = &permutation->items[next_bsp_index];
 
-		bsp_key = ((((((current_permutation & k_collision_bsp_key_field_mask) | (current_region << k_collision_bsp_key_field_bits)) << k_collision_bsp_key_field_bits) | (next_bsp_index & k_collision_bsp_key_field_mask)) << k_collision_bsp_key_field_bits) | (bsp_entry->node_index & k_collision_bsp_key_field_mask));
+		// From high byte to low, pack the region, permutation, BSP and node.
+		bsp_key = ((((((current_permutation & k_collision_bsp_key_field_mask) |
+			(current_region << k_collision_bsp_key_field_bits)) << k_collision_bsp_key_field_bits) |
+			(next_bsp_index & k_collision_bsp_key_field_mask)) << k_collision_bsp_key_field_bits) |
+			(bsp_entry->node_index & k_collision_bsp_key_field_mask));
 		current_bsp = bsp_entry->data;
 	}
 
@@ -344,7 +347,8 @@ struct s_mix_values
 	signed char values[k_maximum_model_regions];
 };
 
-/* These fields initialize s_collision_model_walk. The collision_model holds the address of the collision model. */
+/* The first fields of s_collision_model_walk. values holds one selected permutation per collision region.
+   The first call to advance supplies current_bsp. */
 struct s_mix_output
 {
 	long collision_model;
@@ -485,7 +489,10 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 			{
 				// After the first byte, g_breakable_surface_state holds 256 bits per structure.
 				long bit = surface->bit;
-				if (bit != NONE && !(((dword *)(g_breakable_surface_state + 1))[g_scenario_loaded_structure * k_breakable_surface_structure_dwords + (bit >> 5)] & (1 << (bit & 31))))
+				if (bit != NONE &&
+					!(((dword *)(g_breakable_surface_state + 1))[
+						g_scenario_loaded_structure * k_breakable_surface_structure_dwords + (bit >> 5)] &
+						(1 << (bit & 31))))
 				{
 					result = false;
 				}
@@ -504,7 +511,8 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 			}
 			else
 			{
-				s_surface_object_header *header = &((s_surface_object_header *)g_object_headers->data)[scenery_object_index & k_datum_index_mask];
+				s_surface_object_header *header =
+					&((s_surface_object_header *)g_object_headers->data)[scenery_object_index & k_datum_index_mask];
 				if (header->flags & k_object_header_pending_deletion_flag)
 				{
 					result = false;
@@ -536,7 +544,7 @@ struct s_surface_key_array
 	long count;
 };
 
-// Takes the keys of things that are not there at the moment out of the list. The others keep their order.
+// Removes inactive surface and scenery keys in place, preserving the order of the remaining keys.
 // @retail 0x1eece0
 void havok_bsp_filter_surface_keys(s_surface_key_array *array, void *owner)
 {
@@ -558,8 +566,8 @@ void havok_bsp_filter_surface_keys(s_surface_key_array *array, void *owner)
 	}
 }
 
-/* What object_model_bind_transforms finds for an object with a physics model. The last four bytes of
-   model_references are the address of the model's tag data, node_indices that of the physics model's. */
+/* A view of the result of object_model_bind_transforms. The model pointer is at model_references + 8.
+   Despite its name, node_indices points to the physics model's tag data. */
 struct s_physics_node_matrices
 {
 	byte unknown00[8];
@@ -753,9 +761,9 @@ long havok_bsp_find_next_scenery(long index)
 	return index;
 }
 
-/* Advances from a valid key through structure surfaces, whole instances with surfaces, then scenery
-   permutations. Bit 4 excludes the last structure surface. The walk skips the activity test in
-   havok_surface_key_is_active and returns NONE after the last key. */
+/* Advances through structure surfaces, whole instances with surfaces, then scenery permutations.
+   Only the last structure surface is checked for the exclusion flag. The tree queries expand whole
+   instances into individual surface keys. This walk skips the activity test and ends at NONE. */
 // @retail 0x1ef6d0
 dword c_havok_level_surface_collection::next_key(dword key) const
 {
@@ -819,7 +827,8 @@ dword c_havok_level_surface_collection::next_key(dword key) const
 	if (index != NONE)
 	{
 		s_physics_node_matrices transforms;
-		long next_kind = object_model_bind_transforms(&transforms, object_index) ? _level_key_kind_physics_scenery : _level_key_kind_collision_scenery;
+		long next_kind = object_model_bind_transforms(&transforms, object_index) ?
+			_level_key_kind_physics_scenery : _level_key_kind_collision_scenery;
 		return (((next_kind << k_level_key_part_bits) | next_position) << k_level_key_part_shift) | index;
 	}
 	return (dword)NONE;
@@ -841,7 +850,7 @@ struct s_lookup_ray_result
 	s_bsp_trace_result hit;
 };
 
-// No ray hits this shape. It uses the code of c_havok_empty_shape::cast_ray to match the original's code.
+// The contact listener has no surface of its own. It shares the empty shape's ray miss.
 void c_shape_contact_listener::clear_hit(byte *answer, long ray, long hit)
 {
 	((c_havok_empty_shape *)this)->c_havok_empty_shape::cast_ray(answer, ray, hit);

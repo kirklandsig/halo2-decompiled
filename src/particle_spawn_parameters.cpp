@@ -63,7 +63,8 @@ void particle_initialize_from_shape(real const *property_inputs, s_particle_datu
 	dword *seed;
 	real lifetime = particle_evaluate_scalar_property(&definition->lifetime, property_inputs);
 	particle->inverse_lifetime = 1.f / (lifetime > k_shortest_particle_lifetime ? lifetime : k_shortest_particle_lifetime);
-	particle->rotation_rate = particle_evaluate_scalar_property(&definition->rotation_rate, property_inputs) * (1.f / k_degrees_per_turn);
+	particle->rotation_rate = particle_evaluate_scalar_property(&definition->rotation_rate, property_inputs) *
+		(1.f / k_degrees_per_turn);
 
 	// Choose the starting point and direction in the emitter's frame.
 	switch (definition->shape)
@@ -251,7 +252,8 @@ void particle_initialize_from_shape(real const *property_inputs, s_particle_datu
 		real inverse_speed = particle_inverse_sqrt(speed_squared);
 		vector3f_scale(&particle->velocity, inverse_speed, &particle->velocity);
 	}
-	vector3f_scale(&particle->velocity, particle_evaluate_scalar_property(&definition->speed, property_inputs), &particle->velocity);
+	vector3f_scale(&particle->velocity, particle_evaluate_scalar_property(&definition->speed, property_inputs),
+		&particle->velocity);
 }
 
 // Sets a new particle's lifetime (at least 0.01 seconds), rotation and position. The given velocity keeps its
@@ -263,18 +265,20 @@ void particle_initialize_at_point(s_particle_emitter_definition const *definitio
 	real lifetime = particle_evaluate_scalar_property(&definition->lifetime, property_inputs);
 	real speed_squared = velocity->i * velocity->i + velocity->j * velocity->j + velocity->k * velocity->k;
 	particle->inverse_lifetime = 1.f / (lifetime > k_shortest_particle_lifetime ? lifetime : k_shortest_particle_lifetime);
-	particle->rotation_rate = particle_evaluate_scalar_property(&definition->rotation_rate, property_inputs) * (1.f / k_degrees_per_turn);
+	particle->rotation_rate = particle_evaluate_scalar_property(&definition->rotation_rate, property_inputs) *
+		(1.f / k_degrees_per_turn);
+
 	particle->position = *position;
 	vector3f *initial_velocity = &particle->velocity;
 	*initial_velocity = *velocity;
 	if (speed_squared > k_minimum_particle_speed * k_minimum_particle_speed)
 	{
 		real inverse_speed = particle_inverse_sqrt(speed_squared);
-		real speed = particle_evaluate_scalar_property(&definition->speed, property_inputs) * inverse_speed;
+		real velocity_scale = particle_evaluate_scalar_property(&definition->speed, property_inputs) * inverse_speed;
 		// Keep the component stores separate for the original compiler.
 		volatile vector3f *scaled_velocity = initial_velocity;
-		scaled_velocity->i = speed * initial_velocity->i;
-		scaled_velocity->j *= speed;
-		scaled_velocity->k *= speed;
+		scaled_velocity->i = velocity_scale * initial_velocity->i;
+		scaled_velocity->j *= velocity_scale;
+		scaled_velocity->k *= velocity_scale;
 	}
 }

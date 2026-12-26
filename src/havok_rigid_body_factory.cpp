@@ -94,9 +94,11 @@ struct s_havok_object_motion_flags
 // Fixed objects force motion mode 7. Layer 10 shares filter group 0x802 even if the layer changes to 2.
 // Other bodies use the object slot plus one as their filter group.
 // @retail 0x1d70d0
-c_havok_rigid_body *havok_component_create_rigid_body(s_havok_component *component, s_havok_shape_wrapper *shape, bool fold_transform, bool keep_tree,
- const hkVector4 *mass_center, real surface_friction, real surface_restitution, const hkRotation *inertia, real mass, long motion_kind,
- const hkTransform *pose, long collision_layer, bool override_layer, real linear_drag, real angular_drag)
+c_havok_rigid_body *havok_component_create_rigid_body(
+ s_havok_component *component, s_havok_shape_wrapper *shape, bool fold_transform, bool keep_tree,
+ const hkVector4 *mass_center, real surface_friction, real surface_restitution,
+ const hkRotation *inertia, real mass, long motion_kind, const hkTransform *pose,
+ long collision_layer, bool override_layer, real linear_drag, real angular_drag)
 {
  // The indirect accesses match the original's code.
  const hkRotation *const *inertia_source = &inertia;
@@ -121,11 +123,14 @@ c_havok_rigid_body *havok_component_create_rigid_body(s_havok_component *compone
  description.collision_filter = (filter_group << 16) | (override_layer ? 2 : collision_layer);
  description.linear_damping = linear_drag;
  description.angular_damping = angular_drag;
+
  // The model builder keeps the tree wrapper (0x13) for fixed and keyframed bodies.
  if (!keep_tree && description.collision_shape->havok_shape_get_kind() == 0x13)
   description.collision_shape = description.collision_shape->wrapped_shape;
- // Folding the transform wrapper (0x15) into the pose puts the body in the child's frame.
- // Bit 6 marks the saved inverse, which also converts the center of mass to that frame.
+
+ // For a model with one body, fold the transform wrapper (0x15) into the body's world pose.
+ // Bit 6 tells the component to apply the saved inverse when reading the pose back.
+ // The same inverse takes the center of mass into the child's frame.
  if (fold_transform && description.collision_shape->havok_shape_get_kind() == 0x15)
  {
   s_havok_shape_wrapper *wrapper = description.collision_shape;
@@ -141,7 +146,9 @@ c_havok_rigid_body *havok_component_create_rigid_body(s_havok_component *compone
   child_center.transform(&component->transform, &description.local_center_of_mass.m_quad);
   description.local_center_of_mass.m_quad = child_center.value;
  }
- c_havok_rigid_body *storage = (c_havok_rigid_body *)((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0xa0, 0x28);
+
+ c_havok_rigid_body *storage = (c_havok_rigid_body *)
+  ((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0xa0, 0x28);
  storage->allocation_size = 0xa0;
  return new (storage) c_havok_rigid_body(&description);
 }

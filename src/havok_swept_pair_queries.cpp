@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// The swept pair agent extends a swept shape along its motion only when the body's speed
-// exceeds the threshold and havok_can_apply_shape_velocity allows it. Otherwise the agent
-// clears the shape's local offset before the convex contact query.
+// The swept pair agent extends each swept shape by one step of its body's motion above the speed
+// threshold. The game suppresses the sweep for a rider whose current or former platform is still
+// in the carrier list. A shape that does not sweep gets a zero local offset.
 #include "havok_agent_table.h"
 #include "havok_convex_pair.h"
 #include "havok_timer_marks.h"
@@ -41,7 +41,8 @@ s_havok_pair_test_result __cdecl havok_shape_kinds_use_convex_pair(s_havok_pair_
 	return havok_dispatcher_uses_convex_agent(dispatcher, first, second);
 }
 
-// Shape kind 23 can sweep against kind 1 in either order or against another swept shape.
+// Register the swept shape (23) against convex shapes (1) in either order and against itself.
+// Only the factory changes. The three direct queries use the ordinary convex pair handlers.
 // @retail 0x2daf00
 void __cdecl havok_swept_pair_register(s_havok_collision_dispatcher *table)
 {
@@ -96,7 +97,8 @@ __forceinline float havok_sweep_length_squared(__m128 const &v)
 {
 	__m128 const squares = _mm_mul_ps(v, v);
 	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
 	return result;
 }
 
@@ -139,12 +141,13 @@ struct s_havok_swept_shape_motion
 
 // The low two bits of moving track sweeps on sides a and b, respectively.
 // Restart the contact search while either side sweeps and when the last sweep stops.
-// A change in the mask also disables separation reuse for this query.
+// Restarting sets the cached separation to -1 so the convex query cannot skip the search.
+// A change in the mask also prevents the query from caching a new separation on a miss.
 // @retail 0x2daf70
 s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_convex_query_body const *first_body, s_havok_convex_query_body const *second_body, void const *input_, s_havok_convex_contact_candidate *out)
 {
 	s_havok_swept_pair_input const *input = (s_havok_swept_pair_input const *)input_;
-	s_havok_convex_contact_result changed(false);
+	s_havok_convex_contact_result sweep_active(false);
 	bool const keep_separation = *input->keep_separation;
 	long now_moving = 0;
 	if (first_body->shape->type() == 23)
@@ -161,7 +164,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 			shape->sweep_offset.rotate_inverse(&first_body->placement->transform, entity->motion->velocity);
 			shape->sweep_offset.scale(input->step);
 			now_moving = 1;
-			changed.value = true;
+			sweep_active.value = true;
 		}
 		else
 		{
@@ -182,7 +185,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 			shape->sweep_offset.rotate_inverse(&second_body->placement->transform, entity->motion->velocity);
 			shape->sweep_offset.scale(input->step);
 			now_moving += 2;
-			changed.value = true;
+			sweep_active.value = true;
 		}
 		else
 		{
@@ -193,7 +196,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 	{
 		*input->keep_separation = false;
 	}
-	else if (!changed.value)
+	else if (!sweep_active.value)
 	{
 		goto query;
 	}
@@ -226,7 +229,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 {
 	s_havok_swept_pair_input const *input = (s_havok_swept_pair_input const *)input_;
 	havok_timer_try_append("TtConvexSweep");
-	s_havok_convex_contact_result changed(false);
+	s_havok_convex_contact_result sweep_active(false);
 	bool const keep_separation = *input->keep_separation;
 	long now_moving = 0;
 	if (first_body->shape->type() == 23)
@@ -243,7 +246,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 			shape->sweep_offset.rotate_inverse(&first_body->placement->transform, entity->motion->velocity);
 			shape->sweep_offset.scale(input->step);
 			now_moving = 1;
-			changed.value = true;
+			sweep_active.value = true;
 		}
 		else
 		{
@@ -264,7 +267,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 			shape->sweep_offset.rotate_inverse(&second_body->placement->transform, entity->motion->velocity);
 			shape->sweep_offset.scale(input->step);
 			now_moving += 2;
-			changed.value = true;
+			sweep_active.value = true;
 		}
 		else
 		{
@@ -275,7 +278,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 	{
 		*input->keep_separation = false;
 	}
-	else if (!changed.value)
+	else if (!sweep_active.value)
 	{
 		goto query;
 	}

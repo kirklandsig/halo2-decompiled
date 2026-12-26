@@ -226,14 +226,14 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 			if (g_cluster_marks_storage.cluster_visit_stamps[other_cluster] != g_cluster_marks_storage.current_cluster_stamp)
 			{
 				vector3f offset;
-				real distance;
+				real axial_distance;
 				real radius = portal->radius;
 
 				// Test the sphere against the ends of the cone, then its sloping wall.
 				vector3d_from_points3d(point, &portal->center, &offset);
-				distance = direction->k * offset.k + direction->j * offset.j + direction->i * offset.i;
-				if (distance >= 0.0f - radius && radius + maximum_distance >= distance &&
-					(radius * sine * 2.0f + distance) * distance + radius * radius >= length_sq3f(&offset) * cosine * cosine)
+				axial_distance = direction->k * offset.k + direction->j * offset.j + direction->i * offset.i;
+				if (axial_distance >= 0.0f - radius && radius + maximum_distance >= axial_distance &&
+					(radius * sine * 2.0f + axial_distance) * axial_distance + radius * radius >= length_sq3f(&offset) * cosine * cosine)
 				{
 					g_cluster_marks_storage.cluster_visit_stamps[other_cluster] = g_cluster_marks_storage.current_cluster_stamp;
 					stack[stack_count++] = other_cluster;
@@ -271,8 +271,8 @@ struct s_structure_bsp_planes_view
 	s_bsp3d *bsp;
 };
 
-/* Returns the distance from a point to a portal, taking the portal as a disk. The parts of the dot product
-   are added one by one to match the original's code. */
+/* Returns the distance to the portal disk. A point projected inside the disk is as far away as its
+   height above the plane. Outside the disk, the nearest point is on the rim. */
 // @retail 0x14b240
 real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point)
 {
@@ -288,6 +288,8 @@ real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner
 	projection.i = plane->normal.i * distance;
 	projection.j = plane->normal.j * distance;
 	projection.k = plane->normal.k * distance;
+
+	// Removing the normal component leaves the offset from the center in the plane of the disk.
 	vector3f &planar = offset;
 	planar.i -= projection.i;
 	planar.j -= projection.j;

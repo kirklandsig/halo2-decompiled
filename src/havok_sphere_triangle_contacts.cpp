@@ -87,7 +87,7 @@ void c_havok_sphere_triangle_agent::process_contacts(void const *a_, void const 
 	s_havok_sphere_triangle_update_input const *input = (s_havok_sphere_triangle_update_input const *)input_;
 	s_havok_sphere_triangle_results *results = (s_havok_sphere_triangle_results *)collector;
 	s_havok_sphere_triangle_kept_contact *contact = &results->contacts->next_slot();
-	int result;
+	int contact_kind;
 	{
 		s_havok_sphere_triangle_update_shape const *sphere = a->shape;
 		s_havok_sphere_triangle_update_shape const *triangle = b->shape;
@@ -103,7 +103,7 @@ void c_havok_sphere_triangle_agent::process_contacts(void const *a_, void const 
 			vertex++;
 		}
 		s_havok_point_triangle_distance closest;
-		int status = havok_triangle_get_point_distance(centre, &corners[0].value, terms, &closest);
+		int edge_or_vertex = havok_triangle_get_point_distance(centre, &corners[0].value, terms, &closest);
 		float const radii = sphere->radius + triangle->radius;
 		if (radii + input->tolerance > closest.distance)
 		{
@@ -112,20 +112,21 @@ void c_havok_sphere_triangle_agent::process_contacts(void const *a_, void const 
 			contact->position = _mm_add_ps(*centre, _mm_mul_ps(scale, closest.normal));
 			_mm_store_ps(contact->normal.m128_f32, closest.normal);
 			contact->position_and_distance[3] = closest.distance - radii;
-			if (status == 0)
-				result = 1;
+			if (edge_or_vertex == 0)
+				contact_kind = 1;
 			else
-				result = 2;
+				contact_kind = 2;
 		}
 		else
 		{
-			result = 0;
+			contact_kind = 0;
 		}
 	}
-	if (result != 0)
+	if (contact_kind != 0)
 	{
 		if (id == 0xffff)
 		{
+			// The shared owner takes the capsule contact type. Both records start with position, normal and ID.
 			id = owner->add_contact(a, b, input, (s_havok_sphere_capsule_kept_contact *)contact);
 		}
 		unsigned short held = id;

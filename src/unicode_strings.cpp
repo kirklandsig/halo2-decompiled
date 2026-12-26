@@ -1,5 +1,7 @@
 // @flags /O2 /Gr
-// The game stores text in 16-bit units. These routines convert, format and wrap it.
+/* The game's unicode strings, which have 16-bit characters: copying, appending, formatting and conversion to
+   and from ASCII and UTF-8. Also tells which characters are of a certain kind and where a line of text may
+   break. */
 
 #include "base_definitions.h"
 #include "unicode_characters.h"
@@ -42,12 +44,6 @@ enum
 	k_utf8_three_byte_maximum = 0xffff,
 	k_utf8_four_byte_maximum = 0x1fffff
 };
-
-// The decoder strips the prefix with an unsigned complement.
-#define k_utf8_continuation_tag 0xc0u
-#define k_utf8_two_byte_tag 0xe0u
-#define k_utf8_three_byte_tag 0xf0u
-#define k_utf8_four_byte_tag 0xf8u
 
 /* a range of characters, both ends included */
 struct s_unicode_range
@@ -111,17 +107,17 @@ word *unicode_string_upper(word *string, long maximum_count)
 		}
 		else if (character > k_last_ascii_character)
 		{
-			long uppercase = character;
-			switch (uppercase)
+			long value = character;
+			switch (value)
 			{
 			case k_lowercase_e_acute:
-				uppercase = k_uppercase_e_acute;
+				value = k_uppercase_e_acute;
 				break;
 			case k_lowercase_o_acute:
-				uppercase = k_uppercase_o_acute;
+				value = k_uppercase_o_acute;
 				break;
 			}
-			character = (word)uppercase;
+			character = (word)value;
 		}
 
 		*cursor = (word)character;
@@ -538,17 +534,17 @@ void utf8_string_to_utf16_string(const char *source, word *destination, long des
 		}
 		else if ((lead & k_utf8_two_byte_mask) == k_utf8_two_byte_prefix)
 		{
-			code_point = lead & ~k_utf8_two_byte_tag;
+			code_point = lead & ~0xe0u;
 			sequence_length = 2;
 		}
 		else if ((lead & k_utf8_three_byte_mask) == k_utf8_three_byte_prefix)
 		{
-			code_point = lead & ~k_utf8_three_byte_tag;
+			code_point = lead & ~0xf0u;
 			sequence_length = 3;
 		}
 		else if ((lead & k_utf8_four_byte_mask) == k_utf8_four_byte_prefix)
 		{
-			code_point = lead & ~k_utf8_four_byte_tag;
+			code_point = lead & ~0xf8u;
 			sequence_length = 4;
 		}
 		else
@@ -563,7 +559,7 @@ void utf8_string_to_utf16_string(const char *source, word *destination, long des
 			{
 				dword continuation = bytes[source_index + i];
 
-				code_point = (code_point << k_utf8_continuation_bits) | (continuation & ~k_utf8_continuation_tag);
+				code_point = (code_point << k_utf8_continuation_bits) | (continuation & ~0xc0u);
 				if ((continuation & k_utf8_continuation_mask) != k_utf8_continuation_prefix)
 				{
 					valid = false;

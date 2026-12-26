@@ -21,7 +21,8 @@ inline float havok_manifold_length_squared(__m128 vector)
 {
 	__m128 squares = _mm_mul_ps(vector, vector);
 	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
 	return result;
 }
 
@@ -46,7 +47,7 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 	}
 	int best = 0;
 
-	// Pick the point farthest from the first entry.
+	// The first entry is only the starting point. The first selection is called second below.
 	s_havok_contact_manifold_point const *first = points[0];
 	float largest = 0.0f;
 	for (int i = 0; i < k_manifold_reduction_point_count; i++)
@@ -90,7 +91,9 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 	{
 		if (!used[i])
 		{
-			float distance = havok_manifold_length_squared(havok_manifold_cross3(_mm_sub_ps(third->local_point_a, points[i]->local_point_a), edge));
+			// The edge length is the same for every candidate, so squared area ranks them by distance.
+			float distance = havok_manifold_length_squared(havok_manifold_cross3(
+				_mm_sub_ps(third->local_point_a, points[i]->local_point_a), edge));
 			if (distance > largest)
 			{
 				largest = distance;
@@ -189,26 +192,30 @@ struct s_havok_contact_candidate
 // Reuses the nearest ID within tolerance if the difference between normals has length below 0.1.
 // The owner can reject a new contact by returning 0xffff.
 // @retail 0x302c70
-void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_b, void const *input, s_havok_contact_candidate const *candidate, c_havok_manifold_contact_owner *owner, s_havok_contact_manifold_point *points, int *count)
+void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_b, void const *input,
+	s_havok_contact_candidate const *candidate, c_havok_manifold_contact_owner *owner,
+	s_havok_contact_manifold_point *points, int *count)
 {
 	// Search for an existing point within the position and normal tolerances.
 	float const tolerance = ((s_havok_contact_merge_input const *)input)->tolerances->tolerance;
-	float nearest = tolerance * tolerance;
-	int found = -1;
+	float nearest_distance_squared = tolerance * tolerance;
+	int found = NONE;
 	int i;
 	for (i = 0; i < *count; i++)
 	{
-		float const distance = havok_manifold_length_squared(_mm_sub_ps(points[i].local_point_a, candidate->local_point_a));
-		if (distance < nearest)
+		float const distance_squared = havok_manifold_length_squared(_mm_sub_ps(points[i].local_point_a, candidate->local_point_a));
+		if (distance_squared < nearest_distance_squared)
 		{
-			if (havok_manifold_length_squared(_mm_sub_ps(points[i].normal_and_distance, candidate->normal)) < k_contact_normal_match_tolerance * k_contact_normal_match_tolerance)
+			if (havok_manifold_length_squared(_mm_sub_ps(points[i].normal_and_distance, candidate->normal)) <
+				k_contact_normal_match_tolerance * k_contact_normal_match_tolerance)
 			{
-				nearest = distance;
+				nearest_distance_squared = distance_squared;
 				found = i;
 			}
 		}
 	}
-	// Update the matching point in place while preserving its contact ID.
+
+	// Save the whole fourth component of point B, including the bits above the 16-bit ID.
 	if (found >= 0)
 	{
 		s_havok_contact_manifold_point *point = &points[found];
@@ -239,7 +246,9 @@ void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_
 	__m128 const scale = _mm_set_ss(fraction);
 	__m128 const splat = _mm_shuffle_ps(scale, scale, 0);
 	s_havok_manifold_contact_request contact;
-	contact.position = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, splat), on_b.value), _mm_mul_ps(splat, on_a.value));
+	contact.position = _mm_add_ps(
+		_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, splat), on_b.value),
+		_mm_mul_ps(splat, on_a.value));
 	contact.position.m128_f32[3] = slot->normal_and_distance.m128_f32[3];
 	contact.normal = slot->normal_and_distance;
 	unsigned short const id = owner->add_contact(body_a, body_b, input, &contact);

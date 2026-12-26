@@ -17,11 +17,11 @@
 
 // Builds a prism from up to 8 vertices. A non-null matrix places the face in world space. The prism
 // extends along the face normal by thickness. Downward-facing faces move down by any positive height.
-// bsp_position is the packed key of the BSP in its collision model, or NONE.
+// The packed BSP key identifies the node, BSP, permutation and region of an object.
 // @retail 0x245850
 void collision_bsp_build_face_prism(long surface_index, s_collision_bsp_geometry const *source,
 	transform4x3f const *matrix, real height, real thickness,
-	long object_index, long bsp_position, s_collision_shape_collection *collection)
+	long object_index, long bsp_key, s_collision_shape_collection *collection)
 {
 	s_collision_bsp_surface_view const *surface = &((s_bsp3d const *)source)->surfaces[surface_index];
 	point3f points[k_prism_vertex_limit];
@@ -30,7 +30,6 @@ void collision_bsp_build_face_prism(long surface_index, s_collision_bsp_geometry
 	bsp3d_get_plane((s_bsp3d const *)source, surface->plane_index, &plane);
 	if (matrix)
 	{
-		// Bring each corner into the same space as the capsule.
 		for (short point_index = 0; point_index < point_count; ++point_index)
 		{
 			point3f const *point = &points[point_index];
@@ -61,28 +60,30 @@ void collision_bsp_build_face_prism(long surface_index, s_collision_bsp_geometry
 		plane.k = matrix->left.k * source_y;
 		plane.k += matrix->forward.k * source_x;
 		plane.k += matrix->up.k * source_z;
-		plane.d = matrix->position.z * plane.k + matrix->position.y * plane.j + matrix->position.x * plane.i + matrix->scale * plane.d;
+		plane.d = matrix->position.z * plane.k + matrix->position.y * plane.j +
+			matrix->position.x * plane.i + matrix->scale * plane.d;
 	}
-	collision_add_polygon_prism(thickness, point_count, points, &plane, height, object_index, bsp_position, surface_index,
+	collision_add_polygon_prism(thickness, point_count, points, &plane, height, object_index, bsp_key, surface_index,
 		surface->flags, surface->breakable_index, surface->material_index, collection);
 }
 #pragma inline_depth(255)
 
 // Expands the sphere hits so the game can test just the center of an upright capsule's lower end.
-// height separates the end centers and thickness is the radius. The edge builder skips flat and hollow
-// joins. Each shape stores object_index and the packed BSP position, both NONE for level geometry.
+// height separates the end centers and thickness is the radius. The edge builder skips flat
+// and concave joins. Both object_index and the packed BSP key are NONE for level geometry,
+// including geometry instances.
 // @retail 0x245aa0
 void collision_bsp_expand_sphere_hits(s_bsp_sphere_hits const *hits, s_collision_bsp_geometry const *source,
 	transform4x3f const *matrix, real height, real thickness,
-	long object_index, long bsp_position, s_collision_shape_collection *collection)
+	long object_index, long bsp_key, s_collision_shape_collection *collection)
 {
 	for (long vertex_hit_index = 0; vertex_hit_index < hits->vertices.count; ++vertex_hit_index)
 		collision_bsp_build_vertex_capsule(source, hits->vertices.indices[vertex_hit_index], matrix, height, thickness,
-			object_index, bsp_position, (s_line_list *)collection);
+			object_index, bsp_key, (s_line_list *)collection);
 	for (long edge_hit_index = 0; edge_hit_index < hits->edges.count; ++edge_hit_index)
 		collision_bsp_add_edge(source, hits->edges.indices[edge_hit_index], matrix, height, thickness,
-			object_index, bsp_position, collection);
+			object_index, bsp_key, collection);
 	for (long surface_hit_index = 0; surface_hit_index < hits->surfaces.count; ++surface_hit_index)
 		collision_bsp_build_face_prism(hits->surfaces.indices[surface_hit_index], source, matrix, height, thickness,
-			object_index, bsp_position, collection);
+			object_index, bsp_key, collection);
 }

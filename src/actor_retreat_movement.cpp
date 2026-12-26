@@ -10,8 +10,8 @@
 
 #pragma inline_depth(0)
 // A missing destination or claim, or arriving while retreat is still required, calls for a new position.
-// Path updates stop at safety and skip exposure checks during forced retreat. Returns 1 to continue or
-// 0 if neither threat remains or the search fails. The lookup, jumps and pragma match the original's code.
+// Forced retreat skips the exposure test. Return 0 if both threat references are gone or the
+// search fails. Reaching safety still returns 1 here. actor_behavior_retreat_evaluate ends the retreat.
 // @retail 0x1aff10
 long __stdcall actor_behavior_retreat_move(long actor_index, s_slot *slot)
 {
@@ -34,7 +34,7 @@ long __stdcall actor_behavior_retreat_move(long actor_index, s_slot *slot)
 		goto update_position;
 	}
 
-	// Keep retreating while forced or while the threat still qualifies.
+	// On arrival, keep running while forced or while the actor sees a threat it can remember.
 	if (actor_has_reached_retreat_position(actor_index))
 	{
 		if (route->forced_retreat_ticks != 0)

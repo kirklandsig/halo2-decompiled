@@ -6,7 +6,8 @@
 #include "havok_wrapper_agents.h"
 #include "havok_wrapped_child_agent.h"
 
-// Agent creation sets the parent before the placement to match the original's code.
+// Agent creation sets the parent before the placement to match the original's code. Agent creation stores the parent
+// before the placement, while the query body constructor stores them in the opposite order.
 struct s_havok_wrapped_child_side : s_havok_child_query_body
 {
 	s_havok_wrapped_child_side(s_havok_child_query_body const *p, void const *where, s_havok_child_shape_wrapper const *wrapper)
@@ -29,6 +30,7 @@ static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {
 
 // @retail 0x2e7a80 deleting c_havok_flip_point_collector
 
+// The swapped constructor passes b first, so a here is always the wrapper.
 // The child's shape type and the other body's shape type select the agent for this pair.
 // @retail 0x2e63a0
 c_havok_wrapper_agent::c_havok_wrapper_agent(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager) : c_havok_agent_base(manager)
@@ -105,10 +107,10 @@ void __cdecl havok_wrapped_child_query_linear_cast(s_havok_child_query_body cons
 }
 
 // @retail 0x2e6690
-void c_havok_wrapper_agent::process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
+void c_havok_wrapper_agent::process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *contact_output)
 {
 	s_havok_child_query_body child(a, a->placement, (s_havok_child_shape_wrapper const *)a->shape);
-	agent->slot_4(&child, b, input, collector);
+	agent->slot_4(&child, b, input, contact_output);
 }
 
 void c_havok_wrapper_agent::cleanup()
@@ -171,13 +173,13 @@ void c_havok_wrapper_agent_swapped::get_closest_points(s_havok_child_query_body 
 
 // The output may already contain contacts. Only the points added by this child need reversed normals.
 // @retail 0x2e6950
-void c_havok_wrapper_agent_swapped::process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector)
+void c_havok_wrapper_agent_swapped::process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *contact_output)
 {
-	s_havok_collision_output *output = (s_havok_collision_output *)collector;
+	s_havok_collision_output *output = (s_havok_collision_output *)contact_output;
 	long i = output->points->count;
 	s_havok_child_query_body const *side = (s_havok_child_query_body const *)b;
 	s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
-	agent->slot_4(&child, a, input, collector);
+	agent->slot_4(&child, a, input, contact_output);
 	for (; i < output->points->count; ++i)
 	{
 		output->points->data[i].normal = _mm_xor_ps(output->points->data[i].normal, *(const __m128 *)g_havok_vector_sign_mask);
@@ -251,7 +253,8 @@ c_havok_wrapper_agent *__cdecl havok_wrapped_child_agent_create_swapped(s_havok_
 	return new c_havok_wrapper_agent_swapped(a, b, input, manager);
 }
 
-// The dispatcher accepts the wrapper (type 0x14) on either side. A type of -1 matches any shape.
+// Register the wrapper (type 0x14) on either side. The wildcard -1 covers types 1 through 31.
+// The convex and sphere welders later replace these handlers for their own pairs.
 // @retail 0x2e6cd0
 void __cdecl havok_wrapped_child_agent_register(s_havok_collision_dispatcher *table)
 {

@@ -72,7 +72,7 @@ void swarm_creature_reset_position(long object_index, s_object_ai_data *creature
 		creature->attached = false;
 }
 
-/* Only swarm-controlled objects store creature state at ai_offset. */
+/* the swarm data of a creature, or NULL if something other than a swarm controls it */
 inline s_object_ai_data *object_ai_data(s_handler_object_view *object)
 {
 	return object->unit_flags ? NULL : (s_object_ai_data *)((byte *)object + object->ai_offset);
@@ -95,7 +95,7 @@ __forceinline s_handler_object_view *swarm_creature_iterator_step(s_ai_object_it
 	return object;
 }
 
-// The cached index expires both on a position refresh and when the actor loses its BSP location.
+/* Clears index20 on every creature in the swarm when the actor drops its structure bsp state. */
 // @retail 0x28fdf0
 void swarm_creatures_clear_index20(long swarm_handle)
 {

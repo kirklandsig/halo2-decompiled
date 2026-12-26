@@ -105,5 +105,8 @@ long frustum_classify_sphere(s_sphere_frustum const *frustum, point3f const *cen
 	{
 		return _frustum_sphere_outside;
 	}
-	return left_distance < -radius && right_distance < -radius && bottom_distance < -radius && top_distance < -radius && far_distance < -radius ? _frustum_sphere_contained : _frustum_sphere_intersecting;
+
+	return left_distance < -radius && right_distance < -radius &&
+		bottom_distance < -radius && top_distance < -radius && far_distance < -radius
+		? _frustum_sphere_contained : _frustum_sphere_intersecting;
 }

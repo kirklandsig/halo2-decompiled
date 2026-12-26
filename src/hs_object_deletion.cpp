@@ -20,7 +20,7 @@ struct s_hs_object_deletion_iterator
 	s_object_table_cursor iterator;
 };
 
-// Keep the setup inline here. The file only inlines explicitly marked functions.
+// Keep this setup inline. It starts the same walk as object_iterator_new with no required header flags.
 PRIVATE __forceinline void object_iterator_start_by_type(s_object_table_cursor *cursor, dword mask)
 {
 	cursor->signature = k_object_iterator_signature;
@@ -32,7 +32,7 @@ PRIVATE __forceinline void object_iterator_start_by_type(s_object_table_cursor *
 	cursor->object_index = NONE;
 }
 
-// A zero mask selects all objects but skips the request for players to leave their vehicles.
+// Zero and NONE both select all types. Only NONE has the vehicle bit set before the iterator starts.
 // @retail 0x29fe10
 void __stdcall hs_objects_delete_by_type(long type_mask)
 {
@@ -47,7 +47,7 @@ void __stdcall hs_objects_delete_by_type(long type_mask)
 			long player_unit = player->unit_index;
 			if (player_unit != NONE)
 			{
-				// Follow attachments to find out whether the player is riding another object.
+				// Any parent prompts an exit request, regardless of the parent's type.
 				long current_index = player_unit;
 				long root_index;
 				do

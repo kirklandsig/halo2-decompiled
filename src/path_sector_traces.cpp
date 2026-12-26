@@ -86,9 +86,9 @@ __forceinline void edge_iterator_new(s_edge_iterator *iterator, s_pathfinding_da
 	iterator->count = 0;
 }
 
-/* Where the trace crosses an edge of a sector, if the edge's two ends (point0, point1) lie on either side of
-   the trace's line (distance0 <= 0 <= distance1): the sector beyond the edge, whether the trace is blocked
-   there, and the point and distance along the trace. */
+/* Returns true for an exit crossing (distance0 <= 0 <= distance1), even if the way is blocked.
+   result->sector_index is the sector being left. next_sector_index receives the sector beyond the edge.
+   The crossing point keeps the origin's height. */
 // @retail 0x26c380
 inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, point3f const *origin, bool forward,
 	long sector_index, long edge_index, vector3f const *direction, long *next_sector_index,
@@ -171,7 +171,8 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 		vector3f line_normal;
 
 		cross3f(g_real_math_up3d, direction, &line_normal);
-		if ((real)sqrt(line_normal.i * line_normal.i + line_normal.j * line_normal.j + line_normal.k * line_normal.k) > k_trace_minimum_direction_length)
+		if ((real)sqrt(line_normal.i * line_normal.i + line_normal.j * line_normal.j +
+			line_normal.k * line_normal.k) > k_trace_minimum_direction_length)
 		{
 			plane2f trace_line;
 
@@ -264,8 +265,8 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 					}
 
 					// Skip a clear crossing back into the sector we just left.
-					crossed_edge = path_trace_edge_crossing(pathfinding, origin, forward, current_sector_index, iterator.edge_index,
-						direction, &next_sector_index, distance0, distance1, point0, point1, result);
+					crossed_edge = path_trace_edge_crossing(pathfinding, origin, forward, current_sector_index,
+						iterator.edge_index, direction, &next_sector_index, distance0, distance1, point0, point1, result);
 					if (crossed_edge)
 					{
 						if (result->blocked || next_sector_index != previous_sector_index)
@@ -339,7 +340,7 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 						}
 						crossed_edge = false;
 					}
-					// Written this way to match the original's code.
+
 					s_edge_iterator *iterator_pointer = &iterator;
 					s_edge_iterator *const &kept_iterator = iterator_pointer;
 					edge = pathfinding_edge_iterator_next(kept_iterator);
@@ -387,8 +388,8 @@ bool line_plane_intersection_parameter(point3f const *point, vector3f const *dir
 	return result;
 }
 
-/* Normalizes a vector in place and returns its length, or 0 when that is below 0.0001.
-   Written this way to match the original's code. */
+/* Normalizes a vector in place and returns its original length. A vector shorter than 0.0001
+   stays unchanged and gives 0. Keep the volatile read of the j component. */
 PRIVATE inline real trace_normalize_direction(vector3f *vector)
 {
 	real distance = (real)sqrt(vector->i * vector->i + vector->j * vector->j + vector->k * vector->k);
@@ -423,7 +424,7 @@ bool path_trace_horizontal_segment(s_pathfinding_data *pathfinding, s_path_node_
 		&direction, distance, (s_path_location const *)location, trace);
 }
 
-// A zero-length segment is clear. Otherwise the trace uses the full 3D distance and direction.
+// Segments shorter than 0.0001 are clear. Otherwise the trace uses the full 3D distance and direction.
 // @retail 0x26cbe0
 bool path_is_segment_blocked(s_pathfinding_data const *pathfinding, point3f const *origin,
 	point3f const *target, long sector_index, long target_sector_index,
@@ -513,7 +514,8 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 		if (path_trace_sectors(pathfinding, &lateral_trace.point, lateral_trace.sector_index, NONE, &forward,
 			trace->distance, location, (s_path_trace_result *)&side_trace) &&
 			side_trace.distance < trace->distance && side_trace.distance < limit &&
-			(center_trace.blocked || path_is_segment_blocked(pathfinding, &side_trace.point, &end, side_trace.sector_index, target_sector, location)))
+			(center_trace.blocked || path_is_segment_blocked(pathfinding, &side_trace.point, &end,
+				side_trace.sector_index, target_sector, location)))
 		{
 			is_blocked = true;
 			trace->distance = side_trace.distance;
@@ -528,7 +530,8 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 		if (path_trace_sectors(pathfinding, &lateral_trace.point, lateral_trace.sector_index, NONE, &forward,
 			trace->distance, location, (s_path_trace_result *)&side_trace) &&
 			side_trace.distance < trace->distance && side_trace.distance < limit &&
-			(center_trace.blocked || path_is_segment_blocked(pathfinding, &side_trace.point, &end, side_trace.sector_index, target_sector, location)))
+			(center_trace.blocked || path_is_segment_blocked(pathfinding, &side_trace.point, &end,
+				side_trace.sector_index, target_sector, location)))
 		{
 			is_blocked = true;
 			trace->distance = side_trace.distance;

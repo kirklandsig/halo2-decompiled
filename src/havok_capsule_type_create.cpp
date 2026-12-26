@@ -4,7 +4,7 @@
 #include "havok_shape_base.h"
 #include "havok_capsule_type_create.h"
 
-// a capsule: the radius of its base and the two ends of its segment
+// Construction stores the radius in the rounded shape base and in the fourth term of both ends.
 #if GAME_BUILD
 #include "havok_allocated_capsule.h"
 #else

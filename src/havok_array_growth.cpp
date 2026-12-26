@@ -22,7 +22,8 @@ void __cdecl havok_array_set_capacity(void *array, long capacity, long element_s
 	havok_memory_copy_bytes(new_block, self->data, self->size * element_size);
 	if ((self->capacity_and_flags & k_havok_array_unowned_flag) == 0)
 	{
-		g_havok_block_allocator->release_block(self->data, (self->capacity_and_flags & k_havok_array_capacity_mask) * element_size, _havok_memory_tag_array);
+		g_havok_block_allocator->release_block(self->data,
+			(self->capacity_and_flags & k_havok_array_capacity_mask) * element_size, _havok_memory_tag_array);
 	}
 	self->data = new_block;
 	self->capacity_and_flags = capacity;
@@ -42,7 +43,8 @@ void __cdecl havok_array_double_capacity(void *array, long element_size)
 	havok_memory_copy_bytes(new_block, self->data, self->size * element_size);
 	if ((self->capacity_and_flags & k_havok_array_unowned_flag) == 0)
 	{
-		g_havok_block_allocator->release_block(self->data, (self->capacity_and_flags & k_havok_array_capacity_mask) * element_size, _havok_memory_tag_array);
+		g_havok_block_allocator->release_block(self->data,
+			(self->capacity_and_flags & k_havok_array_capacity_mask) * element_size, _havok_memory_tag_array);
 	}
 	self->data = new_block;
 	self->capacity_and_flags = capacity;

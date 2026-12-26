@@ -35,7 +35,7 @@ struct s_map_load_request
 	bool only_if_missing;                 /* leave a copy that is already asked for as it is */
 };
 
-enum { k_introduction_map_id = 1 };
+enum { k_default_campaign_level = 1 };
 
 #if GAME_BUILD
 // Leave time for the disk between progress pictures.
@@ -61,7 +61,7 @@ extern dword g_input_gamepad_change_grace_start_time;
 bool map_load_request_get(s_map_load_request *request)
 {
 	s_loaded_scenario *scenario = g_scenario;
-	bool should_cache_intro = player_slots_get_campaign_level() == k_introduction_map_id;
+	bool prioritize_intro = player_slots_get_campaign_level() == k_default_campaign_level;
 	bool has_scenario = scenario != NULL;
 	bool is_main_menu = false;
 	bool is_campaign = false;
@@ -69,7 +69,7 @@ bool map_load_request_get(s_map_load_request *request)
 	c_network_game_session *session = NULL;
 	s_map_load_request result;
 
-	// A session with a map overrides the local selection of the first campaign level.
+	// A live session with a map removes the introduction's special priority.
 	if (network_session_manager_get_active((s_network_session_state_view **)&session) &&
 		SESSION_STATE_IS_LIVE(session->state))
 	{
@@ -79,7 +79,7 @@ bool map_load_request_get(s_map_load_request *request)
 
 		if (session->get_map_selection(&campaign_id, &map_id, &scenario_path))
 		{
-			should_cache_intro = false;
+			prioritize_intro = false;
 		}
 	}
 	if (has_scenario)
@@ -90,7 +90,7 @@ bool map_load_request_get(s_map_load_request *request)
 		is_campaign = type == _map_type_campaign;
 	}
 
-	// The menu and the shared resources take precedence over any level.
+	// Request the main menu and the shared map before considering the introduction.
 	result.only_if_missing = true;
 	result.map_name = NULL;
 	result.priority = _map_copy_priority_next_level;
@@ -107,18 +107,18 @@ bool map_load_request_get(s_map_load_request *request)
 	else
 	{
 		// When the first level is selected, copy the introduction before the shared campaign map.
-		if ((is_main_menu || !has_scenario) && should_cache_intro &&
+		if ((is_main_menu || !has_scenario) && prioritize_intro &&
 			(intro_location == _map_location_none || intro_location == _map_location_queued))
 		{
 			result.map_name = g_map_introduction_path;
 			result.priority = _map_copy_priority_introduction;
 		}
-		else if (is_main_menu && !should_cache_intro && cache_copy_priority(g_map_introduction_path) ==
+		else if (is_main_menu && !prioritize_intro && cache_copy_priority(g_map_introduction_path) ==
 			_map_copy_priority_introduction)
 		{
-			// The introduction can finish at low priority once the menu no longer needs it.
+			// Clear only_if_missing so even a queued or active introduction gets the lower priority.
 			result.map_name = g_map_introduction_path;
-			result.only_if_missing = should_cache_intro;
+			result.only_if_missing = prioritize_intro;
 			result.priority = _map_copy_priority_next_level;
 		}
 		else if (map_location_get(g_map_campaign_shared_path) == _map_location_none)
@@ -158,7 +158,7 @@ bool map_load_request_get(s_map_load_request *request)
 /* The separate calls from main_loop_run_frame and map_request_and_wait match the original's code. */
 __declspec(noinline) void map_load_request_update(void);
 
-// Only a priority change can affect a map already in the queue or being copied.
+// A queued introduction can still be selected above. Leave its priority alone unless the menu lowers it.
 // @retail 0x163820
 void map_load_request_update(void)
 {
@@ -223,7 +223,6 @@ static inline bool loading_bink_playing(void)
 	return g_movie_player_state.movie && g_movie_player_state.initialized;
 }
 
-/* While the intro plays, the game processes network traffic and draws the interface over the movie. */
 // Keep the network and interface running while the movie plays. Packets in one batch share a timestamp.
 static __forceinline void loading_screen_idle(void)
 {
@@ -311,8 +310,10 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 
 		if (wait)
 		{
-			// Try the intro just once, even if its movie file is missing.
+			// The session watcher uses this name to report that it is waiting for a map.
 			g_loading_awaited_map_name = map_name;
+
+			// Try the intro just once, even if its movie file is missing.
 			/* the introduction, the first time */
 			if (main_globals.intro_movie_pending)
 			{
@@ -385,7 +386,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 			while (location == _map_location_copying || location == _map_location_queued ||
 				location == _map_location_none);
 
-			// Resume input and let the player skip the rest of the intro.
+			// Restart the gamepad-change grace period, poll input and let the player skip the rest of the intro.
 			g_input_gamepad_change_grace_start_time = GetTickCount();
 			input_update_all();
 			g_movie_player_state.can_skip = 1;

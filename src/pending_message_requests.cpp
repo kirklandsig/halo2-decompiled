@@ -85,8 +85,8 @@ bool pending_message_request_get_progress(s_pending_request *request, real *prog
 	return result;
 }
 
-/* Queues a download for a controller. A busy request returns false. Data that is there already, except default
-   contents, gives success without a download. */
+/* A busy request returns false. An idle request with a storage kind and nondefault data succeeds
+   immediately. Otherwise it queues a download, which needs room in both the message table and the queue. */
 // @retail 0x80f70
 bool pending_message_request_receive(s_pending_request *request, long controller_index, s_online_file_owner owner, long retry_flags)
 {
@@ -116,7 +116,8 @@ bool pending_message_request_receive(s_pending_request *request, long controller
 	return result;
 }
 
-// An upload needs an idle request and a free queue slot.
+/* Queues a request to send its file; the parameters are those of pending_message_request_receive. Returns
+   false when the request is busy. */
 // @retail 0x80ff0
 bool pending_message_request_send(s_pending_request *request, long controller_index, s_online_file_owner owner, long retry_flags)
 {
@@ -208,7 +209,8 @@ void pending_message_request_finish(s_pending_request *request, long result)
 		return;
 
 retry:
-	// Give the owner a chance to supply defaults before trying again.
+	// The two retry flags act independently. A quick retry can already have made the request busy,
+	// in which case the send or receive below returns false without queuing a second message.
 	if (!(request->retry_flags & _pending_request_no_retry_flag))
 	{
 		definition = request->definition;
@@ -259,8 +261,9 @@ bool pending_message_request_allocate(s_pending_request *request, void **output,
 	bool result = false;
 	if ((dword)capacity >= sizeof(s_online_file_header) && !request->data)
 	{
-		void *allocation = (void *)texture_cache_borrow_with_timeout(capacity, (long)request, 0, (long)pending_message_request_release_memory,
-			k_texture_cache_borrow_attempts, k_texture_cache_borrow_timeout_seconds);
+		void *allocation = (void *)texture_cache_borrow_with_timeout(capacity, (long)request, 0,
+			(long)pending_message_request_release_memory, k_texture_cache_borrow_attempts,
+			k_texture_cache_borrow_timeout_seconds);
 		request->data = allocation;
 		if (allocation)
 		{

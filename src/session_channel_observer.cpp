@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Sessions and the simulation share a channel to each remote machine. The network observer
-   keeps the channels connected and reports changes to their owners. It uses packet loss
-   and delay to adjust send rates and limit how many players receive voice directly. */
+   keeps the channels connected and reports changes to their owners. It adjusts send rates
+   from packet loss and delay. The bandwidth estimate limits how many machines receive
+   voice directly, and congestion can force voice through a relay. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -417,9 +418,9 @@ static inline long observer_time_since(long time)
 	return observer_time_get() - time;
 }
 
-/* An unused channel can drain queued messages until its idle time runs out. The observer
-   closes the connection once all 16 KiB of the send window are free. It gives up on the
-   channel if the address disappears or the channel stays blocked too long. */
+/* The idle timer runs throughout the wait. While an established connection still has
+   messages to drain, the blocked timer stays clear. Once the window empties, the observer
+   closes the connection. Either timeout or the loss of the address ends the wait. */
 // @retail 0x77580
 bool network_observer_channel_stalled(s_network_observer *observer, long channel_index, long reason)
 {
@@ -640,14 +641,14 @@ void s_network_observer::packet_arrived(long connection_index, long size)
 
 /* All packets count toward the shared send rate. Only active channels track their own budget. */
 // @retail 0x76670
-void s_network_observer::packet_sent(long connection_index, long size, bool client_wrote)
+void s_network_observer::packet_sent(long connection_index, long size, bool client_deferred_data)
 {
 	long channel_index = network_observer_find_channel_by_connection(this, connection_index);
 	network_statistics_add(&statistics_sent, size);
 	if (channels[channel_index].active)
 	{
 		channels[channel_index].sent_bytes += size;
-		if (client_wrote)
+		if (client_deferred_data)
 			channels[channel_index].budget_limited = true;
 	}
 }
@@ -700,7 +701,7 @@ static inline bool observer_voice_enabled(void)
 // With target set, the caller only asks whether voice routes to this member. Otherwise
 // a successful lookup also reports how many bytes the queued voice needs.
 // @retail 0x76520
-bool network_observer_channel_has_voice(long channel_index, bool target, long *bandwidth)
+bool network_observer_channel_has_voice(long channel_index, bool target, long *voice_bytes_needed)
 {
 	bool result = false;
 	c_network_game_session *session = NULL;
@@ -727,7 +728,7 @@ bool network_observer_channel_has_voice(long channel_index, bool target, long *b
 			else if (voice_member_has_channel(member))
 			{
 				result = true;
-				*bandwidth = voice_member_get_bandwidth(member);
+				*voice_bytes_needed = voice_member_get_bandwidth(member);
 			}
 		}
 	}
@@ -1231,8 +1232,9 @@ void network_observer_reset_bandwidth(s_network_observer *observer)
 	} while (--channels_left);
 }
 
-/* The first owner with session credentials supplies them for a single quality of service
-   probe. The channel discards the reply data before releasing the probe. */
+/* The first owner with session credentials supplies them for a lookup with eight probes
+   to this machine. The channel keeps the measurements and clears the pointer to reply
+   data that belongs to the lookup. */
 // @retail 0x77480
 void network_observer_channel_probe(s_network_observer *observer, long channel_index)
 {
@@ -1493,7 +1495,8 @@ void network_observer_channel_start_bandwidth(s_network_observer *observer, long
 		}
 	}
 
-	// Allow three quarters of a measured estimate, or half of an unconfirmed one.
+	// Allow three quarters of a reliable estimate or half of any other estimate.
+	// With no estimate, the observer treats the maximum bandwidth as reliable.
 	long budget = observer->configuration->initial_channel_budget;
 	long requested = budget + allocated_budget;
 	long limit;
@@ -1922,8 +1925,9 @@ void network_observer_channel_set_rate(s_network_observer *observer, long index,
 	channel->burst = burst;
 }
 
-// Among channels ready to probe, a longer wait raises priority and a larger budget lowers it.
-// A channel that has never tried a probe gets the full wait bonus.
+// A ready channel starts with the full wait bonus. After its first opportunity to probe,
+// the bonus grows with time at the configured rate, which defaults to zero.
+// A larger budget lowers priority.
 // @retail 0x7a2a0
 real network_observer_channel_get_probe_priority(s_network_observer *observer, long index)
 {
@@ -2581,7 +2585,8 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 				// After a clear run, leave a margin below the last congested rate.
 				if (rate > observer->budget_floor)
 					observer->budget_floor = rate;
-				// The reference keeps both branches adding in place, as in the original.
+				// If the packet rate is limited, grow from the current budget. Otherwise grow from the measured send
+				// rate. The reference keeps both branches adding in place, as in the original.
 				long budget;
 				long &sum = budget;
 				if (observer->is_rate_limited)
@@ -2638,11 +2643,13 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 			if (budget >= 0)
 			{
 				long delay = 0;
-				if (connection->state == _link_connection_state_established && (connection->flags & _link_connection_acknowledgement_stream_flag))
+				if (connection->state == _link_connection_state_established &&
+					(connection->flags & _link_connection_acknowledgement_stream_flag))
 					delay = ((c_network_acknowledgement_stream *)
 						network_acknowledgement_stream_get(connection->acknowledgement_stream_index))->m_round_trip_average;
 				long deviation = 0;
-				if (connection->state == _link_connection_state_established && (connection->flags & _link_connection_acknowledgement_stream_flag))
+				if (connection->state == _link_connection_state_established &&
+					(connection->flags & _link_connection_acknowledgement_stream_flag))
 					deviation = ((c_network_acknowledgement_stream *)
 						network_acknowledgement_stream_get(connection->acknowledgement_stream_index))->m_round_trip_deviation;
 
@@ -2922,7 +2929,7 @@ invalid_request:
 						network_observer_update_connection(observer, index);
 					}
 
-					// Both new and repeated requests need the establishment reply.
+					// Only the first handshake queues an establishment reply on the message stream.
 					link_connection_establish(connection, *(long const *)&request->sequence);
 					network_observer_channel_check_connect(observer, index);
 					network_observer_update_connection(observer, index);

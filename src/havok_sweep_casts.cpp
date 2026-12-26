@@ -31,7 +31,7 @@ struct s_havok_stack_byte_array : s_havok_byte_array
 	~s_havok_stack_byte_array();
 };
 
-// The cast ceiling limits the scaled coordinates before quantization.
+// Keep cast coordinates below the upper sentinel even in a collected list, where it is 65532.
 static __declspec(align(16)) const float g_havok_sweep_cast_ceiling[4] = {65531.0f, 65531.0f, 65531.0f, 65531.0f};
 
 // The segment runs between the two box centers. The extent gives the half size on each axis.
@@ -151,7 +151,8 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 	__declspec(align(16)) unsigned long start_words[4];
 	{
 		s_havok_quantized_corner words;
-		havok_sweep_quantize_corner(rays->start, lower_offset, scale, *(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_cast_ceiling, words);
+		havok_sweep_quantize_corner(rays->start, lower_offset, scale,
+			*(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_cast_ceiling, words);
 		start_words[0] = words.words[0];
 		start_words[1] = words.words[1];
 		start_words[2] = words.words[2];
@@ -211,11 +212,11 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 	}
 
 	// A fraction of one lets the ray reach its end.
-	s_havok_stack_long_array left(rays->count);
-	left.size = rays->count;
+	s_havok_stack_long_array cutoff_fractions(rays->count);
+	cutoff_fractions.size = rays->count;
 	for (int i = 0; i < rays->count; i++)
 	{
-		((float *)left.data)[i] = 1.0f;
+		((float *)cutoff_fractions.data)[i] = 1.0f;
 	}
 
 	// Adding one to a byte with all three origin bits set carries into bit 3.
@@ -244,10 +245,10 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 				continue;
 			}
 			char const *bytes = (char const *)word;
-			havok_sweep_report_origin_box(bytes[0], element[0].owner, rays, collectors, collector_stride, left);
-			havok_sweep_report_origin_box(bytes[1], element[1].owner, rays, collectors, collector_stride, left);
-			havok_sweep_report_origin_box(bytes[2], element[2].owner, rays, collectors, collector_stride, left);
-			havok_sweep_report_origin_box(bytes[3], element[3].owner, rays, collectors, collector_stride, left);
+			havok_sweep_report_origin_box(bytes[0], element[0].owner, rays, collectors, collector_stride, cutoff_fractions);
+			havok_sweep_report_origin_box(bytes[1], element[1].owner, rays, collectors, collector_stride, cutoff_fractions);
+			havok_sweep_report_origin_box(bytes[2], element[2].owner, rays, collectors, collector_stride, cutoff_fractions);
+			havok_sweep_report_origin_box(bytes[3], element[3].owner, rays, collectors, collector_stride, cutoff_fractions);
 			element += 4;
 			word++;
 		}
@@ -258,7 +259,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 	c_havok_sweep_cast_collector *collector = collectors;
 	for (int r = 0; r < rays->count; collector = (c_havok_sweep_cast_collector *)((char *)collector + collector_stride), r++)
 	{
-		float distance_left = ((float *)left.data)[r];
+		float cutoff_fraction = ((float *)cutoff_fractions.data)[r];
 		s_havok_sweep_endpoint *position[3];
 		position[0] = start_position[0];
 		position[1] = start_position[1];
@@ -304,7 +305,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 		{
 			int const axis = havok_sweep_cast_earliest_axis(time);
 			float *const next_time = &time[axis];
-			if (*next_time > distance_left)
+			if (*next_time > cutoff_fraction)
 			{
 				break;
 			}
@@ -324,10 +325,10 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 					s_havok_sweep_box const *const element = &elements.data[id];
 					if ((element->owner & 1) == 0)
 					{
-						float const distance = collector->add_box(element->owner, r);
-						if (!(distance_left < distance))
+						float const reported_fraction = collector->add_box(element->owner, r);
+						if (!(cutoff_fraction < reported_fraction))
 						{
-							distance_left = distance;
+							cutoff_fraction = reported_fraction;
 						}
 					}
 				}
@@ -390,12 +391,14 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 	__m128 upper = _mm_add_ps(box_cast->from, box_cast->extent);
 	{
 		s_havok_quantized_corner words;
-		havok_sweep_quantize_corner(lower, lower_offset, scale, *(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_cast_ceiling, words);
+		havok_sweep_quantize_corner(lower, lower_offset, scale,
+			*(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_cast_ceiling, words);
 		lower_words.bits[0] = words.words[0];
 		lower_words.bits[1] = words.words[1];
 		lower_words.bits[2] = words.words[2];
 		lower_words.bits[3] = words.words[3];
-		havok_sweep_quantize_corner(upper, lower_offset, scale, *(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_cast_ceiling, words);
+		havok_sweep_quantize_corner(upper, lower_offset, scale,
+			*(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_cast_ceiling, words);
 		upper_words[0] = words.words[0];
 		upper_words[1] = words.words[1];
 		upper_words[2] = words.words[2];
@@ -419,6 +422,8 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 			s_havok_sweep_endpoint *data = axis->data;
 			s_havok_sweep_endpoint *p;
 			s_havok_sweep_endpoint const *const middle = data + (size >> 1);
+			// Scan from either end to the nearer face. Between the faces, count only
+			// lower endpoints going forward or upper endpoints going backward.
 			if (lower_words.bits[i] < middle->value)
 			{
 				s_havok_sweep_endpoint *const end = data + size - 4;
@@ -465,7 +470,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 	}
 
 	// Adding one carries into bit 3 only when all three axes overlap.
-	float left = 1.0f;
+	float cutoff_fraction = 1.0f;
 	{
 		s_havok_sweep_box const *element = elements.data;
 		unsigned long const *word = (unsigned long const *)flags.data;
@@ -477,10 +482,10 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 				continue;
 			}
 			char const *bytes = (char const *)word;
-			havok_sweep_report_initial_overlap(bytes[0], element[0].owner, collector, &left);
-			havok_sweep_report_initial_overlap(bytes[1], element[1].owner, collector, &left);
-			havok_sweep_report_initial_overlap(bytes[2], element[2].owner, collector, &left);
-			havok_sweep_report_initial_overlap(bytes[3], element[3].owner, collector, &left);
+			havok_sweep_report_initial_overlap(bytes[0], element[0].owner, collector, &cutoff_fraction);
+			havok_sweep_report_initial_overlap(bytes[1], element[1].owner, collector, &cutoff_fraction);
+			havok_sweep_report_initial_overlap(bytes[2], element[2].owner, collector, &cutoff_fraction);
+			havok_sweep_report_initial_overlap(bytes[3], element[3].owner, collector, &cutoff_fraction);
 		}
 	}
 
@@ -555,7 +560,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 		float *const low_next = &low_time[low_axis];
 		if (*high_next < *low_next)
 		{
-			if (*high_next > left)
+			if (*high_next > cutoff_fraction)
 			{
 				break;
 			}
@@ -575,10 +580,10 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 					s_havok_sweep_box const *const element = &elements.data[id];
 					if ((element->owner & 1) == 0)
 					{
-						float const distance = collector->add_box(element->owner, 0);
-						if (!(left < distance))
+						float const reported_fraction = collector->add_box(element->owner, 0);
+						if (!(cutoff_fraction < reported_fraction))
 						{
-							left = distance;
+							cutoff_fraction = reported_fraction;
 						}
 					}
 				}
@@ -595,7 +600,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 		}
 		else
 		{
-			if (*low_next > left)
+			if (*low_next > cutoff_fraction)
 			{
 				break;
 			}

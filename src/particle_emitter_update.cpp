@@ -63,8 +63,10 @@ void s_particle_emitter_datum::particle_emitter_update_emission(real time_step, 
 	{
 		real step_fraction = 0.f;
 		real fraction_increment;
-		// If the system emitted last step and allows interpolation, space births across this step.
-		// World space births also follow the emitter's path. Otherwise use the end transform and zero age.
+
+		// A previous emission update supplies the other endpoint for interpolation, even if it
+		// produced no particles. Spread births over the step and, in world space, along the path.
+		// Without interpolation all births use the end transform and start at age zero.
 		if ((byte)particle_system_has_previous_emission(particle_system) &&
 			(byte)particle_definition_can_interpolate(particle_system->particle_system_lookup_source_block()))
 		{
@@ -78,14 +80,15 @@ void s_particle_emitter_datum::particle_emitter_update_emission(real time_step, 
 			time_step = 0.f;
 		}
 
-		// Spend the accumulated count one whole particle at a time.
+		// Each attempt consumes one particle, even if the effect is hidden or the pool is full.
 		while (emission_accumulator + k_real_epsilon >= 1.f)
 		{
 			// This unused slot keeps the stack layout of the unoptimized update.
 			long unused;
 
 			emission_accumulator -= 1.f;
-			particle_emitter_spawn_from_shape(particle_system, definition, color, step_fraction, time_step, position_scale, this, inputs);
+			particle_emitter_spawn_from_shape(particle_system, definition, color, step_fraction,
+				time_step, position_scale, this, inputs);
 			step_fraction += fraction_increment;
 		}
 	}

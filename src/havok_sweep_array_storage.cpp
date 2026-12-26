@@ -2,6 +2,7 @@
 // Sweep arrays use the high bit of capacity to mark storage they do not own.
 // An empty axis starts with this bit set and no endpoint storage.
 
+// sweep_short_storage.h includes this file again to supply the inline destructor.
 #ifdef SWEEP_SHORT_STORAGE_H
 // @retail 0x2e17d0
 inline s_havok_sweep_index_array::~s_havok_sweep_index_array()

@@ -12,6 +12,7 @@ enum
 	_havok_allocation_tag_array = 0x12
 };
 
+// id is the body's current index in the island's body array. The splitter uses it to index parents.
 struct s_havok_island_connectivity_body
 {
 	char unknown0[0x40];
@@ -35,7 +36,7 @@ inline s_havok_linked_body_indices *havok_island_append_body_link(s_havok_body_c
 	return &pairs->data[pairs->size - 1];
 }
 
-// The buffer holds ten body pointers inline. The high bit keeps the destructor from freeing them.
+// The buffer holds ten body pointers inline. The high bit prevents release of the inline storage.
 struct s_havok_action_body_buffer
 {
 	s_havok_island_connectivity_body **data;
@@ -54,7 +55,9 @@ struct s_havok_action_body_buffer
 	{
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_island_connectivity_body *), _havok_allocation_tag_array);
+			g_havok_block_allocator->release_block(data,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_island_connectivity_body *),
+				_havok_allocation_tag_array);
 		}
 	}
 };

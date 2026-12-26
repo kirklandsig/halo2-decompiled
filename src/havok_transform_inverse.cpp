@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Havok inverts rigid transforms and composes them in place.
+// Havok writes the inverse of a rigid transform to a separate destination.
+// Composition can replace the left operand.
 #include "havok_components.h"
 #include "havok_shape_extents.h"
 

@@ -9,7 +9,7 @@ enum
 };
 
 /* the base (0 to 8) that has the marker as its first or second goal, or 9 if there is none */
-static __forceinline long slot_find(long marker_index)
+static __forceinline long find_goal_base(long marker_index)
 {
 	long slot;
 
@@ -24,7 +24,7 @@ static __forceinline long slot_find(long marker_index)
 }
 
 /* the team that a base was given to, or -1 */
-static inline long slot_name(long slot)
+static inline long team_for_base(long slot)
 {
 	if (slot < k_team_designator_count)
 		return (short)g_multiplayer_match_state->name.c[slot];
@@ -35,5 +35,5 @@ static inline long slot_name(long slot)
 // @retail 0x242b60
 long ctf_goal_get_team(long marker_index)
 {
-	return slot_name(slot_find(marker_index));
+	return team_for_base(find_goal_base(marker_index));
 }

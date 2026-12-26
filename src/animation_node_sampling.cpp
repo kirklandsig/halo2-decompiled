@@ -119,8 +119,9 @@ enum
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
 // Applies the animation to nodes selected by node_mask (NULL allows all). A weight of nearly 0 does nothing.
-// interpolate requests interpolation within each sample. blend requests a second sample at
-// blend_frame to mix in by blend_weight, subject to the limits under "Two frames" below.
+// interpolate requests interpolation within each sample. blend mixes in a second sample at
+// blend_frame by blend_fraction. weight controls how much of the resulting pose to apply.
+// See "Two frames" below for the limits on direct writes.
 // @retail 0x2798a0
 void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight, s_graph_tag *graph, s_animation *animation,
 	long node_count, s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms,
@@ -131,7 +132,7 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 		long frame_index = real_truncate(frame);
 		long last_frame = animation->frame_count - 1;
 
-		// Start with a single frame and no corrections from the previous pose.
+		// Start with a single frame and clear any leftover parent-correction masks.
 		node_mask_clear(g_animation_corrected_rotation_nodes);
 		node_mask_clear(g_animation_corrected_translation_nodes);
 		node_mask_clear(g_animation_corrected_scale_nodes);
@@ -247,7 +248,8 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 			byte *animated_data;
 			long flags_size;
 
-			if (g_sampling_settings.blend_method == _animation_blend_method_write && animation_prepare_parent_corrections(graph, animation, inheritance, node_count, transforms))
+			if (g_sampling_settings.blend_method == _animation_blend_method_write &&
+				animation_prepare_parent_corrections(graph, animation, inheritance, node_count, transforms))
 			{
 				g_sampling_settings.blend_method = _animation_blend_method_write_corrected;
 			}
@@ -510,8 +512,8 @@ bool __stdcall animation_prepare_parent_corrections(s_graph_tag *graph, s_animat
 			long parent_index = node->parent_index;
 			__declspec(align(16)) real_quaternion_transform parent = transforms[node_index];
 			__declspec(align(16)) real_quaternion_transform inverse;
-			__declspec(align(16)) real_quaternion_transform local;
-			__declspec(align(16)) real_quaternion_transform object_space;
+			__declspec(align(16)) real_quaternion_transform authored_parent;
+			__declspec(align(16)) real_quaternion_transform parent_correction;
 			long child_index;
 
 			// Accumulate the current parent transform all the way to the root.
@@ -523,14 +525,14 @@ bool __stdcall animation_prepare_parent_corrections(s_graph_tag *graph, s_animat
 
 			// Express the authored transform relative to that parent for each child.
 			quaternion_transform_invert(&parent, &inverse);
-			quantized_transform_decompress(&entry->transform, &local);
-			quaternion_transform_multiply(&inverse, &object_space, &local);
+			quantized_transform_decompress(&entry->transform, &authored_parent);
+			quaternion_transform_multiply(&inverse, &parent_correction, &authored_parent);
 			for (child_index = node->first_child_index; child_index >= 0;
 				child_index = graph->nodes[child_index].next_sibling_index)
 			{
 				if (child_index < node_count)
 				{
-					g_animation_parent_corrections[child_index] = object_space;
+					g_animation_parent_corrections[child_index] = parent_correction;
 					NODE_MASK_SET(g_animation_corrected_rotation_nodes, child_index, TEST_FIELD_BIT(entry->rotation_flag));
 					NODE_MASK_SET(g_animation_corrected_translation_nodes, child_index, TEST_FIELD_BIT(entry->translation_flag));
 					NODE_MASK_SET(g_animation_corrected_scale_nodes, child_index, TEST_FIELD_BIT(entry->scale_flag));
@@ -1110,10 +1112,10 @@ void animation_dispatch_node_sampler(void)
 PRIVATE __declspec(align(16)) s_animation_output g_animation_second_frame_output;
 PRIVATE __declspec(align(16)) s_animation_output g_animation_first_frame_output;
 
-#define k_quaternion_sign_bit 0x80000000
+#define k_real_sign_mask 0x80000000
 
 /* the sign bit of the first lane */
-static __declspec(align(16)) dword const g_animation_quaternion_sign_mask[4] = { k_quaternion_sign_bit, 0, 0, 0 };
+static __declspec(align(16)) dword const g_animation_quaternion_sign_mask[4] = { k_real_sign_mask, 0, 0, 0 };
 
 /* moves destination toward source by fraction along the shorter arc, and normalizes it with an approximate
    inverse square root */
@@ -1162,7 +1164,7 @@ __forceinline void quaternion_blend(quaternionf *destination, quaternionf const 
 /* Either input can also hold the product. */
 __forceinline void quaternion_multiply(quaternionf const *left, quaternionf const *right, quaternionf *result)
 {
-	__declspec(align(16)) dword sign[4] = { 0, 0, 0, k_quaternion_sign_bit };
+	__declspec(align(16)) dword sign[4] = { 0, 0, 0, k_real_sign_mask };
 
 	__asm
 	{
@@ -1342,7 +1344,7 @@ __forceinline void component_apply(long blend_method, long component, s_animatio
 			real identity_w = 1.0f;
 			real fraction = g_sampling_settings.blend_weight;
 
-			*(dword *)&identity_w |= *(dword *)&g_animation_first_frame_output.rotation.w & k_quaternion_sign_bit;
+			*(dword *)&identity_w |= *(dword *)&g_animation_first_frame_output.rotation.w & k_real_sign_mask;
 			g_animation_first_frame_output.rotation.w -= identity_w;
 			g_animation_first_frame_output.rotation.i *= fraction;
 			g_animation_first_frame_output.rotation.j *= fraction;
@@ -1397,8 +1399,11 @@ __forceinline void component_apply(long blend_method, long component, s_animatio
 }
 
 /* One component's pass over the nodes. A zero byte of bit flags skips eight nodes. The channel indices count
-   only the nodes with their bit set, as the codecs store no others. */
-__forceinline void compute_component_orientations(long blend_method, long node_kind, bool destination_mask, bool interpolate, long component, byte const *&bit_flags, long &node_index, long node_count, s_graph_inheritance const *const &inheritance)
+   only the nodes with their bit set, as the codecs store no others. Here interpolate requests a second
+   sample. The choice of decoder already determines how to sample between frames. */
+__forceinline void compute_component_orientations(long blend_method, long node_kind, bool destination_mask,
+	bool interpolate, long component, byte const *&bit_flags, long &node_index, long node_count,
+	s_graph_inheritance const *const &inheritance)
 {
 	bool in_place = blend_method == _animation_blend_method_write || blend_method == _animation_blend_method_write_corrected;
 	s_animation_output *destination = (s_animation_output *)g_sampling_settings.destination_transforms;
@@ -1521,8 +1526,9 @@ __forceinline void compute_component_orientations(long blend_method, long node_k
 	}
 }
 
-/* Samples rotation, translation and scale in separate passes. The other samplers vary which locals
-   the passes share and where they apply each component to match the original's code. */
+/* Samples rotation, translation and scale in separate passes. For restricted inheritance, the rotation
+   pass visits all source nodes and the other two stop after the root. The variants below need different
+   arrangements of the loop variables and calls that apply the decoded values. */
 __forceinline void compute_orientations(long blend_method, long node_kind, bool destination_mask, bool interpolate)
 {
 	long node_index;
@@ -1592,7 +1598,7 @@ __forceinline void animation_apply_decoded_component(long blend_method, long com
 			real identity_w = 1.0f;
 			real fraction = g_sampling_settings.blend_weight;
 
-			*(dword *)&identity_w |= *(dword *)&g_animation_first_frame_output.rotation.w & k_quaternion_sign_bit;
+			*(dword *)&identity_w |= *(dword *)&g_animation_first_frame_output.rotation.w & k_real_sign_mask;
 			g_animation_first_frame_output.rotation.w -= identity_w;
 			g_animation_first_frame_output.rotation.i *= fraction;
 			g_animation_first_frame_output.rotation.j *= fraction;
@@ -2242,16 +2248,20 @@ void animation_overlay_restricted_frames(void)
 	g_animation_rotation_channel_index = 0;
 	g_animation_translation_channel_index = 0;
 	g_animation_scale_channel_index = 0;
-	compute_component_orientations_shared(_animation_blend_method_overlay, _animation_nodes_inherited_rotations, false, true, _animation_component_rotation,
+	compute_component_orientations_shared(_animation_blend_method_overlay, _animation_nodes_inherited_rotations,
+		false, true, _animation_component_rotation,
 		node_count, node_index, bit_flags, rotation_destination_index, rotation_flags, rotation_last);
+
 	if (translation_count > 1)
 	{
 		translation_count = 1;
 	}
 	long scale_count = translation_count;
-	compute_component_orientations_shared(_animation_blend_method_overlay, _animation_nodes_inherited_rotations, false, true, _animation_component_translation,
+	compute_component_orientations_shared(_animation_blend_method_overlay, _animation_nodes_inherited_rotations,
+		false, true, _animation_component_translation,
 		translation_count, node_index, bit_flags, translation_destination_index, translation_flags, translation_last);
-	compute_component_orientations_shared(_animation_blend_method_overlay, _animation_nodes_inherited_rotations, false, true, _animation_component_scale,
+	compute_component_orientations_shared(_animation_blend_method_overlay, _animation_nodes_inherited_rotations,
+		false, true, _animation_component_scale,
 		scale_count, node_index, bit_flags, scale_destination_index, scale_flags, scale_last);
 }
 
@@ -2396,11 +2406,14 @@ void animation_rebase_masked_inherited_frames(void)
 	g_animation_rotation_channel_index = 0;
 	g_animation_translation_channel_index = 0;
 	g_animation_scale_channel_index = 0;
-	compute_component_orientations_shared(_animation_blend_method_write_corrected, _animation_nodes_inherited, true, true, _animation_component_rotation,
+	compute_component_orientations_shared(_animation_blend_method_write_corrected, _animation_nodes_inherited,
+		true, true, _animation_component_rotation,
 		node_count, node_index, bit_flags, rotation_destination_index, rotation_flags, rotation_last);
-	compute_component_orientations_shared(_animation_blend_method_write_corrected, _animation_nodes_inherited, true, true, _animation_component_translation,
+	compute_component_orientations_shared(_animation_blend_method_write_corrected, _animation_nodes_inherited,
+		true, true, _animation_component_translation,
 		node_count, node_index, bit_flags, translation_destination_index, translation_flags, translation_last);
-	compute_component_orientations_shared(_animation_blend_method_write_corrected, _animation_nodes_inherited, true, true, _animation_component_scale,
+	compute_component_orientations_shared(_animation_blend_method_write_corrected, _animation_nodes_inherited,
+		true, true, _animation_component_scale,
 		node_count, node_index, bit_flags, scale_destination_index, scale_flags, scale_last);
 }
 
@@ -2479,7 +2492,9 @@ __forceinline bool node_destination_mapping_get(s_graph_inheritance const *inher
 
 /* compute_component_orientations with node_destination_mapping_get, and with the decoded value applied in
    each arm of the interpolation test */
-__forceinline void compute_component_orientations_mapping(long blend_method, long node_kind, bool destination_mask, bool interpolate, long component, byte const *&bit_flags, long &node_index, long node_count, s_graph_inheritance const *const &inheritance)
+__forceinline void compute_component_orientations_mapping(long blend_method, long node_kind, bool destination_mask,
+	bool interpolate, long component, byte const *&bit_flags, long &node_index, long node_count,
+	s_graph_inheritance const *const &inheritance)
 {
 	bool in_place = blend_method == _animation_blend_method_write || blend_method == _animation_blend_method_write_corrected;
 	s_animation_output *destination = (s_animation_output *)g_sampling_settings.destination_transforms;

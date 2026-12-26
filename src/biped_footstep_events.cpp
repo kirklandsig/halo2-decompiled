@@ -44,16 +44,16 @@ PRIVATE __forceinline real footstep_blend_fraction(real blend)
 	return PIN(fraction, 0.0f, 1.0f);
 }
 
-// A second movement channel fades the step. The pivot effect reuses the
-// resulting strength, saved in units of 1/127.
+// The slow movement channel fades the step sound as its blend weight rises.
+// Below half strength even a fast biped uses the slow footstep.
 // @retail 0xe5040
 void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event const *event)
 {
-	s_biped_record *unit = (s_biped_record *)OBJECT_DATUM_AT(biped_index);
+	s_biped_record *local_biped = (s_biped_record *)OBJECT_DATUM_AT(biped_index);
 	// Keep the header address and the second lookup separate for the compiler.
 	s_object_header_datum *biped_header = &((s_object_header_datum *)g_object_headers->data)[biped_index & 0xffff];
 
-	if (unit->animation_state_offset != NONE)
+	if (local_biped->animation_state_offset != NONE)
 	{
 		s_biped_record *biped = (s_biped_record *)OBJECT_DATUM_AT(biped_index);
 		vector3f const *velocity = &biped->linear_velocity;
@@ -75,11 +75,11 @@ void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event
 			}
 		}
 
-		// Keep the unrounded scale for this sound and save a byte for the next pivot.
+		// Use the full precision scale now. A timed pivot reads the saved byte in units of 1/127.
 		saved_strength = (long)(scale * k_footstep_scale_units);
 		biped->footstep_scale = (byte)PIN(saved_strength, 0, k_maximum_footstep_scale);
 
-		// A slow or faint step overrides the sprint effect.
+		// Sprinting selects the boost effect unless the step is slow or faint.
 		if (!slow)
 		{
 			effect = TEST_FIELD_BIT((biped->biped_flags >> _biped_sprinting_bit) & 1)

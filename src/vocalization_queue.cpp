@@ -83,7 +83,7 @@ void vocalization_record_release(long node_index)
 // @retail 0x210130
 void vocalization_queue_clear(short queue_index)
 {
-	// Keep the byte stride here so the compiler computes the queue address before the walk.
+	// Keep the byte stride. Clearing removes the records but preserves the side's cooldowns and filter.
 	s_vocalization_queue *queue =
 		(s_vocalization_queue *)((byte *)g_vocalization_queues + queue_index * sizeof(s_vocalization_queue));
 	for (long index = queue->first; index != NONE; )
@@ -109,7 +109,8 @@ void vocalization_queue_remove_record(long object_index, long node_index)
 	}
 }
 
-// During a revert, allow only lines by the dead unit or about it.
+// A player's death clears both queues. During a revert, subsequent queue insertions also require the
+// dead unit to be the speaker or the subject.
 // @retail 0x210180
 void __stdcall vocalization_on_player_death(long unit_index)
 {
@@ -177,7 +178,8 @@ void vocalization_queue_remove_speaker(long object_index)
 	}
 }
 
-// Removing a subject can invalidate another unit's line on either side.
+// Search both sides for lines whose speaker or subject was deleted. Only units, projectiles and
+// creatures trigger this search.
 // @retail 0x210020
 void vocalization_on_object_deleted(long object_index)
 {

@@ -25,6 +25,7 @@ void particle_location_update_emitters(s_particle_location_datum *location, bool
 	location->uses_view_transform = for_first_person;
 
 	// Test the near and far fade ranges at each viewer's zoom level.
+	// During a cutscene or in the sky, each viewer contributes full visibility.
 	if (!for_first_person)
 	{
 		location->distance_fade = 0.f;
@@ -76,7 +77,8 @@ void particle_location_update_emitters(s_particle_location_datum *location, bool
 			if (emitter_index == NONE)
 				break;
 
-			// Rebuild the salted index here. The list helper reads the salt through a volatile pointer.
+			// Append in definition order. Keep the direct salt read here because
+			// particle_location_link_emitter reads it through a volatile pointer.
 			s_particle_emitter_datum *linked_emitter = DATUM(emitter_pool, s_particle_emitter_datum, emitter_index);
 			long const &salt = linked_emitter->salt;
 			long const &ordinal = linked_emitter - (s_particle_emitter_datum *)emitter_pool->data;
@@ -89,7 +91,8 @@ void particle_location_update_emitters(s_particle_location_datum *location, bool
 			location->last_emitter_index = linked_index;
 		}
 
-		// Pass the shared fade to each emitter through the input cache.
+		// The caller passed cache.values, the first member of s_particle_input_cache.
+		// Each emitter also needs the mask and source pointers that follow it.
 		s_particle_emitter_datum *emitter = DATUM(emitter_pool, s_particle_emitter_datum, emitter_index);
 		emitter->particle_emitter_update_emission(time_step, particle_system, &definition->emitters[emitter_definition_index],
 			(s_particle_input_cache *)input_values, source_transform, particle_system->color);

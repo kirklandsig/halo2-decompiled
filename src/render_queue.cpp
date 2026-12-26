@@ -255,8 +255,8 @@ PRIVATE __forceinline s_shader_pass_program_view *record_material(long tag, long
 	return ((s_shader_pass_tag *)g_tag_instances[material & 0xffff].bytes)->definition->variants;
 }
 
-/* The handle of a batch of placed things holds the visible cell in the low 8 bits, the batch in the next 22
-   and the fade step in the top 2. */
+/* The handle holds the visible cell in the low 8 bits, the batch in the next 22 and the distance class
+   in the top 2. The distance class selects both the draw distance and the fade constants. */
 #define PLACEMENT_HANDLE_BATCH(handle) (((dword)(handle) >> 8) & 0x3fffff)
 
 // Fills the draw record of a batch of placed flat shapes if its geometry is loaded.
@@ -607,8 +607,7 @@ long render_queue_collect_records(s_record_sources *data, void *context, long mo
 	return count;
 }
 
-// Collects the records of a stage in a render queue and calls the draw callback of each that has a vertex
-// shader. The double counting of the loop is there to match the original's code.
+// The double counting of the loop is there to match the original's code. Skip records without a vertex shader.
 // @retail 0x3bc30
 void render_queue_draw_stage(void *context, s_record_sources *data, long mode)
 {
@@ -679,8 +678,8 @@ s_record_sources *g_render_active_mode_sources;
 long g_render_queue_drawn_mode;
 byte g_transparent_objects_rendering, g_first_person_rendering;
 
-// Draws the queued materials of the current render mode after resetting the shader state. Fog also needs the
-// planar fog with other layers behind it, or transparent or first-person objects being drawn.
+// Draws the queued materials of the current render mode after resetting the shader state. The fog stage
+// draws only for a separate fog plane, transparent objects or first-person geometry.
 // @retail 0x44550
 void render_mode_draw_queue(void)
 {
@@ -689,7 +688,8 @@ void render_mode_draw_queue(void)
 	shader_state_reset((s_render_reset_state *)g_reset_storage.data);
 	long mode = g_render_active_mode;
 	if ((RENDER_MODE_FLAG(mode) & k_render_modes_with_queue) &&
-		(mode != _render_mode_fog || g_frame_storage.fog_mode == _fog_mode_plane || g_transparent_objects_rendering || g_first_person_rendering))
+		(mode != _render_mode_fog || g_frame_storage.fog_mode == _fog_mode_plane ||
+			g_transparent_objects_rendering || g_first_person_rendering))
 		render_queue_draw_stage(g_render_active_mode_group, g_render_active_mode_sources, mode);
 	g_render_queue_drawn_mode = NONE;
 }
@@ -858,7 +858,7 @@ enum
    size selects the detail pass. */
 // @retail 0x41490
 void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
-	dword value, t_transparent_draw_callback callback, void *context, point3f const *position)
+	dword draw, t_transparent_draw_callback callback, void *context, point3f const *position)
 {
 	s_material_shader *definition = record_definition(tag);
 	long pass;
@@ -867,7 +867,7 @@ void render_queue_add_surface(short group, long tag, long kind, real screen_size
 	dword flags = record_pass_flags(tables, pass);
 	if (flags & k_render_modes_of_queued_surface)
 		render_queue_add_material(group, tag, screen_size, record_definition_level(definition), kind,
-			0xffffffff, 0, fill, value, context);
+			0xffffffff, 0, fill, draw, context);
 	if ((flags & RENDER_MODE_FLAG(_render_mode_transparent)) && group == _render_queue_view)
 	{
 		s_transparent_material_item *record = (s_transparent_material_item *)transparent_queue_new_item();
@@ -889,7 +889,7 @@ void render_queue_add_surface(short group, long tag, long kind, real screen_size
 
 #include <math.h>
 
-/* The vertex shader constants that hold the water plane, one of four numbers for each */
+/* Vertex shader registers for the water plane. Each holds four numbers. */
 enum
 {
 	k_water_constant_corner = -75,  /* always (1, -1, -1, 0.5) */
@@ -920,12 +920,12 @@ void water_set_vertex_constants(s_water_plane_view const *state)
 		state->fade_end - state->fade_start > 0.0001f)
 	{
 		real inverse = 1.0f / state->far_distance;
-		struct { real b, a; } local_low_high_record;
-		local_low_high_record.a = (real)(inverse * state->fade_start * 16777215.0);
-		local_low_high_record.b = (real)(inverse * state->fade_end * 16777215.0);
-		real inverse_range = 1.0f / (local_low_high_record.b - local_low_high_record.a);
+		struct { real b, a; } fade_depth;
+		fade_depth.a = (real)(inverse * state->fade_start * 16777215.0);
+		fade_depth.b = (real)(inverse * state->fade_end * 16777215.0);
+		real inverse_range = 1.0f / (fade_depth.b - fade_depth.a);
 		direction[0] = inverse_range;
-		direction[1] = 0.0f - inverse_range * local_low_high_record.a;
+		direction[1] = 0.0f - inverse_range * fade_depth.a;
 		direction[2] = 0.0f;
 		direction[3] = 0.0f;
 		D3DDevice_SetVertexShaderConstant(k_water_constant_fade, direction, 1);
@@ -978,7 +978,7 @@ PRIVATE __forceinline void submit_quad_vertices(void)
 #pragma inline_depth()
 
 /* The pixels of the whole screen, the number that counts as fully visible */
-enum { k_screen_pixel_count = 640 * 480 };
+enum { k_screen_pixel_count = k_screen_width * k_screen_height };
 
 // Draws the water plane as a quad that writes no color, so that its visible pixels can be counted. Returns the
 // number of pixels that counts as fully visible.
@@ -1017,7 +1017,7 @@ long __stdcall water_draw_visibility_quad(s_visibility_slot *slot, byte *data)
 	sampler_state_write(2, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
 	sampler_state_write(3, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	sampler_state_write(3, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
-	// Only where the plane is not hidden, and without a change to the color or the depth. The stencil is cleared.
+	// Count pixels that pass the depth test and clear the stencil at those pixels. Leave color and depth alone.
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, D3DZB_USEW);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
@@ -1279,13 +1279,12 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 {
 	bool result = false;
 	s_sort_record *out = (s_sort_record *)record;
-	short key = VISIBLE_PART_HANDLE_PART(handle);
+	short part_index = VISIBLE_PART_HANDLE_PART(handle);
 	short index = (short)VISIBLE_PART_HANDLE_ENTRY(handle);
 	s_visible_geometry_entry *source = &g_material_records_storage.visible_geometry_entries[index];
 	long mode = material_stage_choose_variant(tag, stage, pass, source->tag != NONE,
 		(bool)((source->render_flags >> _visible_entry_is_first_person_bit) & 1));
-	// The variant of the pass, for the stages that choose it by the entry. Lookups and tests repeat to match the
-	// original's code.
+	// These stages can override the material's choice of variant for this geometry entry.
 	switch (stage)
 	{
 	case _render_mode_lightmap:
@@ -1312,7 +1311,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 			if (object)
 			{
 				if (!(pass_entry->stage_mask & RENDER_MODE_FLAG(_render_mode_transparent)))
-					mode = object->camouflage >= 0xff;
+					mode = object->camouflage >= k_visible_entry_full_camouflage;
 				else
 					mode = 2;
 			}
@@ -1327,8 +1326,13 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 			tag = render_globals_get()->default_material.tag_index;
 			pass = 0;
 			s_shader_input_context *object = VISIBLE_ENTRY_OBJECT(source);
-			if (object && g_render_view_storage.view_context.fog_sheet_index != NONE && !g_render_view_storage.view_context.draws_sheets_early &&
-				(g_render_view_storage.view_context.minimum_sheet_opacity > g_render_view_storage.view_context.maximum_sheet_opacity ? g_render_view_storage.view_context.minimum_sheet_opacity : g_render_view_storage.view_context.maximum_sheet_opacity) > 0.0f && object->camouflage < 0xff)
+			if (object && g_render_view_storage.view_context.fog_sheet_index != NONE &&
+				!g_render_view_storage.view_context.draws_sheets_early &&
+				(g_render_view_storage.view_context.minimum_sheet_opacity >
+					g_render_view_storage.view_context.maximum_sheet_opacity ?
+					g_render_view_storage.view_context.minimum_sheet_opacity :
+					g_render_view_storage.view_context.maximum_sheet_opacity) > 0.0f &&
+				object->camouflage < k_visible_entry_full_camouflage)
 				mode = 0;
 		}
 		break;
@@ -1391,28 +1395,28 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 				}
 			}
 		}
-		s_geometry_part_range *geometry_entry = TABLE_ENTRY(s_geometry_part_range, geometry->parts, (short)key);
+		s_geometry_part_range *geometry_entry = TABLE_ENTRY(s_geometry_part_range, geometry->parts, (short)part_index);
 		dword material_index = out->material_variant;
 		out->shader_block = (dword)TABLE_ENTRY(s_shader_pass_program_view, record_material(tag, pass, stage, entry_index), material_index);
 		// The vertex program: a lightmapped part uses another one than a part without a lightmap.
 		word part_type = geometry_entry->type;
-		bool first;
+		bool use_lightmapped_program;
 		switch (part_type)
 		{
 		case _geometry_part_lightmapped_first:
 		case _geometry_part_lightmapped_second:
 		case _geometry_part_lightmapped_third:
-			first = true;
+			use_lightmapped_program = true;
 			break;
 		case _geometry_part_without_lightmap:
 		case _geometry_part_not_drawn_without_lightmap:
-			first = false;
+			use_lightmapped_program = false;
 			break;
 		default:
-			first = true;
+			use_lightmapped_program = true;
 			break;
 		}
-		byte selection = first ? section->lightmapped_program : section->no_lightmap_program;
+		byte selection = use_lightmapped_program ? section->lightmapped_program : section->no_lightmap_program;
 		long shader = vertex_shader_get_variant(section->vertex_kind, (signed char)selection,
 			out->pass->program);
 		out->vertex_shader_variant = (word)shader;
@@ -1441,8 +1445,10 @@ bool __stdcall water_render(bool render, bool clear)
 		{
 			water_update_transform(state);
 			long tag;
-			// Draw the plane if enough of it was visible, after the pictures that its shader needs were made.
-			if (water_test_visibility((dword)state) && geometry_cache_block_acquire(&state->block, k_geometry_block_read_and_wait) && (tag = state->material_tag) != NONE)
+			// Test visibility before requesting the geometry or making the textures the shader reads.
+			if (water_test_visibility((dword)state) &&
+				geometry_cache_block_acquire(&state->block, k_geometry_block_read_and_wait) &&
+				(tag = state->material_tag) != NONE)
 			{
 				s_tag_instance *instance = g_tag_instances + (short)tag;
 				long *material_reference;
@@ -1512,13 +1518,13 @@ bool __stdcall water_render(bool render, bool clear)
 // The selected pass index replaces the screen size in the same word before the material is queued.
 // @retail 0x40e30
 void render_queue_add_material(short group, long tag, real screen_size_or_pass, long level, long kind,
-	dword and_mask, dword or_mask, t_record_fill fill, dword value, void *context)
+	dword and_mask, dword or_mask, t_record_fill fill, dword draw, void *context)
 {
 	long const *level_reference = &level;
 	long const *kind_reference = &kind;
 	(void)*kind_reference;
 	if (group != NONE && material_choose_detail_pass(*level_reference, tag, screen_size_or_pass, (long *)&screen_size_or_pass))
-		render_queue_add_source(&g_render_source_storage.groups[group], tag, *(long *)&screen_size_or_pass, and_mask, or_mask, fill, value, context, 0);
+		render_queue_add_source(&g_render_source_storage.groups[group], tag, *(long *)&screen_size_or_pass, and_mask, or_mask, fill, draw, context, 0);
 }
 
 s_material_constants_storage g_material_constants_storage;
@@ -1558,8 +1564,8 @@ PRIVATE inline s_geometry_stream *lightmap_get_vertex_direction_stream(s_level_l
 // the handle of the part. A compound material gets no baked light, its bitmaps are asked for ahead, and it may
 // need the copy of the screen.
 // @retail 0x4d0b0
-void __stdcall visible_part_draw_record(long tag, long first, long second, long mode,
-	long fourth, long packed, void *record_address)
+void __stdcall visible_part_draw_record(long tag, long unused_context, long detail_pass, long mode,
+	long stage_entry_index, long packed, void *record_address)
 {
 	s_material_shader *definition = (s_material_shader *)g_tag_instances[tag & 0xffff].bytes;
 	short part_index = (short)VISIBLE_PART_HANDLE_PART(packed);
@@ -1569,7 +1575,7 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
 	if ((mode == _render_mode_transparent_object || mode == _render_mode_transparent_object_fog) && !(definition->low_flags & k_material_draws_transparent_objects_flag))
 	{
 		tag = render_globals_get()->default_material.tag_index;
-		second = 0;
+		detail_pass = 0;
 	}
 	bool compound = (definition->low_flags & k_material_is_compound_flag) != 0;
 	long entry_index = index;
@@ -1672,11 +1678,13 @@ void __stdcall visible_part_draw_record(long tag, long first, long second, long 
 		(s_vertex_buffer_view *)light_transfer, (s_vertex_buffer_view *)directions, (s_vertex_buffer_view *)colors))
 	{
 		// Set the shader pass and draw the part, or only its visible subparts.
-		visible_part_apply_shader((byte const *)part, mode, screen_size_weight, entry_index, tag, second, fourth, record->variant);
+		visible_part_apply_shader((byte const *)part, mode, screen_size_weight, entry_index, tag, detail_pass, stage_entry_index, record->variant);
 		visible_entry_begin_draw(entry_index, mode, compound);
-		bool strip = TEST_FIELD_BIT((entry->render_flags >> _visible_entry_has_strips_bit) & 1) && !(part->low_flags & k_geometry_part_is_list_flag);
-		// The second test is of VISIBLE_ENTRY_SUBPARTS, read as a number to match the original's code.
-		bool filtered = (entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit)) && *(long *)(entry->draw_context + 4) && draw->subpart_count;
+		bool strip = TEST_FIELD_BIT((entry->render_flags >> _visible_entry_has_strips_bit) & 1) &&
+			!(part->low_flags & k_geometry_part_is_list_flag);
+		// Without a subpart mask at draw_context + 4, draw the whole part.
+		bool filtered = (entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit)) &&
+			*(long *)(entry->draw_context + 4) && draw->subpart_count;
 		geometry_part_draw_triangles(filtered, strip, draw,
 			(s_draw_part *)part, VISIBLE_ENTRY_SUBPARTS(entry));
 		visible_entry_end_draw(entry_index, mode, texture_applied);

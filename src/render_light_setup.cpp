@@ -77,8 +77,8 @@ __inline void transform_vector(s_camera const *camera, vector3f const *v, vector
 }
 
 /* Projects a sphere to pixel bounds without flipping y as render_project_point_to_screen does.
-   A tangent point at camera depth 0.01 or less leaves that side unbounded. If the entire sphere
-   lies at or below that depth, the bounds are empty (each minimum exceeds its maximum). */
+   A computed depth of 0.01 or less leaves that side unbounded. If the entire sphere lies at or
+   below that depth, the bounds are empty (each minimum exceeds its maximum). */
 // @retail 0x30290
 void render_sphere_get_screen_bounds(point3f const *center, s_view const *view, s_camera const *camera, real radius, box2f *bounds)
 {
@@ -103,7 +103,8 @@ void render_sphere_get_screen_bounds(point3f const *center, s_view const *view, 
 		half_bounds.x1 = view->bounds.right * 0.5f;
 		half_bounds.y1 = view->bounds.bottom * 0.5f;
 
-		// Left and right: where the two tangents from the eye touch the circle that the sphere makes seen from above
+		// Compute the left and right limits in the xz plane. If the eye is inside the circle,
+		// or the squared tangent length is too small, leave both limits unbounded.
 		real distance_xz_squared = delta.i * delta.i + center_z * center_z;
 		real radius_squared = radius_value * radius_value;
 		real tangent_xz_squared = distance_xz_squared - radius_squared;
@@ -180,7 +181,8 @@ void render_sphere_get_screen_bounds(point3f const *center, s_view const *view, 
 // Projects a point in camera space to pixels of bounds, or of the view when bounds is null, and tells whether it
 // lies inside. A point behind the eye gives 0, 0 and false.
 // @retail 0x30710
-bool render_project_point_to_screen(s_camera const *camera, short_rectangle2d const *bounds, vector3f const *point, point2f *out, s_view const *view)
+bool render_project_point_to_screen(s_camera const *camera, short_rectangle2d const *bounds,
+	vector3f const *point, point2f *out, s_view const *view)
 {
 	bool result = false;
 	if (!bounds)
@@ -222,11 +224,13 @@ __inline void transform_point(s_camera const *camera, point3f const *p, point3f 
 	out->z = camera->right.k * x + camera->up.k * y + camera->forward.k * z + camera->position.z;
 }
 
-/* Computes how far a point moves on the screen when it moves by displacement. In perspective, it moves the point the
-   other way if it would come within 0.0001 of the eye plane. Only negate applies scale and reverses the result.
+/* Projects the displacement from point, using the origin for a missing point and the current view
+   for a missing camera or scale. In perspective, try the opposite displacement if the moved point
+   comes within 0.0001 of the eye plane. Only scale_and_negate applies scale and reverses the result.
    Returns false if the projection fails or the point does not move on the screen. */
 // @retail 0x30830
-bool render_project_displacement(vector3f const *displacement, point3f const *point, s_camera const *camera, point2f const *scale, bool perspective, bool negate, point2f *out)
+bool render_project_displacement(vector3f const *displacement, point3f const *point, s_camera const *camera,
+	point2f const *scale, bool perspective, bool scale_and_negate, point2f *out)
 {
 	real inverse_depth = 0.f;
 	real moved_inverse_depth = 0.f;
@@ -268,7 +272,7 @@ bool render_project_displacement(vector3f const *displacement, point3f const *po
 	{
 		delta.x = view[1].x * moved_inverse_depth - view[0].x * inverse_depth;
 		delta.y = view[1].y * moved_inverse_depth - view[0].y * inverse_depth;
-		if (negate)
+		if (scale_and_negate)
 		{
 			delta.x = 0.f - scale->x * delta.x;
 			delta.y = 0.f - scale->y * delta.y;
@@ -381,7 +385,8 @@ long light_color_pass_variant(bool uses_secondary_color, bool allows_shadows)
 // @retail 0x30e00
 long light_second_color_pass_variant(bool uses_secondary_color)
 {
-	if (VIEW_LIGHT_FLAG(_view_light_is_omnidirectional_bit) && VIEW_LIGHT_FLAG(_view_light_has_second_color_bit) && uses_secondary_color)
+	if (VIEW_LIGHT_FLAG(_view_light_is_omnidirectional_bit) &&
+		VIEW_LIGHT_FLAG(_view_light_has_second_color_bit) && uses_secondary_color)
 		return 0;
 	return NONE;
 }
@@ -492,9 +497,8 @@ static __forceinline void light_update_visibility_flags(s_visibility_object_list
 	}
 }
 
-// Marks which of the things that a light found it lights and which cast a shadow, as its definition says: level
-// geometry and objects may be without shadows, and the object that carries the light and its topmost parent may be
-// left unlit or without a shadow.
+// Apply the light's shadow exclusions to level geometry and objects first. The carrier flags can
+// then override both lighting and shadow casting for the owner and its topmost parent.
 // @retail 0x31660
 void light_mark_shadow_casters(long light_index, long light_tag_index, s_visibility_object_lists *state,
 	long parent_index, long root_index, bool is_spherical, bool *casts_shadow)
@@ -517,7 +521,7 @@ void light_mark_shadow_casters(long light_index, long light_tag_index, s_visibil
 	if (state->clusters->count > 0 && (*definition & k_light_has_full_shadow_flag) && state->clusters->count > 1)
 	{
 		entry->shadow_opacity = 1.0f;
-		// The inverted null test skips this store because the only caller always passes a shadow flag.
+		// The only caller passes &casts_shadow, so the opacity changes above but this block never runs.
 		if (!casts_shadow && !is_spherical)
 		{
 			for (long i = 0; i < state->clusters->count; ++i)

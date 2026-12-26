@@ -26,7 +26,7 @@ c_havok_bounded_pair_agent::~c_havok_bounded_pair_agent()
 // @retail 0x2e95d0
 c_havok_bounded_pair_agent::c_havok_bounded_pair_agent(long manager) : c_havok_tree_agent_base(manager)
 {
-	minimum = maximum = _mm_set1_ps(3.402823466e+38f);
+	minimum = maximum = _mm_set1_ps(k_real_max);
 }
 
 // The dispatcher passes the tree second. The agent saves only the fourth argument, the pair's
@@ -93,7 +93,8 @@ struct s_havok_tree_child_side
 	void const *parent;
 };
 
-// The last argument to the factory is the pair's contact manager.
+// The update routines receive havok_create_pair_agent as query. It selects a factory
+// from the two shape types and passes the pair's contact manager to the new agent.
 typedef s_havok_tree_child_agent *(__cdecl *t_havok_child_agent_factory)(void const *a, void const *b, void const *input, long contact_manager);
 
 // Successive children share the same parent and placement. The collection can reuse the buffer
@@ -119,7 +120,8 @@ __forceinline s_havok_tree_child_agent *havok_tree_create_child_agent(void const
 	unsigned long const child_key = *key;
 	children->child.shape = children->container->child(child_key, &children->buffer);
 	children->child.key = child_key;
-	if (context->filter->accept(context, (s_havok_tree_type_view **)a, (s_havok_tree_body_view const *)&children->child, children->container, *key).value)
+	if (context->filter->accept(context, (s_havok_tree_type_view **)a,
+		(s_havok_tree_body_view const *)&children->child, children->container, *key).value)
 	{
 		return ((t_havok_child_agent_factory)query)(a, &children->child, context, contact_manager);
 	}
@@ -191,7 +193,8 @@ __forceinline void havok_child_agents_free_storage(s_havok_child_agent_array *el
 	if ((elements->capacity_and_flags & 0x80000000) == 0)
 	{
 		s_havok_child_agent_entry *const block = elements->data;
-		g_havok_block_allocator->release_block(block, (elements->capacity_and_flags & 0x7fffffff) * sizeof(s_havok_child_agent_entry), 0x12);
+		g_havok_block_allocator->release_block(block,
+			(elements->capacity_and_flags & 0x7fffffff) * sizeof(s_havok_child_agent_entry), 0x12);
 	}
 }
 
@@ -201,7 +204,8 @@ __forceinline void havok_child_agents_assign(s_havok_child_agent_array *to, s_ha
 	if ((int)(to->capacity_and_flags & 0x7fffffff) < from->size)
 	{
 		havok_child_agents_free_storage(to);
-		to->data = (s_havok_child_agent_entry *)g_havok_block_allocator->allocate_block(from->size * sizeof(s_havok_child_agent_entry), 0x12);
+		to->data = (s_havok_child_agent_entry *)g_havok_block_allocator->allocate_block(
+			from->size * sizeof(s_havok_child_agent_entry), 0x12);
 		to->capacity_and_flags = from->size;
 	}
 	to->size = from->size;
@@ -421,8 +425,11 @@ void c_havok_tree_overlap_updater::havok_tree_agent_update_overlaps(
 		}
 		{
 			float const half = ((s_havok_tree_query_tolerance const *)input)->tolerance * 0.5f;
-			((s_havok_shape_bounds_interface const *)side_a->shape)->bounds_in(&transform, ((s_havok_tree_query_tolerance const *)input)->tolerance + half, &bounds);
-			if (g_havok_tree_agent_reuse_enabled && havok_corner_is_within_limit(self->maximum, bounds.maximum, half).value && havok_corner_is_within_limit(self->minimum, bounds.minimum, half).value)
+			((s_havok_shape_bounds_interface const *)side_a->shape)->bounds_in(&transform,
+				((s_havok_tree_query_tolerance const *)input)->tolerance + half, &bounds);
+			if (g_havok_tree_agent_reuse_enabled &&
+				havok_corner_is_within_limit(self->maximum, bounds.maximum, half).value &&
+				havok_corner_is_within_limit(self->minimum, bounds.minimum, half).value)
 			{
 				return;
 			}
@@ -454,8 +461,9 @@ void c_havok_tree_overlap_updater::havok_tree_agent_update_overlaps(
 }
 
 // A linear cast searches the tree with the first shape's bounds extended along the entire path.
-// Here the second body supplies the child shapes. New child bodies use the first body as their
-// parent and take its placement.
+// The second body supplies the child shapes. During agent creation the child takes the first
+// body's parent link and placement by using that body as its parent. The subsequent cast in
+// havok_tree_agent_linear_cast builds the child body again using the tree as its parent.
 // @retail 0x2e9d90
 void c_havok_tree_swept_updater::havok_tree_agent_update_swept_overlaps(
 	void const *other_body, void const *tree_body, void const *input, s_havok_pair_agent_factory factory)

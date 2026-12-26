@@ -14,7 +14,7 @@ struct s_havok_capsule_input
 	__m128 field_20;
 };
 
-// a capsule, of which only the two end points are named here
+// The two end points follow the base, whose user value and radius are at offsets 8 and 0xc.
 class c_havok_capsule_target_view
 {
 public:

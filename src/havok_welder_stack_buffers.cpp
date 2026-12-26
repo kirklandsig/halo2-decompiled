@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// The convex contact welder borrows a 256-byte buffer for each child shape while it compares contacts.
+// The convex contact welder reserves a 256-byte shape buffer for each cached child agent.
 // Its collision agents also handle queries that put the wrapped tree first.
 #include "stack_array_storage.h"
 #include "havok_referenced_objects.h"

@@ -102,7 +102,7 @@ enum
 
 #define k_object_header_pending_deletion_flag 0x10
 #define k_object_visibility_hidden_flag 1
-#define k_object_motion_physics_disabled_flag 1
+#define k_object_motion_at_rest_flag 1
 #define k_object_attached_part_bit 26
 #define k_unit_uses_player_aim_assist_scale_bit 19
 #define k_unit_no_aim_assist_bit 21
@@ -676,7 +676,9 @@ s_candidate_entry g_actor_behavior_grunt_combat_overrides_table[1] = { CANDIDATE
 s_candidate_list g_actor_behavior_grunt_override_lists_table[3] = { { _behavior_top, { 0 }, g_actor_behavior_grunt_root_overrides_table, 1 }, { _behavior_standby, { 0 }, g_actor_behavior_grunt_standby_overrides_table, 1 }, { _behavior_combat, { 0 }, g_actor_behavior_grunt_combat_overrides_table, 1 } };
 s_candidate_entry g_actor_behavior_jackal_root_overrides_table[1] = { CANDIDATE(_insertion_after, _behavior_command_script, _behavior_hold_formation, NONE, 0.0f) };
 s_candidate_list g_actor_behavior_jackal_override_lists_table[1] = { { _behavior_top, { 0 }, g_actor_behavior_jackal_root_overrides_table, 1 } };
-s_candidate_entry g_actor_behavior_bugger_cover_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_cover_wait, _behavior_timer_group_start_tick, -1.0f) };
+s_candidate_entry g_actor_behavior_bugger_cover_overrides_table[1] = {
+	CANDIDATE(_insertion_first, NONE, _behavior_cover_wait, _behavior_timer_group_start_tick, k_group_start_unused_delay)
+};
 s_candidate_entry g_actor_behavior_bugger_standby_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_point_circuit, NONE, 0.0f) };
 s_candidate_list g_actor_behavior_bugger_override_lists_table[2] = { { _behavior_cover_group, { 0 }, g_actor_behavior_bugger_cover_overrides_table, 1 }, { _behavior_standby, { 0 }, g_actor_behavior_bugger_standby_overrides_table, 1 } };
 s_candidate_entry g_actor_behavior_marine_combat_overrides_table[1] = { CANDIDATE(_insertion_first, NONE, _behavior_deploy_weapon, NONE, 0.0f) };
@@ -813,7 +815,9 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 
 	s_slot_handler *handler = g_actor_behavior_handler_table[id];
 
-	if (g_actor_behavior_handler_table[id]->disabled_decision_stamp == g_actor_behavior_decision_stamp || (g_actor_behavior_state_mask & handler->mask) != g_actor_behavior_state_mask || !(g_actor_behavior_allowed_types[id >> 5] & (1 << (id & 0x1f))))
+	if (g_actor_behavior_handler_table[id]->disabled_decision_stamp == g_actor_behavior_decision_stamp ||
+		(g_actor_behavior_state_mask & handler->mask) != g_actor_behavior_state_mask ||
+		!(g_actor_behavior_allowed_types[id >> 5] & (1 << (id & 0x1f))))
 		return;
 
 	s_actor_view *owner = actor_get(owner_index);
@@ -936,6 +940,9 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 	g_actor_behavior_decision_stamp++;
 	actor_behavior_get_allowed_types(actor_index, (s_flag_bits *)g_actor_behavior_allowed_types);
 	g_actor_behavior_state_mask = actor_behavior_get_state_mask(actor_index);
+
+	// Group the queued requests by parent behavior. Queue priority decides which requests
+	// survive a full queue. Each surviving behavior gets its own priority when evaluated.
 	memset(g_actor_behavior_requested_groups, 0, sizeof(g_actor_behavior_requested_groups));
 	for (short request_index = 0; request_index < k_actor_behavior_request_limit; request_index++)
 	{
@@ -1031,7 +1038,8 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 				next_type = choice;
 				next_handler = g_actor_behavior_handler_table[choice];
 			}
-			if (next_handler->disabled_decision_stamp == g_actor_behavior_decision_stamp || (next_handler->mask & g_actor_behavior_state_mask) != g_actor_behavior_state_mask ||
+			if (next_handler->disabled_decision_stamp == g_actor_behavior_decision_stamp ||
+				(next_handler->mask & g_actor_behavior_state_mask) != g_actor_behavior_state_mask ||
 				!(g_actor_behavior_allowed_types[next_type >> 5] & (1 << (next_type & 0x1f))))
 			{
 				handler->disabled_decision_stamp = g_actor_behavior_decision_stamp;
@@ -1069,7 +1077,7 @@ static inline s_slot *actor_slot_get(long actor_index, short level)
 }
 
 /* Keeps the best score from first to last - 1, stopping at selected_type or the first priority above 1.
-   Only interruptible nodes and linked requests can challenge selected_type. A replacement skips the node
+   Only nodes allowed to interrupt and linked requests can challenge selected_type. A replacement skips the node
    and its later requests. skip_first skips scoring the first node and requests before or in place of it. */
 // @retail 0x1a75f0
 short actor_behavior_choose_best_child(long actor_index, s_action_node **nodes, short first, short last, s_slot *slot, long argument,
@@ -1234,7 +1242,9 @@ short __stdcall actor_behavior_choose_prioritized(long actor_index, short level,
 	short score;
 	short chosen_index;
 	s_action_node **nodes = actor_behavior_get_children(actor_index, slot->type, &has_requests, &count);
-	short choice = actor_behavior_choose_best_child(actor_index, nodes, 0, selected_type == NONE ? count : slot->child_index, slot, *(long *)&candidate_slot, selected_type, has_requests, false, &score, &chosen_index);
+	short choice = actor_behavior_choose_best_child(actor_index, nodes,
+		0, selected_type == NONE ? count : slot->child_index, slot, *(long *)&candidate_slot,
+		selected_type, has_requests, false, &score, &chosen_index);
 
 	if ((result == g_actor_behavior_result_none && score > _behavior_priority_none) || score > _behavior_priority_minimum)
 	{
@@ -1283,7 +1293,8 @@ void aim_assist_get_object_velocity(long object_index, vector3f *velocity)
 	if (((1 << header->type) & k_object_biped_flag))
 	{
 		s_surface_unit_view *unit = (s_surface_unit_view *)header->object;
-		if (unit->parent_index == NONE && !(unit->motion_state & k_object_motion_physics_disabled_flag) && unit->movement_type == _biped_physics_walking && !biped_is_airborne(object_index))
+		if (unit->parent_index == NONE && !(unit->motion_state & k_object_motion_at_rest_flag) &&
+			unit->movement_type == _biped_physics_walking && !biped_is_airborne(object_index))
 		{
 			struct s_support_velocity_scratch
 			{
@@ -1937,7 +1948,7 @@ struct s_object_center_and_radius
 };
 
 /* The cone test uses the squared distance from the aim origin to the centre of the object. */
-PRIVATE inline real local_0(vector3f const *delta)
+PRIVATE inline real aim_assist_distance_squared(vector3f const *delta)
 {
 	real result = delta->i * delta->i;
 	result += delta->j * delta->j;
@@ -1968,7 +1979,7 @@ long __stdcall aim_assist_add_object_tree(s_aim_assist_weapon_limits const *weig
 			projection += delta.i * direction->i;
 			if (projection >= 0.0f - radius && projection <= radius + distance &&
 				(radius * cone_sine * 2.0f + projection) * projection + radius * radius >=
-				local_0(&delta) * cone_cosine * cone_cosine &&
+				aim_assist_distance_squared(&delta) * cone_cosine * cone_cosine &&
 				aim_assist_target_is_valid(object_index, excluded_index, team, &is_nonhostile))
 			{
 				count = aim_assist_add_object_candidates(weights, object_index, is_nonhostile, origin, direction, count, candidates);
@@ -2000,15 +2011,26 @@ long __stdcall aim_assist_collect_candidates(s_aim_assist_weapon_limits const *w
 	long candidate_count = 0;
 	short clusters[k_maximum_clusters];
 	long object_indices[k_maximum_objects];
-	real maximum_range = weights->primary_range > (weights->secondary_range > weights->scaled_range ? weights->secondary_range : weights->scaled_range) ? weights->primary_range : (weights->secondary_range > weights->scaled_range ? weights->secondary_range : weights->scaled_range);
-	real cone_angle = weights->primary_angle > (weights->secondary_angle > weights->scaled_angle ? weights->secondary_angle : weights->scaled_angle) ? weights->primary_angle : (weights->secondary_angle > weights->scaled_angle ? weights->secondary_angle : weights->scaled_angle);
+
+	// One search cone covers both weapons and the assistance that turns the view.
+	real maximum_range = weights->primary_range >
+		(weights->secondary_range > weights->scaled_range ? weights->secondary_range : weights->scaled_range) ?
+		weights->primary_range :
+		(weights->secondary_range > weights->scaled_range ? weights->secondary_range : weights->scaled_range);
+	real cone_angle = weights->primary_angle >
+		(weights->secondary_angle > weights->scaled_angle ? weights->secondary_angle : weights->scaled_angle) ?
+		weights->primary_angle :
+		(weights->secondary_angle > weights->scaled_angle ? weights->secondary_angle : weights->scaled_angle);
 	if (!(maximum_range > 0.0f && cone_angle > 0.0f))
 		goto done;
 	{
 		real cone_sine = sin(cone_angle);
 		real cone_cosine = cos(cone_angle);
-		long cluster_count = structure_flood_from_cone(cluster_index, cone_cosine, origin, direction, maximum_range, cone_sine, k_maximum_clusters, clusters, NULL);
-		long object_count = objects_find_in_clusters(k_object_partition_colliding_mask, cluster_count, clusters, k_maximum_objects, object_indices);
+		long cluster_count = structure_flood_from_cone(cluster_index, cone_cosine, origin, direction,
+			maximum_range, cone_sine, k_maximum_clusters, clusters, NULL);
+		long object_count = objects_find_in_clusters(k_object_partition_colliding_mask,
+			cluster_count, clusters, k_maximum_objects, object_indices);
+
 		s_record_pool_iterator player_iterator;
 		g_object_masks_storage.active = true;
 		player_iterator.data = g_player_records;
@@ -2344,6 +2366,8 @@ struct s_view_ray_collision
 bool player_adjust_shot_direction(long player_index, s_weapon_target_reference *marker_target, bool primary, point3f *point, vector3f *direction)
 {
 	bool result = false;
+	// The caller passes the unit's full aim_target. s_weapon_target_reference covers
+	// only its first two indices. The point, flags and strengths follow them.
 	s_object_marker_target const *target = (s_object_marker_target const *)marker_target;
 	s_player_view *player = &((s_player_view *)g_player_records->data)[player_index & 0xffff];
 	long unit_index = unit_get_aiming_object(player->unit_index);
@@ -2397,6 +2421,8 @@ bool player_adjust_shot_direction(long player_index, s_weapon_target_reference *
 			{
 				point3f unit_position;
 
+				// Advance the view ray's origin along the camera's forward direction
+				// by the distance from the camera to the aiming unit.
 				object_get_world_position(unit_index, &unit_position);
 				real dx = unit_position.x - position.x;
 				real dy = unit_position.y - position.y;

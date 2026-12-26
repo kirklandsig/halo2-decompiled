@@ -6,7 +6,8 @@
 #include "camera_observer_initialize.h"
 
 // Reserves space for the loaded structure index followed by four local camera cluster indices.
-// local_cameras_store_clusters fills them before a save so a player without a unit can load nearby geometry.
+// After a load in the same structure, a player who has spawned but has no unit can request
+// resources near the cluster saved by local_cameras_store_clusters.
 // @retail 0x16efb0
 void camera_observer_initialize(void)
 {

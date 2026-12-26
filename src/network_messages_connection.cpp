@@ -60,7 +60,7 @@ bool __stdcall message_broadcast_search_decode(s_bitstream *stream, long size, s
 	return stream_overflowed(stream) ? false : true;
 }
 
-// The reply echoes the search nonce so the browser can match the session to its current search.
+// search_id echoes the query's session_id. The ID of the game itself is in description.session_id.
 // @retail 0x000ac730
 void __stdcall message_broadcast_reply_encode(s_bitstream *stream, long size, s_network_message_search_reply *message)
 {
@@ -86,13 +86,15 @@ void network_message_types_register_discovery(c_network_message_type_table *coll
 		message_ping_encode, message_ping_decode);
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_pong, "pong", sizeof(s_network_message_pong),
 		message_pong_encode, message_pong_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_broadcast_search, "broadcast-search", sizeof(s_network_message_session_query),
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_broadcast_search, "broadcast-search",
+		sizeof(s_network_message_session_query),
 		message_broadcast_search_encode, message_broadcast_search_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_broadcast_reply, "broadcast-reply", sizeof(s_network_message_search_reply),
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_broadcast_reply, "broadcast-reply",
+		sizeof(s_network_message_search_reply),
 		message_broadcast_reply_encode, message_broadcast_reply_decode);
 }
 
-// The observer swaps bits 0 and 1 of the flags when it reads them from the other end of the connection.
+// The sender's near end is the receiver's far end. The observer swaps those two flags after decoding.
 // @retail 0x000ac8a0
 void __stdcall message_connect_request_encode(s_bitstream *stream, long size, s_network_message_connect_request *message)
 {
@@ -160,12 +162,16 @@ bool __stdcall message_connect_closed_decode(s_bitstream *stream, long size, s_n
 // @retail 0x000acb10
 void network_message_types_register_connection(c_network_message_type_table *collection)
 {
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_connect_request, "connect-request", sizeof(s_network_message_connect_request),
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_connect_request, "connect-request",
+		sizeof(s_network_message_connect_request),
 		message_connect_request_encode, message_connect_request_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_connect_refuse, "connect-refuse", sizeof(s_network_message_connect_refuse),
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_connect_refuse, "connect-refuse",
+		sizeof(s_network_message_connect_refuse),
 		message_connect_refuse_encode, message_connect_refuse_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_connect_establish, "connect-establish", sizeof(s_network_message_connect_establish),
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_connect_establish, "connect-establish",
+		sizeof(s_network_message_connect_establish),
 		message_connect_establish_encode, message_connect_establish_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_connect_closed, "connect-closed", sizeof(s_network_message_connect_closed),
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_connect_closed, "connect-closed",
+		sizeof(s_network_message_connect_closed),
 		message_connect_closed_encode, message_connect_closed_decode);
 }

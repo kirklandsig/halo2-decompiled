@@ -18,7 +18,8 @@
 #include "matchmaking_hopper.h"
 #include "matchmaking_hopper_list.h"
 
-/* How the summary of a search goes over the network. A level or rating has the widest value of its bits. */
+/* The roster summary uses five bits for both counts and machine indices.
+   A separate presence bit leaves the full range of each level and rating available. */
 enum
 {
 	k_summary_count_bits = 5,
@@ -306,7 +307,8 @@ long __stdcall session_summary_find_player(s_session_summary *summary, long user
 	return result;
 }
 
-// Matchmaking uses the highest level on this machine to calculate the lowest compatible level.
+// A machine entry in the summary can represent a whole party. Its highest player level
+// sets the lower limit on the adjusted levels of the other players in that entry.
 // @retail 0x631f0
 long session_summary_get_machine_highest_value(s_session_summary *summary, long machine_index)
 {
@@ -355,8 +357,10 @@ bool session_summary_valid(const s_session_summary *summary)
 	for (long i = 0; i < summary->player_count && valid; i++)
 	{
 		valid = summary->machine_indices[i] >= 0 && summary->machine_indices[i] < machine_count &&
-			(summary->hopper_levels[i] == NONE || summary->hopper_levels[i] >= 0 && summary->hopper_levels[i] <= k_summary_level_maximum) &&
-			(summary->hopper_ratings[i] == NONE || summary->hopper_ratings[i] >= 0 && summary->hopper_ratings[i] <= k_summary_rating_maximum);
+			(summary->hopper_levels[i] == NONE ||
+				summary->hopper_levels[i] >= 0 && summary->hopper_levels[i] <= k_summary_level_maximum) &&
+			(summary->hopper_ratings[i] == NONE ||
+				summary->hopper_ratings[i] >= 0 && summary->hopper_ratings[i] <= k_summary_rating_maximum);
 	}
 	return valid;
 }
@@ -412,8 +416,8 @@ void network_session_enter_state_hosting(c_network_game_session *session)
 	session->state = _network_session_state_hosting;
 }
 
-// The election starts with the local proposal. The two masks become the pending and failed
-// member sets in network_session_update_election.
+// Start with a vote for this machine and count the former host as failed.
+// These masks use membership indices. The masks inside the proposal use its own machine order.
 // @retail 0x616e0
 void network_session_enter_state_election(c_network_game_session *session)
 {
@@ -431,7 +435,7 @@ void network_session_enter_state_election(c_network_game_session *session)
 }
 
 // Removing a machine drops all its players and shifts later machine indices down by one.
-// The rebuilt summary keeps the remaining machine IDs and times but clears their user IDs.
+// The rebuild preserves the remaining players' IDs, levels and ratings, but clears all clan IDs.
 // @retail 0x633c0
 bool s_session_summary::remove_machine(s_session_id *id)
 {
@@ -604,7 +608,8 @@ void session_parameters_build_update(const s_session_parameters *parameters, con
 		update->address_translation_mode = parameters->address_translation_mode;
 		memcpy(update->member_latency, parameters->member_latency, sizeof(update->member_latency));
 	}
-	if (!old_parameters || memcmp(parameters->hopper_map_status, old_parameters->hopper_map_status, sizeof(parameters->hopper_map_status)))
+	if (!old_parameters ||
+		memcmp(parameters->hopper_map_status, old_parameters->hopper_map_status, sizeof(parameters->hopper_map_status)))
 	{
 		update->hopper_map_status_changed = true;
 		memcpy(update->hopper_map_status, parameters->hopper_map_status, sizeof(update->hopper_map_status));
@@ -623,18 +628,18 @@ void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *s
 	stream_write_checked(stream, summary->machine_count, k_summary_count_bits);
 	for (long i = 0; i < summary->machine_count; i++)
 	{
-		bitstream_write_buffer(stream, &summary->machine_ids[i], sizeof(s_session_id) * 8);
+		bitstream_write_buffer(stream, &summary->machine_ids[i], sizeof(s_session_id) * k_stream_bits_per_byte);
 		bool has_group = memcmp(&summary->machine_group_ids[i], g_network_empty_identifier, sizeof(XUID)) != 0;
 		stream_write_bit(stream, has_group);
 		if (has_group)
-			bitstream_write_buffer(stream, &summary->machine_group_ids[i], sizeof(XUID) * 8);
-		bitstream_write_buffer(stream, &summary->machine_times[i], sizeof(long) * 8);
+			bitstream_write_buffer(stream, &summary->machine_group_ids[i], sizeof(XUID) * k_stream_bits_per_byte);
+		bitstream_write_buffer(stream, &summary->machine_times[i], sizeof(long) * k_stream_bits_per_byte);
 	}
 
 	stream_write_checked(stream, summary->player_count, k_summary_count_bits);
 	for (long j = 0; j < summary->player_count; j++)
 	{
-		bitstream_write_buffer(stream, &summary->player_users[j], sizeof(XUID) * 8);
+		bitstream_write_buffer(stream, &summary->player_users[j], sizeof(XUID) * k_stream_bits_per_byte);
 		stream_write_checked(stream, summary->machine_indices[j], k_summary_count_bits);
 		stream_write_bit(stream, summary->hopper_levels[j] != NONE);
 		if (summary->hopper_levels[j] != NONE)
@@ -653,18 +658,18 @@ byte session_summary_decode(s_bitstream *stream, s_session_summary *summary)
 	summary->machine_count = bitstream_read_number(stream, k_summary_count_bits);
 	for (long i = 0; i < summary->machine_count; i++)
 	{
-		bitstream_read_buffer(stream, &summary->machine_ids[i], sizeof(s_session_id) * 8);
+		bitstream_read_buffer(stream, &summary->machine_ids[i], sizeof(s_session_id) * k_stream_bits_per_byte);
 		if (stream_read_bit(stream))
-			bitstream_read_buffer(stream, &summary->machine_group_ids[i], sizeof(XUID) * 8);
+			bitstream_read_buffer(stream, &summary->machine_group_ids[i], sizeof(XUID) * k_stream_bits_per_byte);
 		else
 			memset(&summary->machine_group_ids[i], 0, sizeof(XUID));
-		bitstream_read_buffer(stream, &summary->machine_times[i], sizeof(long) * 8);
+		bitstream_read_buffer(stream, &summary->machine_times[i], sizeof(long) * k_stream_bits_per_byte);
 	}
 
 	summary->player_count = bitstream_read_number(stream, k_summary_count_bits);
 	for (long j = 0; j < summary->player_count; j++)
 	{
-		bitstream_read_buffer(stream, &summary->player_users[j], sizeof(XUID) * 8);
+		bitstream_read_buffer(stream, &summary->player_users[j], sizeof(XUID) * k_stream_bits_per_byte);
 		summary->machine_indices[j] = bitstream_read_number(stream, k_summary_count_bits);
 		if (stream_read_bit(stream))
 			summary->hopper_levels[j] = bitstream_read_number(stream, k_summary_level_bits);
@@ -680,8 +685,8 @@ byte session_summary_decode(s_bitstream *stream, s_session_summary *summary)
 
 #define SUMMARY_MAX(a, b) ((a) > (b) ? (a) : (b))
 
-// For any playlist but the first, a player's level can rise to the lowest level that
-// can match the highest level on the same machine. An unknown level stays unknown.
+// Except in playlist zero, raise a known level if necessary to match the highest level
+// in the player's summary entry. The stored level stays unchanged.
 // @retail 0x63220
 long session_summary_get_player_value(s_session_summary *summary, long player_index, long hopper_index)
 {
@@ -700,7 +705,8 @@ long session_summary_get_player_value(s_session_summary *summary, long player_in
 	return result;
 }
 
-/* The records of a membership block and of an update, reached from its start as the original reaches them. */
+/* The membership snapshots and the outgoing update arrive as byte buffers. The records of a membership block and of
+   an update, reached from its start as the original reaches them. */
 #define MEMBERSHIP_MEMBER(block, index) \
 	((block) + offsetof(s_network_session_membership, members) + (index) * (long)sizeof(s_session_member))
 #define MEMBERSHIP_PLAYER(block, index) ((const s_network_session_player *)((block) + \
@@ -790,7 +796,9 @@ void __stdcall network_session_build_membership_update(c_network_game_session *s
 			}
 		}
 	}
-	// Removing a machine also removes its players. Only surviving machines need explicit removals.
+
+	// A player keeps its entry only if the user ID, session index, machine and local slot all agree.
+	// Moving the machine to another membership index is harmless. Removing it drops all its players.
 	dword retained = 0;
 	if (previous)
 	{

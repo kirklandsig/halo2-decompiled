@@ -20,7 +20,8 @@
 #define k_packed_vector_xy_mask 0x7ff
 #define k_packed_vector_xy_bits 11
 
-// The first decal already covers the hit cluster. Link copies for the other clusters until the pool fills.
+// The first decal already covers the hit cluster. Link a record for each other cluster reached
+// through the portals until the pool fills. All copies share the first decal's vertex block.
 // @retail 0x180b60
 void __stdcall decal_spread_to_clusters(s_collision_test_result const *placement, real radius_squared, long decal_index)
 {
@@ -34,7 +35,8 @@ void __stdcall decal_spread_to_clusters(s_collision_test_result const *placement
 		{
 			g_cluster_marks_storage.current_cluster_stamp++;
 			g_cluster_marks_storage.is_cluster_walk_active = true;
-			count = structure_flood_from_sphere(placement->end_location.cluster_index, &placement->point, radius, k_decal_cluster_limit, clusters);
+			count = structure_flood_from_sphere(placement->end_location.cluster_index,
+				&placement->point, radius, k_decal_cluster_limit, clusters);
 			g_cluster_marks_storage.is_cluster_walk_active = false;
 		}
 		else
@@ -44,6 +46,7 @@ void __stdcall decal_spread_to_clusters(s_collision_test_result const *placement
 		}
 	}
 
+	// The flood returns the number reached, which can exceed the number written.
 	if (count > k_decal_cluster_limit)
 		count = k_decal_cluster_limit;
 

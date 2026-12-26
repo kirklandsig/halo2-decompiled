@@ -309,7 +309,6 @@ void recorded_animation_update(void)
 			}
 			else
 			{
-				// Restore crew control before unit_set_active checks for a player or actor.
 				recorded_animation_object_set_flag(animation->object_index, _unit_active_bit, (animation->flags & k_recorded_animation_saved_active_flag) != 0);
 				recorded_animation_object_set_flag(animation->object_index, _unit_ignore_crew_controls_bit, false);
 				unit_set_active(animation->object_index, false);

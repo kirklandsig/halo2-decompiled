@@ -57,7 +57,8 @@ void particle_emitter_spawn_at_point(s_particle_emitter_datum *emitter, s_partic
 		emitter->first_particle_index = particle_index;
 		added_particle->flags &= k_particle_collision_countdown_mask | k_particle_created_flag;
 		added_particle->flags |= k_particle_created_flag;
-		added_particle->collision_countdown = (_random(&g_random_seeds->seed, 0, 0) * k_particle_collision_test_interval) >> (long)k_random_result_shift;
+		added_particle->collision_countdown =
+			(_random(&g_random_seeds->seed, 0, 0) * k_particle_collision_test_interval) >> (long)k_random_result_shift;
 		added_particle->normalized_age = 0.f;
 
 		// Keep four random seeds for this particle throughout its lifetime.
@@ -117,7 +118,8 @@ void particle_emitter_spawn_at_point(s_particle_emitter_datum *emitter, s_partic
 
 // Creates the location's first emitter if needed and emits one particle from it.
 // @retail 0x248cc0
-void particle_location_emit_particle(s_particle_location_datum *location, s_particle_input_cache *inputs, s_particle_system_datum *system,
+void particle_location_emit_particle(s_particle_location_datum *location, s_particle_input_cache *inputs,
+	s_particle_system_datum *system,
 	point3f const *position, vector3f const *velocity)
 {
 	s_record_pool *emitter_pool = g_particle_emitter_pool;
@@ -149,8 +151,9 @@ struct s_particle_blend_sample
 // step_fraction is the fraction of the step before birth. Only world space particles
 // use it to interpolate the emitter's position.
 // @retail 0x247950
-void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system, s_particle_emitter_definition const *spawn_definition,
-	dword packed_color, real step_fraction, real step_time, real position_scale, s_particle_emitter_datum *emitter, s_particle_input_cache *inputs)
+void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
+	s_particle_emitter_definition const *spawn_definition, dword packed_color, real step_fraction,
+	real step_time, real position_scale, s_particle_emitter_datum *emitter, s_particle_input_cache *inputs)
 {
 	// A hidden source effect suppresses births before they can claim a pool slot.
 	bool is_hidden = false;
@@ -158,7 +161,7 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 	if (source_effect_index != NONE)
 	{
 		s_effect_datum const *effect = DATUM(g_effects, s_effect_datum, source_effect_index);
-		s_effect_datum const *const &effect_reference = effect; // written this way to match the original's code
+		s_effect_datum const *const &effect_reference = effect; // keep the reference in both effect lookups, to match the original's code.
 		is_hidden = ((effect_reference->flags_low >> _effect_is_hidden_bit) & 1) != 0;
 	}
 	if (is_hidden)
@@ -188,6 +191,9 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 		added_particle->property_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
 		particle_spawn_random_fraction(&g_random_seeds->seed, random_fraction);
 		added_particle->mesh_seed = (word)real_truncate(random_fraction * k_random_word_maximum_real);
+
+		// Shape births keep the zero rotation phase supplied by record_pool_allocate.
+		// All births in this step take the same system age, regardless of step_fraction.
 		blend_sample.system_age = emitting_system->normalized_age;
 		added_particle->system_age_at_birth = blend_sample.system_age;
 
@@ -205,30 +211,31 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 		added_particle->position.y = position_scale * added_particle->position.y;
 		added_particle->position.z = position_scale * added_particle->position.z;
 
-		// Age includes the part of the step before emission.
+		// Initial age uses the time before birth. The emitter space motion below uses the time after it.
 		added_particle->normalized_age += step_fraction * step_time * added_particle->inverse_lifetime;
 		short const coordinate_system = system_definition->coordinate_system;
-		short const &coordinate_system_reference = coordinate_system; // written this way to match the original's code
+		short const &coordinate_system_reference = coordinate_system; // keep this reference for the space test, to match the original's code.
 		if (coordinate_system_reference == _particle_world_space)
 		{
 			// Interpolate the emitter position and rotate the launch direction into world space.
-			vector3f const *velocity;
+			vector3f const *effect_velocity;
 			if (source_effect_index != NONE)
 			{
 				s_effect_datum const *effect = DATUM(g_effects, s_effect_datum, emitting_system->effect_index);
 				s_effect_datum const *const &effect_reference = effect; // keep the reference as in the hidden test
-				velocity = &effect_reference->velocity;
+				effect_velocity = &effect_reference->velocity;
 			}
 			else
-				velocity = g_real_math_zero_vector3d;
-			real remaining = 1.f - step_fraction;
+				effect_velocity = g_real_math_zero_vector3d;
+			real previous_position_weight = 1.f - step_fraction;
 			blend_sample.emitter_position.x = emitter->position.x * step_fraction;
-			blend_sample.emitter_position.x += emitter->previous_position.x * remaining;
-			blend_sample.emitter_position.y = emitter->previous_position.y * remaining;
+			blend_sample.emitter_position.x += emitter->previous_position.x * previous_position_weight;
+			blend_sample.emitter_position.y = emitter->previous_position.y * previous_position_weight;
 			blend_sample.emitter_position.y += emitter->position.y * step_fraction;
-			blend_sample.emitter_position.z = emitter->previous_position.z * remaining;
+			blend_sample.emitter_position.z = emitter->previous_position.z * previous_position_weight;
 			blend_sample.emitter_position.z += emitter->position.z * step_fraction;
-			matrix3x3_apply_to_vector(&emitter->rotation, (vector3f *)&added_particle->position, (vector3f *)&added_particle->position);
+			matrix3x3_apply_to_vector(&emitter->rotation, (vector3f *)&added_particle->position,
+				(vector3f *)&added_particle->position);
 			added_particle->position.x = blend_sample.emitter_position.x + added_particle->position.x;
 			added_particle->position.y = blend_sample.emitter_position.y + added_particle->position.y;
 			added_particle->position.z = blend_sample.emitter_position.z + added_particle->position.z;
@@ -258,9 +265,9 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 			// Add the source effect's motion after resolving any surface hit.
 			if (TEST_FIELD_BIT(system_definition->inherits_velocity))
 			{
-				added_particle->velocity.i += velocity->i;
-				added_particle->velocity.j = velocity->j + added_particle->velocity.j;
-				added_particle->velocity.k = velocity->k + added_particle->velocity.k;
+				added_particle->velocity.i += effect_velocity->i;
+				added_particle->velocity.j = effect_velocity->j + added_particle->velocity.j;
+				added_particle->velocity.k = effect_velocity->k + added_particle->velocity.k;
 			}
 		}
 		else

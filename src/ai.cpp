@@ -235,7 +235,7 @@ s_ai_player *ai_player_get(long player_index)
 	return player;
 }
 
-// Cancels the seat reservation of each player whose unit was deleted.
+// Cancel reservations for seats in the deleted vehicle.
 // @retail 0x1c8390
 void ai_players_unit_deleted(long unit_index)
 {
@@ -342,15 +342,15 @@ bool ai_build_actor_cluster_mask(dword *mask, short count)
 		{
 			if (actor->object_location.cluster_index >= 0 && actor->object_location.cluster_index < count)
 			{
-				mask[actor->object_location.cluster_index >> k_bits_per_dword_shift] |= 1 << (actor->object_location.cluster_index & k_bits_per_dword_mask);
+				mask[actor->object_location.cluster_index >> k_bits_per_dword_shift] |=
+					1 << (actor->object_location.cluster_index & k_bits_per_dword_mask);
 			}
 		}
 	}
 	return true;
 }
 
-// Returns the threat that a line of dialogue with this threat level needs, from the globals tag, or 0 when
-// there is none.
+// Returns the minimum smoothed threat an actor needs to speak the line, or zero if no threshold is set.
 // @retail 0x1c9e50
 real ai_get_threat_threshold(short threat_level)
 {
@@ -469,7 +469,8 @@ void actor_storage_initialize(void)
 {
 	g_actors = data_new_inlined("actor", k_maximum_actors, sizeof(s_actor_view), 0, g_game_state_allocator);
 	g_path_node_bindings = (s_output_entry *)game_state_reserve_block(NULL, NULL, k_path_node_bindings_size);
-	g_firing_position_owners = (s_firing_position_owner_table *)fixed_hash_table_allocate("actor firing-position owners", sizeof(long), k_firing_position_owner_buckets,
+	g_firing_position_owners = (s_firing_position_owner_table *)fixed_hash_table_allocate(
+		"actor firing-position owners", sizeof(long), k_firing_position_owner_buckets,
 		(dword (__stdcall *)(void const *))firing_position_hash_owner_key,
 		(bool (__stdcall *)(void const *, void const *))firing_position_is_same_key, k_maximum_actors, g_game_state_allocator);
 }
@@ -481,7 +482,8 @@ void ai_allocate_game_state(void)
 	g_ai_shared_state = (s_ai_globals *)game_state_reserve_block("ai globals", NULL, sizeof(s_ai_globals));
 #if GAME_BUILD
 	// Extra players use the end of saved memory so the original blocks keep their offsets.
-	g_ai_player_records.first_two = (s_ai_player *)game_state_reserve_block("ai players", NULL, k_ai_player_slot_count * sizeof(s_ai_player));
+	g_ai_player_records.first_two = (s_ai_player *)game_state_reserve_block(
+		"ai players", NULL, k_ai_player_slot_count * sizeof(s_ai_player));
 	g_extra_ai_player_records = (s_ai_player *)(game_state_globals.base_address + k_game_state_cpu_bytes) - k_ai_player_slot_count;
 #else
 	g_ai_player_records = (s_ai_player *)game_state_reserve_block("ai players", NULL, MAXIMUM_AI_PLAYERS * sizeof(s_ai_player));
@@ -493,9 +495,11 @@ void ai_allocate_game_state(void)
 	squad_storage_initialize();
 	g_ai_trigger_latched_flags = game_state_reserve_block("ai 5044cc", NULL, k_ai_trigger_latched_flags_size);
 	g_clumps = data_new_inlined("clump", k_maximum_clumps, sizeof(s_clump), 0, g_game_state_allocator);
-	g_joint_states = data_new_inlined("joint state", k_maximum_joint_states, sizeof(s_actor_joint_state), 0, g_game_state_allocator);
+	g_joint_states = data_new_inlined("joint state", k_maximum_joint_states,
+		sizeof(s_actor_joint_state), 0, g_game_state_allocator);
 	g_ai_event_audible_source_cluster = NONE;
-	g_ai_dynamic_firing_points = data_new_inlined("dynamic firing points", k_maximum_dynamic_firing_points, sizeof(s_dynamic_firing_points_view), 0, g_game_state_allocator);
+	g_ai_dynamic_firing_points = data_new_inlined("dynamic firing points", k_maximum_dynamic_firing_points,
+		sizeof(s_dynamic_firing_points_view), 0, g_game_state_allocator);
 	command_script_pools_initialize();
 	vocalization_queues_initialize();
 	g_ai_scene_started_flags = game_state_reserve_block("ai 5044d0", NULL, k_ai_scene_started_flags_size);
@@ -589,7 +593,7 @@ long g_ai_scratch_havok_pool_suspended;
 byte *g_visibility_query_buffer;
 bool g_visibility_query_buffer_borrowed;
 
-inline bool ai_physics_work_list_running(void)
+inline bool ai_havok_scratch_pool_exists(void)
 {
 	return g_havok_scratch_pool != NULL;
 }
@@ -605,7 +609,7 @@ byte *ai_scratch_buffer_get(void)
 	{
 		byte *address;
 
-		g_ai_scratch_havok_pool_suspended = ai_physics_work_list_running();
+		g_ai_scratch_havok_pool_suspended = ai_havok_scratch_pool_exists();
 		if (g_ai_scratch_havok_pool_suspended)
 		{
 			havok_overflow_pools_dispose();
@@ -840,11 +844,13 @@ static inline s_unit_record *ai_threat_object_get(long object_index)
 
 /* Forwards an effect's request to spawn creatures if the AI is active and character_index defines a swarm. */
 // @retail 0x1ca290
-void ai_spawn_swarm_from_effect(long character_index, long delay_ticks, long source_object_index, long node_index, real minimum_speed, real maximum_speed, transform4x3f const *matrix)
+void ai_spawn_swarm_from_effect(long character_index, long delay_ticks, long source_object_index, long node_index,
+	real minimum_speed, real maximum_speed, transform4x3f const *matrix)
 {
 	if (g_ai_shared_state->active && (*(byte *)character_general_settings_get(character_index) & k_character_swarm_flag))
 	{
-		swarm_request_effect_spawn(character_index, delay_ticks, source_object_index, node_index, minimum_speed, maximum_speed, matrix);
+		swarm_request_effect_spawn(character_index, delay_ticks, source_object_index, node_index,
+			minimum_speed, maximum_speed, matrix);
 	}
 }
 
@@ -912,12 +918,14 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 		// Use the stored range to rule out distant threats. A distant respawn
 		// blocker must also target this player and be past the idle state.
 		if (!actor->is_swarm &&
-			TEST_FIELD_BIT(((s_ai_threat_unit_definition *)g_tag_instances[ai_threat_object_get(actor->unit_index)->definition_index & 0xffff].bytes)->is_close_range_threat) &&
+			TEST_FIELD_BIT(((s_ai_threat_unit_definition *)g_tag_instances[
+				ai_threat_object_get(actor->unit_index)->definition_index & 0xffff].bytes)->is_close_range_threat) &&
 			node->distance > k_close_threat_distance)
 		{
 			ignore = true;
 		}
-		if (is_respawn_check && node->distance > k_default_threat_distance && (actor->firing_state == _actor_firing_idle || actor->prop_ref_index != iterator.datum_index))
+		if (is_respawn_check && node->distance > k_default_threat_distance &&
+			(actor->firing_state == _actor_firing_idle || actor->prop_ref_index != iterator.datum_index))
 		{
 			continue;
 		}
@@ -935,7 +943,8 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 
 		// A recent sighting or a player within reach can count even off target.
 		if (view && !(node->state >= _prop_perceived && node->state <= _prop_just_lost) && view->last_seen_time != NONE &&
-			game_time - view->last_seen_time < ai_seconds_to_ticks(k_unseen_threat_sighting_seconds) && k_unseen_threat_distance > distance)
+			game_time - view->last_seen_time < ai_seconds_to_ticks(k_unseen_threat_sighting_seconds) &&
+			k_unseen_threat_distance > distance)
 		{
 			return actor_index;
 		}
@@ -955,7 +964,8 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 
 			if (weapon_index != NONE)
 			{
-				s_character_weapon_settings *properties = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index, ai_threat_object_get(weapon_index)->definition_index);
+				s_character_weapon_settings *properties = (s_character_weapon_settings *)
+					actor_get_character_weapon_settings(actor_index, ai_threat_object_get(weapon_index)->definition_index);
 
 				if (properties && (properties->flags_low & k_weapon_extends_threat_range_flag))
 				{
@@ -977,7 +987,8 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 		if (node->state >= _prop_remembered)
 		{
 			view = prop_view_get_from_node((s_prop_node *)node);
-			if (view && k_unseen_threat_distance > distance && game_time - view->last_seen_time < ai_seconds_to_ticks(k_target_threat_sighting_seconds))
+			if (view && k_unseen_threat_distance > distance &&
+				game_time - view->last_seen_time < ai_seconds_to_ticks(k_target_threat_sighting_seconds))
 			{
 				return actor_index;
 			}
@@ -1107,7 +1118,8 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 		iterator.index = NONE;
 		while ((other = clump_next_member(&iterator)) != NULL)
 		{
-			if (iterator.index != actor_index && (short)count < maximum_count && other->unit_index != NONE && other->vehicle_index == NONE)
+			if (iterator.index != actor_index && (short)count < maximum_count &&
+				other->unit_index != NONE && other->vehicle_index == NONE)
 			{
 				long object_index = other->unit_index;
 				if (((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].type == _object_kind_biped)
@@ -1124,7 +1136,8 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 	{
 		s_prop_state_view *state = prop_node_state(node);
 		s_ai_prop *target = &((s_ai_prop *)g_props->data)[node->prop_index & 0xffff];
-		if (!target->is_hostile && !((s_actor_object_observation *)state)->has_depleted_body && node->state == _prop_perceived && state->vehicle_index == NONE)
+		if (!target->is_hostile && !((s_actor_object_observation *)state)->has_depleted_body &&
+			node->state == _prop_perceived && state->vehicle_index == NONE)
 		{
 			long object_index = node->object_index;
 			if (((1 << object_get(object_index)->type) & k_object_biped_flag) && (short)count < maximum_count)
@@ -1186,7 +1199,8 @@ long __stdcall actor_create(long definition_index)
 			// A new actor has a character but no unit or squad yet.
 			long actor_offset = (result & 0xffff) * (long)sizeof(s_actor_view);
 			s_actor_view *actor = (s_actor_view *)(pool->data + actor_offset);
-			s_actor_creation_definition *definition = (s_actor_creation_definition *)character_general_settings_get(*definition_reference);
+			s_actor_creation_definition *definition =
+				(s_actor_creation_definition *)character_general_settings_get(*definition_reference);
 			actor->character_index = *definition_reference;
 			dword is_swarm = definition->flags & k_character_swarm_flag;
 			actor->is_swarm = (bool)is_swarm;
@@ -1221,7 +1235,8 @@ long __stdcall actor_create(long definition_index)
 			actor->location_record_index = NONE;
 			actor->location_record_owner_index = NONE;
 			actor->location_record_update_count = NONE;
-			// Keep a separate base for the history walk to preserve register allocation.
+
+			// Keep a separate base for the history walk. The first insertion advances the index to zero.
 			s_actor_view *actor_view = (s_actor_view *)(pool->data + actor_offset);
 			actor_view->position_history_index = k_firing_position_history_count - 1;
 			long remaining = k_firing_position_history_count;
@@ -1251,8 +1266,8 @@ long __stdcall actor_create(long definition_index)
 
 			// Start with an empty stack so the root can choose its first child.
 			memset(actor->slots, 0, sizeof(actor->slots));
-			// Keep byte strides for the time and type stores. Indexing the records
-			// directly changes the stack frame in this function.
+			// Empty slots use NONE for both the behavior type and its start tick.
+			// Keep the byte offset for the start tick.
 			long slot_index = 0;
 			do
 			{
@@ -1390,7 +1405,7 @@ long __stdcall actor_create(long definition_index)
 			actor->player_attention_ticks = 0;
 			actor->player_attention_loss_ticks = 0;
 
-			// Walk the parents here so the compiler keeps the eligibility test inline.
+			// The first general settings block in the character's parent chain decides assault eligibility.
 			dword *tag_flags = NULL;
 			byte *lookup_actor_storage = g_actors->data;
 			long tag_index = ((s_actor_view *)(lookup_actor_storage + *(long const volatile *)&actor_offset))->character_index;
@@ -1417,8 +1432,8 @@ long __stdcall actor_create(long definition_index)
 }
 
 // Tells whether a shot from origin along direction (its full length) would pass all friends.
-// excluded_object does not count. blocking_index, if given, gets the prop reference of the friend in the
-// way, or NONE.
+// Skip excluded_object. If supplied, blocking_index gets the first blocker's prop reference or NONE.
+// A clump member can block the shot even when blocking_index receives NONE.
 // @retail 0x1c8d20
 bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f const *origin,
 	vector3f const *direction, long *blocking_index)

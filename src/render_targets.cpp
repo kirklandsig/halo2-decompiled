@@ -112,7 +112,8 @@ void __stdcall render_target_release(void *unused, long index)
 long render_target_get_screen_copy(void)
 {
 	long result = NONE;
-	if (g_render_targets[_render_target_second_screen_copy].data && !g_render_targets[_render_target_second_screen_copy].is_pending_release)
+	if (g_render_targets[_render_target_second_screen_copy].data &&
+		!g_render_targets[_render_target_second_screen_copy].is_pending_release)
 		return _render_target_second_screen_copy;
 	if (g_render_targets[_render_target_screen_copy].data && !g_render_targets[_render_target_screen_copy].is_pending_release)
 		result = _render_target_screen_copy;
@@ -192,8 +193,8 @@ bool render_target_get_size(long index, long *width, long *height)
 void render_target_set_size(long index, dword width, dword height)
 {
 	s_render_target *entry = &g_render_targets[index];
-	long pitch = width * sizeof(dword) / 64;
-	long packed_size = ((pitch - 1) << 24) | ((height - 1) << 12) | (width - 1);
+	long pitch_in_64_byte_units = width * sizeof(dword) / 64;
+	long packed_size = ((pitch_in_64_byte_units - 1) << 24) | ((height - 1) << 12) | (width - 1);
 	packed_size = entry->is_linear ? packed_size : 0;
 	entry->width = width;
 	entry->height = height;
@@ -216,8 +217,8 @@ bool render_target_is_available(long index)
 
 long g_render_target_failed_create_count;
 
-// With memory supplied, rejects occupied or pending entries and builds up to four surface levels.
-// Each level adds a reference to the texture.
+// With memory supplied, rejects occupied or pending entries. The texture header gets the requested mipmap
+// count, but at most four levels get surface headers. Each surface adds a reference to the texture.
 // With no memory, counts the failure up to a limit and returns true without touching the entry.
 // @retail 0x1df20
 bool render_target_create(long index, long kind, long width, long height, bool is_depth, bool linear, long mipmap_count, void *data)
@@ -236,14 +237,15 @@ bool render_target_create(long index, long kind, long width, long height, bool i
 			entry->height = height;
 			entry->data = data;
 			*(long *)entry->allocation_offset = 0;
-			entry->element_count = mipmap_count < 0 ? 0 : mipmap_count > k_render_target_level_limit ? k_render_target_level_limit : mipmap_count;
+			entry->element_count = mipmap_count < 0 ? 0 :
+				mipmap_count > k_render_target_level_limit ? k_render_target_level_limit : mipmap_count;
 			*(long *)entry->level_byte_count = 0;
 			entry->sub_header[_resource_header_data] = 0;
 			entry->sub_header[_resource_header_lock] = 0;
 			entry->is_linear = linear;
 			entry->sub_header[_resource_header_common] = k_texture_header_common;
-			long pitch = width * sizeof(dword) / 64;
-			long packed = ((pitch - 1) << 24) | ((height - 1) << 12) | (width - 1);
+			long pitch_in_64_byte_units = width * sizeof(dword) / 64;
+			long packed = ((pitch_in_64_byte_units - 1) << 24) | ((height - 1) << 12) | (width - 1);
 			entry->sub_header[_resource_header_size] = linear ? packed : 0;
 			entry->sub_header[_resource_header_format] = texture_pack_format(linear, is_depth, mipmap_count, width, height);
 			D3DResource_Register((D3DResource *)entry->sub_header, data);
@@ -267,16 +269,18 @@ bool render_target_create(long index, long kind, long width, long height, bool i
 	return result;
 }
 
-// Makes a render target in memory borrowed from the texture cache, which can take it back. The unused frame
-// modes ask for the memory as type 2, the others as type 1.
+// Borrows memory that the texture cache can reclaim. The unused frame modes select _texture_loan_wait_long,
+// the others _texture_loan_wait_shortly.
 // @retail 0x1dc40
 bool render_target_create_temporary(long index, long width, long height)
 {
 	(void)&width;
 	(void)&height;
 	long size = RENDER_TARGET_ROW_PIXELS(width) * height * 4;
-	long is_unused_mode = g_frame_parameters.mode >= k_first_unused_frame_mode && g_frame_parameters.mode <= k_last_unused_frame_mode;
-	void *data = (void *)texture_cache_borrow_memory_with_timeout((long)((byte)is_unused_mode != 0) + 1, size, index, 0, (long)render_target_release);
+	long is_unused_mode = g_frame_parameters.mode >= k_first_unused_frame_mode &&
+		g_frame_parameters.mode <= k_last_unused_frame_mode;
+	void *data = (void *)texture_cache_borrow_memory_with_timeout((long)((byte)is_unused_mode != 0) + 1,
+		size, index, 0, (long)render_target_release);
 	if (data)
 		XPhysicalProtect(data, size, PAGE_READWRITE | PAGE_WRITECOMBINE);
 	return render_target_create(index, _render_target_memory_borrowed, width, height, false, true, 1, data);
@@ -333,10 +337,10 @@ PRIVATE __forceinline void *allocate_entry_bytes(long index, long size)
 	return result;
 }
 
-/* What a target of each size takes, with its rows filled up to 64 pixels */
+/* Allocation sizes in bytes. Rows round up to a multiple of 64 pixels, so a 160-pixel row takes 192. */
 enum
 {
-	k_object_shadow_bytes = 128 * 128 * 4,
+	k_object_shadow_bytes = k_object_shadow_map_size * k_object_shadow_map_size * 4,
 	k_quarter_size_bytes = 192 * 120 * 4,
 	k_half_size_bytes = 320 * 240 * 4,
 	k_reflection_bytes = 512 * 256 * 4,
@@ -351,18 +355,39 @@ bool render_targets_initialize()
 	bool success;
 	void *data;
 	success = (render_target_create_permanent(_render_target_offscreen, k_screen_width, k_screen_height, 1, false)) &&
-		(render_target_create(_render_target_half_size_first, _render_target_memory_shared, 320, 240, false, true, 1, allocate_entry_bytes(_render_target_offscreen, k_half_size_bytes))) &&
-		(render_target_create(_render_target_half_size_second, _render_target_memory_shared, 320, 240, false, true, 1, allocate_entry_bytes(_render_target_offscreen, k_half_size_bytes))) &&
-		(render_target_create_permanent(_render_target_shadow_map, 512, 512, 1, true)) &&
-		(render_target_create(_render_target_object_shadow, _render_target_memory_shared, 128, 128, false, true, 1, allocate_entry_bytes(_render_target_shadow_map, k_object_shadow_bytes))) &&
-		(render_target_create(_render_target_object_shadow_blur, _render_target_memory_shared, 128, 128, false, true, 1, allocate_entry_bytes(_render_target_shadow_map, k_object_shadow_bytes))) &&
-		(render_target_create(12, _render_target_memory_shared, 128, 128, false, true, 1, allocate_entry_bytes(_render_target_shadow_map, k_object_shadow_bytes))) &&
-		(*(long *)g_render_targets[_render_target_shadow_map].allocation_offset = k_quarter_size_bytes, render_target_create(_render_target_quarter_size_first, _render_target_memory_shared, 160, 120, false, true, 1, g_render_targets[_render_target_shadow_map].data)) &&
-		(render_target_create(_render_target_quarter_size_second, _render_target_memory_shared, 160, 120, false, true, 1, allocate_entry_bytes(_render_target_shadow_map, k_quarter_size_bytes))) &&
-		(render_target_create(_render_target_fog_sheets, _render_target_memory_shared, 320, 240, false, true, 1, allocate_entry_bytes(_render_target_shadow_map, k_half_size_bytes))) &&
-		(render_target_create(_render_target_shader_texture, _render_target_memory_shared, 256, 256, false, false, 3, g_render_targets[_render_target_shadow_map].data)) &&
-		(*(long *)g_render_targets[_render_target_shadow_map].allocation_offset = k_reflection_bytes, render_target_create(_render_target_sky_reflection, _render_target_memory_shared, 512, 256, false, false, 1, g_render_targets[_render_target_shadow_map].data)) &&
-		(render_target_create(_render_target_water_refraction, _render_target_memory_shared, 512, 256, false, false, 1, allocate_entry_bytes(_render_target_shadow_map, k_reflection_bytes)));
+		(render_target_create(_render_target_half_size_first, _render_target_memory_shared,
+			320, 240, false, true, 1, allocate_entry_bytes(_render_target_offscreen, k_half_size_bytes))) &&
+		(render_target_create(_render_target_half_size_second, _render_target_memory_shared,
+			320, 240, false, true, 1, allocate_entry_bytes(_render_target_offscreen, k_half_size_bytes))) &&
+
+		(render_target_create_permanent(_render_target_shadow_map, k_shadow_map_size, k_shadow_map_size, 1, true)) &&
+		(render_target_create(_render_target_object_shadow, _render_target_memory_shared,
+			k_object_shadow_map_size, k_object_shadow_map_size, false, true, 1,
+			allocate_entry_bytes(_render_target_shadow_map, k_object_shadow_bytes))) &&
+		(render_target_create(_render_target_object_shadow_blur, _render_target_memory_shared,
+			k_object_shadow_map_size, k_object_shadow_map_size, false, true, 1,
+			allocate_entry_bytes(_render_target_shadow_map, k_object_shadow_bytes))) &&
+		(render_target_create(12, _render_target_memory_shared,
+			k_object_shadow_map_size, k_object_shadow_map_size, false, true, 1,
+			allocate_entry_bytes(_render_target_shadow_map, k_object_shadow_bytes))) &&
+
+		// Start again at the base of the shadow map for the two quarter-size targets and fog sheets.
+		(*(long *)g_render_targets[_render_target_shadow_map].allocation_offset = k_quarter_size_bytes,
+			render_target_create(_render_target_quarter_size_first, _render_target_memory_shared,
+				160, 120, false, true, 1, g_render_targets[_render_target_shadow_map].data)) &&
+		(render_target_create(_render_target_quarter_size_second, _render_target_memory_shared,
+			160, 120, false, true, 1, allocate_entry_bytes(_render_target_shadow_map, k_quarter_size_bytes))) &&
+		(render_target_create(_render_target_fog_sheets, _render_target_memory_shared,
+			320, 240, false, true, 1, allocate_entry_bytes(_render_target_shadow_map, k_half_size_bytes))) &&
+
+		// The shader texture and the pair of water textures also start at the base of the shadow map.
+		(render_target_create(_render_target_shader_texture, _render_target_memory_shared,
+			256, 256, false, false, 3, g_render_targets[_render_target_shadow_map].data)) &&
+		(*(long *)g_render_targets[_render_target_shadow_map].allocation_offset = k_reflection_bytes,
+			render_target_create(_render_target_sky_reflection, _render_target_memory_shared,
+				512, 256, false, false, 1, g_render_targets[_render_target_shadow_map].data)) &&
+		(render_target_create(_render_target_water_refraction, _render_target_memory_shared,
+			512, 256, false, false, 1, allocate_entry_bytes(_render_target_shadow_map, k_reflection_bytes)));
 	*(long *)g_render_targets[_render_target_shadow_map].allocation_offset = 0;
 	if (!success)
 		goto failure;
@@ -375,7 +400,8 @@ bool render_targets_initialize()
 	data = allocate_entry_bytes(_render_target_shadow_map, k_half_size_bytes);
 	if (!render_target_create(_render_target_filter_third, _render_target_memory_shared, 320, 240, false, true, 1, data))
 		goto failure;
-	if (!render_target_create(_render_target_previous_frame, _render_target_memory_shared, 320, 240, false, true, 1, g_render_targets[_render_target_offscreen].data))
+	if (!render_target_create(_render_target_previous_frame, _render_target_memory_shared,
+		320, 240, false, true, 1, g_render_targets[_render_target_offscreen].data))
 		goto failure;
 	if (render_target_create_permanent(_render_target_exposure_curve, 64, 64, 0, false))
 		return true;

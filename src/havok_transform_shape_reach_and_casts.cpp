@@ -117,7 +117,8 @@ float c_child_transform::havok_transform_shape_get_reach(__m128 const &direction
 		_mm_add_ps(_mm_mul_ps(transform.columns[2], _mm_shuffle_ps(scaled, scaled, 0xaa)), transform.columns[3]));
 	__m128 const product = _mm_mul_ps(point, direction);
 	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 	return result;
 }
 
@@ -154,7 +155,9 @@ void c_child_transform::havok_transform_shape_collect_hits(s_havok_child_ray con
 	placement.previous_center = description->placement->previous_center;
 	placement.current_center = description->placement->current_center;
 	// The explicit offset is written this way to match the original's code.
-	placement.transform.compose((s_extent_transform const *)((unsigned long)description->placement + offsetof(s_havok_shape_placement, transform)), (s_extent_transform const *)&transform);
+	placement.transform.compose(
+		(s_extent_transform const *)((unsigned long)description->placement + offsetof(s_havok_shape_placement, transform)),
+		(s_extent_transform const *)&transform);
 	s_havok_child_collidable child_description;
 	child_description.parent = description;
 	child_description.placement = &placement;

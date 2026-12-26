@@ -1,4 +1,4 @@
-// A stiff spring starts with its two anchor points at the rest distance.
+// A stiff spring description starts with the distance between its anchors as the default rest length.
 #include "base_definitions.h"
 #include "havok_components.h"
 // @flags /O2 /arch:SSE /Gr
@@ -19,7 +19,8 @@ struct s_havok_spring_anchors
  void havok_spring_anchors_initialize(hkRigidBody *first_body, hkRigidBody *second_body, const __m128 *first_pivot, const __m128 *second_pivot);
 };
 
-// The spring stores local pivots and uses their initial distance in world space as its rest length.
+// Store the pivots in body coordinates and measure their initial distance in world space.
+// The component joint builder replaces that distance with the physics model's rest length.
 // @retail 0x1ce8d0
 void s_havok_spring_anchors::havok_spring_anchors_initialize(hkRigidBody *first_body, hkRigidBody *second_body, const __m128 *first_pivot, const __m128 *second_pivot)
 {
@@ -29,6 +30,7 @@ void s_havok_spring_anchors::havok_spring_anchors_initialize(hkRigidBody *first_
  body_b = *second_body_slot;
  pivot_a = *first_pivot;
  pivot_b = *second_pivot;
+
  c_transformed_point world_a, world_b;
  world_a.transform(&first_body->m_motion->m_transform, first_pivot);
  world_b.transform(&(*second_body_slot)->m_motion->m_transform, second_pivot);

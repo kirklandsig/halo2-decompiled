@@ -1,4 +1,5 @@
-/* Sets up a path search and keeps the binary heap of its open nodes, the cheapest at entry 1. */
+/* Sets up a path search and keeps the binary heap of its open nodes, the cheapest at entry 1.
+   Once path_search_run starts, heap_count is the next free slot. An empty heap has heap_count 1. */
 #include "base_definitions.h"
 #include "globals.h"
 #include "path.h"
@@ -7,18 +8,16 @@
 
 // @flags /O2 /Gr
 
-enum { k_path_no_destination = 0 };
-
 // Without a location no link is excluded. Without settings only ordinary edges are allowed.
 // The last parameter shares storage with the avoidance cache pointer. Zero means no cache.
 // @retail 0x271300
 void path_search_initialize(s_path_search_state *state, s_path_location const *location, s_path_settings const *settings,
-	s_path_source const *source, long flags)
+	s_path_source const *source, long avoidance_cache_address)
 {
 	s_evasion_structure *bsp;
 	s_pathfinding_data *pathfinding;
 
-	state->destination_valid = k_path_no_destination;
+	state->destination_valid = 0;
 	state->closest_node_index = NONE;
 	state->node_count = 0;
 	state->heap_count = 0;
@@ -39,7 +38,7 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 	}
 	state->pathfinding = pathfinding;
 	state->source = *source;
-	state->flags = flags;
+	state->flags = avoidance_cache_address;
 	state->forces_obstacle_avoidance = false;
 	if (settings)
 	{

@@ -12,8 +12,8 @@
 #include "object_render_request_submit.h"
 #include "visible_geometry_add.h"
 
-// With first_object_only, only models belonging to the first model's object are submitted. The weapon that a
-// multiplayer game is about is drawn without camouflage, from a changed copy of the request.
+// With first_object_only, only models belonging to the first model's object are submitted.
+// In a camouflage depth group, an objective weapon gets its own copy of the request with camouflage cleared.
 // @retail 0x133f70
 void object_render_request_submit(s_object_render_request const *record, bool first_object_only)
 {
@@ -22,12 +22,15 @@ void object_render_request_submit(s_object_render_request const *record, bool fi
 	for (long i = 0; i < record->batch.model_count; i++)
 	{
 		record = original;
-		if (i <= 0 || !first_object_only || original->batch.shader_inputs[i]->object_index == original->batch.shader_inputs[0]->object_index)
+		if (i <= 0 || !first_object_only ||
+			original->batch.shader_inputs[i]->object_index == original->batch.shader_inputs[0]->object_index)
 		{
 			if (record->depth_group_type == _depth_group_camouflage)
 			{
 				s_object_common_datum const *object = OBJECT_DATUM_AT(original->batch.shader_inputs[i]->object_index);
-				if (object->object_type == _object_kind_weapon ? (bool)((s_weapon_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->objective_type : false)
+				if (object->object_type == _object_kind_weapon ?
+					(bool)((s_weapon_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->objective_type :
+					false)
 				{
 					memcpy(&copy, original, sizeof(copy));
 					copy.has_depth_group = false;

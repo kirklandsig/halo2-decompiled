@@ -30,7 +30,7 @@ enum
 {
 	k_vehicle_board_states = 0x1ff0, // Alert states 4 through 9 on foot or in a vehicle.
 	k_vertical_boarding_flag = 1,
-	k_boarding_path_failure_limit = 0x20
+	k_path_exclusion_mask_maximum = 0x20
 };
 
 #define k_boarding_abort_speed_scale 1.2f
@@ -152,7 +152,7 @@ void __stdcall actor_behavior_vehicle_board_stop(long actor_index, s_slot *slot)
 	}
 }
 
-// Keep pursuing the same rider while the actor still sees or recently saw the target.
+// Keep pursuing the same rider while the target is perceived, just lost, or a recent threat.
 // On approach the abort speed is higher than the speed allowed at the start.
 PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index, s_slot *slot, bool active)
 {
@@ -258,7 +258,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_board =
 static c_slot_mask_initializer actor_vehicle_board_initialize_mask(g_actor_behavior_vehicle_board.head.mask,
 	g_actor_behavior_vehicle_board_mask);
 
-// Choose a seat from which the actor can take the rider's seat.
+// Choose a boarding seat that targets the rider's seat or has no designated target.
 // @retail 0x1bfb10
 bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot)
 {
@@ -309,7 +309,8 @@ CHECK_SIZE(s_seat_approach_result, 0x20);
 // @retail 0x1bff80
 bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 {
-	// The original compiler keeps the return value on the stack across the requests.
+	// The original compiler keeps the return value on the stack across the requests. Returning false rules out
+	// boarding for the rest of this decision.
 	volatile bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
 	long own_unit_index = actor->unit_index;
@@ -317,7 +318,7 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 	s_boarding_state *state = (s_boarding_state *)slot->local_variables;
 	s_slot_object_view *target = object_get(prop_node_get(actor->prop_ref_index)->object_index);
 
-	// Move into the target seat or fight the rider from the boarding seat.
+	// Even a rejected transfer counts as the one attempt. The next idle action can be a strike.
 	if (state->entry_complete)
 	{
 		if (unit->parent_index == state->vehicle_index &&
@@ -369,7 +370,7 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 			}
 			else
 			{
-				// A detour must clear the vehicle before the final approach.
+				// A detour goes beside or above the vehicle. Only the final goal names the vehicle as its target.
 				if (actor->can_update_path)
 				{
 					bool is_detour;
@@ -386,11 +387,11 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 							has_path = actor_set_point_goal(actor_index, &destination, sector_index, is_detour ? NONE :
 								state->vehicle_index, false);
 					}
-					if (!has_path && (actor->is_flying || actor->path_exclusion_mask >= k_boarding_path_failure_limit))
+					if (!has_path && (actor->is_flying || actor->path_exclusion_mask >= k_path_exclusion_mask_maximum))
 						result = false;
 				}
 
-				// Turn toward the entry direction for the last part of the approach.
+				// Save the entry direction for the control callback once within horizontal aiming range.
 				real x_offset = approach.point.x - actor->position.x;
 				real y_offset = approach.point.y - actor->position.y;
 				real distance_squared = x_offset * x_offset;

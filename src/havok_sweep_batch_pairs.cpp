@@ -55,7 +55,8 @@ __forceinline void havok_sweep_batch_record_overlap(c_havok_axis_sweep *sweep, s
 	}
 }
 
-// Visit the batch in order of lower x slot. At each box, check intervals already open
+// In the batch, value holds the lower x slot. In the open list it holds a copy of the
+// endpoint coordinate with bit 1 reused as a flag. At each box, check intervals already open
 // and those that begin before the box closes. Both groups still need y and z tests.
 // @retail 0x2e2f70
 void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoint *endpoints, long count, s_havok_sweep_pair_array *pairs,

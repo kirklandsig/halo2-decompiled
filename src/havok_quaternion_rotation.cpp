@@ -46,6 +46,7 @@ void s_havok_quaternion::havok_quaternion_get_difference(s_havok_quaternion cons
 	v.m128_f32[3] = scalar;
 }
 
+// The vector part must have nonzero length. The body drive skips this call for a negligible turn.
 // Scale all four components by the inverse length of the vector part alone.
 // A negative scalar reverses the sign of all four so the axis follows the shorter rotation.
 // @retail 0x2db6f0
@@ -54,7 +55,8 @@ void s_havok_quaternion::havok_quaternion_get_axis(s_havok_quaternion &out) cons
 	out.v = v;
 	__m128 const value = out.v;
 	__m128 const squares = _mm_mul_ps(value, value);
-	__m128 const sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
+	__m128 const sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
 	__m128 const inverse = _mm_rsqrt_ss(sum);
 	__m128 const correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(sum, inverse), inverse));
 	__m128 const scale = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse), correction);
@@ -83,7 +85,8 @@ void s_havok_quaternion_rotated_vector::havok_quaternion_rotate_vector(s_havok_q
 	axis.m128_f32[3] = 0.0f;
 	__m128 const product = _mm_mul_ps(axis, b);
 	float dot;
-	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 	__m128 const cross = _mm_sub_ps(
 		_mm_mul_ps(_mm_shuffle_ps(axis, axis, 0xc9), _mm_shuffle_ps(b, b, 0xd2)),
 		_mm_mul_ps(_mm_shuffle_ps(axis, axis, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));

@@ -21,7 +21,7 @@ extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
 /* All four corners use the same packed ARGB color and sample the top left of the second
-   bitmap in the fill tag. Without a loaded scenario the game skips the draw. */
+   image in the render globals' default bitmap tag. A loaded scenario must supply that tag. */
 // @retail 0x13c050
 void interface_rectangle_fill(short_rectangle2d const *bounds, dword color)
 {

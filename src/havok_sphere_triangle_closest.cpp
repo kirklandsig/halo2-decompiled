@@ -99,7 +99,8 @@ __forceinline int __cdecl havok_sphere_triangle_find_closest(s_havok_sphere_tria
 	float const radii = sphere->radius + triangle->radius;
 	if (radii + input->tolerance > closest.distance)
 	{
-		contact->position = _mm_add_ps(*centre, _mm_mul_ps(havok_sphere_triangle_splat(triangle->radius - closest.distance), closest.normal));
+		contact->position = _mm_add_ps(*centre,
+			_mm_mul_ps(havok_sphere_triangle_splat(triangle->radius - closest.distance), closest.normal));
 		contact->normal = closest.normal;
 		contact->position.m128_f32[3] = closest.distance - radii;
 		if (status == 0)

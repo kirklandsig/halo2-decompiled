@@ -38,7 +38,8 @@ static __forceinline float havok_contact_get_closing_speed(s_havok_contact_entit
 	return speed;
 }
 
-// Listeners receive a copy of the point. The simple manager always uses contact ID zero here.
+// The event carries contact ID zero, the manager and the two contact bodies.
+// The world and both entities receive the same event and share its temporary copy of the point.
 // @retail 0x318a90
 unsigned short c_havok_simple_contact_manager::add(s_havok_contact_entity_body const *first,
 	s_havok_contact_entity_body const *second, void const *, s_havok_contact_point_plane const *point)
@@ -46,9 +47,9 @@ unsigned short c_havok_simple_contact_manager::add(s_havok_contact_entity_body c
 	s_havok_contact_entity *entity_a = a;
 	s_havok_contact_entity *entity_b = b;
 	float speed = havok_contact_get_closing_speed(entity_a, entity_b, point);
-	s_havok_contact_point_plane copy;
-	copy.position = point->position;
-	copy.normal = point->normal;
+	s_havok_contact_point_plane point_copy;
+	point_copy.position = point->position;
+	point_copy.normal = point->normal;
 	s_havok_simple_contact_event event;
 	s_havok_contact_removed_payload payload;
 	payload.id = 0;
@@ -57,7 +58,7 @@ unsigned short c_havok_simple_contact_manager::add(s_havok_contact_entity_body c
 	memcpy(event.contact_payload + 4, &payload.manager, 4);
 	memcpy(event.contact_payload + 8, &first, 4);
 	memcpy(event.contact_payload + 12, &second, 4);
-	event.point = &copy;
+	event.point = &point_copy;
 	event.properties = 0;
 	event.speed = speed;
 	havok_world_notify_contact_created(world, &event);

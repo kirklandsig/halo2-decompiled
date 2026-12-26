@@ -40,7 +40,7 @@ bool real_is_nearly_equal(real first, real second)
 	return real_value_is_finite(difference) && fabs(difference) < k_real_tolerance;
 }
 
-// Tells whether all three components are finite. It is inline to match the original's code in its callers.
+// Rejects a vector if any component is infinite or NaN.
 // @retail 0xa7570
 inline bool vector3f_is_finite(vector3f const *vector)
 {
@@ -59,8 +59,7 @@ bool facing_angles_are_valid(real const *angles)
 	return false;
 }
 
-// Shortens a vector to a maximum length and returns true, or returns false if it is not longer than that. It
-// is inline to match the original's code in its callers.
+// Shortens the vector in place if it exceeds maximum. Returns true only when it changes the length.
 // @retail 0xa75d0
 inline bool __stdcall vector3f_limit_length(vector3f *vector, real maximum)
 {
@@ -76,7 +75,7 @@ inline bool __stdcall vector3f_limit_length(vector3f *vector, real maximum)
 	return false;
 }
 
-// The network motion packet starts with the entity being moved.
+// View of s_player_object_motion with position treated as a vector for the component checks.
 struct s_player_motion_state
 {
 	long entity_identifier;
@@ -113,7 +112,7 @@ bool motion_state_is_valid(s_player_motion_state const *state)
 	return false;
 }
 
-// simulation_read_player_control passes the start of s_simulation_control_packet.
+// The prefix of s_simulation_control_packet through zoom_level. The trigger and aim data follow it.
 struct s_player_input_state
 {
 	real angles[2];
@@ -128,8 +127,9 @@ CHECK_OFFSET(s_player_input_state, weapon_set_identifier, offsetof(s_simulation_
 CHECK_OFFSET(s_player_input_state, zoom_level, offsetof(s_simulation_control_packet, zoom_level));
 
 // Movement stays within one unit per axis. Only the four low button bits may be set.
-// Each weapon slot and the zoom level may be NONE or 0 to 3. Both hands may
-// be empty, but they cannot select the same weapon slot.
+// Each weapon slot and the zoom level may be NONE or 0 to 3. The two-bit zoom field in
+// simulation_read_player_control can supply only NONE or 0 to 2.
+// Both hands may be empty, but they cannot select the same weapon slot.
 // @retail 0xab510
 bool player_input_state_is_valid(s_player_input_state const *state)
 {

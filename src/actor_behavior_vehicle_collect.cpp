@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// A driver fetching a gunner stops near the chosen ally and offers a seat.
+// A driver looking for a gunner approaches an ally on foot. Vehicle entry handles the invitations.
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -12,9 +12,9 @@
 
 #define k_pickup_clearance_radii 2.0f
 
-// Ends the pickup if the ally is missing or a gunner is no longer needed. Once the approach starts,
-// missing vehicle settings also end it. At less than twice the configured radius, the driver stops
-// and requests vehicle entry without specifying a seat.
+// Ends the pickup if the ally is missing or the driver loses pickup priority. Once the approach
+// starts, missing vehicle settings also end it. Within twice the clearance radius the driver
+// requests a halt and passes its own vehicle to the next behavior without choosing a seat.
 // @retail 0x1bc850
 short __stdcall actor_behavior_vehicle_collect_evaluate(long actor_index, s_slot *slot, s_slot *next)
 {

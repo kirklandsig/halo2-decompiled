@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* What of an object is sent to the other machines of a network game: this file compares the object with the
-   state that was last kept of it and finds the parts that changed, and compares two states at the precision
-   they are sent with. */
+/* Collect changes from a live object into its saved network state. Separately, compare two saved
+   states at transmission precision, clearing the fields compared in both copies. */
 
 #include "simulation_object_state.h"
 #include "simulation_player_control_encoding.h"
@@ -25,10 +24,8 @@ enum { _vitality_body_depleted_bit = 2 };
 #define k_maximum_body_vitality 1.f
 #define k_minimum_body_vitality -1.f
 #define k_maximum_shield_vitality 3.f
-#define k_linear_speed_limit 350.f
-#define k_linear_speed_limit_squared 122500.f
-#define k_angular_speed_limit 30.f
-#define k_angular_speed_limit_squared 900.f
+#define k_motion_maximum_speed_squared 122500.f
+#define k_motion_maximum_angular_speed_squared 900.f
 
 // One step in each transmitted range.
 #define k_scale_step 0.07874015718698502f
@@ -97,7 +94,6 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 		}
 	}
 
-	// Attached objects inherit their position and axes from the parent.
 	if (object->parent_index == NONE)
 	{
 		if (flags & k_object_position_flag)
@@ -107,7 +103,9 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 			position.x = PIN_REAL(object->position.x, bounds->x_min, bounds->x_max);
 			position.y = PIN_REAL(object->position.y, bounds->y_min, bounds->y_max);
 			position.z = PIN_REAL(object->position.z, bounds->z_min, bounds->z_max);
-			if (!(CLOSE(state->position.x, position.x) && CLOSE(state->position.y, position.y) && CLOSE(state->position.z, position.z)))
+			if (!(CLOSE(state->position.x, position.x) &&
+				CLOSE(state->position.y, position.y) &&
+				CLOSE(state->position.z, position.z)))
 			{
 				state->position = position;
 				changed |= (long)k_object_position_flag;
@@ -116,8 +114,12 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 
 		if (flags & k_object_orientation_flag)
 		{
-			if (!(CLOSE(state->forward.i, object->forward.i) && CLOSE(state->forward.j, object->forward.j) && CLOSE(state->forward.k, object->forward.k)
-				&& CLOSE(state->up.i, object->up.i) && CLOSE(state->up.j, object->up.j) && CLOSE(state->up.k, object->up.k)))
+			if (!(CLOSE(state->forward.i, object->forward.i) &&
+				CLOSE(state->forward.j, object->forward.j) &&
+				CLOSE(state->forward.k, object->forward.k) &&
+				CLOSE(state->up.i, object->up.i) &&
+				CLOSE(state->up.j, object->up.j) &&
+				CLOSE(state->up.k, object->up.k)))
 			{
 				state->forward = object->forward;
 				state->up = object->up;
@@ -140,8 +142,10 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 	if (flags & k_object_linear_velocity_flag)
 	{
 		vector3f vector = object->linear_velocity;
-		scale_vector(&vector, k_linear_speed_limit_squared, k_linear_speed_limit);
-		if (!(CLOSE(state->linear_velocity.i, vector.i) && CLOSE(state->linear_velocity.j, vector.j) && CLOSE(state->linear_velocity.k, vector.k)))
+		scale_vector(&vector, k_motion_maximum_speed_squared, k_motion_maximum_speed);
+		if (!(CLOSE(state->linear_velocity.i, vector.i) &&
+			CLOSE(state->linear_velocity.j, vector.j) &&
+			CLOSE(state->linear_velocity.k, vector.k)))
 		{
 			state->linear_velocity = vector;
 			changed |= (long)k_object_linear_velocity_flag;
@@ -151,15 +155,16 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 	if (flags & k_object_angular_velocity_flag)
 	{
 		vector3f vector = object->angular_velocity;
-		scale_vector(&vector, k_angular_speed_limit_squared, k_angular_speed_limit);
-		if (!(CLOSE(state->angular_velocity.i, vector.i) && CLOSE(state->angular_velocity.j, vector.j) && CLOSE(state->angular_velocity.k, vector.k)))
+		scale_vector(&vector, k_motion_maximum_angular_speed_squared, k_motion_maximum_angular_speed);
+		if (!(CLOSE(state->angular_velocity.i, vector.i) &&
+			CLOSE(state->angular_velocity.j, vector.j) &&
+			CLOSE(state->angular_velocity.k, vector.k)))
 		{
 			state->angular_velocity = vector;
 			changed |= (long)k_object_angular_velocity_flag;
 		}
 	}
 
-	// A hit can delay recharge even if the transmitted vitality stays the same.
 	if (flags & k_object_body_vitality_flag)
 	{
 		real vitality = PIN_REAL(object->body_vitality, k_minimum_body_vitality, k_maximum_body_vitality);
@@ -187,7 +192,8 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 	if (flags & k_object_regions_flag)
 	{
 		s_object_common_datum *current = REPLICATED_OBJECT(object_index);
-		// The volatile read of the region offset matches the original's code.
+		// The volatile read of the region offset matches the original's code. The offset is measured in bytes from
+		// the start of the object.
 		signed char *entry = (signed char *)current + *(short volatile *)&current->region_permutations_offset;
 		long count = current->region_permutations_size / (long)k_region_permutation_bytes;
 		if (state->region_count == count && count > 0)
@@ -211,7 +217,8 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 	// The first damage entry in the model sets the width of both constraint masks.
 	if (flags & k_object_constraints_flag)
 	{
-		s_object_definition *object_definition = (s_object_definition *)g_tag_instances[*(dword *)&object->definition_index & 0xffff].bytes;
+		s_object_definition *object_definition =
+			(s_object_definition *)g_tag_instances[*(dword *)&object->definition_index & 0xffff].bytes;
 		long joint_count = 0;
 		if (object_definition->model_tag_index != NONE)
 		{
@@ -246,7 +253,8 @@ bool simulation_object_states_match(long first_address, long second_address, c_o
 {
 	s_entity_data *first = (s_entity_data *)first_address;
 	s_entity_data *second = (s_entity_data *)second_address;
-	bool result = simulation_positions_close(k_motion_position_bits, (real const *)&first->position, (real const *)&second->position);
+	bool result = simulation_positions_close(k_motion_position_bits,
+		(real const *)&first->position, (real const *)&second->position);
 	second->position = *g_real_math_origin3d;
 	first->position = second->position;
 	result = result && forward_and_up_match(&first->forward, &first->up, &second->forward, &second->up);

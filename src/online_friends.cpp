@@ -144,7 +144,7 @@ void online_friends_remove(DWORD controller_index, const XONLINE_FRIEND *friend_
 		XOnlineFriendsRemove(controller_index, &copy);
 }
 
-// Answers a friend request with an e_friend_request_answer.
+// Only the received-request bit survives in the copy sent online. Any answer other than yes or no blocks the sender.
 // @retail 0x8ce40
 void online_friends_answer_request(DWORD controller_index, const XONLINE_FRIEND *friend_record, long answer)
 {
@@ -249,7 +249,7 @@ DWORD online_friend_flags_get_state(dword flags)
 	return state;
 }
 
-/* The identifier under which the current session is listed online, or null when it is not. Split in two, with
+/* Game invitations use the party session's listing ID. A session must be live and have a listing. Split in two, with
    optimization switched off for the first part, to match the original's code. */
 #pragma optimize("g", off)
 PRIVATE __forceinline s_session_id *friend_invite_get_session_id(c_network_game_session *session, long session_state)
@@ -399,7 +399,8 @@ bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_record, s_fr
 		long signature = k_online_presence_signature;
 		if (!memcmp(encoded_state, &signature, sizeof(word)))
 		{
-			// Read individual bytes from the packed friend record. The first range measures activity time.
+			// Codes 0 to 126 describe the activity, 127 onward the session. Report the upper end of
+			// each interval, so even code 0 displays as one minute. The other duration stays zero.
 			byte time = friend_record->StateData[offsetof(s_online_presence, encoded.time)];
 			recognized = true;
 			if (time <= k_presence_five_minute_start - 1)

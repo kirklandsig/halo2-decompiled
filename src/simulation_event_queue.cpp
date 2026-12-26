@@ -43,10 +43,10 @@ static __forceinline void simulation_controller_clear_action(s_player_action *ac
 // A client counts its players as confirmed from the start.
 // @retail 0x84750
 void simulation_controller_initialize(s_simulation_controller *controller, c_simulation_world_state *world,
-	long player_index, long game_player_index, long control_mode, const t_player_key *key, const s_machine_address *machine)
+	long player_slot, long player_datum_index, long control_mode, const t_player_key *key, const s_machine_address *machine)
 {
-	controller->player_index = player_index;
-	controller->game_player_index = game_player_index;
+	controller->player_index = player_slot;
+	controller->game_player_index = player_datum_index;
 	controller->control_mode = control_mode;
 	memcpy(controller->key, *key, sizeof(controller->key));
 	controller->machine = *machine;
@@ -70,27 +70,27 @@ static __forceinline void release_block(void *block)
 // Gives an event to the channels of the views in the mask. If none of these views has a channel, the event
 // is taken out of the queue and freed.
 // @retail 0x89f20
-void replication_node_start(s_replication_event_node *node, s_replication_event_queue *owner, dword mask)
+void replication_node_start(s_replication_event_node *node, s_replication_event_queue *owner, dword view_mask)
 {
-	bool sent = false;
+	bool has_recipient = false;
 	node->has_started = 1;
 	node->time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	long i = 0;
 	do
 	{
-		if (mask & (1 << i))
+		if (view_mask & (1 << i))
 		{
 			c_replication_event_channel *sender = owner->senders[i];
 			if (sender)
 			{
 				node->active_mask |= 1 << sender->view_index;
 				sender->pending++;
-				sent = true;
+				has_recipient = true;
 			}
 		}
 		i++;
 	} while (i < k_event_channel_count);
-	if (!sent)
+	if (!has_recipient)
 	{
 		owner->manager->release_entity_holds(node);
 		s_replication_event_node **link = &owner->head;
@@ -163,8 +163,8 @@ void replication_node_remove(s_replication_event_queue *owner, s_replication_eve
 		replication_node_free(node, k_free_event_node);
 }
 
-/* Frees a block. What it asks the allocator about the block first is not used, and is there to match the
-   original's code. */
+// What it asks the allocator about the block first is not used, and is there to match the original's code. This copy
+// ignores its return value.
 static __forceinline void free_block(void *block)
 {
 	long allocation_info;
@@ -232,18 +232,18 @@ bool replication_node_set_data(s_replication_event_node *node, long size, const 
 void simulation_event_send_to_machines(s_event_distribution *distribution, long type, long entity_count,
 	const long *entities, dword machine_mask, long size, const void *payload, long timeout)
 {
-	dword mask = 0;
+	dword view_mask = 0;
 	s_view_iterator iterator = { (dword)NONE, 0 };
 	c_simulation_view *view;
 	while (world_next_view(distribution->world, &iterator, &view))
 	{
 		if (view->established() && view->machine_index >= 0 && view->machine_index < k_machine_mask_bits &&
 			(machine_mask & (1 << view->machine_index)))
-			mask |= 1 << view->world_index;
+			view_mask |= 1 << view->world_index;
 	}
 
 	// Allocate one shared event for all established views.
-	if (mask)
+	if (view_mask)
 	{
 		s_replication_event_node *node = replication_node_new(distribution->owner);
 		if (node)
@@ -274,7 +274,7 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 						}
 					}
 				}
-				replication_node_start(node, distribution->owner, mask);
+				replication_node_start(node, distribution->owner, view_mask);
 			}
 			else
 			{
@@ -352,9 +352,9 @@ void simulation_world_distribute_player_controls(c_simulation_world_state *world
 	}
 }
 
-// Modes 1 and 2 store the original action and queue its controls if an authority view exists.
-// Mode 1 also queues the unit's motion when available. Other modes encode and decode the action
-// locally so it has the same precision as an action received over the network.
+// Local client and send-only controllers keep the original action and queue controls for the host.
+// Only a local client also queues motion. Other modes encode and decode the action locally
+// to give it the precision of a received action.
 // @retail 0x847d0
 void simulation_controller_set_action(s_simulation_controller *controller, s_player_action *input)
 {

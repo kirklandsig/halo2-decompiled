@@ -77,7 +77,7 @@ bool real_approach_with_acceleration(
 	else
 	{
 		/* Before the speed cap, the stopping speed satisfies v * v = 2 * acceleration * |distance|.
-		   The product appears twice to match the original's code. */
+		   Keep the product in both the comparison and the square root. */
 		real desired_velocity = fabs(distance) * acceleration_limit * 2.0f >= speed_limit_squared ? speed_limit :
 			(real)sqrt(fabs(distance) * acceleration_limit * 2.0f);
 		if (0.f > distance)
@@ -96,7 +96,7 @@ bool real_approach_with_acceleration(
 		{
 			real velocity_change = accel * time_step;
 			next_velocity = velocity_change + initial_velocity;
-			// The original adds half the velocity change to the new velocity for this step.
+			// This step adds half the velocity change to the velocity after acceleration.
 			next_position = (velocity_change * 0.5f + next_velocity) * time_step + initial_position;
 		}
 
@@ -164,6 +164,7 @@ void vector3f_turn_with_acceleration(
 	cosine_angle = forward->i * target->i + (target->j * forward->j + target->k * forward->k);
 	cosine_angle = cosine_angle < -1.f ? -1.f : cosine_angle > 1.f ? 1.f : cosine_angle;
 	angle = arccosine_clamped(cosine_angle);
+	// Reuse angle for the squared stopping speed, twice the angular distance times the acceleration limit.
 	angle = angle * acceleration_limit;
 	angle = angle + angle;
 	real desired_speed = angle >= speed_limit * speed_limit ? speed_limit : (real)sqrt(angle);
@@ -174,11 +175,14 @@ void vector3f_turn_with_acceleration(
 	desired_velocity.i = desired_velocity.i * desired_speed;
 	desired_velocity.j = desired_velocity.j * desired_speed;
 	desired_velocity.k = desired_velocity.k * desired_speed;
-	// Move angular_velocity toward the desired velocity, snapping when close enough to stop.
+
+	// A small velocity difference allows an immediate change to the desired angular velocity.
+	// Snap the direction too if one step of acceleration can bring that speed to zero.
 	velocity_delta.i = desired_velocity.i - angular_velocity->i;
 	velocity_delta.j = desired_velocity.j - angular_velocity->j;
 	velocity_delta.k = desired_velocity.k - angular_velocity->k;
-	delta_length_squared = velocity_delta.k * velocity_delta.k + velocity_delta.j * velocity_delta.j + velocity_delta.i * velocity_delta.i;
+	delta_length_squared = velocity_delta.k * velocity_delta.k + velocity_delta.j * velocity_delta.j +
+		velocity_delta.i * velocity_delta.i;
 	velocity_step = time_step * acceleration_limit;
 
 	if (velocity_step * velocity_step * 5.f > delta_length_squared)

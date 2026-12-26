@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// The list agent releases each child agent before it destroys itself through the first virtual slot.
+// Slot 5 cleans up each child agent. The shared empty agent ignores that call.
+// Slot 0 then destroys the list agent and frees its storage.
 
 class c_havok_shape_list_releasable_child
 {

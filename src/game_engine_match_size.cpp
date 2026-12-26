@@ -1,10 +1,10 @@
 // @flags /O2 /Gr
-/* Tells whether a multiplayer match is large, so that the effects can leave out parts of objects. */
+/* In a large multiplayer match, an object's tag can suppress the objects spawned by its effects. */
 
 #include "base_definitions.h"
 #include "globals.h"
 
-// Keep this query out of line in the effect update.
+// Keep this query out of line in effect creation.
 __declspec(noinline) bool game_engine_is_large_match(void);
 
 // Returns whether the match had more than eight players in its last tick.

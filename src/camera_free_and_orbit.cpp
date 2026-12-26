@@ -22,7 +22,7 @@
 #include "matrix_products.h"
 #include "camera_director_and_spectator.h"
 
-/* What player_control_get_camera tells: what a local player looks from. */
+/* In a seat, unit_index is the vehicle. The orbit centre is the player's eye or the vehicle's centre of mass. */
 struct s_player_control_camera
 {
 	long unit_index;
@@ -46,8 +46,8 @@ PRIVATE __forceinline void camera_director_get_forward(s_camera_director_state c
 	direction->k = (real)sin(state->pitch);
 }
 
-/* The orbit camera stays this far away at least and turns no further up or down than 72 degrees, in radians.
-   A second of full zoom input moves it by a third of a unit. */
+/* The orbit camera stays at least 0.6 units away and limits pitch to 72 degrees up or down.
+   Each update subtracts a third of the zoom input from the distance. */
 #define k_orbit_minimum_distance 0.6f
 #define k_orbit_maximum_pitch 1.2566371f
 #define k_orbit_zoom_scale (1.f / 3.f)
@@ -64,29 +64,29 @@ void __stdcall camera_orbit_on_update(void *state, void *input, void *output)
 {
 	s_player_control_camera camera;
 	s_camera_update_input *controls = (s_camera_update_input *)input;
-	s_camera_director_state *values = (s_camera_director_state *)state;
+	s_camera_director_state *orbit = (s_camera_director_state *)state;
 	s_observer_command *command = (s_observer_command *)output;
 	player_control_get_camera(controls->local_player_index, &camera);
 	command->position = camera.position;
 	if (controls->is_active)
 	{
-		values->yaw += controls->yaw;
-		real pitch = values->pitch + controls->pitch;
-		values->pitch = pitch < -k_orbit_maximum_pitch ? -k_orbit_maximum_pitch : pitch > k_orbit_maximum_pitch ?
+		orbit->yaw += controls->yaw;
+		real pitch = orbit->pitch + controls->pitch;
+		orbit->pitch = pitch < -k_orbit_maximum_pitch ? -k_orbit_maximum_pitch : pitch > k_orbit_maximum_pitch ?
 			k_orbit_maximum_pitch : pitch;
 		g_camera_modes.entries[controls->local_player_index].blocks_input = true;
 	}
-	real distance = values->distance - controls->zoom * k_orbit_zoom_scale;
-	values->distance = distance > k_orbit_minimum_distance ? distance : k_orbit_minimum_distance;
+	real distance = orbit->distance - controls->zoom * k_orbit_zoom_scale;
+	orbit->distance = distance > k_orbit_minimum_distance ? distance : k_orbit_minimum_distance;
 	if (camera.unit_index != NONE)
 	{
-		camera_director_get_forward(values, &command->forward);
+		camera_director_get_forward(orbit, &command->forward);
 		vector3f_get_up_for_forward(&command->forward, &command->up);
 		object_root_read_velocities(camera.unit_index, &command->velocity, 0);
 		command->flags = k_camera_command_sets_view_flag;
 	}
 	command->offset = *g_real_math_zero_vector3d;
-	command->distance = values->distance;
+	command->distance = orbit->distance;
 	command->field_of_view = g_camera_default_fov;
 	command->timer = k_orbit_blend_seconds;
 	camera_command_make_valid(command);
@@ -123,7 +123,7 @@ void __stdcall camera_free_on_update(void *state, void *input, void *output)
 			camera->roll = 0.f;
 	}
 
-	/* The axes of the view: the up vector stands straight, then turns about the forward vector by the roll. */
+	/* Build an unrolled up vector perpendicular to the view, then rotate it about forward by the roll. */
 	command->timer = k_free_blend_seconds;
 	camera_director_get_forward(camera, &command->forward);
 	vector3f *forward = &command->forward;
@@ -194,6 +194,8 @@ void __stdcall camera_free_on_update(void *state, void *input, void *output)
 		g_camera_free_object_offset.x += speed * local.i;
 		g_camera_free_object_offset.y += speed * local.j;
 		g_camera_free_object_offset.z += speed * local.k;
+
+		/* The movement was in object space. Bring the updated camera position back into world space. */
 		x = g_camera_free_object_offset.x;
 		y = g_camera_free_object_offset.y;
 		z = g_camera_free_object_offset.z;

@@ -47,7 +47,8 @@ struct s_rumble_effect
 CHECK_SIZE(s_rumble_effect, 0x4c);
 CHECK_OFFSET(s_rumble_effect, motors, 0x24);
 
-// camera_effects_on_damage picks the response that matches the player's shields.
+// camera_effects_on_damage passes the damage tag, the first response matching the player's shields
+// and the hit's priority as the rumble scale.
 struct s_rumble_definition
 {
 	byte unknown00[0x6c];
@@ -60,8 +61,8 @@ CHECK_OFFSET(s_rumble_definition, effects, 0x70);
 
 bool g_main_loop_suspended;
 
-/* The original inlines input_set_gamepad_rumble here. Signed-in players who disable vibration
-   get zero on both motors. */
+/* Like input_set_gamepad_rumble, store the levels for input_send_rumble to send on an input update.
+   Signed-in players who disable vibration get zero on both motors. */
 PRIVATE inline void input_set_gamepad_rumbler_state_inline(short gamepad_index, word left, word right)
 {
 	bool enabled = true;
@@ -81,8 +82,7 @@ PRIVATE inline void input_set_gamepad_rumbler_state_inline(short gamepad_index, 
 	}
 }
 
-/* The original inlines simulation_is_waiting_to_run here. It tests whether the simulation
-   has a world and is waiting to run without being halted. */
+/* As in simulation_is_waiting_to_run, a halted world does not count as waiting. */
 PRIVATE inline bool simulation_is_waiting_to_run_inlined(void)
 {
 	bool result = false;
@@ -193,7 +193,7 @@ void rumble_player_play_effect(
 	}
 }
 
-/* Holds a fraction between 0 and 1. The volatile writes keep the original's order: it stores 1 before it knows that
+/* Clamp the curve input to [0, 1]. The volatile writes keep the original's order: it stores 1 before it knows that
    the fraction is smaller. */
 PRIVATE __forceinline void rumble_clamp_motor_fraction(real *clamped_fraction, real fraction)
 {
@@ -265,8 +265,8 @@ s_gamepad_rumble rumble_player_evaluate(s_player_rumble_state *player_state)
 	return result;
 }
 
-// Evaluates local rumble effects, advances their timers and silences gamepads that receive no update. While
-// the main loop is suspended or the simulation waits to run, timers stand still and every gamepad is silent.
+// Sample effects before advancing their timers by real frame seconds. Suspension or a waiting simulation
+// freezes the timers and silences every pad. An ordinary game pause mutes output separately in input_send_rumble.
 // @retail 0x222a70
 void rumble_advance_gamepad_effects(real seconds)
 {

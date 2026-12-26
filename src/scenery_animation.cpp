@@ -54,7 +54,8 @@ bool scenery_animation_begin(long scenery_index, long animation_name, short fram
 						object_make_active(scenery_index);
 						scenery->attached_object_index = attached_object_index;
 
-						// The reference object's first node supplies the transform in scenery_adjust_root_matrix.
+						// Reset the scenery to the origin. scenery_adjust_root_matrix then places it
+						// relative to the reference object's first node.
 						if (attached_object_index != NONE)
 						{
 							object_detach_by_type(scenery_index);

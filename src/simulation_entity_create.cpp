@@ -71,7 +71,7 @@ bool simulation_entities_new(long *identifiers, long count, long const *handler_
 
 /* Detaches the entity from its object. For a locally owned entity, requests deletion of the whole
    chain at its head or of a single unchained entity. Later chain members send no request of their own.
-   The unused object_index parameter matches the original's code. */
+   The identifier alone selects the entry. object_index is unused. */
 // @retail 0xb5920
 void simulation_entity_delete(long identifier, long object_index)
 {
@@ -99,12 +99,12 @@ void simulation_entity_delete(long identifier, long object_index)
 }
 
 // On the host, marks fields of a locally owned entity for comparison with the game at the next flush.
-// index is the entity identifier. Each bit in mask selects one field.
+// Each bit in mask selects one field.
 // @retail 0xb58c0
 void simulation_entity_mark_changed(long index, dword mask)
 {
 	// Taking the address keeps the identifier on the stack.
-	long const *index_reference = &index;
+	long const *identifier_reference = &index;
 	c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
 	long state = world->state;
 
@@ -114,9 +114,9 @@ void simulation_entity_mark_changed(long index, dword mask)
 		{
 			c_simulation_entity_database *pool = &world->distribution->replicated_entries;
 
-			if (pool->slot_table->slots[*index_reference & k_entity_index_mask].is_locally_owned)
+			if (pool->slot_table->slots[*identifier_reference & k_entity_index_mask].is_locally_owned)
 			{
-				s_simulation_entity *entry = &pool->entries[*index_reference & k_entity_index_mask];
+				s_simulation_entity *entry = &pool->entries[*identifier_reference & k_entity_index_mask];
 				entry->dirty_field_mask = entry->dirty_field_mask | mask;
 			}
 		}
@@ -254,7 +254,7 @@ void __stdcall simulation_event_send_excluding_player(long player_index, long ty
 		}
 		if (count <= 0 || entities[0] != NONE)
 		{
-			dword mask = NONE;
+			dword machine_mask = NONE;
 			if (state != _world_synchronous_client && state != _world_distributed_client && player_index != NONE)
 			{
 				s_player_datum *player = PLAYER_DATUM_AT(player_index);
@@ -262,12 +262,13 @@ void __stdcall simulation_event_send_excluding_player(long player_index, long ty
 				{
 					s_machine_address const *address =
 						&((s_players_globals *)g_local_player_assignments)->machine_addresses[player->machine_index];
-					long index = simulation_watcher_find_machine(((c_simulation_world_state *)g_simulation_shared_game)->owner, address);
+					long index = simulation_watcher_find_machine(
+						((c_simulation_world_state *)g_simulation_shared_game)->owner, address);
 					if (index != NONE)
-						mask = ~(1 << index);
+						machine_mask = ~(1 << index);
 				}
 			}
-			simulation_event_send_to_machines(distribution, type, count, count > 0 ? entities : 0, mask, size, data, timeout);
+			simulation_event_send_to_machines(distribution, type, count, count > 0 ? entities : 0, machine_mask, size, data, timeout);
 		}
 	}
 }
@@ -300,7 +301,8 @@ void __stdcall simulation_event_send_to_player(long player_index, long type, lon
 				{
 					s_machine_address const *address =
 						&((s_players_globals *)g_local_player_assignments)->machine_addresses[player->machine_index];
-					long index = simulation_watcher_find_machine(((c_simulation_world_state *)g_simulation_shared_game)->owner, address);
+					long index = simulation_watcher_find_machine(
+						((c_simulation_world_state *)g_simulation_shared_game)->owner, address);
 					if (index != NONE)
 						simulation_event_send_to_machines(distribution, type, count, count > 0 ? entities : 0,
 							1 << index, size, data, timeout);

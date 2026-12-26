@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// The convex search tests a point against triangle edges to locate a crossing or narrow
-// the search to a shorter list of vertices.
+// The convex search tests which triangle edges enclose a projected point. For a segment
+// and a triangle, it either finds a crossing or discards one endpoint or corner.
 
 #include <math.h>
 #include <xmmintrin.h>
@@ -138,7 +138,8 @@ int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 cons
 	// Each lane pairs an edge cross product with the triangle normal for a sign test.
 	__m128 low = _mm_shuffle_ps(across_edge_12, across_edge_20, 0x44);
 	__m128 last_low = _mm_shuffle_ps(across_edge_01, across_edge_01, 0x44);
-	__m128 zs = _mm_shuffle_ps(_mm_shuffle_ps(across_edge_12, across_edge_20, 0xee), _mm_shuffle_ps(across_edge_01, across_edge_01, 0xee), 0x88);
+	__m128 zs = _mm_shuffle_ps(_mm_shuffle_ps(across_edge_12, across_edge_20, 0xee),
+		_mm_shuffle_ps(across_edge_01, across_edge_01, 0xee), 0x88);
 	__m128 ys = _mm_shuffle_ps(low, last_low, 0xdd);
 	__m128 xs = _mm_shuffle_ps(low, last_low, 0x88);
 	__m128 dots = _mm_add_ps(_mm_add_ps(
@@ -154,7 +155,8 @@ int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 cons
 		if (inside_mask == k_triangle_all_edges_mask)
 		{
 			__m128 normal_dot_terms = _mm_mul_ps(face_normal, _mm_sub_ps(first_vertex_b, first_vertex_a));
-			__m128 alignment_dot = _mm_add_ss(_mm_shuffle_ps(normal_dot_terms, normal_dot_terms, 0xaa), _mm_add_ss(_mm_shuffle_ps(normal_dot_terms, normal_dot_terms, 0x55), normal_dot_terms));
+			__m128 alignment_dot = _mm_add_ss(_mm_shuffle_ps(normal_dot_terms, normal_dot_terms, 0xaa),
+				_mm_add_ss(_mm_shuffle_ps(normal_dot_terms, normal_dot_terms, 0x55), normal_dot_terms));
 			if (_mm_movemask_ps(alignment_dot) & 1)
 			{
 				normal = _mm_xor_ps(face_normal, *(__m128 const *)g_havok_vector_sign_mask);
@@ -171,9 +173,10 @@ int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 cons
 // Return 1 if the segment crosses the triangle interior. Otherwise drop a segment endpoint
 // and return 0, or drop a triangle corner and return 2.
 // @retail 0x3037a0
-int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok_search_segment *segment, s_havok_triangle_with_sources *triangle, int *segment_count, int *facet_total, s_havok_triangle_plane_priority own_plane, long segment_side)
+int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok_search_segment *segment, s_havok_triangle_with_sources *triangle, int *endpoint_count, int *triangle_corner_count, s_havok_triangle_plane_priority own_plane, long segment_side)
 {
-	// A new plane requires fresh height tests. For endpoints on the same side, try the nearer one first.
+	// If the second shape was an edge at the last reduction, compute the triangle plane afresh.
+	// Otherwise the first endpoint already has a normal and edge tests from the preceding reduction.
 	if (own_plane.value)
 	{
 		// Build the triangle plane normal and signed heights of both segment endpoints.
@@ -209,11 +212,12 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 			}
 			if (havok_convex_test_triangle_edges(&segment->ends[0], (s_havok_oriented_triangle *)triangle, 1) == k_triangle_all_edges_mask)
 			{
-				(*segment_count)--;
+				(*endpoint_count)--;
 				return _segment_triangle_result_dropped_endpoint;
 			}
 		}
-		// Keep the nearer of the two edges that meet at corner 2.
+
+		// Keep the nearer of the two edges that meet at corner 2. On a tie keep corners 1 and 2.
 		int dropped;
 		{
 			__m128 direction = _mm_sub_ps(segment->ends[1], segment->ends[0]);
@@ -225,7 +229,7 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 		}
 		triangle->corners[dropped] = triangle->corners[2];
 		triangle->sources[dropped] = triangle->sources[2];
-		(*facet_total)--;
+		(*triangle_corner_count)--;
 		return _segment_triangle_result_dropped_corner;
 	}
 	// Reuse the saved normal. Copy the first endpoint's edge tests before the next test overwrites
@@ -251,7 +255,7 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 	int const inside = havok_convex_test_triangle_edges(&segment->ends[1], (s_havok_oriented_triangle *)triangle, 0);
 	if (inside == k_triangle_all_edges_mask)
 	{
-		(*segment_count)--;
+		(*endpoint_count)--;
 		segment->ends[0] = segment->ends[1];
 		segment->sources[0] = segment->sources[1];
 		restricted_side = segment_side;
@@ -259,13 +263,13 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 	}
 	float const *old_dot = old_dots.m128_f32;
 #ifdef GAME_BUILD
-	// The PC build uses double precision to avoid rounding the products to floats before comparison
-	// and match the console's floating-point comparison.
+	// The PC build must keep the differences and products in double precision through the comparison.
 	typedef double kept;
 #else
 	typedef float kept;
 #endif
-	// Outside a single edge: drop the opposite corner. Outside two edges: drop the corner opposite the edge crossed first.
+	// Drop the corner opposite the first edge crossed. With two outside edges, compare the
+	// crossing fractions by cross multiplication using the edge dots at both endpoints.
 	if (inside == (k_triangle_edge_opposite_1_flag | k_triangle_edge_opposite_2_flag))
 	{
 		goto drop_first;
@@ -302,16 +306,16 @@ int c_havok_convex_feature_reducer::havok_convex_reduce_segment_triangle(s_havok
 		}
 	}
 drop_first:
-	(*facet_total)--;
+	(*triangle_corner_count)--;
 	triangle->corners[0] = triangle->corners[2];
 	triangle->sources[0] = triangle->sources[2];
 	return _segment_triangle_result_dropped_corner;
 drop_second:
-	(*facet_total)--;
+	(*triangle_corner_count)--;
 	triangle->corners[1] = triangle->corners[2];
 	triangle->sources[1] = triangle->sources[2];
 	return _segment_triangle_result_dropped_corner;
 drop_third:
-	(*facet_total)--;
+	(*triangle_corner_count)--;
 	return _segment_triangle_result_dropped_corner;
 }

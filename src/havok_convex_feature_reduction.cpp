@@ -38,6 +38,7 @@ public:
 	char unknown50[0xa0 - 0x50];
 	__m128 corners_b[k_triangle_corner_count];
 	__m128 field_d0;
+	// corners_b is in A's frame. Keep the corresponding vertices in B's frame with their original IDs.
 	__m128 sources_b[k_triangle_corner_count];
 
 	int havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient);
@@ -75,7 +76,9 @@ void c_havok_convex_feature_reducer::havok_convex_reduce_feature_pair()
 			}
 		}
 	}
-	// In g_triangle_corner_tables.indices, entry e is the corner opposite edge e and entry e + 2 is its end corner.
+
+	// A segment contributes one edge and a triangle three. Edge e starts at corner e,
+	// ends at indices[e + 2] and leaves indices[e] opposite it.
 	int const edges_a = (first_corner_count == k_triangle_corner_count) * 2 + 1;
 	int const edges_b = (second_corner_count == k_triangle_corner_count) * 2 + 1;
 	float best_distance_squared = 3.40282347e+38f;

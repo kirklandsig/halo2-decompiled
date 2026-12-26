@@ -101,7 +101,8 @@ public:
 inline float havok_manifold_sum_xyz(__m128 const &vector)
 {
 	float sum;
-	_mm_store_ss(&sum, _mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_broadcast_z), _mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_broadcast_y), vector)));
+	_mm_store_ss(&sum, _mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_broadcast_z),
+		_mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_broadcast_y), vector)));
 	return sum;
 }
 
@@ -114,7 +115,8 @@ inline __m128 havok_manifold_broadcast_distance(float value)
 // Appends the weighted world point for each contact strictly inside the separation and slide limits.
 // The slide test measures the displacement left after removing motion along the normal.
 // @retail 0x302eb0
-void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *body_a, s_havok_manifold_body const *body_b, s_havok_manifold_refresh_input const *input, float minimum_distance,
+void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *body_a, s_havok_manifold_body const *body_b,
+	s_havok_manifold_refresh_input const *input, float minimum_distance,
 	s_havok_manifold_contact *contacts, int *count, s_havok_world_contact_list **out_list, c_havok_contact_id_owner *ids)
 {
 	float const slide = input->tolerance->slide;
@@ -122,6 +124,7 @@ void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *body_a,
 	int contact_index = 0;
 	s_havok_world_contact_list *world_contacts = *out_list;
 	long const initial_world_count = world_contacts->size;
+	// Reserve one output slot per saved point and give back one for each rejection below.
 	world_contacts->resize(*count + initial_world_count);
 	s_havok_world_contact *world_contact = world_contacts->data + initial_world_count;
 	s_havok_manifold_contact *contact = contacts;
@@ -139,8 +142,11 @@ void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *body_a,
 		if (distance < input->distance && distance > minimum_distance && slide_distance_squared < slide_squared)
 		{
 			__m128 const weight = _mm_set_ps1(contact->local_point_a.lanes.weight);
-			world_contact->point.point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, weight), world_point_b), _mm_mul_ps(weight, world_point_a));
+			world_contact->point.point = _mm_add_ps(
+				_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, weight), world_point_b),
+				_mm_mul_ps(weight, world_point_a));
 			world_contact->normal = contact->normal_and_distance;
+			// In the output point this lane carries the new separation instead of the blend weight.
 			world_contact->point.lanes.weight = distance;
 			world_contact->id = contact->local_point_b.lanes.id;
 			contact_index++;

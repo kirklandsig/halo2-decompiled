@@ -23,7 +23,6 @@ public:
 
 enum
 {
-	k_gateway_debug_marker_bits = 32,
 	k_gateway_byte_alignment = 1,
 	// The size field in a message header is 16 bits.
 	k_decoded_message_bytes = 1 << 16
@@ -66,7 +65,8 @@ void network_message_gateway_send_pending_messages_to_address(s_network_message_
 	}
 }
 
-// Keep the mode check after clearing the buffer. The read modes reject a debug stream.
+/* Starts writing a stream. The original tests the mode it has just set. A stream that is read fails when it
+   starts with 'debg'. */
 static __forceinline void gateway_stream_begin(s_bitstream *stream)
 {
 	stream->byte_alignment = k_gateway_byte_alignment;
@@ -82,7 +82,7 @@ static __forceinline void gateway_stream_begin(s_bitstream *stream)
 	}
 	else if (stream->mode == _bitstream_mode_reading || stream->mode == _bitstream_mode_skipping)
 	{
-		if (bitstream_read_number(stream, k_gateway_debug_marker_bits) == k_debug_marker)
+		if (bitstream_read_number(stream, k_stream_dword_bits) == k_debug_marker)
 			stream->error = true;
 		else
 		{
@@ -160,7 +160,7 @@ bool s_network_message_gateway::read_packet(const s_network_address_and_port *ad
 	stream->bit_position = 0;
 	stream->checkpoint_count = 0;
 	stream->error = false;
-	if (bitstream_read_number(stream, k_gateway_debug_marker_bits) == k_debug_marker)
+	if (bitstream_read_number(stream, k_stream_dword_bits) == k_debug_marker)
 		stream->error = true;
 	else
 	{

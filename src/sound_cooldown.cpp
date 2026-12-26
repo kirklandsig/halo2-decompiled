@@ -14,8 +14,9 @@
 #define TIMER_BIT_SET(vector, bit, value) ((value) ? (((dword *)(vector))[(bit) >> 5] |= (1 << ((bit) & 31))) : (((dword *)(vector))[(bit) >> 5] &= ~(1 << ((bit) & 31))))
 
 #pragma inline_depth(0)
-/* For a single range with separate history, turns seconds into the steps of the timer, which
-   sound_update_cooldowns takes away one by one in the campaign. */
+/* A sound with one pitch range and separate history gets a five-bit timer. The requested time is
+   scaled to 31 steps over 1800 seconds and truncated. In campaign, sound_update_cooldowns subtracts
+   one step every 56.25 seconds of game time, rounded to ticks. */
 // @retail 0x20b450
 bool sound_set_cooldown(long definition_index, real seconds)
 {
@@ -35,6 +36,7 @@ bool sound_set_cooldown(long definition_index, real seconds)
 			if (bit_index != NONE)
 			{
 				long count = set->permutation_count;
+				// Skip one used bit per permutation and the index of the last permutation chosen.
 				long offset = bit_index + count + (short)bit_count_for_index_range(count);
 				for (long i = 0; i < k_sound_cooldown_bit_count; i++)
 				{

@@ -40,7 +40,7 @@ public:
 	virtual void add_contact(s_havok_sphere_box_hit const *contact) {}
 };
 
-// Outside the box, both queries report a contact if the separation is at most the tolerance.
+// Outside the box, both closest-point queries accept separation up to and including the tolerance.
 // When the sphere centre is inside or on the box, the nearest face supplies the normal
 // and the queries skip the tolerance test.
 __forceinline void havok_sphere_box_report_contact(void const *a, void const *b, void const *input, void *collector)
@@ -87,14 +87,15 @@ void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *a, s_h
 	local.inverse_transform(&b->motion->transform, centre);
 	__m128 const sign = _mm_and_ps(local.value, *(__m128 const *)g_havok_sign_mask);
 	__m128 const magnitude = _mm_and_ps(local.value, *(__m128 const *)g_havok_magnitude_mask);
-	s_havok_sphere_box_world_point nearest;
-	nearest.value = _mm_xor_ps(_mm_min_ps(magnitude, box->half_extents), sign);
-	s_havok_sphere_box_world_point world;
-	world.set_transformed(&b->motion->transform, &nearest.value);
-	__m128 const offset = _mm_sub_ps(world.value, *centre);
+	s_havok_sphere_box_world_point nearest_local;
+	nearest_local.value = _mm_xor_ps(_mm_min_ps(magnitude, box->half_extents), sign);
+	s_havok_sphere_box_world_point nearest_world;
+	nearest_world.set_transformed(&b->motion->transform, &nearest_local.value);
+	__m128 const offset = _mm_sub_ps(nearest_world.value, *centre);
 	__m128 const squares = _mm_mul_ps(offset, offset);
 	float distance_squared;
-	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
 	float const radius = box->radius + sphere->radius;
 	if (distance_squared < radius * radius)
 	{

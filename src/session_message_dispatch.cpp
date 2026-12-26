@@ -90,7 +90,7 @@ public:
 	byte unknown00[4];
 	class c_packet_link *packet_link;
 	byte unknown08[4];
-	void *link;
+	void *link;                     /* the message gateway, called gateway in s_network_dispatch_context */
 	void *observer;
 	s_network_session_list *session_manager;
 };
@@ -132,7 +132,8 @@ void network_message_reply_to_ping(const s_network_message_ping *request, c_sess
 // @retail 0x940b0
 void __stdcall network_message_handle_search_reply(const s_network_message_session_query *message, const s_network_address_and_port *address)
 {
-	// Taking its address keeps the unused argument on the stack, as in the original.
+	// Taking its address keeps the unused argument on the stack, as in the original. The browser reads the host
+	// address from the description.
 	const s_network_address_and_port *const *address_reference = &address;
 	(void)*address_reference;
 	if (message->version == k_session_query_version && g_network_link_globals.system_link.active)
@@ -204,8 +205,8 @@ PRIVATE __forceinline void network_message_abort_reply_fill(s_network_message_jo
 	reply->reason = reason;
 }
 
-/* The host answers a canceled join with a refusal that says whether it could take the machine out again. An
-   unknown or local address counts as done. */
+/* The host identifies the joining machine by its address. The join-abort nonce goes unused here.
+   The refusal reports whether removal succeeded. An unknown or local address counts as success. */
 // @retail 0x94150
 void network_message_handle_join_abort(c_session_message_dispatcher *handler, long address, const s_session_id *message)
 {
@@ -227,7 +228,8 @@ void network_message_handle_join_abort(c_session_message_dispatcher *handler, lo
 	}
 }
 
-// A host refusal closes a pending join or confirms its cancellation.
+// While joining or canceling a join, a refusal from the saved host address closes the session.
+// Neither path examines the refusal reason.
 // @retail 0x94220
 void __stdcall network_message_end_refused_join(c_session_message_dispatcher *handler, const s_network_address_and_port *address,
 	const s_session_id *message)
@@ -295,7 +297,8 @@ void c_session_message_dispatcher::handle_host_handoff_acknowledge(const byte *m
 void c_session_message_dispatcher::handle_host_transition(const s_session_id *message, long remote_index)
 {
 	c_network_game_session *session = network_session_manager_find_session(session_manager, message);
-	if (session && network_session_channel_is_host(session, remote_index) && session->pending_host_index == session->local_member_index)
+	if (session && network_session_channel_is_host(session, remote_index) &&
+		session->pending_host_index == session->local_member_index)
 		network_session_become_host(session, session->session_mode == _network_session_mode_in_game);
 }
 
@@ -323,7 +326,8 @@ void c_session_message_dispatcher::handle_peer_ready(const s_session_id *message
 		network_session_handle_peer_ready(session, remote_index);
 }
 
-// If the session is missing or cannot accept the channel, the dispatcher sends a decline on it.
+// A peer sends its own decline and can name the host. If no session handles the request,
+// the dispatcher sends a decline with only the session ID filled in.
 // @retail 0x944a0
 void c_session_message_dispatcher::handle_peer_establish(const s_session_id *message, long remote_index)
 {
@@ -338,7 +342,8 @@ void c_session_message_dispatcher::handle_peer_establish(const s_session_id *mes
 	}
 }
 
-// The session can handle an election without a reply. Otherwise the answer is a refusal.
+// A true result suppresses the refusal. The session may have accepted the proposal,
+// ignored it or sent a host-reestablish message of its own.
 // @retail 0x94520
 void c_session_message_dispatcher::handle_election(const s_session_id *message, const s_network_address_and_port *address)
 {
@@ -581,7 +586,8 @@ void c_session_message_dispatcher::handle_join_data_begin(const s_network_messag
 		view->join_data_begin(message->starting_update_number);
 }
 
-// The channel supplies the payload length separately from the size in the eight-byte join header.
+// Check the payload length against the size in the eight-byte header. A zero size ends the
+// transfer, with the total compressed size in offset.
 // @retail 0x94a50
 void c_session_message_dispatcher::handle_join_data(long channel_index, const s_network_message_join_data *message, long data_size, const byte *data)
 {
@@ -666,8 +672,9 @@ void network_message_handle_connect_closed(long connection_index, const s_networ
 		link_connection_close(connection, _link_connection_close_reason_closed_by_peer);
 }
 
-/* Session and simulation messages require an established connection.
-   The handshake itself can arrive on the channel before it reaches that state. */
+/* channel_index is the link connection ID. Session handlers receive it as remote_index
+   and the observer maps it to a channel of that session.
+   Only connect-establish is handled before the connection is established. */
 // @retail 0x93aa0
 void c_session_message_dispatcher::dispatch_connection_message(long channel_index, long message_type, long message_size, const void *message)
 {
@@ -811,7 +818,8 @@ void c_session_message_dispatcher::dispatch_connection_message(long channel_inde
 		return;
 	case _network_message_type_synchronous_gamestate:
 		if (connection->state == _link_connection_state_established)
-			handle_join_data(channel_index, (const s_network_message_join_data *)message, message_size - sizeof(s_network_message_join_data),
+			handle_join_data(channel_index, (const s_network_message_join_data *)message,
+				message_size - sizeof(s_network_message_join_data),
 				(const byte *)message + sizeof(s_network_message_join_data));
 		return;
 	case _network_message_type_test:

@@ -9,8 +9,8 @@
 #include "projectiles.h"
 #include "simulation_entity_object.h"
 
-// simulation_event_send_projectile_impact adds the stop flag and hit node
-// to the world impact data when the struck object has a simulation entity.
+// The object impact adds the stop flag and hit node to the world impact payload.
+// The first scale can come from the angle or damage, the second from the target's vitality.
 struct s_projectile_object_hit
 {
 	long definition_index;
@@ -35,8 +35,9 @@ CHECK_OFFSET(s_projectile_object_hit, stopped, 0x34);
 CHECK_OFFSET(s_projectile_object_hit, node_index, 0x38);
 CHECK_SIZE(s_projectile_object_hit, 0x3c);
 
-// Play the impact on the struck node. A stopped projectile can use an alternate
-// effect. A missing object, invalid tag or out-of-range scale skips playback.
+// Attach the impact to the struck node. For a stopped projectile, an attached effect
+// defined by the tag replaces the material effects and sounds. A missing object,
+// invalid tag or scale outside [0, 1] skips playback.
 // @retail 0xa1df0
 bool c_projectile_object_impact_effect_event::v11(
 	long entity_count, long const *entities, long data_size, void const *payload)

@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Lends blocks of the texture cache's memory to code that expects a memory source, like the voice engine. */
+/* The voice mail menu borrows its whole pool from the texture cache through this memory source.
+   It returns the pool itself before the cache is emptied, since both loan callbacks are null. */
 #include <xtl.h>
 #include "texture_cache_allocation_retry.h"
 #include "texture_cache_memory_source.h"

@@ -37,7 +37,7 @@ inline void decal_flatten_point(real const *point, short axis, bool side, point2
 /* The cached region is NONE until the first query. */
 long g_console_cached_region = NONE;
 
-// Returns the short letter code of a language, or an empty string for English and for any other number.
+// Returns the language code used in file names. English and unknown language numbers give an empty string.
 // @retail 0x11cb00
 char const *language_get_code(
 	long language)
@@ -125,7 +125,7 @@ void quaternion_blend_linear(
 	quaternion_make_unit(out);
 }
 
-/* The working values of quaternion_blend_spherical, in one struct to match the original's code. */
+/* The spherical blend reuses the angle's storage for the rounded fraction when the sine is near zero. */
 struct s_quaternion_arc_terms
 {
 	real angle_cosine;
@@ -385,6 +385,7 @@ bool segment_intersects_sphere(
 				return false;
 			else
 			{
+				// Entry is before the far endpoint if sqrt(discriminant) > e. Avoid the square root.
 				real e = 0.f - segment_length_squared - b;
 
 				if (e < 0.f)
@@ -440,7 +441,9 @@ PRIVATE __forceinline void segment_get_point_at(point3f const *origin, vector3f 
 /* For nearly parallel segments, project each segment's endpoints onto the other, clamp each fraction
    to [0, 1] and average the two fractions. A segment of length 0.01 or less uses its start instead.
    The resulting pair of points can be farther apart than the minimum distance. */
-PRIVATE __forceinline void parallel_segments_get_parameters(vector3f const *first_vector, vector3f const *second_vector, vector3f const *delta, real *first_fraction, real *second_fraction)
+PRIVATE __forceinline void parallel_segments_get_parameters(
+	vector3f const *first_vector, vector3f const *second_vector, vector3f const *delta,
+	real *first_fraction, real *second_fraction)
 {
 	real vector_dot = dot3f_reversed(first_vector, second_vector);
 	real first_length_squared = first_vector->j * first_vector->j + first_vector->k * first_vector->k + first_vector->i * first_vector->i;
@@ -470,7 +473,9 @@ PRIVATE __forceinline void parallel_segments_get_parameters(vector3f const *firs
 // endpoint sphere tests, which require entry into the sphere. Nearly parallel segments use
 // parallel_segments_get_parameters.
 // @retail 0x11ea30
-long segments_are_within_radius(point3f const *first_start, vector3f const *first_vector, point3f const *second_start, vector3f const *second_vector, real radius)
+long segments_are_within_radius(
+	point3f const *first_start, vector3f const *first_vector,
+	point3f const *second_start, vector3f const *second_vector, real radius)
 {
 	vector3f delta;
 	vector3d_from_points3d(first_start, second_start, &delta);
@@ -560,7 +565,9 @@ real ray_get_sphere_entry(
 // the weights of vertex_b (weight_b) and vertex_c (weight_c) for the point projected along the dominant axis
 // of the normal. Only a hit sets weight_b and weight_c.
 // @retail 0x11e800
-bool point_is_on_triangle(point3f const *point, point3f const *vertex_a, point3f const *vertex_b, point3f const *vertex_c, real *weight_b, real *weight_c)
+bool point_is_on_triangle(
+	point3f const *point, point3f const *vertex_a, point3f const *vertex_b, point3f const *vertex_c,
+	real *weight_b, real *weight_c)
 {
 	vector3f normal, to_point, edge_ab, edge_ac;
 	real plane_dot;
@@ -641,8 +648,7 @@ long box3f_get_corners(
 	return k_box_corner_count;
 }
 
-/* This and segment_distance_point_at do the same as cross3f_to_output and segment_get_point_at. They exist
-   twice to match the original's code. */
+/* The distance calculation needs separate copies of cross3f_to_output and segment_get_point_at. */
 PRIVATE __forceinline void segment_distance_cross_product(vector3f const *first, vector3f const *second, vector3f *out)
 {
 	out->i = first->j * second->k - second->j * first->k;
@@ -662,7 +668,9 @@ PRIVATE __forceinline void segment_distance_point_at(point3f const *origin, vect
 // against the other segment and takes the lesser distance when both need testing. Nearly parallel segments
 // use averaged projections that can overestimate.
 // @retail 0x11e130
-real segment_to_segment_distance_squared(point3f const *first_start, vector3f const *first_vector, point3f const *second_start, vector3f const *second_vector)
+real segment_to_segment_distance_squared(
+	point3f const *first_start, vector3f const *first_vector,
+	point3f const *second_start, vector3f const *second_vector)
 {
 	vector3f delta;
 	vector3d_from_points3d(first_start, second_start, &delta);

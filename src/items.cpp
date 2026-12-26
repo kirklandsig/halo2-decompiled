@@ -771,10 +771,10 @@ static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
 void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_effect)
 {
 	s_item *item = ITEM_GET(item_index);
-	if (TEST_FIELD_BIT(item->item.does_not_accelerate) || item->object.parent_index != NONE || (item->item.flags_low & k_item_carried))
+	if (TEST_FIELD_BIT(item->item.does_not_accelerate) || item->object.parent_index != NONE ||
+		(item->item.flags_low & k_item_carried))
 		return;
 
-	// Only a hit that can trigger effects may start a countdown.
 	if (trigger_effect && g_current_game->game_type != _game_state_multiplayer)
 	{
 		s_item_definition *definition = (s_item_definition *)g_tag_instances[item->object.definition_index & 0xffff].bytes;
@@ -817,7 +817,8 @@ void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_e
 			axis = marker.matrix.up;
 		else
 			axis = *g_real_math_up3d;
-		spin_scale = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -k_item_spin_factor, k_item_spin_factor);
+		spin_scale = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__,
+			-k_item_spin_factor, k_item_spin_factor);
 		vector3f_scale(&axis, spin_scale, &spin);
 	}
 	else
@@ -949,7 +950,8 @@ void item_set_owner_unit(long object_index, long owner_index)
 		if (TEST_FIELD_BIT(node_flags->preserve_pose) && object_index != NONE &&
 			item->object.node_orientations_offset != NONE)
 		{
-			// The repeated test of bit 29 matches the original's code.
+			// preserve_pose and _object_keeps_node_orientations_bit refer to the same bit. The repeated test of bit
+			// 29 matches the original's code.
 			if ((bool)((item->object.flags >> _object_keeps_node_orientations_bit) & 1))
 				object_orientations_from_matrices(object_index, 0);
 			item->object.flags &= ~k_object_keeps_node_orientations;
@@ -1139,18 +1141,19 @@ void __stdcall item_update_motion(long object_index)
 			vector3f angular_velocity;
 			point3f end_point;
 			bool came_to_rest = false;
-			vector3f relative_velocity = item->object.velocities.linear;
+			vector3f impact_velocity = item->object.velocities.linear;
 			s_item_impact collision;
 
-			// Keep the velocity relative to the platform for the landing and bounce tests.
-			bool moved_with_platform = object_move_with_platform(object_index, &platform_velocity, true, &relative_velocity);
+			// Landing and bounce use the rider's relative velocity when it turns with the platform.
+			// Otherwise they use its velocity before subtracting the platform's displacement per second.
+			bool moved_with_platform = object_move_with_platform(object_index, &platform_velocity, true, &impact_velocity);
 			velocity = item->object.velocities.linear;
 			angular_velocity = item->object.velocities.angular;
 			bool no_gravity = bit_vector_test(&definition->flags, _item_no_gravity_bit);
 			if (!no_gravity)
 			{
 				velocity.k -= physics_gravity_get() * seconds;
-				relative_velocity.k -= physics_gravity_get() * seconds;
+				impact_velocity.k -= physics_gravity_get() * seconds;
 			}
 			// Sweep to the end of the tick. A hit shortens the move to the contact point.
 			point_offset_along_vector(&item->object.position, &velocity, seconds, &end_point);
@@ -1160,9 +1163,10 @@ void __stdcall item_update_motion(long object_index)
 			{
 				// Only the component into the surface counts toward a slow landing.
 				bool flat = collision.normal.k > k_minimum_support_normal_z;
-				bool slow = -dot3f(&collision.normal, &relative_velocity) < k_slow_impact_speed;
+				bool slow = -dot3f(&collision.normal, &impact_velocity) < k_slow_impact_speed;
 				bool can_rest = false;
 
+				// The item's own sound uses the offset end point. Material effects use the contact point.
 				vector3f_add_scaled((vector3f *)&end_point, &collision.normal, k_item_surface_clearance, (vector3f *)&end_point);
 				item_play_impact_effects(object_index, &velocity, &collision, &end_point);
 				// Level geometry always qualifies as support. Objects have their own rules.
@@ -1244,7 +1248,7 @@ void __stdcall item_update_motion(long object_index)
 					item->item.rest.slow_impact_count = slow ?
 						(item->item.rest.slow_impact_count + 1 > k_maximum_slow_impact_count ?
 							k_maximum_slow_impact_count : item->item.rest.slow_impact_count + 1) : 0;
-					real approach = dot3f(&collision.normal, &relative_velocity);
+					real approach = dot3f(&collision.normal, &impact_velocity);
 					if ((can_rest && flat) || -approach > k_hard_impact_speed)
 						bounce = approach * k_normal_bounce_factor;
 					else
@@ -1270,7 +1274,7 @@ void __stdcall item_update_motion(long object_index)
 								vector3f side;
 
 								item_cross_product(&collision.normal, &flow, &side);
-								real side_speed = dot3f(&side, &relative_velocity);
+								real side_speed = dot3f(&side, &impact_velocity);
 								if ((side_speed >= 0.0f ? side_speed : -side_speed) < k_scroll_side_speed_limit)
 									vector3f_add_scaled(&velocity, &side, side_speed < 0.0f ? -step : step, &velocity);
 								real flow_speed = dot3f(&flow, &velocity);
@@ -1305,7 +1309,8 @@ void __stdcall item_update_motion(long object_index)
 			// A moving item on the cleanup list gets at least another 15 seconds.
 			bool on_garbage_list = bit_vector_test(&item->object.flags, _object_on_garbage_list_bit);
 			if (on_garbage_list)
-				object_garbage_update(object_index, true, real_to_long((real)g_game_time_globals->ticks_per_second * k_moving_item_cleanup_seconds));
+				object_garbage_update(object_index, true,
+					real_to_long((real)g_game_time_globals->ticks_per_second * k_moving_item_cleanup_seconds));
 		}
 		// At rest rotate about the ground marker when possible. In flight rotate the axes directly.
 		if (TEST_FIELD_BIT(item->item.is_spinning))
@@ -1400,7 +1405,8 @@ bool __stdcall item_advance_tick(long object_index)
 					// A broken support releases the item with one tick of gravity.
 					if (item->item.rest.surface.surface_flags & k_surface_breakable_flag)
 					{
-						if (!(byte)breakable_surface_is_intact(item->item.rest.surface.instance_index, item->item.rest.surface.breakable_surface_index))
+						if (!(byte)breakable_surface_is_intact(item->item.rest.surface.instance_index,
+							item->item.rest.surface.breakable_surface_index))
 						{
 							vector3f velocity;
 
@@ -1450,7 +1456,7 @@ bool __stdcall item_advance_tick(long object_index)
 		if (item->item.detonation_ticks > 0)
 		{
 			--item->item.detonation_ticks;
-			// When the timer reaches zero, clients leave the blast, damage and deletion to the host.
+			// Distributed clients count down too, but leave the blast, damage and deletion to the host.
 			if (g_current_game->simulation_mode != _simulation_distributed_client && item->item.detonation_ticks == 0)
 			{
 				s_damage_owner owner;

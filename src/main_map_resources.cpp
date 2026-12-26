@@ -73,7 +73,7 @@ void main_map_enter_unloaded_state(void)
 	g_main_map_state = _main_map_texture_cache_only;
 }
 
-// The language selects one table in the variable-length array in the globals tag.
+/* The globals tag has one 0x1c-byte string table per language. */
 struct s_main_game_string_table
 {
 	void *references;
@@ -247,7 +247,6 @@ void game_memory_switch_stage(s_game_options const *options)
 	{
 		long i;
 
-		// The outgoing subsystems still need their heap during disposal.
 		if (g_game_memory_stage > _game_memory_stage_none)
 		{
 			for (i = 0; i < NUMBEROF(g_game_memory_stage_callback_table); i++)
@@ -260,7 +259,6 @@ void game_memory_switch_stage(s_game_options const *options)
 			g_physical_memory_stages.heap_depth--;
 		}
 
-		// Give the new subsystems a common heap before the first allocation.
 		physical_memory_begin_nested_heap();
 		g_game_memory_stage = stage;
 		for (i = 0; i < NUMBEROF(g_game_memory_stage_callback_table); i++)

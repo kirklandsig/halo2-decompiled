@@ -61,13 +61,14 @@ short __stdcall actor_behavior_retreat_evaluate(long actor_index, s_slot *slot, 
 	return result;
 }
 
-// Drop dynamic positions when claims are released. An inactive retreat drops any position.
+// A release of dynamic positions leaves a scenario destination intact.
+// A full release clears either kind of destination.
 // @retail 0x1b06f0
-void __stdcall actor_behavior_retreat_forget(long actor_index, s_slot *slot, bool active)
+void __stdcall actor_behavior_retreat_forget(long actor_index, s_slot *slot, bool dynamic_only)
 {
 	s_retreat_slot_state *state = (s_retreat_slot_state *)slot;
 
-	if (!active || (state->route.destination_reference.block_or_type & k_dynamic_firing_position_flag))
+	if (!dynamic_only || (state->route.destination_reference.block_or_type & k_dynamic_firing_position_flag))
 		state->route.destination_reference = g_firing_position_none;
 }
 
@@ -101,7 +102,7 @@ bool actor_has_reached_retreat_position(long actor_index)
 
 		if (target)
 		{
-			// Keep the second pool lookup after resolving the claim. The compiler reloads the route status there.
+			// Arrival at a different goal does not count. Keep the second pool lookup here.
 			if (((s_actor_view *)actors->data)[actor_index & 0xffff].route_status == k_route_arrived &&
 				(actor->goal_type == _goal_firing_position || actor->goal_type == _goal_perch ||
 					actor->goal_type == _goal_direct_firing_position) &&
@@ -155,6 +156,7 @@ void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 
 	if (actor->threat_prop_ref_index != NONE)
 	{
+		// The search reads threat_prop_ref_index itself unless we supply an explicit point.
 		request.retreat_search_flag = route->search_flag;
 	}
 	else if (route->threat_actor_index != NONE)
@@ -192,7 +194,7 @@ void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 // @retail 0x1b0020
 void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
 {
-	// Keep the pool reads here so the compiler preserves the order of the timer updates.
+	// Elapsed time and the forced retreat timer advance even while the unit is speaking.
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 	++((s_retreat_slot_state *)slot)->route.elapsed_ticks;
 	if (((s_retreat_slot_state *)slot)->route.forced_retreat_ticks > 0)
@@ -209,8 +211,8 @@ void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
 			unit_dialogue_submit_fallback_then_entry(k_retreat_fallback_line, NONE, unit_index,
 				k_retreat_dialogue_priority, NULL);
 			dword *seed = &g_random_seeds->deterministic_seed;
-			*seed = 1664525 * *seed + 1013904223;
-			real random_fraction = (real)(*seed >> 16) * (1.f / 65535.f);
+			*seed = k_random_multiplier * *seed + k_random_increment;
+			real random_fraction = (real)(*seed >> k_random_result_shift) * (1.f / 65535.f);
 			((s_retreat_slot_state *)slot)->route.dialogue_delay_ticks = (short)real_to_long(
 				(k_minimum_retreat_line_delay + (k_maximum_retreat_line_delay - k_minimum_retreat_line_delay) *
 					random_fraction) * g_game_time_globals->ticks_per_second);
@@ -218,8 +220,8 @@ void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
 	}
 }
 
-// Tells whether the actor would have a clear line to its threat from the chosen position, so that it would
-// not be safe there. A threat that the actor has not noticed yet (state 0) does not count.
+// Reject the destination only for a clear view of a noticed threat.
+// Partial sight can delay arrival, but it does not disqualify a destination here.
 // @retail 0x1b0400
 bool actor_retreat_position_is_exposed(long actor_index, s_actor_retreat_route *route)
 {
@@ -237,7 +239,7 @@ bool actor_retreat_position_is_exposed(long actor_index, s_actor_retreat_route *
 			point3f retreat_point;
 			point3f aim_origin;
 			path_point_get_world_position((s_path_node_position const *)destination, &retreat_point);
-			// For a position on a moving object, probe above its world point before predicting aim.
+			// For a position on a moving object, looks up the cluster above its world point and discards the result, as in the original.
 			if (((s_path_node_position const *)destination)->output_index != NONE)
 				structure_find_cluster_above_point(g_loaded_level_section, &retreat_point);
 			actor_predict_aim_origin(actor->unit_index, _aim_origin_alternate_head, &retreat_point, NULL, NULL, &aim_origin);

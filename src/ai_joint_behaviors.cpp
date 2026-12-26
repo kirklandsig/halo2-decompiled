@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Joint behaviors, which several actors carry out together. The actor that starts one leads the joint and
-   invites others. An invited actor keeps the invitation in one of its four slots until it accepts or declines
-   it or the invitation expires. */
+   invites others. Each actor has four invitation slots. A higher priority invitation can displace
+   an unanswered one. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -34,8 +34,8 @@ struct s_joint_header
 	long expiration_time;
 };
 
-// Both handler layouts join or create a joint, then gather candidates. A group chooses a child
-// instead of updating the actor directly.
+// Both layouts have the same create and leave callbacks. Only the leader gathers candidates.
+// A group chooses a child where an ordinary joint behavior updates the actor directly.
 typedef long (__stdcall *t_joint_create)(long actor_index, s_joint_behavior_state *behavior);
 typedef void (__stdcall *t_joint_proc)(long actor_index, s_joint_behavior_state *behavior, joint_state *joint);
 typedef bool (__stdcall *t_joint_test)(long actor_index, s_joint_behavior_state *behavior, joint_state *joint);
@@ -72,7 +72,7 @@ struct s_joint_group_definition
 #define JOINT_DEFINITION(type) ((s_joint_behavior_definition *)g_actor_behavior_handler_table[(type)])
 #define JOINT_GROUP_DEFINITION(type) ((s_joint_group_definition *)g_actor_behavior_handler_table[(type)])
 
-// The invitation occupies the last three words of s_ai_event_payload.
+// The invitation starts at target_index in s_ai_event_payload and occupies its last 12 bytes.
 struct s_joint_invitation_request
 {
 	long message_type;
@@ -111,6 +111,8 @@ long joint_create(long actor_index)
 		{
 			joint_state *joint = JOINT_STATE(joint_index);
 
+			// The pool cleared the state to _joint_inviting. A guest slot counts as invited
+			// only once joint_add_candidate gives it an actor.
 			for (short i = k_first_guest_slot; i < k_maximum_joint_participants; i++)
 			{
 				joint->participants[i].actor_index = NONE;
@@ -142,7 +144,8 @@ short joint_find_invitation(long actor_index, long joint_index)
 	return result;
 }
 
-// Drops an invitation of the actor and takes the actor out of that joint. Always returns true.
+// An actor declining an invitation marks its place withdrawn. The joint uses _participant_declined
+// when it turns an actor away. Neither action here changes the count of accepted participants.
 // @retail 0x26ed40
 bool joint_decline(long actor_index, short invitation_index)
 {
@@ -156,8 +159,9 @@ bool joint_decline(long actor_index, short invitation_index)
 	return true;
 }
 
-// Use the first empty or expired slot. Otherwise displace the lowest priority invitation only
-// when it ranks below both the new invitation and the priority cutoff.
+// Takes the first free slot or declines the first invitation past its expiration tick, whichever comes
+// first. Otherwise it replaces the lowest priority only if it is below both 8 and the new priority.
+// Returns NONE if no slot qualifies.
 // @retail 0x26ea10
 short joint_choose_invitation_slot(long actor_index, short priority)
 {
@@ -277,7 +281,7 @@ void joint_send_invitations(s_joint_header const *invitation, long leader_index)
 	}
 }
 
-// Accepting transfers the joint and participant indices from the invitation to the running behavior.
+// Has the actor accept an invitation: it becomes a participant of the joint. Always returns true.
 // @retail 0x26ecc0
 bool joint_accept_invitation(long actor_index, short invitation_index, s_joint_behavior_state *behavior)
 {
@@ -355,7 +359,8 @@ void joint_remove_participant(s_joint_behavior_state *behavior)
 	}
 }
 
-// Counts the actors that have not answered their invitation yet.
+// Count pending candidates from the joint's own list. This includes actors for whom
+// joint_send_invitations found no invitation slot.
 // @retail 0x26ef40
 long joint_count_invited_participants(joint_state const *joint)
 {
@@ -472,7 +477,8 @@ bool joint_update_participation(long joint_index, short minimum_participants, sh
 		{
 			result = false;
 		}
-		// The rejection test repeats on fallthrough to match the original's code.
+		// Fall through. behavior->state still holds the state this actor saw on its last update.
+		// A guest can be turned away as the leader starts the joint.
 	case _joint_active:
 		if (behavior->state == _joint_inviting && !behavior->is_initiator &&
 			joint->participants[behavior->participant_index].status == _participant_declined)
@@ -524,7 +530,6 @@ bool __stdcall joint_update(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Call the activation hook, if this behavior has one.
 // @retail 0x26e6d0
 void __stdcall joint_activate(long actor_index, s_slot *slot)
 {
@@ -607,7 +612,8 @@ bool __stdcall joint_initiate(long actor_index, s_slot *slot)
 	return result;
 }
 
-// A group keeps the invitation limits beside its child selector. Use that layout when gathering guests.
+// The same as joint_initiate, for behaviors that choose a child behavior. Their definition has the other
+// layout.
 // @retail 0x26e750
 bool __stdcall joint_initiate_b(long actor_index, s_slot *slot)
 {
@@ -664,7 +670,8 @@ short __stdcall joint_choose_behavior(long actor_index, short slot_index, t_slot
 	s_joint_group_definition *definition = JOINT_GROUP_DEFINITION(slot->type);
 	s_joint_behavior_state *behavior = (s_joint_behavior_state *)slot;
 
-	if (joint_update_participation(behavior->joint_index, definition->minimum_participants, definition->maximum_participants, behavior))
+	if (joint_update_participation(behavior->joint_index, definition->minimum_participants,
+		definition->maximum_participants, behavior))
 		return definition->choose_child(actor_index, slot_index, candidate_slot, JOINT_STATE(behavior->joint_index));
 	return g_ai_joint_behavior_done;
 }
@@ -679,7 +686,8 @@ bool actor_has_joint_invitation(long actor_index, short type)
 
 	for (short i = 0; i < k_maximum_joint_invitations; i++)
 	{
-		if (actor->joint_invitations[i].type == type && actor->joint_invitations[i].expiration_time > g_game_time_globals->game_time)
+		if (actor->joint_invitations[i].type == type &&
+			actor->joint_invitations[i].expiration_time > g_game_time_globals->game_time)
 		{
 			result = true;
 			break;

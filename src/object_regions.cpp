@@ -28,7 +28,7 @@
 
 enum
 {
-	k_previous_permutation_capacity = 16,
+	k_previous_permutation_capacity = k_model_region_limit,
 	k_no_permutation_choice = 0xff,
 	k_scenery_unregistered = 2,
 };
@@ -99,6 +99,7 @@ void __stdcall object_set_permutation_by_name(long object_index, long region_nam
 				long permutation = model_region_find_permutation(i, definition->model_tag_index, (string_handle)permutation_name);
 				if (permutation != NONE || !permutation_name)
 				{
+					// Set the visible model permutation directly and clear the variant choice used for damage.
 					regions[i] = (char)permutation;
 					s_region_permutation_choice *change =
 						(s_region_permutation_choice *)(regions + count * k_region_permutation_array_count) + i;
@@ -128,7 +129,8 @@ void __stdcall object_region_change_damage_state(long object_index, long region_
 	{
 		long count = object->region_permutations_size / k_region_permutation_bytes;
 		char *regions = (char *)object + object->region_permutations_offset;
-		s_region_permutation_choice *choices = (s_region_permutation_choice *)(regions + count * k_region_permutation_array_count);
+		s_region_permutation_choice *choices =
+			(s_region_permutation_choice *)(regions + count * k_region_permutation_array_count);
 		memcpy(previous, regions, count);
 		if (header->type == _object_kind_scenery && object->scenario_placement_index != NONE &&
 			!(((s_scenery_registration *)object)->flags_low & k_scenery_unregistered))
@@ -154,8 +156,8 @@ void object_set_variant(long object_index, string_handle name)
 	object->variant_index = (char)model_find_variant(definition->model_tag_index, resolved);
 }
 
-// The three arrays share one allocation. Callers can request just the ones they need.
-// The parameter order matches the original's code.
+// The block holds the current permutation bytes, the bytes saved at creation, then one
+// variant choice per region. The count is required. Each array address is optional.
 // @retail 0xba690
 void object_get_region_arrays(long object_index, long *region_count, byte **current_permutations,
 	long *saved_permutations, long *choices)
@@ -338,7 +340,7 @@ long object_get_controlling_parent(long object_index)
 
 __declspec(noinline) long object_get_root(long object_index);
 
-// Returns the topmost parent of an object.
+// Follow every parent link, including ordinary attachments. An unattached object is its own root.
 // @retail 0xbaf80
 long object_get_root(long object_index)
 {
@@ -382,16 +384,16 @@ bool object_is_descendant_of(long ancestor_index, long object_index)
 
 // Sets one of an object's tint colors, both the base and the current one.
 // @retail 0xbacc0
-bool object_change_color_store(long object_index, long index, point3f const *point)
+bool object_change_color_store(long object_index, long index, point3f const *color)
 {
 	bool result = false;
 	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-	point3f *points = (point3f *)((byte *)object + object->change_colors_offset);
+	point3f *colors = (point3f *)((byte *)object + object->change_colors_offset);
 	long count = (long)((dword)(long)object->change_colors_size / (long)sizeof(color3f)) / k_object_tint_array_count;
 	if (index >= 0 && index < count)
 	{
-		points[index] = *point;
-		points[index + count] = *point;
+		colors[index] = *color;
+		colors[index + count] = *color;
 		object_render_state_update_colors(object_index, true);
 		result = true;
 	}
@@ -494,7 +496,8 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
 }
 
 // Requests a new permutation for one region or, for NONE, all regions. Each region's bit in bit_mask
-// gives the requested value of state flag bit_index. The volatile read matches the original's code.
+// gives the requested value of state flag bit_index. NONE for the damage state preserves the current damage. The
+// volatile read matches the original's code.
 // @retail 0xba7f0
 void __stdcall object_set_region_state_flag(long object_index, long region_index, long bit_index, long bit_mask)
 {

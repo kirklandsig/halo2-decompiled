@@ -28,7 +28,7 @@ enum
 #define k_squad_area_search_flag 2
 #define k_squad_area_preferred_flag 4
 
-// Stop the previous owner and take its position. Release the claim if movement cannot start.
+// Stop the previous owner if the caller supplies its index. Release the new claim if the requested movement goal fails.
 // An empty reference makes the actor stay put without adding the old position to its history.
 // @retail 0x2626b0
 s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index,
@@ -47,7 +47,7 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 		!REFERENCE_EQUAL(actor->claimed_firing_position, reference))
 		actor_remember_firing_position(actor_index, actor->claimed_firing_position, true);
 
-	// The search can displace another actor even before it starts a new route.
+	// Stop and clear the supplied owner before attempting to start a new route.
 	if (other_actor_index != NONE && record_pool_lookup(g_actors, other_actor_index))
 	{
 		actor_hold_position(other_actor_index);
@@ -89,7 +89,7 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 	return actor->claimed_firing_position;
 }
 
-// Replaces the oldest of four entries. An existing mark can be cleared, but never set again in place.
+// A new reference replaces the oldest of four entries. A repeat keeps its place and can only lose its mark.
 // @retail 0x262800
 void actor_remember_firing_position(long actor_index, s_reference reference, bool is_marked)
 {
@@ -216,8 +216,8 @@ struct s_squad_iterator
 	s_scenario_order *definition;
 };
 
-// Tests whether the position belongs to one of the actor's squad areas. Reading exclude_default_areas
-// through a pointer matches the original's code.
+// Tests the actor's squad areas. Even when default areas are excluded here, squad_begin_area_search restores them if
+// the order has no preferred areas. Reading exclude_default_areas through a pointer matches the original's code.
 // @retail 0x262590
 bool squad_has_firing_position(long actor_index, s_reference reference, bool exclude_default_areas)
 {

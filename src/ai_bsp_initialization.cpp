@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-// Reassign actors and rebuild paths and flocks when the active structure BSP changes.
+// Reassign actors, bind pathfinding nodes to placed objects and create flocks for the new structure BSP.
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -46,13 +46,13 @@ PRIVATE __forceinline s_squad_datum *ai_bsp_next_squad(s_ai_bsp_squad_iterator *
 	return result;
 }
 
-// Actors that cannot move to the new BSP remember their squad so they can rejoin it later.
+// A squad can bind to the new BSP through a current member or an unassigned actor waiting to rejoin it.
 // @retail 0x1c7bb0
 void ai_reassign_squads_and_flocks()
 {
 	if (g_ai_shared_state->active)
 	{
-		// Bind eligible squads and take out members whose locations cannot be updated.
+		// Only bound squads lose members whose locations cannot be updated. Unbound squads keep their members.
 		short current_bsp = g_scenario_loaded_structure;
 		s_ai_bsp_squad_iterator squad_walk;
 		s_squad_datum *squad;
@@ -70,7 +70,7 @@ void ai_reassign_squads_and_flocks()
 				{
 					if (!actor_update_bsp_locations(actor_cursor.actor_index))
 					{
-						// Byte addressing keeps the actor pointer live across the location check.
+						// Save the squad before squad_remove_actor clears squad_index. Keep the byte offset here.
 						*(long *)((byte *)actor + (long)offsetof(s_actor_datum, previous_squad_index)) =
 							actor->squad_index;
 						squad_remove_actor(actor_cursor.actor_index, false);

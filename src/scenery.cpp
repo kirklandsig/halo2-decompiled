@@ -117,7 +117,8 @@ void __stdcall scenery_on_structure_loaded(long scenery_index)
 	scenery_find_lightmap_entry(scenery_index);
 }
 
-// Placements and definitions number the same pathfinding policies differently.
+// Placement policy zero inherits the definition's policy. Translate the other three overrides
+// to the numbering used by the definition.
 // @retail 0x10a040
 short __fastcall scenery_get_pathfinding_policy(long definition_index, s_scenery_placement *placement)
 {
@@ -326,7 +327,8 @@ bool __stdcall scenery_create(long scenery_index, void *placement, bool *failed)
 	s_scenery_object_datum *scenery = SCENERY_GET(scenery_index);
 	long mapping_index = NONE;
 	if (scenery->scenario_placement_index != NONE)
-		mapping_index = ((s_scenery_scenario_view *)g_scenario)->placements[scenery->scenario_placement_index].mapping_index - 1;
+		mapping_index =
+			((s_scenery_scenario_view *)g_scenario)->placements[scenery->scenario_placement_index].mapping_index - 1;
 	scenery_find_lightmap_entry(scenery_index);
 	scenery->attached_object_index = NONE;
 	scenery->pathfinding_policy = _scenery_pathfinding_default;
@@ -411,7 +413,7 @@ CHECK_SIZE(s_physics_node_matrices, 0x54);
 struct s_scenery_collision_permutation
 {
 	byte unknown00[0xc];
-	long bsp_count;
+	long bsp_count; // Count of BSP trees at 0xc. The BSP entries have a separate count at 0x4.
 	byte unknown10[4];
 };
 
@@ -453,7 +455,8 @@ bool scenery_has_collision_surfaces(long object_index)
 				s_scenery_collision_model_view *collision_model =
 					TAG_DATA(s_scenery_collision_model_view, model->collision_model_index);
 
-				// At least one region must contribute. Every permutation in each mapped region needs one BSP.
+				// At least one mapped region must have permutations. Every permutation in each such
+				// region must map to a collision permutation with exactly one BSP tree.
 				for (long i = 0; i < model->region_count; i++)
 				{
 					s_model_region_mapping *region = &model->region_mappings[i];

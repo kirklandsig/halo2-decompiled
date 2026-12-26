@@ -55,7 +55,8 @@ struct s_flock_cleanup_iterator
 // The flock data that a creature carries, or NULL if no flock controls it.
 PRIVATE __forceinline s_flock_membership_links *flock_get_object_membership(s_flock_cleanup_object *creature)
 {
-	return creature->controller_type == _creature_controller_flock ? (s_flock_membership_links *)((byte *)creature + creature->flock_member_offset) : NULL;
+	return creature->controller_type == _creature_controller_flock ?
+		(s_flock_membership_links *)((byte *)creature + creature->flock_member_offset) : NULL;
 }
 
 // Starts a walk over all flocks. The walk finds none while the ai is not active.
@@ -79,8 +80,8 @@ PRIVATE __forceinline s_flock_cleanup_record *flock_cleanup_iterator_next(s_floc
 	return walk->flock;
 }
 
-// Saves each member's next link and clears its flock index before requesting deletion.
-// The walk can then continue without reading the deleted object again.
+// Save the next link before requesting deletion. Clearing the flock index also keeps
+// flock_on_object_deleted from trying to unlink the member a second time.
 PRIVATE __forceinline void flock_delete_member_chain(long object_index)
 {
 	bool done = false;
@@ -93,7 +94,8 @@ PRIVATE __forceinline void flock_delete_member_chain(long object_index)
 		}
 		else
 		{
-			s_flock_cleanup_object *creature_object = ((s_flock_cleanup_object_header *)g_object_headers->data)[object_index & 0xffff].creature;
+			s_flock_cleanup_object *creature_object =
+				((s_flock_cleanup_object_header *)g_object_headers->data)[object_index & 0xffff].creature;
 			s_flock_membership_links *membership = flock_get_object_membership(creature_object);
 			object_index = membership ? membership->next_object_index : NONE;
 			membership = flock_get_object_membership(creature_object);

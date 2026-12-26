@@ -1,6 +1,8 @@
 // @flags /O2 /Gr /arch:SSE
 /* These decoders read one rotation, translation or scale channel from g_sampling_settings.codec_data
-   into *g_animation_decode_output. Static channels ignore the frame. Other channels use frame_index
+   into *g_animation_decode_output. Each channel index counts preceding nodes that store that component,
+   including nodes skipped by the destination mask.
+   Static channels ignore the frame. Other channels use frame_index
    and may blend toward next_frame_index by frame_fraction. Byte keyframe decoders blend between
    surrounding keys instead. The other keyframe decoders are in animation_keyframe_decoders.cpp. */
 #include "base_definitions.h"
@@ -20,7 +22,8 @@ void animation_codec_static_rotation_sample()
 	QUANTIZED_ROTATION_LOAD(source, result);
 }
 
-PRIVATE __forceinline void animation_static_translation_copy(long channel_index, s_animation_frame_table *table, s_animation_output *output)
+PRIVATE __forceinline void animation_static_translation_copy(long channel_index, s_animation_frame_table *table,
+	s_animation_output *output)
 {
 	long offset = channel_index * (long)sizeof(vector3f);
 	offset += table->translation_offset;
@@ -84,7 +87,8 @@ void animation_codec_blend_screen_rotation_interpolate()
 	}
 }
 
-PRIVATE __forceinline void animation_vector_interpolate(vector3f const *current, vector3f const *next, real fraction, vector3f *result)
+PRIVATE __forceinline void animation_vector_interpolate(vector3f const *current, vector3f const *next,
+	real fraction, vector3f *result)
 {
 	result->i = (next->i - current->i) * fraction + current->i;
 	result->j = (next->j - current->j) * fraction + current->j;
@@ -115,7 +119,8 @@ void animation_codec_blend_screen_translation_interpolate()
 	animation_vector_interpolate(&current_translation, &next_translation, fraction, &g_animation_decode_output->translation);
 }
 
-// Keep the two scale loads as whole dwords before blending the floats, as in the original code.
+// The blend screen and quantized rotation codecs share this sampler. Keep the two scale loads as whole dwords before
+// blending the floats, as in the original code.
 // @retail 0x28c6b0
 void animation_codec_scale_interpolate()
 {
@@ -192,14 +197,15 @@ void animation_codec_quantized_rotation_sample()
 	s_animation_frame_table *table = g_sampling_settings.codec_data;
 	long channel_offset = table->rotation_stride * g_animation_rotation_channel_index;
 	quaternionf *result = &g_animation_decode_output->rotation;
-	s_quantized_quaternion *source = (s_quantized_quaternion *)(table->rotations + channel_offset) + g_sampling_settings.frame_index;
+	s_quantized_quaternion *source = (s_quantized_quaternion *)(table->rotations + channel_offset)
+		+ g_sampling_settings.frame_index;
 
 	QUANTIZED_ROTATION_LOAD(source, result);
 }
 
-/* Byte keyframe codecs: finds the last rotation key of the node at or before the frame and blends it toward
-   the next key by the exact frame, fraction included. The two weights need not add up to 1, since the result
-   is normalized. After the last key the rotation stays. */
+/* The frame numbers are bytes. Find the last rotation key at or before the requested frame, then
+   weight each key by the distance in frames to the other key, including the frame fraction.
+   Normalizing the rotation removes the common scale. The last key holds its value. */
 // @retail 0x28c9e0
 void animation_codec_byte_keyframe_rotation_interpolate()
 {
@@ -264,7 +270,7 @@ PRIVATE __forceinline void animation_vector_interpolate_toward(vector3f const *n
 void animation_codec_byte_keyframe_translation_interpolate()
 {
 	s_animation_keyframe_table *table = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
-	// Keep the byte offset and channel stride together to preserve the load order.
+	// Keep the runs offset and channel offset together to preserve the load order.
 	dword run = *(dword *)((byte *)table +
 		(table->translation_runs_offset + g_animation_translation_channel_index * (long)sizeof(dword)));
 	long start = run >> k_animation_key_run_count_bits;
@@ -319,7 +325,7 @@ void animation_codec_byte_keyframe_translation_interpolate()
 void animation_codec_byte_keyframe_scale_interpolate()
 {
 	s_animation_keyframe_table *table = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
-	// Keep the byte offset and channel stride together to preserve the load order.
+	// Keep the runs offset and channel offset together to preserve the load order.
 	dword run = *(dword *)((byte *)table +
 		(table->scale_runs_offset + g_animation_scale_channel_index * (long)sizeof(dword)));
 	long start = run >> k_animation_key_run_count_bits;

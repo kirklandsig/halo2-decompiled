@@ -14,7 +14,7 @@ enum
 	k_maximum_cloth_count = 8
 };
 
-// The material used by cloth_draw_pass comes from the cloth tag.
+// The cloth tag names the material. cloth_draw_pass uses the default material for NONE.
 struct s_cloth_tag_data
 {
 	byte unknown00[0xc];
@@ -80,7 +80,6 @@ long __stdcall cloth_get_material(long cloth_index)
 	return ((s_cloth_tag_data *)g_tag_instances[element->tag_index & 0xffff].bytes)->material_index;
 }
 
-// No cloth work is needed here. The port still emits this callback as a separate function.
 PRIVATE void __stdcall surface_callback_empty(long, long)
 {
 }

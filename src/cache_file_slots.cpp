@@ -147,7 +147,7 @@ bool cache_file_header_read(long slot_index)
 	bool volatile done = false;
 	dword volatile bytes_read = 0;
 	// Keep the failure result in its own stack slot for the original compiler.
-	bool volatile read_succeeded = false;
+	bool volatile failure_result = false;
 	char path[k_file_path_capacity];
 
 	// The path is still built here even though the read uses the open handle.
@@ -167,7 +167,7 @@ bool cache_file_header_read(long slot_index)
 	{
 		return true;
 	}
-	return read_succeeded;
+	return failure_result;
 }
 
 /* the time when the map in a file was last used */

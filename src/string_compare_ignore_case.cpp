@@ -5,8 +5,8 @@
 #include <wctype.h>
 #include "string_compare_ignore_case.h"
 
-// Compares two strings without regard to case and returns -1, 0 or 1. The first string is read at a fixed
-// offset from the second to match the original's code.
+// Returns -1, 0 or 1 according as first sorts before, equals or follows second, ignoring case.
+// Only second advances. The fixed offset locates the corresponding character of first.
 // @retail 0x11c920
 int string_compare_ignore_case(char const *first, char const *second)
 {

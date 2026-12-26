@@ -36,15 +36,16 @@ enum
 #define k_location_sample_height 0.1f
 #define k_end_camouflage_rate 1.0f
 
-// Release the old firing positions and locate the actor and its props in the new BSP.
-// The references to the parameter and result match the original's code.
+/* Releases firing positions and returns whether the actor can activate in g_scenario_loaded_structure.
+   If so, it locates the actor and known props 0.1 units above their positions and marks mode 1
+   searches for restart. The references to the parameter and result match the original's code. */
 // @retail 0x1e1500
 bool actor_update_bsp_locations(long actor_index)
 {
 	const long *index_reference = &actor_index;
 	s_actor_datum *actor = actor_datum_get(*index_reference);
 
-	// Drop claims and detach from moving firing points before testing the new BSP.
+	// Drop claims and detach from dynamic firing points before testing the new BSP.
 	actor_clear_bsp_locations(*index_reference);
 	actor_release_position_claims(*index_reference, false);
 	s_actor_datum *state = actor_datum_get(*index_reference);
@@ -56,7 +57,6 @@ bool actor_update_bsp_locations(long actor_index)
 		state->location_record_update_count = 0;
 	}
 
-	// Sample just above each position so points on the floor fall inside a leaf.
 	bool result = actor_can_activate(*index_reference);
 	bool const *result_reference = &result;
 	if (*result_reference)
@@ -111,7 +111,7 @@ bool actor_update_bsp_locations(long actor_index)
 			known_prop->location.bsp_index = g_scenario_loaded_structure;
 			known_prop->sector_index = NONE;
 
-			// Both the actor and its group must search the new BSP again.
+			// Restart individual and joint searches that used an investigation point in the old BSP.
 			if (view && view->search_mode == _search_investigation_point)
 			{
 				view->is_joint_search_complete = false;
@@ -134,7 +134,8 @@ inline s_unit_record *actor_unit_get(long object_index)
 	return (s_unit_record *)OBJECT_DATUM_AT(object_index);
 }
 
-// A retreating actor no longer counts as engaged, even with a recent threat.
+// state_ticks is the combat inactivity timer. An awake actor with a threat above search complete
+// counts as engaged for up to 20 seconds of inactivity unless it is retreating.
 // @retail 0x1e1de0
 bool actor_is_engaged_in_combat(long actor_index)
 {
@@ -208,7 +209,8 @@ bool actor_toggle_unit_cloaking(long actor_index, bool enable)
 			unit->state_flags |= k_unit_camouflage_active;
 			unit->camouflage_fade_rate = k_unit_camouflage_fade_rate;
 			if (actor_unit_get_from_headers(unit_index)->replication_entity_index != NONE)
-				simulation_entity_mark_changed(actor_unit_get_from_headers(unit_index)->replication_entity_index, k_unit_update_camouflage);
+				simulation_entity_mark_changed(actor_unit_get_from_headers(unit_index)->replication_entity_index,
+					k_unit_update_camouflage);
 		}
 		else
 		{

@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Dialogue rules can restrict both the speaker and the subject of a line.
+// Tests the source and target of a dialogue event before the rules choose a speaker and a subject.
+// Also looks up fallback lines such as a unit's cries of pain.
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -137,8 +138,8 @@ PRIVATE __forceinline byte dialogue_player_representation(long player_index)
 	return *(byte *)&((s_player_datum *)g_player_records->data)[player_index & 0xffff].settings.representation_index;
 }
 
-// A general rule loses weight when a specific object is available.
-// With no object, only the general rule passes and it keeps its full weight.
+// The any-object condition multiplies the weight by 0.8 for each supplied object it matches.
+// For a missing object it is the only condition that passes, and leaves the weight unchanged.
 // @retail 0x20bbb0
 bool __stdcall vocalization_is_object_match(short condition, long object_index, real *weight)
 {
@@ -234,7 +235,8 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			}
 			break;
 
-		// Losses count across all clumps on the same side.
+		// Pool casualties and members across the actor's side. Light losses are below 20 percent,
+		// heavy losses at least 80 percent. The general postcombat rule accepts any loss rate.
 		case _dialogue_postcombat:
 			if (actor)
 			{
@@ -338,7 +340,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			}
 			break;
 
-		// This rule accepts just two damage reporting types.
+		// Compare the entire reporting byte. Projectile damage uses only its low six bits for the attack category.
 		case _dialogue_projectile_reports_21_or_22:
 			if (object->object_type == _object_kind_projectile)
 			{

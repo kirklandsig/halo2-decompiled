@@ -302,7 +302,7 @@ void link_connection_update_handshake(s_link_connection *connection)
 /* A connection with a message stream queues the reply only on the first handshake.
    Without that stream, it answers every request out of band. */
 // @retail 0x89180
-void link_connection_send_acknowledge(s_link_connection *connection, bool reliable)
+void link_connection_send_acknowledge(s_link_connection *connection, bool first_handshake)
 {
 	s_network_message_connect_establish message;
 
@@ -310,7 +310,7 @@ void link_connection_send_acknowledge(s_link_connection *connection, bool reliab
 	message.receiver_sequence = connection->remote_sequence;
 	if (connection->flags & _link_connection_message_stream_flag)
 	{
-		if (reliable)
+		if (first_handshake)
 			message_stream_queue_message(network_message_stream_get(connection->message_stream_index),
 				_network_message_type_connect_establish, sizeof(message), &message);
 	}
@@ -382,7 +382,8 @@ public:
 	void dispatch_connection_message(long channel_index, long message_type, long message_size, const void *message);
 };
 
-// Check for the debug marker inline so the first client can start at bit zero.
+/* As in bitstream_begin_reading, a leading debug marker sets the error flag.
+   Otherwise the first client starts at bit zero. */
 static inline void stream_begin_reading(s_bitstream *stream)
 {
 	stream->mode = _bitstream_mode_reading;
@@ -522,7 +523,6 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 				;
 		}
 
-		// Report new deliveries immediately, even across a gap in the send window.
 		long message_sequence;
 		long size;
 		long round_trip_time;
@@ -552,6 +552,7 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 			{
 				bool delivered = event != _packet_event_lost;
 				s_connection_client_iterator iterator;
+				// The lost flag selects clients that receive both delivery and loss reports in send order.
 				connection_client_iterator_new(&iterator, _connection_client_lost_flag);
 				while (link_connection_next_client(connection, &iterator))
 					iterator.client->message_retired(message_sequence, delivered);
@@ -562,7 +563,8 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 					{
 						/* A reply must reach both limits to count as late.
 						   A lost packet always counts as late. */
-						long scaled = real_to_long((real)stream->m_round_trip_minimum * g_network_configuration.late_message_rtt_multiplier);
+						long scaled = real_to_long((real)stream->m_round_trip_minimum *
+							g_network_configuration.late_message_rtt_multiplier);
 						long padded = stream->m_round_trip_minimum + g_network_configuration.late_message_padding_time;
 						if (scaled > padded)
 							padded = scaled;
@@ -594,8 +596,7 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 	byte padding[k_packet_payload_buffer_bytes];
 	byte message[k_decoded_message_bytes];
 
-
-	// The gateway has already positioned the stream for an out-of-band packet.
+	// An out-of-band read starts at the caller's current bit position.
 	if (!out_of_band)
 		stream_begin_reading(stream);
 	dword required_flags;
@@ -654,7 +655,6 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 		{
 			link_connection_reset_timer(connection, _link_connection_timer_packet_received);
 			link_connection_update_acknowledgement_stream(connection);
-			// Keep the lookup inline here as in the original packet reader.
 			if (connection->flags & _link_connection_acknowledgement_stream_flag)
 				((c_network_acknowledgement_stream *)network_acknowledgement_stream_get(
 					connection->acknowledgement_stream_index))->mark_received(sequence);
@@ -672,7 +672,7 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 		__assume(0);
 	}
 
-	// The owner counts arrivals even when a client rejected the contents.
+	// Even a rejected in-band packet reaches packet_arrived. The observer only looks up its channel.
 	if (connection->owner && !out_of_band)
 		connection->owner->packet_arrived(connection->id, packet_size);
 	return result;
@@ -786,12 +786,13 @@ bool link_connection_initialize(s_link_connection *connection, long id, dword fl
 
 /* Only the first free slot is tried. Allocation returns NONE if setup fails or no slot is free. */
 // @retail 0x82060
-long link_connection_allocate(long unused_owner, dword flags)
+long link_connection_allocate(long unused_connection_name, dword flags)
 {
 	long result = NONE;
-	/* These references match the original's code. */
+	/* These references match the original's code. The observer passes a formatted address and sets owner after
+	   allocation. */
 	dword const *flags_reference = &flags;
-	long const *owner_reference = &unused_owner;
+	long const *name_reference = &unused_connection_name;
 	if (g_network_subsystems_running && g_link_connection_capacity > 0)
 	{
 		for (long i = 0; i < g_link_connection_capacity; i++)
@@ -799,7 +800,8 @@ long link_connection_allocate(long unused_owner, dword flags)
 			if (link_connection_get(i)->state == _link_connection_state_free)
 			{
 				if (link_connection_initialize(link_connection_get(i), i, flags, (s_link *)&g_network_runtime_objects.link,
-					&g_network_runtime_objects.gateway, (c_session_message_dispatcher *)&g_network_runtime_objects.handler, &g_network_configuration.connection))
+					&g_network_runtime_objects.gateway, (c_session_message_dispatcher *)&g_network_runtime_objects.handler,
+					&g_network_configuration.connection))
 					result = i;
 				break;
 			}
@@ -832,6 +834,7 @@ inline void link_connection_callback_initialize(s_connection_callback *callback,
 		handler->type = types[i];
 		handler->client = clients[i];
 	}
+	// This byte is also c_simulation_view::is_established. Establishing the view enables its packet client.
 	callback->include_all_clients = false;
 }
 
@@ -972,7 +975,8 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 		if (size % alignment)
 			stream->size_in_bytes = size + alignment - size % alignment;
 		stream->mode = _bitstream_mode_written;
-		network_link_send_connection_packet((c_packet_link *)connection->packet_link, connection->id, stream, extra_size, extra, &sent);
+		network_link_send_connection_packet((c_packet_link *)connection->packet_link, connection->id,
+			stream, extra_size, extra, &sent);
 		if (sent > 0)
 		{
 			bytes = stream->size_in_bytes;

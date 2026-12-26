@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* Packs the results of a game (the 'grs' record) and of a finished campaign level (the 'clc' record) for
-   upload to the online service. Each section uses the letters of its opening and closing tags.
-   For example, the player profile (ppr) starts with bppr and ends with eppr. */
+   upload to the online service. The packed fields have no padding. Matching begin and end tags enclose
+   each upload and many of its sections. */
 
 #include "base_definitions.h"
 #include "languages.h"
@@ -143,8 +143,7 @@ struct s_result_map_path
 	dword words[sizeof(g_game_results.map_path) / sizeof(dword)];
 };
 
-/* Nine hopper names of 0x20 bytes, one per language. packed_grs_write copies all nine, nine times over,
-   to match the original's code. */
+/* Nine hopper names of 0x20 bytes, one per language. */
 struct s_result_hopper_names
 {
 	dword names[k_language_count][sizeof(g_game_results.names[0]) / sizeof(dword)];
@@ -502,8 +501,7 @@ void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 }
 
 /* The player rows come first, followed by player pairs and team statistics.
-   The original copies 45 shorts per category despite having only seven in the source and sixteen in
-   the destination, so successive copies overlap. */
+   Each damage category in a player row starts with a flag word followed by seven counters. */
 struct s_damage_category_stats_source
 {
 	byte category_flag;
@@ -582,51 +580,53 @@ static inline void packed_shorts_write(long *packed_count, short *packed, short 
 	}
 }
 
-// Pack the counts with each row so the service can read tables of different capacities.
+// Copy each counter as a whole short, including its flag bit, and record how many shorts were copied.
 // @retail 0x1c6010
 void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 {
-	long row;
-	long column;
+	long i;
+	long j;
 
 	packed->begin = 'bsta';
 
-	// Each player has a row of statistics, medals and damage categories.
-	for (row = 0; row < k_results_slot_count; row++)
+	// Each player has a i of statistics, medals and damage categories.
+	for (i = 0; i < k_results_slot_count; i++)
 	{
-		packed->entries[row].begin = 'bpst';
-		packed_shorts_write(&packed->entries[row].statistic_count, packed->entries[row].statistics,
-			source->entries[row].statistics, k_results_statistic_count);
-		packed_shorts_write(&packed->entries[row].medal_count, packed->entries[row].medal_counts,
-			source->entries[row].medal_counts, k_game_medal_count);
-		packed->entries[row].damage_category_count = k_results_damage_categories;
-		for (column = 0; column < k_results_damage_categories; column++)
+		packed->entries[i].begin = 'bpst';
+		packed_shorts_write(&packed->entries[i].statistic_count, packed->entries[i].statistics,
+			source->entries[i].statistics, k_results_statistic_count);
+		packed_shorts_write(&packed->entries[i].medal_count, packed->entries[i].medal_counts,
+			source->entries[i].medal_counts, k_game_medal_count);
+		packed->entries[i].damage_category_count = k_results_damage_categories;
+		for (j = 0; j < k_results_damage_categories; j++)
 		{
-			packed->entries[row].damage_categories[column].category_flag =
-				source->entries[row].damage_categories[column].category_flag;
-			/* Passes 45 instead of k_results_category_statistics (7) to match the original's code. */
-			packed_shorts_write(&packed->entries[row].damage_categories[column].count,
-				packed->entries[row].damage_categories[column].statistics,
-				source->entries[row].damage_categories[column].statistics, k_packed_damage_category_copy_count);
+			packed->entries[i].damage_categories[j].category_flag =
+				source->entries[i].damage_categories[j].category_flag;
+			/* Passes 45 instead of k_results_category_statistics (7) to match the original's code. The source has
+			   seven shorts and the destination has sixteen, so each copy reads into the following data and overlaps
+			   the next category's output. */
+			packed_shorts_write(&packed->entries[i].damage_categories[j].count,
+				packed->entries[i].damage_categories[j].statistics,
+				source->entries[i].damage_categories[j].statistics, k_packed_damage_category_copy_count);
 		}
-		packed->entries[row].end = 'epst';
+		packed->entries[i].end = 'epst';
 	}
 
 	// Record kills and deaths in both directions for each pair of players.
-	for (row = 0; row < k_results_slot_count; row++)
+	for (i = 0; i < k_results_slot_count; i++)
 	{
-		for (column = 0; column < k_results_slot_count; column++)
+		for (j = 0; j < k_results_slot_count; j++)
 		{
-			packed_shorts_write(&packed->pairs[row][column].count, packed->pairs[row][column].values,
-				source->pairs[row][column], k_results_pair_statistics);
+			packed_shorts_write(&packed->pairs[i][j].count, packed->pairs[i][j].values,
+				source->pairs[i][j], k_results_pair_statistics);
 		}
 	}
 
 	// Team totals use the same statistic order as player totals.
-	for (row = 0; row < k_results_slot_count; row++)
+	for (i = 0; i < k_results_slot_count; i++)
 	{
-		packed_shorts_write(&packed->team_statistics[row].count, packed->team_statistics[row].statistics,
-			source->team_statistics[row], k_results_statistic_count);
+		packed_shorts_write(&packed->team_statistics[i].count, packed->team_statistics[i].statistics,
+			source->team_statistics[i], k_results_statistic_count);
 	}
 	packed->end = 'esta';
 }
@@ -725,7 +725,7 @@ struct s_packed_grs
 	byte is_party_limited;
 	byte hopper_has_teams;
 	byte uses_team_parties;
-	byte unknown0133;
+	byte unknown0133;  /* retains 0xcd where the source has team_mode */
 	long round_id_low;
 	long round_id_high;
 	s_packed_vr multiplayer_rules;
@@ -777,6 +777,7 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 	index = 0;
 	do
 	{
+		// Keep the whole table copy on each iteration. All nine names are copied nine times.
 		packed->hopper_names = source->hopper_names;
 		index++;
 	}
@@ -795,7 +796,9 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 	packed->start_time = source->start_time;
 	packed->has_end_time = source->has_end_time;
 	packed->end_time = source->end_time;
-	// The first three bytes of the player records precede the first player view.
+
+	// The first player view starts four bytes into the first player record.
+	// The upload keeps the first three of those bytes and skips the fourth.
 	packed->unknown02b9 = source->unknown0380;
 	packed->unknown02ba = source->unknown0381;
 	packed->unknown02bb = source->unknown0382;

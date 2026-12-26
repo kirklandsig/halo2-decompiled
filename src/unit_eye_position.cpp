@@ -100,7 +100,7 @@ point3f *object_get_center_of_mass(long object_index, point3f *result)
 	return result;
 }
 
-// The compiler barrier keeps the height adjustment before the pitch calculation.
+/* The barrier used below does nothing in the game. Written this way to match the original's code. */
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
@@ -120,7 +120,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 		s_biped_definition *unit_tag = EYE_DEFINITION(s_biped_definition, unit->definition_index);
 		real crouch;
 		point3f origin;
-		vector3f trace_direction;
+		vector3f forward;
 		vector3f offset;
 		s_collision_test_result collision;
 
@@ -135,15 +135,16 @@ void unit_get_eye_position(long unit_index, point3f *position)
 		// Pitch shifts the desired eye away from the point directly above the feet.
 		origin = *position;
 		collision.surface_type_index = NONE;
-		trace_direction = unit->aim_direction;
+		forward = unit->aim_direction;
 		{
 			vector3f up;
 
-			vector3f_get_up_for_forward(&trace_direction, &up);
-			biped_camera_apply_pitch_offset(unit_index, &origin, &trace_direction, &up);
+			vector3f_get_up_for_forward(&forward, &up);
+			biped_camera_apply_pitch_offset(unit_index, &origin, &forward, &up);
 		}
 
-		// Trace backward to find a clear start for the forward trace.
+		/* Trace back up to 0.25 units from the raised eye, then one unit toward the pitch-adjusted
+		   origin. Keep the eye at least 0.05 units short of any obstruction along that line. */
 		offset.i = origin.x - position->x;
 		offset.j = origin.y - position->y;
 		offset.k = origin.z - position->z;
@@ -151,22 +152,20 @@ void unit_get_eye_position(long unit_index, point3f *position)
 		{
 			point3f trace_start;
 
-			vector3f_assign(&trace_direction, offset.i * k_eye_trace_backstep,
+			vector3f_assign(&forward, offset.i * k_eye_trace_backstep,
 				offset.j * k_eye_trace_backstep, offset.k * k_eye_trace_backstep);
-			if (collision_trace_line(k_collision_eye_position_mask, position, &trace_direction, NONE, NONE, &collision))
+			if (collision_trace_line(k_collision_eye_position_mask, position, &forward, NONE, NONE, &collision))
 			{
 				real backstep_fraction = collision.t * k_eye_backstep_hit_fraction;
 
-				trace_start.x = trace_direction.i * backstep_fraction + position->x;
-				trace_start.y = trace_direction.j * backstep_fraction + position->y;
-				trace_start.z = trace_direction.k * backstep_fraction + position->z;
+				trace_start.x = forward.i * backstep_fraction + position->x;
+				trace_start.y = forward.j * backstep_fraction + position->y;
+				trace_start.z = forward.k * backstep_fraction + position->z;
 			}
 			else
 			{
 				trace_start = collision.point;
 			}
-
-			// Stop short of a wall if the pitched eye would reach or pass it.
 			if (collision_trace_line(k_collision_eye_position_mask, &trace_start, &offset, NONE, NONE, &collision))
 			{
 				vector3f to_origin;

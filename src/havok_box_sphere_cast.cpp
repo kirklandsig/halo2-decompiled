@@ -17,18 +17,19 @@ void __cdecl havok_box_sphere_closest_points(void const *box_body, void const *s
 }
 
 // Casts a box along the direction of the input against a sphere. The sides are swapped, so the direction is
-// reversed too. The second collector may be null.
+// reversed too. The optional start collector receives the nearest starting contact if its separation
+// is below the input tolerance, even if the cast subsequently misses.
 // @retail 0x2f26a0
-void __cdecl havok_box_sphere_linear_cast(void const *box_body, void const *sphere_body, void const *input, void *collector, void *second_collector)
+void __cdecl havok_box_sphere_linear_cast(void const *box_body, void const *sphere_body, void const *input, void *collector, void *start_collector)
 {
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
 	c_havok_reversed_cast_collector flipped_collector(query->direction, collector);
-	if (second_collector)
+	if (start_collector)
 	{
-		c_havok_reversed_cast_collector flipped_second_collector(query->direction, second_collector);
-		havok_pair_linear_cast(sphere_body, box_body, &swapped, &flipped_collector, &flipped_second_collector);
+		c_havok_reversed_cast_collector flipped_start_collector(query->direction, start_collector);
+		havok_pair_linear_cast(sphere_body, box_body, &swapped, &flipped_collector, &flipped_start_collector);
 	}
 	else
 	{

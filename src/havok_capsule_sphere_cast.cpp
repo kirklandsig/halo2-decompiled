@@ -9,7 +9,8 @@
 #include "havok_pair_linear_cast.h"
 #include "havok_sphere_capsule_queries.h"
 
-// Passes the closest points of the pair to the collector, as seen from the capsule's side, without an agent.
+// The sphere-first query supplies the point on the capsule. The reversed collector moves it to
+// the sphere and reverses the normal for the capsule-first query.
 // @retail 0x2f0c40
 void __cdecl havok_capsule_sphere_closest_points(void const *capsule_body, void const *sphere_body, void const *input, void *collector)
 {
@@ -17,20 +18,19 @@ void __cdecl havok_capsule_sphere_closest_points(void const *capsule_body, void 
 	havok_sphere_capsule_closest_points(sphere_body, capsule_body, input, &flipped);
 }
 
-// Moves the sphere against the capsule instead of the capsule against the sphere: the direction of the path
-// is turned around, and each collector is wrapped in one that turns its results back. The second collector
-// may be missing.
+// Sweep the sphere along the reversed path. Both collectors use the original displacement to return
+// hits to the caller's frame. The optional collector receives the contact at the start of the sweep.
 // @retail 0x2f0ca0
-void __cdecl havok_capsule_sphere_linear_cast(void const *capsule_body, void const *sphere_body, void const *input, void *collector, void *second_collector)
+void __cdecl havok_capsule_sphere_linear_cast(void const *capsule_body, void const *sphere_body, void const *input, void *collector, void *start_collector)
 {
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
 	c_havok_reversed_cast_collector flipped_collector(query->direction, collector);
-	if (second_collector)
+	if (start_collector)
 	{
-		c_havok_reversed_cast_collector flipped_second_collector(query->direction, second_collector);
-		havok_pair_linear_cast(sphere_body, capsule_body, &swapped, &flipped_collector, &flipped_second_collector);
+		c_havok_reversed_cast_collector flipped_start_collector(query->direction, start_collector);
+		havok_pair_linear_cast(sphere_body, capsule_body, &swapped, &flipped_collector, &flipped_start_collector);
 	}
 	else
 	{
@@ -38,7 +38,8 @@ void __cdecl havok_capsule_sphere_linear_cast(void const *capsule_body, void con
 	}
 }
 
-// Updates the contact of the pair and turns around the normals of the contacts that this call adds.
+// The sphere-first update appends a point on the capsule. Reverse only the new normal,
+// leaving the contact position and all earlier contacts untouched.
 // @retail 0x2f0da0
 void c_havok_capsule_sphere_agent::process_contacts(void const *capsule_body, void const *sphere_body, void const *input, s_havok_collision_output *collector)
 {

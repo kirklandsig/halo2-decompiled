@@ -144,7 +144,7 @@ long sound_impulse_slot_acquire(long tag_index)
 
 		if (slot->tag_index == tag_index)
 		{
-			// Only an inactive slot needs its old source faded on reuse.
+			// An active animation slot holds a unit index here. An ordinary slot holds a sound to fade.
 			if (!slot->active)
 			{
 				sound_playback_fade_out(slot->source_index);
@@ -444,7 +444,8 @@ long looping_sound_attach_to_effect(long tag_index, long effect_index)
 	return datum_index;
 }
 
-/* Asks the active looping sound with a tag to end (e_looping_sound_ending). A copy of looping_sound_stop_with_mode, to match the original's code. */
+// Stop the first active instance of this tag. The second lookup clears a duplicate active mark without stopping that
+// instance. A copy of looping_sound_stop_with_mode, to match the original's code.
 static inline void looping_sounds_stop_tag(long tag_index, long mode)
 {
 	if (tag_index != NONE)
@@ -553,7 +554,7 @@ PRIVATE inline long loop_update_owner(s_looping_sound const *sound)
 }
 
 // Send the loop location and playback request to the sound system each update.
-// An explicitly controlled loop stays allocated until its ending or fade finishes.
+// A stopped loop under explicit control is released when silent. An inaudible loop can skip its ending.
 // @retail 0x18a7b0
 void __stdcall object_looping_sound_update(long datum_index)
 {
@@ -565,7 +566,8 @@ void __stdcall object_looping_sound_update(long datum_index)
 	real scale = sound->scale;
 	bool was_audible = TEST_FIELD_BIT(sound->flag_bits.was_audible);
 
-	// A named function can switch the loop off without a stop request.
+	// This lookup decides whether to play. object_looping_sound_get_location reads the function
+	// again for the scale sent to the sound system.
 	if (!TEST_FIELD_BIT(sound->flag_bits.uses_explicit_control))
 		active = object_find_named_value(loop_update_owner(sound), sound->function_name, &scale);
 	else
@@ -667,18 +669,18 @@ void __stdcall object_looping_sound_update(long datum_index)
 				}
 				else if (controller != NONE)
 				{
-					s_sound_source_location fallback = location;
+					s_sound_source_location controller_source = location;
 					if (sound->type == _object_looping_sound_on_object)
 					{
 						long owner = sound->source_index;
 						vector3f forward;
-						object_get_world_position(owner, &fallback.spatial.position);
+						object_get_world_position(owner, &controller_source.spatial.position);
 						object_get_facing_in_world(owner, &forward, NULL);
-						// The original writes the direction to location after copying it to fallback.
+						// This write leaves the controller's copy with the direction it already had.
 						location.spatial.compressed_forward = vector3d_compress(&forward);
-						object_root_read_velocities(loop_update_owner(sound), &fallback.spatial.velocity, NULL);
+						object_root_read_velocities(loop_update_owner(sound), &controller_source.spatial.velocity, NULL);
 					}
-					looping_sound_controller_update_source(controller, &fallback);
+					looping_sound_controller_update_source(controller, &controller_source);
 				}
 			}
 			else

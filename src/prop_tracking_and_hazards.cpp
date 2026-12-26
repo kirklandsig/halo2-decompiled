@@ -297,8 +297,8 @@ void actor_consider_projectile_hazard(long actor_index, long prop_ref_index)
 	}
 }
 
-// The first glance from a nearby nonhostile player can prompt a remark.
-// Later remarks depend on how long the player stares directly at the actor.
+// Actors sharing a prop share the first acknowledgment of a nearby nonhostile player's glance.
+// Each actor then times how long the player stares directly at it.
 // @retail 0x264940
 void actor_update_player_gaze(long actor_index, long prop_ref_index)
 {
@@ -340,7 +340,8 @@ void actor_update_player_gaze(long actor_index, long prop_ref_index)
 				if (category <= _facing_directly)
 				{
 					actor[offsetof(s_actor_view, player_gaze_flag)] = true;
-					*(short *)(actor + (long)offsetof(s_actor_view, watching_player_index)) = ai_player_index_get(owner->controlling_player);
+					*(short *)(actor + (long)offsetof(s_actor_view, watching_player_index)) =
+						ai_player_index_get(owner->controlling_player);
 				}
 				else
 				{
@@ -426,7 +427,8 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 		if (reference->distance == 0.0f)
 			*direction = *g_real_math_forward3d;
 		if (view->unreachable_time != NONE &&
-			view->unreachable_time + real_to_long((real)g_game_time_globals->ticks_per_second * k_unreachable_timeout_seconds) < time)
+			view->unreachable_time +
+				real_to_long((real)g_game_time_globals->ticks_per_second * k_unreachable_timeout_seconds) < time)
 			prop_mark_unreachable(prop_ref_index, actor_index, false);
 	}
 	else
@@ -532,7 +534,8 @@ void __stdcall actor_select_tracked_props(long actor_index);
 void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 	s_actor_perception_origin *sample, s_prop_motion_sample *motion);
 
-// Give the first prop that meets the previous priority threshold a full sight check.
+// When sight checks are enabled, the first prop meeting the previous threshold uses the tick's one chance.
+// Even a failed sample or a prop exempt from perception tests uses that chance.
 // Every prop still runs its notice and memory timers.
 // @retail 0x262ba0
 void actor_refresh_sight_and_memory(long actor_index)
@@ -649,7 +652,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 						}
 						point3f position;
 						object_get_world_position(node->object_index, &position);
-						// Horizontal movement away from the last sighting ends the grace period early.
+						// Horizontal movement away from the last sampled position ends the grace period early.
 						if (view && view->lost_sight_grace_ticks)
 						{
 							point3f const *known = &prop_state_get_from_ref(node)->position;
@@ -762,7 +765,8 @@ struct s_tracking_candidate
 	short priority;
 };
 
-// Reconsider the current trackings alongside newly noticed props, one entry per object.
+// Rebuild the candidate list from shared priorities. Existing trackings need positive priority
+// to stay on the list, while newly noticed props can enter with zero priority.
 // @retail 0x263210
 void __stdcall actor_select_tracked_props(long actor_index)
 {
@@ -861,7 +865,8 @@ void __stdcall actor_select_tracked_props(long actor_index)
 				// A swarm observes from its nearest creature.
 				bool sampled = true;
 				if (*(byte *)&actor_record->is_swarm && actor_record->swarm_index != NONE)
-					sampled = swarm_sample_nearest_creature(actor_record->swarm_index, &motion.position, (s_actor_object_sample *)&sample);
+					sampled = swarm_sample_nearest_creature(actor_record->swarm_index, &motion.position,
+						(s_actor_object_sample *)&sample);
 				else
 					memcpy(&sample, &actor_record->head_position, sizeof(sample));
 				if (sampled)
@@ -974,7 +979,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 			root_index = object_get_controlling_parent(unit->parent_index);
 		else
 			root_index = object_get_controlling_parent(reference->object_index);
-		// Keep the cluster load byte-relative. Direct access changes register allocation.
+		// Keep the byte offset for the cluster. Only the current target needs the nearest blocker.
 		short sight = ai_rate_line_of_sight(sample->location.cluster_index, (point3f const *)sample,
 			&motion->sight_point, *(short *)((byte *)motion + (long)offsetof(s_prop_motion_sample, location.cluster_index)),
 			root_index, prop->is_player_controlled && prop->is_hostile ? _probe_around_target : _probe_center,
@@ -987,7 +992,8 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 		// Suppression applies to sound and events as well as sight.
 		if (!prop->ignored_flag && !suppressed)
 		{
-			// The unused output and repeated expressions match the original's code.
+			// The unused output and repeated expressions match the original's code. Only the detection level is used
+			// here.
 			bool out_of_range;
 			short visual_detection = (short)prop_rate_visibility(actor_index, prop_ref_index, prop->is_player_controlled, sight,
 				sample, (byte *)motion, (long)&out_of_range);

@@ -104,7 +104,7 @@ void online_message_entry_from_summary(s_online_message_service_summary *source,
 		entry->flags &= ~_online_message_service_bit_7_flag;
 	}
 
-	// Read the whole word for bit eight and collapse the top byte into a single flag.
+	// Copy bit 8 separately. Any of bits 24 through 31 sets one shared flag.
 	if (source->all & _online_message_service_bit_8_flag)
 	{
 		entry->flags |= _online_message_service_bit_8_flag;
@@ -122,7 +122,7 @@ void online_message_entry_from_summary(s_online_message_service_summary *source,
 		entry->flags &= ~_online_message_high_flags_flag;
 	}
 
-	// Menus test the message kind alongside the flags from the service.
+	// The message screen uses these flags to choose its title and the actions it offers.
 	switch (source->type)
 	{
 	case _online_message_type_friend_request:
@@ -148,7 +148,7 @@ void online_message_entry_from_summary(s_online_message_service_summary *source,
 		break;
 	}
 
-	// Keep the identifiers and timestamp for replies and invitations.
+	// A clan invitation carries the clan ID in its context. The inbox uses the timestamp to sort messages.
 	entry->message_id = source->message_id;
 	entry->title_id = source->title_id;
 	entry->context_low = source->context_low;
@@ -224,7 +224,7 @@ long online_message_get_details_tag(long property)
 // @retail 0x8eeb0
 void online_message_block_initialize(s_online_message_block *block)
 {
-	// The original clears the first character twice.
+	// The original clears the first character twice. The memset covers only the first character.
 	block->message_text[0] = 0;
 	memset(block->message_text, 0, sizeof(block->message_text[0]));
 	block->voice_size = 0;

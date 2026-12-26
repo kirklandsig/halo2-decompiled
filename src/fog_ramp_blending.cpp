@@ -26,7 +26,7 @@ enum
 	k_fog_ramp_link_limit = 2
 };
 
-// Each range covers consecutive real components in the same fields of all three entries.
+// Each range covers consecutive real components of s_fog_entry.
 struct s_fog_value_range
 {
 	long offset;
@@ -45,7 +45,7 @@ struct s_fog_value_range
 long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fog_entry *output)
 {
 	long blended_count = 0;
-	// Only these fields interpolate. The copy keeps the base entry's flags, tags and links.
+	// Only these fields interpolate. The copy keeps the base entry's flags, sheet tag, gamma settings and links.
 	s_fog_value_range value_ranges[k_fog_value_range_count] =
 	{
 		FOG_VALUE(first_layer_color), FOG_VALUE(blend_distance), FOG_VALUE(first_layer_amount),
@@ -72,8 +72,8 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 				long link_index;
 				real total_amount = 0.0f;
 				real base_share = 1.0f;
-				// Storage assumes at most two links per fog and enough output entries for all copies.
-				// Neither limit is checked.
+				// At most two links per fog fit here. The caller has room for 24 ramped clusters,
+				// even when several clusters use the same base fog. Neither limit is checked.
 				real amounts[k_fog_ramp_link_limit];
 				memset(amounts, 0, sizeof(amounts));
 				for (link_index = 0; link_index < base_entry->ramp_link_count; link_index++)
@@ -114,7 +114,7 @@ long fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fo
 							}
 						}
 					}
-					// Store the blend alongside the cluster list so each cluster can find its copy.
+					// Record the copy's index on the cluster and blend between the base entry and the linked average.
 					clusters[cluster_index].ramped_entry_index = blended_count;
 					output[blended_count] = *base_entry;
 					for (long output_range_index = 0; output_range_index < k_fog_value_range_count; output_range_index++)

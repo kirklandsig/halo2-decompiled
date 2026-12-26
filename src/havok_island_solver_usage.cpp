@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Each island tracks solver storage for constraints and body motion. Removing a constraint
-// reduces the running totals but leaves the peak term size unchanged.
+// Each island tracks solver storage for constraints and body motion. The peak covers both
+// the reported maximum and the term bytes of any single addition. Removing a constraint
+// reduces the running totals but leaves the peak unchanged.
 
 #include "havok_simulation_island.h"
 

@@ -8,7 +8,7 @@
 
 s_machine_portal_mask *g_machine_portal_open_bits;
 
-// Each new BSP starts with all portals open until the machines apply their closed flags.
+// On each BSP load, machine_portals_initialize_for_bsp opens all portals before applying the BSP's initial closed flags.
 // @retail 0x210db0
 void machine_portals_initialize(void)
 {

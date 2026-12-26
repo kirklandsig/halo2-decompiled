@@ -123,20 +123,20 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 			gravity_scale = 0.0f;
 		}
 
-		// Apply external force, gravity, and drag toward the wind velocity.
-		real drag;
+		// Apply external force, gravity, and wind_velocity_fraction toward the wind velocity.
+		real wind_velocity_fraction;
 		real mass = total_unit_mass * radius_cubed;
 		if (mass != 0.0)
 		{
 			real dt_over_mass = dt / mass;
-			drag = dt_over_mass * drag_coefficient;
-			if (0.0f > drag)
+			wind_velocity_fraction = dt_over_mass * drag_coefficient;
+			if (0.0f > wind_velocity_fraction)
 			{
-				drag = 0.0f;
+				wind_velocity_fraction = 0.0f;
 			}
-			else if (drag > 1.0f)
+			else if (wind_velocity_fraction > 1.0f)
 			{
-				drag = 1.0f;
+				wind_velocity_fraction = 1.0f;
 			}
 			if (force)
 			{
@@ -147,13 +147,13 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 		}
 		else
 		{
-			drag = drag_coefficient != 0.0f ? 1.0f : 0.0f;
+			wind_velocity_fraction = drag_coefficient != 0.0f ? 1.0f : 0.0f;
 		}
 
 		velocity->k += g_physics_globals->gravity * gravity_scale * dt;
-		velocity->i += (wind_velocity.i - velocity->i) * drag;
-		velocity->j += (wind_velocity.j - velocity->j) * drag;
-		velocity->k += (wind_velocity.k - velocity->k) * drag;
+		velocity->i += (wind_velocity.i - velocity->i) * wind_velocity_fraction;
+		velocity->j += (wind_velocity.j - velocity->j) * wind_velocity_fraction;
+		velocity->k += (wind_velocity.k - velocity->k) * wind_velocity_fraction;
 
 		// Advance directly without collision, or trace and bounce up to the bounce limit.
 		if (physics->flags & k_point_mover_collide_level_geometry_flag)
@@ -199,8 +199,9 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 					break;
 				}
 
-				// Record the hit surface and reflect velocity off its plane.
-				real surface_offset = radius > k_point_motion_maximum_surface_offset ? k_point_motion_maximum_surface_offset : radius;
+				// Geometry instances also cause a bounce, but only level and fog hits set result bits.
+				real surface_offset = radius > k_point_motion_maximum_surface_offset ?
+					k_point_motion_maximum_surface_offset : radius;
 				if (collision.type == _collision_hit_fog_plane)
 				{
 					result |= k_point_motion_result_hit_fog_flag;
@@ -222,7 +223,8 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 				vector3f_scale(&collision.plane.n,
 					velocity->i * collision.plane.i + (velocity->j * collision.plane.j + velocity->k * collision.plane.k),
 					&normal_velocity);
-				vector3f tangent_velocity = { velocity->i - normal_velocity.i, velocity->j - normal_velocity.j, velocity->k - normal_velocity.k };
+				vector3f tangent_velocity = { velocity->i - normal_velocity.i, velocity->j - normal_velocity.j,
+					velocity->k - normal_velocity.k };
 				velocity->i = (1.0f - physics->tangential_loss) * tangent_velocity.i - physics->restitution * normal_velocity.i;
 				velocity->j = (1.0f - physics->tangential_loss) * tangent_velocity.j - physics->restitution * normal_velocity.j;
 				velocity->k = (1.0f - physics->tangential_loss) * tangent_velocity.k - physics->restitution * normal_velocity.k;
@@ -230,6 +232,8 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 				{
 					*location = *(s_location *)&collision.end_location;
 				}
+
+				// Start the next trace just off the plane with the unused fraction of the time step.
 				position->x = collision.plane.i * surface_offset + collision.point.x;
 				position->y = collision.plane.j * surface_offset + collision.point.y;
 				position->z = collision.plane.k * surface_offset + collision.point.z;

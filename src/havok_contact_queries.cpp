@@ -73,7 +73,9 @@ struct s_query_collector_entries
 	{
 		if (!(capacity_and_flags & k_havok_array_borrowed_storage_flag))
 		{
-			g_havok_memory_allocator->release_block((long)data, (capacity_and_flags & k_havok_array_capacity_mask) * k_query_contact_entry_size, _havok_allocation_tag_array);
+			g_havok_memory_allocator->release_block((long)data,
+				(capacity_and_flags & k_havok_array_capacity_mask) * k_query_contact_entry_size,
+				_havok_allocation_tag_array);
 		}
 	}
 };
@@ -234,6 +236,7 @@ void __stdcall havok_component_query_ground_contacts(long component_index, real 
 	s_query_batch_result *results, long count)
 {
 	s_query_component *component = &((s_query_component *)g_havok_components->data)[component_index & k_datum_index_mask];
+	// has_shape is the component's in-world bit. The query volume can still be null.
 	c_query_shape *shape = TEST_FIELD_BIT(component->flags.has_shape) ? component->shape : NULL;
 	for (long i = 0; i < count; i++)
 	{
@@ -396,7 +399,8 @@ struct s_distance_query_contact
 	__m128 field_20;
 };
 
-/* The collector and its eight inline contacts share one record to match the original's code. */
+/* Each body pair starts with eight borrowed slots. If the array grows, the collector
+   owns the replacement block. */
 struct s_distance_query_collector
 {
 	c_query_array_collector collector;
@@ -458,7 +462,10 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 						if (*distance > contacts[contact_index].position_distance.m128_f32[3])
 						{
 							*distance = contacts[contact_index].position_distance.m128_f32[3];
-							real_point3d_set(point_b, contacts[contact_index].position_distance.m128_f32[0], contacts[contact_index].position_distance.m128_f32[1], contacts[contact_index].position_distance.m128_f32[2]);
+							real_point3d_set(point_b,
+								contacts[contact_index].position_distance.m128_f32[0],
+								contacts[contact_index].position_distance.m128_f32[1],
+								contacts[contact_index].position_distance.m128_f32[2]);
 							havok_get_opposite_contact_point(point_a, point_b, &contacts[contact_index].normal, *distance);
 							result = true;
 						}
@@ -504,7 +511,7 @@ PRIVATE __forceinline s_contact_body_type contact_body_type_get(s_contact_body_v
 	return *(s_contact_body_type const *)&body->type;
 }
 
-/* The query shape and the component it touches travel together to match the original's code. */
+/* shape belongs to the vehicle's query sphere. component belongs to the body it hit. */
 struct s_batch_contact_pair
 {
 	long component;
@@ -527,7 +534,10 @@ PRIVATE __forceinline c_contact_shape_view *contact_body_shape_get(s_contact_bod
 /* Shape numbers occupy the inclusive range from 1 to 16. */
 PRIVATE __forceinline bool contact_shape_is_numbered(c_contact_shape_view const *shape)
 {
-	return (contact_shape_word_get(shape).value < k_shape_user_data_minimum_number ? k_shape_user_data_minimum_number : contact_shape_word_get(shape).value > k_shape_user_data_maximum_number ? k_shape_user_data_maximum_number : contact_shape_word_get(shape).value) ==
+	return (contact_shape_word_get(shape).value < k_shape_user_data_minimum_number ?
+		k_shape_user_data_minimum_number :
+		contact_shape_word_get(shape).value > k_shape_user_data_maximum_number ?
+		k_shape_user_data_maximum_number : contact_shape_word_get(shape).value) ==
 		contact_shape_word_get(shape).value;
 }
 
@@ -568,7 +578,9 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	{
 		return;
 	}
-	// When the hit shape is numbered, a sphere-set parent selects a group of eight results.
+
+	// The hit shape must be numbered, but the one-based group number comes from
+	// the query sphere's parent. The sphere key selects a slot within that group of eight.
 	long result_index = query_body->key;
 	if (query_body->parent && contact_body_shape_get(query_body->parent) &&
 		contact_body_shape_get(query_body->parent)->type() == _havok_shape_kind_sphere_set &&
@@ -636,7 +648,8 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 				bsp3d_get_plane((s_bsp3d *)g_structure_collision_bsp, *(short *)surface_record, &plane);
 				if (surface_record[4] & k_collision_surface_moving_flag)
 				{
-					results[result_index].has_surface_velocity = structure_get_surface_velocity(*(short *)(surface_record + 6), &results[result_index].surface_vector);
+					results[result_index].has_surface_velocity = structure_get_surface_velocity(
+						*(short *)(surface_record + 6), &results[result_index].surface_vector);
 				}
 				if (dot3f_jki(&plane.n, (vector3f const *)&origin) - plane.d > 0.0f)
 				{
@@ -660,7 +673,8 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 		hkEntity *entity = query_node_entity((s_node *)hit_body);
 		real friction;
 		real restitution;
-		havok_get_contact_material((c_material_shape *)hit_body->shape, entity, &friction, &restitution, &results[result_index].material.m_index);
+		havok_get_contact_material((c_material_shape *)hit_body->shape, entity,
+			&friction, &restitution, &results[result_index].material.m_index);
 		if (entity)
 		{
 			hit_component_index = havok_entity_component_index_get(entity);

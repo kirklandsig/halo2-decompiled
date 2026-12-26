@@ -24,7 +24,8 @@ long c_havok_stdio_reader::rewind_mark()
 	return seek(saved_position, 0);
 }
 
-// A read of zero bytes clears the status flag, even at end of file. Seeking does not reset it.
+// A read that returns no bytes clears the status flag, including at end of file.
+// Neither a successful read nor a seek sets it again.
 // @retail 0x2d78f0
 int c_havok_stdio_reader::read(void *data, int count)
 {

@@ -25,7 +25,8 @@ enum
 
 typedef long (__stdcall *datum_step_proc)(s_record_pool *pool, long datum_index);
 
-/* The unused read of the child's type matches the original's code. */
+/* The unused read of the child's type matches the original's code. The cast assumes the child is a list entry
+   regardless of its type. */
 static inline c_ui_list_entry *list_item(c_ui_widget *widget)
 {
 	volatile long type = widget->type;
@@ -383,7 +384,7 @@ void list_move_selection(c_widget *widget, char direction)
 
 					if (filled_count > 0)
 					{
-						// Refill backward from the last record so the last filled row keeps focus.
+						// Wrap focus to the last filled row and fill backward from the last record.
 						focused = list->get_child(filled_count - 1);
 						list->focus_first_child(focused);
 						datum = data_last_index(list->data);
@@ -434,7 +435,7 @@ void list_move_selection(c_widget *widget, char direction)
 
 		c_ui_widget *selected = list->get_focused_item();
 
-		// A handler can change the selection. Check the focused record again before playing the sound.
+		// Even a blocked move notifies the handlers. They can change the selection before the sound test.
 		list_notify_focus(selected, widget);
 		{
 			long datum = list->get_focused_datum();
@@ -530,7 +531,7 @@ void c_ui_item_list::select_datum(long datum)
 
 /* The caller supplies a pool slot. The list looks up its full datum index before selecting it. */
 // @retail 0x24c591
-void c_ui_item_list::select_item(short item)
+void c_ui_item_list::select_item(short pool_slot)
 {
 	s_record_pool *pool = data;
 	long datum_index;
@@ -538,7 +539,7 @@ void c_ui_item_list::select_item(short item)
 	for (datum_index = record_pool_next_used(pool, NONE); datum_index != NONE;
 		datum_index = record_pool_next_used(pool, datum_index))
 	{
-		if ((datum_index & k_datum_index_mask) == item)
+		if ((datum_index & k_datum_index_mask) == pool_slot)
 		{
 			break;
 		}
@@ -651,7 +652,7 @@ void list_layout_items(c_ui_item_list *list, bool remove_extra)
 			item = item->next;
 		}
 
-		// The list bounds use the last row's dimensions for every row.
+		// top is now below the last row. bottom counts back up using the last row's height.
 		bounds.left = point.x;
 		bounds.right = point.x + width;
 		bounds.top = point.y;

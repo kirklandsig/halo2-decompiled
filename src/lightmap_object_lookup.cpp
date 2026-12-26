@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr /Ob1
-/* The search for the baked light of a scenery object, made when a part of the level is loaded. */
+/* Scenery looks up its baked lighting when the object is created and whenever a structure BSP loads. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -15,7 +15,8 @@ struct s_scenery_location
 	byte placement_source;
 };
 
-// Finds the baked light of a scenery object by its placement and the checksum of its render model, or returns NONE.
+// Returns the first matching index in the lightmap's objects and object_runs arrays, or NONE.
+// The placement identifier and render model checksum must both match.
 // @retail 0x10a8b0
 long lightmap_find_object_entry(s_scenery_location *location, long model_checksum)
 {

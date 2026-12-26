@@ -21,8 +21,8 @@ enum
 CHECK_LAYOUT(sizeof(c_physics_model_shape_list) == offsetof(s_vehicle_contact_geometry, sphere_set_count));
 CHECK_OFFSET(c_havok_shape_list, inline_children, 0x18);
 
-// The high bit of capacity_and_flags marks the child array as externally owned.
-// The volatile stores match the order of the original's code.
+// The vehicle definition owns the child array even though it occupies the list's inline storage. The high bit
+// prevents the list from taking ownership. The volatile stores match the order of the original's code.
 inline c_havok_shape_list::c_havok_shape_list(s_vehicle_sphere_set_child *list, long count)
 {
 	*(long volatile *)&user_value = 0;

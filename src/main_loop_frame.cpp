@@ -59,11 +59,14 @@ void main_loop_run_frame(void)
 		main_globals.exit_requests[_main_exit_request_disc_demo] = false;
 		xbox_start_disc_demo_menu();
 	}
-	// Only an active map or the interface texture cache can stand alone between map changes.
+
+	// Fall back to the main menu unless a map change is pending or the map or interface caches are ready.
 	if (g_main_map_state != _main_map_caches_active && g_main_map_state != _main_map_texture_cache_only &&
 		!g_main_map_change_pending)
 		main_menu_request(_menu_open_reason_none);
 	main_perform_pending_map_change();
+
+	// An accepted player revert sets revert_pending for the next test.
 	if (main_globals.player_revert_pending)
 		main_start_player_revert();
 	if (main_globals.revert_pending)
@@ -99,8 +102,10 @@ void main_loop_run_frame(void)
 
 	// Keep background loading moving even while the loop is suspended.
 	font_cache_update();
-	// Each frame starts the count at the number of tasks still queued. async_task_submit adds to it.
+	// Count pending tasks, including the running one. async_task_submit adds new tasks to this count.
 	async_globals.tasks_added = async_count_pending_tasks();
+
+	// done means the last file operation has finished and the map copy can take its next step.
 	if (g_cache_copy_globals.done)
 #if GAME_BUILD
 		map_copy_advance_for_picture();
@@ -111,11 +116,10 @@ void main_loop_run_frame(void)
 
 	if (!g_main_loop_suspended)
 	{
-		real elapsed = 0.0f;
+		real game_seconds = 0.0f;
 		long ticks = 0;
 		real frame_seconds = main_time_advance_frame();
-		// Check again after advancing the clock in case the loop was suspended.
-		real seconds = g_main_loop_suspended ? 0.0f : frame_seconds;
+		real unscaled_seconds = g_main_loop_suspended ? 0.0f : frame_seconds;
 
 		window_manager_update(frame_seconds);
 		bink_playback_poll_frame_and_skip(false);
@@ -136,15 +140,16 @@ void main_loop_run_frame(void)
 
 		if (simulation_is_running())
 		{
-			// Cameras use the full frame time even when a request cuts the tick loop short.
-			game_time_compute_frame_ticks(seconds, &elapsed, &ticks);
-			player_control_submit_local_actions(seconds, elapsed);
-			game_loop_run_ticks(ticks, &elapsed);
+			// Compute game time at the current speed. The tick loop can shorten it after actions are sampled.
+			// Cameras and rumble keep the unscaled frame time.
+			game_time_compute_frame_ticks(unscaled_seconds, &game_seconds, &ticks);
+			player_control_submit_local_actions(unscaled_seconds, game_seconds);
+			game_loop_run_ticks(ticks, &game_seconds);
 			network_send_frame_updates();
-			game_loop_frame_update(elapsed);
-			camera_modes_update(seconds);
-			camera_observer_update_all(seconds);
-			rumble_advance_gamepad_effects(seconds);
+			game_loop_frame_update(game_seconds);
+			camera_modes_update(unscaled_seconds);
+			camera_observer_update_all(unscaled_seconds);
+			rumble_advance_gamepad_effects(unscaled_seconds);
 		}
 		else
 		{

@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* Watches what other users are doing through an online task, and keeps a cache of the clan names of
-   users that the menus show. */
+/* The friends and clan lists share a presence task, with a separate group for each list.
+   The menus also look up players' clan names through a cache that handles one request at a time. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -81,7 +81,7 @@ void clan_name_cache_update(s_clan_name_cache *cache)
 		}
 	}
 
-	// Use a signed-in account to look up the next queued player.
+	// Use the first signed-in non-guest slot to look up the next queued player.
 	if (cache->task_index == NONE)
 	{
 		long controller = player_slot_find_signed_in(_signed_in_player_not_guest);
@@ -107,6 +107,8 @@ void clan_name_cache_update(s_clan_name_cache *cache)
 // Returns true for a cached answer, even one with no clan. With allow_stale, any age is valid and no
 // lookup is queued. Otherwise an expired answer is queued for refresh, and a new user takes the oldest
 // free or completed entry if one is available. Queued and pending lookups return false.
+// The search compares only the 64-bit user ID, but queuing a user and returning a team copy full XUIDs.
+// On failure the name is empty and team_id is untouched.
 // @retail 0x8c150
 bool __stdcall clan_name_cache_find_team(void *cache, long allow_stale, unsigned __int64 *user_id,
 	void *name, unsigned __int64 *team_id)
@@ -241,12 +243,12 @@ PRIVATE __forceinline s_online_operation_record *online_task_get_from_pool(long 
 {
 	s_online_operation_record *task = 0;
 	// The low half selects the slot. The high half must match its current salt.
-	long slot_index = task_index & 0xffff;
+	long slot_index = task_index & k_online_task_slot_mask;
 	if (slot_index < pool->high_water_index)
 	{
 		byte *record = pool->data + pool->size * slot_index;
 		short record_salt = ((s_online_operation_record *)record)->salt;
-		if (record_salt != 0 && record_salt == (task_index >> 16))
+		if (record_salt != 0 && record_salt == (task_index >> k_online_task_salt_shift))
 			task = (s_online_operation_record *)record;
 	}
 	return task;

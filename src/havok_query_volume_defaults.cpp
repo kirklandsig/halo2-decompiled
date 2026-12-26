@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Box and placed shape queries inherit the world object defaults unchanged. A new description
-// has no shape, a zero filter, broad phase type 1 and an empty property list.
+// A new query volume description inherits the world object defaults, including broad phase
+// type 1. The box and placed shape constructors give the volume itself type 2.
 
 #include "havok_world_object_descriptions.h"
 

@@ -70,9 +70,9 @@ enum
 #define k_world_limit 50000.0f
 
 /* The camera observer of a local player (s_camera_observer in resource_requests.cpp shows the parts that take a command).
-   target has the values that the command asks for and current those of now, both in channel order. times holds the seconds left for each channel. fifth to constant are the
-   coefficients of each value's curve over the time left, so first_derivative is the velocity with its sign
-   turned. */
+   target holds the requested values and current the blended values, both in channel order.
+   times holds the seconds left for each channel. fifth through constant hold the coefficients of each
+   displacement curve. Its variable is time remaining, so first_derivative is the negative of velocity. */
 struct s_camera_observer_motion
 {
 	byte unknown00[8];
@@ -84,7 +84,7 @@ struct s_camera_observer_motion
 	byte unknown9a[2];
 	real times[k_camera_channel_count];
 	byte unknownb4[2];
-	byte is_following_object;	/* view is given in the space of object_matrix */
+	byte is_following_object;	/* current is relative to object_matrix. The finished view is in world space. */
 	byte unknownb7;
 	s_view_setup view;
 	real current[k_camera_state_value_count];
@@ -232,20 +232,19 @@ vector3f *axes_get_rotation_between(vector3f const *first_forward, vector3f cons
 
 __declspec(noinline) void camera_observer_get_state_difference(real const *second, real const *first, real *out);
 
-/* Gives the change from the state second to the state first: ten plain differences, then the rotation between
-   their orientations as an axis scaled by its angle. The order of the parameters and the separate pointer for
-   the output match the original's code. */
+/* camera_observer_advance passes the current state as second and the target as first.
+   The result is ten target-minus-current differences followed by the axis of rotation scaled by its angle. */
 // @retail 0x170bb0
 void camera_observer_get_state_difference(real const *second, real const *first, real *out)
 {
 	real *difference = out;
-	long channel_index = 0;
+	long value_index = 0;
 
 	do
 	{
 		*difference++ = *first++ - *second++;
-	} while (++channel_index < _camera_state_forward);
-	for (; channel_index < _camera_state_forward + 1; channel_index++)
+	} while (++value_index < _camera_state_forward);
+	for (; value_index < _camera_state_forward + 1; value_index++)
 	{
 		axes_get_rotation_between((vector3f const *)second, (vector3f const *)(second + 3),
 			(vector3f const *)first, (vector3f const *)(first + 3), (vector3f *)difference);
@@ -310,7 +309,7 @@ void camera_observer_step_state(long user_index)
 	real *time = state->times;
 	for (short group = 0; group < k_camera_channel_count; ++group)
 	{
-		/* Read through a const pointer to match the original's code. */
+		/* Evaluate the displacement at the end of this step. The caller counts down the timers afterward. */
 		real t = *time - *(real const *)&g_camera_observer_time_step;
 		if (!(t > 0.0f) && (state->flags & k_camera_command_sets_view_flag))
 		{
@@ -849,7 +848,7 @@ static inline real box2f_area(box2f const *rect)
 	return (rect->y1 - rect->y0) * (rect->x1 - rect->x0);
 }
 
-/* Two windows become one when the rectangle around both is no more than this much larger than the two together. */
+/* Merge when the enclosing rectangle's area is less than this multiple of the sum of the two areas. */
 #define k_window_merge_area_ratio 1.5f
 
 // Joins windows of a cluster that lie close together. The second window takes over the rectangle around both and
@@ -966,7 +965,7 @@ struct s_portal_view_context
 };
 
 // Tells whether the view's origin, moved straight onto a portal's plane, lies inside the portal. The test
-// leaves out the axis that the plane faces most. The side is computed this way to match the original's code.
+// leaves out the dominant axis of the plane normal. Its sign selects the coordinate order that preserves winding.
 // @retail 0x173910
 bool portal_contains_view_origin(s_portal_view_context const *context, s_structure_portal const *polygon)
 {
@@ -1131,7 +1130,7 @@ s_portal_projection *portal_get_projection(long polygon_index, s_portal_projecti
 			box2f &bounds = result->bounds;
 			bounds = *g_real_math_empty_bounds2d;
 
-			/* take room for as many points as a portal can have; what is left over goes back below */
+			/* Reserve a full portal. Only a portal that passed the side test returns its unused points below. */
 			s_portal_point_pool *pool = (s_portal_point_pool *)&cache->point_count;
 			point2f *allocated = &pool->points[pool->count];
 			pool->count += k_portal_maximum_point_count;
@@ -1395,8 +1394,8 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, s_pla
 	}
 }
 
-// Writes the clear fraction on a hit and returns false on a miss. The narrow test skips fog planes
-// when the starting point is inside fog.
+// Writes the clear fraction on a hit and leaves it unchanged on a miss.
+// The caller sets narrow to exclude fog planes from the trace.
 // @retail 0x171d00
 bool camera_trace_obstruction(point3f const *start, point3f const *end, real *fraction, bool narrow)
 {
@@ -1640,8 +1639,8 @@ void __stdcall camera_observer_build_view(long user_index)
 	real distance;
 	if (0.0f > state->current[_camera_state_distance])
 		distance = 0.0f;
-	else if (state->current[_camera_state_distance] > 3.4028235e38f)
-		distance = 3.4028235e38f;
+	else if (state->current[_camera_state_distance] > k_real_max)
+		distance = k_real_max;
 	else
 		distance = state->current[_camera_state_distance];
 	vector3f *up = (vector3f *)&state->current[_camera_state_up];
@@ -1676,7 +1675,7 @@ void __stdcall camera_observer_build_view(long user_index)
 	else if (distance > g_camera_maximum_distance)
 		distance = g_camera_maximum_distance;
 
-	/* The offset lies in the direction of the view, seen from above. */
+	/* The three offsets are forward and right in the horizontal plane, then vertical along z. */
 	vector2f direction;
 	direction.i = forward->i;
 	direction.j = state->current[_camera_state_forward + 1];
@@ -1752,5 +1751,5 @@ void __stdcall camera_observer_build_view(long user_index)
 	}
 	/* The guard never comes near zero, so this never runs. */
 	if ((real)fabs(g_camera_height_adjustment_guard) < 0.05f)
-		state->view.position.z -= 3.4028235e38f;
+		state->view.position.z -= k_real_max;
 }

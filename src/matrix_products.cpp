@@ -175,19 +175,17 @@ matrix3x3 *matrix3x3_adjugate_over_determinant(
 	source = (real const *)in;
 	inverse_determinant = 1.f / determinant;
 	// Cycle through the other two rows and columns to get each signed minor.
-	for (column = 0; column < k_matrix3x3_axis_count; column++)
+	for (column = 0; column < 3; column++)
 	{
-		for (row = 0; row < k_matrix3x3_axis_count; row++)
+		for (row = 0; row < 3; row++)
 		{
-			short next_column = column < _matrix_axis_up ? column + 1 : 0;
-			short previous_column = column > 0 ? column - 1 : _matrix_axis_up;
-			short next_row = row < _matrix_axis_up ? row + 1 : 0;
-			short previous_row = row > 0 ? row - 1 : _matrix_axis_up;
-			result[row * k_matrix3x3_axis_count + column] =
-				(source[next_column * k_matrix3x3_axis_count + next_row] *
-					source[previous_column * k_matrix3x3_axis_count + previous_row] -
-				source[next_column * k_matrix3x3_axis_count + previous_row] *
-					source[previous_column * k_matrix3x3_axis_count + next_row]) * inverse_determinant;
+			short next_column = column < 2 ? column + 1 : 0;
+			short previous_column = column > 0 ? column - 1 : 2;
+			short next_row = row < 2 ? row + 1 : 0;
+			short previous_row = row > 0 ? row - 1 : 2;
+			result[row * 3 + column] =
+				(source[next_column * 3 + next_row] * source[previous_column * 3 + previous_row] -
+				source[next_column * 3 + previous_row] * source[previous_column * 3 + next_row]) * inverse_determinant;
 		}
 	}
 	return out;

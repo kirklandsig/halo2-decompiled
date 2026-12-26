@@ -15,9 +15,8 @@
 enum { k_maximum_friendly_fire_capsules = 32, k_height_component = 2 };
 #define k_tested_flight_fraction 0.9f
 #define k_projectile_step_seconds 0.2f
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
-// Gravity is signed and affects only the height.
+// Where a projectile is after the given time. gravity is added to the height, so it is negative for a fall.
 PRIVATE __forceinline void ai_projectile_predict_position(point3f const *origin, vector3f const *velocity,
 	real elapsed_time, real gravity, point3f *predicted_position)
 {
@@ -34,8 +33,9 @@ PRIVATE __forceinline void ai_projectile_predict_position(point3f const *origin,
 	predicted_position->z = height_change + predicted_position->z;
 }
 
-// Leave the last tenth of the flight unchecked. Friendly bipeds can block a
-// throw even when the line trace ignores their objects.
+// Trace straight segments of up to 0.2 seconds along the arc, leaving the last tenth of the
+// flight time unchecked. The trace ignores the target vehicle, or all vehicles for a rider.
+// Friendly bipeds are tested separately.
 // @retail 0x1c9290
 bool ai_projectile_path_is_clear(long actor_index, point3f const *origin, vector3f const *velocity,
 	real flight_time, real gravity, long ignored_object_index, bool ignore_vehicles)
@@ -69,7 +69,8 @@ bool ai_projectile_path_is_clear(long actor_index, point3f const *origin, vector
 		if (!is_clear)
 			break;
 
-		// Keep the second subtraction for the capsule test in the original code.
+		// Keep the second subtraction for the capsule test in the original code. Each capsule's axis runs from center
+		// straight up by height, with zero height for a sphere.
 		vector3f step_vector;
 		vector3d_from_points3d(&position, &next_position, &step_vector);
 		for (short capsule_index = 0; capsule_index < capsule_count; ++capsule_index)

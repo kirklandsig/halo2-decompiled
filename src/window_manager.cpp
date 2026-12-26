@@ -787,7 +787,7 @@ void profile_edit_delete()
 
 void global_preferences_set_playlist(long hopper_index);
 
-// Stores the index of the chosen matchmaking hopper, also as the player's preference unless it is -1.
+// Stores the index of the chosen matchmaking hopper and updates the playlist preference unless it is -1.
 // @retail 0x148cfc
 void window_manager_set_hopper_index(long hopper_index)
 {

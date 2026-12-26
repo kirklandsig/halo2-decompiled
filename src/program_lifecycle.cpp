@@ -23,6 +23,9 @@
 #include <float.h>
 #include "game_startup.h"
 
+/* program_run reserves physical memory, starts the game, runs the main loop and releases
+   the reservation. program_initialize and program_dispose manage the devices and caches. */
+
 enum
 {
 	k_static_memory_pool_size = 0x23000
@@ -31,8 +34,8 @@ enum
 /* Base virtual address of the game's physical memory range (0x61000 with the high bit set). */
 #define k_physical_memory_virtual_base 0x80061000
 
-// Mounts the utility drive and allocates the static memory pool. Returns false if the launch data check
-// fails or the renderer leaves no device. Input and sound start only once a device exists.
+// Mount the utility drive and allocate the static memory pool. The demo launch check always
+// returns true. Without a render device, return false before starting input and sound.
 // @retail 0x12000
 bool program_initialize()
 {
@@ -63,8 +66,8 @@ bool program_initialize()
 #include "allocator_storage.h"
 #include "font_loading_storage.h"
 #if GAME_BUILD
-/* The job queue's thread, two locks and semaphore are fields of async_globals (async.h). As separate globals
-   they would be second copies that nothing sets. The other build has them to match the original's code. */
+/* Close the same four handles that async_queue_start opens. The PC build must use
+   the fields of async_globals directly to avoid a second set of handles. */
 #define g_async_worker_handle async_globals.thread
 #define g_async_unused_task_lock async_globals.free_list_mutex
 #define g_async_queued_task_lock async_globals.work_list_mutex
@@ -106,7 +109,8 @@ extern "C" void __stdcall MmFreeContiguousMemory(void *base);
 
 #include "physical_memory_stages.h"
 
-// Shows a blank frame, sets up memory, runs the game between start and shutdown and never returns.
+// Start a nested memory stage with the whole reserved range. If initialization fails,
+// skip the main loop and device shutdown but still release the physical memory.
 // @retail 0x12190
 void program_run()
 {

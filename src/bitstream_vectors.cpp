@@ -79,7 +79,7 @@ void bitstream_write_flag(s_bitstream *stream, bool value)
 // Writes a vector as its direction and its length, on a logarithmic scale from lo to hi. A vector shorter
 // than lo is written as a single set bit, and one longer than hi gets the length hi.
 // @retail 0x194c10
-void bitstream_write_direction_and_length(s_bitstream *stream, vector3f const *vector, real lo, real hi, long bits)
+void bitstream_write_direction_and_length(s_bitstream *stream, vector3f const *vector, real lo, real hi, long length_bits)
 {
 	vector3f direction = *vector;
 	real magnitude = normalize3d(&direction);
@@ -89,7 +89,7 @@ void bitstream_write_direction_and_length(s_bitstream *stream, vector3f const *v
 	{
 		bitstream_write_flag(stream, false);
 		bitstream_write_direction(stream, &direction);
-		bitstream_write_logarithmic_real(stream, magnitude, lo, hi, bits);
+		bitstream_write_logarithmic_real(stream, magnitude, lo, hi, length_bits);
 	}
 	else
 		bitstream_write_flag(stream, true);
@@ -154,7 +154,7 @@ void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *up, vec
 // Reads a vector that bitstream_write_direction_and_length wrote with the same bounds and number of bits. One
 // that was too short comes back as zero.
 // @retail 0x195070
-void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, real lo, real hi, long bits)
+void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, real lo, real hi, long length_bits)
 {
 	if (!bitstream_read_flag(stream))
 	{
@@ -162,7 +162,7 @@ void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, rea
 		vector3f direction;
 		decode_direction(index, &direction);
 		normalize_inline(&direction);
-		real magnitude = bitstream_read_logarithmic_real(stream, lo, hi, bits);
+		real magnitude = bitstream_read_logarithmic_real(stream, lo, hi, length_bits);
 		vector3f_assign(out, magnitude * direction.i, magnitude * direction.j, magnitude * direction.k);
 	}
 	else
@@ -174,7 +174,7 @@ void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, rea
 // the other must also be within one step of lo.
 // @retail 0x195370
 bool __fastcall vectors_match_when_encoded(vector3f const *first, vector3f const *second,
-	real lo, real hi, long bits)
+	real lo, real hi, long length_bits)
 {
 	vector3f direction_a = *first;
 	vector3f direction_b = *second;
@@ -182,8 +182,8 @@ bool __fastcall vectors_match_when_encoded(vector3f const *first, vector3f const
 	real magnitude_b = normalize3d(&direction_b);
 	bool short_a = lo > magnitude_a;
 	bool short_b = lo > magnitude_b;
-	bool near_a = !short_a && logarithmic_reals_match(magnitude_a, lo, lo, hi, bits);
-	bool near_b = !short_b && logarithmic_reals_match(magnitude_b, lo, lo, hi, bits);
+	bool near_a = !short_a && logarithmic_reals_match(magnitude_a, lo, lo, hi, length_bits);
+	bool near_b = !short_b && logarithmic_reals_match(magnitude_b, lo, lo, hi, length_bits);
 	if (!short_a || !short_b)
 	{
 		if (short_a || short_b)
@@ -192,7 +192,7 @@ bool __fastcall vectors_match_when_encoded(vector3f const *first, vector3f const
 			if (!other_near)
 				return false;
 		}
-		if (!direction_a.quantized_equal(&direction_b) || !logarithmic_reals_match(magnitude_a, magnitude_b, lo, hi, bits))
+		if (!direction_a.quantized_equal(&direction_b) || !logarithmic_reals_match(magnitude_a, magnitude_b, lo, hi, length_bits))
 			return false;
 	}
 	return true;

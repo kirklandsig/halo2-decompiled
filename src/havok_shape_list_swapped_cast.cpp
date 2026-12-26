@@ -35,21 +35,23 @@ public:
 // Both collectors use the original direction to convert hits back to the caller's frame.
 // The collector for hits at the start of the cast is optional.
 // @retail 0x2ee0a0
-void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast_swapped(long other, s_havok_shape_list_side const *description, s_havok_shape_list_cast_query const *query, long collector, long start_collector)
+void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast_swapped(
+	long other, s_havok_shape_list_side const *description, s_havok_shape_list_cast_query const *query,
+	long collector, long start_collector)
 {
 	s_havok_shape_list_cast_query flipped;
 	flipped.head = query->head;
 	flipped.minimum_approach = query->minimum_approach;
 	flipped.path_length = query->path_length;
 	flipped.direction = _mm_xor_ps(query->direction, *(const __m128 *)g_havok_vector_sign_mask);
-	c_havok_shape_list_cast_flipper first(query->direction, collector);
+	c_havok_shape_list_cast_flipper cast_hits(query->direction, collector);
 	if (start_collector)
 	{
-		c_havok_shape_list_cast_flipper second(query->direction, start_collector);
-		havok_shape_list_agent_linear_cast(description, other, (long)&flipped, (long)&first, (long)&second);
+		c_havok_shape_list_cast_flipper start_hits(query->direction, start_collector);
+		havok_shape_list_agent_linear_cast(description, other, (long)&flipped, (long)&cast_hits, (long)&start_hits);
 	}
 	else
 	{
-		havok_shape_list_agent_linear_cast(description, other, (long)&flipped, (long)&first, 0);
+		havok_shape_list_agent_linear_cast(description, other, (long)&flipped, (long)&cast_hits, 0);
 	}
 }

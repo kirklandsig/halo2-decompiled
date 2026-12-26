@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Havok volume queries test collision tree boxes against a sphere or a set of planes.
+// Havok walks the geometry visibility tree to find parts or subparts that may intersect
+// a sphere or a volume bounded by planes. havok_tree_visibility.cpp prepares both queries.
 // The walk reads byte commands with fixed-point coordinates. It records enclosed branches as
 // pairs of first and last leaf offsets and lists leaves reached individually in a separate array.
 #include <xmmintrin.h>
@@ -20,7 +21,8 @@ enum
 	k_havok_all_four_planes_mask = 0xf
 };
 
-// Command opcodes used in axis, leaf-offset or slot subtraction stay macros with the exact literal.
+// Subtracting the first opcode of a group gives the axis, inline leaf offset or value slot.
+// Keep these bases as literal macros.
 #define _havok_tree_command_split_x 0x10
 #define _havok_tree_command_single_split_x 0x20
 #define _havok_tree_command_wide_split_x 0x23
@@ -120,9 +122,11 @@ static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_m
 // Commands 0x05 to 0x07 skip bytes. Commands 0x09 and 0x0a add to the leaf offset and 0x0b replaces it.
 // Commands 0x10 to 0x12 and 0x20 to 0x25 split a box along x, y or z in repeating groups of three.
 // Commands 0x13 to 0x1c visit both branches with the whole box.
-// Commands 0x26 to 0x28 set x, y or z bounds. Commands 0x29 to 0x2b do so with three-byte coordinates.
+// Commands 0x26 to 0x28 give one-byte bounds relative to the current corner and shift.
+// Commands 0x29 to 0x2b give absolute three-byte bounds in tree units.
 // Commands 0x30 to 0x4f encode a leaf directly and 0x50 to 0x53 read its offset from the following bytes.
-// Commands 0x60 to 0x6b set a value.
+// Commands 0x60 to 0x6b select one of four value slots. The three groups of four commands
+// read one, two or four bytes respectively. Only slot zero has storage in the walk state.
 
 // the sum of a vector's first three terms, in the first
 inline __m128 havok_vector_add_components(__m128 const &v)
@@ -157,9 +161,9 @@ struct s_havok_plane_set_test
 	s_havok_four_planes groups[k_havok_maximum_plane_groups];
 	s_havok_four_planes magnitudes[k_havok_maximum_plane_groups];
 
-	// Returns outside if any plane excludes the box, inside if all planes contain it, and continue for further testing.
-	// Each plane faces outwards. The test uses the sign bits of the minimum and maximum plane values
-	// over the box, computed with twice the centre and twice the half extents.
+	// Negative plane values lie inside. For each plane, distance - reach and distance + reach
+	// are twice the minimum and maximum values over the box. A clear sign bit in any minimum
+	// rejects the box. All maximum sign bits must be set to accept the whole branch.
 	__forceinline int test_box(__m128 const *box, s_havok_tree_walk_state const *position, unsigned char const *commands)
 	{
 		int inside = k_havok_all_four_planes_mask;
@@ -178,8 +182,12 @@ struct s_havok_plane_set_test
 			__m128 const centre_x = _mm_shuffle_ps(centre, centre, 0x00);
 			for (; remaining >= 0; remaining--)
 			{
-				__m128 const reach = _mm_add_ps(_mm_add_ps(_mm_mul_ps(magnitude->x, extent_x), _mm_mul_ps(magnitude->y, extent_y)), _mm_add_ps(_mm_mul_ps(magnitude->z, extent_z), magnitude->d));
-				__m128 const distance = _mm_add_ps(_mm_add_ps(_mm_mul_ps(group->x, centre_x), _mm_mul_ps(group->y, centre_y)), _mm_add_ps(_mm_mul_ps(group->z, centre_z), group->d));
+				__m128 const reach = _mm_add_ps(
+					_mm_add_ps(_mm_mul_ps(magnitude->x, extent_x), _mm_mul_ps(magnitude->y, extent_y)),
+					_mm_add_ps(_mm_mul_ps(magnitude->z, extent_z), magnitude->d));
+				__m128 const distance = _mm_add_ps(
+					_mm_add_ps(_mm_mul_ps(group->x, centre_x), _mm_mul_ps(group->y, centre_y)),
+					_mm_add_ps(_mm_mul_ps(group->z, centre_z), group->d));
 				if (_mm_movemask_ps(_mm_sub_ps(distance, reach)) != k_havok_all_four_planes_mask)
 				{
 					return _havok_tree_box_test_outside;
@@ -225,7 +233,7 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 	long first_offset;
 	long second_offset;
 	long reached_offset;
-	long value;
+	long slot_zero_value;
 	for (;;)
 	{
 		long const op = *commands;
@@ -463,8 +471,8 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 			copy.values[op - k_havok_tree_set_value_four_bytes_base] = HAVOK_VOLUME_TREE_READ_FOUR_BYTES(commands + 1);
 			commands += 5;
 		record_value:
-			value = copy.values[0];
-			havok_tree_walk_state_make_copy(position, copy)->values[0] = value;
+			slot_zero_value = copy.values[0];
+			havok_tree_walk_state_make_copy(position, copy)->values[0] = slot_zero_value;
 			continue;
 		// The game reports an unknown command and then stops by writing to address 0.
 		default:
@@ -516,7 +524,9 @@ struct s_havok_sphere_box_test
 		__m128 const extent = _mm_sub_ps(box[1], box[0]);
 		float const diameter = sphere.m128_f32[3];
 		float const diameter_squared = diameter * diameter;
-		__m128 const distance = _mm_and_ps(_mm_sub_ps(_mm_add_ps(box[0], box[1]), sphere), *(__m128 const *)g_havok_vector_absolute_value_mask);
+		// Work at twice the usual scale so the box centre needs no division by two.
+		__m128 const distance = _mm_and_ps(_mm_sub_ps(_mm_add_ps(box[0], box[1]), sphere),
+			*(__m128 const *)g_havok_vector_absolute_value_mask);
 		__m128 const outside = _mm_sub_ps(_mm_min_ps(distance, extent), distance);
 		float nearest_squared;
 		_mm_store_ss(&nearest_squared, havok_vector_add_components(_mm_mul_ps(outside, outside)));

@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// physics_move_point scales each mass by the cube of the point's radius.
+// The mass of air or water displaced by a sphere of radius one world unit.
+// physics_move_point adds the medium's unit mass to the point's own before scaling by radius cubed.
 
 #include "base_definitions.h"
 #include "physics_globals.h"

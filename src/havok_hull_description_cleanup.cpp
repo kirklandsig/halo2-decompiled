@@ -25,7 +25,8 @@ struct s_havok_hull_vector_array
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			void *block = data;
-			g_havok_block_allocator->release_block(block, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(__m128), _havok_allocation_tag_array);
+			g_havok_block_allocator->release_block(block,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(__m128), _havok_allocation_tag_array);
 		}
 	}
 };
@@ -35,6 +36,7 @@ class c_havok_hull_description_storage
 public:
 	long field_0;
 	long field_4;
+	// The vertex array comes first, followed by the plane array.
 	s_havok_hull_vector_array first;
 	s_havok_hull_vector_array second;
 

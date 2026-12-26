@@ -72,7 +72,7 @@ struct s_control_group_view
 {
 	short identifier;
 	word flags;
-	real current_value;
+	real value;
 	real initial_value;
 };
 
@@ -115,7 +115,8 @@ long control_get_prompt_text(long control_index)
 	return definition->prompt_string_id;
 }
 
-// Requests the value for this control type. An unchanged or locked group triggers the denied effect.
+// A toggle tests the position group's target, even while the device is moving.
+// An unchanged target or a group that has used its single change triggers the denied effect.
 // On success, values above 0.5 trigger the on effect and all others trigger the off effect.
 // @retail 0x11ba50
 PRIVATE void control_activate(long control_index)
@@ -131,7 +132,7 @@ PRIVATE void control_activate(long control_index)
 		switch (definition->type)
 		{
 		case _control_toggle_switch:
-			desired_value = group->current_value > k_control_on_threshold ? 0.0f : 1.0f;
+			desired_value = group->value > k_control_on_threshold ? 0.0f : 1.0f;
 			break;
 		case _control_on_button:
 			desired_value = 1.0f;

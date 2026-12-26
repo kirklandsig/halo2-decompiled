@@ -13,27 +13,27 @@
 #define k_marker_border_thickness 2.0f
 #define k_marker_border_padding 1.0f
 
-// Draws a frame around the icons of a marker, if its list asks for one. Only onscreen markers get it. The
-// offset is the height of the pointer below the icons. The frame fades with the marker unless the marker never fades.
+// Only onscreen markers can have a frame. The pointer height sets its bottom edge, and the
+// number of eligible icons sets its width even if an icon's bitmap could not be drawn.
 // @retail 0x24f0fc
-void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset,
-	long count)
+void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real pointer_height,
+	long icon_count)
 {
 	if (!g_hud_tag_settings || list->label_index < 0 || list->label_index >= g_hud_tag_settings->label_count ||
 		!list->has_border)
 		return;
 	s_hud_marker_label_definition const *kind = &g_hud_tag_settings->labels[list->label_index];
 	if (kind->bitmap_index == NONE || kind->shader_index == NONE || kind->border_bitmap == NONE ||
-		placement->is_at_edge || count == 0)
+		placement->is_at_edge || icon_count == 0)
 		return;
 
 	/* The area of the icons, with the padding around it. */
 	point2f center;
 	center.x = placement->position.x;
 	center.y = placement->position.y;
-	center.y -= placement->scale * k_marker_icon_half_size + offset + k_marker_border_padding;
-	real right_width = count > 1 ? k_marker_icon_size : k_marker_icon_half_size;
-	real left_width = count > 1 ? k_marker_icon_size : k_marker_icon_half_size;
+	center.y -= placement->scale * k_marker_icon_half_size + pointer_height + k_marker_border_padding;
+	real right_width = icon_count > 1 ? k_marker_icon_size : k_marker_icon_half_size;
+	real left_width = icon_count > 1 ? k_marker_icon_size : k_marker_icon_half_size;
 	box2f rect;
 	rect.x0 = center.x - (placement->scale * left_width + k_marker_border_padding);
 	rect.x1 = center.x + (placement->scale * right_width + k_marker_border_padding);
@@ -52,7 +52,8 @@ void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placeme
 		g_interface_draw_inputs.marker_opacity = 0.0f;
 	else
 		g_interface_draw_inputs.marker_opacity =
-			(1.0f - placement->fade) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->alpha;
+			(1.0f - placement->fade) *
+			g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * list->alpha;
 
 	// The top half of the bitmap supplies all four corners. The bottom half supplies the edges.
 	box2f bounds;
@@ -120,7 +121,7 @@ void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placeme
 	interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
 		kind->border_bitmap, 0, kind->shader_index);
 
-	/* The bottom edge, in two parts with a gap for the pointer. */
+	/* The bottom edge leaves a gap one scaled icon wide, less one pixel on the left. */
 	points[0].x = rect.x0;
 	real edge = rect.y1 + k_marker_border_thickness;
 	real split = center.x - placement->scale * k_marker_icon_half_size + 1.0f;

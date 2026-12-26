@@ -42,9 +42,12 @@ c_havok_swept_shape *havok_shape_create_swept_child(long wrapped_shape, void *ow
 	// Taking both addresses keeps the owner and threshold in stack slots.
 	(void)&owner;
 	(void)&requested_threshold;
-	c_havok_swept_shape *swept_shape = (c_havok_swept_shape *)((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x40, 0x22);
+	c_havok_swept_shape *swept_shape = (c_havok_swept_shape *)
+		((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x40, 0x22);
 	swept_shape->memory_size = 0x40;
 	swept_shape = new (swept_shape) c_havok_swept_shape(wrapped_shape, owner, 10.0f);
+
+	// The constructor already retained the child. Applying the settings leaves that reference alone.
 	s_havok_sweep_settings settings;
 	settings.speed_threshold = requested_threshold;
 	settings.child = wrapped_shape;

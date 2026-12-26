@@ -1,12 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
 
+// Switch a dying or knocked-down biped to fallen-body physics.
+// The full ragdoll can start later, once the body has settled.
+
 #include "unit_record.h"
 #include "globals.h"
 #include "biped_death_physics.h"
 #include "character_motion_and_contacts.h"
 #include "biped_airborne.h"
 
-// The ground normal starts in the last word of s_biped_record at 0x3ec.
+// The ground normal's x component occupies the last four bytes of s_biped_record at 0x3ec.
 // Its two remaining components precede the counters in s_biped_ragdoll_state.
 struct s_fallen_biped : s_biped_record
 {

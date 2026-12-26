@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// The matrix count determines how much space to reserve before render_model_build_matrix_set runs.
+// Count the matrices to reserve for render_model_build_matrix_set and build the vertex shader
+// matrices for the model's nodes. The matrix set builder adds blends and section lists.
 
 #include "render_model_tag.h"
 #include "base_definitions.h"
@@ -57,7 +58,7 @@ long render_model_build_vertex_matrices(long model_index, s_node_matrix *matrice
 		s_render_model_node *definition = &model->nodes[node_index];
 		s_node_matrix *out = &matrices[node_index];
 
-		// Fetch both cache lines of the next pose and its inverse default pose.
+		// Prefetch the next node's current and inverse default transforms at offsets 0 and 32.
 		_mm_prefetch((char const *)&nodes[node_index + 1], _MM_HINT_T0);
 		_mm_prefetch((char const *)&nodes[node_index + 1] + k_processor_cache_line_size, _MM_HINT_T0);
 		_mm_prefetch((char const *)&definition[1].inverse, _MM_HINT_T0);

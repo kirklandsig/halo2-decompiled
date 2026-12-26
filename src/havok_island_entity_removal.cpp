@@ -97,6 +97,7 @@ void c_havok_entity_island::havok_island_remove_entity(c_havok_indexed_island_en
 	entity_count--;
 	entity->island = 0;
 	entity->index = NONE;
+	// Slot 4 adds a signed byte count. Undo the motion storage charged on insertion.
 	slot_4(-entity->motion->slot_5());
 	dirty = true;
 }

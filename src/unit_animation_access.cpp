@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-// The animation state plays the base pose. The unit's control adds overlays, lip sync
-// and a blend of named channels. unit_animation_layers.cpp advances those layers.
+/* Questions about a unit's animation: how far the base animation is, which animations the unit's graph has
+   for a mode, a weapon and a set, and how long they take. Also the resets of the two layers of the animation
+   control (unit_animation_access.h), which unit_animation_layers.cpp runs. The mode, the weapon class, the
+   weapon type and the set are string ids (s_animation_names in animation_state.h). */
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -24,7 +26,7 @@ enum
 	_animation_channel_blend = 0x800004d,
 	_animation_mode_retreat = 0x4000089,
 	_unit_mode_ignores_facing = 0x6000084,
-	_unit_mode_death_delay = 0x7000039,
+	_unit_mode_skip_idle_turn = 0x7000039,
 	_animation_mode_impulse_reaction = 0x70000c9,
 	k_stance_preload_requests = 4
 };
@@ -68,7 +70,8 @@ real unit_animation_get_elapsed_time(long unit_index, real *duration)
 		if (channel->graph_tag_index != NONE && channel->animation_id.index != NONE)
 		{
 			s_graph_tag *graph = ANIMATION_GRAPH_OF(channel->graph_tag_index);
-			length = (real)animation_graph_resolve_and_request(graph, channel->animation_id)->frame_count * (1.0f / k_animation_frames_per_second);
+			length = (real)animation_graph_resolve_and_request(graph, channel->animation_id)->frame_count *
+				(1.0f / k_animation_frames_per_second);
 		}
 		*duration = length;
 	}
@@ -102,7 +105,6 @@ bool unit_is_playing_hit_reaction(long unit_index)
 	return result;
 }
 
-/* Written this way to match the original's code. */
 __declspec(noinline) long unit_animation_get_overlay_name(long unit_index);
 
 // Returns the name of the action overlay (the control's first channel) that the unit plays, or NONE.
@@ -204,7 +206,7 @@ void unit_animation_channel_blend_reset(long unit_index)
 // The first change after reset is immediate. The next four requests for a different
 // mode preload it while the current mode plays. Vertical movement skips this delay.
 // @retail 0x10eef0
-long unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_request)
+long unit_animation_mode_from_stance(long unit_index, bool crouched, bool no_request)
 {
 	s_animated_unit *unit = ANIMATED_UNIT_GET(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
@@ -223,16 +225,16 @@ long unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_re
 		mode = _unit_mode_ignores_facing;
 		break;
 	case _animation_mode_after_script:
-		mode = alternate ? _animation_mode_crouched : _animation_mode_after_script;
+		mode = crouched ? _animation_mode_crouched : _animation_mode_after_script;
 		break;
 	case _animation_mode_default:
-		mode = (long)_animation_mode_default + (alternate ? 1 : 0);
+		mode = (long)_animation_mode_default + (crouched ? 1 : 0);
 		break;
 	case _animation_flinch:
 		mode = _animation_flinch;
 		break;
-	case _unit_mode_death_delay:
-		mode = _unit_mode_death_delay;
+	case _unit_mode_skip_idle_turn:
+		mode = _unit_mode_skip_idle_turn;
 		break;
 	case _animation_mode_impulse_reaction:
 		mode = _animation_mode_impulse_reaction;
@@ -276,10 +278,10 @@ bool unit_animation_has_action(long unit_index, long mode, long set)
 	return false;
 }
 
-/* Written this way to match the original's code. */
 __declspec(noinline) byte unit_animation_has_overlay(long unit_index, long mode, long set);
 
-// If the unit has no current stance, look for the overlay in the default mode.
+/* Tells whether the unit's graph has an overlay for a mode and set with the unit's weapon. For the current
+   mode, falls back to the default mode if the unit has no active stance. */
 // @retail 0x10f3b0
 byte unit_animation_has_overlay(long unit_index, long mode, long set)
 {
@@ -331,8 +333,8 @@ bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long 
 	s_animation_names found;
 	s_animation_names names;
 
-	state->animation_lookup(&names, &found, mode, any_weapon ? _string_id_default : _string_id_current, _string_id_default, set, lookup_flags,
-		&animation_id);
+	state->animation_lookup(&names, &found, mode, any_weapon ? _string_id_default : _string_id_current,
+		_string_id_default, set, lookup_flags, &animation_id);
 	if (animation_id.index != NONE)
 	{
 		s_object_definition *definition = (s_object_definition *)TAG_GET(unit->definition_index);
@@ -371,7 +373,8 @@ bool unit_animation_state_finished(s_animation_state *state)
 /* Tries an overlay if the base lookup fails. On success, event_ticks gives ticks to the primary event
    (NONE if absent) and duration_ticks gives total ticks. */
 // @retail 0x10fa80
-bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *event_distance, short *duration_ticks, real *total_distance)
+bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *event_distance,
+	short *duration_ticks, real *total_distance)
 {
 	bool result = false;
 	// New units must finish their awake countdown. The original still reads the unit for index NONE.
@@ -396,14 +399,16 @@ bool unit_animation_get_timing(long unit_index, long mode, long set, short *even
 			c_animation_channel &channel = *(c_animation_channel *)channel_storage;
 			channel.copy_from(&UNIT_ANIMATION_CONTROL(unit)->channels[_unit_overlay_action]);
 			animation = NULL;
-			if (state->overlay_play_for_class(&channel, k_channel_usual_flags, _string_id_current, _string_id_current, set) && channel_valid(&channel))
+			if (state->overlay_play_for_class(&channel, k_channel_usual_flags, _string_id_current, _string_id_current, set) &&
+				channel_valid(&channel))
 			{
 				animation_id = channel.animation_id;
 				animation = channel.animation_channel_get_clip();
 			}
 		}
 
-		// Travel is measured in the clip. Convert its frame counts to simulation ticks.
+		// Sum movement through the primary event and through the whole clip.
+		// Without an event, event_distance is zero and event_ticks is NONE.
 		if (animation)
 		{
 			long event_frame = animation_primary_event_frame(animation);

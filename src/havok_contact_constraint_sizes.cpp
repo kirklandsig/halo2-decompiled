@@ -18,8 +18,8 @@ enum
 	k_free_contact_point_index = 0xff
 };
 
-// Reports the solver space for the contacts of two bodies: one row for each point and two for the friction
-// between them, and from two points on one more row for the friction against turning.
+// Reserves one normal row per point, two shared friction rows and, for two or more points,
+// one turning friction row. havok_contact_build can leave the friction space unused.
 // @retail 0x31bd90
 void c_havok_default_contact_constraint::info(s_havok_constraint_info *output) const
 {
@@ -27,6 +27,8 @@ void c_havok_default_contact_constraint::info(s_havok_constraint_info *output) c
 	sizes->maximum_term_bytes = 0;
 	sizes->term_bytes = 0;
 	sizes->result_count = 0;
+	// The contact operation header takes 0x18 bytes. The 0x2c base below includes it
+	// and the five words of the linear friction operation.
 	sizes->operation_bytes = 0x18;
 	long count = properties.size;
 	sizes->maximum_term_bytes = k_contact_base_maximum_term_bytes + count * k_contact_row_term_bytes;

@@ -44,7 +44,7 @@ static inline void simulation_entity_activate(c_simulation_entity_database *tabl
 	table->capture_from_game(identifier);
 }
 
-/* Creates an entity without an associated object. Returns NONE unless this machine is the playing
+/* Creates an entity without an associated object. Returns NONE unless this machine is the distributed
    authority and the allocation succeeds. */
 static inline long simulation_entity_create(c_simulation_world_state *world, long entity_type)
 {
@@ -97,7 +97,7 @@ static inline bool engine_team_is_playing(long team)
 	return result;
 }
 
-// Restore the match from replicated state before the new host resumes the round.
+// Restore the match when a distributed client takes over, either as host or on loading the game locally.
 // @retail 0x162060
 void __stdcall game_engine_on_authority_change(void *engine)
 {
@@ -154,7 +154,8 @@ void __stdcall game_engine_on_authority_change(void *engine)
 			g_game_time_globals->ticks_per_second * elapsed_seconds;
 	}
 
-	// Rebuild respawn timers from the displayed seconds, allowing at least one second.
+	// For players still in the match without a unit, turn the displayed seconds back into respawn ticks.
+	// Give them at least one second even if the countdown shows zero.
 	if (game_engine_round_in_progress())
 	{
 		s_player_iterator iterator;
@@ -205,7 +206,7 @@ void __stdcall game_engine_on_authority_change(void *engine)
 				if (score_to_win)
 				{
 					long score = 0;
-					// Read the player row here to preserve the original inlining.
+					// Read the player row here to preserve the original inlining. A missing score table gives zero.
 					s_statborg *statborg = game_engine_statborg_inline();
 					if (statborg)
 						score = statborg->players[iterator.datum_index & 0xffff].round_score;

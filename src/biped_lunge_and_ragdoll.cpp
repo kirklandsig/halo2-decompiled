@@ -44,13 +44,13 @@
 // The contact query and the movement step pack their flags differently.
 enum
 {
-	k_contact_at_rest = 1,
-	k_contact_was_airborne = 2,
+	k_contact_at_rest = k_contact_input_at_rest_flag,
+	k_contact_was_airborne = k_contact_input_airborne_flag,
 	k_contact_skip_support = 0x40,
 	k_contact_airborne = 1,
 	k_movement_at_rest = 2,
-	k_movement_airborne = 4,
-	k_movement_keep_axes = 0x40,
+	k_movement_airborne = k_movement_input_airborne_flag,
+	k_movement_keep_axes = k_movement_input_rotation_unlocked_flag,
 	k_move_slipping = 1,
 	k_move_end_mode = 4,
 	_move_forward = 4
@@ -283,8 +283,8 @@ inline void biped_lunge_update_velocity(s_ease_input *input, s_ease_state *state
 	vector3f target_velocity = input->target_velocity;
 	vector3f biped_velocity = input->ground_velocity;
 	vector3f platform_velocity;
-	bool on_platform = platform_get_velocity(input->support_object_index, &platform_velocity);
-	if (on_platform == true)
+	bool has_platform_velocity = platform_get_velocity(input->support_object_index, &platform_velocity);
+	if (has_platform_velocity == true)
 	{
 		biped_velocity.i -= platform_velocity.i;
 		biped_velocity.j -= platform_velocity.j;
@@ -304,7 +304,7 @@ inline void biped_lunge_update_velocity(s_ease_input *input, s_ease_state *state
 	}
 	biped_lunge_step(*state_reference, input->has_lunge_target, &target_velocity, &input->target_position,
 		output, input->target_distance, &input->facing, &biped_velocity, &input->position);
-	if (on_platform)
+	if (has_platform_velocity)
 	{
 		s_ease_output *result = output;
 		result->velocity.i += platform_velocity.i;
@@ -356,7 +356,8 @@ void biped_lunge_step(
 				estimated_ticks = cruise_ticks + k_lunge_ramp_ticks;
 			}
 
-			// Only a target moving away along the facing direction contributes to the lead.
+			// The forward component determines how much to lead. The full target velocity
+			// supplies the displacement, including sideways motion.
 			state->target_forward_speed = dot3f(target_velocity, facing);
 			vector3f delta;
 			vector3d_from_points3d(position, target_position, &delta);
@@ -365,7 +366,8 @@ void biped_lunge_step(
 			real length = magnitude3d(&delta);
 			if (length > k_lunge_minimum_step)
 				vector3f_scale(&delta, target_distance / length, &delta);
-			vector3f_scale(target_velocity, (g_game_time_globals->seconds_per_tick * estimated_ticks) * lead_fraction, &state->target_displacement);
+			vector3f_scale(target_velocity,
+				(g_game_time_globals->seconds_per_tick * estimated_ticks) * lead_fraction, &state->target_displacement);
 			vector3f_add(&delta, &state->target_displacement, &delta);
 
 			// Recompute travel time with the lead and cap the endpoint at the lunge limit.
@@ -393,7 +395,9 @@ void biped_lunge_step(
 			if (vector3f_normalize_get_length(&state->direction) == 0.0f)
 				state->direction = *facing;
 		}
-		// Track the current gap unless the distance limit fixed the endpoint.
+
+		// Track the horizontal gap between the closest bodies along the direction already chosen.
+		// A lunge capped at its distance limit keeps its original endpoint.
 		if (state->active)
 		{
 			if (!state->limited)
@@ -411,7 +415,8 @@ void biped_lunge_step(
 			state->direction = *facing;
 	}
 
-	// Work in units per tick. The first tick starts from rest.
+	// Work in units per tick. On the first tick the displacement starts at zero,
+	// but the incoming forward speed still limits acceleration and affects braking.
 	output->velocity = *velocity;
 	if (state->active)
 	{
@@ -436,11 +441,13 @@ void biped_lunge_step(
 			state->ticks_left = 0;
 		}
 		// Accelerate for up to five ticks, then coast until braking must begin.
-		else if (!(state->braking || stopping_distance > remaining || (real)(state->duration_ticks - state->elapsed_ticks) <= k_lunge_final_ticks))
+		else if (!(state->braking || stopping_distance > remaining ||
+			(real)(state->duration_ticks - state->elapsed_ticks) <= k_lunge_final_ticks))
 		{
 			if (elapsed_ticks < k_lunge_gain_ticks)
 			{
-				vector3f_add_scaled(&displacement, &state->direction, MIN(step_gain, MAX(0.0f, step - MAX(0.0f, forward_step))), &output->velocity);
+				vector3f_add_scaled(&displacement, &state->direction,
+					MIN(step_gain, MAX(0.0f, step - MAX(0.0f, forward_step))), &output->velocity);
 				vector3f_scale(&output->velocity, (real)g_game_time_globals->ticks_per_second, &output->velocity);
 				state->ticks_left = (long)(0.5f + ((remaining -
 					(((k_lunge_acceleration_ticks - elapsed_ticks) - 0.5f) * step * 0.5f + planned_stop_distance)) / step +
@@ -497,7 +504,8 @@ void biped_lunge_step(
 		}
 	}
 
-	// End on arrival or after the grace period, even if a moving target keeps receding.
+	// ticks_left also tells the melee action when to start the strike. Request the end of
+	// lunge physics when the estimate expires, braking finishes or the grace period runs out.
 	state->elapsed_ticks++;
 	if (!finished && state->ticks_left > 0 && state->elapsed_ticks < state->duration_ticks + k_lunge_timeout_grace_ticks)
 		output->flags &= ~k_move_end_mode;
@@ -520,7 +528,8 @@ s_kill_volume_globals *g_kill_volume_globals;
 // @retail 0x1ec420
 void kill_volumes_initialize(void)
 {
-	s_kill_volume_globals *globals = (s_kill_volume_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_kill_volume_globals));
+	s_kill_volume_globals *globals =
+		(s_kill_volume_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_kill_volume_globals));
 	g_kill_volume_globals = globals;
 	globals->enabled = false;
 }
@@ -623,8 +632,8 @@ real biped_ragdoll_node_offset_weight(void *ragdoll)
 	return result;
 }
 
-// Whether a fallen biped may become a ragdoll: it lies on static ground that has no velocity of its own, and
-// it either rests on it and is slow or has been settled for more than 0.2 seconds.
+// A static surface without conveyor motion permits a ragdoll when the biped is grounded
+// and slow, or when its settling counter exceeds 0.2 seconds. Excess speed pauses that counter.
 // @retail 0x1ecef0
 bool biped_ragdoll_can_start(void *ragdoll)
 {
@@ -666,7 +675,8 @@ bool kill_volume_is_object_inside(long object_index)
 		long index = (g_game_time_globals->game_time + (object_index & 0xffff)) % scenario->kill_volume_count;
 		if (!(g_kill_volume_globals->bits[index >> k_kill_volume_word_shift] & (1 << (index & k_kill_volume_bit_mask))))
 		{
-			/* Written this way to match the original's code. */
+			// Written this way to match the original's code. The trigger index is read unsigned, so NONE becomes
+			// 0xffff.
 			short const *const volume_reference = &scenario->kill_volume_triggers[index];
 			short const *const *reference = &volume_reference;
 			word volume = **reference;
@@ -725,8 +735,9 @@ PRIVATE inline bool direction_faces_up(vector3f const *direction)
 
 // Tracks support for a fallen biped using s_biped_physics_input.
 // While attached, the biped follows its stored pose relative to a platform node. It detaches if the
-// platform disappears or the biped's up axis tilts at least 60 degrees from vertical.
-// input is cast at each use: with a typed local the original compiler makes other code.
+// platform disappears, physics resumes, the up axis tilts at least 60 degrees from vertical or the forward axis
+// cannot be projected onto the support plane. Platform disappears or the biped's up axis tilts at least 60 degrees
+// from vertical. input is cast at each use: with a typed local the original compiler makes other code.
 // @retail 0x1ed4a0
 void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, byte const *input)
 {
@@ -826,10 +837,13 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
 				state->grounded_ticks = movement_counter_increment(state->grounded_ticks);
 				goto increment_duration;
 			}
-			state->grounded_ticks = direction_faces_up((vector3f *)&state->ground_normal) ? movement_counter_increment(state->grounded_ticks) : 0;
+			state->grounded_ticks = direction_faces_up((vector3f *)&state->ground_normal)
+				? movement_counter_increment(state->grounded_ticks) : 0;
+
 			// Contact time can span several objects. Only the current contact must be
 			// on the main body of the proposed platform.
-			if (!state->grounded_ticks || state->contact_ticks < real_to_long(g_game_time_globals->ticks_per_second * k_platform_contact_seconds))
+			if (!state->grounded_ticks ||
+				state->contact_ticks < real_to_long(g_game_time_globals->ticks_per_second * k_platform_contact_seconds))
 				goto increment_duration;
 			long platform_index = ((s_biped_physics_input const *)input)->platform_object_index;
 			if (platform_index == NONE || support_contact_index == NONE)
@@ -854,7 +868,8 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
 			s_havok_component *platform_component = (s_havok_component *)(g_havok_components->data +
 				(platform_component_index & 0xffff) * (long)sizeof(s_havok_component));
 			long node_index = platform_component->signed_main_body_node_index;
-			if (node_index == NONE || havok_component_main_body_index((s_small_index *)platform_component) != contact->signed_rigid_body_index_b)
+			if (node_index == NONE ||
+				havok_component_main_body_index((s_small_index *)platform_component) != contact->signed_rigid_body_index_b)
 				goto increment_duration;
 			// Store the fallen pose relative to the main body so the platform can move it.
 			transform4x3f const *node_matrix = object_node_transform(platform_index, (short)node_index);
@@ -890,15 +905,15 @@ clear_counters:
 counters_done:
 	state->has_surface_velocity = has_surface_velocity;
 	// A long enough rest suppresses the airborne flag even if ground contact lapses.
-	if (!state->grounded_ticks && state->settled_ticks <= real_to_long(g_game_time_globals->ticks_per_second * k_ragdoll_settle_seconds))
+	if (!state->grounded_ticks &&
+		state->settled_ticks <= real_to_long(g_game_time_globals->ticks_per_second * k_ragdoll_settle_seconds))
 		((s_biped_physics_result *)output)->flags |= k_contact_airborne;
 	else
 		((s_biped_physics_result *)output)->flags &= ~k_contact_airborne;
 }
 
-/* Test the larger spheres at their own offsets, leaving room for the contact margin.
-   Return the last clear index or NONE.
-   Kept separate from biped_ragdoll_update_motion to match the original's code. */
+/* Test each later dead-body sphere at its own offset, allowing for the contact margin.
+   A blocked sphere does not stop the search. Return the last clear index or NONE. */
 static __forceinline long biped_ragdoll_find_clear_sphere(byte const *input, s_biped_ragdoll_state *state)
 {
 	s_biped_movement_input const *movement = (s_biped_movement_input const *)input;
@@ -957,8 +972,9 @@ static inline bool movement_point_sample(s_havok_component *component,
 
 // Converts s_biped_movement_input into the fallen biped's velocity in s_biped_physics_move.
 // Ground friction and animation steering act before the platform velocity change is added.
-// The calculation sets aside 40 percent of the surface velocity and restores it at the end.
-// input is cast at each use: with a typed local the original compiler makes other code.
+// The settling test runs before the platform velocity change and the reserved 40 percent of conveyor velocity are
+// added. The calculation sets aside 40 percent of the surface velocity and restores it at the end. input is cast at
+// each use: with a typed local the original compiler makes other code.
 // @retail 0x1ec690
 inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state *state, byte *output)
 {
@@ -994,7 +1010,8 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
 		s_object_common_datum *object = OBJECT_DATUM_AT(((s_biped_movement_input const *)input)->support_object_index);
 		s_havok_component *support_component = havok_component_get(object->havok_component_index);
 		vector3f current_platform_velocity;
-		if (movement_point_sample(support_component, (point3f *)&((s_biped_movement_input const *)input)->position, &current_platform_velocity))
+		if (movement_point_sample(support_component,
+			(point3f *)&((s_biped_movement_input const *)input)->position, &current_platform_velocity))
 		{
 			vector3d_from_points3d((point3f const *)&state->previous_platform_velocity,
 				(point3f const *)&current_platform_velocity, &platform_delta);

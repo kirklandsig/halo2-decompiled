@@ -207,8 +207,9 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 	}
 }
 
-// Team incidents go straight to the allegiance system. Other events go to the actors
-// tracking the source, or to the whole clump if the source has no prop.
+// Team incidents go straight to the allegiance system, before any hearing test.
+// For other events, visit the actors with a reference to the source prop, even if they
+// have yet to notice it. With no such prop, visit the whole clump.
 // @retail 0x1fbe00
 void __stdcall ai_event_notify_clump(long clump_index, long source_index, long object_index,
 	bool test_hearing, dword const *clusters, s_ai_unit_event const *event)
@@ -395,6 +396,7 @@ void __stdcall ai_event_dispatch(long actor_index, long source_object_index, sho
 	// Explosions disturb flocks and player shots update the global shot time even if no actor heard them.
 	if (event->stimulus_kind == _ai_stimulus_detonation)
 		flock_on_nearby_event(&position);
-	else if (event->stimulus_kind == _ai_stimulus_gunfire && ((1 << unit->type) & k_object_unit_mask) && unit->player_index != NONE)
+	else if (event->stimulus_kind == _ai_stimulus_gunfire &&
+		((1 << unit->type) & k_object_unit_mask) && unit->player_index != NONE)
 		g_ai_shared_state->last_player_shot_time = g_game_time_globals->game_time;
 }

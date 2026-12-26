@@ -341,7 +341,10 @@ void bloom_overrides_allocate(void)
 void visibility_slots_begin_frame(void)
 {
 	long frame = g_render_frame_count;
-	if (frame >= 0 && (((g_frame_parameters.mode >= k_first_unused_frame_mode && g_frame_parameters.mode <= k_last_unused_frame_mode) && frame == g_visibility_test_storage.frame) || frame > g_visibility_test_storage.frame || !g_visibility_test_storage.frame))
+	if (frame >= 0 &&
+		(((g_frame_parameters.mode >= k_first_unused_frame_mode && g_frame_parameters.mode <= k_last_unused_frame_mode) &&
+			frame == g_visibility_test_storage.frame) ||
+			frame > g_visibility_test_storage.frame || !g_visibility_test_storage.frame))
 	{
 		for (long i = 0; i < k_visibility_slot_count; i++)
 			g_visibility_test_storage.visibility.slots[i].valid = false;
@@ -507,7 +510,9 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 	for (index = 0; index < g_visibility_test_storage.visibility.count; index++)
 	{
 		slot = &g_visibility_test_storage.visibility.slots[index];
-		if (slot->used && key->for_first_person == slot->for_first_person && key->player_index == slot->player_index && key->kind == slot->kind && key->owner_index == slot->owner_index && key->flare_index == slot->flare_index)
+		if (slot->used && key->for_first_person == slot->for_first_person &&
+			key->player_index == slot->player_index && key->kind == slot->kind &&
+			key->owner_index == slot->owner_index && key->flare_index == slot->flare_index)
 		{
 			found = true;
 			break;
@@ -858,6 +863,7 @@ PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte 
 void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *source, real *red, real *green, real *blue, byte order,
 	vector3f *direction, point3f const *position)
 {
+	// Callers pass &structure->samples. The count is read through the structure, the entries through source.
 	s_light_sample_structure const *structure = (s_light_sample_structure const *)g_level_baked_lighting->bsp;
 	if (structure->samples.count > 0)
 	{
@@ -1235,7 +1241,8 @@ bool __stdcall luminance_filter_set_states(void *context)
 	g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
 	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x2000;
 	D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
-	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, render_globals_get()->vertex_shaders[12].tag_index, 0);
+	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
+		render_globals_get()->vertex_shaders[_global_vertex_shader_screen_filter].tag_index, 0);
 	vertex_shader_apply(g_shader_storage.binding_cache);
 	return true;
 }
@@ -1249,9 +1256,10 @@ typedef long (__stdcall *visibility_draw_callback)(s_visibility_slot *slot, byte
 void __stdcall visibility_slots_draw(long player, dword mask, long const *indices, long count, bool query, visibility_draw_callback draw)
 {
 	long frame = (long)g_render_frame_count;
-	if (g_visibility_test_storage.active && g_visibility_test_storage.frame == frame && g_visibility_test_storage.player_index != NONE && g_visibility_test_storage.player_index == player)
+	if (g_visibility_test_storage.active && g_visibility_test_storage.frame == frame &&
+		g_visibility_test_storage.player_index != NONE && g_visibility_test_storage.player_index == player)
 	{
-		long set = frame % 3;
+		long set = frame % k_visibility_test_frame_count;
 		if (!indices)
 			count = g_visibility_test_storage.visibility.count;
 		for (long i = 0; i < count; ++i)
@@ -1262,7 +1270,7 @@ void __stdcall visibility_slots_draw(long player, dword mask, long const *indice
 			{
 				if (query)
 				{
-					long test = index * 3 + set;
+					long test = index * k_visibility_test_frame_count + set;
 					HRESULT status = S_OK;
 					if (bit_vector_has_bit(g_visibility_test_storage.visibility.bitsets[set], index))
 					{
@@ -1307,11 +1315,11 @@ void __stdcall visibility_slots_draw(long player, dword mask, long const *indice
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-// Passes value to the water draw callback for a new test. Without a slot the water is hidden.
-// Otherwise it counts as visible unless the slot is valid, its test bit is set in the set read this
-// frame and its stored visible fraction is zero.
+// Save the water plane's address for a new test. Without a slot the water is hidden.
+// With a slot, keep drawing until the set read this frame has a test bit and the valid slot's
+// stored visible fraction is zero.
 // @retail 0x3c270
-bool __stdcall water_test_visibility(dword value)
+bool __stdcall water_test_visibility(dword water_plane_address)
 {
 	s_slot_key key;
 	memset(&key, 0, sizeof(key));
@@ -1321,11 +1329,11 @@ bool __stdcall water_test_visibility(dword value)
 	key.kind = _visibility_slot_water;
 	key.owner_index = 0;
 	key.flare_index = 0;
-	long index = visibility_slot_find_or_add(&key, &value, sizeof(value));
+	long index = visibility_slot_find_or_add(&key, &water_plane_address, sizeof(water_plane_address));
 	if (index != NONE)
 	{
 		bool valid = false;
-		bool available;
+		bool test_bit_clear;
 		if (g_visibility_test_storage.active)
 		{
 			/* The barrier keeps the counter's read ahead of the slot's, to match the original's code. */
@@ -1337,21 +1345,21 @@ bool __stdcall water_test_visibility(dword value)
 				long frame = (counter + 1) % k_visibility_test_frame_count;
 				key.amount = PIN(slot->visible_fraction * g_visibility_slot_byte_scale, 0.0f, 1.0f);
 				valid = true;
-				available = (g_visibility_test_storage.visibility.bitsets[frame][index >> 5] & (1 << (index & 31))) == 0;
+				test_bit_clear = (g_visibility_test_storage.visibility.bitsets[frame][index >> 5] & (1 << (index & 31))) == 0;
 			}
 			else
 			{
 				key.amount = 0.0f;
-				available = false;
+				test_bit_clear = false;
 			}
 		}
 		else
 		{
 			key.amount = 0.0f;
-			available = false;
+			test_bit_clear = false;
 		}
-		visibility_slots_draw(player, 0x20, &index, 1, true, water_draw_visibility_quad);
-		if (valid && !available && !(key.amount > 0.0f))
+		visibility_slots_draw(player, k_visibility_slots_water, &index, 1, true, water_draw_visibility_quad);
+		if (valid && !test_bit_clear && !(key.amount > 0.0f))
 			return false;
 		return true;
 	}
@@ -1410,7 +1418,7 @@ void screen_grid_draw_radial(long target, real const *weights, long blend, dword
 // Sets one render target as the texture of all four stages, clamped at the edges and smoothly filtered.
 PRIVATE __forceinline void configure_filter_textures(long const &source)
 {
-	for (long stage = 0; stage < 4; ++stage)
+	for (long stage = 0; stage < k_texture_stage_count; ++stage)
 	{
 		texture_stage_bind_render_target(stage, (short)source);
 		sampler_state_write(stage, D3DTSS_MAXANISOTROPY, 0);
@@ -1447,7 +1455,7 @@ long render_filter_radial_blur(long count, long source, real radius, real low, r
 		weights[2] = current_radius * -0.33f;
 		weights[3] = 0.0f - current_radius;
 		configure_filter_textures(source);
-		screen_grid_draw_radial(target, weights, 10, k_color_write_all, false, false,
+		screen_grid_draw_radial(target, weights, _blend_mode_off, k_color_write_all, false, false,
 			1.0f, low, high, full_surface, NULL);
 		source = target;
 		target = alternate;
@@ -1523,13 +1531,13 @@ PRIVATE __forceinline void configure_filter_copy(void)
 	pixel_shader_apply(&g_render_pixel_shader_definition);
 }
 
-// first and second are the blur pass counts of the near layer and of the far layer, which is the main target.
+// Blur the near layer in the screen copy and the far layer in the main target.
 // The depth test marks pixels nearer than the split in alpha so the near layer can cover the far one.
 // For amounts between 0 and 1, each layer mixes its blurred and sharp images.
 // @retail 0x21a80
-void __stdcall render_filter_depth_of_field(real first, real second, real depth)
+void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, real depth)
 {
-	if (first > 0.0f || second > 0.0f)
+	if (near_passes > 0.0f || far_passes > 0.0f)
 	{
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x2000;
@@ -1537,7 +1545,7 @@ void __stdcall render_filter_depth_of_field(real first, real second, real depth)
 		D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
 		screen_quad_draw_textures(_render_target_screen_copy, _blend_mode_off, k_color_write_alpha, true, false, 0.0f - depth,
 			0.0f, 1.0f, 0, false, false);
-		if (first > 0.0f)
+		if (near_passes > 0.0f)
 		{
 			texture_stage_bind_render_target(0, _render_target_screen_copy);
 			sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
@@ -1553,8 +1561,8 @@ void __stdcall render_filter_depth_of_field(real first, real second, real depth)
 			sampler_state_write(0, D3DTSS_MIPFILTER, D3DTEXF_NONE);
 			configure_filter_copy();
 			screen_quad_draw_textures(_render_target_half_size_first, _blend_mode_off, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
-			long filtered = render_filter_blur(_render_target_half_size_first, first, 1.0f, 0.0f, _render_target_half_size_second, NONE, NONE, 1, 0, 0.0f, 0.0f);
-			real amount = PIN(pow(first > 1.0f ? 1.0f : first, 0.33f), 0.0f, 1.0f);
+			long filtered = render_filter_blur(_render_target_half_size_first, near_passes, 1.0f, 0.0f, _render_target_half_size_second, NONE, NONE, 1, 0, 0.0f, 0.0f);
+			real amount = PIN(pow(near_passes > 1.0f ? 1.0f : near_passes, 0.33f), 0.0f, 1.0f);
 			texture_stage_bind_render_target(0, (short)filtered);
 			texture_stage_set_sampling_mode(0, _texture_sampling_clamp_one_level);
 			// These calls stay out of line.
@@ -1573,14 +1581,14 @@ void __stdcall render_filter_depth_of_field(real first, real second, real depth)
 			configure_filter_copy();
 			screen_quad_draw_textures(_render_target_screen_copy, NONE, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
 		}
-		if (second > 0.0f)
+		if (far_passes > 0.0f)
 		{
 			texture_stage_bind_render_target(0, (short)g_render_main_target_index);
 			texture_stage_set_sampling_mode(0, _texture_sampling_clamp_one_level);
 			configure_filter_copy();
 			screen_quad_draw_textures(_render_target_half_size_first, _blend_mode_off, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
-			long filtered = render_filter_blur(_render_target_half_size_first, second, 1.0f, 0.0f, _render_target_half_size_second, NONE, NONE, 1, 0, 0.0f, 0.0f);
-			real amount = PIN(pow(second > 1.0f ? 1.0f : second, 0.33f), 0.0f, 1.0f);
+			long filtered = render_filter_blur(_render_target_half_size_first, far_passes, 1.0f, 0.0f, _render_target_half_size_second, NONE, NONE, 1, 0, 0.0f, 0.0f);
+			real amount = PIN(pow(far_passes > 1.0f ? 1.0f : far_passes, 0.33f), 0.0f, 1.0f);
 			texture_stage_bind_render_target(0, (short)filtered);
 			texture_stage_set_sampling_mode(0, _texture_sampling_clamp_one_level);
 #pragma inline_depth(0)
@@ -1599,16 +1607,17 @@ void __stdcall render_filter_depth_of_field(real first, real second, real depth)
 			screen_quad_draw_textures(g_render_main_target_index, NONE, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
 		}
 		texture_stage_bind_render_target(0, _render_target_screen_copy);
-		texture_stage_set_sampling_mode(0, 3);
+		texture_stage_set_sampling_mode(0, _texture_sampling_clamp_unsmoothed);
 		configure_filter_copy();
-		screen_quad_draw_textures(_render_target_frame_buffer, _blend_mode_premultiplied_alpha, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
+		screen_quad_draw_textures(_render_target_frame_buffer, _blend_mode_premultiplied_alpha, k_color_write_all,
+			false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
 	}
 }
 
 bool g_bloom_mask_drawn;
 
 // Blurs color above the brightness threshold and adds it back at the given strength. The glow mask
-// in the view's alpha is scaled by first_factor when enabled. Cutscene scripts can override the settings.
+// in the view's alpha is scaled by composite_alpha when enabled. Cutscene scripts can override the settings.
 // Blending reduces bloom over bright colors.
 // @retail 0x214f0
 void __stdcall render_filter_bloom(real passes, real brightness_threshold, real strength, real falloff,
@@ -1662,10 +1671,10 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 	strength = PIN(strength, 0.0f, 1.0f);
 	falloff = PIN(falloff, 0.0f, 1.0f);
 	scale = PIN(scale, 0.0f, 1.0f);
-	real first_input = first_factor;
-	if (first_input < 0.0f)
+	real unclamped_alpha = first_factor;
+	if (unclamped_alpha < 0.0f)
 		first_factor = 0.0f;
-	else if (first_input > 1.0f)
+	else if (unclamped_alpha > 1.0f)
 		first_factor = 1.0f;
 	second_factor = PIN(second_factor, 0.0f, 1.0f);
 	if (strength > 0.0f || first_factor > 0.0f)

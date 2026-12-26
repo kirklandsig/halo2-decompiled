@@ -3,8 +3,8 @@
 
 #include "data_array.h"
 
-/* Steps to the next record in use and returns false after the last one. Written this way to match the
-   original's code, here and in the callers. */
+/* The fields from data onward form an s_record_pool_iterator. Written this way to match the original's code, here and
+   in the callers. */
 // @retail 0x6b380
 bool data_datum_iterator_next(s_data_datum_iterator *iterator)
 {

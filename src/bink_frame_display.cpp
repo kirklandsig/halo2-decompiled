@@ -44,7 +44,8 @@ long bink_playback_ticks_remaining(void)
 	return result;
 }
 
-// Center the frame at its native size unless the movie fills the display.
+/* Draws the current frame of the movie, centered on the screen at the movie's own size, or stretched over
+   the whole screen if bit 4 of the player's flags is set. */
 // @retail 0x156960
 void bink_render_movie_quad(void)
 {

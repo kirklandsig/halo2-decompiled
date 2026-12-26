@@ -131,7 +131,8 @@ short polygon2d_clip_to_line(short count, point2f const *points, plane2f const *
 			if (sides[previous] == _clip_side_positive)
 			{
 				point2f const *previous_point = &points[previous];
-				if (polygon2d_write_clip_intersection(plane, &points[current], previous_point, output_count, capacity, &output[output_count]))
+				if (polygon2d_write_clip_intersection(plane, &points[current], previous_point,
+					output_count, capacity, &output[output_count]))
 				{
 					output_count++;
 				}
@@ -143,7 +144,8 @@ short polygon2d_clip_to_line(short count, point2f const *points, plane2f const *
 			if (side == _clip_side_positive && sides[previous] == _clip_side_negative)
 			{
 				point2f const *previous_point = &points[previous];
-				if (polygon2d_write_clip_intersection(plane, previous_point, current_point, output_count, capacity, &output[output_count]))
+				if (polygon2d_write_clip_intersection(plane, previous_point, current_point,
+					output_count, capacity, &output[output_count]))
 				{
 					output_count++;
 				}
@@ -432,7 +434,8 @@ bool polygon2d_is_point_within_margin(point2f const *point, real radius, short c
 		polygon2d_subtract_points(&points[next], current, &edge);
 		vector2f offset;
 		polygon2d_subtract_points(point, current, &offset);
-		// Keep the component copies for the length calculation in the original compiler.
+		// Keep the component copies for the length calculation in the original compiler. Squaring the distance test
+		// below avoids dividing by the edge length.
 		real edge_y = edge.j;
 		real edge_x = edge.i;
 		real length_squared = edge_x * edge_x + edge_y * edge_y;
@@ -473,7 +476,8 @@ bool polygon2d_is_point_inside(point2f const *points, short count, point2f const
 }
 
 /* Clips a nonempty polygon to the side the normal points to. In place, the input limit is 512 points.
-   Retained vertices carry their point_mask bits forward. Intersections set their bits and set clipped.
+   Retained vertices carry their point_mask bits forward. Intersections set their bits and set clipped
+   even if the duplicate check drops them. The mask has room for only 32 vertex bits.
    Each new point is dropped if it matches the first or previous output point within epsilon. */
 // @retail 0x23a6f0
 short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f const *points,
@@ -489,7 +493,7 @@ short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f cons
 		*clipped = false;
 	}
 
-	// Preserve the input in case the clipped polygon overflows.
+	// In place, protect unread edges and keep the original points for either copy below.
 	if (points == output)
 	{
 		memcpy(copy, points, count * sizeof(point2f));

@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* The simulation watcher tracks 16 player slots as players join, leave, swap slots or change settings.
-			Updates to the collection use slot numbers. Changes to existing players in the game also check their
-   keys so an update cannot affect a different player who now occupies the slot. */
+/* The simulation watcher tracks 16 player slots. Leaving reserves a slot for the returning player.
+   Removal frees it. The watcher updates its collection by slot number. When the game applies an
+   update to an existing player, it also checks the key in case someone else now occupies the slot. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -76,7 +76,8 @@ void simulation_player_collection_clear(s_simulation_player_collection *collecti
 	}
 }
 
-/* The same as data_datum_iterator_next, written out here to match the original's code. */
+/* The same as data_datum_iterator_next, written out here to match the original's code. The iterator holds both the
+   slot number and the player handle with its identifier in the high 16 bits. */
 static inline bool player_iterator_next(s_data_datum_iterator *iterator)
 {
 	s_record_pool *pool = iterator->data;
@@ -215,7 +216,8 @@ void simulation_player_collection_apply_update(s_simulation_player_collection *c
 
 /* Makes the update that swaps two slots, which may be empty, and carries it out on the collection. */
 // @retail 0x84e90
-void simulation_player_collection_swap(s_simulation_player_collection *collection, long player_index, s_simulation_player_update *update, long other_index)
+void simulation_player_collection_swap(s_simulation_player_collection *collection, long player_index,
+	s_simulation_player_update *update, long other_index)
 {
 	update->type = _player_change_swap;
 	update->player_index = player_index;
@@ -301,8 +303,8 @@ bool simulation_player_swap_slots(const s_simulation_player_update *update)
 	return result;
 }
 
-// Gives the player of an update its new configuration, if the key matches. The update is read through a
-// pointer to the parameter to match the original's code.
+// Apply the settings only if the slot still holds the player named by the key. The update is read through a pointer
+// to the parameter to match the original's code.
 // @retail 0x854c0
 bool __stdcall simulation_player_set_configuration(const s_simulation_player_update *update)
 {
@@ -365,8 +367,8 @@ static inline void creation_record_set_team(char *team, const s_simulation_playe
 }
 
 // Adds a player or readmits a matching player who left. No other slot may have the same key.
-// Active players need a known machine and unused controller and gamepad indices from 0 to 3 on it.
-// Records for players who already left omit the machine, controller and gamepad.
+// For an active player, controller_index names the user slot and gamepad_index names the controller
+// on a known machine. Both range from 0 to 3. Departed players need neither binding.
 // @retail 0x85140
 bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update *update)
 {
@@ -415,7 +417,7 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
 			return result;
 	}
 
-	// A machine cannot assign the same user or controller to two players.
+	// Check the existing players' local user and controller bindings on the matching machine.
 	if (!update->has_left_game)
 	{
 		iterator.data = g_player_records;

@@ -119,7 +119,7 @@ inline real distance3d_fast(point3f const *from, point3f const *to)
 	return (real)sqrt(dy * dy + (dx * dx + dz * dz));
 }
 
-// A friendly driver stops after watching a player for more than two seconds.
+// A friendly driver stops once accumulated player attention exceeds two seconds of ticks.
 // @retail 0x1bc420
 short __stdcall actor_behavior_vehicle_halt_priority(long actor_index)
 {
@@ -245,7 +245,7 @@ short __stdcall actor_behavior_vehicle_collect_priority(long actor_index)
 	return result;
 }
 
-// Chooses the nearest ally on foot to drive to. Fails when there is none.
+// On the first start, choose the nearest clump member on foot or fail. Later starts keep the chosen ally.
 // @retail 0x1bc810
 bool __stdcall actor_behavior_vehicle_collect_start(long actor_index, s_slot *slot)
 {
@@ -283,7 +283,8 @@ bool __stdcall actor_behavior_vehicle_collect_move(long actor_index, s_slot *slo
 		actor_update_path_location(state->ally_index);
 		if (other->path_location.sector_index != NONE)
 		{
-			result = actor_set_point_goal(actor_index, &other->path_location.point, other->path_location.sector_index, NONE, false);
+			result = actor_set_point_goal(actor_index, &other->path_location.point,
+				other->path_location.sector_index, NONE, false);
 			if (!result && state->can_change_target)
 			{
 				state->ally_index = actor_find_nearest_ally_afoot(actor_index, state->ally_index);
@@ -362,7 +363,7 @@ bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot
 			request.preferred_reference = actor->claimed_firing_position;
 		}
 
-		// Reuse any path the search found when adopting the position.
+		// A failed search can fall back to a reusable claim. Only a fresh search can supply a path in scratch.
 		byte *scratch = ai_scratch_buffer_get();
 		long owner_index;
 		bool has_search_path;
@@ -398,7 +399,7 @@ void __stdcall actor_behavior_vehicle_combat_control(long actor_index, s_slot *s
 	actor->wants_to_fire = true;
 }
 
-// Alert states 1 to 9, riding along.
+// Alert states 1 to 9, riding along. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_vehicle_exit_trigger_mask = k_alert_passenger_mask;
 
 s_slot_handler_0 g_actor_behavior_vehicle_exit =
@@ -408,7 +409,7 @@ s_slot_handler_0 g_actor_behavior_vehicle_exit =
 static c_slot_mask_initializer actor_vehicle_exit_initialize_mask(
 	g_actor_behavior_vehicle_exit.mask, g_actor_behavior_vehicle_exit_trigger_mask);
 
-// Alert states 1 to 9, driving or riding along.
+// Alert states 1 to 9, driving or riding along. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_vehicle_escape_trigger_mask = k_alert_driver_or_passenger_mask;
 
 s_slot_handler_0 g_actor_behavior_vehicle_escape =
@@ -440,7 +441,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_collect =
 	(t_slot_proc)actor_behavior_vehicle_collect_move, 0, actor_behavior_vehicle_collect_control
 };
 
-// Alert states 7 to 9, driving.
+// Alert states 7 to 9, driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_vehicle_combat_mask = k_combat_driver_mask;
 
 s_slot_handler_2 g_actor_behavior_vehicle_combat =
@@ -501,7 +502,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 							goto done;
 					}
 
-					// Even without a reservation, a nearby player keeps the exit timer running.
+					// Give a nearby player time to board even without a reservation.
 					long unit_index = ((s_player_datum *)iterator.datum)->unit_index;
 					if (unit_index != NONE)
 					{
@@ -514,7 +515,8 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 						real dz = unit_point.z - vehicle_point.z;
 						if (dx * dx + dy * dy + dz * dz < k_player_proximity_squared)
 						{
-							short minimum_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * k_nearby_player_delay_seconds);
+							short minimum_ticks = (short)real_to_long(
+								(real)g_game_time_globals->ticks_per_second * k_nearby_player_delay_seconds);
 							if (actor->vehicle_exit_delay_ticks < minimum_ticks)
 								actor->vehicle_exit_delay_ticks = minimum_ticks;
 							goto done;
@@ -529,12 +531,13 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 			while (false);
 		}
 
-		// An alert gunner keeps at least ten seconds on the exit timer.
+		// At alert state 3 or higher, gunners keep at least ten seconds on the exit timer.
 		if (actor->is_gunner)
 		{
 			if (actor->alert_state >= k_alert_fast_notice)
 			{
-				short minimum_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * k_alert_gunner_delay_seconds);
+				short minimum_ticks = (short)real_to_long(
+					(real)g_game_time_globals->ticks_per_second * k_alert_gunner_delay_seconds);
 				if (actor->vehicle_exit_delay_ticks < minimum_ticks)
 					actor->vehicle_exit_delay_ticks = minimum_ticks;
 				allow_exit = false;

@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Keyframed bodies follow supplied velocities. Zero inverse mass and inertia keep forces and
-// impulses from changing their motion.
+// Keyframed bodies follow supplied velocities and ignore forces and impulses.
+// They give the solver zero inverse mass and zero inverse inertia.
 #include "havok_motion_accessors.h"
 
 // @retail 0x3193c0

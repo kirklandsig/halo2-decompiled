@@ -675,11 +675,10 @@ void sound_system_initialize(void)
 		system->changing_pause = false;
 		sound_cache_initialize();
 
-		// Start with one environment covering the full circle and one empty slot.
+		// Both environment slots start empty; the first gets a full-circle arc and the second zero.
 		sound_environment_clear(&SOUND_SYSTEM->environments[0], 2.0f * k_pi);
 		sound_environment_clear(&SOUND_SYSTEM->environments[1], 0.0f);
 
-		// Keep pending sounds in the pool until they can claim a voice.
 		g_sound_sources = record_pool_new_in_static_memory(k_maximum_sound_sources, "sound sources", sizeof(s_sound_playback));
 		g_sound_voices = (s_sound_voice *)sound_static_allocate(k_maximum_sound_voices * sizeof(s_sound_voice));
 		if (g_sound_sources && g_sound_voices)
@@ -1216,7 +1215,6 @@ long sound_class_apply_ducking(short class_index)
 					if (ducking->fade_out_time >= k_minimum_sound_fade_seconds &&
 						ducking->fade_out_time + ducking->hold_time > elapsed)
 					{
-						// Carry the unfinished release into the new fade.
 						real overlap = ducking->fade_out_time * ((elapsed - ducking->hold_time) / ducking->fade_in_time);
 						real fraction = 1.0f > (sound_system->ambience_fade - elapsed + overlap) / ducking->fade_in_time
 							? (sound_system->ambience_fade - elapsed + overlap) / ducking->fade_in_time
@@ -1247,7 +1245,8 @@ long sound_class_apply_ducking(short class_index)
 
 				if (ducking->fade_out_time >= k_minimum_sound_fade_seconds)
 				{
-					// Only the hold time is divided by the fade time. The release then lasts one second.
+					/* The hold time alone is divided by the fade time, so the release always takes one
+					   second and starts after that quotient. This is how the original does it. */
 					real progress = sound_system->previous_ambience_fade - ducking->hold_time / ducking->fade_out_time;
 					real fraction = 0.0f > progress ? 0.0f : (progress > 1.0f ? 1.0f : progress);
 
@@ -2111,8 +2110,10 @@ static __forceinline long sound_local_player_first_index(void)
 	return result;
 }
 
-// Test the nearest active listener for a world sound. Forced and mixed outputs skip the range
-// check and fall back to the first player if unreachable. Other spaces use that player at distance zero.
+/* Tests only the nearest active listener for a world sound. If unreachable or out of range, it returns
+   NONE. A location that forces audibility or adds the output without a position bypasses the range check and
+   falls back to the first local player.
+   Sounds outside world space use the first local player at distance zero. */
 // @retail 0x127d00
 long __stdcall sound_source_find_listener(s_sound_source_location const *source, real maximum_distance, real *distance)
 {
@@ -2170,8 +2171,8 @@ long __stdcall sound_source_find_listener(s_sound_source_location const *source,
 extern real const g_sound_milliseconds_per_unit;
 real g_sound_delay_per_unit = g_sound_milliseconds_per_unit;
 
-// Choose a listener and report why a sound would be skipped. Forced and mixed outputs
-// bypass the distance and loudness thresholds here. A random skip still applies.
+/* Tests playback and selects a listener. The same locations as above bypass the range and -64 dB checks. The
+   optional reason is an e_sound_start_failure. */
 // @retail 0x126c30
 bool sound_can_be_heard(s_sound_play_state *state, long tag_index, long *listener_index, long *reason)
 {
@@ -2787,7 +2788,7 @@ void sound_playbacks_update(void)
 			goto skip_to_next;
 		}
 
-		// A higher stage can supersede a start from the same tick.
+		// A higher stage can supersede a start at the same sound time.
 		if (limit && sound->rate_limit_stage_index != NONE && sound->rate_limit_stage_index < limit->active_stage_index &&
 			sound->start_time == limit->previous_check_time && sound->start_time < limit->end_time)
 		{
@@ -2824,7 +2825,7 @@ void sound_playbacks_update(void)
 					maximum = sound_playback_bounds_by_index(current->playback_bounds_index)->maximum_distance;
 			}
 
-			// Crossfade only when the sound loses or regains its listener.
+			// Fade only when the sound loses or regains its listener.
 			long listener = sound_source_find_listener(location, maximum, NULL);
 			if (listener == NONE)
 			{
@@ -2853,7 +2854,7 @@ void sound_playbacks_update(void)
 }
 
 /* sound_listener_test_voice_obstruction writes the two hits and three attenuation values.
-   The driver reads those values as a vector in the same order. */
+   sound_voice_update_position reads those values as a vector in the same order. */
 struct s_voice_position_entry
 {
 	long listener_index;
@@ -2907,7 +2908,7 @@ static inline void sound_buffer_mark_seen(dword *seen, long index)
 // @retail 0x129100
 void sound_voices_gather_obstruction_tests(s_voice_position_batch *batch, vector3f **buffers, vector3f **channels)
 {
-	dword seen[(k_maximum_obstruction_tests + 31) / 32];
+	dword seen[3];
 
 	memset(seen, 0, sizeof(seen));
 	for (long i = 0; i < SOUND_SYSTEM->voice_count; i++)
@@ -3330,7 +3331,7 @@ CHECK_OFFSET(s_looping_effect_playback, effect_data_size, 0x41c);
    then the routing, effects and impulse. */
 struct s_sound_channel_settings
 {
-	dword flags;
+	dword unknown00;
 	long format;	/* e_sound_sample_rate */
 	real pitch;
 	long gain;
@@ -3367,7 +3368,7 @@ void sound_voice_update_one_shot(short voice_index, s_decibels output_gain, s_lo
 	s_sound_definition *definition = sound_definition_get(sound->definition_index);
 	s_sound_channel_settings settings;
 	/* The two parts are cleared separately to match the original's code. */
-	settings.flags = 0;
+	settings.unknown00 = 0;
 	memset((byte *)&settings + offsetof(s_sound_channel_settings, format), 0,
 		offsetof(s_sound_channel_settings, routing_flags) - offsetof(s_sound_channel_settings, format));
 	settings.routing_flags = 0;

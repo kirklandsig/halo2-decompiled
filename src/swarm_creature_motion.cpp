@@ -33,8 +33,8 @@ enum
 #define k_cs_action_move_direction 1
 #define k_cs_action_swarm_go_to 0x40
 
-// Finds the velocity for a leap to the target. If the first attempt fails and the minimum speed is
-// positive and below maximum_speed, it retries at the minimum plus 0.01. The retry can exceed the limit.
+// The ballistic solver writes the minimum speed back into speed. On failure, retry at that minimum
+// plus 0.01 if the minimum is positive and below maximum_speed. The retry can exceed the limit.
 // @retail 0x2900b0
 bool swarm_creature_solve_launch_velocity(long object_index, point3f const *target_position, real speed, real maximum_speed,
 	vector3f *launch_velocity)

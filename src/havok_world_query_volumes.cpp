@@ -34,7 +34,7 @@ inline int havok_world_find_volume(s_havok_volumes const &objects, c_havok_overl
 			return i;
 		}
 	}
-	return -1;
+	return NONE;
 }
 
 class c_contact_query_world : public s_havok_volume_overlap_world
@@ -44,8 +44,8 @@ public:
 	void remove(void *volume);
 };
 
-// A placed shape needs the world's collision tolerance to compute its bounds. The world assigns
-// the volume an ID before dispatching overlaps and takes a reference before notifying listeners.
+// A placed shape needs the world's collision tolerance to compute its bounds. The volume's
+// ID is the key used to sort its overlap pairs. The world takes a reference before notifying listeners.
 // @retail 0x30e4b0
 void *c_contact_query_world::add(void *volume)
 {

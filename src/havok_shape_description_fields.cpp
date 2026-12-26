@@ -46,7 +46,7 @@ struct s_havok_empty_shape_pair : s_havok_shape_description
 	s_havok_empty_shape_pair();
 };
 
-// Initializes the extra field to zero after the base constructor clears the shape user value.
+// A new wrapper description starts with a zero user value and no child shape.
 // @retail 0x2fc500
 s_havok_empty_shape_pair::s_havok_empty_shape_pair()
 {

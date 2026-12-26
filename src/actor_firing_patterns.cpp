@@ -47,10 +47,10 @@ enum
 #define k_one_minus_cosine_30_degrees 0.1339746117591858f
 #define k_sine_30_degrees 0.5f
 #define k_scatter_height 1.5f
-#define k_scatter_half_turn 3.1415927410125732f
+#define k_scatter_half_turn k_unit_half_turn
 #define k_scatter_clearance 0.1f
 
-// Delayed fire needs a remembered threat but no current firing target.
+// Delayed fire needs a remembered threat, an empty firing target and at least 2.5 seconds since contact.
 PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *actor)
 {
 	bool result = false;
@@ -130,16 +130,16 @@ CHECK_OFFSET(s_combat_delay, delay_upper, 0x4c);
 bool actor_start_initial_fire_delay(long actor_index, s_combat_delay const *delay)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	bool engaged = actor->is_fire_forced;
+	bool skip_delay = actor->is_fire_forced;
 
 	if (actor->target_type == k_actor_target_prop && prop_node_get(actor->target_prop_ref_index)->state >= _prop_remembered)
-		engaged = true;
-	if (!engaged && delay)
+		skip_delay = true;
+	if (!skip_delay && delay)
 	{
-		real seconds = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, delay->delay_lower, delay->delay_upper);
-
-		seconds *= game_lookup_difficulty_modifier(g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : _game_difficulty_normal,
-			k_initial_fire_delay_row);
+		real seconds = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__,
+			delay->delay_lower, delay->delay_upper);
+		seconds *= game_lookup_difficulty_modifier(g_current_game->game_type == _game_state_campaign ?
+			g_current_game->difficulty : _game_difficulty_normal, k_initial_fire_delay_row);
 		actor->firing_state_ticks = (short)real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
 	}
 	else
@@ -147,7 +147,7 @@ bool actor_start_initial_fire_delay(long actor_index, s_combat_delay const *dela
 		actor->firing_state_ticks = 0;
 	}
 
-	return !engaged;
+	return !skip_delay;
 }
 
 /* The wait between bursts, in seconds, in a firing pattern (s_combat_blend_values). */
@@ -160,8 +160,7 @@ struct s_combat_wait_range
 CHECK_OFFSET(s_combat_wait_range, lower, offsetof(s_combat_blend_values, minimum_separation_time));
 CHECK_OFFSET(s_combat_wait_range, upper, offsetof(s_combat_blend_values, maximum_separation_time));
 
-// Sets the wait until the next burst: a random time from the range, times the difficulty modifier of the
-// team.
+// Scale the random wait between bursts by the team's difficulty modifier.
 // @retail 0x1fed70
 void actor_set_recovery_time(long actor_index, s_combat_wait_range const *range)
 {
@@ -218,7 +217,8 @@ bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_va
 	long weapon_index = actor_find_active_weapon(actor_index);
 	if (weapon_index != NONE)
 	{
-		s_combat_blend_block *block = (s_combat_blend_block *)actor_get_character_firing_pattern_settings(actor_index, moving_object_get(weapon_index)->tag_index);
+		s_combat_blend_block *block = (s_combat_blend_block *)actor_get_character_firing_pattern_settings(
+			actor_index, moving_object_get(weapon_index)->tag_index);
 		if (block && block->count > 0)
 		{
 			// A lone pattern supplies all values without interpolation.
@@ -255,7 +255,8 @@ bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_va
 	return result;
 }
 
-// Gunners accept any vehicle occupant. On foot, only a nonplayer among enemies qualifies.
+// A target in a vehicle qualifies immediately. A target on foot must be a nonplayer with at least
+// three enemies of the gunner within six units of its position, counting swarm creatures individually.
 PRIVATE __forceinline bool actor_has_special_fire_target(long actor_index)
 {
 	bool result = true;
@@ -273,7 +274,7 @@ PRIVATE __forceinline bool actor_has_special_fire_target(long actor_index)
 	return result;
 }
 
-// Recheck the gunner target after the chance roll.
+// Tests the target once more before a special attack is used; only gunner attacks have a condition.
 // @retail 0x1fdce0
 bool actor_can_commit_special_fire(long actor_index, short special_type)
 {
@@ -334,7 +335,8 @@ bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direc
 				object_index = node->object_index;
 		}
 
-		// Ballistic shots keep the launch solution. Linear shots start at the supplied origin.
+		// Start with the ballistic launch direction or aim from the supplied origin.
+		// The angle limit below applies to both.
 		if (actor->ballistic_arc_flag)
 		{
 			*direction = actor->launch_direction;
@@ -398,7 +400,8 @@ void actor_scatter_aim_point(point3f *point, real distance)
 	start.x = g_real_math_up3d->i * k_scatter_height + point->x;
 	start.y = g_real_math_up3d->j * k_scatter_height + point->y;
 	start.z = g_real_math_up3d->k * k_scatter_height + point->z;
-	real angle = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -k_scatter_half_turn, k_scatter_half_turn);
+	real angle = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__,
+		-k_scatter_half_turn, k_scatter_half_turn);
 	vector3f radial;
 	radial.i = (real)cos(angle);
 	radial.j = (real)sin(angle);

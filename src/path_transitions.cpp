@@ -84,8 +84,9 @@ struct s_transition_character
 	word marker_flags;
 };
 
-/* A surface record of the pathfinding data. What the words of vertices mean depends on the type, see
-   path_build_transition_endpoints. */
+/* For jumps, vertices names the two takeoff vertices followed by the two landing vertices.
+   For climbs and vertical moves, vertices[0] is the destination sector. The position and direction
+   use words 2 and 3 for climbs, 1 and 2 for vertical moves. See s_path_surface_link_view in path.cpp. */
 struct s_transition_surface
 {
 	short type;
@@ -111,8 +112,8 @@ struct s_transition_collision
 	s_collision_test_result prefix;
 };
 
-// Whether a jump of the type gets from start to end: the drop must be below the type's limit, and its launch
-// speed must be enough for the arc. With a second pair of points the jump must be possible for both.
+// Tests the high arc at the jump type's launch speed for each supplied pair of points.
+// The larger drop must be strictly below the type's limit. A limit of zero skips the drop test.
 // @retail 0x26f150
 bool path_is_jump_feasible(short jump_type, point3f const *start, point3f const *alternate_start,
 	point3f const *end, point3f const *alternate_end)
@@ -173,7 +174,8 @@ bool path_can_climb_height(point3f const *start, point3f const *end, s_path_sett
 	long climb_flags = ((dword)settings->marker_flags >> k_climb_marker_flags_shift) & k_climb_marker_shifted_mask;
 	for (short climb_type = 0; climb_type < k_climb_type_count; climb_type++)
 	{
-		if ((climb_flags & (1 << climb_type)) && climb_type >= 0 && climb_type < k_climb_type_count && g_globals_tag && g_globals_tag->ai_globals_count > 0)
+		if ((climb_flags & (1 << climb_type)) && climb_type >= 0 && climb_type < k_climb_type_count &&
+			g_globals_tag && g_globals_tag->ai_globals_count > 0)
 		{
 			real_bounds bounds =
 			{
@@ -201,7 +203,8 @@ bool path_can_vault_height(point3f const *start, point3f const *end, s_path_sett
 	s_tag_header_globals *globals = g_globals_tag;
 	for (short vault_type = 0; vault_type < k_vault_type_count; vault_type++)
 	{
-		if ((vault_flags & (1 << vault_type)) && vault_type >= 0 && vault_type < k_vault_type_count && globals && globals->ai_globals_count > 0)
+		if ((vault_flags & (1 << vault_type)) && vault_type >= 0 && vault_type < k_vault_type_count &&
+			globals && globals->ai_globals_count > 0)
 		{
 			real_bounds bounds =
 			{
@@ -323,7 +326,7 @@ bool path_project_onto_marker(s_object_marker const *marker, point3f const *posi
 		}
 		else
 		{
-			/* The repeated clamp matches the original's code. */
+			/* A short span allows either endpoint. The repeated clamp matches the original's code. */
 			if (distance < 0.f)
 			{
 				distance = 0.f;
@@ -342,7 +345,8 @@ bool path_project_onto_marker(s_object_marker const *marker, point3f const *posi
 	return true;
 }
 
-// Copies the nearest upright leap marker and optionally projects the actor onto its span with an end margin.
+// Chooses the upright leap marker whose origin is nearest to the actor. Only after choosing
+// does it project the actor onto the span, if a point was requested.
 // @retail 0x26fc80
 bool path_choose_leap_marker(long actor_index, long object_index, real margin, void *marker_out, point3f *point)
 {
@@ -456,7 +460,8 @@ bool path_choose_climb_marker(long actor_index, long object_index, real margin, 
 			{
 				vector3f segment;
 				path_scale_vector(&markers[marker_index].matrix.up, markers[marker_index].scale, &segment);
-				real distance_squared = path_point_to_segment_distance_squared(&markers[marker_index].matrix.position, &segment, &actor->position);
+				real distance_squared = path_point_to_segment_distance_squared(
+					&markers[marker_index].matrix.position, &segment, &actor->position);
 				if (best_distance_squared > distance_squared)
 				{
 					best_distance_squared = distance_squared;
@@ -565,8 +570,10 @@ bool path_align_animation_starts(long actor_index, long mode, long set, long tar
 		transform4x3f source;
 	} matrices;
 	if (path_build_animation_start_transform(actor->unit_index, mode, set, position, forward, &matrices.source) &&
-		unit_animation_get_start_matrix(actor->unit_index, target_mode, target_set, k_animation_start_lookup_flags, &matrices.local, false))
+		unit_animation_get_start_matrix(actor->unit_index, target_mode, target_set,
+			k_animation_start_lookup_flags, &matrices.local, false))
 	{
+		// Undo the second animation's local start offset to find its placement in the world.
 		matrix4x3_invert(&matrices.local, &matrices.inverse);
 		matrix4x3_concatenate(&matrices.source, &matrices.inverse, &matrices.local);
 		if (out_position)
@@ -693,6 +700,7 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 		/* Jumps use the same fraction along the takeoff and landing segments. The parent projects onto
 		   the takeoff segment at least one radius from each end, or halfway if it is too short.
 		   If either segment has zero length, both points come from the first vertex of their segment. */
+		/* The vertex words are unsigned. Widening them to long can never give NONE. */
 		if (parent_point && (long)surface->vertices[0] != NONE && (long)surface->vertices[1] != NONE &&
 			(long)surface->vertices[2] != NONE && (long)surface->vertices[3] != NONE)
 		{

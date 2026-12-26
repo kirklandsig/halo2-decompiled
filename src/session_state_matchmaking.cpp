@@ -14,9 +14,9 @@
 #include "matchmaking_gather.h"
 #include "network_session_leave_query.h"
 
-/* Runs the step of the party's current mode. Losing the party returns the manager to the state without a
-   session. Once the status is anything but running, the party returns to the lobby, unless a match has
-   started. A true result asks the manager to run another step immediately. */
+/* The party's mode selects the next matchmaking step. Losing the party takes the manager to
+   the no-session state. A failed or stopped search takes it back to pre-game.
+   A true result asks the manager for another update. Pending state changes take priority. */
 // @retail 0x706f0
 bool c_session_state_matchmaking::update()
 {
@@ -24,8 +24,8 @@ bool c_session_state_matchmaking::update()
 	s_session_owner *session_owner = owner;
 	c_network_game_session *party = session_owner->party_session;
 	c_network_game_session *match = session_owner->match_session;
-	long phase = party->state;
-	if (!phase || network_session_has_begun_leaving(party))
+	long party_state_or_mode = party->state;
+	if (!party_state_or_mode || network_session_has_begun_leaving(party))
 	{
 		session_owner_request_state(session_owner, _session_manager_state_none, 0, 0);
 		status = _matchmaking_status_inactive;
@@ -35,6 +35,7 @@ bool c_session_state_matchmaking::update()
 	/* The host of the party sets up the search and watches for what ends it. */
 	if (party->is_session_host())
 	{
+		// Each check can end matchmaking. Keep the first status that stops the search.
 		if (status == _matchmaking_status_running && !was_host_on_enter)
 			status = _matchmaking_status_party_host_changed;
 		if (status == _matchmaking_status_running && !is_setup_done)
@@ -65,9 +66,12 @@ bool c_session_state_matchmaking::update()
 	}
 
 	/* The step of the party's mode. */
+
+	// is_search_active is the first byte of the embedded s_session_search.
 	if (is_search_active)
 		session_search_update((s_session_search *)&is_search_active);
 	matchmaking_update_round_registration(this);
+
 	if (status == _matchmaking_status_running)
 	{
 		switch (party->session_mode)
@@ -102,14 +106,18 @@ bool c_session_state_matchmaking::update()
 		}
 	}
 
-	/* The step can change the party's mode. The search stays open while the party can still come back to it. */
-	phase = party->session_mode;
-	if (phase != _network_session_mode_matchmaking_search && phase != _network_session_mode_matchmaking_joining &&
-		phase != _network_session_mode_matchmaking_party_transfer &&
-		phase != _network_session_mode_matchmaking_joined_wait && is_search_active)
+
+	/* Read the mode again after the step. Joining, transferring and waiting can all send the
+	   party back to the same search if the match falls through. */
+	party_state_or_mode = party->session_mode;
+	if (party_state_or_mode != _network_session_mode_matchmaking_search && party_state_or_mode != _network_session_mode_matchmaking_joining &&
+		party_state_or_mode != _network_session_mode_matchmaking_party_transfer &&
+		party_state_or_mode != _network_session_mode_matchmaking_joined_wait && is_search_active)
 		session_search_stop(&is_search_active);
 
 	/* Matchmaking has ended without a match: back to the lobby. */
+
+	// On success, matchmaking_enter_started_match has already requested the next manager state.
 	if (status != _matchmaking_status_running && status != _matchmaking_status_match_started)
 	{
 		if (party->is_session_host())

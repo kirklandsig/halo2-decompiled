@@ -76,7 +76,7 @@ __forceinline void player_control_reset_aim_target(s_aim_target *target)
 	target->flags = 0;
 }
 
-/* Turn rates and carrier angles share storage to match the original's code. */
+/* Once the stick rates have been applied, the same pairs hold the carrier's current and previous angles. */
 union s_player_control_angle_pair
 {
 	real turn_rates[k_turn_axis_count];
@@ -122,9 +122,9 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 			&g_input_globals.gamepad_states[(short)controller_index];
 		input_context->gamepad = gamepad;
 		byte button_frames[k_gamepad_action_count];
-		word button_times[k_gamepad_action_count];
+		word button_hold_ms[k_gamepad_action_count];
 		memset(button_frames, 0, sizeof(button_frames));
-		memset(button_times, 0, sizeof(button_times));
+		memset(button_hold_ms, 0, sizeof(button_hold_ms));
 		s_player_control_gamepad_state const *state =
 			&((s_player_gamepad_storage *)g_input_gamepad_globals)->mapped[controller_index];
 		mapped_input = *state;
@@ -207,10 +207,12 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 			stick_rates_or_previous_angles.turn_rates[_turn_pitch] = player_control_sample_response_curve(
 				control_settings->response_curve_count, control_settings->response_curve, stick_pitch) *
 				base_rates_or_carrier_angles.turn_rates[_turn_pitch];
-			player_control_ramp_turn_rate(&stick_rates_or_previous_angles.turn_rates[_turn_yaw], &control_state->yaw_hold_time,
-				stick_yaw, &control_settings->ramp_threshold, &control_settings->yaw_ramp, frame_seconds);
-			player_control_ramp_turn_rate(&stick_rates_or_previous_angles.turn_rates[_turn_pitch], &control_state->pitch_hold_time,
-				stick_pitch, &control_settings->ramp_threshold, &control_settings->pitch_ramp, frame_seconds);
+			player_control_ramp_turn_rate(&stick_rates_or_previous_angles.turn_rates[_turn_yaw],
+				&control_state->yaw_hold_time, stick_yaw, &control_settings->ramp_threshold,
+				&control_settings->yaw_ramp, frame_seconds);
+			player_control_ramp_turn_rate(&stick_rates_or_previous_angles.turn_rates[_turn_pitch],
+				&control_state->pitch_hold_time, stick_pitch, &control_settings->ramp_threshold,
+				&control_settings->pitch_ramp, frame_seconds);
 
 			// Zoom reduces both turn rates by the same magnification.
 			if (control_state->unit_index != NONE && control_state->desired_zoom_level != NONE)
@@ -254,8 +256,10 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 				real aim_pitch_rate = aim_turn_rates.j;
 				aim_yaw_rate = PIN(aim_yaw_rate, -k_maximum_tracking_yaw, k_maximum_tracking_yaw);
 				aim_pitch_rate = PIN(aim_pitch_rate, -k_half_pi, k_half_pi);
-				yaw_rate = aim_yaw_rate * tracking_weight + stick_weight * stick_rates_or_previous_angles.turn_rates[_turn_yaw];
-				pitch_rate = aim_pitch_rate * tracking_weight + stick_weight * stick_rates_or_previous_angles.turn_rates[_turn_pitch];
+				yaw_rate = aim_yaw_rate * tracking_weight +
+					stick_weight * stick_rates_or_previous_angles.turn_rates[_turn_yaw];
+				pitch_rate = aim_pitch_rate * tracking_weight +
+					stick_weight * stick_rates_or_previous_angles.turn_rates[_turn_pitch];
 			}
 			else
 			{
@@ -289,8 +293,10 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 								// On the first frame aboard, only remember the carrier direction.
 								if (carrier_index == control_state->carrier_object_index)
 								{
-									vector3f_get_yaw_and_pitch(&base_rates_or_carrier_angles.angles, &aim_rates_or_carrier_forward);
-									vector3f_get_yaw_and_pitch(&stick_rates_or_previous_angles.angles, &control_state->carrier_forward);
+									vector3f_get_yaw_and_pitch(&base_rates_or_carrier_angles.angles,
+										&aim_rates_or_carrier_forward);
+									vector3f_get_yaw_and_pitch(&stick_rates_or_previous_angles.angles,
+										&control_state->carrier_forward);
 									input_sample->yaw_delta += base_rates_or_carrier_angles.angles.i -
 										stick_rates_or_previous_angles.angles.i;
 									input_sample->pitch_delta += base_rates_or_carrier_angles.angles.j -
@@ -330,7 +336,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 			if (!(control_state->blocked_buttons & (1 << button_index)))
 			{
 				button_frames[button_index] = mapped_input.button_frame_count[button_index];
-				button_times[button_index] = mapped_input.button_hold_time[button_index];
+				button_hold_ms[button_index] = mapped_input.button_hold_time[button_index];
 			}
 		}
 
@@ -377,7 +383,8 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 			input_sample->offhand_fire_pressure = mapped_input.left_trigger_pressure;
 		}
 
-		/* Losing a weapon while firing with both hands blocks the second trigger until release. */
+		/* With two weapons, save the offhand trigger for firing and suppress its usual action.
+		   If either weapon goes away while that trigger is down, suppress both uses until release. */
 		long offhand_fire_frames = button_frames[mapped_input.dual_fire_button_index];
 		byte *trigger_button_frames = &button_frames[mapped_input.dual_fire_button_index];
 		if (control_state->unit_index != NONE &&
@@ -398,7 +405,8 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 				control_state->is_dual_fire_held = 0;
 		}
 
-		// Several unit controls follow the same trigger, even with one weapon.
+		// The offhand trigger also supplies boost (bit 11) and the vehicle control on bit 14.
+		// On a biped, bit 14 also requests a lowered weapon.
 		SET_FLAG(input_sample->action_buttons, _input_primary_fire_held_bit, button_frames[_gamepad_action_fire] != 0);
 		SET_FLAG(input_sample->action_buttons, _input_offhand_trigger_21_bit, offhand_fire_frames != 0);
 		SET_FLAG(input_sample->action_buttons, _input_secondary_fire_held_bit, offhand_fire_frames != 0);
@@ -439,19 +447,22 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 		if (gamepad_state && gamepad_state->button_frames_down[_lower_weapon_button])
 			input_sample->request_flags |= k_input_lower_weapon;
 
-		// Each interaction button reports both the press and the hold threshold.
+		// Report whether each button is down and whether it has reached the hold threshold.
+		// player_action_update_latches derives presses and releases on the simulation tick.
 		long hold_threshold_milliseconds = real_truncate(
-			((s_player_look_settings *)g_globals_tag->player_control)->interaction_hold_seconds * k_input_milliseconds_per_second);
+			((s_player_look_settings *)g_globals_tag->player_control)->interaction_hold_seconds *
+			k_input_milliseconds_per_second);
 		SET_FLAG(input_sample->interaction_flags, (long)_interaction_use_down_bit,
 			button_frames[_gamepad_action_use_or_reload] > 0);
 		SET_FLAG(input_sample->interaction_flags, (long)_interaction_use_held_bit,
-			button_times[_gamepad_action_use_or_reload] >= hold_threshold_milliseconds);
+			button_hold_ms[_gamepad_action_use_or_reload] >= hold_threshold_milliseconds);
 		SET_FLAG(input_sample->interaction_flags, (long)_interaction_switch_down_bit,
 			button_frames[_gamepad_action_switch_weapon] > 0);
 		SET_FLAG(input_sample->interaction_flags, (long)_interaction_switch_held_bit,
-			button_times[_gamepad_action_switch_weapon] >= hold_threshold_milliseconds);
+			button_hold_ms[_gamepad_action_switch_weapon] >= hold_threshold_milliseconds);
 
-		/* Release requests a weapon switch unless player_reset_weapon_selection has blocked it. */
+		/* Release requests a weapon switch unless a change of weapon selection consumed the hold.
+		   Taking a second weapon is one such change. */
 		if (button_frames[_gamepad_action_switch_weapon] > 0)
 			control_state->is_weapon_switch_held = 1;
 		else

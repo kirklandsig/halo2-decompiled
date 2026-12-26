@@ -6,8 +6,8 @@
 #include "globals.h"
 #include "biped_platform_contact.h"
 
-// The biped must already have a settled carrier. A ride this tick or last
-// keeps that support valid while the current contact changes.
+// A carrier becomes settled when the contact test finds the same object as the carrier link.
+// Either ride flag keeps that support valid even if the link has since changed.
 // @retail 0xe58e0
 bool biped_has_stable_support(long unit_index)
 {

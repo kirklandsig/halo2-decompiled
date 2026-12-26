@@ -28,6 +28,7 @@ void c_havok_hull_face_buffer::release()
 {
 	if ((capacity & k_havok_array_unowned_flag) == 0)
 	{
-		havok_allocator()->release(data, (capacity & k_havok_array_capacity_mask) * k_havok_hull_face_size, _havok_allocation_tag_array);
+		havok_allocator()->release(data,
+			(capacity & k_havok_array_capacity_mask) * k_havok_hull_face_size, _havok_allocation_tag_array);
 	}
 }

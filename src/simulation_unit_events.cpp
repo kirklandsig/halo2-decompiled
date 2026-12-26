@@ -41,7 +41,7 @@
 #include "bitstream_reading_and_writing.h"
 #include "simulation_position_encoding.h"
 
-// Unit creation sends the first three slots with their ammunition.
+// The creation mask selects which pending updates may accompany unit creation.
 enum
 {
 	k_unit_creation_mask = 0x5dcc3f,
@@ -123,6 +123,7 @@ enum
 	k_grenade_position_bits = 16,
 	k_vehicle_trick_bits = 2,
 	_vehicle_trick_loop = 3,
+	// Boarding estimates 32 bits in v6 but writes only the five-bit seat index in v9.
 	k_vehicle_board_bits = 0x20,
 	k_melee_damage_bits = 0x2a,
 	k_surface_damage_bits = 0xa0,
@@ -273,8 +274,9 @@ long c_unit_type::v4()
 	return k_object_update_field_count + k_unit_extra_field_count;
 }
 
-// Creation includes position, motion, control, vehicle, the first three weapon slots and grenades.
-// The bits follow the layout of s_unit_entity_update.
+// Creation can carry the death flag, transform, velocities, control, vehicle and seat,
+// weapon types and ammunition for slots 0 to 2, and both grenade counts.
+// The mask uses the field numbers in simulation_object_state.h and simulation_objects.h.
 // @retail 0x9d240
 long c_unit_type::v5()
 {
@@ -348,7 +350,8 @@ void c_unit_type::v21(s_simulation_entity *entity)
 	}
 }
 
-// A player supplies the unit's colors and emblem. Units without a player get zeros in appearance.
+// The object supplies emblem_settings even without a player. The controlling player supplies
+// a separate appearance with colors, model and emblem, or the appearance stays zero.
 // @retail 0x9d280
 void c_unit_type::v26(long object_index, long data_size, s_entity_state *state)
 {
@@ -491,7 +494,8 @@ bool c_game_engine_player_entity_definition::v19(long data_size, short *creation
 	return true;
 }
 
-// The engine compares the state with the player and changes it. Returns false if the entity has no player.
+// The engine checks the requested fields against the player and replaces the mask with the
+// fields it wrote to the state. Returns false if no player slot holds this entity.
 // @retail 0x9aff0
 bool c_game_engine_player_entity_definition::v20(s_entity_slot *entity, long flags, long state_size, long state)
 {
@@ -820,7 +824,7 @@ const char *c_unit_exit_vehicle_event_definition::v1()
 	return "unit-exit-vehicle";
 }
 
-// Request an exit only if the sender still has the right vehicle and seat.
+// Request an exit only if the unit still occupies the vehicle and seat named by the sender.
 // @retail 0x9ee20
 bool c_unit_exit_vehicle_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -861,14 +865,14 @@ static __forceinline void long_clamp_into(long &result, long value, long minimum
 bool c_vehicle_trick_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
 	bool result = false;
-	long unit_index = simulation_entity_get_object(entities[0]);
-	if (unit_index != NONE && ((1 << ((s_object_header_datum *)g_object_headers->data)[unit_index & 0xffff].type) & k_object_vehicle_flag))
+	long vehicle_index = simulation_entity_get_object(entities[0]);
+	if (vehicle_index != NONE && ((1 << ((s_object_header_datum *)g_object_headers->data)[vehicle_index & 0xffff].type) & k_object_vehicle_flag))
 	{
 		long const &trick = *(long const *)payload;
 		long clamped_trick;
 		long_clamp_into(clamped_trick, trick, 0, _vehicle_trick_loop);
 		if (clamped_trick == trick)
-			result = vehicle_start_trick(unit_index, trick);
+			result = vehicle_start_trick(vehicle_index, trick);
 	}
 	return result;
 }
@@ -981,7 +985,7 @@ bool c_unit_board_vehicle_event_definition::v11(long entity_count, long const *e
 	return result;
 }
 
-// Lets a biped begin to throw a grenade of the given type. The empty branches match the original's code.
+// A living biped starts the throw animation. The empty branches match the original's code.
 // @retail 0x9f270
 bool c_unit_grenade_initiate_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1014,7 +1018,8 @@ bool c_unit_grenade_initiate_event_definition::v11(long entity_count, long const
 	return result;
 }
 
-// Lets a biped release the grenade at the given place. The empty branches match the original's code.
+// A living biped releases the grenade immediately from the supplied origin in the supplied direction. The empty
+// branches match the original's code.
 // @retail 0x9f460
 bool c_unit_grenade_release_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1059,7 +1064,8 @@ bool c_unit_melee_initiate_event_definition::v11(long entity_count, long const *
 	if (unit_index != NONE)
 	{
 		s_unit_record *unit = UNIT_OBJECT(unit_index);
-		if (target_index != NONE && !((1 << ((s_object_header_datum *)g_object_headers->data)[target_index & 0xffff].type) & k_object_unit_mask))
+		if (target_index != NONE &&
+			!((1 << ((s_object_header_datum *)g_object_headers->data)[target_index & 0xffff].type) & k_object_unit_mask))
 			target_index = NONE;
 		if (unit->type == _object_kind_biped && !TEST_FIELD_BIT(unit->body_depleted))
 		{
@@ -1441,7 +1447,8 @@ bool c_game_engine_player_entity_definition::v15(long is_creation, dword *flags,
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->speed_multiplier = event_dequantize_real(bitstream_read_number(stream, k_speed_multiplier_bits), k_speed_multiplier_maximum, 0.0f, k_maximum_speed_multiplier);
+		update->speed_multiplier = event_dequantize_real(bitstream_read_number(stream, k_speed_multiplier_bits),
+			k_speed_multiplier_maximum, 0.0f, k_maximum_speed_multiplier);
 		update_flags |= 1 << k_player_speed_field;
 	}
 	if (bitstream_read_flag(stream))
@@ -1827,8 +1834,12 @@ bool c_damage_aftermath_event_definition::v10(long data_size, void *payload, s_b
 	}
 	else
 		event->direction = *g_real_math_zero_vector3d;
-	event->damage_scale = damage_event_dequantize_real(bitstream_read_number(stream, k_damage_scale_bits), k_damage_scale_maximum, 0.0f, k_damage_scale_limit);
-	event->player_effect_scale = damage_event_dequantize_real(bitstream_read_number(stream, k_damage_scale_bits), k_damage_scale_maximum, 0.0f, k_damage_scale_limit);
+
+	event->damage_scale = damage_event_dequantize_real(bitstream_read_number(stream, k_damage_scale_bits),
+		k_damage_scale_maximum, 0.0f, k_damage_scale_limit);
+	event->player_effect_scale = damage_event_dequantize_real(bitstream_read_number(stream, k_damage_scale_bits),
+		k_damage_scale_maximum, 0.0f, k_damage_scale_limit);
+
 	event->flags = 0;
 	SET_FLAG(event->flags, _aftermath_was_shield_depleted_bit, bitstream_read_flag(stream));
 	SET_FLAG(event->flags, _aftermath_is_area_damage_bit, bitstream_read_flag(stream));
@@ -1838,8 +1849,11 @@ bool c_damage_aftermath_event_definition::v10(long data_size, void *payload, s_b
 	SET_FLAG(event->flags, _aftermath_is_instant_kill_bit, bitstream_read_flag(stream));
 	SET_FLAG(event->flags, _aftermath_is_outside_blast_bit, bitstream_read_flag(stream));
 	SET_FLAG(event->flags, _aftermath_hit_lethal_region_bit, bitstream_read_flag(stream));
-	event->body_damage = event_dequantize_real(bitstream_read_number(stream, k_body_damage_bits), k_body_damage_maximum, 0.0f, k_body_damage_limit);
-	event->shield_damage = event_dequantize_real(bitstream_read_number(stream, k_shield_damage_bits), k_shield_damage_maximum, 0.0f, k_shield_damage_limit);
+
+	event->body_damage = event_dequantize_real(bitstream_read_number(stream, k_body_damage_bits),
+		k_body_damage_maximum, 0.0f, k_body_damage_limit);
+	event->shield_damage = event_dequantize_real(bitstream_read_number(stream, k_shield_damage_bits),
+		k_shield_damage_maximum, 0.0f, k_shield_damage_limit);
 	event->reaction_animation_index = (short)(bitstream_read_number(stream, k_reaction_animation_bits) - 1);
 	event->hit_node_index = (short)(bitstream_read_number(stream, k_hit_node_bits) - 1);
 	event->reaction_type = bitstream_read_number(stream, k_reaction_type_bits);

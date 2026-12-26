@@ -410,7 +410,8 @@ dword tag_function_get_packed_color(s_tag_data const *function, real input)
 
 	if (header && function->size > 0)
 	{
-		// A constant function gives its first entry, unless it has two ranges and more than one color.
+		// Even a scalar constant returns the first four bytes of the bounds as a packed color here.
+		// Only a two-range constant with multiple colors goes on to interpolate.
 		if (header->type == _function_constant && (!(header->flags & k_function_has_two_ranges_flag) ||
 			(header->flags & k_function_output_kind_mask) <= (_function_output_color_constant << k_function_output_shift)))
 		{

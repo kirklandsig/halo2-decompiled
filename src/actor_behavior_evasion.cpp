@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-// An actor can avoid a hazard by moving to a safer firing position, steering away or diving.
-// Sideways evasion also lets an actor dodge a nearby target or respond to pressure.
+/* How an actor gets out of the way of a hazard or of its target: avoiding a hazard on foot (behavior 0x2d) or
+   as a driver (0x58), the triggers for a dive (0x2f) and for an evade to the side (0x2e), and the choice of
+   the dive animation. The rally group (0x46) is here as well. In a handler's mask, bits 0 to 9 stand for the
+   alert states and bits 10 to 12 for an actor on foot, driving or riding along. */
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
@@ -103,7 +105,8 @@ void actor_check_threat_path(long actor_index, real extra_clearance, bool *near_
 		direction.j = actor->hazard_position.y - actor->position.y;
 		direction.k = actor->hazard_position.z - actor->position.z;
 		vector3f_normalize_get_length(&direction);
-		if (hazard->velocity.k * direction.k + hazard->velocity.j * direction.j + hazard->velocity.i * direction.i > k_hazard_departure_speed)
+		if (hazard->velocity.k * direction.k + hazard->velocity.j * direction.j +
+			hazard->velocity.i * direction.i > k_hazard_departure_speed)
 		{
 			moving_away = true;
 		}
@@ -136,7 +139,8 @@ void actor_check_threat_path(long actor_index, real extra_clearance, bool *near_
 			real reach = actor->hazard_radius;
 			threatens_destination = point_to_segment_distance_squared(&destination, start, &hazard_path) < reach * reach;
 
-			// An intermediate crossing matters only when both endpoints are clear.
+			// If the actor and destination are clear, test the stretch ahead along path_direction.
+			// Its length comes from the scaled direction vector, independently of the destination.
 			if (near_segment && actor->is_moving && !threatens_actor && !threatens_destination)
 			{
 				vector3f segment_vector;
@@ -247,8 +251,8 @@ bool __stdcall actor_behavior_avoid_threat_move(long actor_index, s_slot *slot)
 }
 
 #pragma inline_depth(0)
-// Aims and fires at the target while its threat level is 6 or more. Otherwise the actor watches the hazard,
-// or its target when there is no hazard.
+// Fire at a tracked target rated at least _threat_perceived. Otherwise watch the hazard,
+// or the target if the hazard is gone.
 // @retail 0x1a94b0
 void __stdcall actor_behavior_avoid_threat_control(long actor_index, s_slot *slot)
 {
@@ -360,6 +364,7 @@ s_slot_child g_actor_behavior_rally_child_table[] =
 	{_behavior_at_rest, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
+// Alert states 2 to 9, on foot or in any seat. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_rally_mask = k_rally_states;
 
 s_slot_handler_1 g_actor_behavior_rally_group =
@@ -373,6 +378,7 @@ s_slot_handler_1 g_actor_behavior_rally_group =
 };
 static c_slot_mask_initializer actor_rally_group_initialize_mask(g_actor_behavior_rally_group.head.mask, g_actor_behavior_rally_mask);
 
+// Alert states 1 to 9, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_dive_trigger_mask = k_alert_on_foot_mask;
 
 s_slot_handler_0 g_actor_behavior_dive_trigger =
@@ -382,6 +388,7 @@ s_slot_handler_0 g_actor_behavior_dive_trigger =
 
 static c_slot_mask_initializer actor_dive_trigger_initialize_mask(g_actor_behavior_dive_trigger.mask, g_actor_behavior_dive_trigger_mask);
 
+// Alert states 1 to 9, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_avoid_threat_mask = k_alert_on_foot_mask;
 
 s_slot_handler_2 g_actor_behavior_avoid_threat =
@@ -395,6 +402,7 @@ s_slot_handler_2 g_actor_behavior_avoid_threat =
 };
 static c_slot_mask_initializer actor_avoid_threat_initialize_mask(g_actor_behavior_avoid_threat.head.mask, g_actor_behavior_avoid_threat_mask);
 
+// Alert states 1 to 9, driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_driver_evasion_mask = k_alert_driver_mask;
 
 s_slot_handler_2 g_actor_behavior_driver_evasion =
@@ -464,8 +472,8 @@ done:
 	return result;
 }
 
-// Pressure or a close target can prompt a sideways evade after cooldown.
-// Suppress the evade in the player's firing line. Success clears accumulated pressure.
+// Pressure or a close target can prompt a sideways evade outside the player's firing line.
+// The trigger requests the animation itself and returns no replacement behavior, even on success.
 // @retail 0x1aea20
 short __stdcall actor_behavior_evade_trigger(long actor_index, s_slot *slot)
 {
@@ -474,17 +482,18 @@ short __stdcall actor_behavior_evade_trigger(long actor_index, s_slot *slot)
 	s_character_evade_settings *settings = (s_character_evade_settings *)actor_get_character_evasion_settings(actor_index);
 	if (settings)
 	{
-		long target_index = actor->prop_ref_index;
-		s_prop_node_view *target = prop_node_get(target_index);
+		long target_prop_ref_index = actor->prop_ref_index;
+		s_prop_node_view *target = prop_node_get(target_prop_ref_index);
 		real pressure_threshold = settings->minimum_pressure;
-		if (target_index != NONE && target->visibility >= _detection_faint &&
+		if (target_prop_ref_index != NONE && target->visibility >= _detection_faint &&
 			!actor->entering_player_firing_line && !actor->in_player_firing_line &&
 			(pressure_threshold > g_math_real_zero && actor->smoothed_threat > pressure_threshold ||
 				settings->proximity_threshold > target->distance))
 		{
 			long last_evade_time = actor->times[_evade_timer];
 			if (last_evade_time == NONE ||
-				(real)(g_game_time_globals->game_time - last_evade_time) * g_game_time_globals->seconds_per_tick > settings->cooldown_time)
+				(real)(g_game_time_globals->game_time - last_evade_time) * g_game_time_globals->seconds_per_tick >
+					settings->cooldown_time)
 			{
 				real random_fraction = random_draw_fraction(&g_random_seeds->deterministic_seed);
 				if (ai_probability_per_tick(settings->evade_chance) > random_fraction && actor_try_evade_sideways(actor_index))
@@ -500,6 +509,7 @@ short __stdcall actor_behavior_evade_trigger(long actor_index, s_slot *slot)
 	return result;
 }
 
+// Alert states 7 to 9, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_evade_trigger_mask = k_evade_on_foot_states;
 
 s_slot_handler_0 g_actor_behavior_evade_trigger =
@@ -529,8 +539,9 @@ s_actor_dive_animation g_actor_dive_animation_table[] =
 };
 
 #pragma inline_depth(0)
-// Choose a playable animation by alignment and bias, then request the heading it needs.
-// A backward dive tests clearance behind the actor but scores against the forward heading.
+// Tests left, right, forward, back or either side of heading for clearance. Among playable
+// animations, chooses the highest sum of alignment and score bias above -0.5 and requests its facing.
+// _evade_back tests clearance opposite heading but uses +heading for scoring, as in the original.
 // @retail 0x1a8a10
 bool actor_try_dive_animation(long actor_index, point2f const *heading, short side, real distance, real vertical_distance)
 {
@@ -541,7 +552,6 @@ bool actor_try_dive_animation(long actor_index, point2f const *heading, short si
 	if (actor->vehicle_index == NONE &&
 		actor_choose_evasion_direction(heading, actor_index, distance, &side, vertical_distance, &is_over_drop, &trace))
 	{
-		// Rotate the requested heading to the side that passed the clearance test.
 		point2f dive_direction;
 		switch (side)
 		{

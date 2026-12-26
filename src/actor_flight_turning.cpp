@@ -1,4 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
+// Flying actors turn toward a desired direction within the character's limits for the vehicle.
+// Actors that can hover can choose a facing independently of their direction of travel.
+
 #include "angles.h"
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -15,11 +18,11 @@
 #include "vector_angle_and_perpendicular.h"
 #include "effects.h"
 
-#define k_default_turn_change 6.2831854820251465f
+#define k_default_turn_change k_radians_per_turn
 #define k_minimum_heading_length 0.0001f
 
-// Return the horizontal length and leave a unit heading when it is long enough.
-// Keep the two reciprocals separate for the original compiler.
+// Discard the vertical component. Return zero for a heading too short to normalize. Keep the two reciprocals separate
+// for the original compiler.
 PRIVATE __forceinline real actor_flight_normalize_heading(vector3f *heading)
 {
 	heading->k = 0.0f;
@@ -35,7 +38,7 @@ PRIVATE __forceinline real actor_flight_normalize_heading(vector3f *heading)
 	return 0.0f;
 }
 
-// Direct actor member access changes register allocation in the turn calculation.
+// The turn calculation needs these reads and writes by offset.
 #define FLIGHT_FIELD(type, member) (*(type *)((byte *)actor + (long)offsetof(s_actor_view, member)))
 
 // Angles in the tag are degrees. The actor keeps its yaw and pitch changes in radians.
@@ -77,7 +80,8 @@ void actor_flight_turn_toward(long actor_index, long object_index, vector3f cons
 		yaw = CLAMP_TO_RANGE(yaw, -maximum_angle, maximum_angle);
 		pitch = CLAMP_TO_RANGE(pitch, -maximum_angle, maximum_angle);
 
-		// Reducing the turn always gets the full change limit.
+		// Scale the change limit when starting or tightening a turn.
+		// A change against the previous turn gets the full limit, even on a reversal.
 		real yaw_delta = yaw - FLIGHT_FIELD(real, previous_flight_yaw);
 		real yaw_limit = k_default_turn_change;
 		if (limits->maximum_yaw_change > 0.0f)
@@ -128,7 +132,8 @@ void actor_flight_turn_toward(long actor_index, long object_index, vector3f cons
 
 #undef FLIGHT_FIELD
 
-// Prefer the movement goal's facing, then its aim, then the caller's fallback.
+// Prefer the goal's facing, then the movement aim, then the caller's fallback.
+// If the chosen direction has no usable horizontal heading, keep the actor's facing.
 // @retail 0x29b990
 void actor_flight_choose_facing(long actor_index, long object_index, vector3f const *current_facing,
 	vector3f const *fallback_direction, vector3f *facing_out)

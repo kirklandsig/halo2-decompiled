@@ -36,7 +36,7 @@ void loading_progress_frame_draw(real progress)
 	network_update_services();
 	network_send_frame_updates();
 
-	/* a dark blue */
+
 	point3f color;
 	color.x = 12.0f / 255.0f;
 	color.y = 17.0f / 255.0f;

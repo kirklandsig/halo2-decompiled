@@ -63,8 +63,8 @@ struct s_tag_candidates
 };
 
 /* Attaches a new weapon by its marker. The first active local player with a living unit supplies
-   candidates from the current, next and unused weapons. If none qualify, the two slots in the first
-   starting profile supply candidates, then the object's own weapons if it is a biped. */
+   the weapons in both hands and the first weapon held in neither. An empty list falls back to
+   the first starting profile, then to the object's own weapon list if it is a biped. */
 // @retail 0x13c250
 void __stdcall object_attach_player_weapon(long object_index, long object_marker_name, long weapon_marker_name)
 {
@@ -84,17 +84,18 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
 				{
 					long current_weapon = unit_get_current_weapon(player_unit);
 					/* The unit is looked up twice here to match the original's code. */
-					long next_weapon = unit_weapon_in_slot(unit_weapon_view_get(player_unit), unit_weapon_view_get(player_unit)->secondary_weapon_index);
+					long offhand_weapon = unit_weapon_in_slot(unit_weapon_view_get(player_unit),
+						unit_weapon_view_get(player_unit)->secondary_weapon_index);
 					long unused_weapon = unit_find_unused_weapon(player_unit);
 					if (current_weapon != NONE)
 					{
 						long position = candidates.count++;
 						candidates.tags[position] = object_pool_get_object(g_object_headers, current_weapon)->definition_index;
 					}
-					if (next_weapon != NONE)
+					if (offhand_weapon != NONE)
 					{
 						long position = candidates.count++;
-						candidates.tags[position] = object_pool_get_object(g_object_headers, next_weapon)->definition_index;
+						candidates.tags[position] = object_pool_get_object(g_object_headers, offhand_weapon)->definition_index;
 					}
 					if (unused_weapon != NONE)
 					{

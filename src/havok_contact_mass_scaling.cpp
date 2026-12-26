@@ -20,7 +20,8 @@ bool havok_mass_ratio_is_extreme(real numerator, real denominator)
 	if (!(numerator < k_mass_scaling_minimum_mass) && !(denominator < k_mass_scaling_minimum_mass))
 	{
 		real ratio = numerator / denominator;
-		real pinned = ratio < g_havok_minimum_mass_ratio ? g_havok_minimum_mass_ratio : (ratio > k_havok_maximum_mass_ratio ? k_havok_maximum_mass_ratio : ratio);
+		real pinned = ratio < g_havok_minimum_mass_ratio ? g_havok_minimum_mass_ratio :
+			(ratio > k_havok_maximum_mass_ratio ? k_havok_maximum_mass_ratio : ratio);
 		if (pinned != ratio)
 		{
 			return true;
@@ -45,7 +46,9 @@ PRIVATE __forceinline real havok_body_get_mass(s_mass_owner const *body)
 	return mass;
 }
 
-// Only the first scale can decrease, and both stay at one when either mass or the mass ratio is too small.
+// Both outputs multiply inverse mass and inverse inertia. Only A's scale can decrease,
+// even when A is the heavier body. A mass below 0.001 or an A/B ratio at or below 0.001
+// leaves both scales at one.
 // @retail 0x181ee0
 void __cdecl havok_contact_compute_mass_scales(s_mass_owner const *body_a, s_mass_owner const *body_b, real *scale_a, real *scale_b)
 {

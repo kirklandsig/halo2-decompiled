@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Actors can run at a target or leap at it. Both attacks lead a moving target
-// by the time between the start of the animation and the strike.
+/* Melee attacks of actors: the melee behavior (type 0x10), which runs up to the target and strikes it, the
+   leap melee (0x11), which jumps at it, and three triggers that make an actor pursue its target aggressively
+   (0x42, 0x18 and 0x19). */
 
 #include "unit_request_dispatch.h"
 #include "string_handles.h"
@@ -42,7 +43,7 @@ enum
 	k_actor_priority_urgent = 4,
 	k_aggression_states = 0x7e0, // Alert states 5 through 9 on foot.
 	k_melee_states = 0x7c0, // Alert states 6 through 9 on foot.
-	k_combat_restriction_no_melee = 1,
+	k_combat_restriction_restrict_melee = 1,
 	k_combat_restriction_no_firing = 2,
 	k_allow_restricted_strike_flag = 1,
 	k_aggressive_pursuit_flag = 2,
@@ -55,7 +56,7 @@ enum
 	k_melee_dialogue_priority = 0xd
 };
 
-#define k_unlimited_pursuit_distance 3.402823466e+38f
+#define k_unlimited_pursuit_distance k_real_max
 #define k_rear_strike_cosine -0.4f
 #define k_close_strike_distance 0.8f
 #define k_strike_facing_cosine 0.866025388f
@@ -141,7 +142,7 @@ short __stdcall actor_behavior_lone_aggression_trigger(long actor_index, s_slot 
 	return g_actor_behavior_result_none;
 }
 
-// An attached hazard triggers pursuit and a coin flip for the pursuit action.
+// An attached hazard enables aggressive pursuit and marks the pursuit flinch already handled half the time.
 // @retail 0x1a9c50
 short __stdcall actor_behavior_threat_aggression_trigger(long actor_index, s_slot *slot)
 {
@@ -154,8 +155,8 @@ short __stdcall actor_behavior_threat_aggression_trigger(long actor_index, s_slo
 		{
 			// Keep the seed local so the original compiler expands the draw here.
 			dword *seed = &g_random_seeds->deterministic_seed;
-			*seed = 1664525 * *seed + 1013904223;
-			if (k_pursuit_action_chance > (real)(*seed >> 16) * (1.f / 65535.f))
+			*seed = k_random_multiplier * *seed + k_random_increment;
+			if (k_pursuit_action_chance > (real)(*seed >> k_random_result_shift) * (1.f / 65535.f))
 				actor->has_handled_pursuit_action = true;
 		}
 	}
@@ -190,22 +191,22 @@ done:
 	return result;
 }
 
-// Renews the approach to the target, to the given distance, when the path may be updated. If no such goal can
-// be set, the approach ends, stopped is set and the actor holds its position.
+// Renew the approach to the requested distance. If the goal fails, hold position and prevent
+// another path update this tick.
 // @retail 0x1a9d80
-void actor_melee_update_approach(long actor_index, real distance, bool *approaching, bool *stopped)
+void actor_melee_update_approach(long actor_index, real distance, bool *approaching, bool *approach_failed)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (!actor->is_swarm && actor->can_update_path)
 	{
-		*stopped = false;
+		*approach_failed = false;
 		if (*approaching)
 		{
 			actor_reset_movement_goal(actor_index);
 			if (!actor_set_prop_goal(actor_index, actor->prop_ref_index, distance, true))
 			{
-				*stopped = true;
+				*approach_failed = true;
 				*approaching = false;
 				actor_hold_position(actor_index);
 				actor_get(actor_index)->can_update_path = false;
@@ -214,10 +215,11 @@ void actor_melee_update_approach(long actor_index, real distance, bool *approach
 	}
 }
 
-// Mark a target unreachable when a shooter cannot get close enough to strike.
-// A new route can clear the mark. Swarms skip this check.
+// For an actor that can fire and update its path, rescores targets of threat level 6 or higher.
+// Marks an out-of-range target unreachable if forced or if no valid route gets close enough.
+// Otherwise clears the mark. Swarms skip this check.
 // @retail 0x1a9e00
-void actor_melee_update_target_reachability(long actor_index, real distance, bool force)
+void actor_melee_update_target_reachability(long actor_index, real distance, bool approach_failed)
 {
 	if (actor_can_fire(actor_index))
 	{
@@ -236,7 +238,7 @@ void actor_melee_update_target_reachability(long actor_index, real distance, boo
 					bool is_unreachable = false;
 
 					if (prop_node_get(prop_ref_index)->distance > distance &&
-						(force || !actor_has_valid_route(actor_index) || actor->path_destination_gap > distance))
+						(approach_failed || !actor_has_valid_route(actor_index) || actor->path_destination_gap > distance))
 					{
 						is_unreachable = true;
 					}
@@ -300,7 +302,7 @@ short __stdcall actor_behavior_leap_melee_priority(long actor_index)
 	s_character_melee_settings *entry = (s_character_melee_settings *)actor_get_character_melee_settings(actor_index);
 	short result = k_actor_priority_none;
 
-	if (!(unit->attack_restrictions & k_combat_restriction_no_melee) && entry && actor->prop_ref_index != NONE &&
+	if (!(unit->attack_restrictions & k_combat_restriction_restrict_melee) && entry && actor->prop_ref_index != NONE &&
 		entry->leap_probability >= g_math_real_zero && !actor->is_flying &&
 		(actor->times[_leap_end_time] == NONE || (real)(g_game_time_globals->game_time - actor->times[_leap_end_time]) *
 			g_game_time_globals->seconds_per_tick > entry->leap_cooldown_time))
@@ -317,7 +319,8 @@ short __stdcall actor_behavior_leap_melee_priority(long actor_index)
 				{
 					if (target->is_flying && !actor_can_fire(actor_index))
 						result = k_actor_priority_urgent;
-					else if (ai_probability_per_tick(entry->leap_probability) > random_draw_fraction(&g_random_seeds->deterministic_seed))
+					else if (ai_probability_per_tick(entry->leap_probability) >
+						random_draw_fraction(&g_random_seeds->deterministic_seed))
 						result = k_actor_priority_high;
 				}
 			}
@@ -349,7 +352,7 @@ void __stdcall actor_behavior_leap_melee_control(long actor_index, s_slot *slot)
 		actor->has_pending_jump = true;
 		actor->uses_preparation_animation = true;
 		actor->has_jump_direction = true;
-		// Preserve the four word copies. A struct assignment lets the compiler combine them.
+		// Preserve the four dword copies. A struct assignment lets the compiler combine them.
 		((dword *)&actor->jump_parameters)[0] = ((dword *)&state->attack.jump_parameters)[0];
 		((dword *)&actor->jump_parameters)[1] = ((dword *)&state->attack.jump_parameters)[1];
 		((dword *)&actor->jump_parameters)[2] = ((dword *)&state->attack.jump_parameters)[2];
@@ -655,7 +658,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 			}
 
 		update_attack:
-			// Lead a moving target unless it is already close enough to hit.
+			// An abort set above takes effect on the next call. This call can still prepare a leap or strike.
 			if (state->has_started_strike)
 				state->has_recovered = actor->unit_index == NONE || !unit_animation_blocks_new_action(actor->unit_index);
 			else if (!state->is_leap_pending)
@@ -818,7 +821,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 				}
 			}
 
-			// Only a grounded approach can still change the route.
+			// Only update the approach route before takeoff or a strike.
 			if (!state->has_started_strike && !state->has_leaped && !state->is_leap_pending)
 				actor_melee_update_approach(actor_index, settings->minimum_leap_distance, &state->is_approaching,
 					&state->approach_failed);
@@ -831,8 +834,9 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Aggressive pursuit takes precedence. Otherwise a rear strike or inability to
-// shoot can bypass the usual cooldown and random draw.
+// For an eligible target, aggressive pursuit takes precedence and gives priority 3. Otherwise an actor
+// that cannot fire or has a rear strike available against a close target gets priority 4. After cooldown,
+// a target in range outside a vehicle can also earn priority 3 by chance.
 // @retail 0x1a9ec0
 short __stdcall actor_behavior_melee_priority(long actor_index)
 {
@@ -845,7 +849,7 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 		if (!unit_animation_blocks_new_action(unit_index))
 		{
 			s_ai_object *unit = ai_object_get(actor->unit_index);
-			if (!(unit->attack_restrictions & k_combat_restriction_no_melee) ||
+			if (!(unit->attack_restrictions & k_combat_restriction_restrict_melee) ||
 				(!(unit->attack_restrictions & k_combat_restriction_no_firing) &&
 				(settings->flags & k_allow_restricted_strike_flag)))
 			{
@@ -859,13 +863,13 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 						result = k_actor_priority_high;
 					else
 					{
-						bool prefer_immediate_strike = !actor_can_fire(actor_index) || (target_view &&
+						bool use_urgent_priority = !actor_can_fire(actor_index) || (target_view &&
 							settings->strike_range > target_prop->distance &&
 							k_rear_strike_cosine > target_view->direction_to_prop.k * facing->k +
 								target_view->direction_to_prop.j * facing->j + target_view->direction_to_prop.i * facing->i &&
 							!actor->is_airborne && unit_animation_has_action(actor->unit_index, _string_id_current,
 								_animation_melee_variant_1));
-						if (prefer_immediate_strike)
+						if (use_urgent_priority)
 						{
 							result = k_actor_priority_urgent;
 						}
@@ -898,7 +902,7 @@ bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, boo
 	s_actor_melee_state *state = (s_actor_melee_state *)((byte *)slot + (long)offsetof(s_actor_melee_slot, attack));
 	s_ai_object *unit = ai_object_get(actor->unit_index);
 	result = false;
-	if (!((unit->attack_restrictions & k_combat_restriction_no_melee) &&
+	if (!((unit->attack_restrictions & k_combat_restriction_restrict_melee) &&
 		((unit->attack_restrictions & k_combat_restriction_no_firing) || !(settings->flags & k_allow_restricted_strike_flag))))
 	{
 		short event_ticks = 0;
@@ -910,7 +914,7 @@ bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, boo
 		memset(state, 0, sizeof(s_actor_melee_state));
 		state->start_time = g_game_time_globals->game_time;
 		state->next_type = NONE;
-		state->is_attack_restricted = (unit->attack_restrictions & k_combat_restriction_no_melee) != 0;
+		state->is_attack_restricted = (unit->attack_restrictions & k_combat_restriction_restrict_melee) != 0;
 		state->extended_strike_delay_ticks = 0;
 		state->extended_strike_reach = 0.0f;
 		if (settings)
@@ -965,6 +969,7 @@ bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, boo
 				if (unit_animation_get_timing(unit_index, _string_id_current, animation_set, &extended_event_ticks,
 					&extended_event_travel, &extended_duration_ticks, &extended_total_travel))
 				{
+					// The extended strike uses travel over the whole animation, but leads only to the event.
 					state->extended_strike_delay_ticks = extended_event_ticks;
 					state->extended_strike_reach = extended_total_travel;
 				}

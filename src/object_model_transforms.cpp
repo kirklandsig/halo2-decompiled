@@ -9,8 +9,9 @@
 #include "object_transforms.h"
 #include "object_model_transforms.h"
 
-// The physics model supplies the bodies. The live object supplies the pose and
-// which permutation of each region is visible.
+// Bind the physics model to the object's current pose and region permutations.
+// A body with no node uses the root matrix. The node matrices and permutations
+// point into the live object.
 struct s_physics_node_matrices
 {
 	long object_index;

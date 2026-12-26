@@ -179,7 +179,7 @@ struct c_havok_tree_ray_cast
 	char unknown18[8];
 	s_havok_filtered_ray ray;
 	bool hit;
-	// The union copies the cutoff bits without converting the fraction, as in the original.
+	// Copy the fraction from either hit record as a word and read it as a float when clipping.
 	union
 	{
 		long cutoff_fraction;
@@ -233,7 +233,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 {
 	unsigned char const *commands = (unsigned char const *)root;
 	s_havok_ray_walk_state copy;
-	s_havok_grid_ray other;
+	s_havok_grid_ray near_segment;
 	long first_offset;
 	long second_offset;
 	long axis;
@@ -249,6 +249,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 	{
 		unsigned char const code = *commands;
 		long const op = code;
+		// Diagonal splits leave axis out of range so the cutoff test skips the single-axis comparison.
 		axis = 999;
 		switch (op)
 		{
@@ -365,8 +366,8 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 				float const high_a = a - first_end;
 				__m128 const from = segment->from.value;
 				__m128 const to = segment->to.value;
-				other.from.value = from;
-				other.to.value = to;
+				near_segment.from.value = from;
+				near_segment.to.value = to;
 				float const low_a = a - second_start;
 				float const high_b = b - first_end;
 				float const low_b = b - second_start;
@@ -375,12 +376,13 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 					// Clip the far end where the ray leaves the first child.
 					if (high_b * high_a < 0.0f)
 					{
-						other.to.value = havok_tree_ray_lerp(from, to, high_a / (high_a - high_b));
+						near_segment.to.value = havok_tree_ray_lerp(from, to, high_a / (high_a - high_b));
 					}
-					havok_tree_walk_ray_cells(position, commands - second_offset + first_offset, &other);
+					havok_tree_walk_ray_cells(position, commands - second_offset + first_offset, &near_segment);
 					if (low_b * low_a < 0.0f)
 					{
-						segment->from.value = havok_tree_ray_lerp(segment->from.value, segment->to.value, low_a / (low_a - low_b));
+						segment->from.value = havok_tree_ray_lerp(segment->from.value, segment->to.value,
+							low_a / (low_a - low_b));
 					}
 					if (fraction < 1.0f)
 					{
@@ -395,15 +397,16 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 				}
 				else
 				{
-					// In this direction the ray leaves the second child first.
+					// A decreasing or constant projection puts the second child first.
 					if (low_b * low_a < 0.0f)
 					{
-						other.to.value = havok_tree_ray_lerp(from, to, low_a / (low_a - low_b));
+						near_segment.to.value = havok_tree_ray_lerp(from, to, low_a / (low_a - low_b));
 					}
-					havok_tree_walk_ray_cells(position, commands, &other);
+					havok_tree_walk_ray_cells(position, commands, &near_segment);
 					if (high_b * high_a < 0.0f)
 					{
-						segment->from.value = havok_tree_ray_lerp(segment->from.value, segment->to.value, high_a / (high_a - high_b));
+						segment->from.value = havok_tree_ray_lerp(segment->from.value, segment->to.value,
+							high_a / (high_a - high_b));
 					}
 					if (fraction < 1.0f)
 					{
@@ -419,6 +422,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 				}
 			}
 			continue;
+		// Convert the 24-bit grid limits to local coordinates. The 8-bit limits below are already local.
 		case 0x29:
 		case 0x2a:
 		case 0x2b:
@@ -440,7 +444,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 			{
 				a = segment->from(axis);
 				b = segment->to(axis);
-				long flip;
+				long low_endpoint_index;
 				if (a < b)
 				{
 					if (b < low)
@@ -451,7 +455,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 					{
 						return;
 					}
-					flip = 0;
+					low_endpoint_index = 0;
 				}
 				else
 				{
@@ -463,7 +467,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 					{
 						return;
 					}
-					flip = 1;
+					low_endpoint_index = 1;
 				}
 				__m128 const from = segment->from.value;
 				__m128 const to = segment->to.value;
@@ -471,13 +475,13 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 				float const high_b = b - high;
 				if (high_a * high_b < 0.0f)
 				{
-					(&segment->from)[1 - flip].value = havok_tree_ray_lerp(from, to, high_a / (high_a - high_b));
+					(&segment->from)[1 - low_endpoint_index].value = havok_tree_ray_lerp(from, to, high_a / (high_a - high_b));
 				}
 				float const low_a = a - low;
 				float const low_b = b - low;
 				if (low_a * low_b < 0.0f)
 				{
-					(&segment->from)[flip].value = havok_tree_ray_lerp(from, to, low_a / (low_a - low_b));
+					(&segment->from)[low_endpoint_index].value = havok_tree_ray_lerp(from, to, low_a / (low_a - low_b));
 				}
 			}
 			continue;
@@ -490,6 +494,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 		case 0x07:
 			commands += HAVOK_SURFACE_RAY_READ_THREE_BYTES(commands + 1) + 4;
 			continue;
+		// Move both endpoints to the finer grid. Keep the same conversion for later cutoff updates.
 		case 0x01:
 		case 0x02:
 		case 0x03:
@@ -536,7 +541,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 			continue;
 		}
 		// Commands select one of four slots, but the walk saves only the first.
-		// As in the original, selecting any other slot writes past the array.
+		// As in the original, selecting any near_segment slot writes past the array.
 		case 0x60:
 		case 0x61:
 		case 0x62:
@@ -636,8 +641,8 @@ inline __m128 havok_tree_ray_splat_scale(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// Start with the cutoff at the far endpoint. Return whether the cast hit and store
-// the closest hit and its leaf key in the output buffer.
+// The tree walk starts with the full ray. Leaf tests use the caller's hit fraction as their
+// initial limit. Each closer hit supplies the walk's new cutoff and the output leaf key.
 // @retail 0x301720
 s_havok_tree_cast_answer c_havok_tree_ray_cast::havok_tree_cast_ray(void const *shape_, void const *tree_, void const *ray_, void *output_)
 {

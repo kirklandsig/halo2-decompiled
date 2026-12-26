@@ -109,7 +109,8 @@ static s_havok_type_member const property_members[k_havok_property_member_count]
 	{ "value", 0, 8, 0, 0, k_havok_property_value_offset }
 };
 
-c_havok_type_descriptor g_havok_property_type((long)property_class_name, 0, 0, k_havok_property_description_size, 0, 0, (long)property_members, k_havok_property_member_count);
+c_havok_type_descriptor g_havok_property_type((long)property_class_name, 0, 0,
+	k_havok_property_description_size, 0, 0, (long)property_members, k_havok_property_member_count);
 
 // Such a descriptor has no name, parent or members, only its table of callbacks.
 registered_descriptor::registered_descriptor(descriptor_callback const *operations)
@@ -139,18 +140,23 @@ struct s_havok_constraint_class;
 
 s_havok_object_class_descriptor g_havok_placed_shape_type =
 {
-	c_havok_type_descriptor(0, (long)&g_havok_query_volume_type, 0, k_havok_placed_shape_description_size, 0, 0, (long)transform_members, k_havok_placed_shape_member_count)
+	c_havok_type_descriptor(0, (long)&g_havok_query_volume_type, 0, k_havok_placed_shape_description_size,
+		0, 0, (long)transform_members, k_havok_placed_shape_member_count)
 };
 s_havok_object_class_descriptor g_havok_entity_type =
 {
-	c_havok_type_descriptor((long)"hkEntity", (long)&g_havok_world_object_type.fields, 0, k_havok_entity_description_size, 0, 0, 0, 0)
+	c_havok_type_descriptor((long)"hkEntity", (long)&g_havok_world_object_type.fields, 0,
+		k_havok_entity_description_size, 0, 0, 0, 0)
 };
 
 // Descriptors that serve only as parents of others: the first for the joints between two bodies, the other
 // two for the deactivators.
-c_havok_type_descriptor g_havok_joint_base_type(0, (long)&g_havok_constraint_type, 0, sizeof(s_havok_rigid_constraint_description), 0, 0, 0, 0);
-c_havok_type_descriptor g_havok_deactivator_base_type(0, (long)&g_havok_base_type_descriptor, 0, k_havok_empty_description_size, 0, 0, 0, 0);
-c_havok_type_descriptor g_havok_entity_deactivator_type(0, (long)&g_havok_deactivator_base_type, 0, k_havok_empty_description_size, 0, 0, 0, 0);
+c_havok_type_descriptor g_havok_joint_base_type(0, (long)&g_havok_constraint_type, 0,
+	sizeof(s_havok_rigid_constraint_description), 0, 0, 0, 0);
+c_havok_type_descriptor g_havok_deactivator_base_type(0, (long)&g_havok_base_type_descriptor, 0,
+	k_havok_empty_description_size, 0, 0, 0, 0);
+c_havok_type_descriptor g_havok_entity_deactivator_type(0, (long)&g_havok_deactivator_base_type, 0,
+	k_havok_empty_description_size, 0, 0, 0, 0);
 
 // Returns the base class descriptor shared by entities and query volumes.
 // @retail 0x315b40
@@ -289,7 +295,8 @@ struct s_havok_capsule_values;
 class c_havok_capsule_target_view;
 struct s_havok_capsule_input;
 
-// The capsule is the shape with two end points and a radius.
+// Applying a description to an existing capsule changes the radius stored in its end points
+// but leaves the radius in the rounded shape base alone.
 extern descriptor_callback const g_havok_capsule_callback_table[k_havok_descriptor_callback_count] =
 {
 	(descriptor_callback)havok_capsule_type_create,
@@ -517,7 +524,8 @@ extern descriptor_callback const g_havok_limited_hinge_callback_table[k_havok_de
 	0
 };
 static c_descriptor_registration<s_havok_joint_class_record, g_havok_limited_hinge_type>
-	g_limited_hinge_registration(g_havok_joint_base_type, g_havok_limited_hinge_callback_table, sizeof(s_havok_limited_hinge_description));
+	g_limited_hinge_registration(g_havok_joint_base_type, g_havok_limited_hinge_callback_table,
+		sizeof(s_havok_limited_hinge_description));
 
 extern descriptor_callback const g_havok_hinge_callback_table[k_havok_descriptor_callback_count] =
 {
@@ -553,7 +561,8 @@ extern descriptor_callback const g_havok_motion_deactivator_callback_table[k_hav
 	0
 };
 static c_descriptor_registration<s_havok_deactivator_class, g_havok_motion_deactivator_type>
-	g_motion_limits_registration(g_havok_entity_deactivator_type, g_havok_motion_deactivator_callback_table, k_havok_deactivation_settings_size);
+	g_motion_limits_registration(g_havok_entity_deactivator_type, g_havok_motion_deactivator_callback_table,
+		k_havok_deactivation_settings_size);
 
 extern descriptor_callback const g_havok_spring_callback_table[k_havok_descriptor_callback_count] =
 {
@@ -589,4 +598,5 @@ extern descriptor_callback const g_havok_shared_deactivator_callback_table[k_hav
 	0
 };
 static c_descriptor_registration<unsigned char[sizeof(c_havok_type_descriptor)], g_havok_shared_deactivator_type>
-	g_constraint_aggregate_registration(g_havok_entity_deactivator_type, g_havok_shared_deactivator_callback_table, k_havok_empty_description_size);
+	g_constraint_aggregate_registration(g_havok_entity_deactivator_type, g_havok_shared_deactivator_callback_table,
+		k_havok_empty_description_size);

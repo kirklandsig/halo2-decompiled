@@ -86,7 +86,7 @@ enum
 #define k_device_position_motion_finished_flag 0x20
 #define k_device_power_motion_finished_flag 0x40
 #define k_device_force_update_flag 0x80
-#define k_device_power_allows_motion_flag 0x100
+#define k_device_can_move_flag 0x100
 #define k_device_definition_position_wraps_flag 1
 #define k_control_usable_from_both_sides_flag 1
 
@@ -278,7 +278,9 @@ void __stdcall device_release_groups(long device_index)
 	if (device->power_group_index != NONE && (DEVICE_GROUP_GET(device->power_group_index)->flags & k_device_group_private_flag))
 		record_pool_release(g_device_groups.groups, device->power_group_index);
 	device->power_group_index = NONE;
-	if (device->position_group_index != NONE && (DEVICE_GROUP_GET(device->position_group_index)->flags & k_device_group_private_flag))
+
+	if (device->position_group_index != NONE &&
+		(DEVICE_GROUP_GET(device->position_group_index)->flags & k_device_group_private_flag))
 		record_pool_release(g_device_groups.groups, device->position_group_index);
 	device->position_group_index = NONE;
 	device->position_motion.position = 0.0f;
@@ -515,7 +517,8 @@ void __stdcall device_mark_moved(long object_index)
 		device->flags |= k_device_moved_flag;
 		object_wake_with_parents(object_index);
 	}
-	for (long child_index = device->first_child_index; child_index != NONE; child_index = DEVICE_GET(child_index)->next_sibling_index)
+	for (long child_index = device->first_child_index; child_index != NONE;
+		child_index = DEVICE_GET(child_index)->next_sibling_index)
 		device_mark_moved(child_index);
 }
 
@@ -642,9 +645,11 @@ PRIVATE __forceinline void device_channels_sample(long device_index, s_device *d
 	if (device->animation_state_offset != NONE)
 	{
 		if (device_channel_valid(&device->channels[_device_channel_position]))
-			device->channels[_device_channel_position].sample(render_model, 1.0f, node_mask, node_count, transforms, 0, device_index);
+			device->channels[_device_channel_position].sample(render_model, 1.0f, node_mask, node_count,
+				transforms, 0, device_index);
 		if (device_channel_valid(&device->channels[_device_channel_power]))
-			device->channels[_device_channel_power].sample(render_model, 1.0f, node_mask, node_count, transforms, 0, device_index);
+			device->channels[_device_channel_power].sample(render_model, 1.0f, node_mask, node_count,
+				transforms, 0, device_index);
 	}
 }
 
@@ -775,8 +780,8 @@ bool __stdcall device_export_function(long device_index, long name, real *value,
 		function_value = (real)(device->position <= k_device_open_function_threshold);
 		break;
 
-	// A machine with a position group can report locked even with power.
-	// A fully open machine or a script override clears that signal.
+	// Zero power sets this signal. For machines with a position group, any flag in k_machine_lock_flags
+	// or a spent single change also sets it. Full opening or k_machine_lock_override_flag clears it.
 	case _device_function_locked:
 		if (device->power == 0.0f)
 			function_value = 1.0f;
@@ -789,7 +794,7 @@ bool __stdcall device_export_function(long device_index, long name, real *value,
 				function_value = 1.0f;
 			if (group->flags & k_device_group_single_change_flag)
 			{
-				// Written this way to match the original's code.
+				// Written this way to match the original's code. A single-change group locks after its first change.
 				word flags = group->flags;
 				word const &saved_flags = flags;
 
@@ -940,7 +945,8 @@ PRIVATE __forceinline bool device_channel_play(long name, long device_index, sho
 
 		result = state->channel_play_named(channel, name, k_channel_interpolates_flag);
 		if (!result)
-			result = state->overlay_play_for_class(channel, k_channel_interpolates_flag, _string_id_current, _string_id_current, name);
+			result = state->overlay_play_for_class(channel, k_channel_interpolates_flag,
+				_string_id_current, _string_id_current, name);
 		object_wake_with_parents(device_index);
 	}
 	return result;
@@ -1131,7 +1137,7 @@ bool __stdcall device_change_position_animation(long device_index, long name, re
 		s_device *device = (s_device *)object_try_get(device_index, k_object_device_mask);
 		if (device)
 		{
-			// Find the render model used to sample both animations.
+			// Require a render model before switching. animation_matrix_get ignores the model argument.
 			s_device_definition *definition = (s_device_definition *)g_tag_instances[device->definition_index & 0xffff].bytes;
 			if (definition->model_tag_index != NONE)
 			{
@@ -1155,7 +1161,7 @@ bool __stdcall device_change_position_animation(long device_index, long name, re
 						{
 							transform4x3f sampled;
 							c_animation_in_graph animation = device->channels[_device_channel_position].animation_id;
-							// Written this way to match the original's code.
+							// Written this way to match the original's code. The root samples take time in seconds.
 							real time = (real)(device->channels[_device_channel_position].frame_position *
 								(1.0f / k_animation_frames_per_second));
 							state->animation_matrix_get(animation, 0.0f, render_model, &start);
@@ -1226,15 +1232,23 @@ bool __stdcall device_change_position_animation(long device_index, long name, re
 										(real_quaternion_transform *)((byte *)object + object->root_node_offset);
 									real_quaternion_transform orientation;
 									orientation_from_matrix4x3(&original, (rigid_transform_scaled *)&orientation);
-									quaternion_transform_multiply(&orientation, current_root_orientation, current_root_orientation);
-									quaternion_transform_multiply(&orientation, blend_root_orientation, blend_root_orientation);
+									// Take both roots from the old object space into world space.
+									quaternion_transform_multiply(&orientation,
+										current_root_orientation, current_root_orientation);
+									quaternion_transform_multiply(&orientation,
+										blend_root_orientation, blend_root_orientation);
+
+									// Express those same world poses in the new object space.
 									transform4x3f current;
 									transform4x3f current_inverse;
-									matrix4x3_from_position_and_axes(&current, &device->transform_origin, &device->forward, &device->up);
+									matrix4x3_from_position_and_axes(&current, &device->transform_origin,
+										&device->forward, &device->up);
 									matrix4x3_invert(&current, &current_inverse);
 									orientation_from_matrix4x3(&current_inverse, (rigid_transform_scaled *)&orientation);
-									quaternion_transform_multiply(&orientation, current_root_orientation, current_root_orientation);
-									quaternion_transform_multiply(&orientation, blend_root_orientation, blend_root_orientation);
+									quaternion_transform_multiply(&orientation,
+										current_root_orientation, current_root_orientation);
+									quaternion_transform_multiply(&orientation,
+										blend_root_orientation, blend_root_orientation);
 								}
 							}
 						}
@@ -1262,7 +1276,7 @@ bool __stdcall device_change_position_animation(long device_index, long name, re
 							}
 						}
 
-						// Refresh the new pose and tell the next tick which channel controls position.
+						// Refresh the new pose and record whether scripted motion or the position group drives position.
 						object_wake_with_parents(device_index);
 						object_refresh_nodes_and_bounds(device_index);
 						device->flags |= k_device_moved_flag;
@@ -1308,7 +1322,7 @@ bool device_motion_update(long device_index, s_device_motion *motion, s_animatio
 			}
 			else if (distance > motion->deceleration_distance)
 			{
-				// Written this way to match the original's code.
+				// Braking uses the distance still to travel. Written this way to match the original's code.
 				*(volatile dword *)&distance = *(dword *)&absolute_remaining;
 				if (!(fabs(distance) < k_device_motion_epsilon))
 					motion->velocity += (0.0f - motion->velocity * motion->velocity / (2.0f * distance)) * step;
@@ -1354,7 +1368,7 @@ bool __stdcall device_advance_tick(long device_index)
 		state = device_get_animation_state(device);
 
 	// Advance scripted position animation, or step position toward the position group's target.
-	device->flags &= ~k_device_power_allows_motion_flag;
+	device->flags &= ~k_device_can_move_flag;
 	if (device->flags & k_device_scripted_position_flag)
 	{
 		if (!(device->flags & k_device_position_motion_finished_flag))
@@ -1376,7 +1390,8 @@ bool __stdcall device_advance_tick(long device_index)
 	else if (device->position_group_index != NONE)
 	{
 		s_device_group *group = DEVICE_GROUP_GET(device->position_group_index);
-		if (group->value == device->position && device->position_velocity == 0.0f && !(device->flags & k_device_force_update_flag))
+		if (group->value == device->position && device->position_velocity == 0.0f &&
+			!(device->flags & k_device_force_update_flag))
 		{
 			device->delay_ticks = 0;
 		}
@@ -1392,7 +1407,7 @@ bool __stdcall device_advance_tick(long device_index)
 			speed += DEVICE_FIELD(real, depowered_position_speed) * (1.0f - device->power);
 			bool was_opening = device->position_velocity > 0.0f;
 			device->flags = acceleration > 0.0f && speed > 0.0f ?
-				device->flags | k_device_power_allows_motion_flag : device->flags & ~k_device_power_allows_motion_flag;
+				device->flags | k_device_can_move_flag : device->flags & ~k_device_can_move_flag;
 
 			// Wait out the opening delay at position zero before starting movement.
 			if (!((real)device->delay_ticks * device_tick_length() >= DEVICE_FIELD(real, delay_seconds)) &&

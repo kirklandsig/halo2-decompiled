@@ -51,7 +51,7 @@ struct s_chain_node
 CHECK_SIZE(s_chain_node, 0x20);
 
 // Each segment starts at a node and the last ends at the tip. Only chains with at least two
-// segments swing. idle_ticks counts updates since antenna_catch_up last reset the chain.
+// segments swing. idle_ticks counts updates since antenna_catch_up last reset it.
 struct s_chain_record
 {
 	short salt;
@@ -130,7 +130,8 @@ void __stdcall antennas_pool_forget()
 }
 
 // Creates an antenna on an object, with its nodes in the rest shape of its definition. It starts at the
-// origin of the world, and antenna_follow_marker takes it to its object. Returns NONE if the pool is full.
+// origin of the world. Swinging chains follow the object's marker on their first simulation step.
+// Returns NONE if the pool is full.
 // @retail 0x115da0
 long __stdcall antenna_chain_create(long tag_index, long object_index)
 {
@@ -277,7 +278,8 @@ void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *defi
 			real inverse_dt = 1.f / dt;
 			s_chain_node *node = &record->nodes[i];
 
-			// The tip uses the last segment a second time.
+			// Node i takes its length and stiffness from segment i, but its rest position
+			// comes from segment i - 1. The tip reuses the last segment for both.
 			s_chain_segment *segment = &definition->segments[i == definition->segment_count ? definition->segment_count - 1 : i];
 			real stiffness = definition->stiffness * segment->stiffness;
 			++node->ticks;

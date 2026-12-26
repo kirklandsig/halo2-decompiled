@@ -119,7 +119,8 @@ void game_state_allocate_storage(void)
 		game_state_globals.base_address = (byte *)game_state_cache_allocate(k_game_state_cpu_bytes, k_game_state_video_bytes);
 		memset(game_state_globals.base_address, 0, k_game_state_size);
 		game_state_cache_files_open();
-		game_state_globals.arena = (s_arena_header *)game_state_reserve_block("game state header", "header", sizeof(s_arena_header));
+		game_state_globals.arena = (s_arena_header *)game_state_reserve_block(
+			"game state header", "header", sizeof(s_arena_header));
 		game_state_globals.initialized = true;
 		g_game_state_allocator = (c_data_allocator *)game_state_reserve_block(
 			"game state allocator", "allocator", sizeof(c_game_state_allocator));
@@ -157,6 +158,7 @@ void game_state_write_next_copy(void)
 	game_state_globals.has_previous_save = game_state_globals.has_valid_save;
 	game_state_globals.slot = (game_state_globals.slot + 1) % (long)k_checkpoint_slot_count;
 	game_state_cache_write(game_state_globals.slot);
+	// The checkpoint is selected now. The cache's slot_valid flag records whether the write completes in full.
 	game_state_globals.has_valid_save = true;
 	memcpy(&game_state_globals.saved_headers[game_state_globals.slot], game_state_globals.arena, sizeof(s_arena_header));
 	g_game_state_module_callback_table[_after_save_callback](k_save_default_flags);

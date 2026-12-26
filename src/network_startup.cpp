@@ -102,8 +102,8 @@ static bool network_session_list_initialize(s_network_session_list *session_list
 // @retail 0x8d9f0
 void network_create_subsystems(void)
 {
-	bool initialize = (g_network_subsystems_running == false);
-	if (initialize)
+	bool startup_pending = (g_network_subsystems_running == false);
+	if (startup_pending)
 	{
 		network_configuration_initialize();
 		bool link_ready = network_memory_base_initialize(&g_network_packet_transport, &g_network_message_registry,
@@ -151,7 +151,9 @@ void network_create_subsystems(void)
 			g_network_link_globals.initialized = true;
 			g_online_search_globals.task_index = NONE;
 			g_online_search_globals.qos_handle = NONE;
-			if (network_session_manager_initialize((long)g_network_out_of_band_sender, (long)g_network_channel_monitor, g_network_session_list,
+
+			if (network_session_manager_initialize((long)g_network_out_of_band_sender,
+				(long)g_network_channel_monitor, g_network_session_list,
 				g_network_game_sessions + _network_session_slot_party, g_network_game_sessions + _network_session_slot_joining,
 				g_network_game_sessions + _network_session_slot_match) &&
 				network_session_interface_initialize(g_network_session_list))
@@ -176,11 +178,11 @@ void network_create_subsystems(void)
 					g_online_result_cache.server_list_task = NONE;
 					g_online_result_cache.list.registered_index = NONE;
 					g_network_subsystems_running = true;
-					initialize = false;
+					startup_pending = false;
 				}
 			}
 		}
 	}
-	if (initialize)
+	if (startup_pending)
 		network_shut_down_subsystems();
 }

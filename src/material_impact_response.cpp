@@ -186,7 +186,7 @@ c_block_index global_material_find_index(s_tag_header_globals const *globals, lo
 	return c_block_index(result);
 }
 
-// Keep the caller's globals pointer through the key lookup. global_material_get reads it afresh.
+// Keep the caller's globals pointer through the key lookup. global_material_get_by_index reads it afresh.
 static inline s_globals_element *global_material_at(s_tag_header_globals const *globals, short index)
 {
 	s_globals_element *result = NULL;

@@ -24,24 +24,24 @@ public:
 // Ignore bodies without a shape. When duplicate checking is enabled, listeners still hear about
 // an existing body, but the volume does not add it again.
 // @retail 0x30bab0
-void c_havok_transform_volume_admission::havok_transform_volume_add_body(s_havok_entering_volume_body *item, bool check)
+void c_havok_transform_volume_admission::havok_transform_volume_add_body(s_havok_entering_volume_body *item, bool check_duplicates)
 {
 	if (item->geometry != 0)
 	{
-		s_havok_prior_overlap_flag found;
-		found.value = false;
-		if (check)
+		s_havok_prior_overlap_flag already_present;
+		already_present.value = false;
+		if (check_duplicates)
 		{
 			for (long i = 0; i < items.size; i++)
 			{
 				if (items.data[i] == item)
 				{
-					found.value = true;
+					already_present.value = true;
 					break;
 				}
 			}
 		}
-		if (havok_volume_is_overlap_rejected((long)item, found) == 0 && !found.value)
+		if (havok_volume_is_overlap_rejected((long)item, already_present) == 0 && !already_present.value)
 		{
 			items.next_slot() = item;
 		}

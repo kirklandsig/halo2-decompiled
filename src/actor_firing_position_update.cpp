@@ -18,11 +18,10 @@ enum
 {
 	k_reposition_near_goal_flag = 2,
 	k_reposition_in_flight_flag = 4,
-	k_use_alternate_head_flag = 2,
-	k_reposition_visibility = 2,
+	k_character_weapon_crouch_flag = 2,
 	_aim_origin_near_ground = 0,
-	_aim_origin_head = 1,
-	_aim_origin_alternate_head = 2
+	_aim_origin_standing = 1,
+	_aim_origin_crouching = 2
 };
 
 #define k_reposition_path_length 1.0f
@@ -34,7 +33,6 @@ enum
 // @retail 0x1af810
 bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 {
-	// Keep both pool lookups here so the compiler preserves the order of the loads.
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 	s_actor_firing_position_state *attack_state = (s_actor_firing_position_state *)slot->local_variables;
 	bool result = true;
@@ -45,7 +43,8 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 		bool should_reposition = false;
 		dword *crouch_settings = (dword *)actor_get_character_crouch_settings(actor_index);
 
-		// Some characters start the next search before reaching the end of the path.
+		// These character flags allow a new search with less than one unit of path left or no path.
+		// Remember the current claim without marking it.
 		if (crouch_settings && ((*crouch_settings & k_reposition_near_goal_flag) ||
 			actor->is_flying && (*crouch_settings & k_reposition_in_flight_flag) && actor->goal_type != _goal_firing_position) &&
 			(!actor_is_following_path(actor_index) || k_reposition_path_length > actor_get_remaining_path_length(actor_index)))
@@ -61,6 +60,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 		else if (!should_reposition)
 		{
 			byte *general_settings;
+			// A biped or vehicle can be flying even when the character lacks the flying flag.
 			if (actor->is_flying && (general_settings = (byte *)character_general_settings_get(actor->character_index)) &&
 				!(*general_settings & k_character_flying_flag) && !actor_is_following_path(actor_index))
 				should_reposition = true;
@@ -86,6 +86,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 						if (!has_destination || !(maximum_range > destination_distance) || !(destination_distance > minimum_range))
 							should_reposition = true;
 					}
+					// Accept a close target if the chosen firing position was already inside minimum range.
 					else if (!attack_state->is_inside_minimum_range && minimum_range > prop->distance)
 					{
 						if (has_destination)
@@ -95,7 +96,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 						}
 						else
 						{
-							/* Without a path, retreat if the target approaches or tracking is missing. */
+							/* Without a path, search again if the target approaches or tracking is missing. */
 							s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_node *)prop);
 							if (!target_view || target_view->is_approaching)
 								should_reposition = true;
@@ -103,7 +104,6 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 					}
 				}
 
-				// Check the shot and whether the actor and target move with the same path node.
 				if (!should_reposition)
 				{
 					// Preserve the byte result of the obstruction test.
@@ -113,6 +113,8 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 						actor_update_path_location(actor_index);
 						prop_update_path_location(actor->prop_ref_index);
 						s_actor_object_observation *updated_state = prop_state_get_from_ref((s_prop_datum *)prop);
+						/* Different path node bindings trigger a search even if only one point moves with
+						   an object. */
 						should_reposition = actor->path_location.point.output_index != updated_state->output_index;
 					}
 				}
@@ -120,7 +122,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 		}
 
 		/* Low visibility can clear the movement goal even when no new search is due. */
-		if (!actor->has_reached_firing_position && prop->visibility < k_reposition_visibility)
+		if (!actor->has_reached_firing_position && prop->visibility < _detection_clear)
 			actor_reset_movement_goal(actor_index);
 		if (should_reposition)
 		{
@@ -128,21 +130,22 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 		}
 		else if (actor_is_following_path(actor_index))
 		{
-			// A blocked shot from the destination schedules another search for the next tick.
+			// A blocked shot from the destination schedules another search for the next path update.
 			point3f destination;
 			path_point_get_world_position(&actor->destination, &destination);
-			if ((short)actor_rate_line_of_fire(actor_index, actor->prop_ref_index, &destination, _aim_origin_head) > 0)
+			if ((short)actor_rate_line_of_fire(actor_index, actor->prop_ref_index, &destination, _aim_origin_standing) > 0)
 				attack_state->needs_new_position = true;
 		}
 		else if (!actor_is_following_path(actor_index) && prop->state >= _prop_perceived && prop->state <= _prop_just_lost &&
 			!actor->is_flying && !actor->is_moving)
 		{
-			// At rest, avoid crouching if the weapon's line of fire would be blocked.
+			// At rest, suppress crouching if a near-ground or crouched line of fire is blocked.
 			s_character_weapon_settings *weapon = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
 			long aim_mode = _aim_origin_near_ground;
-			if (weapon && (weapon->flags_low & k_use_alternate_head_flag))
-				aim_mode = _aim_origin_alternate_head;
-			attack_state->suppresses_crouch = (short)actor_rate_line_of_fire(actor_index, actor->prop_ref_index, &actor->position, aim_mode) > 0;
+			if (weapon && (weapon->flags_low & k_character_weapon_crouch_flag))
+				aim_mode = _aim_origin_crouching;
+			attack_state->suppresses_crouch = (short)actor_rate_line_of_fire(
+				actor_index, actor->prop_ref_index, &actor->position, aim_mode) > 0;
 		}
 	}
 	return result;

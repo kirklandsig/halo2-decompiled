@@ -101,8 +101,8 @@ struct s_physics_constraint_iterator
 	short index;
 };
 
-// Moves the iterator to the first constraint, past empty blocks. The volatile local here and in
-// physics_model_constraint_iterator_advance matches the original's code.
+// Skips empty blocks to find the first constraint. Both iterator functions stop at the prismatic
+// block even when it is exhausted. physics_model_constraint_iterator_get_element then returns NULL.
 // @retail 0x1eb110
 void physics_model_constraint_iterator_begin(s_physics_constraint_iterator *iterator)
 {
@@ -153,8 +153,9 @@ void physics_model_constraint_iterator_advance(s_physics_constraint_iterator *it
 	}
 }
 
-// Gets the shape that a type and an index name, or null for an unknown type. In the first six blocks the
-// shape lies behind the tag's own values, 0x20 to 0x40 bytes into the element. index is not checked.
+// Resolves a tag key to the shape constructed by physics_model_construct_shapes.
+// Spheres and boxes return their transform wrappers. Lists, trees and phantoms start at the element
+// itself. Other shapes follow the 0x20-byte tag header. An unknown type returns NULL. The index is unchecked.
 // @retail 0x1eaf30
 void *physics_model_resolve_shape_key(short type, s_shape_block_table *table, short index)
 {

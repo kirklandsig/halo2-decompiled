@@ -28,7 +28,6 @@ long g_network_heap_size;
 
 enum
 {
-	k_large_bucket_minimum_bytes = 0x400,
 	k_single_connection_capacity = 1,
 	k_pool_bitmap_word_shift = 5,
 	k_pool_bitmap_word_mask = (1 << k_pool_bitmap_word_shift) - 1
@@ -184,7 +183,7 @@ CHECK_SIZE(s_simulation_distribution_storage, sizeof(s_simulation_distribution))
 class c_paged_heap_allocator
 {
 public:
-	c_paged_heap_allocator(void *small_buckets, void *large_buckets, long, long, long large_bucket_minimum, long,
+	c_paged_heap_allocator(void *small_buckets, void *large_buckets, long, long, long, long,
 		void *bucket_scales, void *heap, long, long, long, long, long);
 	virtual void v0()
 	{
@@ -203,7 +202,7 @@ public:
 
 	__forceinline c_network_page_allocator(void *heap) :
 		c_paged_heap_allocator(g_network_heap_small_bucket_table, g_network_heap_large_bucket_table,
-			0x800, 0, k_large_bucket_minimum_bytes, 0x100000, g_network_heap_bucket_scale_table,
+			0x800, 0, 0x400, 0x100000, g_network_heap_bucket_scale_table,
 			heap, 1, 0, 4, 0x400, 0)
 	{
 	}
@@ -238,7 +237,6 @@ static __forceinline void network_data_array_new(s_record_pool *pool, const char
 
 	memset(pool, 0, sizeof(s_record_pool));
 	strncpy(pool->name, name, sizeof(pool->name));
-	// The header starts disconnected until both storage pointers are ready.
 	pool->uses_external_storage = 1;
 	pool->is_disconnected = 1;
 	pool->name[sizeof(pool->name) - 1] = 0;

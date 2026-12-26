@@ -31,9 +31,9 @@ void __stdcall game_variant_settings_add_presets(void *settings_tag)
 			localized_text_copy(settings->preset_string_list_index, preset->name_string, name);
 			wcsncpy(variant.name, (wchar_t const *)name, k_variant_name_limit);
 			variant.name[k_variant_name_limit] = 0;
-			long text_index = preset->text_index < 0 ? 0 :
+			long clamped_text_index = preset->text_index < 0 ? 0 :
 				(preset->text_index > k_last_preset_text_index ? k_last_preset_text_index : preset->text_index);
-			if (text_index == preset->text_index)
+			if (clamped_text_index == preset->text_index)
 				variant.preset_text_index = preset->text_index;
 
 			for (long setting = 0; setting < preset->setting_count; ++setting)

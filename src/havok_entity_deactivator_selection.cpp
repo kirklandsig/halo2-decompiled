@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// An entity can share a deactivator with other entities or track its own motion
-// to decide when it can stop simulating.
+// The shared deactivator always keeps the entity awake. The motion deactivator tests
+// changes in the entity's position and rotation to decide when it can sleep.
 
 #include "havok_reference.h"
 #include "havok_shared_deactivator.h"

@@ -17,8 +17,9 @@ enum { k_reported_prop_priority = 2 };
 
 #define k_prop_memory_seconds 30.f
 #define k_search_radius_growth_distance 10.f
-#define k_near_search_radius 1.5f
-#define k_far_search_radius_base 1.5
+#define k_base_search_radius 1.5f
+// Double-precision copy of k_base_search_radius to match the original's code.
+#define k_base_search_radius_double 1.5
 #define k_search_radius_growth 0.5
 
 // The listener's tracking lookup stays inline. The reporting actor uses prop_view_get_from_node.
@@ -43,20 +44,22 @@ PRIVATE __forceinline real point_distance_squared(point3f const *first, point3f 
 	return offset.i * offset.i + offset.j * offset.j + offset.k * offset.k;
 }
 
-// Update a prop from another actor's report or from the object itself. Only a missing reference
-// can fail the update. The source prop identifies the observation without reference_actor_index.
+// Update the listener's prop from a report or from the object itself. The source prop reference
+// supplies the report. reference_actor_index is unused. Return false only if the listener's
+// reference cannot be found or created.
 // @retail 0x25d020
 bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long knowledge_type, long listener_prop_ref_index,
 	long reference_actor_index, long source_prop_ref_index)
 {
-	/* The volatile reference matches the original's code. */
+	/* The volatile reference matches the original's code. Assigning a newly found index here also updates
+	   prop_ref_argument. */
 	long volatile &prop_ref_index = listener_prop_ref_index;
 	bool result = false;
 	s_prop_datum *source = NULL;
 	short priority = k_reported_prop_priority;
-	bool noticed = false;
+	bool is_first_notice = false;
 
-	// Use the source's priority if the listener needs to notice the prop.
+	// Use the source's priority if the listener needs to notice the heard_prop_ref_index.
 	if (source_prop_ref_index != NONE)
 	{
 		source = prop_ref_get(source_prop_ref_index);
@@ -70,7 +73,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 			goto not_found;
 	}
 
-	// A current or just-lost sighting takes precedence over a report.
+	// Keep a current or just-lost sighting instead of applying a report, sample or heard notice.
 	s_prop_datum *prop_ref = prop_ref_get(listener_prop_ref_index);
 	s_actor_object_observation *state = prop_state_get_from_ref(prop_ref);
 	s_prop_tracking_view *view = prop_ref_tracking_view(prop_ref);
@@ -78,14 +81,15 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 	{
 		if (prop_ref->state < _prop_perceived)
 		{
+			// First notice can allocate tracking and move the observation into the actor's own record.
 			actor_notice_prop(actor_index, prop_ref_index, priority);
 			view = prop_ref_tracking_view(prop_ref);
 			state = prop_state_get_from_ref(prop_ref);
-			noticed = true;
+			is_first_notice = true;
 		}
 		if (prop_ref_can_be_remembered(prop_ref))
 		{
-			if (noticed)
+			if (is_first_notice)
 				actor_remember_prop(prop_ref_index);
 
 			// Copy only newer observations. The distance belongs to the listener.
@@ -117,17 +121,19 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 			}
 			if (view)
 			{
-				// More distant props can move farther before the actor starts a new search.
 				view->memory_remaining_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * k_prop_memory_seconds);
+				// Refresh memory even if the report was stale. More distant props can move farther
+				// from the remembered position before the search starts over.
 				real radius;
 				if (prop_ref->distance < k_search_radius_growth_distance)
-					radius = k_near_search_radius;
+					radius = k_base_search_radius;
 				else
-					radius = (prop_ref->distance - k_search_radius_growth_distance) * k_search_radius_growth + k_far_search_radius_base;
+					radius = (prop_ref->distance - k_search_radius_growth_distance) * k_search_radius_growth + k_base_search_radius_double;
 
-				if (!noticed)
+				if (!is_first_notice)
 				{
-					if (!view->has_remembered_position || point_distance_squared(&state->position, &view->remembered_position) > radius * radius)
+					if (!view->has_remembered_position ||
+						point_distance_squared(&state->position, &view->remembered_position) > radius * radius)
 					{
 						prop_search_reset(prop_ref_index);
 						if (view->has_remembered_position)
@@ -147,8 +153,8 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 		{
 		case _knowledge_heard:
 		{
-			long prop = prop_ref_index;
-			actor_announce_heard_prop(prop, actor_index, noticed);
+			long heard_prop_ref_index = prop_ref_index;
+			actor_announce_heard_prop(heard_prop_ref_index, actor_index, is_first_notice);
 			break;
 		}
 		}

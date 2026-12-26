@@ -21,7 +21,8 @@ enum
 	_dialogue_unit_death = 0
 };
 
-// A kill by an allied team can provoke retaliation when the death line reaches listeners.
+// The death line carries the team incident. A notified clump passes it to the allegiance
+// system before testing whether any individual actor can hear the line.
 // @retail 0x1c95d0
 void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, real amount)
 {
@@ -42,8 +43,8 @@ void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, 
 				if (unit->team != killer->team &&
 					game_has_team_alliance(unit->team, killer->team))
 				{
-					// Certain damage categories count only outside combat. Category 3
-					// still carries the lower incident weight of a combat death.
+					// Categories 3, 4 and 9 require a clump outside combat. An incident normally
+					// counts three times outside combat and once otherwise. Category 3 always counts once.
 					bool is_outside_combat = false;
 					bool counts_as_incident = true;
 					if (actor->clump_index != NONE)

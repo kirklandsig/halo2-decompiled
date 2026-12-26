@@ -32,6 +32,7 @@ color3f *color_interpolate(color3f *result, color3f const *start_color, color3f 
 		red_green_blue_to_hue(end_color, &end_hsv);
 
 		// Lift the smaller hue by one turn when the chosen arc crosses zero.
+		// Equal hues take a full turn if the long way is requested.
 		if ((fabs(start_hsv.hue - end_hsv.hue) > k_half_hue_turn) != ((flags >> _color_interpolation_long_way_bit) & 1))
 		{
 			if (end_hsv.hue > start_hsv.hue)

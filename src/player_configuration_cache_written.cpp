@@ -11,13 +11,13 @@
 // @retail 0x80d70
 void player_configuration_cache_finish_write(s_cache_property_record *records, long count)
 {
-	long insertion_position;
+	long position;
 	for (long i = 0; i < count; i++)
 	{
 		s_cache_property_record *record = &records[i];
 		if (record->board == k_recent_player_statistics_board && record->count == k_recent_player_statistic_count)
 		{
-			long entry_index = player_configuration_cache_find(record->identity, &insertion_position);
+			long entry_index = player_configuration_cache_find(record->identity, &position);
 			if (entry_index != NONE)
 			{
 				s_cache_property *properties = record->properties;

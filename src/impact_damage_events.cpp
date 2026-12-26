@@ -36,6 +36,7 @@ enum
 #define k_collision_damage_epsilon 0.001f
 #define k_transferred_damage_impulse_fraction 0.25f
 #define k_transferred_damage_minimum_speed 1.5f
+#define k_damage_collision_modifier_bits 0xc0
 
 CHECK_OFFSET(s_collision_bsp_surface_view, breakable_index, 5);
 CHECK_OFFSET(s_collision_damage_entry, instance_index, 0x88);
@@ -96,7 +97,8 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 	s_havok_component *component = havok_component_get(object->havok_component_index);
 	s_havok_component_contact *contact = collision_damage_contact_get(component, contact_index);
 	bool result = false;
-	/* The second lookup through the component matches the original's code. */
+	/* The second lookup through the component matches the original's code. Breakage uses the raw contact impulse
+	   before any mass weighting. */
 	if (component->contacts.data[contact_index].impulse > k_breakable_surface_minimum_impulse)
 	{
 		s_collision_damage_location location;
@@ -240,19 +242,19 @@ struct s_collision_damage_info
 };
 CHECK_OFFSET(s_collision_damage_info, collision_category, 0x10);
 
-// The other object is the striker. Its impulse must exceed a quarter of the reference impulse.
-// This hit leaves the position at the world origin even when the caller supplies a contact point.
+// The contact impulse must exceed a quarter of the strongest world impulse supplied by the caller.
+// The contact point goes unused. Both position and origin keep the zeros from damage_event_initialize.
 // @retail 0x1da6d0
-bool havok_collision_apply_transferred_damage(point3f const *position, long object_index, real speed, long other_object_index,
-	real contact_impulse, real reference_impulse)
+bool havok_collision_apply_transferred_damage(point3f const *position, long object_index, real target_speed, long striker_index,
+	real contact_impulse, real world_impulse)
 {
 	s_havok_object *object = havok_object_get(object_index);
-	s_havok_object *other = havok_object_get(other_object_index);
+	s_havok_object *other = havok_object_get(striker_index);
 	s_object_definition *definition = (s_object_definition *)
 		g_tag_instances[((s_object_common_datum *)object)->definition_index & k_tag_index_mask].bytes;
-	real maximum_impulse = reference_impulse > contact_impulse ? reference_impulse : contact_impulse;
+	real maximum_impulse = world_impulse > contact_impulse ? world_impulse : contact_impulse;
 	bool result = false;
-	if (contact_impulse > reference_impulse * k_transferred_damage_impulse_fraction &&
+	if (contact_impulse > world_impulse * k_transferred_damage_impulse_fraction &&
 		other->havok_component_index != NONE &&
 		(byte)collision_damage_object_is_eligible(object_index))
 	{
@@ -262,23 +264,23 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
 			s_object_definition *striker_definition = (s_object_definition *)
 				g_tag_instances[((s_object_common_datum *)other)->definition_index & k_tag_index_mask].bytes;
 
-			// A recent impact adds speed to the striker and amplifies the impulse.
+			// A recent impact adds target_speed to the striker and amplifies the impulse.
 			s_havok_component_rigid_body const *rigid_body = &component->rigid_bodies[0];
 			vector3f velocity = rigid_body->linear_velocity;
-			real body_speed = magnitude3d(&velocity);
+			real striker_speed = magnitude3d(&velocity);
 			real scale = 1.0f;
 			if (havok_component_last_impact_is_recent(component))
 			{
-				body_speed += component->recent_impact_speed;
+				striker_speed += component->recent_impact_speed;
 				if (maximum_impulse >= k_collision_damage_epsilon)
 					scale = (component->recent_impact_speed + maximum_impulse) / maximum_impulse;
 			}
 
-			// Reduce the transfer when the striker is slower than the object it hit.
-			real maximum_speed = speed > body_speed ? speed : body_speed;
-			if (!(k_transferred_damage_minimum_speed > speed && k_transferred_damage_minimum_speed > body_speed))
+			// The caller passes zero here for a hit against a fixed or keyframed object.
+			real maximum_speed = target_speed > striker_speed ? target_speed : striker_speed;
+			if (!(k_transferred_damage_minimum_speed > target_speed && k_transferred_damage_minimum_speed > striker_speed))
 			{
-				real speed_ratio = body_speed / maximum_speed;
+				real speed_ratio = striker_speed / maximum_speed;
 				real force = speed_ratio * striker_definition->apply_collision_damage_scale * scale * maximum_impulse;
 				if (maximum_speed >= k_collision_damage_epsilon &&
 					force > definition->game_acceleration.lo &&
@@ -302,7 +304,7 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
 								s_collision_damage_info *info = (s_collision_damage_info *)model->damage_info;
 								if (info->collision_category)
 									event.attack_category = info->collision_category |
-										k_damage_lethal_region | k_damage_from_behind_or_attachment;
+										k_damage_collision_modifier_bits;
 							}
 						}
 
@@ -316,7 +318,7 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
 						damage_apply_to_object((s_damage_event *)&event, object_index, NONE, NONE, NONE, NULL);
 					}
 
-					// Both bodies keep their recent impact speed through this tick only.
+					// Both bodies keep their recent impact target_speed through this tick only.
 					if (havok_component_last_impact_is_recent(component))
 						havok_component_expire_last_impact(component);
 					if (object->havok_component_index != NONE)

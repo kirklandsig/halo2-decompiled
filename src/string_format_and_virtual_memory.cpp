@@ -24,7 +24,7 @@ enum
 	_console_language_portuguese = 9
 };
 
-// Formats text into a buffer of the given size and always ends it with a zero.
+// maximum_count includes the ending zero and must be at least one.
 // @retail 0x11c9c0
 char *string_format_bounded(char *buffer, long maximum_count, const char *format, ...)
 {
@@ -35,7 +35,7 @@ char *string_format_bounded(char *buffer, long maximum_count, const char *format
 	return buffer;
 }
 
-// Appends formatted text to the string in a buffer. maximum_count is the size of the whole buffer.
+// Appends formatted text. The existing string, including its ending zero, must fit in maximum_count.
 // @retail 0x11c9e0
 char *string_append_formatted(char *buffer, long maximum_count, const char *format, ...)
 {
@@ -49,7 +49,7 @@ char *string_append_formatted(char *buffer, long maximum_count, const char *form
 	return buffer;
 }
 
-// Allocates writable pages and reads the error code on failure.
+// The allocator passes a byte count in the pointer-sized argument. The address is chosen by VirtualAlloc.
 // @retail 0x11ca20
 void * __stdcall virtual_memory_allocate(void *size)
 {

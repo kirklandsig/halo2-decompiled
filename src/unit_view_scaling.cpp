@@ -9,8 +9,9 @@
 #include "unit_record.h"
 #include "weapon_definition.h"
 
-// Use the weapon's sight when available. Some weapons also block the unit's own zoom.
-// The unit spaces levels evenly in magnification. A single level uses the maximum.
+// Returns the magnification of a zoom level (zoom_level, NONE for no zoom). It comes from the current weapon
+// if that can zoom now; else from the globals, whose levels are spaced evenly from the least to the greatest
+// magnification; a single level has the greatest. It is 1 without zoom or when the weapon forbids it.
 // @retail 0xc8880
 real unit_zoom_level_scale(long unit_index, short zoom_level)
 {

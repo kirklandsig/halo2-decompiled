@@ -273,7 +273,6 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 	bool blocked = false;
 	real ticks_per_shot;
 
-	// A depleted battery can lengthen the interval between shots.
 	real shots_per_second = (barrel_definition->final_shots_per_second - barrel_definition->initial_shots_per_second)
 		* barrel->firing_level + barrel_definition->initial_shots_per_second;
 	if (shots_per_second > k_real_epsilon)
@@ -281,6 +280,7 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 	else
 		ticks_per_shot = 0.0f;
 
+	// Battery depletion can lengthen the interval between shots.
 	if (OBJECT_TAG(object)->battery_delay_scale > 0.0f)
 		ticks_per_shot = (object->battery_used_fraction * OBJECT_TAG(object)->battery_delay_scale + 1.0f) * ticks_per_shot;
 

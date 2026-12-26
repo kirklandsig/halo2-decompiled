@@ -249,7 +249,7 @@ CHECK_OFFSET(s_territories_state_update, hud_progress, 0x54);
 
 s_hill_state *g_hill_game_state;
 s_territories_state *g_territories_game_state;
-// Ring colors omit the alpha component.
+// Points past the alpha component of g_color_opaque_white.
 point3f *g_color_rgb_white = (point3f *)&g_color_opaque_white.red;
 
 #define MAX(a, b) (((a) > (b)) ? (a) : (b))
@@ -649,7 +649,7 @@ static inline s_player_datum *player_get_unchecked(long player_index)
 	return (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * (long)sizeof(s_player_datum));
 }
 
-// The scoring loop inlines this test, while the statistics calls use game_engine_is_team_game.
+// hill_color and hill_update_scores inline this test, while the statistics calls use game_engine_is_team_game.
 static inline bool hill_is_team_game()
 {
 	bool result = false;
@@ -896,7 +896,6 @@ bool hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon)
 // @retail 0x2bf310
 bool c_territories_game_engine::initialize_for_map()
 {
-	// Keep the byte address so the compiler reloads the settings after each timer store.
 	s_territories_state *state =
 		(s_territories_state *)((byte *)g_multiplayer_match_state + (long)offsetof(s_multiplayer_match_state, stats));
 
@@ -1257,7 +1256,7 @@ void territories_update_players()
 	}
 }
 
-// Territory flags stay at their markers even when a player stands next to one.
+// Territory flags are weapons with objective type 1. Players cannot pick them up.
 // @retail 0x2bfbe0
 bool c_territories_game_engine::can_pick_up_objective(long player_index, long object_index)
 {
@@ -1575,7 +1574,7 @@ PRIVATE inline void advance_territory_counter(short *inactive_timer, short *acti
 	++*active_timer;
 }
 
-// Read through the global each time. A change of control calls back into the game engine.
+// Read through the global each time to match the original's reloads across calls.
 #define TERRITORY_PROGRESS(slot) (g_territories_game_state->player_progress[(slot)])
 
 // An enemy can neutralize a territory only while its holder is away. A neutral territory
@@ -1775,7 +1774,7 @@ void c_territories_game_engine::draw_player_hud(long local_player)
 		player_index = g_local_player_assignments->entries[local_player];
 	s_territories_state *state = g_territories_game_state;
 
-	// Raise the marker above the flag while the holder is still in the game.
+	// Raise the marker above the flag when a valid player record holds the territory.
 	for (long i = 0; i < (short)state->territory_count; ++i)
 	{
 		if ((short)state->marker_indices[i] != NONE)
@@ -1927,7 +1926,7 @@ void hill_queue_ring(s_hill_polygon *hill)
 	s_mp_globals_block *runtime = definition->block;
 	s_ctf_constants *constants = runtime->constants;
 
-	// The hill and the flag sites share the ring material in the multiplayer globals.
+	// The hill and Assault bomb sites share the ring material in the multiplayer globals.
 	render_queue_add_surface(_render_queue_view, constants->ring_material_index, NONE, k_hill_ring_screen_size,
 		(t_record_fill)render_queue_fill_surface_record, (dword)hill_on_ring_pass,
 		hill_on_ring_draw, (void *)NONE, (point3f *)&hill->center_x);

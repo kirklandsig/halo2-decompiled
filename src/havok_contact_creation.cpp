@@ -41,7 +41,7 @@ PRIVATE __forceinline void havok_entity_get_body_indices(hkEntity *entity, long 
 }
 
 // Returns the contact index in own_body's component or NONE. The component must track contacts
-// (bit 0 of flags) and be in the world (bit 0 of outside_world_flags clear). The second body
+// (bit 0 of flags) and have no boundary exit recorded (bit 0 of outside_world_flags clear). The second body
 // gets the reversed normal. The other body need not belong to a component.
 // @retail 0x277b80
 long __stdcall havok_component_record_contact_and_impact(void *listener, bool is_second_body, real mass_scale,
@@ -77,14 +77,16 @@ long __stdcall havok_component_record_contact_and_impact(void *listener, bool is
         long other_shape_key = havok_cd_body_shape_key_get((s_havok_cd_body const *)other_side);
         added_index = NONE;
         if (component->flags & 1)
-            added_index = havok_component_contact_add(component, contact_id, *(void const **)&mass_scale, other_shape_key, other_surface_index,
-                other_object_index, other_surface_flags, own_body, other_body, friction, restitution, own_material.m_index, other_material.m_index);
+            // The bits of mass_scale occupy the unused contact_data argument.
+            added_index = havok_component_contact_add(component, contact_id, *(void const **)&mass_scale,
+                other_shape_key, other_surface_index, other_object_index, other_surface_flags,
+                own_body, other_body, friction, restitution, own_material.m_index, other_material.m_index);
         result = added_index;
         if (result != NONE)
         {
             s_havok_component_contact *contact = &component->contacts.data[result];
-            havok_component_update_contact((s_havok_component_contact_view *)contact, contact_manager, true, is_second_body, component_index,
-                havok_entity_rigid_body_index_get(own_body));
+            havok_component_update_contact((s_havok_component_contact_view *)contact, contact_manager,
+                true, is_second_body, component_index, havok_entity_rigid_body_index_get(own_body));
             s_impact_data impact_data;
             impact_data_set(&impact_data, true, component_index, rigid_body_index, own_material,
                 other_component_index, other_rigid_body_index, other_material, &contact->position,
@@ -98,10 +100,10 @@ long __stdcall havok_component_record_contact_and_impact(void *listener, bool is
                     (s_havok_impact_contact const *)&impact_data, false) == NONE)
                     && impact_components_valid(impact_data.component_a, impact_data.component_b))
                 {
-                    // With no match on either side, the distance to the nearest player helps
-                    // decide whether an existing impact can give up its place to this one.
-                    real player_distance_squared = impact_distance_squared_to_nearest_player(&impact_data.position, 1);
-                    if (havok_component_impact_make_room(impact_data.rigid_body_index_a, component, player_distance_squared))
+                    // A new impact starts quiet (type 1). Its squared distance to the nearest
+                    // local camera sets the threshold for displacing an existing impact.
+                    real camera_distance_squared = impact_distance_squared_to_nearest_player(&impact_data.position, 1);
+                    if (havok_component_impact_make_room(impact_data.rigid_body_index_a, component, camera_distance_squared))
                     {
                         linked_impact_index = impact_new(&impact_data, 1);
                         havok_component_impact_add(component, linked_impact_index);

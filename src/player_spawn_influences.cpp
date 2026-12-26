@@ -114,6 +114,7 @@ CHECK_SIZE(s_spawn_zone, 0x30);
 CHECK_OFFSET(s_spawn_zone, lower_height, 0x1c);
 CHECK_SIZE(s_spawn_zone_list, 0x8);
 
+// vehicle_time and projectile_time are seconds of travel to predict from the current velocity.
 struct s_spawn_motion_settings
 {
 	real random_weight;
@@ -218,7 +219,8 @@ void spawn_influences_initialize()
 	// Byte addressing keeps the two height loads separate and in this order.
 	globals->lower_height = *(real *)((byte *)definition + offsetof(s_spawn_defaults, lower_height));
 	globals->upper_height = *(real *)((byte *)definition + offsetof(s_spawn_defaults, upper_height));
-	// The compiler walks six entries at once, with the source based at the outer radius.
+	// Copy six types at a time, dropping the extra 0x10 bytes of each tag entry.
+	// The source cursor points at the first outer radius of each batch.
 	byte *source = (byte *)&definition->types[0].values.outer_radius;
 	for (long offset = k_batch_start; offset < k_batch_end; offset += k_batch_bytes)
 	{
@@ -334,7 +336,8 @@ struct s_spawn_settings_view
 };
 CHECK_SIZE(s_spawn_settings_view, 0x24);
 
-// Resolve each height independently. The zone overrides the scenario, then the globals tag.
+// Take each height as a positive distance from the zone's center. A zero falls back
+// to the scenario height, then to the globals tag.
 // @retail 0x23b3f0
 void spawn_zone_get_height_limits(s_spawn_settings_view *zone, real *upper_height, real *lower_height)
 {
@@ -394,7 +397,8 @@ void spawn_zone_get_height_limits(s_spawn_settings_view *zone, real *upper_heigh
 real spawn_point_score(point3f const *point, long player_index, bool deterministic,
 	s_spawn_influence_list *list, dword *seed)
 {
-	// Taking the address keeps the unused player index on the stack.
+	// player_choose_spawn_location already used the player index to seed the deterministic draws.
+	// Keep the address of the unused argument.
 	long *player_index_reference = &player_index;
 	point3f position = *point;
 	real weight = spawn_influences_get_weight(list, &position);
@@ -512,7 +516,7 @@ void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *l
 					continue;
 			}
 
-			// Give the game type the final say before adding the zone.
+			// Capture the flag and assault can also require the flag or bomb to be home or away.
 			if (((c_game_engine_spawn_rules *)game_engine_get())->accepts(player_index, zone))
 			{
 				real upper_height, lower_height;
@@ -642,9 +646,9 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 			if (TEST_FIELD_BIT(object->body_depleted) || (bool)((object->object_flags >> _model_variant_child_bit) & 1))
 				continue;
 
-			// One enemy rider makes the whole vehicle hostile.
+			// A biped without a controlling player counts as a rider but cannot make the vehicle hostile.
 			bool no_biped_rider = true;
-			bool friendly = true;
+			bool no_enemy_rider = true;
 			s_object_child_iterator children;
 			unit_rider_iterator_begin(&children, objects.iterator.object_index);
 			while (unit_rider_iterator_next(&children))
@@ -656,12 +660,12 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 					if (child->controlling_player != NONE &&
 						((s_player_datum *)g_player_records->data)[child->controlling_player & 0xffff].team !=
 						player->team)
-						friendly = false;
+						no_enemy_rider = false;
 				}
 			}
 			if (no_biped_rider)
 				spawn_influence_add_by_type(_spawn_vehicle_without_bipeds, &object->bounds_center, list);
-			else if (friendly)
+			else if (no_enemy_rider)
 				spawn_influence_add_by_type(_spawn_vehicle_without_enemy, &object->bounds_center, list);
 			else
 				spawn_influence_add_by_type(_spawn_vehicle_with_enemy, &object->bounds_center, list);
@@ -681,7 +685,8 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 		}
 		else if (type_mask & k_object_projectile_flag)
 		{
-			// Only projectiles with an arming delay and a hazard radius affect spawns.
+			// The projectile's arming delay and hazard radius decide whether it counts.
+			// The multiplayer settings supply both radii of its influence.
 			s_projectile_definition *definition =
 				(s_projectile_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 			if (definition->arming_seconds > 0.f && definition->hazard_radius > 0.f)
@@ -696,7 +701,8 @@ void spawn_influences_collect_moving_objects(long player_index, s_spawn_influenc
 	}
 }
 
-// Gathers all influences for one player who is about to spawn. The list is empty outside multiplayer games.
+// Gather influences in order for the spawning player. Once the 128 places fill up,
+// later influences are discarded. Outside multiplayer the list stays empty.
 // @retail 0x23bc40
 void spawn_influences_collect(long player_index, s_spawn_influence_list *list)
 {
@@ -710,9 +716,9 @@ void spawn_influences_collect(long player_index, s_spawn_influence_list *list)
 	}
 }
 
-// Tests the biped's first pill shape, or its first sphere if there are no pills, 0.0701 units above
-// the spawn point. Only contacts that pass collision filter 9 block the spawn. Without a tag there
-// is always room.
+// Test the first pill shape, or the first transformed sphere if there are no pills,
+// 0.0701 units above the spawn point on the living biped's collision layer.
+// Without a biped tag there is always room.
 // @retail 0x23bb70
 bool spawn_point_has_room(long tag_index, point3f const *position)
 {

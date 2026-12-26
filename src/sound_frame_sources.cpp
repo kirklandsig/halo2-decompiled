@@ -19,8 +19,9 @@
 #include "object_attachment.h"
 #include "record_pool.h"
 
-/* A looping sound, s_looping_sound in object_looping_sound_playback.cpp. source_or_end_time is the object that
-   it follows, or the tick at which a detached one ends, or NONE. The flags are e_object_looping_sound_bit. */
+/* A looping sound (s_looping_sound in object_looping_sound_playback.cpp). This update reads
+   source_or_end_time as an object index for object loops and an end tick or NONE for detached loops.
+   Impact, effect and ambient loops use those bytes for other purposes. The flags are e_object_looping_sound_bit. */
 struct s_looping_sound_frame_view
 {
 	short salt;
@@ -110,13 +111,15 @@ void __stdcall game_looping_sounds_update(real elapsed)
 		if (sound->type == _object_looping_sound_detached && sound->source_or_end_time != NONE &&
 			sound->source_or_end_time <= g_game_time_globals->game_time)
 		{
-			((s_looping_sound_frame_view *)g_object_looping_sounds->data)[iterator.datum_index & 0xffff].flags |= 1 << _object_looping_sound_stop_requested_bit;
+			((s_looping_sound_frame_view *)g_object_looping_sounds->data)[iterator.datum_index & 0xffff].flags |=
+				1 << _object_looping_sound_stop_requested_bit;
 		}
 		if (sound->type != _object_looping_sound_on_object)
 		{
 			object_looping_sound_update(iterator.datum_index);
 		}
-		else if ((sound->loop_flags & (1 << _object_looping_sound_explicit_control_bit)) && !object_try_get(sound->source_or_end_time, (dword)NONE))
+		else if ((sound->loop_flags & (1 << _object_looping_sound_explicit_control_bit)) &&
+			!object_try_get(sound->source_or_end_time, (dword)NONE))
 		{
 			/* If this is the active loop of its tag, the tag has none after this. */
 			if (looping_sound_find_by_tag(sound->tag_index) == iterator.datum_index)
@@ -125,7 +128,8 @@ void __stdcall game_looping_sounds_update(real elapsed)
 				long active_index = looping_sound_find_by_tag(loop_tag);
 				if (active_index != NONE)
 				{
-					s_looping_sound_frame_view *active_sound = (s_looping_sound_frame_view *)g_object_looping_sounds->data + (active_index & 0xffff);
+					s_looping_sound_frame_view *active_sound =
+						(s_looping_sound_frame_view *)g_object_looping_sounds->data + (active_index & 0xffff);
 					if (active_sound->tag_index == loop_tag)
 						active_sound->loop_flags &= ~(1 << _object_looping_sound_active_for_tag_bit);
 				}
@@ -145,6 +149,8 @@ void __stdcall game_looping_sounds_update(real elapsed)
 				sound->audibility_flags &= ~(1 << (_object_looping_sound_was_audible_bit - 8));
 		}
 	}
+
+	/* looping_sounds_update can now drop loops whose sources made no request this frame. */
 	((s_sound_system_update_flags *)g_sound_system_globals)->sources_updated = true;
 	sound_effects_update();
 }

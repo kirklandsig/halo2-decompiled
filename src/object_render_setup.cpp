@@ -35,8 +35,8 @@ enum
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
-// Return the number of models to draw. A query skips vertex lighting and all overlays
-// except camouflage. Hidden objects return zero.
+// Returns the number of models to draw, or zero when hidden. Nonzero query_mode (light
+// and shadow queries) skips vertex lighting and all overlays except camouflage.
 // @retail 0x4bcc0
 short object_render_batch_setup(byte *output, long object_index, real distance, long query_mode,
 	bool *uses_first_person_models, bool ignores_first_person, signed char *detail_level)
@@ -68,7 +68,7 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
 			model_count = object_get_render_model_count(object_index, *uses_first_person_models);
 			if (model_count > 0)
 			{
-				// Acquire the vertex lighting before choosing the detail level it supports.
+				// Acquire vertex lighting before clamping the detail level, where it overrides the split-screen limit.
 				if (!query_mode)
 				{
 					long render_model_index = model->render_model_index;
@@ -85,7 +85,8 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
 					}
 				}
 
-				// Only ordinary world models choose detail by distance.
+				// First-person models use level 4. Other models use fixed level 5 or a distance that
+				// shrinks for a view with a detail override and grows for an object with depleted health.
 				*detail_level = *uses_first_person_models ? k_first_person_detail_level : NONE;
 				if (!*uses_first_person_models)
 				{
@@ -154,7 +155,7 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
 							batch->flags &= ~k_render_batch_empty_bounds_flag;
 					}
 
-					// Shield effects can have separate materials for the first-person view.
+					// Only camera queries add shield and function-driven overlays.
 					if (!query_mode)
 					{
 						if (object->recent_shield_damage > 0.0f && model->damage_info_count > 0)
@@ -182,7 +183,6 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
 							}
 						}
 
-						// A positive function value gives the last overlay its strength.
 						if (model->function_overlay_material != NONE)
 						{
 							real overlay_strength = 0.0f;
@@ -200,7 +200,6 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
 					model_count = 0;
 			}
 
-			// Fill in the transparent sort levels for the selected models.
 			object_get_variant_sort_levels(object_index, (s_object_render_batch *)output, model_count);
 		}
 	}

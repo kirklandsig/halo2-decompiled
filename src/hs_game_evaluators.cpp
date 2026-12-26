@@ -147,7 +147,7 @@
 
 // Script durations use a fixed clock even if the simulation tick rate changes.
 #define k_script_ticks_per_second 30.0f
-#define k_seconds_per_script_tick (1.0f / 30.0f)
+#define k_seconds_per_script_tick (1.0f / k_script_ticks_per_second)
 #define k_minimum_weather_fade_seconds 0.0001f
 #define k_fade_record_marker 0xdeadbeef
 #define k_default_gravity 4.1712594f
@@ -168,15 +168,14 @@
 enum
 {
 	k_hs_yields_to_command_script_flag = 1,
-	k_effect_add_direction_marker = 1,
-	k_effect_deterministic = 1,
+	_impact_effect_mode_with_fallback = 1,
+	_effect_mode_force_creation = 1,
 	k_no_required_object_header_flags = 0,
 	k_first_animation_frame = 0,
 	k_script_sound_default_label = 0,
 	k_datum_index_mask = 0xffff,
 	k_default_campaign_level = 1,
 	k_scenario_object_name_length = 0x20,
-	k_script_marker_limit = 1,
 	k_seconds_per_minute = 60,
 	k_last_timer_corner = 4,
 	k_animation_end_margin_ticks = 2,
@@ -684,7 +683,7 @@ bool unit_can_see_object(long object_index, long unit_index, real degrees)
 		if (object_try_get(object_index, k_object_unit_mask))
 		{
 			s_object_marker marker;
-			object_find_markers(object_index, _marker_head, &marker, k_script_marker_limit, false);
+			object_find_markers(object_index, _marker_head, &marker, 1, false);
 			point = marker.matrix.position;
 		}
 		else
@@ -900,7 +899,7 @@ void effect_create_at_flag(long effect_index, short cutscene_flag_index)
 	forward.j = sinf(cutscene_flag->yaw) * cosf(cutscene_flag->pitch);
 	forward.k = sinf(cutscene_flag->pitch);
 	effect_new_from_impact(position_reference, &forward, g_real_math_up3d, effect_index,
-		k_effect_add_direction_marker, k_effect_deterministic);
+		_impact_effect_mode_with_fallback, _effect_mode_force_creation);
 }
 
 /* A named marker must exist. A zero name also accepts the object's first node as a fallback. */
@@ -910,7 +909,7 @@ void effect_create_at_marker(long effect_index, long object_index, long marker_n
 	if (effect_index != NONE && object_index != NONE)
 	{
 		s_object_marker marker;
-		if (object_find_markers(object_index, marker_name, &marker, k_script_marker_limit, false))
+		if (object_find_markers(object_index, marker_name, &marker, 1, false))
 			effect_start_at_named_marker(NULL, object_index, marker_name, 1.0f, effect_index, NONE, 1.0f, NULL, NULL);
 	}
 }
@@ -1290,8 +1289,8 @@ void __stdcall hs_evaluate_kill_volume_disable(short function_index, long thread
 		{
 			s_scenario_trigger_volume *trigger_volume = &g_scenario->trigger_volume_entries[trigger_volume_index];
 			if (trigger_volume->kill_volume_index != NONE)
-				g_kill_volume_globals->bits[trigger_volume->kill_volume_index >> (long)k_hs_word_shift] |=
-					1 << (trigger_volume->kill_volume_index & k_hs_word_bit_mask);
+				g_kill_volume_globals->bits[trigger_volume->kill_volume_index >> 5] |=
+					1 << (trigger_volume->kill_volume_index & 31);
 		}
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -1766,8 +1765,8 @@ extern s_hs_builtin_signature const g_hs_delete_by_substring_signature =
 	{ _hs_type_string }
 };
 
-/* [54, 55] Deletion by type affects unprotected root objects. NONE selects all types.
-   If vehicles are included, players get an exit request first. */
+/* [54, 55] Deletion by type affects unprotected root objects. Both zero and NONE select all types.
+   Only a mask with the vehicle bit set first asks players with a parent to exit. */
 // @retail 0x2a1570
 void __stdcall hs_objects_delete_all(short function_index, long thread_index, bool initialize)
 {
@@ -2935,8 +2934,8 @@ extern s_hs_builtin_signature const g_hs_suspend_shield_recharge_signature =
 // The integer range excludes the upper bound when the bounds increase.
 inline short random_short_from_seed(dword *seed, short lower, short upper)
 {
-	*seed = *seed * k_object_random_multiplier + k_object_random_increment;
-	return lower + (short)(((upper - lower) * (*seed >> (long)k_object_random_shift)) >> (long)k_object_random_shift);
+	*seed = *seed * k_random_multiplier + k_random_increment;
+	return lower + (short)(((upper - lower) * (*seed >> (long)k_random_result_shift)) >> (long)k_random_result_shift);
 }
 
 /* [110] A region name of zero selects every region. A permutation name of zero clears their selection. */
@@ -2961,7 +2960,7 @@ extern s_hs_builtin_signature const g_hs_set_region_permutation_signature =
 	{ _hs_type_object, _hs_type_string_id, _hs_type_string_id }
 };
 
-/* [111] Looks up the region in the object's model before changing its damage state. */
+/* [111] An empty or unknown region name gives NONE, so the damage state request covers every region. */
 // @retail 0x2a2710
 void __stdcall hs_evaluate_region_state(short function_index, long thread_index, bool initialize)
 {
@@ -3200,8 +3199,8 @@ extern s_hs_builtin_signature const g_hs_random_short_signature =
 inline real real_random_range(real lower, real upper)
 {
 	dword *seed = &g_random_seeds->deterministic_seed;
-	*seed = *seed * k_object_random_multiplier + k_object_random_increment;
-	return lower + (upper - lower) * ((real)(*seed >> (long)k_object_random_shift) * k_random_unit_scale);
+	*seed = *seed * k_random_multiplier + k_random_increment;
+	return lower + (upper - lower) * ((real)(*seed >> (long)k_random_result_shift) * k_random_unit_scale);
 }
 
 // @retail 0x2a2a50
@@ -3345,8 +3344,8 @@ extern s_hs_builtin_signature const g_hs_restore_surfaces_signature =
 	_hs_type_void, 0, hs_surfaces_restore_all, NULL, 0
 };
 
-/* [138-140] A unit can play one recording at a time. At the end a script can delete the unit
-   unless it is tied to a player, or hold a vehicle in place. The volatile reads match the original's code. */
+/* [138-140] All units share one recording slot. At the end a script can delete the unit unless it is tied to a
+   player, or hold a vehicle in place. The volatile reads match the original's code. */
 // @retail 0x2a2ce0
 void __stdcall hs_unit_play_recording(short function_index, long thread_index, bool initialize)
 {
@@ -6501,7 +6500,7 @@ inline void command_script_set_speed_override(real speed)
 	}
 }
 
-inline void command_script_set_grenade_target(short type, long point_reference, short throw_selector)
+inline void command_script_set_grenade_target(short type, long point_reference, short selector)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
@@ -6509,7 +6508,7 @@ inline void command_script_set_grenade_target(short type, long point_reference, 
 		s_command_script *script = command_script_get(script_index);
 		script->type = type;
 		script->reference = point_reference;
-		script->selector = throw_selector;
+		script->selector = selector;
 	}
 }
 
@@ -6679,7 +6678,7 @@ extern s_hs_builtin_signature const g_hs_reserve_all_seats_signature =
 };
 
 /* [343-346] Boarding makes actors go to the vehicle. Loading puts them directly in the seats.
-   Actors marked busy choose last. Within each group the closest actor chooses first.
+   Actors already boarding choose last. Within each group the closest actor chooses first.
    An optional seat mapping limits the choice. */
 // @retail 0x2a5ec0
 void __stdcall hs_ai_board_selected_seats(short function_index, long thread_index, bool initialize)
@@ -7715,7 +7714,8 @@ extern s_hs_builtin_signature const g_hs_command_is_moving_signature =
 	_hs_type_boolean, 0, hs_command_is_moving, NULL, 0
 };
 
-/* [392-394] The player form chooses a player to watch. */
+/* [392-394] These commands change the look target alone. The player form prefers the nearest
+   player the actor has noticed, falling back to the nearest player's head. */
 // @retail 0x2a72a0
 void __stdcall hs_command_look_at_point(short function_index, long thread_index, bool initialize)
 {
@@ -7974,7 +7974,7 @@ extern s_hs_builtin_signature const g_hs_command_wait_signature =
 };
 
 /* [403-405] The firing switch can stand alone. Starting fire at an object or point
-   other than NONE sets the look target and clears the separate aim target. */
+   other than NONE sets the aim target and clears the separate look target. */
 // @retail 0x2a76f0
 void __stdcall hs_command_set_firing(short function_index, long thread_index, bool initialize)
 {
@@ -8054,7 +8054,7 @@ extern s_hs_builtin_signature const g_hs_command_set_speed_signature =
 	{ _hs_type_real }
 };
 
-// [407] The point sets the target. The selector chooses how the actor throws the grenade.
+/* [407] The actor sends a grenade toward the script point. */
 // @retail 0x2a7850
 void __stdcall hs_command_throw_grenade(short function_index, long thread_index, bool initialize)
 {
@@ -10195,7 +10195,7 @@ extern s_hs_builtin_signature const g_hs_load_named_core_signature =
 };
 
 /* [585-587] The first query tests whether the game can save and the last checks for combat.
-   Entry 586 checks only for projectiles and dead local players. Either blocks the checkpoint. */
+   Entry 586 checks only for projectiles and dead players. Either blocks the checkpoint. */
 // @retail 0x2a9bb0
 void __stdcall hs_checkpoint_can_save(short function_index, long thread_index, bool initialize)
 {
@@ -10636,7 +10636,7 @@ extern s_hs_builtin_signature const g_hs_looping_sound_alternate_signature =
 
 inline void sound_classes_fade_script_ticks(char const *name, real gain, short ticks)
 {
-	// The sound mixer takes the bits of the gain in an integer slot.
+	// sound_classes_fade_by_name takes the target decibels as raw bits in a long.
 	real *gain_reference = &gain;
 	sound_classes_fade_by_name(name, *(long *)gain_reference, (real)ticks * k_seconds_per_script_tick);
 }
@@ -10651,8 +10651,8 @@ void __stdcall hs_sound_class_fade_gain(short function_index, long thread_index,
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		long gain = sound_gain_to_decibels(*(real *)&arguments[1]);
-		sound_classes_fade_script_ticks((char const *)arguments[0], *(real *)&gain, *(short *)&arguments[2]);
+		long decibel_bits = sound_gain_to_decibels(*(real *)&arguments[1]);
+		sound_classes_fade_script_ticks((char const *)arguments[0], *(real *)&decibel_bits, *(short *)&arguments[2]);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -11999,7 +11999,7 @@ extern s_hs_builtin_signature const g_hs_player_selected_level_signature =
 // @retail 0x2ab7a0
 void __stdcall hs_objectives_reset(short function_index, long thread_index, bool initialize)
 {
-	memset(g_mission_objective_states, _mission_objective_state_hidden, k_mission_objective_count * sizeof(long));
+	memset(g_mission_objective_states, 0, k_mission_objective_count * sizeof(long));
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -12850,7 +12850,7 @@ extern s_hs_builtin_signature const g_hs_screen_set_gamma_signature =
 };
 
 /* [884] A section index of NONE requests every section of the model.
-   The request also covers bitmaps used by the model's shaders. */
+   Consecutive requests for the same model skip its shader bitmaps and light transfer data. */
 // @retail 0x2ac4b0
 void __stdcall hs_model_request_resources(short function_index, long thread_index, bool initialize)
 {

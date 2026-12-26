@@ -6,7 +6,6 @@
 #include "zlib_inflate_streams.h"
 #include <stdlib.h>
 
-// The block decoder shares one allocation among its decoding tables.
 enum
 {
 	k_inflate_table_entry_size = 8,
@@ -151,7 +150,6 @@ long zlib_inflate_stream_initialize(s_inflate_stream *stream, long window_log, c
 		return _zlib_stream_error;
 	}
 
-	// Raw blocks need a history window but no checksum callback.
 	stream->state->window_log = window_log;
 	if ((stream->state->blocks = zlib_block_decoder_create(stream,
 		stream->state->raw ? NULL : zlib_output_checksum_update, (dword)1 << window_log)) == NULL)
@@ -163,7 +161,9 @@ long zlib_inflate_stream_initialize(s_inflate_stream *stream, long window_log, c
 	return _zlib_ok;
 }
 
-// Unpack in one pass. Update destination_size only after reaching the end of the stream.
+/* Inflates source into destination in one pass. destination_size is the room on entry and the unpacked size
+   on return; it is unchanged if inflating fails. Returns 0 on success, 2 if the data needs a preset
+   dictionary, or a negative error; -5 means that inflating stopped before the end of the data. */
 // @retail 0x2cb5b0
 long __stdcall zlib_unpack_buffer(byte *destination, long *destination_size, byte const *source, long source_size,
 	block_allocate allocate, block_free release, void *opaque)

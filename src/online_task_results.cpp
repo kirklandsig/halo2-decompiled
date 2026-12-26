@@ -18,15 +18,13 @@ struct s_online_error_dialog
 };
 CHECK_SIZE(s_online_error_dialog, 8);
 
-#define k_online_error_clan_rank_too_low 0x8015210c
 #define k_change_users_error_of_a_user 0x80151300
 #define k_online_percent_to_fraction 0.01f
 
 enum
 {
 	k_online_error_dialog_count = 40,
-	_dialog_other_online_error = 0x6f,
-	_dialog_change_user_error = 0x9b
+	_dialog_other_online_error = 0x6f
 };
 
 s_online_error_dialog g_online_error_string_table[k_online_error_dialog_count] =
@@ -42,7 +40,7 @@ s_online_error_dialog g_online_error_string_table[k_online_error_dialog_count] =
 	{ 0x80152109, 0x66 },
 	{ 0x8015210a, 0x67 },
 	{ 0x8015210b, 0x68 },
-	{ k_online_error_clan_rank_too_low, _dialog_clan_rank_too_low },
+	{ 0x8015210c, _dialog_clan_rank_too_low },
 	{ 0x8015210d, 0x69 },
 	{ 0x8015210e, 0x6a },
 	{ 0x8015210f, 0x6b },
@@ -64,13 +62,13 @@ s_online_error_dialog g_online_error_string_table[k_online_error_dialog_count] =
 	{ XONLINE_E_LOGON_CONNECTION_LOST, _dialog_online_connection_lost },
 	{ XONLINE_E_LOGON_KICKED_BY_DUPLICATE_LOGON, _dialog_signed_in_elsewhere },
 	{ XONLINE_E_LOGON_INVALID_USER, _dialog_invalid_online_account },
-	{ 0x80151101, _dialog_change_user_error },
+	{ 0x80151101, 0x9b },
 	{ XONLINE_S_LOGON_USER_HAS_MESSAGE, _dialog_account_message_waiting },
 	{ XONLINE_E_LOGON_USER_ACCOUNT_REQUIRES_MANAGEMENT, _dialog_account_needs_attention },
 	{ 0x8015b004, 0x9e },
 	{ 0x8015b005, 0x9f },
 	{ 0x8015b006, 0xa0 },
-	{ k_change_users_error_of_a_user, _dialog_change_user_error },
+	{ k_change_users_error_of_a_user, 0x9b },
 };
 
 /* Reports storage transfer progress from 0 to 1. If the task is gone or the progress cannot be read,

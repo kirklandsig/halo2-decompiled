@@ -66,16 +66,16 @@ CHECK_SIZE(c_havok_world_settings_writer, 0x1b0);
 // @retail 0x30c330
 void c_havok_world_settings_writer::havok_world_apply_description(void const *record)
 {
-	s_havok_world_settings_input const *state = static_cast<s_havok_world_settings_input const *>(record);
-	gravity = state->gravity;
-	solver_error_scale = state->solver_error_scale;
-	solver_velocity_scale = state->solver_velocity_scale;
-	solver_friction_scale = state->solver_error_scale * 0.5f;
-	solver_iteration_count = state->solver_iteration_count;
+	s_havok_world_settings_input const *description = static_cast<s_havok_world_settings_input const *>(record);
+	gravity = description->gravity;
+	solver_error_scale = description->solver_error_scale;
+	solver_velocity_scale = description->solver_velocity_scale;
+	solver_friction_scale = description->solver_error_scale * 0.5f;
+	solver_iteration_count = description->solver_iteration_count;
 	// Both copies of the reciprocal precede the read of the coupling scale to match the original's code.
 	*static_cast<float volatile *>(&contact_iteration_fraction) =
-		iteration_time_fraction = 1.0f / (float)state->solver_iteration_count;
+		iteration_time_fraction = 1.0f / (float)description->solver_iteration_count;
 	contact_coupling_scale = *static_cast<float const volatile *>(&solver_coupling_scale);
-	strict_sleep_check_time = state->strict_sleep_check_time;
-	relaxed_sleep_check_time = state->relaxed_sleep_check_time;
+	strict_sleep_check_time = description->strict_sleep_check_time;
+	relaxed_sleep_check_time = description->relaxed_sleep_check_time;
 }

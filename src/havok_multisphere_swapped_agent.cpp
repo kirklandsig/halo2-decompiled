@@ -20,7 +20,8 @@ public:
 };
 
 CHECK_LAYOUT(offsetof(c_havok_multisphere_agent, agents) == offsetof(c_havok_keyed_agent_owner, entries) &&
-	offsetof(c_havok_multisphere_agent, agents) + offsetof(s_havok_entry_storage, entry_count) == offsetof(c_havok_keyed_agent_owner, count) &&
+	offsetof(c_havok_multisphere_agent, agents) + offsetof(s_havok_entry_storage, entry_count) ==
+		offsetof(c_havok_keyed_agent_owner, count) &&
 	sizeof(s_havok_sphere_entry) == 8 && offsetof(s_havok_sphere_entry, agent) == 4);
 
 // The sphere entries share the collection layout, so collection cleanup can release the child
@@ -40,14 +41,16 @@ void c_havok_multisphere_agent::cleanup()
 void c_havok_multisphere_agent_swapped::havok_multisphere_agent_penetrations(s_havok_child_query_body const *other_body, void const *multisphere_body, void const *input, void *collector)
 {
 	c_havok_flip_body_pair_collector flipped((c_havok_collision_body_pair_collector *)collector);
-	c_havok_multisphere_agent::havok_multisphere_agent_penetrations((s_havok_child_query_body const *)multisphere_body, other_body, input, &flipped);
+	c_havok_multisphere_agent::havok_multisphere_agent_penetrations(
+		(s_havok_child_query_body const *)multisphere_body, other_body, input, &flipped);
 }
 
 // @retail 0x2e8d40
 void c_havok_multisphere_agent_swapped::havok_multisphere_agent_closest_points(s_havok_child_query_body const *other_body, void const *multisphere_body, void const *input, void *collector)
 {
 	c_havok_flip_point_collector flipped((c_havok_collision_point_collector *)collector);
-	c_havok_multisphere_agent::havok_multisphere_agent_closest_points((s_havok_child_query_body const *)multisphere_body, other_body, input, &flipped);
+	c_havok_multisphere_agent::havok_multisphere_agent_closest_points(
+		(s_havok_child_query_body const *)multisphere_body, other_body, input, &flipped);
 }
 
 // Only contacts added by this pair need their normals reversed.
@@ -56,7 +59,8 @@ void c_havok_multisphere_agent_swapped::havok_multisphere_agent_collect_contacts
 {
 	s_havok_collision_output *output = (s_havok_collision_output *)collector;
 	long i = output->points->count;
-	c_havok_multisphere_agent::havok_multisphere_agent_collect_contacts((s_havok_child_query_body const *)multisphere_body, other_body, input, collector);
+	c_havok_multisphere_agent::havok_multisphere_agent_collect_contacts(
+		(s_havok_child_query_body const *)multisphere_body, other_body, input, collector);
 	for (; i < output->points->count; ++i)
 	{
 		__m128 &normal = output->points->data[i].normal;
@@ -85,11 +89,13 @@ void c_havok_multisphere_agent_swapped::havok_multisphere_agent_linear_cast(s_ha
 	if (start_collector)
 	{
 		c_havok_flip_cast_collector flipped_start(cast_input->path, (c_havok_collision_point_collector *)start_collector);
-		c_havok_multisphere_agent::havok_multisphere_agent_linear_cast((s_havok_child_query_body const *)multisphere_body, other_body, &flipped_input, &flipped, &flipped_start);
+		c_havok_multisphere_agent::havok_multisphere_agent_linear_cast(
+			(s_havok_child_query_body const *)multisphere_body, other_body, &flipped_input, &flipped, &flipped_start);
 	}
 	else
 	{
-		c_havok_multisphere_agent::havok_multisphere_agent_linear_cast((s_havok_child_query_body const *)multisphere_body, other_body, &flipped_input, &flipped, 0);
+		c_havok_multisphere_agent::havok_multisphere_agent_linear_cast(
+			(s_havok_child_query_body const *)multisphere_body, other_body, &flipped_input, &flipped, 0);
 	}
 }
 

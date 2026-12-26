@@ -11,7 +11,6 @@
 #include <math.h>
 
 #define k_milliseconds_per_second 1000.0f
-#define k_maximum_pitch_distance 3.40282347e+38f
 
 // Keep the lower bound on the left of the first comparison for the original compiler.
 #define PIN(value, lower, upper) ((lower) > (value) ? (lower) : ((value) > (upper) ? (upper) : (value)))
@@ -96,7 +95,8 @@ real sound_permutation_duration(s_sound_definition const *definition,
 		(g_sound_sample_rate_table[(char)definition->sample_rate_index] * sound_pitch_to_rate(pitch));
 }
 
-// The natural pitch cancels out. Raising pitch here lengthens the duration. The only caller passes zero.
+/* The time in milliseconds that a permutation plays. The natural pitch cancels out, and a higher pitch
+   makes the time longer, not shorter, as in the original; the only caller gives 0. */
 // @retail 0x218ca0
 real sound_definition_permutation_duration(long definition_index, long pitch_range_index, long permutation_index, real pitch)
 {
@@ -172,7 +172,7 @@ short sound_definition_choose_pitch_range(s_sound_definition *playback_definitio
 	}
 
 	// Prefer the first playable range. Keep the nearest fallback while searching.
-	real best_distance = k_maximum_pitch_distance;
+	real best_distance = 3.40282347e+38f;	/* the largest float */
 	for (long index = 0; (short)index < count; index++)
 	{
 		s_sound_pitch_range *permutation_set = sound_definition_pitch_range_get(definition, (short)index);

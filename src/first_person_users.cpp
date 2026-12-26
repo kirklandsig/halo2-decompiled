@@ -314,7 +314,7 @@ long first_person_character_to_interface(long character)
 void first_person_nodes_remap(transform4x3f const *base, transform4x3f *model_nodes, long model_node_capacity,
 	transform4x3f const *nodes, long const *node_map, long render_model_index)
 {
-	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[render_model_index & 0xffff].bytes;
+	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[render_model_index & k_model_tag_index_mask].bytes;
 	long count = model->node_count;
 	long model_node_index;
 
@@ -422,7 +422,7 @@ short first_person_weapon_get_markers_internal(long weapon_index, long marker_na
 				}
 
 				{
-					// The slot stores markers relative to the view. Effects need world space.
+					// The slot's node matrices put the markers in view space. Effects need world space.
 					long marker_index;
 
 					for (marker_index = 0; marker_index < result; marker_index++)
@@ -638,7 +638,8 @@ void first_person_weapon_sound_event(long user_index, long equipped_slot_index, 
 	{
 		long sound_tag_index = event->sound_tag_index;
 
-		if (sound_tag_index != NONE && (!camera_get_view_type(user_index) || !(event->flags_low & k_graph_entry_plays_only_in_first_person_flag)))
+		if (sound_tag_index != NONE &&
+			(!camera_get_view_type(user_index) || !(event->flags_low & k_graph_entry_plays_only_in_first_person_flag)))
 		{
 			s_first_person_weapon *weapon = &user->weapons[equipped_slot_index];
 
@@ -1100,7 +1101,7 @@ void first_person_weapon_set_animation(long user_index, long equipped_slot_index
 			first_person_weapon_save_orientations(user_index, equipped_slot_index, blend_time);
 		}
 
-		// With two weapons, send each hand only its own sound and effect events.
+		// With two weapons, each hand also gets the events marked for that hand.
 		channel_flags = k_channel_usual_flags;
 		if (weapon_class == _animation_dual_weapon_class)
 		{
@@ -1184,6 +1185,8 @@ void first_person_weapon_animation_finished(long user_index, long equipped_slot_
 	case _animation_lunge:
 		next_animation = _animation_lunge_strike;
 		break;
+
+	// The alternate throw and draw play while a weapon awaits recovery.
 	case _animation_overheat:
 	case _animation_throw_grenade_alternate:
 	case _animation_draw_alternate:
@@ -1416,7 +1419,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 		real look_acceleration = k_look_sway_acceleration;
 		real look_speed = k_look_sway_speed;
 		s_first_person_weapon *first_weapon = &user->weapons[_unit_hand_primary];
-		s_view_angles look_angles;
+		s_view_angles turn_rates;
 		s_view_angles const *look;
 		dword flags;
 		long equipped_slot_index;
@@ -1450,12 +1453,12 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 			g_game_time_globals->seconds_per_tick, movement_speed, movement_acceleration, false, -1.0f, 1.0f);
 		real_approach_with_acceleration(&user->sway.left, &user->sway.left_velocity, unit->throttle.j,
 			g_game_time_globals->seconds_per_tick, movement_speed, movement_acceleration, false, -1.0f, 1.0f);
-		look_angles.yaw = PIN(user->sway.angle_change.x / g_game_time_globals->seconds_per_tick, -1.0f, 1.0f);
+		turn_rates.yaw = PIN(user->sway.angle_change.x / g_game_time_globals->seconds_per_tick, -1.0f, 1.0f);
 		s_game_time_globals &game_time = *g_game_time_globals;
-		look_angles.pitch = PIN(user->sway.angle_change.y * (-1.0f / game_time.seconds_per_tick), -1.0f, 1.0f);
-		real_approach_with_acceleration(&user->sway.yaw, &user->sway.yaw_velocity, look_angles.yaw,
+		turn_rates.pitch = PIN(user->sway.angle_change.y * (-1.0f / game_time.seconds_per_tick), -1.0f, 1.0f);
+		real_approach_with_acceleration(&user->sway.yaw, &user->sway.yaw_velocity, turn_rates.yaw,
 			game_time.seconds_per_tick, look_speed, look_acceleration, false, -1.0f, 1.0f);
-		real_approach_with_acceleration(&user->sway.pitch, &user->sway.pitch_velocity, look_angles.pitch,
+		real_approach_with_acceleration(&user->sway.pitch, &user->sway.pitch_velocity, turn_rates.pitch,
 			game_time.seconds_per_tick, look_speed, look_acceleration, false, -1.0f, 1.0f);
 
 		// Save the wrapped change in view angles for the next tick.
@@ -1500,7 +1503,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 				animation_event_callback callback = equipped_slot_index == _unit_hand_primary ?
 					(animation_event_callback)first_person_weapon_sound_event_right :
 					(animation_event_callback)first_person_weapon_sound_event_left;
-				real throttle_speed;
+				real throttle_magnitude;
 				bool is_moving;
 				bool is_sprinting;
 				c_animation_channel *channel;
@@ -1518,8 +1521,8 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 				}
 
 				// Sprinting needs both a moving unit and a sprint animation on this weapon.
-				throttle_speed = magnitude3d(&unit->throttle);
-				is_moving = throttle_speed > k_movement_overlay_threshold;
+				throttle_magnitude = magnitude3d(&unit->throttle);
+				is_moving = throttle_magnitude > k_movement_overlay_threshold;
 				is_sprinting = is_moving && unit_is_sprinting(user->unit_index);
 				if (unit_is_airborne(user->unit_index))
 				{
@@ -1545,7 +1548,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 					{
 						if (!is_sprinting)
 						{
-							weapon->movement_overlay.rate = PIN(throttle_speed, k_movement_overlay_minimum_rate, 1.0f);
+							weapon->movement_overlay.rate = PIN(throttle_magnitude, k_movement_overlay_minimum_rate, 1.0f);
 						}
 						else
 						{
@@ -1710,8 +1713,9 @@ static __forceinline void first_person_orientations_set_default(s_render_model_t
 	}
 }
 
-/* Samples a sway animation at its frame for the sign of the value, with the value's size times weight as the
-   weight. value is read again after the frame is set, to match the original's code. */
+/* The sign selects the sway frame. The magnitude scales its weight. Samples a sway animation at its frame for the
+   sign of the value, with the value's size times weight as the weight. value is read again after the frame is set, to
+   match the original's code. */
 #define FIRST_PERSON_CHANNEL_SAMPLE_SWAY(channel, value, positive_frame, negative_frame, weight, node_count, orientations) \
 	if ((value) > 0.0f) \
 	{ \
@@ -1740,10 +1744,10 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 			first_person_object_definition_get((s_object_common_datum *)weapon_object);
 		long interface_index = first_person_character_to_interface(user->character_index);
 		s_render_model_tag_view *weapon_model = (s_render_model_tag_view *)
-			g_tag_instances[definition->interfaces[interface_index].render_model_index & 0xffff].bytes;
+			g_tag_instances[definition->interfaces[interface_index].render_model_index & k_model_tag_index_mask].bytes;
 		s_render_model_tag_view *arms_model = (s_render_model_tag_view *)
 			g_tag_instances[((s_first_person_globals_view *)g_globals_tag)->representations[
-				user->character_index].arms_render_model_index & 0xffff].bytes;
+				user->character_index].arms_render_model_index & k_model_tag_index_mask].bytes;
 		s_animation_state *state = &weapon->animation;
 		c_animation_channel channel;
 		byte *orientations;
@@ -1995,7 +1999,7 @@ void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *a
 						if (arms_render_model_index != NONE && weapon_render_model_index != NONE)
 						{
 							s_render_model_tag_view *arms_definition =
-								(s_render_model_tag_view *)g_tag_instances[arms_render_model_index & 0xffff].bytes;
+								(s_render_model_tag_view *)g_tag_instances[arms_render_model_index & k_model_tag_index_mask].bytes;
 
 							// Resolve the pair against the arms and weapon models separately.
 							long arms_group_index = render_model_marker_group_index(arms_render_model_index, iterator.marker_name);
@@ -2005,7 +2009,7 @@ void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *a
 							{
 								s_render_model_marker_group *arms_group = &arms_definition->marker_groups[arms_group_index];
 								s_render_model_marker_group *weapon_group = &((s_render_model_tag_view *)
-									g_tag_instances[weapon_render_model_index & 0xffff].bytes)->marker_groups[weapon_group_index];
+									g_tag_instances[weapon_render_model_index & k_model_tag_index_mask].bytes)->marker_groups[weapon_group_index];
 
 								/* Read this way to match the original's code. */
 								long arms_marker_count = *(volatile long *)&arms_group->marker_count;
@@ -2082,7 +2086,8 @@ long __stdcall first_person_weapons_get_models(long user_index, long unit_index,
 
 					if (model_index != NONE)
 					{
-						long render_model_index = ((s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes)->render_model_index;
+						long render_model_index = ((s_model_tag_view *)
+							g_tag_instances[model_index & k_model_tag_index_mask].bytes)->render_model_index;
 
 						if (render_model_index != NONE)
 						{
@@ -2136,7 +2141,8 @@ long __stdcall first_person_weapons_get_models(long user_index, long unit_index,
 						{
 							transform4x3f *nodes = weapon->nodes;
 
-							// Keep the map address relative to the node array for the original compiler.
+							// The address below is weapon->weapon_node_map. Keep the map address relative to the node
+							// array for the original compiler.
 							first_person_model_build(render_model_index, NONE, nodes, weapon->weapon_index,
 								k_arms_and_weapon_render_flags, &base,
 								(long *)((byte *)nodes - ((byte *)weapon->nodes - (byte *)weapon->weapon_node_map)), model);
@@ -2148,8 +2154,9 @@ long __stdcall first_person_weapons_get_models(long user_index, long unit_index,
 				if (count < maximum_count && body_render_model_index != NONE && unit_render_model_index != NONE && unit_nodes)
 				{
 					s_render_model_tag_view *unit_model =
-						(s_render_model_tag_view *)g_tag_instances[unit_render_model_index & 0xffff].bytes;
-					s_render_model_tag_view *body = (s_render_model_tag_view *)g_tag_instances[body_render_model_index & 0xffff].bytes;
+						(s_render_model_tag_view *)g_tag_instances[unit_render_model_index & k_model_tag_index_mask].bytes;
+					s_render_model_tag_view *body =
+						(s_render_model_tag_view *)g_tag_instances[body_render_model_index & k_model_tag_index_mask].bytes;
 
 					// The body borrows the unit's pose only if the nodes agree. A model
 					// can also hide the body until the camera tilts down far enough.

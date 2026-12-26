@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Havok tests overlaps and finds closest points against the tree inside the second body.
 // The tree inherits the wrapper's placement and key, and keeps the wrapper as its parent.
+// Agent queries reuse child agents. The direct penetration query dispatches a test for each accepted key.
 
 #include "havok_agent_queries.h"
 #include "havok_wrapped_shape_queries.h"

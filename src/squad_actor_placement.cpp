@@ -42,6 +42,7 @@ long squad_spawn_actor_at_location(long vehicle_index, short location_index, sho
 				{
 					vehicle_location = *location;
 					vehicle_location.position.point = marker.matrix.position;
+					// The marker is already in world space. Drop the starting location's node binding.
 					vehicle_location.position.output_index = NONE;
 					vector3f_get_yaw_and_pitch(&vehicle_location.facing, &marker.matrix.forward);
 					placement = &vehicle_location;

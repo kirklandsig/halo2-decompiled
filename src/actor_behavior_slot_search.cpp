@@ -1,8 +1,8 @@
 // @flags /O2 /Gr
 #include "ai_joint_behaviors.h"
 
-// Set block_or_type to the behavior and entry_index to NONE before the first call.
-// Each call advances to the next invitation that has yet to expire.
+// Walk one actor's invitations to a particular joint behavior. Set actor_index, put the behavior
+// in reference.block_or_type and start reference.entry_index at NONE. The expiration tick is excluded.
 // @retail 0x26f0c0
 s_slot_memory_entry *joint_next_unexpired_invitation(s_slot_entry_iterator *iterator)
 {

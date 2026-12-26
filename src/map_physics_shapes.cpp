@@ -25,7 +25,6 @@ struct s_tag_iterator
 struct s_physics_transformed_sphere;
 struct s_physics_capsule_element;
 
-// The shape constructors use the first three blocks of the movement settings.
 struct s_part_table
 {
 	byte unknown00[0x20];
@@ -43,7 +42,8 @@ CHECK_OFFSET(s_part_table, pairs_a, 0x24);
 CHECK_OFFSET(s_part_table, singles, 0x2c);
 CHECK_OFFSET(s_part_table, pairs_b, 0x34);
 
-// Biped and creature tags share the sphere and capsule tables. The creature table starts at physics_flags.
+// Biped and creature tags store the same sphere and capsule tables at different offsets.
+// Collision models, physics models and vehicles each have their own shape layout.
 // @retail 0x11c840
 void map_construct_physics_shapes()
 {

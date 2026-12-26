@@ -57,19 +57,19 @@ long __stdcall cache_tag_group_compare(void const *left, void const *right, void
 // Writes the definition's index in the scenario's sorted list plus one in 9 bits.
 // Zero means the definition is absent or missing from the list.
 // @retail 0xaa8e0
-void scenario_object_name_encode(long object_name, s_bitstream *stream)
+void scenario_object_name_encode(long definition_index, s_bitstream *stream)
 {
-	long index = NONE;
-	if (object_name != NONE)
+	long list_index = NONE;
+	if (definition_index != NONE)
 	{
-		long key = object_name;
+		long key = definition_index;
 		s_object_name_scenario_view *scenario = (s_object_name_scenario_view *)g_scenario;
-		index = NONE;
+		list_index = NONE;
 		if (scenario && scenario->object_name_count > 0)
-			index = binary_search_elements(&key, scenario->object_names, scenario->object_name_count,
+			list_index = binary_search_elements(&key, scenario->object_names, scenario->object_name_count,
 				sizeof(long), cache_tag_group_compare, 0);
 	}
-	stream_write_checked(stream, index + 1, k_scenario_object_name_bits);
+	stream_write_checked(stream, list_index + 1, k_scenario_object_name_bits);
 }
 
 // The validator reads the position as a vector of the same three coordinates.
@@ -218,7 +218,7 @@ void simulation_write_player_motion(s_bitstream *stream, s_player_object_motion 
 		k_motion_minimum_speed, k_motion_maximum_angular_speed, k_angular_speed_bits);
 }
 
-// Throttle uses codes 0 through 30 so the midpoint represents zero exactly.
+// Throttle uses code 15 for neutral. Both 30 and the spare code 31 read back as full positive throttle.
 PRIVATE inline real read_control_axis(s_bitstream *stream, long bits, long maximum, real lo, real hi)
 {
 	long code = bitstream_read_number(stream, bits);
@@ -245,6 +245,7 @@ bool simulation_read_player_control(s_bitstream *stream, s_simulation_control_pa
 	state->aim_target.marker_index = NONE;
 
 	state->facing_yaw = read_control_axis(stream, k_control_yaw_bits, k_control_yaw_maximum, 0.0f, k_control_yaw_limit);
+	// Pitch is encoded over a half turn in either direction. The input check allows only a quarter turn.
 	state->facing_pitch = read_control_axis(stream, k_control_pitch_bits, k_control_pitch_maximum,
 		-k_control_pitch_limit, k_control_pitch_limit);
 	state->throttle_i = read_control_axis(stream, k_throttle_bits, k_throttle_maximum, -1.0f, 1.0f);
@@ -262,6 +263,8 @@ bool simulation_read_player_control(s_bitstream *stream, s_simulation_control_pa
 	state->triggers[_packet_main_secondary] = bitstream_read_flag(stream);
 	state->triggers[_packet_offhand_primary] = bitstream_read_flag(stream);
 	state->triggers[_packet_offhand_secondary] = bitstream_read_flag(stream);
+
+	// This bit says an aim report follows. The report has its own bit for whether it found a target.
 	state->send_aim_target = bitstream_read_flag(stream);
 	if (state->send_aim_target)
 		result = simulation_read_aim_target(stream, &state->aim_target) != false;
@@ -289,8 +292,8 @@ PRIVATE inline void write_control_axis(s_bitstream *stream, real axis, real lo, 
 	bitstream_write_number(stream, quantized, bits);
 }
 
-// Writes a player's facing, movement, buttons, weapon choices and aim target to a bit stream, in the order in
-// which simulation_read_player_control reads them.
+// Players and actors share this control format. Both hands report their triggers separately
+// and share one optional aim target.
 // @retail 0xaaef0
 void simulation_write_player_control(s_bitstream *stream, s_simulation_control_packet const *state)
 {

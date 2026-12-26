@@ -254,7 +254,7 @@ void sound_effect_build_component_block(s_effect_component const *component, s_e
 				real range_blend = TEST_FIELD_BIT(((s_function_header const *)function->curve.address)->flags &
 					k_function_has_two_ranges_flag) ? inputs->values[function->range_input] : 0.0f;
 
-				// Express time in cycles and adjust positional gain for this speaker.
+				// Wrap time to a fraction of a cycle and adjust positional gain for this speaker.
 				if (input == _effect_input_time)
 				{
 					curve_input = fmodf(curve_input / function->period, 1.0f);
@@ -360,7 +360,7 @@ void sound_effect_build_dsp_buffer(s_effect_overrides const *overrides, s_effect
 	}
 }
 
-// Routing reads the first component name directly from the effect entry.
+// Routing reads the name at offset 8 of the first entry, after its components block.
 struct s_sound_effect_entry
 {
 	byte unknown00[8];
@@ -536,7 +536,7 @@ void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs c
 
 	source = NULL;
 
-	// Start with the first entry in each block of the sound class defaults.
+	// Start with the first entry in each block of the sound's default playback.
 	if (default_playback)
 	{
 		void *filter = tag_block_get_first(default_playback->filter_count, default_playback->filters);
@@ -556,7 +556,7 @@ void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs c
 		}
 	}
 
-	// A sound replaces only the entries it supplies.
+	// The selected playback replaces only the entries it supplies.
 	if (playback && playback != default_playback)
 	{
 		void *filter = tag_block_get_first(playback->filter_count, playback->filters);
@@ -619,10 +619,10 @@ void sound_platform_build_effect_buffer(long handle, s_sound_effect_buffer *buff
 
 // Sound through walls, portals and doors
 
-// Measure from the source to the portal nearest the listener and copy the source cluster's door gain.
+// Measure from the source to the portal nearest the listener and copy the source cluster's door occlusion.
 // Without a portal, return full distance attenuation and zero door occlusion.
 // @retail 0x222150
-void sound_portal_get_attenuation(long listener_cluster_index, real const *cluster_gains,
+void sound_portal_get_attenuation(long listener_cluster_index, real const *cluster_occlusions,
 	point3f const *listener_position, point3f const *sound_position, long sound_cluster_index, real *result)
 {
 	s_structure_bsp_tag *bsp = g_loaded_level_section;
@@ -632,10 +632,10 @@ void sound_portal_get_attenuation(long listener_cluster_index, real const *clust
 	if (portal_index != NONE)
 	{
 		s_structure_portal *portal = &bsp->portals[portal_index];
-		real door_gain = cluster_gains[sound_cluster_index];
+		real door_occlusion = cluster_occlusions[sound_cluster_index];
 		real portal_distance = structure_portal_distance_to_point((s_structure_bsp_planes_view const *)bsp,
 			(s_bsp3d_disk const *)portal, sound_position);
-		result[_portal_door_occlusion] = door_gain;
+		result[_portal_door_occlusion] = door_occlusion;
 		result[_portal_distance_attenuation] = (real)(1.0 - 1.0f / (portal_distance + 1.0f));
 	}
 	else
@@ -646,7 +646,7 @@ void sound_portal_get_attenuation(long listener_cluster_index, real const *clust
 }
 
 // sound_voices_gather_obstruction_tests gives each buffer or channel a pointer to the
-// three consecutive gains beginning at obstruction.
+// three consecutive attenuation values beginning at obstruction.
 struct s_sound_voice_obstruction_test
 {
 	long listener_index;
@@ -781,7 +781,7 @@ struct s_cluster_gain_table
 	}
 };
 
-// Build the door gains once for this listener, then test the paths to individual sources.
+// Build the door occlusions once for this listener, then test the paths to individual sources.
 // @retail 0x221a70
 void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voice_position_batch *batch)
 {
@@ -835,7 +835,7 @@ void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voic
 			}
 		}
 
-		// All sources for this listener use the same door gains.
+		// All sources for this listener use the same door occlusions.
 		long count = batch->count;
 		for (long entry_index = 0; entry_index < count; entry_index++)
 		{

@@ -14,15 +14,15 @@ struct s_projectile_cleanup_iterator
 	s_object_table_cursor iterator;
 };
 
-// Clients leave the cleanup to the host.
+// Only distributed clients leave deletion to the host. Synchronous clients run the same cleanup.
 // @retail 0xf8190
 void projectile_delete_all(void)
 {
 	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
-		s_projectile_cleanup_iterator iterator;
-		object_iterator_new(&iterator.iterator, k_object_projectile_flag, 0);
-		while ((iterator.datum = object_advance_walk(&iterator.iterator)) != NULL)
-			object_request_deletion(iterator.iterator.object_index);
+		s_projectile_cleanup_iterator projectiles;
+		object_iterator_new(&projectiles.iterator, k_object_projectile_flag, 0);
+		while ((projectiles.datum = object_advance_walk(&projectiles.iterator)) != NULL)
+			object_request_deletion(projectiles.iterator.object_index);
 	}
 }

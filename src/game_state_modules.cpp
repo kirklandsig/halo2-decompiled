@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-// Both passes give every module the same load flags.
+/* The two passes over the module callbacks of the game state, one before a load and one after it. The table
+   is in game_state_module_callbacks.cpp and the flag bits are in game_state_modules.h. */
 
 #include "base_definitions.h"
 #include "globals.h"

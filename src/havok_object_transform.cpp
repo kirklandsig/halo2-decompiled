@@ -29,15 +29,16 @@ struct s_havok_transform_flags
 };
 
 // The caller sets position_unchanged only when no position is supplied. A rejected move leaves it false.
-// An update on demand still respects the placement block and skips rotation-only changes for components
-// that ignore rotation. The repeated test for blocked matches the original code.
+// Machines require force. Even a forced update skips point-tracked bodies and rotation-only changes on components
+// with locked rotation. The repeated test for blocked matches the original code.
 // @retail 0x1c4a80
 void havok_object_sync_body_placement(long object_index, bool position_unchanged, bool force)
 {
 	long component_index = havok_object_get(object_index)->havok_component_index;
 	if (component_index != NONE)
 	{
-		s_havok_transform_flags *component = &((s_havok_transform_flags *)g_havok_components->data)[component_index & k_datum_index_mask];
+		s_havok_transform_flags *component =
+			&((s_havok_transform_flags *)g_havok_components->data)[component_index & k_datum_index_mask];
 		if (!(bool)component->ignores_rotation || !(byte)position_unchanged)
 		{
 			bool blocked = (bool)component->blocks_placement_sync;

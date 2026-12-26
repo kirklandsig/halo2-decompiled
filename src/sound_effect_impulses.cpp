@@ -8,6 +8,16 @@
 #include "sound_effects_image.h"
 #include "sound_playback.h"
 
+/* A curve with which a template replaces the definition's curve. The driver evaluates it from
+   size as s_tag_data and ignores the following word. */
+struct s_sound_impulse_function
+{
+	long unknown00;
+	long size;
+	byte *address;
+	long trailing_word;
+};
+
 /* The curve begins at size. The driver evaluates it as s_tag_data and ignores the following word. */
 struct s_sound_impulse_entry
 {
@@ -23,7 +33,7 @@ struct s_sound_impulse_override
 {
 	byte unknown00[8];
 	long function_count;
-	s_sound_impulse_entry *functions;
+	s_sound_impulse_function *functions;
 };
 
 struct s_sound_impulse_definition
@@ -71,7 +81,7 @@ void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_
 				parameters->mixbin = (short)sound_effect_get_mixbin(entry->name);
 				if (effect_template->override_count > 0 && effect_template->overrides->function_count > 0)
 				{
-					s_sound_impulse_entry *function = effect_template->overrides->functions;
+					s_sound_impulse_function *function = effect_template->overrides->functions;
 
 					parameters->data_size = function->trailing_word;
 					parameters->data = (s_tag_data const *)&function->size;

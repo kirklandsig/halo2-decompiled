@@ -670,7 +670,7 @@ s_texture_stage_dimensions g_texture_stage_dimensions;
 
 #include "bitmap_texture_fetch.h"
 
-// Gets the texture of a bitmap that was already asked for in this frame, or null.
+// Returns the cached texture if it stays valid beyond the current frame, or null.
 PRIVATE inline D3DTexture *cached_bitmap_texture(s_bitmap_view *bitmap)
 {
 	s_bitmap_predict_view *view = (s_bitmap_predict_view *)bitmap;
@@ -680,8 +680,7 @@ PRIVATE inline D3DTexture *cached_bitmap_texture(s_bitmap_view *bitmap)
 	return texture;
 }
 
-// Reuses a texture while its frame stamp is ahead of the cache frame. Otherwise the cache lookup and
-// any fetch use the caller's flags and priority.
+// The bitmap routines pass priority as a bias toward smaller texture levels. The flags control read priority.
 PRIVATE __forceinline D3DTexture *fetch_bitmap_texture(s_bitmap_view *bitmap, dword flags, real priority)
 {
 	s_bitmap_predict_view *view = (s_bitmap_predict_view *)bitmap;
@@ -1195,7 +1194,10 @@ bool render_target_bind_surfaces(D3DSurface *target, D3DSurface *depth, bool fla
 {
 	if (g_texture_stage_storage.target != target || g_texture_stage_storage.depth != depth)
 	{
-		if (g_texture_stage_storage.target && target && target->Common == g_texture_stage_storage.target->Common && target->Format == g_texture_stage_storage.target->Format && target->Size == g_texture_stage_storage.target->Size)
+		if (g_texture_stage_storage.target && target &&
+			target->Common == g_texture_stage_storage.target->Common &&
+			target->Format == g_texture_stage_storage.target->Format &&
+			target->Size == g_texture_stage_storage.target->Size)
 			D3DDevice_SetRenderTargetFast(target, depth, 0);
 		else
 			D3DDevice_SetRenderTarget(target, depth);
@@ -2517,8 +2519,8 @@ void transparent_queue_draw(void)
 		long index = real_to_long(1.0f * 16.0f);
 		if (index < 0)
 			index = 0;
-		else if (index > 16)
-			index = 16;
+		else if (index > k_stipple_pattern_pixels)
+			index = k_stipple_pattern_pixels;
 		D3DDevice_SetStipple(g_reset_storage.texture_masks[index]);
 		g_stipple_opacity = 1.0f;
 	}
@@ -5144,7 +5146,7 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
 	s_shader_stage_group const *shader_entry = tables->groups;
 	word range = *(tables->stage_ranges + SHADER_RANGE_FIRST(shader_entry->stage_range) + _render_mode_transparent);
 	long pass_count = SHADER_RANGE_COUNT(range);
-	// The effect changes the sizes of these targets and sets them back at the end.
+	// Save the target sizes before the passes resize them. The second filter's size is restored to the first.
 	long width0, height0, width1, height1, width2, height2, width3, height3;
 	texture_surface_dimensions(_render_target_offscreen, &width0, &height0);
 	texture_surface_dimensions(_render_target_filter_first, &width1, &height1);
@@ -5477,10 +5479,10 @@ void __stdcall placement_draw_models(long tag, long context, long group, long st
 		real fade_scale = model.definition->fade_scale;
 		real constants[4] = {g_placement_fade_scale_table[PLACEMENT_HANDLE_FADE(handle)], g_placement_fade_bias_table[PLACEMENT_HANDLE_FADE(handle)], 0.0f, 1.0f};
 		D3DDevice_SetVertexShaderConstantFast(_vertex_constant_placement_fade, constants, 1);
-		point3f center;
-		center.x = node->center.x - 4.0f;
-		center.y = node->center.y - 4.0f;
-		center.z = node->center.z - 4.0f;
+		point3f cell_origin;
+		cell_origin.x = node->center.x - 4.0f;
+		cell_origin.y = node->center.y - 4.0f;
+		cell_origin.z = node->center.z - 4.0f;
 		s_sorted_draw_record_view const *binding = (s_sorted_draw_record_view const *)material;
 		vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, binding->pass->program, 1);
 		s_stream_description const *stream = model.definition->streams;
@@ -5519,9 +5521,9 @@ void __stdcall placement_draw_models(long tag, long context, long group, long st
 			light.red *= color.red;
 			light.green *= color.green;
 			light.blue *= color.blue;
-			position.x += center.x;
-			position.y += center.y;
-			position.z += center.z;
+			position.x += cell_origin.x;
+			position.y += cell_origin.y;
+			position.z += cell_origin.z;
 			real size = (1.0f - fraction) * settings->size.lo + fraction * settings->size.hi;
 			// Its axes, turned about the direction of the ground or about the vertical
 			transform4x3f basis;
@@ -6200,7 +6202,7 @@ void frame_apply_parameters(s_render_frame_parameters const *parameters)
 
 void texture_stage_state_write_direct(dword stage, D3DTEXTURESTAGESTATETYPE type, dword value);
 
-/* The layers of a glow, and how many pixels the edge of the last lies outside the first */
+/* The number of layers drawn for a glow and the number of passes that blur its mask */
 enum
 {
 	k_glow_layer_count = 16,
@@ -6688,20 +6690,20 @@ bool __stdcall weather_layer_draw(void *context)
 	}
 	// How far each layer has moved
 	long layer = 0;
-	real const *strength = input->sizes;
+	real const *layer_size = input->sizes;
 	while (layer < k_weather_layer_count)
 	{
 		// The row and not the pair itself is kept, to match the original's code.
 		byte const *row = view + layer * (long)sizeof(point2f);
 		real constants[4];
-		constants[0] = WEATHER_VIEW_VALUES(point2f const, row, offsets)->x * *strength;
-		constants[1] = WEATHER_VIEW_VALUES(point2f const, row, offsets)->y * *strength;
+		constants[0] = WEATHER_VIEW_VALUES(point2f const, row, offsets)->x * *layer_size;
+		constants[1] = WEATHER_VIEW_VALUES(point2f const, row, offsets)->y * *layer_size;
 		constants[2] = 0.0f;
 		constants[3] = 0.0f;
 		D3DDevice_SetVertexShaderConstantFast(_vertex_constant_weather_offsets + layer++, constants, 1);
-		++strength;
+		++layer_size;
 	}
-	// The strength of each layer, which the pixel shader takes as the green of its color, and the final color
+	// The layer_size of each layer, which the pixel shader takes as the green of its color, and the final color
 	s_weather_layer_ramp configuration;
 	real gain = *WEATHER_VIEW_VALUES(real, view, time) * *WEATHER_VIEW_VALUES(real, view, gain);
 	real red = WEATHER_VIEW_VALUES(real, view, fades)[0] * gain;
@@ -6885,7 +6887,7 @@ PRIVATE __forceinline void draw_filter_entries()
 	}
 }
 
-// Updates exposure and draws additive lens flares after the scenario screen effects.
+// Resets exposure if available, then draws bloom, scenario screen effects and additive lens flares in that order.
 // @retail 0x13870
 void __stdcall screen_effects_draw(bool show_lens_flares, bool draw_bloom)
 {
@@ -7330,7 +7332,7 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 			switch (quad->third_stage_mode)
 			{
 			case _interface_quad_combine_add:
-				if (quad->second_stage_mode == 5)
+				if (quad->second_stage_mode == _interface_quad_combine_difference)
 					g_render_pixel_shader_definition.PSRGBInputs[count] = 0x0c010a00 | (quad->alternate_input ? 4 : 0x20);
 				else
 					g_render_pixel_shader_definition.PSRGBInputs[count] = 0x0c200a20;
@@ -7577,7 +7579,7 @@ void render_queues_build(long layer_mode)
 	visible_entries_queue_marked_parts(group, mask, k_no_depth_group);
 	if (!group)
 	{
-		if (g_current_game->game_type != 3)  // the main menu
+		if (g_current_game->game_type != _game_loop_state_main_menu)
 		{
 			effects_submit_visible_parts();
 			particle_systems_queue_for_view(false);

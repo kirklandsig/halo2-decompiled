@@ -20,7 +20,8 @@ struct playback_unit_control_view;
 typedef void (__stdcall *legacy_event_handler)(playback_unit_control_view *,
 	s_recorded_animation_legacy_header const *, byte const **);
 
-// The handlers by event type. Type 1 marks the end of the recording.
+// Types 0, 7 and 8 consume only the header. Type 1 is the end marker.
+// Types 12 through 15 share a vector reader, and types 17 through 23 share an angle reader.
 legacy_event_handler const g_recorded_animation_legacy_handlers_table[k_recorded_animation_legacy_event_type_count] =
 {
 	NULL,
@@ -53,13 +54,13 @@ legacy_event_handler const g_recorded_animation_legacy_handlers_table[k_recorded
 // absolute directions, so the decoder needs no running angles in controller.
 // @retail 0x29f3e0
 void __stdcall recorded_animation_read_legacy_state(s_recorded_animation_directions *controller,
-	playback_unit_control_view *control, byte const **cursor, byte version)
+	playback_unit_control_view *control, byte const **cursor, byte control_version)
 {
-	recorded_animation_read_unit_control(control, cursor, version);
+	recorded_animation_read_unit_control(control, cursor, control_version);
 }
 
-// Applies due events and subtracts their delays from the remaining ticks. Events without a handler
-// consume only their header. The cursor stays on the end marker. The result is false only
+// Each handler gets the cursor at the start of the header and advances it past the whole event.
+// Subtract each consumed delay. The cursor stays on the end marker. The result is false only
 // when the remaining ticks equal the marker's delay. A larger value returns true.
 // @retail 0x29f400
 bool __stdcall recorded_animation_apply_legacy_events(s_recorded_animation_directions *controller,

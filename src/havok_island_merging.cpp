@@ -81,7 +81,8 @@ inline long havok_collision_pair_count(s_havok_sorted_collision_pairs const &pai
 	return pairs.size;
 }
 
-// A duplicate keeps the destination pair and releases the source agent before its contact manager.
+// Merge the two sorted lists into the destination. A duplicate consumes only the source pair,
+// leaving the destination copy to be written on a later comparison or in the final tail.
 // @retail 0x30ed40
 static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *destination, s_havok_sorted_collision_pairs const *source)
 {
@@ -93,13 +94,13 @@ static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *des
 		copy->data[i] = destination->data[i];
 	}
 	destination->resize(destination->size + source->size);
-	int from_source = 0;
+	int source_cursor = 0;
 	int copy_cursor = 0;
 	int write_index = 0;
 	int duplicate_count = 0;
-	while (copy_cursor < havok_collision_pair_count(*copy) && from_source < source->size)
+	while (copy_cursor < havok_collision_pair_count(*copy) && source_cursor < source->size)
 	{
-		s_havok_island_collision_pair const *source_pair = &source->data[from_source];
+		s_havok_island_collision_pair const *source_pair = &source->data[source_cursor];
 		s_havok_island_collision_pair const *copy_pair = &copy->data[copy_cursor];
 		if (havok_pair_is_earlier(copy_pair, source_pair))
 		{
@@ -107,28 +108,29 @@ static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *des
 			copy_cursor++;
 			write_index++;
 		}
-		else if (havok_pair_has_same_bodies(copy->data[copy_cursor], source->data[from_source]))
+		else if (havok_pair_has_same_bodies(copy->data[copy_cursor], source->data[source_cursor]))
 		{
+			// Save the contact manager before releasing the source agent.
 			c_havok_island_pair_agent *agent = source_pair->agent;
 			c_havok_island_pair_contact_manager *manager = agent->contact_manager;
 			agent->cleanup();
 			manager->cleanup();
-			from_source++;
+			source_cursor++;
 			duplicate_count++;
 		}
 		else
 		{
-			destination->data[write_index] = source->data[from_source];
-			from_source++;
+			destination->data[write_index] = source->data[source_cursor];
+			source_cursor++;
 			write_index++;
 		}
 	}
 	destination->resize(havok_collision_pair_count(*copy) - duplicate_count + havok_collision_pair_count(*source));
 	if (copy_cursor == havok_collision_pair_count(*copy))
 	{
-		for (; from_source < havok_collision_pair_count(*source); from_source++, write_index++)
+		for (; source_cursor < havok_collision_pair_count(*source); source_cursor++, write_index++)
 		{
-			destination->data[write_index] = source->data[from_source];
+			destination->data[write_index] = source->data[source_cursor];
 		}
 	}
 	else
@@ -267,14 +269,15 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 			constraint->island = island;
 		}
 
-		// Combine solver storage totals.
-		island->maximum_term_bytes = island->maximum_term_bytes > other->maximum_term_bytes ? island->maximum_term_bytes : other->maximum_term_bytes;
+		// Keep the larger peak term size and add the running totals.
+		island->maximum_term_bytes = island->maximum_term_bytes > other->maximum_term_bytes
+			? island->maximum_term_bytes : other->maximum_term_bytes;
 		island->term_bytes += other->term_bytes;
 		island->operation_bytes += other->operation_bytes;
 		island->result_count += other->result_count;
 		island->body_bytes += other->body_bytes;
 
-		// Append the second island's queued pending pairs.
+		// The unsorted pairs in values still await a broad phase. They have no agent records yet.
 		int const first_pending_pair_index = island->values.size;
 		island->values.resize(first_pending_pair_index + other->values.size);
 		int destination_index = first_pending_pair_index;

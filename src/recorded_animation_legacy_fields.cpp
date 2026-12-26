@@ -74,7 +74,7 @@ static inline void copy_vec3(vec3 *destination, const vec3 *source)
 	*destination = *source;
 }
 
-// Reads horizontal movement from a legacy event and clears the vertical component.
+// The four-byte header occupies event[0]. The next two reals supply horizontal movement.
 // @retail 0x29f220
 void __stdcall recorded_animation_on_legacy_movement(byte *control, real *event, byte **cursor)
 {
@@ -88,7 +88,8 @@ void __stdcall recorded_animation_on_legacy_movement(byte *control, real *event,
 // @retail 0x29f250
 void __stdcall recorded_animation_on_facing_vector(byte *control, byte *event, byte **cursor)
 {
-	copy_vec3((vec3 *)&((s_unit_control_input *)control)->desired_heading, (vec3 *)(event + (long)sizeof(s_recorded_animation_legacy_header)));
+	copy_vec3((vec3 *)&((s_unit_control_input *)control)->desired_heading,
+		(vec3 *)(event + (long)sizeof(s_recorded_animation_legacy_header)));
 	*cursor += k_recorded_animation_legacy_vector_event_size;
 }
 
@@ -96,7 +97,8 @@ void __stdcall recorded_animation_on_facing_vector(byte *control, byte *event, b
 // @retail 0x29f280
 void __stdcall recorded_animation_on_aim_vector(byte *control, byte *event, byte **cursor)
 {
-	copy_vec3((vec3 *)&((s_unit_control_input *)control)->target_direction, (vec3 *)(event + (long)sizeof(s_recorded_animation_legacy_header)));
+	copy_vec3((vec3 *)&((s_unit_control_input *)control)->target_direction,
+		(vec3 *)(event + (long)sizeof(s_recorded_animation_legacy_header)));
 	*cursor += k_recorded_animation_legacy_vector_event_size;
 }
 
@@ -104,12 +106,14 @@ void __stdcall recorded_animation_on_aim_vector(byte *control, byte *event, byte
 // @retail 0x29f2b0
 void __stdcall recorded_animation_on_look_vector(byte *control, byte *event, byte **cursor)
 {
-	copy_vec3((vec3 *)&((s_unit_control_input *)control)->head_direction, (vec3 *)(event + (long)sizeof(s_recorded_animation_legacy_header)));
+	copy_vec3((vec3 *)&((s_unit_control_input *)control)->head_direction,
+		(vec3 *)(event + (long)sizeof(s_recorded_animation_legacy_header)));
 	*cursor += k_recorded_animation_legacy_vector_event_size;
 }
 
 // Turns a yaw and a pitch, in radians, into a vector and copies it to the facing, aim and look directions.
-// Event type 0x15 leaves out facing, 0x14 aim and 0x13 look.
+// event[0] is the type word. The header takes up event_reals[0], followed by yaw and pitch.
+// Type 0x15 leaves out facing, 0x14 aim and 0x13 look. The other types sent here set all three.
 // @retail 0x29f2e0
 void __stdcall recorded_animation_on_shared_angles(byte *control, word *event, byte **cursor)
 {
@@ -141,21 +145,24 @@ void __stdcall recorded_animation_on_shared_vector(byte *control, word *event, b
 {
 	if (event[0] != _legacy_event_vector_aim_and_look)
 	{
-		copy_vec3((vec3 *)&((s_unit_control_input *)control)->desired_heading, (vec3 *)((byte *)event + (long)sizeof(s_recorded_animation_legacy_header)));
+		copy_vec3((vec3 *)&((s_unit_control_input *)control)->desired_heading,
+			(vec3 *)((byte *)event + (long)sizeof(s_recorded_animation_legacy_header)));
 	}
 	if (event[0] != _legacy_event_vector_facing_and_look)
 	{
-		copy_vec3((vec3 *)&((s_unit_control_input *)control)->target_direction, (vec3 *)((byte *)event + (long)sizeof(s_recorded_animation_legacy_header)));
+		copy_vec3((vec3 *)&((s_unit_control_input *)control)->target_direction,
+			(vec3 *)((byte *)event + (long)sizeof(s_recorded_animation_legacy_header)));
 	}
 	if (event[0] != _legacy_event_vector_facing_and_aim)
 	{
-		copy_vec3((vec3 *)&((s_unit_control_input *)control)->head_direction, (vec3 *)((byte *)event + (long)sizeof(s_recorded_animation_legacy_header)));
+		copy_vec3((vec3 *)&((s_unit_control_input *)control)->head_direction,
+			(vec3 *)((byte *)event + (long)sizeof(s_recorded_animation_legacy_header)));
 	}
 	*cursor += k_recorded_animation_legacy_vector_event_size;
 }
 
-// The readers by address. Written this way to match the original's code, in which they are called only
-// through a table (g_recorded_animation_legacy_handlers_table).
+// This list holds each reader's address once. g_recorded_animation_legacy_handlers_table
+// repeats the shared readers at each event type that uses them.
 void *const g_recorded_animation_legacy_field_readers[] =
 {
 	(void *)recorded_animation_on_legacy_stance,

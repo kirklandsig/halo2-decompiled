@@ -26,7 +26,9 @@ void c_havok_hash_table::havok_hash_table_resize(int capacity)
 {
 	unsigned long *old_slots = slots;
 	int old_capacity = mask + 1;
-	slots = (unsigned long *)g_havok_block_allocator->allocate_block(capacity * k_havok_hash_slot_bytes, _havok_allocation_tag_array);
+	slots = (unsigned long *)g_havok_block_allocator->allocate_block(
+		capacity * k_havok_hash_slot_bytes, _havok_allocation_tag_array);
+	// Only the key half needs clearing. An empty slot's value is never read.
 	havok_memory_fill_bytes(slots, 0, capacity * sizeof(unsigned long));
 	entry_count = 0;
 	mask = capacity - 1;

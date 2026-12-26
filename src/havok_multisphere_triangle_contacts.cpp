@@ -20,7 +20,7 @@ struct c_query_transform
 	__m128 position;
 };
 
-// This applies the same local-to-world transformation as c_transformed_point::transform.
+// Only x, y and z enter the transform. The radius stays in the original sphere vector.
 inline __m128 havok_multisphere_update_place_point(c_query_transform const *transform, __m128 const *point)
 {
 	__m128 local_point = *point;
@@ -163,7 +163,8 @@ void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(vo
 			contact->position = _mm_add_ps(*centre, _mm_mul_ps(scale, closest.normal));
 			contact->normal = closest.normal;
 			contact->position_and_distance[3] = closest.distance - radii;
-			// The sphere pointers advance while the contact ID slots run in reverse order.
+
+			// The first sphere uses ID slot sphere_count - 1 and the last uses slot zero.
 			unsigned short held = ids[i];
 			if (held == k_havok_invalid_contact_id)
 			{

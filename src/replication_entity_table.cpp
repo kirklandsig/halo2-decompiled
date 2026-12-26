@@ -1,4 +1,5 @@
 // @flags /O2 /Gr
+// All machines' channels share this table of entity slots and chains.
 // A handle combines the slot index with a sequence number so a reused slot
 // can be distinguished from its previous occupant.
 
@@ -318,18 +319,19 @@ void replication_table_take_ownership(s_replication_entity_table *entities)
 		if (slot->flags & _replication_slot_used_flag)
 		{
 			slot->sequence = (slot->sequence + 1) % k_entity_salt_count;
-			long next = slot->next_entity_index;
-			if (next != NONE)
+			long next_handle = slot->next_entity_index;
+			if (next_handle != NONE)
 			{
-				byte sequence = ((long)((dword)next >> k_entity_salt_shift) + 1) % k_entity_salt_count;
-				slot->next_entity_index = (sequence << k_entity_salt_shift) | HANDLE_INDEX(next);
+				byte sequence = ((long)((dword)next_handle >> k_entity_salt_shift) + 1) % k_entity_salt_count;
+				slot->next_entity_index = (sequence << k_entity_salt_shift) | HANDLE_INDEX(next_handle);
 			}
 		}
 	}
 	((c_replication_entity_database_owner *)entities->owner)->advance_identifiers();
 }
 
-// Queues existing local entities and their pending fields for a new sender, skipping pending deletions.
+// Queues local entities for a new sender, skipping pending deletions. The initial update covers
+// fields that differ from the state the receiver can build from the creation data.
 // @retail 0x898c0
 void replication_table_attach_sender(s_replication_entity_table *entities, long channel_index, c_replication_entity_channel *sender)
 {

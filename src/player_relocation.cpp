@@ -49,8 +49,8 @@ enum
 
 enum e_teleport_pass
 {
-	_teleport_ignore_root = 0,
-	_teleport_include_root,
+	_teleport_check_path_from_root = 0,
+	_teleport_skip_path_check,
 	k_teleport_pass_count
 };
 
@@ -64,7 +64,7 @@ enum e_teleport_pass
 #define k_full_yaw_turn 6.2831854820251465f
 #define k_wake_speed_squared 0.0001f
 
-// As in motion_sensor_reset, discard counts and restart the search. The old blips stay in memory.
+// Only the counts and the search timer are cleared by motion_sensor_reset in radar_blips.cpp.
 struct s_relocation_sensor_sample
 {
 	byte blips[k_sensor_object_count][k_sensor_blip_bytes];
@@ -95,7 +95,7 @@ CHECK_SIZE(s_relocation_sensor_globals, 0xbc8);
 
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect);
 
-// Get out of the seat first. Raise the destination slightly for a placement on foot.
+// Request an immediate exit if seated. Raise the supplied position slightly for placement on foot.
 // @retail 0x14e970
 bool player_teleport_biped(long player_index, long target_index, point3f const *position)
 {
@@ -117,8 +117,8 @@ bool player_teleport_biped(long player_index, long target_index, point3f const *
 }
 
 // After a BSP switch, leaves riders on the target's root object in place. Other riders try the alternate
-// position with an eligible vehicle or request an exit. If placement on foot fails, requests an immediate
-// respawn that bypasses the usual delay and safety checks.
+// position with an eligible vehicle or request an exit. A failed move on foot skips the respawn delay
+// and danger checks. A cutscene or the lack of a grounded teammate can still hold up the retry.
 // @retail 0x14e0f0
 void __stdcall player_relocate_on_bsp_switch(long player_index, long target_index, point3f const *position,
 	point3f const *alternate)
@@ -185,7 +185,8 @@ static inline s_object_common_datum *relocation_object(long index)
 }
 
 // Hides and detaches a unit after a failed move. The next spawn can reuse it.
-// The player's previous unit becomes the target if supplied, or the hidden unit otherwise.
+// Until the player has a unit again, the last known cluster comes from the target's root,
+// or from the hidden unit's root if there is no target.
 // @retail 0x14ee20
 void player_reserve_unit_for_respawn(long player_index, long target_index)
 {
@@ -261,11 +262,13 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 		long target_root = object_get_root(target_index);
 		s_object_header_datum *headers = (s_object_header_datum *)objects->data;
 		s_object_common_datum *target = headers[target_root & 0xffff].object;
-		real placement_radius = (bool)(((dword)(1 << headers[root & 0xffff].type) >> _object_kind_vehicle) & 1)
+		real minimum_radius = (bool)(((dword)(1 << headers[root & 0xffff].type) >> _object_kind_vehicle) & 1)
 			? k_vehicle_minimum_radius : k_unit_minimum_radius;
 
-		// Search opposite the direction of travel. At rest use the target's own axes.
+		// Search opposite the horizontal velocity. With no horizontal motion, use the
+		// target's forward axis, or its up axis if it faces steeply upward.
 		vector3f direction = target->linear_velocity;
+		// The arriving unit will also take its facing from this root.
 		target_index = target_root;
 		horizontal_length_squared = direction.j * direction.j;
 		horizontal_length_squared += direction.i * direction.i;
@@ -280,8 +283,8 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 		// Leave room for the biped outside the target's bounding sphere.
 		s_biped_definition const *definition =
 			(s_biped_definition const *)g_tag_instances[unit->definition_index & 0xffff].bytes;
-		real search_radius = definition->biped.physics.radius;
-		real offset_scale = search_radius * k_biped_radii_from_target + target->bounds_radius;
+		real biped_radius = definition->biped.physics.radius;
+		real offset_scale = biped_radius * k_biped_radii_from_target + target->bounds_radius;
 		direction.i = 0.0f - direction.i;
 		direction.j = 0.0f - direction.j;
 		direction.k = 0.0f;
@@ -290,18 +293,19 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 		matrix4x3_from_position_and_axes(&frame, &target->bounds_center, &direction, g_real_math_up3d);
 
 		/* Try nine offsets around the target's root, each with up to eight random alternatives.
-		   The first pass ignores the root for collisions. The second includes it. */
-		long pass = target_root == NONE ? _teleport_include_root : _teleport_ignore_root;
+		   For a player-controlled root, first require a clear path from the target's center
+		   of mass, ignoring the target itself along the ray. Then try without the ray. */
+		long pass = target_root == NONE ? _teleport_skip_path_check : _teleport_check_path_from_root;
 		while (!result && pass < k_teleport_pass_count)
 		{
-			long ignore_index = pass == _teleport_ignore_root ? target_root : NONE;
+			long ignore_index = pass == _teleport_check_path_from_root ? target_root : NONE;
 			for (unsigned short offset_index = 0; offset_index < k_teleport_direction_count && !result; ++offset_index)
 			{
 				point3f placed;
 
 				transform_offset_point(&frame, offset_scale, &g_player_teleport_offset_table[(short)offset_index], &placed);
 				result = object_move_to_clear_spot(root, ignore_index, &placed, NULL,
-					placement_radius, k_teleport_search_radius, false);
+					minimum_radius, k_teleport_search_radius, false);
 				if (!result)
 				{
 					// Vary the candidate by one biped radius before trying the next direction.
@@ -313,11 +317,11 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 							(short)(((g_random_seeds->deterministic_seed >> k_object_random_shift) *
 							 k_random_direction_count) >> k_object_random_shift)];
 						point3f candidate;
-						candidate.x = random_offset.i * search_radius + placed.x;
-						candidate.y = random_offset.j * search_radius + placed.y;
-						candidate.z = random_offset.k * search_radius + placed.z;
+						candidate.x = random_offset.i * biped_radius + placed.x;
+						candidate.y = random_offset.j * biped_radius + placed.y;
+						candidate.z = random_offset.k * biped_radius + placed.z;
 						result = object_move_to_clear_spot(root, ignore_index, &candidate, NULL,
-							placement_radius, k_teleport_search_radius, false);
+							minimum_radius, k_teleport_search_radius, false);
 					}
 				}
 			}
@@ -369,7 +373,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 		}
 		if (target_index != NONE)
 		{
-			// Turn the unit and the local player's view to face the same way as the target.
+			// Turn the unit and the local player's view to face the same way as the target's root.
 			s_object_common_datum *target = relocation_object(target_index);
 			vector3f direction = target->forward;
 			unit->facing_goal = direction;
@@ -387,7 +391,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 					view->yaw += k_full_yaw_turn;
 			}
 
-			// Copy platform motion only when both the target and the arriving unit are bipeds.
+			// Copy platform motion only when both the target's root and the arriving unit are bipeds.
 			if (((1 << relocation_header(target_index)->type) & k_object_biped_flag) &&
 				((1 << relocation_header(player->unit_index)->type) & k_object_biped_flag))
 			{
@@ -432,7 +436,8 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 		// At the start of a level another teammate may still have room.
 		if (target_index != NONE && !play_effect && player->is_initial_spawn && campaign_has_extra_players())
 			return false;
-		// Keep the rider available for the on-foot attempt after a failed vehicle move.
+		// A vehicle without room after a BSP switch: the rider gets out and tries on foot, for which the unit is needed.
+		// The original gives the unit up here and then goes on without one.
 		if (play_effect && ((s_object_common_datum *)unit)->parent_index != NONE)
 			return false;
 #endif

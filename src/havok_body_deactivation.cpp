@@ -30,7 +30,8 @@ struct s_havok_deactivator_allocation
 // @retail 0x1d8dd0
 void __cdecl havok_deactivator_free(void *block)
 {
-	g_havok_memory_allocator->release_block((long)block, ((s_havok_deactivator_allocation *)block)->allocation_size, _havok_memory_tag_deactivator);
+	g_havok_memory_allocator->release_block((long)block,
+		((s_havok_deactivator_allocation *)block)->allocation_size, _havok_memory_tag_deactivator);
 }
 
 struct s_havok_body_deactivator_slot
@@ -63,7 +64,8 @@ public:
 	virtual s_havok_sleep_test_result havok_body_can_sleep_relaxed(void *body);
 	static void operator delete(void *block)
 	{
-		g_havok_memory_allocator->release_block((long)block, ((c_havok_object_deactivator *)block)->size_and_flags, _havok_memory_tag_deactivator);
+		g_havok_memory_allocator->release_block((long)block,
+			((c_havok_object_deactivator *)block)->size_and_flags, _havok_memory_tag_deactivator);
 	}
 };
 
@@ -97,20 +99,20 @@ char havok_body_has_sleep_override(c_havok_object_deactivator *deactivator)
 	s_havok_deactivation_object_header *object_header = &((s_havok_deactivation_object_header *)g_object_headers->data)[owner_object_index & 0xffff];
 	s_object_common_datum *object = (s_object_common_datum *)object_header->owner_datum;
 	s_havok_component *component = havok_component_get(object->havok_component_index);
-	bool on_moving_surface = component->rigid_bodies.data[deactivator->rigid_body_index].surface_velocity_mode == _surface_velocity_mode_unsupported;
+	bool moving_surface_without_support = component->rigid_bodies.data[deactivator->rigid_body_index].surface_velocity_mode == _surface_velocity_mode_unsupported;
 	char result = false;
 	switch (object_header->object_kind)
 	{
 	case _object_kind_biped:
 		if (((s_biped_record *)object)->ragdoll_mode == _biped_ragdoll_active)
 			break;
-		result = on_moving_surface || biped_walker_is_airborne(owner_object_index);
+		result = moving_surface_without_support || biped_walker_is_airborne(owner_object_index);
 		break;
 	case _object_kind_vehicle:
-		result = on_moving_surface || vehicle_has_active_controls(owner_object_index);
+		result = moving_surface_without_support || vehicle_has_active_controls(owner_object_index);
 		break;
 	default:
-		result = on_moving_surface;
+		result = moving_surface_without_support;
 		break;
 	}
 	return result;
@@ -120,12 +122,16 @@ char havok_body_has_sleep_override(c_havok_object_deactivator *deactivator)
 // @retail 0x1d1870
 s_havok_sleep_test_result c_havok_object_deactivator::havok_body_can_sleep_strict(void *body)
 {
-	return havok_body_has_sleep_override(this) ? s_havok_sleep_test_result(false) : c_havok_motion_deactivator::havok_body_can_sleep_strict(body);
+	return havok_body_has_sleep_override(this) ?
+		s_havok_sleep_test_result(false) :
+		c_havok_motion_deactivator::havok_body_can_sleep_strict(body);
 }
 
 // Checks pose changes against the looser motion limits unless an override keeps the body awake.
 // @retail 0x1d18c0
 s_havok_sleep_test_result c_havok_object_deactivator::havok_body_can_sleep_relaxed(void *body)
 {
-	return havok_body_has_sleep_override(this) ? s_havok_sleep_test_result(false) : c_havok_motion_deactivator::havok_body_can_sleep_relaxed(body);
+	return havok_body_has_sleep_override(this) ?
+		s_havok_sleep_test_result(false) :
+		c_havok_motion_deactivator::havok_body_can_sleep_relaxed(body);
 }

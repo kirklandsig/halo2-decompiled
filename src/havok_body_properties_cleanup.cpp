@@ -30,6 +30,7 @@ void s_havok_body_property_storage::havok_body_properties_release()
 	{
 		c_havok_block_release_view *allocator = g_havok_memory_allocator;
 		long property_block = (long)properties;
-		allocator->release_block(property_block, (capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size, _havok_memory_tag_array);
+		allocator->release_block(property_block,
+			(capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size, _havok_memory_tag_array);
 	}
 }

@@ -84,7 +84,7 @@ bool c_weapon_effect_event::v11(
 			s_bomb_effect_event const *event = (s_bomb_effect_event const *)payload;
 			long kind = event->kind;
 			long effect_index;
-			// Keep the byte base so the compiler selects the offset before loading the tag.
+			// Keep the byte offsets here. The host handles detonation damage separately.
 			switch (kind)
 			{
 			case _bomb_detonation:

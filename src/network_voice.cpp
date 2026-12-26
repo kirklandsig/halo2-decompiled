@@ -42,11 +42,11 @@
 #include "settings_menu_rows.h"
 #include "layout_checks.h"
 
-// Voice mail checks only the first four words of the WAVE file.
+// Voice mail checks only these three fields in the 16-byte WAVE header.
 struct s_voice_wave_header
 {
 	long riff;
-	long size;
+	long unknown04;
 	long wave;
 	long format;
 };
@@ -282,7 +282,6 @@ bool voice_xhv_create(c_voice_xhv *xhv)
 		}
 		if (SUCCEEDED(error))
 		{
-			// Connect the callbacks before registering the local headsets.
 			error = (*engine)->SetCallbackInterface(xhv);
 			if (xhv->processing_mode_mask & (1 << _voice_port_chat))
 				(*engine)->SetMaxPlaybackStreamsCount(k_maximum_remote_talkers);
@@ -481,15 +480,15 @@ void voice_xhv_record_voice_mail(DWORD port, c_voice_xhv *xhv, DWORD maximum_tim
 
 /* ---- the callbacks ---- */
 
-void __stdcall voice_send_local_chat_data(DWORD port, VOID *samples, DWORD size);
+void __stdcall voice_send_local_chat_data(DWORD port, VOID *data, DWORD size);
 
 // @retail 0x555f0
-HRESULT c_voice_xhv::LocalChatDataReady(DWORD port, DWORD size, VOID *samples)
+HRESULT c_voice_xhv::LocalChatDataReady(DWORD port, DWORD size, VOID *data)
 {
 	if (size > 0)
 	{
 		chat_data_ready[port] = true;
-		voice_send_local_chat_data(port, samples, size);
+		voice_send_local_chat_data(port, data, size);
 	}
 	return S_OK;
 }
@@ -601,7 +600,7 @@ bool voice_mode_is_in_game(void)
 	return result;
 }
 
-// Only the three chunk identifiers and the minimum length are checked.
+// Tells if wave_file begins with the header of a sound file ('RIFF', 'WAVE', 'fmt ').
 // @retail 0x53db0
 bool voice_data_is_wave(const long *wave_file, long size)
 {
@@ -977,7 +976,8 @@ PRIVATE __forceinline s_loop_allocator *voice_pool_allocate(c_memory_source *sou
 	return pool;
 }
 
-// Start the mail engine once the menu has its own pool.
+// In voice mail mode the online menu allocates its own pool and calls voice_start_engine
+// if the allocation succeeds.
 // @retail 0x53420
 void voice_initialize_menu_pool(void)
 {
@@ -1048,7 +1048,8 @@ void voice_reset_talkers(void)
 	memset(g_voice_globals.player_voice_flags, 0, sizeof(g_voice_globals.player_voice_flags));
 }
 
-// Talking requires a headset, voice output and permission from any signed-in account.
+// Tells if the user of a controller can talk: a headset is plugged in, voice is not off and the online
+// account allows it.
 // @retail 0x536b0
 bool voice_port_can_talk(long port)
 {
@@ -1261,18 +1262,18 @@ char *voice_append(char *buffer, const char *format, ...)
 // Submits received voice data to the engine. On failure the game computes a packet checksum
 // and formats the port modes as text, then discards both results.
 // @retail 0x553b0
-void voice_xhv_submit_packet(c_voice_xhv *xhv, long player_index, void *samples, long size)
+void voice_xhv_submit_packet(c_voice_xhv *xhv, long player_index, void *data, long size)
 {
 	if (xhv->initialized)
 	{
 		XUID xuid = voice_xuid(player_index);
-		if (FAILED(xhv->engine->SubmitIncomingVoicePacket(xuid, samples, size)))
+		if (FAILED(xhv->engine->SubmitIncomingVoicePacket(xuid, data, size)))
 		{
 			dword crc;
 			char description[k_voice_text_size];
 			description[0] = 0;
 			crc = k_voice_crc_seed;
-			crc32_add_bytes(&crc, samples, size);
+			crc32_add_bytes(&crc, data, size);
 			strncpy(description, "voice_modes:", sizeof(description));
 			description[k_voice_text_size - 1] = 0;
 			long port = 0;
@@ -1292,12 +1293,12 @@ void voice_xhv_submit_packet(c_voice_xhv *xhv, long player_index, void *samples,
 }
 
 // @retail 0x53890
-void voice_submit_incoming_packet(long player_index, void *samples, long size)
+void voice_submit_incoming_packet(long player_index, void *data, long size)
 {
 	if (voice_is_enabled() && voice_has_remote_talker(player_index))
 	{
 		voice_fpu_enter();
-		voice_xhv_submit_packet(&g_voice_xhv, player_index, samples, size);
+		voice_xhv_submit_packet(&g_voice_xhv, player_index, data, size);
 		voice_fpu_leave();
 	}
 }
@@ -1351,14 +1352,14 @@ enum
 struct s_voice_direct_entry
 {
 	byte talks_by_radio;
-	byte samples[k_voice_data_size];
+	byte data[k_voice_data_size];
 };
 
 struct s_voice_relay_entry
 {
 	byte talks_by_radio;
 	word members;
-	byte samples[k_voice_data_size];
+	byte data[k_voice_data_size];
 };
 #pragma pack(pop)
 
@@ -1375,7 +1376,7 @@ CHECK_SIZE(s_voice_channel_header, 2);
 CHECK_SIZE(s_voice_direct_entry, 11);
 CHECK_SIZE(s_voice_relay_entry, 13);
 CHECK_OFFSET(s_voice_relay_entry, members, 1);
-CHECK_OFFSET(s_voice_relay_entry, samples, 3);
+CHECK_OFFSET(s_voice_relay_entry, data, 3);
 
 enum
 {
@@ -1401,14 +1402,14 @@ struct s_voice_packet
 	bool talks_by_radio;
 	byte unknown05;
 	word pending_members;
-	byte samples[k_voice_data_size];
+	byte data[k_voice_data_size];
 };
 #pragma pack(pop)
 CHECK_SIZE(s_voice_route, 4);
 CHECK_SIZE(s_voice_packet, 18);
 CHECK_OFFSET(s_voice_packet, talks_by_radio, 4);
 CHECK_OFFSET(s_voice_packet, pending_members, 6);
-CHECK_OFFSET(s_voice_packet, samples, 8);
+CHECK_OFFSET(s_voice_packet, data, 8);
 
 // Each player has one channel. The mask and counts track the entries waiting for each machine.
 struct s_voice_channel
@@ -1541,7 +1542,7 @@ enum
 	k_voice_entry_relay_members_offset = offsetof(s_voice_packet, route.deferred_members),
 	k_voice_entry_radio_offset = offsetof(s_voice_packet, talks_by_radio),
 	k_voice_entry_members_offset = offsetof(s_voice_packet, pending_members),
-	k_voice_entry_data_offset = offsetof(s_voice_packet, samples)
+	k_voice_entry_data_offset = offsetof(s_voice_packet, data)
 };
 
 // Removes the entries of a queue whose bits are not in the mask, keeping the order of the others.
@@ -1576,7 +1577,7 @@ long voice_channel_write_entries(s_voice_channel *queue, byte *cursor, long memb
 			result = NONE;
 		else
 		{
-			// Reject member indices outside the channel's destination mask.
+			// Reject out-of-range member indices before indexing member_counts.
 			long clamped = member_index;
 			if (member_index < 0)
 				clamped = 0;
@@ -1610,7 +1611,7 @@ long voice_channel_write_entries(s_voice_channel *queue, byte *cursor, long memb
 									*(word *)(entry + k_voice_entry_relay_members_offset);
 								if (!((s_voice_relay_entry *)cursor)->members)
 									((s_voice_relay_entry *)cursor)->members = (word)(1 << member_index);
-								cursor += (long)offsetof(s_voice_relay_entry, samples);
+								cursor += (long)offsetof(s_voice_relay_entry, data);
 							}
 							else
 							{
@@ -1834,7 +1835,7 @@ void voice_reset_globals(void)
 // If the next entry would fill the queue, discard the backlog before adding it.
 // @retail 0x55b40
 void voice_channel_add_packet(s_voice_channel *channel, const s_voice_route *route,
-	const void *samples, long size, const bool *talks_by_radio)
+	const void *data, long size, const bool *talks_by_radio)
 {
 	if (channel->active)
 	{
@@ -1858,7 +1859,7 @@ void voice_channel_add_packet(s_voice_channel *channel, const s_voice_route *rou
 		}
 		packet->route = *route;
 		packet->talks_by_radio = *talks_by_radio;
-		memcpy(packet->samples, samples, size);
+		memcpy(packet->data, data, size);
 		channel->member_mask |= route->members;
 		channel->queued_entry_count++;
 	}
@@ -1867,10 +1868,10 @@ void voice_channel_add_packet(s_voice_channel *channel, const s_voice_route *rou
 // Each queue entry must contain one fixed-size block of compressed voice.
 // @retail 0x56130
 void voice_channels_add_packet(s_voice_channels *channels, long channel_index, const s_voice_route *route,
-	const void *samples, long size, const bool *talks_by_radio)
+	const void *data, long size, const bool *talks_by_radio)
 {
 	if (channels->initialized && size == k_voice_data_size)
-		voice_channel_add_packet(&channels->channels[channel_index], route, samples, k_voice_data_size, talks_by_radio);
+		voice_channel_add_packet(&channels->channels[channel_index], route, data, k_voice_data_size, talks_by_radio);
 }
 
 /* These inline versions of voice_get_players, voice_get_player_mask and voice_has_remote_talker
@@ -2068,7 +2069,7 @@ bool voice_player_is_speaking(long player)
 // Takes the voice a local port has recorded, works out the members it goes to and adds it to the channel of
 // the port's player. It is marked as radio talk while the player has radio recipients.
 // @retail 0x53a20
-void __stdcall voice_send_local_chat_data(DWORD port, VOID *samples, DWORD size)
+void __stdcall voice_send_local_chat_data(DWORD port, VOID *data, DWORD size)
 {
 	if (voice_available())
 	{
@@ -2092,7 +2093,7 @@ void __stdcall voice_send_local_chat_data(DWORD port, VOID *samples, DWORD size)
 					{
 						if (g_voice_routing.settings.initialized && g_voice_routing.settings.radio_recipient_masks[channel])
 							talks_by_radio = true;
-						voice_channels_add_packet(&g_voice_channels, channel, &route, samples, size, &talks_by_radio);
+						voice_channels_add_packet(&g_voice_channels, channel, &route, data, size, &talks_by_radio);
 					}
 				}
 			}
@@ -2238,7 +2239,7 @@ long voice_player_settings_get_game_recipients(s_voice_player_settings *settings
 }
 
 // Use game rules only while the game loop and simulation run. A team match splits
-// lobby chat by team during startup. After the match everyone shares one lobby.
+// lobby chat by team while starting or not running. After the match everyone shares one lobby.
 // @retail 0x544e0
 void voice_update_mode(void)
 {
@@ -2269,7 +2270,7 @@ void voice_update_mode(void)
 		{
 			goto set_active_mode;
 		}
-		// Fall through to the match lobby until play starts.
+		// Fall through to the match lobby while play is not running.
 	case _session_manager_state_start_match:
 		{
 			s_game_variant *variant = (s_game_variant *)network_session_interface_get_game_variant();
@@ -2867,7 +2868,7 @@ void __stdcall voice_routing_build_route(s_voice_routing *routing, dword remaini
 	bool needs_relay = false;
 	word deferred = output->deferred_members;
 
-	// A reachable relay can take over every delivery when bandwidth is restricted.
+	// A reachable relay takes over every delivery when routing is restricted.
 	if (!voice_route_contains_member(reachable, relay))
 		reserve_relay_slot = false;
 	else if (reserve_relay_slot &&
@@ -2987,7 +2988,6 @@ struct s_online_mutelist_globals
 // @retail 0x541a0
 void __stdcall voice_update_local_talker(long player)
 {
-	// Check the headset, output preference and account permission separately.
 	long port = voice_get_player_controller_index(player);
 	bool can_talk = false;
 	if (port != NONE)
@@ -3227,7 +3227,7 @@ void __stdcall voice_player_settings_update_passive(s_voice_player_settings *set
 			voice_xhv_has_remote_talker(&g_voice_xhv, talker))
 		{
 			s_voice_route_choice choices[k_maximum_voice_players] = {0};
-			// The original compiler walks the array from the mode word inside each choice.
+			// The original compiler walks the array from the mode field inside each choice.
 			long *mode_cursor = &choices[0].mode;
 			for (long player = 0; player < k_maximum_voice_players;)
 			{
@@ -3402,7 +3402,7 @@ long __stdcall voice_channel_read_entries(s_voice_channel *channel,
 					if (voice_has_remote_talker(channel->index))
 					{
 						voice_talker_update_active_routes(&g_voice_routing.settings, channel->index, entry->talks_by_radio);
-						voice_submit_incoming_packet(channel->index, entry->relay.samples, k_voice_data_size);
+						voice_submit_incoming_packet(channel->index, entry->relay.data, k_voice_data_size);
 					}
 					members &= ~(1 << member);
 				}
@@ -3415,12 +3415,12 @@ long __stdcall voice_channel_read_entries(s_voice_channel *channel,
 					route.deferred_members = 0;
 					voice_routing_build_route(&g_voice_routing, members, &route);
 					voice_channel_add_packet(channel, &route,
-						entry->relay.samples, k_voice_data_size, (const bool *)&entry->talks_by_radio);
+						entry->relay.data, k_voice_data_size, (const bool *)&entry->talks_by_radio);
 				}
 			}
 			else
 			{
-				// A direct entry carries only the radio byte and voice samples.
+				// A direct entry carries only the radio byte and compressed voice data.
 				if (entry->talks_by_radio >= k_voice_radio_flag_count)
 				{
 					consumed = NONE;
@@ -3429,7 +3429,7 @@ long __stdcall voice_channel_read_entries(s_voice_channel *channel,
 				if (voice_has_remote_talker_inlined(channel->index))
 				{
 					voice_talker_update_active_routes(&g_voice_routing.settings, channel->index, entry->talks_by_radio);
-					voice_submit_incoming_packet(channel->index, entry->direct.samples, k_voice_data_size);
+					voice_submit_incoming_packet(channel->index, entry->direct.data, k_voice_data_size);
 				}
 			}
 

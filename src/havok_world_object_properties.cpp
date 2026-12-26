@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// A world object stores its collision settings and key-value properties in a description.
+// Entities and query volumes copy their collision settings and key-value properties to and from descriptions.
 // Entities also use individual properties to link a body to its game component.
 #include "havok_world_object_descriptions.h"
 #include "havok_components.h"
@@ -57,5 +57,6 @@ void hkEntity::entity_property_put(dword key, s_havok_property_word value)
 	s_havok_entity_property property;
 	property.m_key = key;
 	property.m_value = value;
+	// The pointer, count and capacity starting at m_properties form a growable array.
 	((s_havok_entity_property_array *)&m_properties)->append_copy(property);
 }

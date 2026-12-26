@@ -102,7 +102,7 @@ long c_replication_event_channel::list_candidates(long observers, long max_count
 				else
 				{
 					real priority;
-					// Reuses the argument slot for the size in bits to match the original's code.
+					// next_candidate holds the output cursor. Reuse entries for the payload estimate in bits.
 					replication_node_get_priority(this, node, observers, &priority, (long *)&entries);
 					long estimated_bits = *(long *)&entries;
 					if (priority > 0.0f)
@@ -131,9 +131,10 @@ long c_replication_event_channel::list_candidates(long observers, long max_count
 					}
 					else
 					{
-						// An old, irrelevant event with no timeout expires on the next check.
+						// The timeout is shared. Each recipient still waiting to send drops the event on its next check.
 						long queued_at = node->time;
-						if (time_now() - queued_at >= g_network_configuration.irrelevant_event_expiry_time && node->timeout == NONE)
+						if (time_now() - queued_at >= g_network_configuration.irrelevant_event_expiry_time &&
+							node->timeout == NONE)
 							node->timeout = k_expire_event_immediately;
 					}
 				}
@@ -279,7 +280,8 @@ long c_replication_event_channel::read_blocks(dword key, s_bitstream *stream, lo
 		error = _replication_read_failed;
 	else
 	{
-		// Reuses the argument slots for the output cursor and item count to match the original's code.
+		// Reuses the argument slots for the output cursor and item count to match the original's code. Reuse stream
+		// for the next output block and blocks for its payload count.
 		s_bitstream *input = stream;
 		stream = (s_bitstream *)blocks;
 		for (;;)
@@ -423,7 +425,7 @@ void c_replication_event_channel::packet_retired(long key, bool is_delivered)
 	settle_packet_events(key, is_delivered);
 }
 
-// Collects up to four observers, using the fallback object when a player has no unit.
+// Collects up to four observers for a client view. A player without a unit can use the previous unit.
 // @retail 0x97830
 s_replication_observer_set *c_replication_relevance_source::collect_observers()
 {

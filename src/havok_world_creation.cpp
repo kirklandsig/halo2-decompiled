@@ -150,7 +150,7 @@ void havok_world_create()
  settings.weld_alignment_limit = 0.995f;
  c_havok_world *world = new (havok_allocate_sized_block(0x260, 0x2a)) c_havok_world(settings, 0x4f4c);
  g_physics_simulation_world = (hkWorld *)world;
- // The sweep needs two endpoints per box on each axis. Reserve space for 1024 boxes.
+ // Reserve 1024 box slots, including the sweep's sentinel box, and two endpoints per box on each axis.
  s_havok_axis_sweep_arrays *sweep = world->axis_sweep_arrays;
  havok_array_reserve(&sweep->boxes, 0x400, 0x10);
  s_havok_array *endpoints = sweep->axis_endpoints;
@@ -160,14 +160,17 @@ void havok_world_create()
   havok_array_reserve(endpoints, 0x800, 4);
   ++endpoints;
  } while (--axes_left);
- // Property 0x2001 holds the component index. The fixed body belongs to no game object.
- // An absent property would read as zero, so the body needs an explicit NONE.
+
+ // The world's fixed body belongs to no game object. An absent component index reads as zero.
+ // Erase any old value first because entity_property_put leaves an existing key unchanged.
  hkEntity *fixed_body = (hkEntity *)havok_world_get_fixed_body(g_physics_simulation_world);
  s_havok_property_word no_component(NONE);
- if (havok_entity_has_property(fixed_body, 0x2001))
-  fixed_body->entity_property_erase(0x2001);
- fixed_body->entity_property_put(0x2001, no_component);
- g_havok_overlap_listener = (c_havok_reference_counted *)new (havok_allocate_sized_block(0x14, 0x10)) c_havok_overlap_listener((c_havok_boundary_world_view *)g_physics_simulation_world);
+ if (havok_entity_has_property(fixed_body, HAVOK_PROPERTY_COMPONENT_INDEX))
+  fixed_body->entity_property_erase(HAVOK_PROPERTY_COMPONENT_INDEX);
+ fixed_body->entity_property_put(HAVOK_PROPERTY_COMPONENT_INDEX, no_component);
+
+ g_havok_overlap_listener = (c_havok_reference_counted *)new (havok_allocate_sized_block(0x14, 0x10))
+  c_havok_overlap_listener((c_havok_boundary_world_view *)g_physics_simulation_world);
  if (g_havok_contact_threshold_enabled)
  {
   // The component listener decides which pairs need a search for the time of first contact.
@@ -176,10 +179,12 @@ void havok_world_create()
  }
  else
   ((c_havok_world *)g_physics_simulation_world)->havok_world_disable_contact_threshold();
- // NONE sets all 32 group bits. Each exclusion disables collisions in both directions.
- // Movable crates normally use group 4 for levels up to 1, 3 for levels 2 to 4 and 5 for higher levels.
- // Fixed crates normally use group 1. Creatures normally use group 15.
- // Layer 1 covers fixed bodies, 2 overrides the normal layer, 3 to 5 cover crates, 6 to 8 machines, 9 and 11 bipeds and 12 and 14 vehicles.
+
+ // The low five bits of a body's filter key select its collision layer. NONE enables all
+ // 32 layers here. Each exclusion disables a pair of layers in both directions.
+ // Movable crates use layer 4 for body levels up to 1, 3 for levels 2 to 4 and 5 for higher levels.
+ // Fixed crates use layer 1. Layer 2 overrides the normal layer. Creatures use layer 15.
+ // Machines use layers 6 to 8, bipeds 9 to 11 and vehicles 12 or 14.
  filter->havok_mask_filter_enable_groups(NONE, NONE);
  filter->havok_mask_filter_disable_pair(4, 15);
  filter->havok_mask_filter_disable_pair(4, 9);
@@ -188,7 +193,7 @@ void havok_world_create()
  filter->havok_mask_filter_disable_pair(4, 14);
  filter->havok_mask_filter_disable_pair(15, 15);
  filter->havok_mask_filter_disable_pair(15, 9);
- // A biped with a single body normally uses group 9 while alive, 10 when fallen
+ // A biped with a single body normally uses layer 9 while alive, 10 when fallen
  // and 11 when its ragdoll is at rest.
  filter->havok_mask_filter_disable_pair(10, 10);
  filter->havok_mask_filter_disable_pair(10, 11);
@@ -199,7 +204,8 @@ void havok_world_create()
  filter->havok_mask_filter_disable_pair(10, 4);
  filter->havok_mask_filter_disable_pair(10, 3);
  filter->havok_mask_filter_disable_pair(10, 14);
- // The repeated exclusion of groups 10 and 11 matches the original's code.
+ // The repeated exclusion of groups 10 and 11 matches the original's code. The earlier (10, 11) call already cleared
+ // both directions.
  filter->havok_mask_filter_disable_pair(11, 10);
  filter->havok_mask_filter_disable_pair(11, 11);
  filter->havok_mask_filter_disable_pair(11, 9);
@@ -213,7 +219,7 @@ void havok_world_create()
  filter->havok_mask_filter_disable_pair(11, 8);
  filter->havok_mask_filter_disable_pair(11, 6);
  filter->havok_mask_filter_disable_pair(11, 7);
- // The level uses group 1. Certain vehicle bodies (14) and machine bodies (7 and 8) ignore it.
+ // The level uses layer 1. Certain vehicle bodies (14) and machine bodies (7 and 8) ignore it.
  filter->havok_mask_filter_disable_pair(14, 1);
  filter->havok_mask_filter_disable_pair(8, 8);
  filter->havok_mask_filter_disable_pair(8, 1);

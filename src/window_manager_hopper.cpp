@@ -1,6 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
-/* The matchmaking hopper chosen in the menus, as the window manager remembers it. The lobby screen passes it
-   to session_lobby_set_hopper, and matchmaking_hopper_read_map_block reads the hopper's block of game variants. */
+/* The window manager remembers the matchmaking playlist chosen in the menus. When the player
+   chooses the last playlist again, the lobby checks whether the party can enter it before
+   starting the countdown. */
 
 #include "base_definitions.h"
 #include "window_channels.h"

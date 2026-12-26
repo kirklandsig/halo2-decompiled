@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok composes two 3x4 transforms. Each element of columns holds one column.
+// Havok composes two 3x4 transforms stored as three rotation columns followed by a translation.
 #include "havok_shape_extents.h"
 
 static inline void havok_rotate_by_transform_columns(__m128 &out, const __m128 *m, const __m128 &p)

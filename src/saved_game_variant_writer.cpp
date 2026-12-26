@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /Gr
-// Each asynchronous save keeps a copy of the variant in the request until the write finishes.
+// The caller can clear its edit buffer as soon as this returns. The request owns the copy being written.
 
 #include "base_definitions.h"
 #include "game_variant_validation.h"
@@ -17,10 +17,10 @@
 // synchronously if the write fails to start. Otherwise its progress screen handles cleanup.
 // Grouped saves leave cleanup to the batch even when the write fails to start.
 // @retail 0x215367
-void __stdcall saved_game_store_variant(long controller, long file_index, void *variant, long slots)
+void __stdcall saved_game_store_variant(long controller, long file_index, void *variant, long batch)
 {
 	s_storage_request *pending_request = NULL;
-	s_storage_request *request = saved_game_request_allocate((c_saved_game_request_group *)slots,
+	s_storage_request *request = saved_game_request_allocate((c_saved_game_request_group *)batch,
 		_storage_request_variant);
 	pending_request = request;
 	if (request)
@@ -29,10 +29,10 @@ void __stdcall saved_game_store_variant(long controller, long file_index, void *
 		memcpy(variant_copy, variant, sizeof(*variant_copy));
 		if (game_variant_store_async(file_index, variant_copy, (s_saved_game_file_task *)request))
 		{
-			if (!slots)
+			if (!batch)
 				saved_game_show_progress(controller, request, k_saving_variant_title);
 		}
-		else if (!slots)
+		else if (!batch)
 		{
 			saved_game_request_free(request);
 			pending_request = NULL;

@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* Range checks for the appearance and the model of a player, the text form of a player's identity and the
-   reset of a player's profile record. */
+   reset of a player's session properties. */
 
 #include "base_definitions.h"
 #include <stdio.h>
@@ -42,7 +42,8 @@ bool player_appearance_is_valid(s_player_appearance *appearance)
 	} while (i < k_appearance_color_count);
 	if (valid && appearance->model >= NONE && appearance->model < k_player_model_count &&
 		appearance->emblem_foreground < k_player_emblem_foreground_count &&
-		appearance->emblem_background < k_player_emblem_background_count && !(appearance->emblem_flags & k_invalid_emblem_flags))
+		appearance->emblem_background < k_player_emblem_background_count &&
+		!(appearance->emblem_flags & k_invalid_emblem_flags))
 	{
 		return true;
 	}
@@ -51,13 +52,13 @@ bool player_appearance_is_valid(s_player_appearance *appearance)
 
 // Writes the 12 bytes of an identity as hex pairs with colons between them. All calls share one buffer.
 // @retail 0x1537a0
-char *__stdcall player_identity_to_string(byte const *address)
+char *__stdcall player_identity_to_string(byte const *identity)
 {
 	long i = 0;
 	long remaining = k_player_identity_bytes;
 	do
 	{
-		sprintf(&g_player_identity_text[i * (long)k_identity_hex_stride], "%02x%c", address[i],
+		sprintf(&g_player_identity_text[i * (long)k_identity_hex_stride], "%02x%c", identity[i],
 			(char)(i == k_player_identity_bytes - 1 ? 0 : ':'));
 		i++;
 	} while (--remaining);
@@ -73,7 +74,7 @@ void player_configuration_reset(s_player_properties *record)
 	memset(record->appearance, 0, sizeof(record->appearance));
 	memset(record->clan_id, 0, sizeof(record->clan_id));
 	record->team = 0;
-	// The levels are stored as signed bytes, as the original does here.
+	// The session codec reads these two bytes as signed levels so that NONE survives transmission.
 	*(char *)&record->displayed_level = NONE;
 	*(char *)&record->highest_level = NONE;
 	record->matchmaking_list_index = NONE;

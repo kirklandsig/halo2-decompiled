@@ -10,18 +10,21 @@ enum e_havok_shape_kind
 	_havok_shape_kind_triangle = 5
 };
 
-// The search starts in the first shape's frame. A triangle on the second side uses its own starting feature.
+// The search starts in the first shape's frame. For a triangle on the second side,
+// start with all three corners. Otherwise start with one support vertex from each shape.
 // @retail 0x2ee2e0
-c_havok_convex_pair_agent::c_havok_convex_pair_agent(s_havok_transform_agent_side const *first, s_havok_transform_agent_side const *second, long pair_manager) :
-	c_valued_pair_query(pair_manager)
+c_havok_convex_pair_agent::c_havok_convex_pair_agent(s_havok_transform_agent_side const *first, s_havok_transform_agent_side const *second, long contact_owner) :
+	c_valued_pair_query(contact_owner)
 {
 	s_havok_transform_wrapper_view const *first_shape = first->shape;
 	s_havok_transform_wrapper_view const *second_shape = second->shape;
 	c_query_transform transform;
-	transform.inverse_product((c_query_transform const *)&first->placement->transform, (c_query_transform const *)&second->placement->transform);
+	transform.inverse_product((c_query_transform const *)&first->placement->transform,
+		(c_query_transform const *)&second->placement->transform);
 	if (((c_havok_transform_type_view *)second_shape)->type() == _havok_shape_kind_triangle)
 	{
-		state.havok_convex_start_triangle_search((c_havok_pair_support_shape const *)first_shape, (s_havok_pair_search_triangle const *)second_shape, &transform);
+		state.havok_convex_start_triangle_search((c_havok_pair_support_shape const *)first_shape,
+			(s_havok_pair_search_triangle const *)second_shape, &transform);
 	}
 	else
 	{
@@ -32,7 +35,8 @@ c_havok_convex_pair_agent::c_havok_convex_pair_agent(s_havok_transform_agent_sid
 	separation_distance = k_havok_no_cached_separation;
 }
 
-// Sweeps the first shape past the second using the shared agent linear cast.
+// Sweep the first shape past the second. The optional second collector receives
+// contacts at the starting position with their signed separations.
 void c_havok_convex_pair_agent::cast_pair(void const *first_body, void const *second_body, void const *input, void *collector, void *second_collector)
 {
 	havok_pair_agent_linear_cast(first_body, second_body, input, collector, second_collector);

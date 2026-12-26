@@ -12,5 +12,6 @@ s_camera_effects_globals *g_camera_effects_globals;
 // @retail 0x153870
 void camera_effects_allocate(void)
 {
-	g_camera_effects_globals = (s_camera_effects_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_camera_effects_globals));
+	g_camera_effects_globals = (s_camera_effects_globals *)game_state_reserve_block("unknown", "unknown",
+		sizeof(s_camera_effects_globals));
 }

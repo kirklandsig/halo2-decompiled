@@ -77,7 +77,6 @@
 #define k_ai_index_actor_flag 0x80000000
 #define k_ai_index_none 0xc3e703e7  // Starting location 999 of squad 999.
 #define k_datum_index_mask 0xffff
-#define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
 enum
 {
@@ -106,11 +105,8 @@ enum
 #define k_script_ticks_per_second 30.0f
 #define k_script_gaze_seconds 2.0f
 #define k_player_gaze_base_score 0.1f
-#define k_player_gaze_recent_score 15.1f
+#define k_player_gaze_perceived_score 15.1f
 #define k_player_gaze_bonus_range 15.0f
-#define k_initial_search_distance 3.4028235e38f
-#define k_entry_distance_unbounded 3.4028235e38f
-#define k_squad_boarding_max_distance 3.402823466e38f
 
 // Loading one vehicle ranks seats for each actor. Boarding a squad's
 // vehicles ranks all seats first, then finds an actor for the best one.
@@ -599,7 +595,8 @@ static inline s_actor_datum *squad_actor_iterator_next_inlined(s_squad_actor_ite
 	return actor;
 }
 
-// Reveal the object for five seconds to squad members who already track it.
+// Reveal the object for five seconds to squad members who already have a reference to it.
+// Only a squad index is accepted.
 // @retail 0x273d30
 void ai_reveal_object_to_squad(long ai_index, long object_index)
 {
@@ -965,10 +962,10 @@ void ai_attach_unit_to_squad(long unit_index, long squad_index)
 
 	if (g_ai_shared_state->active && unit_index != NONE && squad_index != NONE)
 	{
-		long squad_number = squad_index & k_datum_index_mask;
+		long squad_number = squad_index & k_ai_index_value_mask;
 		if (squad_number >= 0 && squad_number < scenario->squad_count)
 		{
-			s_squad_placement_definition *squad = &scenario->squads[squad_number & k_datum_index_mask];
+			s_squad_placement_definition *squad = &scenario->squads[squad_number & k_ai_index_value_mask];
 			if (squad->character_type_index != NONE)
 			{
 				s_tag_reference const *const &character = &scenario->character_references[squad->character_type_index];
@@ -984,7 +981,7 @@ void ai_attach_unit_to_squad(long unit_index, long squad_index)
 	}
 }
 
-/* Assigns an actor from the squad to each unit in a script object list. */
+/* Creates a new actor for each listed unit using the squad's character definition. */
 // @retail 0x2730c0
 void ai_attach_list_to_squad(long list_index, long squad_index)
 {
@@ -1121,8 +1118,8 @@ long ai_get_population_statistics(long ai_index, short population_mode, long *ac
 	return unit_total;
 }
 
-// Only the player's side can provoke a break. Difficulty controls how long
-// it takes the other team to forgive each incident.
+// Only an alliance with the player team can break, and only that team can provoke
+// a break. Difficulty controls how long it takes the other team to forgive each incident.
 // @retail 0x2742f0
 void ai_create_team_alliance(short team_a, short team_b)
 {
@@ -1339,8 +1336,8 @@ void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool 
 					{
 						memset(&walk.slot, 0, sizeof(walk.slot));
 						walk.slot.seat_index = seat->seat_index;
-						walk.slot.near_radius = k_entry_distance_unbounded;
-						walk.slot.far_radius = k_entry_distance_unbounded;
+						walk.slot.near_radius = k_real_max;
+						walk.slot.far_radius = k_real_max;
 						walk.slot.vehicle_index = seat->object_index;
 						walk.slot.requires_reach_check = false;
 						walk.slot.can_change_seats = false;
@@ -1548,7 +1545,7 @@ void ai_set_aggressive_pursuit(long ai_index, bool enable)
 	}
 }
 
-// Sum only the low word of the counter. The casts match the original's code.
+/* The sum of the spawn counts of the squads an ai index names. The casts match the original's code. */
 // @retail 0x275d70
 short ai_get_spawn_count(long ai_index)
 {
@@ -1562,7 +1559,7 @@ short ai_get_spawn_count(long ai_index)
 }
 
 // Scripts block seats even when the actor can ignore temporary reservations.
-// Keep the signed word here for the all-seats assignment.
+// Keep the signed long here for the all-seats assignment.
 struct s_ai_script_seat_unit
 {
 	byte unknown000[0x3b0];
@@ -1650,10 +1647,10 @@ short ai_get_maximum_alertness(long ai_index)
    The script waits for the scaled duration rounded to ticks. Without a script, the same tick count
    extends the actor's fire delay only if it exceeds the current delay. */
 // @retail 0x2760a0
-real ai_play_sound_and_wait(long actor_index, long script_index, long label, long sound_index, real scale, real pitch)
+real ai_play_sound_and_wait(long actor_index, long script_index, long label, long sound_index, real scale, real sound_scale)
 {
 	real duration;
-	sound_impulse_slot_play_permutation(sound_index, actor_datum_get(actor_index)->unit_index, pitch,
+	sound_impulse_slot_play_permutation(sound_index, actor_datum_get(actor_index)->unit_index, sound_scale,
 		g_sound_source_default_gain, g_sound_source_default_gain, label, (long)&duration);
 
 	real seconds = duration * scale;
@@ -1730,8 +1727,8 @@ static inline s_prop_datum *actor_prop_iterator_next(s_ai_actor_prop_iterator *i
 	return reference;
 }
 
-// The first selected actor speaks. Favor players the speaker sees or just lost
-// sight of, then give nearby players a distance bonus.
+// The first selected actor speaks and looks at the highest rated player.
+// Favor perceived or just-lost players, then give nearby players a distance bonus.
 // @retail 0x2761d0
 short ai_speak_to_player(long ai_index, long line_name)
 {
@@ -1764,7 +1761,7 @@ short ai_speak_to_player(long ai_index, long line_name)
 				{
 					real rating = k_player_gaze_base_score;
 					if (reference->state >= _prop_perceived && reference->state <= _prop_just_lost)
-						rating = k_player_gaze_recent_score;
+						rating = k_player_gaze_perceived_score;
 					if (k_player_gaze_bonus_range > reference->distance)
 						rating = k_player_gaze_bonus_range - reference->distance + rating;
 					if (rating > best_rating)
@@ -1834,7 +1831,7 @@ static inline byte *player_iterator_next(s_record_pool_iterator *iterator)
 // @retail 0x276dd0
 long actor_find_player_to_watch(long actor_index)
 {
-	real best_distance = k_initial_search_distance;
+	real best_distance = k_real_max;
 	long nearest_unit_index = NONE;
 	s_actor_view *actor = &((s_actor_view *)g_actors->data)[actor_index & k_datum_index_mask];
 	s_ai_actor_prop_iterator iterator;
@@ -1857,7 +1854,7 @@ long actor_find_player_to_watch(long actor_index)
 	// Fall back to the distance between heads when the actor knows no player.
 	if (nearest_unit_index == NONE)
 	{
-		real best_distance_squared = k_initial_search_distance;
+		real best_distance_squared = k_real_max;
 		s_record_pool_iterator player_cursor;
 		s_player_datum *player;
 
@@ -1937,7 +1934,7 @@ bool flock_create_by_name(long name)
 	return result;
 }
 
-// Queue the script after all current orders.
+/* Adds a command script to the end of the queue of each actor an ai index names. */
 // @retail 0x276440
 void ai_enqueue_command_script(long ai_index, short script_index)
 {
@@ -2245,10 +2242,11 @@ void command_script_move_to_nearest(long point_reference)
 			short point_set_index = (short)(point_reference >> k_high_word_shift);
 			if (point_set_index >= 0 && point_set_index < scenario->scripting_data->point_set_count)
 			{
-				real best_distance_squared = k_initial_search_distance;
+				real best_distance_squared = k_real_max;
 				short nearest_point_index = NONE;
 				// Keep the second scenario lookup here for the original compiler.
-				s_scenario_point_set *point_set = &((s_scenario_scripting_view *)g_scenario)->scripting_data->point_sets[point_set_index];
+				s_scenario_point_set *point_set =
+					&((s_scenario_scripting_view *)g_scenario)->scripting_data->point_sets[point_set_index];
 				for (short point_index = 0; point_index < point_set->point_count; point_index++)
 				{
 					s_path_node_position *point = &point_set->points[point_index].position;
@@ -2368,7 +2366,8 @@ void command_script_teleport_actor(long point_reference, long facing_point_refer
 			}
 
 			long object_index = object_get_root(unit_index);
-			object_set_position_and_axes(object_index, &pose.destination, &pose.forward, &pose.facing_point_or_up.up, NULL, false);
+			object_set_position_and_axes(object_index, &pose.destination, &pose.forward,
+				&pose.facing_point_or_up.up, NULL, false);
 			object_reset_after_teleport(object_index);
 			actor_hold_position(g_command_script_current_actor_index);
 		}
@@ -2415,7 +2414,7 @@ void command_script_approach_object(long object_index, real stop_distance, real 
 	}
 }
 
-// Select the nearest player within the acquisition radius when the order starts.
+/* Wait for the actor to reach the nearest player in the acquisition radius. */
 // @retail 0x276cc0
 void command_script_approach_nearest_player(real stop_distance, real acquisition_radius, real follow_radius)
 {
@@ -2635,7 +2634,7 @@ PRIVATE __forceinline long vehicle_resolve_controlling_parent(long object_index)
 }
 
 // Give the best available seat to the nearest eligible actor on foot.
-// Gunners and passengers need a driver seat that is already taken or closed.
+// Gunners and passengers need a driver seat that is occupied, blocked or reserved.
 // @retail 0x274470
 short __stdcall ai_board_squad_vehicles(long ai_index)
 {
@@ -2733,7 +2732,7 @@ short __stdcall ai_board_squad_vehicles(long ai_index)
 		// Look for the closest actor on foot who is not boarding already.
 		long target_object_index = seats[best_seat_index].object_index;
 		short target_seat_index = seats[best_seat_index].seat_index;
-		real nearest_distance_squared = k_squad_boarding_max_distance;
+		real nearest_distance_squared = k_real_max;
 		long nearest_actor_index = NONE;
 		if (best_score == 0.0f)
 			break;
@@ -2744,7 +2743,8 @@ short __stdcall ai_board_squad_vehicles(long ai_index)
 		s_actor_datum *actor;
 		while ((actor = ai_actor_iterator_next(&actor_iterator)) != NULL)
 		{
-			if (actor_behavior_find_level(actor_iterator.actor_index, _behavior_vehicle_enter) == NONE && actor->vehicle_index == NONE)
+			if (actor_behavior_find_level(actor_iterator.actor_index, _behavior_vehicle_enter) == NONE &&
+				actor->vehicle_index == NONE)
 			{
 				vector3f offset;
 				vector3d_from_points3d(&actor->position, &vehicle_position, &offset);
@@ -2762,8 +2762,8 @@ short __stdcall ai_board_squad_vehicles(long ai_index)
 		{
 			memset(&walk.enter_slot, 0, sizeof(walk.enter_slot));
 			walk.enter_slot.seat_index = target_seat_index;
-			walk.enter_slot.near_radius = k_squad_boarding_max_distance;
-			walk.enter_slot.far_radius = k_squad_boarding_max_distance;
+			walk.enter_slot.near_radius = k_real_max;
+			walk.enter_slot.far_radius = k_real_max;
 			walk.enter_slot.vehicle_index = target_object_index;
 			walk.enter_slot.requires_reach_check = false;
 			walk.enter_slot.can_change_seats = false;

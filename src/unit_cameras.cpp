@@ -40,15 +40,15 @@ enum
 };
 
 #define k_camera_track_time_tolerance 0.001f
-#define k_camera_zoom_seconds 0.18f
+#define k_camera_fov_blend_seconds 0.18f
 #define k_camera_follow_blend_seconds 0.5f
 #define k_camera_look_blend_seconds 0.4f
 #define k_camera_pitch_limit 1.57079637f
 
 #define CAMERA_SEATS(definition) ((s_unit_seat_definition *)(definition)->unit.seats.address)
 
-// The rider uses the seat camera when hidden, steering or in third person.
-// Other riders keep the camera from their own unit definition.
+// Uses a vehicle seat's camera when it hides the rider, steers or uses third person.
+// Otherwise the unit supplies its own camera.
 // @retail 0x23c270
 s_unit_definition_camera *camera_get_active(long unit_index)
 {
@@ -101,8 +101,9 @@ PRIVATE __forceinline void camera_direction_to_vehicle(transform4x3f const *matr
 	direction->k = matrix->up.k * z + matrix->up.j * y + matrix->up.i * x;
 }
 
-// A seat marker can replace the whole view. If the seat requests a missing marker,
-// keep the eye view. Seats without that request lean with the vehicle.
+/* Looks along forward from the unit's eye. A vehicle seat that requests _marker_vehicle_camera uses
+   its position and orientation if found. Other vehicle seats derive up in vehicle coordinates so the
+   view leans with the vehicle. Without a unit the command sets no view. */
 // @retail 0x23bd70
 void camera_build_first_person_command(long unit_index, vector3f const *forward, s_observer_command *command)
 {
@@ -153,7 +154,8 @@ void camera_build_first_person_command(long unit_index, vector3f const *forward,
 	camera_command_make_valid(command);
 }
 
-// Start with the unit's aim so a missing vehicle marker leaves a usable view.
+/* Returns the unit's eye position and aim direction unless its seat requests _marker_vehicle_camera
+   and the vehicle has that marker. In that case both come from the marker. */
 // @retail 0x23bc90
 void camera_get_first_person_view(long unit_index, point3f *position, vector3f *forward)
 {
@@ -245,7 +247,8 @@ PRIVATE __forceinline void camera_track_interpolate_direction(vector3f *directio
 		x3 -= x2;
 		x2 -= x1;
 		x3 -= x2;
-		direction->n[axis] = ((x3 * (time - (step * 2.f + start)) / (step * 3.f) + x2) * (time - (start + step)) / (step * 2.f) + x1) *
+		direction->n[axis] = ((x3 * (time - (step * 2.f + start)) / (step * 3.f) + x2) *
+			(time - (start + step)) / (step * 2.f) + x1) *
 			(1.f / step) * (time - start) + x0;
 	}
 }
@@ -274,7 +277,8 @@ PRIVATE __forceinline s_view_path_tag *camera_track_get_reference(s_unit_definit
 // Either output may be null for a valid track. If the definition is missing or has fewer than four keys,
 // the original writes defaults to both outputs without checking them.
 // @retail 0x23c300
-void camera_track_sample(s_unit_definition_camera const *camera, real time, point3f *position, vector3f *direction, bool alternate)
+void camera_track_sample(s_unit_definition_camera const *camera, real time, point3f *position,
+	vector3f *direction, bool alternate)
 {
 	s_view_path_tag *reference = camera_track_get_reference(camera, alternate ? _camera_track_alternate : _camera_track_default);
 	long tag_index;
@@ -353,7 +357,6 @@ extern real const g_camera_first_person_fov_limit;
 real g_camera_minimum_field_of_view = g_math_degrees_to_radians;
 real g_camera_maximum_field_of_view = g_camera_first_person_fov_limit;
 
-// The camera mode callback receives its state and input as untyped pointers.
 // The first word of first-person state remembers the last field of view.
 // @retail 0x23c110
 void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_observer_command *command)
@@ -368,7 +371,8 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 	else
 		unit_index = NONE;
 
-	// Keep the second lookup for the seat transform, even when the local player is inactive.
+	// The seat transform uses the second lookup unconditionally. camera_modes_update
+	// calls this routine only for an assigned local player.
 	long player = player_get_index(((s_camera_update_input *)input)->local_player_index);
 	s_view_angles *angles = &g_player_control_globals->entries[((s_camera_update_input *)input)->local_player_index].angles;
 	vector3f forward;
@@ -381,13 +385,12 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 		unit_seat_transform_look_vector(current_player->unit_index, &forward);
 	camera_build_first_person_command(unit_index, &forward, command);
 
-	// The screen shift is a pair of coordinates stored together in the control settings.
 	s_player_look_settings *settings = (s_player_look_settings *)g_globals_tag->player_control;
 	point2f screen_shift = settings->screen_shift;
 	command->screen_shift_x = screen_shift.x;
 	command->screen_shift_y = screen_shift.y;
 
-	// Zoom blends independently of the rest of the view. Keep the separate command local.
+	// Field of view changes blend independently of the rest of the view. Keep the separate command local.
 	s_observer_command *camera = command;
 	camera->field_of_view = player_control_zoomed_view_angle(((s_camera_update_input *)input)->local_player_index) *
 		g_camera_first_person_fov_scale;
@@ -395,14 +398,15 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 		camera->field_of_view > g_camera_maximum_field_of_view ? g_camera_maximum_field_of_view : camera->field_of_view;
 	if (*(real *)previous_fov != camera->field_of_view)
 	{
-		command->channel_timers[_camera_channel_field_of_view] = k_camera_zoom_seconds;
+		command->channel_timers[_camera_channel_field_of_view] = k_camera_fov_blend_seconds;
 		command->channel_flags[_camera_channel_field_of_view] = k_camera_channel_has_own_timer_flag;
 		// Preserve the word copy of the angle.
 		*(dword *)previous_fov = *(dword *)&camera->field_of_view;
 	}
 }
 
-// Pitch selects the camera offset. Rotate its horizontal part by the unit's aim.
+// The unit's pitch selects a track position and its yaw turns the offset around the eye.
+// The returned direction is still the unit's aim. Aim assistance uses this view.
 // @retail 0x23ca20
 void camera_get_follow_view(long unit_index, point3f *position, vector3f *forward)
 {
@@ -476,26 +480,26 @@ CHECK_SIZE(s_camera_follow_mode_state, 0x1c);
 // @retail 0x23cbb0
 void __stdcall camera_follow_update(void *state, void *input, s_observer_command *output)
 {
-	s_player_control_camera camera;
+	s_player_control_camera target;
 	s_camera_follow_mode_state *follow = (s_camera_follow_mode_state *)state;
 	s_camera_update_input *controls = (s_camera_update_input *)input;
 	s_observer_command *command = output;
 
 	// Start at the eye or vehicle center and blend a change of unit or seat.
-	player_control_get_camera(controls->local_player_index, &camera);
-	command->position = camera.position;
+	player_control_get_camera(controls->local_player_index, &target);
+	command->position = target.position;
 	command->field_of_view = g_camera_default_fov;
 	command->timer = 0.f;
 	command->flags = 0;
-	if (follow->initialized && (camera.unit_index != follow->unit_index || camera.seat_index != follow->seat_index))
+	if (follow->initialized && (target.unit_index != follow->unit_index || target.seat_index != follow->seat_index))
 		command->timer = k_camera_follow_blend_seconds;
-	follow->unit_index = camera.unit_index;
-	follow->seat_index = camera.seat_index;
+	follow->unit_index = target.unit_index;
+	follow->seat_index = target.seat_index;
 
-	if (camera.camera)
+	if (target.camera)
 	{
-		// Crouch and jump change how the offset blends without resetting the whole view.
-		s_unit_record *unit = UNIT_RECORD_AT(camera.unit_index);
+		// Toggling crouch or jump (vehicle brake) blends only the offset channel.
+		s_unit_record *unit = UNIT_RECORD_AT(target.unit_index);
 		bool constrained = (unit->input_button_bits & (1 << _input_crouch_bit)) ||
 			(unit->input_button_bits & (1 << _input_jump_bit));
 		if (constrained != follow->constrained)
@@ -509,7 +513,7 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 
 		// Scripts can switch tracks without changing seats.
 		bool alternate = false;
-		s_unit_record *object = (s_unit_record *)object_try_get(camera.unit_index, k_object_unit_mask);
+		s_unit_record *object = (s_unit_record *)object_try_get(target.unit_index, k_object_unit_mask);
 		if (object)
 			alternate = (bool)((object->state_flags >> _unit_alternate_camera_bit) & 1);
 		if (alternate != follow->alternate)
@@ -518,7 +522,8 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 			follow->alternate = alternate;
 		}
 
-		// Accumulate look input only while the camera controls are active.
+		// The extra yaw and pitch last only while target input is active.
+		// camera_modes_update supplies zeroed input for these controls.
 		if (*(bool *)&controls->is_active)
 		{
 			follow->yaw += controls->yaw;
@@ -534,18 +539,19 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 			follow->yaw = 0.f;
 		}
 
-		// Match the track pitch to the combined player and camera angles.
+		// Match the track pitch to the combined player and target angles.
 		s_player_control_view *view = &g_player_control_globals->entries[controls->local_player_index];
 		s_view_angles angles = view->angles;
 		real total_pitch = follow->pitch + angles.pitch;
 		real pitch = total_pitch < -k_camera_pitch_limit ? -k_camera_pitch_limit :
 			total_pitch > k_camera_pitch_limit ? k_camera_pitch_limit : total_pitch;
-		real time = camera_track_find_pitch_time((s_unit_definition_camera *)camera.camera, pitch, alternate);
+		real time = camera_track_find_pitch_time((s_unit_definition_camera *)target.camera, pitch, alternate);
 		vector3f direction;
 		point3f offset;
-		camera_track_sample((s_unit_definition_camera *)camera.camera, time, &offset, &direction, alternate);
+		camera_track_sample((s_unit_definition_camera *)target.camera, time, &offset, &direction, alternate);
 
-		// Express the track position as a distance along the view and a scaled offset.
+		// The observer turns the offset by yaw, then steps back along forward by distance.
+		// Add that step here to recover the track position at scale 1. Positive offset.j is right.
 		real final_yaw = angles.yaw + follow->yaw;
 		vector3f *forward = &command->forward;
 		direction_from_angles(forward, final_yaw, pitch);
@@ -556,7 +562,7 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 		command->offset.i = (cosine * distance + offset.x) * follow->scale;
 		command->offset.j = -follow->scale * offset.y;
 		command->offset.k = (sine * distance + offset.z) * follow->scale;
-		object_root_read_velocities(camera.unit_index, &command->velocity, 0);
+		object_root_read_velocities(target.unit_index, &command->velocity, 0);
 		command->flags |= k_camera_command_sets_view_flag;
 		vector3f_get_up_for_forward(forward, &command->up);
 	}

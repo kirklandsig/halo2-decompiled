@@ -250,8 +250,8 @@ void light_shape_from_placement(s_light_placement const *placement, s_light_sett
 	}
 }
 
-// Returns how far the light switch that scripts set (hs_lights_set_switch) is on, from 0 to 1. A change takes
-// one second.
+// The object function for the scripted light switch. It takes one second to go from 0 to 1 or back,
+// following the cosine transition curve.
 // @retail 0xc18e0
 real light_switch_get_fraction()
 {
@@ -372,7 +372,8 @@ void light_update_distance_fades(long light_index)
 	s_light_settings volatile *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
 	light->distance_fade = light_distance_fade(light, definition->fade_distance, 10.0f, g_light_distance_fade_start_table);
 	light->shadow_opacity = light_distance_fade(light, definition->fade_color, 5.0f, g_light_color_fade_start_table);
-	light->shadow_resolution_scale = light_distance_fade(light, definition->fade_color, light->fade_radius, g_light_radius_fade_start_table);
+	light->shadow_resolution_scale = light_distance_fade(light, definition->fade_color, light->fade_radius,
+		g_light_radius_fade_start_table);
 	light->secondary_color_fade = light_distance_fade(light, definition->fade_range, 1.0f, g_light_range_fade_start_table);
 	light->shadow_filter_fade = light_distance_fade(light, 0, light->fade_radius * 0.5f, g_light_half_radius_fade_table);
 	if (light->shadow_opacity > light->distance_fade)
@@ -381,8 +382,8 @@ void light_update_distance_fades(long light_index)
 		light->secondary_color_fade = light->shadow_opacity;
 }
 
-// Lists up to maximum lights of first person that follow the camera and may be seen in this view. These are drawn
-// even outside all clusters. The list stays empty without a player, whichever that is.
+// Lists first-person lights that follow the current camera. player_index only determines whether to search.
+// The visibility query uses this list to find lights outside all clusters.
 // @retail 0xc3950
 long lights_collect_first_person(long player_index, long *indices, long maximum)
 {
@@ -400,7 +401,8 @@ long lights_collect_first_person(long player_index, long *indices, long maximum)
 			if (light->tag_index != NONE)
 			{
 				s_light_settings *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
-				if (light_allowed_in_view_mode(index) && (definition->flags & k_light_in_first_person_flag) && (definition->flags & k_light_follows_camera_flag) && count < maximum)
+				if (light_allowed_in_view_mode(index) && (definition->flags & k_light_in_first_person_flag) &&
+					(definition->flags & k_light_follows_camera_flag) && count < maximum)
 					indices[count++] = index;
 			}
 		}
@@ -593,6 +595,7 @@ void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shap
 			*direction = frame->forward;
 			cone->distance = 1.0f;
 		}
+		// Scale the direction so one step advances one unit along the light's forward axis.
 		real scale = 1.0f / cone->distance;
 		direction->i *= scale;
 		direction->j *= scale;
@@ -637,7 +640,8 @@ void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shap
 	shape->ready = true;
 }
 
-/* This function is defined in ctf_touch_return.cpp to match the original's code. */
+/* In ctf_touch_return.cpp. With respect_engine set, a multiplayer start with seven or more players
+   disables lights subject to this test. */
 bool lights_engine_enabled(bool respect_engine);
 
 /* Tells whether a light's shape covers anything. */
@@ -646,7 +650,8 @@ static __forceinline bool light_shape_has_extent(s_light_shape const *shape)
 	if ((short)shape->kind == _light_kind_sphere)
 		return shape->sphere_render.radius > 0.0001f;
 	if (shape->cone_render.far_distance > 0.0001f &&
-		shape->cone_render.far_width * shape->cone_render.far_width + shape->cone_render.far_height * shape->cone_render.far_height > 0.0001f * 0.0001f)
+		shape->cone_render.far_width * shape->cone_render.far_width +
+		shape->cone_render.far_height * shape->cone_render.far_height > 0.0001f * 0.0001f)
 		return true;
 	return false;
 }
@@ -800,7 +805,8 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
 				{
 					lens_flare_queue_for_view(definition->lens_flare_index,
 						object_is_in_first_person_view(light->owner_index), _visibility_slot_light_flare, absolute_index, i,
-						&marker->matrix.position, &marker->matrix.forward, &light->primary_color, 1.0f - light->camouflage_fade, light->fraction, 1.0f);
+						&marker->matrix.position, &marker->matrix.forward, &light->primary_color,
+						1.0f - light->camouflage_fade, light->fraction, 1.0f);
 					++i;
 					++marker;
 				}
@@ -808,7 +814,8 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
 			else
 				lens_flare_queue_for_view(definition->lens_flare_index,
 					object_is_in_first_person_view(light->owner_index), _visibility_slot_light_flare, absolute_index, 0,
-					&light->frame.position, LIGHT_AXIS(light, forward), &light->primary_color, 1.0f - light->camouflage_fade, light->fraction, 1.0f);
+					&light->frame.position, LIGHT_AXIS(light, forward), &light->primary_color,
+					1.0f - light->camouflage_fade, light->fraction, 1.0f);
 		}
 		if ((light->flags_low & k_light_datum_lit_flag) && definition->beam_index != NONE)
 		{
@@ -820,9 +827,9 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
 	}
 }
 
-// Works out the sphere that a light reaches and that of its distance fades. For a light that is not a sphere the
-// radius is the distance to the farthest corner of its far end. A light outside the level gets the center where it
-// enters the level.
+// Bounds the light for the cluster search, then computes its fade sphere. For a directional light the
+// distance to the farthest corner is scaled and subject to the definition's minimum radius.
+// Moving the center to the map entry point increases the radius only for a spherical light.
 // @retail 0xc28b0
 void light_compute_bounding_sphere(long light_index)
 {
@@ -1105,9 +1112,8 @@ void __stdcall light_disconnect_and_release(long light_index, bool clear_object_
 #include "matrix_transform.h"
 #include "slot_handler.h"
 
-// Brings a lit light to the place of its marker or its node and enters it in the clusters that its sphere reaches. If
-// it lies outside the level, a light without a shadow takes the cluster of its object. The local references and
-// single-use names match the original's code.
+// Updates a lit light's position and enters it in the clusters its sphere reaches. A light without a shadow
+// can use its object's root location if its own position lies outside the level.
 // @retail 0xc2d00
 void __stdcall light_connect_to_map(long light_index)
 {
@@ -1120,7 +1126,9 @@ void __stdcall light_connect_to_map(long light_index)
 	if (!(flags & k_light_datum_lit_flag))
 		return;
 	if (flags & k_light_datum_placed_flag)
-		segment_find_first_point_in_map(&light->frame.position, &light->frame.endpoint, &light->frame.map_entry_point, &light->frame.clip_distance);
+		segment_find_first_point_in_map(&light->frame.position, &light->frame.endpoint,
+			&light->frame.map_entry_point, &light->frame.clip_distance);
+
 	// Its place: that of the marker, in first person that of the weapon in the player's hands, or relative to a node
 	word marker_index = light->marker_index;
 	if (marker_index != (word)NONE)
@@ -1161,12 +1169,14 @@ void __stdcall light_connect_to_map(long light_index)
 		(definition->signed_flags & k_light_moves_into_free_space_flag) && light->radius > 0.0f)
 	{
 		real distance;
-		collision_fit_sphere_in_free_space(k_collision_light_sphere_mask, &light->centre, light->radius, light_index, NONE, &light->centre, &distance);
+		collision_fit_sphere_in_free_space(k_collision_light_sphere_mask, &light->centre, light->radius,
+			light_index, NONE, &light->centre, &distance);
 		light->location_point = light->centre;
 	}
 	s_location *location = &light->location;
 	location_find_for_position(location, &light->location_point);
-	if (light->location.cluster_index == NONE && (!(flags & k_light_datum_enabled_flag) || (definition->signed_flags & k_light_casts_no_shadow_flag)))
+	if (light->location.cluster_index == NONE &&
+		(!(flags & k_light_datum_enabled_flag) || (definition->signed_flags & k_light_casts_no_shadow_flag)))
 	{
 		if (owner_index != NONE)
 			object_get_root_location(owner_index, location);
@@ -1192,9 +1202,9 @@ void __stdcall light_update_color_and_intensity(long light_index);
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-// Creates a light of the scenario and returns its index, or NONE if the pool is full. It has the rotation of the
-// placement and aims at its target, unless that lies over 60 degrees off its axis. A light that lights nothing is only
-// created for its lens flare, and so is one that is made on request, without force.
+// Returns the new scenario light's index, or NONE if creation is skipped or the pool is full.
+// A flare-only placement or an unforced on-request placement needs a lens flare to be created.
+// Only nonspherical lights reject a target more than 60 degrees off the placement axis.
 // @retail 0xc0520
 long __stdcall light_create_from_placement(long tag_index, long placement_index, bool force,
 	s_light_placement *placement)
@@ -1202,7 +1212,8 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
 	s_light_settings const *definition = (s_light_settings const *)g_tag_instances[tag_index & 0xffff].bytes;
 	long result = NONE;
 	bool create = true;
-	if ((definition->flags_low & k_light_is_only_a_flare_flag) || (placement->creation_mode == _light_creation_only_on_request && !force))
+	if ((definition->flags_low & k_light_is_only_a_flare_flag) ||
+		(placement->creation_mode == _light_creation_only_on_request && !force))
 		create = false;
 	if (definition->lens_flare_index != NONE || create)
 	{
@@ -1289,9 +1300,9 @@ void lights_create_from_scenario(long game_type)
 	}
 }
 
-// Works out the colors, the intensity and the radius of a light, between the first and the second ones of its
-// definition, and connects it to the map once it is lit. A function of its object blends the colors of a light on a
-// marker, and its age those of an effect's light. The others have the second ones.
+// An attachment blends its colors and intensity by an object function. A timed effect uses its scale
+// times the remaining fraction of its transition. Other lights use the second colors and intensity.
+// All three use the blend fraction for the radius scale. Update the map connection when the light turns on or off.
 // @retail 0xc0c80
 void __stdcall light_update_color_and_intensity(long light_index)
 {
@@ -1340,8 +1351,10 @@ void __stdcall light_update_color_and_intensity(long light_index)
 		real duration = (real)g_game_time_globals->ticks_per_second * definition->duration;
 		real fraction = curve_evaluate_transition(elapsed / duration, definition->transition);
 		light->fraction = (1.0f - fraction) * light->scale;
-		color_interpolate(&light->primary_color, &definition->first_primary_color, &definition->second_primary_color, definition->interpolation_flags, light->fraction);
-		color_interpolate(&light->secondary_color, &definition->first_secondary_color, &definition->second_secondary_color, definition->interpolation_flags, light->fraction);
+		color_interpolate(&light->primary_color, &definition->first_primary_color,
+			&definition->second_primary_color, definition->interpolation_flags, light->fraction);
+		color_interpolate(&light->secondary_color, &definition->first_secondary_color,
+			&definition->second_secondary_color, definition->interpolation_flags, light->fraction);
 		real blend = light->fraction;
 		light->intensity = (1.0f - blend) *
 			definition->first_intensity + definition->second_intensity * blend;
@@ -1458,7 +1471,7 @@ struct s_light_flag_bits
 // its colors, and color_index chooses one of the object's tint colors. Some lights are only made in games of types 4
 // and 5.
 // @retail 0xc0230
-long __stdcall light_create_for_attachment(long tag_index, long object_index, short attachment_index, long name, short color_index)
+long __stdcall light_create_for_attachment(long tag_index, long object_index, short attachment_index, long function_name, short color_index)
 {
 	byte *data = g_tag_instances[tag_index & 0xffff].bytes;
 	s_light_settings const *definition = (s_light_settings const *)data;
@@ -1478,7 +1491,7 @@ long __stdcall light_create_for_attachment(long tag_index, long object_index, sh
 		word *flags = &light->flags;
 		*flags = 0;
 		light->marker_index = attachment_index;
-		light->name = name;
+		light->name = function_name;
 		light->start_time = NONE;
 		light->scenario_index = NONE;
 		light->color_index = color_index;
@@ -1499,7 +1512,7 @@ done:
 	return result;
 }
 
-/* Bit 2 of the flags in an object header */
+/* The late update flag (_object_header_late_update_bit) requests an update after physics. */
 #define OBJECT_UPDATES_AFTER_PHYSICS(object_index) \
 	((bool)(((dword)((s_object_header_datum *)(g_object_headers->data + ((object_index) & 0xffff) * (long)sizeof(s_object_header_datum)))->flags >> 2) & 1))
 

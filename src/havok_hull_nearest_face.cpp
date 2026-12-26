@@ -19,6 +19,7 @@ public:
 };
 
 // The list must contain at least one face. The first face wins a tie.
+// Discarded faces stay in the array with their distance set to the largest finite float.
 // @retail 0x309120
 s_havok_hull_face_distance *c_havok_hull_face_list::havok_hull_find_nearest_face() const
 {

@@ -60,7 +60,8 @@ bool location_is_hard_to_see_in(s_location const *location)
 	{
 		s_cluster_environment_entry *entry = (s_cluster_environment_entry *)bsp->sounds + cluster->sound_index;
 		if (entry->looping_sound_index != NONE)
-			result = (((s_looping_sound_tag_flags const *)g_tag_instances[entry->looping_sound_index & 0xffff].bytes)->flags &
+			result = (((s_looping_sound_tag_flags const *)
+				g_tag_instances[entry->looping_sound_index & 0xffff].bytes)->flags &
 				_looping_sound_hard_to_see_flag) != 0;
 	}
 	return result;
@@ -82,7 +83,8 @@ struct s_scenario_name_table
 };
 CHECK_OFFSET(s_scenario_name_table, entries, 0x4c);
 
-// Return the first case-sensitive match in the scenario's object names, or NONE.
+// Return the name table position of the first case-sensitive match, or NONE.
+// The entry's index identifies the placement within its object type.
 // @retail 0x11c0b0
 short scenario_find_object_name(char const *name, s_scenario_name_table *table)
 {
@@ -116,12 +118,13 @@ bool location_is_visible_to_players(s_location const *location)
 	return bit_vector_test(g_current_game->visible_clusters, cluster_index);
 }
 
-/* Some callers use location_point_in_zone_inline directly to match the original's code. */
+/* Some callers use location_point_in_zone_inline directly to match the original's code. Actors and effects also call
+   the inline test directly. */
 __declspec(noinline) bool location_point_is_submerged(s_location const *location, point3f const *point, short *zone_index);
 
-// A submerged point can supply the surface material for footsteps and impacts through zone_index.
+// On success the optional output receives the fog plane's material type for footsteps and impacts.
 // @retail 0x11c120
-bool location_point_is_submerged(s_location const *location, point3f const *point, short *zone_index)
+bool location_point_is_submerged(s_location const *location, point3f const *point, short *material_type)
 {
-	return location_point_in_zone_inline(location, point, zone_index);
+	return location_point_in_zone_inline(location, point, material_type);
 }

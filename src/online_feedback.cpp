@@ -22,8 +22,6 @@ enum
 	_online_feedback_message_2 = 10
 };
 
-#define k_all_offering_categories 0xffffffff
-
 /* set when the online service has new content; online_tasks.cpp does so when the check has finished */
 bool g_online_offering_has_unseen_downloads;
 
@@ -77,7 +75,7 @@ long online_offering_check_new_content(void)
 		if (task)
 		{
 			g_online_offering_has_unseen_downloads = false;
-			if (SUCCEEDED(XOnlineOfferingIsNewContentAvailable(k_all_offering_categories, NULL,
+			if (SUCCEEDED(XOnlineOfferingIsNewContentAvailable(0xffffffff, NULL,
 				(PXONLINETASK_HANDLE)&task->handle)))
 			{
 				task->flags = _online_task_started_flag | _online_task_closes_itself_flag;

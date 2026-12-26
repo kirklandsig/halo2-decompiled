@@ -27,24 +27,24 @@ s_record_pool *g_object_lighting_cache_pool;
 double g_render_time;
 byte g_sky_render_cache[0x6a8];
 
-// Tells whether neither the object nor a parent is hidden. out, which may be null, gets whether it is the
-// object seen in first person, false for a hidden one.
+// A hidden object or one pending deletion also hides its descendants.
+// The optional output is true only for the visible unit whose first-person view is being drawn.
 // @retail 0x3d7c0
-bool object_can_be_rendered(long object_index, bool *out)
+bool object_can_be_rendered(long object_index, bool *first_person_out)
 {
 	bool result = false;
 	/* Written this way to match the original's code. */
 	volatile bool fallback = false;
-	bool current;
+	bool is_first_person_unit;
 	if (!object_or_parent_hidden(object_index))
 	{
 		result = true;
-		current = object_index == g_target_cache_storage.object_index;
+		is_first_person_unit = object_index == g_target_cache_storage.object_index;
 	}
 	else
-		current = fallback;
-	if (out)
-		*out = current;
+		is_first_person_unit = fallback;
+	if (first_person_out)
+		*first_person_out = is_first_person_unit;
 	return result;
 }
 
@@ -83,9 +83,8 @@ void render_close_map_states(void)
 	}
 }
 
-// Copies the object's current tint colors, packed, to its render state if it has one. Without force this is
-// done only for an object whose definition has bit 0 set in runtime_flags. The casts of parameter addresses
-// to void here and below match the original's code.
+// Pack the object's current tints into its cached shader inputs. A forced update bypasses the definition's change-
+// color flag. The casts of parameter addresses to void here and below match the original's code.
 // @retail 0x3dd10
 void object_render_state_update_colors(long object_index, bool force)
 {
@@ -93,7 +92,9 @@ void object_render_state_update_colors(long object_index, bool force)
 	(void)&force;
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	long cache_index = object->lighting_cache_index;
-	if (cache_index != NONE && (force || (g_tag_instances[object->definition_index & 0xffff].bytes[offsetof(s_object_definition, runtime_flags)] & 1)))
+	if (cache_index != NONE && (force ||
+		(g_tag_instances[object->definition_index & 0xffff].bytes[offsetof(s_object_definition, runtime_flags)] &
+			k_object_shows_change_colors_flag)))
 	{
 		s_object_drawing_state *state = &((s_object_drawing_state *)g_object_lighting_cache_pool->data)[cache_index & 0xffff];
 		state->inputs.tint_count = 0;
@@ -175,11 +176,11 @@ s_lighting_record *__stdcall object_render_state_get_lighting(long object_index)
 // draw. It uses the cached permutations for this view or the first permutation in each region if the
 // cache is unavailable or no object was supplied.
 // @retail 0x3e420
-void render_model_get_shown_sections(long object_index, long tag, signed char *output, byte level)
+void render_model_get_shown_sections(long object_index, long render_model_index, signed char *output, byte level)
 {
 	(void)&level;
 	signed char *current = NULL;
-	s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[tag & 0xffff].bytes;
+	s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[render_model_index & k_model_tag_index_mask].bytes;
 	if (object_index != NONE)
 		current = object_render_state_get_permutations(object_index);
 	for (long i = 0; i < definition->region_count; ++i)

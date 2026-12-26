@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// The four report levels and the fallback all discard their output. Keeping the callbacks in this
-// file preserves the separate calls, which share the empty body of callback_empty in the game.
+// The four report levels and the fallback all discard their output.
+// The callbacks must stay in a separate file so the calls from the report handler remain.
 
 #include "havok_report_output_stubs.h"
 

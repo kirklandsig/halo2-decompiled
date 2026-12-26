@@ -52,10 +52,10 @@ long model_get_region_at(long model_index, long physics_region_index)
 	return result;
 }
 
-/* Applies parent_matrix to descendants only. Each sibling list stops at the first index outside
-   either the model's node array or the supplied node_count. */
+/* Apply the same change of pose to every descendant, leaving node_index itself alone.
+   Each sibling list stops at the first index outside the model's node array or node_count. */
 // @retail 0x16d8d0
-void __stdcall render_model_build_child_node_matrices(s_render_model_tag_view const *definition, transform4x3f const *parent_matrix,
+void __stdcall render_model_build_child_node_matrices(s_render_model_tag_view const *definition, transform4x3f const *delta,
 	long node_index, long node_count, transform4x3f *node_matrices)
 {
 	long child_index = definition->nodes[node_index].first_child_node_index;
@@ -64,10 +64,10 @@ void __stdcall render_model_build_child_node_matrices(s_render_model_tag_view co
 	{
 		s_render_model_node const *child = &definition->nodes[child_index];
 
-		matrix4x3_concatenate(parent_matrix, &node_matrices[child_index], &node_matrices[child_index]);
+		matrix4x3_concatenate(delta, &node_matrices[child_index], &node_matrices[child_index]);
 		if (child->first_child_node_index != NONE)
 		{
-			render_model_build_child_node_matrices(definition, parent_matrix, child_index, node_count, node_matrices);
+			render_model_build_child_node_matrices(definition, delta, child_index, node_count, node_matrices);
 		}
 		child_index = child->next_sibling_node_index;
 	}
@@ -162,7 +162,8 @@ void render_model_build_node_matrices(vector3f const *forward, vector3f const *u
 	}
 }
 
-// A damage alternative changes the visible permutation but keeps its place in the variant.
+// permutation_index selects the visible model permutation. variant_permutation_index selects
+// the variant entry whose alternatives can replace it on a later damage or flag change.
 struct s_permutation_choice
 {
 	long permutation_index;
@@ -241,8 +242,8 @@ struct s_model_variant_permutation
 };
 CHECK_SIZE(s_model_variant_permutation, 0x20);
 
-// Append one choice per eligible variant permutation. NONE lets every permutation
-// compete. An undamaged region with no flags uses the base on a state change.
+// Append at most one choice per variant entry. NONE admits every entry. At creation, draw
+// an alternative within each entry. On a state change, look for the requested damage and flags.
 // @retail 0x16dad0
 void model_variant_region_get_choices(s_variant_region_choices const *region, long permutation_index,
 	long damage_state, long state_flags, bool random, long maximum_count, long *count, s_permutation_choice *choices)
@@ -296,7 +297,7 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 				}
 				else
 				{
-					// A state change needs an exact match within the current permutation.
+					// Match both fields on this pass. If no entry matches, the next pass can drop the flags.
 					long j;
 
 					for (j = 0; j < permutation->alternative_count; j++)
@@ -314,7 +315,7 @@ void model_variant_region_get_choices(s_variant_region_choices const *region, lo
 					continue;
 				}
 found:
-				// The parent weight decides which permutation wins the final draw.
+				// The final draw uses the variant entry's weight even when an alternative was chosen.
 				if (*count < maximum_count)
 				{
 					choices[*count].permutation_index = choice_permutation_index;
@@ -483,7 +484,7 @@ bool object_change_region_permutations(long object_index, long model_index, long
 		if ((wanted_damage_state >= (char)region_choice->damage_state || force) &&
 			(region_filter == NONE || region_filter == region_index))
 		{
-			// Look for an alternative of the current variant permutation.
+			// A saved permutation_index of NONE lets all entries of this variant region compete.
 			s_permutation_choice choices[k_permutation_choice_limit];
 			long variant_region_index = NONE;
 			long count;

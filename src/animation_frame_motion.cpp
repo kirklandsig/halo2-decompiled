@@ -39,7 +39,7 @@ struct s_animation_xyz_turn
 };
 CHECK_SIZE(s_animation_xyz_turn, 0x10);
 
-// Copy the three components as whole words to keep the original loads and stores.
+// Copy the three components as whole dwords to keep the original loads and stores.
 PRIVATE __forceinline void animation_copy_movement_vector(vector3f *destination, byte const *source)
 {
 	((dword *)destination)[0] = ((dword const *)source)[0];
@@ -47,7 +47,8 @@ PRIVATE __forceinline void animation_copy_movement_vector(vector3f *destination,
 	((dword *)destination)[2] = ((dword const *)source)[2];
 }
 
-// Reads the movement of one frame. What the type does not hold stays zero.
+// Movement records follow both pose data blocks and both sets of node flags.
+// The frame type determines the record size. Missing components stay zero.
 // @retail 0x20aa70
 void s_animation_motion_data::movement_get(vector3f *out, long frame, real *turn)
 {
@@ -87,13 +88,13 @@ void s_animation_motion_data::movement_get(vector3f *out, long frame, real *turn
 // Averages the movement of all frames. The translation is divided by the frames less one,
 // but the turn by all of them. The movement of a single frame stays as it is.
 // @retail 0x20ab60
-void animation_compute_average_movement(s_animation_motion_data *clip, vector3f *sum, real *turn)
+void animation_compute_average_movement(s_animation_motion_data *clip, vector3f *average_movement, real *turn)
 {
 	byte *movement;
 	long i;
 	short frame;
 
-	*sum = *g_real_math_zero_vector3d;
+	*average_movement = *g_real_math_zero_vector3d;
 	*turn = 0.0f;
 	switch (clip->frame_info_type)
 	{
@@ -106,8 +107,8 @@ void animation_compute_average_movement(s_animation_motion_data *clip, vector3f 
 			frame = (short)i;
 			movement = clip->data + static_size + flags_size
 				+ frame * (long)sizeof(point2f) + header->animated_data_size + header->static_node_flags_size;
-			sum->i = ((point2f *)movement)->x + sum->i;
-			sum->j = ((point2f *)movement)->y + sum->j;
+			average_movement->i = ((point2f *)movement)->x + average_movement->i;
+			average_movement->j = ((point2f *)movement)->y + average_movement->j;
 		}
 		break;
 	case _animation_movement_xy_turn:
@@ -119,8 +120,8 @@ void animation_compute_average_movement(s_animation_motion_data *clip, vector3f 
 			frame = (short)i;
 			movement = clip->data + static_size + flags_size
 				+ frame * (long)sizeof(s_animation_xy_turn) + header->animated_data_size + header->static_node_flags_size;
-			sum->i = ((s_animation_xy_turn *)movement)->movement.x + sum->i;
-			sum->j = ((s_animation_xy_turn *)movement)->movement.y + sum->j;
+			average_movement->i = ((s_animation_xy_turn *)movement)->movement.x + average_movement->i;
+			average_movement->j = ((s_animation_xy_turn *)movement)->movement.y + average_movement->j;
 			*turn = ((s_animation_xy_turn *)movement)->turn + *turn;
 		}
 		break;
@@ -133,18 +134,19 @@ void animation_compute_average_movement(s_animation_motion_data *clip, vector3f 
 			frame = (short)i;
 			movement = clip->data + static_size + flags_size
 				+ frame * (long)sizeof(s_animation_xyz_turn) + header->animated_data_size + header->static_node_flags_size;
-			sum->i += ((s_animation_xyz_turn *)movement)->movement.i;
-			sum->j += ((s_animation_xyz_turn *)movement)->movement.j;
-			sum->k += ((s_animation_xyz_turn *)movement)->movement.k;
+			average_movement->i += ((s_animation_xyz_turn *)movement)->movement.i;
+			average_movement->j += ((s_animation_xyz_turn *)movement)->movement.j;
+			average_movement->k += ((s_animation_xyz_turn *)movement)->movement.k;
 			*turn += ((s_animation_xyz_turn *)movement)->turn;
 		}
 		break;
 	}
+
 	if (clip->frame_count - 1 > 0)
 	{
-		sum->i /= (real)clip->frame_count - 1.0f;
-		sum->j /= (real)clip->frame_count - 1.0f;
-		sum->k /= (real)clip->frame_count - 1.0f;
+		average_movement->i /= (real)clip->frame_count - 1.0f;
+		average_movement->j /= (real)clip->frame_count - 1.0f;
+		average_movement->k /= (real)clip->frame_count - 1.0f;
 		*turn /= (real)clip->frame_count;
 	}
 }
@@ -173,7 +175,7 @@ void animation_sample_position_key(s_animation_motion_data *clip, vector3f *posi
 	}
 }
 
-// Merges the rotation, translation and scale masks into dest so each affected node has one bit.
+// Add one bit per affected node to dest, preserving the nodes marked by earlier animation layers.
 // Static masks contribute only when the animation also contains static data.
 // @retail 0x20adf0
 void animation_merge_node_flags(s_animation_motion_data *clip, byte *dest)
@@ -214,10 +216,10 @@ void animation_merge_node_flags(s_animation_motion_data *clip, byte *dest)
 void sound_permutation_history_initialize(void)
 {
 	long size = k_sound_permutation_history_size;
-	dword offset = (dword)game_state_globals.base_address + game_state_globals.cpu_allocation_size;
+	dword reserved_address = (dword)game_state_globals.base_address + game_state_globals.cpu_allocation_size;
 	game_state_globals.cpu_allocation_size += k_sound_permutation_history_size;
 	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
-	g_sound_permutation_history_saved_address = offset;
+	g_sound_permutation_history_saved_address = reserved_address;
 	void *memory = VirtualAlloc(NULL, k_sound_permutation_history_size, MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
 	if (!memory)
 	{

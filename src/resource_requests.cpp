@@ -52,7 +52,7 @@
 
 enum { k_geometry_block_touch_only = 0 };
 
-// The caller passes a structure section and reads the geometry address as a signed long.
+// This view of a structure section holds its geometry pointer as a signed long.
 struct s_structure_geometry_resource
 {
 	s_geometry_part_summary info;
@@ -66,8 +66,8 @@ CHECK_OFFSET(s_structure_geometry_resource, geometry_address, offsetof(s_structu
 // Keep this cache check out of line in the surface lighting code.
 __declspec(noinline) long structure_geometry_get_sections(s_structure_geometry_resource *resource);
 
-// Returns the sections directly when the geometry cache is absent. With a cache, returns zero
-// if the block is unavailable.
+// Returns the section's geometry address. With a cache, touches a resident block and returns
+// zero if the geometry is unavailable.
 // @retail 0x16e290
 long structure_geometry_get_sections(s_structure_geometry_resource *resource)
 {
@@ -284,14 +284,14 @@ void cluster_get_visible_clusters(short start_cluster, s_cluster_visibility_bits
 	dword const *ordinary_row = table->bits + start_cluster * BIT_VECTOR_SIZE(table->cluster_count);
 	if (table->clusters[start_cluster].flags & k_cluster_has_doors_flag)
 	{
-		dword portal_bits[k_game_cluster_mask_words];
+		dword visible_through_portal[k_game_cluster_mask_words];
 		dword expanded[k_game_cluster_mask_words];
-		dword visited[sizeof(s_machine_portal_mask) / sizeof(dword)];
+		dword visited_portals[sizeof(s_machine_portal_mask) / sizeof(dword)];
 
 		// Start with what can be seen without passing through a door.
 		memcpy(output, cluster_get_closed_door_visibility(table, start_cluster), bytes);
 		memcpy(expanded, output, bytes);
-		memset(visited, 0, BIT_VECTOR_SIZE(table->portal_count) * sizeof(dword));
+		memset(visited_portals, 0, BIT_VECTOR_SIZE(table->portal_count) * sizeof(dword));
 
 		// Each pass can reveal more clusters whose portals still need checking.
 		long word_count = BIT_VECTOR_SIZE(count);
@@ -310,26 +310,26 @@ void cluster_get_visible_clusters(short start_cluster, s_cluster_visibility_bits
 				{
 					long portal_index = cluster->portal_indices[i];
 					dword bit = 1 << (portal_index & k_visibility_bit_mask);
-					if (!(visited[portal_index >> k_visibility_word_shift] & bit))
+					if (!(visited_portals[portal_index >> k_visibility_word_shift] & bit))
 					{
 						s_structure_portal const *portal = &table->portals[portal_index];
 						if ((portal->flags & k_portal_has_door_flag) &&
 							(((dword *)g_machine_portal_open_bits)[portal_index >> k_visibility_word_shift] & bit))
 						{
 							// Combine the views on both sides, within the starting cluster's normal view.
-							memcpy(portal_bits,
+							memcpy(visible_through_portal,
 								cluster_get_closed_door_visibility(table, portal->back_cluster_index), bytes);
 							dword const *other =
 								cluster_get_closed_door_visibility(table, portal->front_cluster_index);
 							long j;
 							for (j = word_count - 1; j >= 0; --j)
-								portal_bits[j] |= other[j];
+								visible_through_portal[j] |= other[j];
 							for (j = word_count - 1; j >= 0; --j)
-								portal_bits[j] &= ordinary_row[j];
+								visible_through_portal[j] &= ordinary_row[j];
 							for (j = word_count - 1; j >= 0; --j)
-								expanded[j] |= portal_bits[j];
+								expanded[j] |= visible_through_portal[j];
 						}
-						visited[portal_index >> k_visibility_word_shift] |= bit;
+						visited_portals[portal_index >> k_visibility_word_shift] |= bit;
 					}
 				}
 			}
@@ -728,7 +728,7 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 			}
 			break;
 
-		// Check the first sound chunks and the geometry needed to draw the level.
+		// Sound only checks the cache. Missing geometry can start a request.
 		case _predicted_resource_sound:
 			loaded = sound_request_first_chunks(resource->tag_index);
 			break;
@@ -978,8 +978,8 @@ void structure_bsp_build_instance_shapes(long tag_index)
 
 real g_camera_observer_time_step;
 
-// The curve fitter walks the command velocity and timers as flat arrays.
-// Reaching them through the full command changes register allocation.
+// Keep this flat view of the observer. command_velocity and times are the target command's
+// velocity and channel timers.
 struct s_camera_observer_curves
 {
 	byte unknown000[8];
@@ -1357,9 +1357,10 @@ static inline void camera_observer_find_location(s_location *location, point3f *
 	}
 }
 
-/* Updates each local view before predicting resources from its final position. Outside cutscenes,
-   the first update after a reset predicts visible clusters. Later updates request the camera's
-   cluster and potentially visible neighbors of clusters seen this frame. */
+/* Outside cutscenes, predict from the final camera position. On the reset frame request all
+   resources of potentially visible clusters. Later frames skip bitmaps and request the camera's
+   cluster and potentially visible neighbors of clusters seen this frame. A cutscene also consumes
+   the reset flag. */
 // @retail 0x16f280
 void __stdcall camera_observer_update_all(real elapsed_seconds)
 {

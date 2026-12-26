@@ -37,8 +37,8 @@ enum
 /* This call is inline in actor_transform_movement_input to match the original. */
 __forceinline void object_get_forward(long object_index, vector3f *forward);
 
-/* Starts the actor moving toward its current path point. A flying actor is measured from its vehicle or unit,
-   the others from their own position. */
+// Store the full world-space offset to the current waypoint. Steering also uses its length.
+// Flyers measure from the vehicle or unit. Other actors use their cached position.
 // @retail 0x1f2fe0
 void actor_path_update_direction(long actor_index)
 {
@@ -74,7 +74,8 @@ void actor_path_update_direction(long actor_index)
 	}
 }
 
-// Advance one point. Only the end of a complete path counts as arrival.
+// Return true only when there is another waypoint to steer toward this tick.
+// At the last point, a complete path triggers arrival and a partial path stops short.
 // @retail 0x1f3100
 bool actor_path_advance(long actor_index)
 {
@@ -194,7 +195,8 @@ bool actor_has_reached_destination(long actor_index, real radius)
 	return result;
 }
 
-// Reports arrival when the active path is exhausted or the actor has reached its destination.
+// Return true when the path runs out or the destination test passes.
+// A failed perch or landing request can still leave the route marked failed.
 // @retail 0x1f3430
 bool actor_path_finish_on_arrival(long actor_index)
 {
@@ -219,9 +221,8 @@ bool actor_path_finish_on_arrival(long actor_index)
 	return result;
 }
 
-// Makes the actor move along normal, instead of along its path, until it is more than distance beyond the
-// plane through point, is stuck, or the ticks have run out (NONE sets no time limit). The plane's d is
-// written this way to match the original's code.
+// Move along normal until the actor passes the distance limit measured from the plane through point, gets stuck or
+// runs out of ticks. NONE sets no time limit. The plane's d is written this way to match the original's code.
 // @retail 0x1f34b0
 bool actor_start_directional_move(long actor_index, point3f const *point, vector3f const *normal, real distance, short ticks)
 {
@@ -313,7 +314,7 @@ void __stdcall actor_transform_movement_input(long object_index, vector3f const 
 	*vector = result;
 }
 
-// Each entry in character style block 9 gives the interval between idle requests.
+// Character style block 9 gives the range of delays between random idle requests, in seconds.
 struct s_character_idle_animation_settings
 {
 	byte unknown00[4];
@@ -377,14 +378,14 @@ void actor_update_idle_animation(long actor_index)
 		}
 		else
 		{
-			// Start the timer when permission first changes, then draw a new delay at each expiry.
+			// Start the timer when idling becomes allowed. It pauses while a random idle plays.
 			if (!actor->idle_animation_allowed && allowed)
 			{
 				real seconds = random_real_between(&g_random_seeds->deterministic_seed, 0, 0,
 					settings->minimum_delay, settings->maximum_delay);
-				real time = (real)g_game_time_globals->ticks_per_second * seconds;
+				real fractional_ticks = (real)g_game_time_globals->ticks_per_second * seconds;
 				long ticks;
-				ticks = real_to_long(time);
+				ticks = real_to_long(fractional_ticks);
 				actor->idle_animation_timer = ticks;
 			}
 			if (allowed && !playing && --actor->idle_animation_timer <= 0)
@@ -392,6 +393,7 @@ void actor_update_idle_animation(long actor_index)
 				real delay = random_real_between(&g_random_seeds->deterministic_seed, 0, 0,
 					settings->minimum_delay, settings->maximum_delay);
 				s_actor_view *current = actor_get(actor_index);
+				// In a vehicle the timer still restarts, but no idle is requested.
 				if (current->vehicle_index == NONE)
 				{
 					s_unit_request request;

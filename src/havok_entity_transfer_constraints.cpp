@@ -11,7 +11,7 @@ enum
 };
 
 class c_havok_indexed_island_entity;
-// An island or the world can own a constraint.
+// Both the body's current island and the fixed island track solver storage for their constraints.
 class c_havok_constraint_transfer_owner;
 
 struct s_havok_constraint_transfer_info
@@ -155,8 +155,9 @@ public:
 	void havok_entity_transfer_fixed_connections(c_havok_indexed_island_entity *entity);
 };
 
-// The result is false for a queued removal. Immediate removal finishes pending island merges before
-// taking the entity out of the broad phase and its island.
+// A queued removal returns false. Immediate detachment finishes pending island merges,
+// then removes the entity from the broad phase and its island. The world keeps its reference
+// and skips removal notifications because the body will be reinserted.
 // @retail 0x30f8d0
 s_havok_entity_removal_result c_havok_entity_remover::havok_world_detach_entity(c_havok_indexed_island_entity *entity)
 {
@@ -196,6 +197,8 @@ void c_havok_entity_remover::havok_entity_transfer_fixed_connections(c_havok_ind
 				{
 					constraints->data[j] = constraints->data[j + 1];
 				}
+
+				// Transfer the constraint's solver storage totals along with its ownership.
 				s_havok_constraint_transfer_info info;
 				moved->get_info(&info);
 				island->remove_constraint(moved, &info);
@@ -206,20 +209,22 @@ void c_havok_entity_remover::havok_entity_transfer_fixed_connections(c_havok_ind
 			}
 		}
 	}
-	s_havok_stack_word_array others(k_havok_action_entity_stack_capacity);
+	s_havok_stack_word_array action_members(k_havok_action_entity_stack_capacity);
 	for (int k = 0; k < entity->action_count; k++)
 	{
-		entity->actions[k]->entities(&others);
-		for (int m = 0; m < others.size; m++)
+		entity->actions[k]->entities(&action_members);
+		for (int m = 0; m < action_members.size; m++)
 		{
-			c_havok_indexed_island_entity const *other = (c_havok_indexed_island_entity const *)others.data[m];
+			c_havok_indexed_island_entity const *other = (c_havok_indexed_island_entity const *)action_members.data[m];
 			if (!other->fixed && other != entity)
 			{
 				goto next;
 			}
 		}
 		((c_havok_island_membership *)fixed_island)->havok_island_add_action((s_havok_owned_island_action *)entity->actions[k]);
-		((c_havok_island_action_remover *)island)->havok_island_remove_action((s_havok_detachable_island_action *)entity->actions[k]);
+		((c_havok_island_action_remover *)island)->havok_island_remove_action(
+			(s_havok_detachable_island_action *)entity->actions[k]);
+		// Removing the action clears the owner just set by havok_island_add_action.
 		entity->actions[k]->set_owner(fixed_island);
 next:;
 	}

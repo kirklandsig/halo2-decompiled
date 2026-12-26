@@ -116,8 +116,8 @@ public:
  void reset()
  {
   has_hit = false;
-  hit.position.m128_f32[3] = 3.402823466e+38f;
-  early_out = 3.402823466e+38f;
+  hit.position.m128_f32[3] = k_real_max;
+  early_out = k_real_max;
  }
 };
 
@@ -129,6 +129,7 @@ typedef void (__cdecl *s_havok_cast_proximity_callback)(s_havok_linear_cast_body
 struct s_havok_cast_dispatch_table
 {
 	char unknown0[0x218c];
+	// This is the start of the dispatcher's 32 by 32 closest-point table, with one row declared here.
 	s_havok_cast_proximity_callback handlers[1][32];
 };
 
@@ -147,8 +148,9 @@ struct s_havok_cast_distance_query
 	s_havok_linear_cast_limits const *config;
 };
 
-// The direction vector includes the full length of the sweep. Extra tolerance widens the
-// closest point search without changing which starting contacts the second collector receives.
+// direction is the full displacement. The volume cast supplies its length as extra_tolerance
+// so the first query can find a gap as large as the sweep plus the requested tolerance.
+// The optional starting-contact collector still uses the requested tolerance alone.
 struct s_havok_linear_cast_input
 {
 	s_havok_cast_distance_query header;
@@ -161,7 +163,8 @@ inline float havok_pair_cast_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
 	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 	return result;
 }
 
@@ -195,7 +198,9 @@ void __cdecl havok_pair_linear_cast(void const *a_, void const *b_, void const *
 	{
 		second_collector->add_hit(&result);
 	}
-	// A negative projection closes the gap. A positive gap at the end rules out a hit.
+
+	// Project the entire sweep onto the starting normal. A negative projection closes the gap.
+	// If the gap is already within the solver tolerance, this plane gives the final hit fraction.
 	float const approach = havok_pair_cast_dot3(closest.hit.normal, input->direction);
 	float const end_distance = closest.hit.distance() + approach;
 	if (end_distance > 0.0f)
@@ -234,6 +239,8 @@ void __cdecl havok_pair_linear_cast(void const *a_, void const *b_, void const *
 		for (int i = input->header.config->iterations - 1; i >= 0; i--)
 		{
 			moved_closest.reset();
+			// Each fraction is measured from the original placement. The new closest point
+			// supplies a fresh separating plane for the remaining part of the sweep.
 			s_havok_placement_vectors const *placement = a->placement;
 			__m128 const single = _mm_set_ss(result.hit.distance());
 			moved.rows[5] = _mm_add_ps(placement->rows[5], _mm_mul_ps(_mm_shuffle_ps(single, single, 0), input->direction));
@@ -247,13 +254,13 @@ void __cdecl havok_pair_linear_cast(void const *a_, void const *b_, void const *
 			{
 				return;
 			}
-			float const speed = -moved_approach;
-			float const advance = result.hit.distance() * speed;
-			if (moved_closest.hit.distance() + advance > speed)
+			float const closing_distance = -moved_approach;
+			float const distance_already_closed = result.hit.distance() * closing_distance;
+			if (moved_closest.hit.distance() + distance_already_closed > closing_distance)
 			{
 				return;
 			}
-			float const fraction = moved_closest.hit.distance() / speed + result.hit.distance();
+			float const fraction = moved_closest.hit.distance() / closing_distance + result.hit.distance();
 			float const early_out = collector->early_out;
 			if (fraction > early_out)
 			{
@@ -354,13 +361,13 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *a_, void 
 			{
 				return;
 			}
-			float const speed = -moved_approach;
-			float const advance = result.hit.distance() * speed;
-			if (moved_closest.hit.distance() + advance > speed)
+			float const closing_distance = -moved_approach;
+			float const distance_already_closed = result.hit.distance() * closing_distance;
+			if (moved_closest.hit.distance() + distance_already_closed > closing_distance)
 			{
 				return;
 			}
-			float const fraction = moved_closest.hit.distance() / speed + result.hit.distance();
+			float const fraction = moved_closest.hit.distance() / closing_distance + result.hit.distance();
 			float const early_out = collector->early_out;
 			if (fraction > early_out)
 			{

@@ -147,6 +147,7 @@ void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key
 {
 	s_havok_pair_agent_record *record = next;
 	s_havok_pair_agent_record *const last = end;
+	// This byte is the island's awake flag, at offset 0x29 from the start of the island.
 	merging = true;
 	while (record < end && havok_cached_pair_is_earlier(record, pair))
 	{
@@ -162,14 +163,16 @@ void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key
 		}
 		{
 			s_havok_pair_agent_record *found = next;
-			// The extra references match the original's code.
+			// The extra references match the original's code. Advancing next alone omits it from the output.
 			s_havok_pair_agent_record *&ended = found;
 			havok_cached_agent_end(ended->agent);
 		}
 		next++;
 		return;
 	}
-	// Pending pairs are unsorted, so the last entry can fill the gap. Agent records keep their order.
+
+	// A miss leaves next unchanged. Either island may have the pair queued for its next sweep.
+	// Pending pairs are unsorted, so the last entry can fill the gap.
 	c_havok_pair_collidable *first = pair->first;
 	c_havok_pair_collidable *const &second = pair->second;
 	{
@@ -201,6 +204,7 @@ void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key
 		}
 	}
 	{
+		// Search the other island's stored records and close the gap without changing their order.
 		c_havok_collision_cache_island *island = havok_collidable_get_island(first);
 		if (island == static_cast<c_havok_collision_cache_island *>(this))
 		{

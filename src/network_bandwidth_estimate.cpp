@@ -117,8 +117,6 @@ void __stdcall bandwidth_estimate_add_probe_result(const s_qos_result *result)
 		g_transport_and_bandwidth_globals.bandwidth_samples[k_probe_rate_count_slot]] = result->upstream_bits_per_second;
 	g_transport_and_bandwidth_globals.bandwidth_samples[k_probe_rate_count_slot]++;
 	bandwidth_estimate_recalculate();
-
-	// A probe must beat the estimate by more than the configured margin to count.
 	if (g_transport_and_bandwidth_globals.has_measured_rate && result->upstream_bits_per_second >
 		g_transport_and_bandwidth_globals.estimated_bandwidth +
 		g_transport_and_bandwidth_globals.estimate_configuration->probe_growth_margin)
@@ -274,7 +272,6 @@ void bandwidth_estimate_recalculate(void)
 			probe_rate = samples_trimmed_mean(g_transport_and_bandwidth_globals.bandwidth_samples + k_probe_rates_slot,
 				g_transport_and_bandwidth_globals.bandwidth_samples[k_probe_rate_count_slot]);
 
-		// Leave a reserve below sustained throughput and cap the estimate at the measured peak.
 		if (peak_rate > 0)
 		{
 			estimate = peak_rate <= smoothed_rate - g_transport_and_bandwidth_globals.estimate_configuration->reserve ?

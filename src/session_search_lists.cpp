@@ -119,8 +119,8 @@ void system_link_search_update(void)
 			address.address_length = k_ipv4_address_length;
 			address.ipv4_address = NONE;	/* every machine */
 			address.port = k_message_gateway_port;
-			network_message_of_band_queue(g_network_link_globals.gateway, (long)&address, _network_message_type_broadcast_search, sizeof(query),
-				&query);
+			network_message_of_band_queue(g_network_link_globals.gateway, (long)&address,
+				_network_message_type_broadcast_search, sizeof(query), &query);
 			long now = search_time();
 			g_network_link_globals.system_link.last_query_time = now;
 		}
@@ -142,7 +142,8 @@ void system_link_search_update(void)
 }
 
 // A reply refreshes the slot with the same host address or takes the first free slot.
-// In a full list, a public game can replace the last game that is further on in its states.
+// With no match or free slot, a public game with a nonzero manager state can replace the last
+// slot whose manager state has a higher numeric value.
 // @retail 0xb2fc0
 void __stdcall system_link_search_store_reply(s_network_message_search_reply const *message)
 {
@@ -198,7 +199,8 @@ bool session_search_begin(void)
 {
 	bool result = false;
 	if (!g_session_search_globals.sessions)
-		g_session_search_globals.sessions = (s_session_search_result *)g_session_search_globals.allocator->allocate(g_session_search_globals.session_capacity * sizeof(s_session_search_result));
+		g_session_search_globals.sessions = (s_session_search_result *)g_session_search_globals.allocator->allocate(
+			g_session_search_globals.session_capacity * sizeof(s_session_search_result));
 	if (g_session_search_globals.sessions)
 	{
 		g_session_search_globals.entry_count = g_session_search_globals.session_capacity;
@@ -249,7 +251,7 @@ PRIVATE __forceinline s_qos_handle *search_qos_handle(long handle)
 // @retail 0xb3200
 void online_search_update(void)
 {
-	// The sessions found give their space to the list of machines to probe, as in the original.
+	// Copy the results into the browser slots before reusing this buffer for the probe targets.
 	union
 	{
 		s_online_match_session_info results[k_qos_maximum_targets];
@@ -268,6 +270,7 @@ void online_search_update(void)
 			break;
 		case _online_task_finished:
 		{
+			// The low word goes in as the slot limit and comes back as the number of results written.
 			long capacity = g_online_search_globals.capacity;
 			online_match_search_get_results(g_online_search_globals.task_index, buffer.results, (word *)&capacity);
 			memset(g_online_search_globals.entries, 0, g_online_search_globals.capacity * sizeof(s_session_search_result));
@@ -293,6 +296,7 @@ void online_search_update(void)
 					k_session_probe_bits_per_second, buffer.targets);
 			}
 		}
+		// Fall through after starting the probes. They can run after the search task closes.
 		default:
 			if (g_online_search_globals.task_index != NONE)
 			{
@@ -348,7 +352,7 @@ void online_search_update(void)
 	}
 }
 
-// The first caller chooses the capacity and allocator. online selects an online search.
+// While the search is open, later callers share the first caller's capacity, allocator and search type.
 // Only callers that successfully open the search count toward its lifetime.
 // @retail 0xb3570
 bool session_search_open(long count, c_data_allocator *allocator, bool online)

@@ -134,8 +134,8 @@ void teleporter_mark_players_near_entrance(s_teleporter *teleporter)
 	}
 }
 
-/* Tells whether something stands in the exit where the player's unit would appear. If it is the unit of a
-   player, that player is flagged as blocking the teleporter, and the flag is sent to the clients. */
+/* Test the arriving player's collision capsule at the exit. Only the deepest obstruction can flag
+   a blocking player. player_lifecycle.cpp uses that flag to build up the damage warning. */
 // @retail 0x19cb90
 bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 {
@@ -147,6 +147,8 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 	real radius;
 	real height;
 	biped_get_collision_capsule(player->unit_index, &center, &height, &radius);
+
+	// Gather around the capsule midpoint, then test the center of its lower end.
 	real extent = height * 0.5f + radius;
 	point3f origin = destination;
 	origin.z += extent;
@@ -238,6 +240,8 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 					game_engine_event_send(&event);
 
 					// Preserve the heading relative to the entrance and level the view at the exit.
+
+					// Preserve the player's heading relative to the entrance and discard pitch.
 					real angle = (real)atan2(forward.j, forward.i) + exit_angle - entrance_angle;
 					forward.i = (real)cos(angle);
 					forward.j = (real)sin(angle);
@@ -272,6 +276,7 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 				}
 			}
 		}
+		// Only the blocked path returns early and preserves the message countdown.
 		teleporter->blocked_message_ticks = 0;
 	}
 	else

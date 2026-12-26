@@ -84,6 +84,7 @@ public:
 	virtual void slot_11() {}
 	virtual void support(__m128 const *direction, s_havok_tagged_support_vertex *out) const {}
 	virtual void slot_13() {}
+	// Slot 14 supplies the shape's first vertex. For a box this is the positive corner.
 	virtual void centre(__m128 *out) const {}
 	// The search uses a signed corner limit. A sphere returns 1, a capsule 2 and a triangle 3.
 	// A return value of -1 means there is no limit.
@@ -126,7 +127,7 @@ struct s_havok_convex_search_state
 	unsigned short fourth_id;
 	bool first_count;
 	unsigned char second_count;
-	// The search reads both flags as signed corner limits.
+	// The two counts above start at one or three. The signed limits below govern later additions.
 	signed char first_vertex_limit;
 	signed char second_vertex_limit;
 
@@ -134,22 +135,22 @@ struct s_havok_convex_search_state
 	void havok_convex_start_triangle_search(c_havok_pair_support_shape const *first, s_havok_pair_search_triangle const *triangle, c_query_transform const *transform);
 };
 
-// Choose the first support vertex toward the second centre. In the second shape's frame,
-// choose its support vertex toward the first vertex, leaving the other two IDs unused.
+// Use the line between the shapes' first vertices for the first support query.
+// From the second shape's first vertex, search back toward the support point just found.
 // @retail 0x2fefd0
 void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform)
 {
-	__m128 first_centre;
-	first->centre(&first_centre);
-	__m128 second_centre;
-	second->centre(&second_centre);
-	c_transformed_point second_centre_in_first;
-	second_centre_in_first.transform(transform, &second_centre);
-	__m128 direction = _mm_sub_ps(second_centre_in_first.value, first_centre);
+	__m128 first_reference_vertex;
+	first->centre(&first_reference_vertex);
+	__m128 second_reference_vertex;
+	second->centre(&second_reference_vertex);
+	c_transformed_point second_reference_in_first;
+	second_reference_in_first.transform(transform, &second_reference_vertex);
+	__m128 direction = _mm_sub_ps(second_reference_in_first.value, first_reference_vertex);
 	s_havok_tagged_support_vertex first_vertex;
 	first->support(&direction, &first_vertex);
 	first_id = first_vertex.vertex.id;
-	direction = _mm_sub_ps(second_centre_in_first.value, first_vertex.point);
+	direction = _mm_sub_ps(second_reference_in_first.value, first_vertex.point);
 	s_havok_turned_direction local_direction;
 	local_direction.inverse_rotate(transform, &direction);
 	local_direction.value = _mm_xor_ps(local_direction.value, *(__m128 const *)direction_sign_mask);
@@ -164,8 +165,8 @@ void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first,
 	second_vertex_limit = second->slot_15();
 }
 
-// Transform all three corners into the first shape's frame. Turn the normal toward that shape's
-// centre and use it to select the support vertex. The corner IDs are byte offsets.
+// Transform all three corners into the first shape's frame. Turn the triangle normal toward
+// that shape's first vertex and query support along it. Corner IDs are byte offsets.
 // @retail 0x2ff0c0
 void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pair_support_shape const *first, s_havok_pair_search_triangle const *triangle, c_query_transform const *transform)
 {
@@ -185,10 +186,11 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 	__m128 const edge_12 = _mm_sub_ps(corners[2].value, corners[1].value);
 	__m128 normal = havok_convex_seed_cross3(edge_01, edge_12);
 
-	__m128 centre;
-	first->centre(&centre);
-	__m128 const product = _mm_mul_ps(_mm_sub_ps(centre, corners[0].value), normal);
-	if (_mm_movemask_ps(_mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product))) & 1)
+	__m128 first_reference_vertex;
+	first->centre(&first_reference_vertex);
+	__m128 const product = _mm_mul_ps(_mm_sub_ps(first_reference_vertex, corners[0].value), normal);
+	if (_mm_movemask_ps(_mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product))) & 1)
 	{
 		normal = _mm_xor_ps(normal, *(__m128 const *)direction_sign_mask);
 	}
@@ -201,6 +203,8 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 	second_vertex_limit = k_triangle_corner_count;
 }
 
+// When a volume encloses a whole tree branch, the volume query records its first and last
+// leaf offsets. These two walks need only the beginning of the volume query's walk state.
 struct s_havok_tree_position
 {
 	long offset;
@@ -308,23 +312,23 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 			commands = p + 5;
 			continue;
 		}
-		// The command selects one of four slots. As in the original, slots 1 through 3
-		// fall beyond the single declared entry. Only the first value carries forward.
-		case 0x60:
+		// Each command selects one of four slots. The local copy declares only slot 0,
+		// which is the only value copied back after the switch.
+		case k_tree_command_set_value_8_base:
 		case 0x61:
 		case 0x62:
 		case 0x63:
 			commands = p + 2;
 			copy.values[opcode - k_tree_command_set_value_8_base] = commands[-1];
 			break;
-		case 0x64:
+		case k_tree_command_set_value_16_base:
 		case 0x65:
 		case 0x66:
 		case 0x67:
 			copy.values[opcode - k_tree_command_set_value_16_base] = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
 			commands = p + 3;
 			break;
-		case 0x68:
+		case k_tree_command_set_value_32_base:
 		case 0x69:
 		case 0x6a:
 		case 0x6b:
@@ -354,7 +358,7 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 			sum += HAVOK_LEAF_READ_TWO_BYTES(p + 3);
 			goto found;
 		}
-		case 0x30: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37:
+		case k_tree_command_inline_leaf_base: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37:
 		case 0x38: case 0x39: case 0x3a: case 0x3b: case 0x3c: case 0x3d: case 0x3e: case 0x3f:
 		case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45: case 0x46: case 0x47:
 		case 0x48: case 0x49: case 0x4a: case 0x4b: case 0x4c: case 0x4d: case 0x4e: case 0x4f:
@@ -442,23 +446,23 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 			commands = p + 5;
 			continue;
 		}
-		// The command selects one of four slots. As in the original, slots 1 through 3
-		// fall beyond the single declared entry. Only the first value carries forward.
-		case 0x60:
+		// Each command selects one of four slots. The local copy declares only slot 0,
+		// which is the only value copied back after the switch.
+		case k_tree_command_set_value_8_base:
 		case 0x61:
 		case 0x62:
 		case 0x63:
 			commands = p + 2;
 			copy.values[opcode - k_tree_command_set_value_8_base] = commands[-1];
 			break;
-		case 0x64:
+		case k_tree_command_set_value_16_base:
 		case 0x65:
 		case 0x66:
 		case 0x67:
 			copy.values[opcode - k_tree_command_set_value_16_base] = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
 			commands = p + 3;
 			break;
-		case 0x68:
+		case k_tree_command_set_value_32_base:
 		case 0x69:
 		case 0x6a:
 		case 0x6b:
@@ -488,7 +492,7 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 			sum += HAVOK_LEAF_READ_TWO_BYTES(p + 3);
 			goto found;
 		}
-		case 0x30: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37:
+		case k_tree_command_inline_leaf_base: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37:
 		case 0x38: case 0x39: case 0x3a: case 0x3b: case 0x3c: case 0x3d: case 0x3e: case 0x3f:
 		case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45: case 0x46: case 0x47:
 		case 0x48: case 0x49: case 0x4a: case 0x4b: case 0x4c: case 0x4d: case 0x4e: case 0x4f:

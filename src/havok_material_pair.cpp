@@ -46,13 +46,13 @@ __forceinline real real_geometric_mean(real first, real second)
 // indices are present and a vehicle touches a biped, the vehicle's root object supplies the speed.
 // A speed above 1 sets friction to 0 and restitution to 1.
 // @retail 0x277ec0
-void havok_combine_contact_materials(real *friction, real *restitution, short *own_id, short *other_id,
-	s_havok_material_body *own_body, s_havok_material_body *other_body, long component_index, long other_index)
+void havok_combine_contact_materials(real *friction, real *restitution, short *own_material_index, short *other_material_index,
+	s_havok_material_body *own_body, s_havok_material_body *other_body, long component_index, long other_component_index)
 {
 	s_havok_material_body *bodies[k_contact_side_count];
 	short *materials[k_contact_side_count];
-	materials[0] = own_id;
-	materials[1] = other_id;
+	materials[0] = own_material_index;
+	materials[1] = other_material_index;
 	bodies[0] = own_body;
 	bodies[1] = other_body;
 	real frictions[k_contact_side_count];
@@ -67,10 +67,10 @@ void havok_combine_contact_materials(real *friction, real *restitution, short *o
 		side++;
 	}
 	while (side < k_contact_side_count);
-	if (component_index != NONE && other_index != NONE)
+	if (component_index != NONE && other_component_index != NONE)
 	{
 		s_havok_component *own = havok_component_get(component_index);
-		s_havok_component *other = havok_component_get(other_index);
+		s_havok_component *other = havok_component_get(other_component_index);
 		long own_type = ((s_object_header_datum *)g_object_headers->data)[own->object_index & 0xffff].type;
 		long other_type = ((s_object_header_datum *)g_object_headers->data)[other->object_index & 0xffff].type;
 		if (own_type == _object_kind_biped && other_type == _object_kind_vehicle ||

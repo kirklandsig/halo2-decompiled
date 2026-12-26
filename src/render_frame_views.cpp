@@ -53,7 +53,8 @@ void render_draw_interface_only(void)
 }
 
 // Prepares one to four player views followed by the interface view. A cutscene uses one player view.
-// The views of a split screen lie in rows, or in columns on a widescreen display, except in the main menu.
+// Split first into rows, or into columns on widescreen outside the main menu. With three players
+// the first view fills one half. With four, each view fills a quarter.
 // @retail 0x2234e0 standard
 void render_draw_game_views(void)
 {
@@ -131,7 +132,8 @@ void render_draw_game_views(void)
 // @retail 0x223240
 void render_draw_and_present_frame(void)
 {
-	if (g_current_game && g_current_game->is_running && g_current_game->active_bsp_index != NONE && !simulation_is_waiting_to_run())
+	if (g_current_game && g_current_game->is_running &&
+		g_current_game->active_bsp_index != NONE && !simulation_is_waiting_to_run())
 		render_draw_game_views();
 	else
 		render_draw_interface_only();

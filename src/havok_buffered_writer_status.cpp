@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): whether a buffered writer can take more bytes.
+// A buffered writer reports the underlying stream's status even when its own buffer still has room.
 
 #include "havok_buffered_writer.h"
 

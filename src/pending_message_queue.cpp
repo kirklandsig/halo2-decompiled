@@ -101,8 +101,8 @@ long pending_message_add(long size, s_pending_request *request, void *data)
 	return index;
 }
 
-// Queues a message to be received and returns its index. There is no check for a full queue. The size is read
-// through a volatile pointer to match the original's code.
+// Queues a download and returns its message index. The caller must leave room in both the table and the receiving
+// queue. The size is read through a volatile pointer to match the original's code.
 // @retail 0x8e580
 long pending_message_add_received(s_pending_request *request, void *data, long size)
 {
@@ -126,9 +126,9 @@ long pending_message_add_received(s_pending_request *request, void *data, long s
 	return index;
 }
 
-/* cancels a message that is still queued for the request, and gives back the memory that the request
-   borrowed. offset counts longs from the start of the table (5 for each message). The pragma matches the
-   original's code. */
+/* Returns the request's borrowed block to the texture cache. The caller has already checked
+   that the request has no pending message, so the cancellation below is normally skipped.
+   offset counts longs from the start of the table, five per message. */
 #pragma optimize("g", off)
 PRIVATE __forceinline void pending_message_free_payload(long offset)
 {
@@ -148,7 +148,7 @@ PRIVATE __forceinline void pending_message_free_payload(long offset)
 
 // Closes the task, reports the result to the request and removes the message from both queues.
 // Gives borrowed memory back unless the request has another pending message.
-// Reading the table as an array of longs matches the original's code.
+// In each five-long entry the first four slots are header, task index, size and data.
 // @retail 0x8e0f0
 void __stdcall pending_message_finish(long index, long result)
 {
@@ -169,6 +169,8 @@ void __stdcall pending_message_finish(long index, long result)
 		((long *)g_pending_messages)[offset + 1] = NONE;
 		((long *)g_pending_messages)[offset + 2] = 0;
 		((void **)g_pending_messages)[offset + 3] = 0;
+
+		// Close the gap in each queue without changing the order of the remaining messages.
 		for (long row = 0; row < k_pending_queue_count; row++)
 		{
 			long *queue = g_pending_message_queues[row];
@@ -204,10 +206,10 @@ void pending_message_transfer_finished(long status, long task_index)
 	}
 	s_pending_message *message = &g_pending_messages[index];
 	long type = online_task_get_unchecked(message->task_index)->type;
-	dword size = 0;
+	dword total_size = 0;
 	dword transferred = 0;
 	if (!status && type == _online_task_type_storage_download_to_memory)
-		status = online_storage_get_download_sizes(task_index, &size, &transferred);
+		status = online_storage_get_download_sizes(task_index, &total_size, &transferred);
 	long result;
 	switch (status)
 	{
@@ -238,9 +240,9 @@ void pending_message_transfer_finished(long status, long task_index)
 	}
 	if (result == _pending_message_result_succeeded && type == _online_task_type_storage_download_to_memory)
 	{
-		if (size > (dword)message->size)
+		if (total_size > (dword)message->size)
 			result = _pending_message_result_wrong_size;
-		else if (size != transferred)
+		else if (total_size != transferred)
 			result = _pending_message_result_incomplete;
 		else
 			result = pending_message_request_validate(message->request,

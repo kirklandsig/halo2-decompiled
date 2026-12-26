@@ -80,7 +80,8 @@ struct s_recorded_animation_directions
 	s_recorded_animation_angles looking;
 };
 
-/* The control state of the unit with the fields used here. */
+/* View of s_unit_control_input. facing, aiming and looking occupy desired_heading,
+   target_direction and head_direction respectively. */
 struct playback_unit_control_view
 {
 	byte fields[0x28];
@@ -97,8 +98,9 @@ struct s_recorded_animation_event_header
 	byte type_and_time;
 };
 
-// Turns the unit by changes of one byte. The event types 7 to 14 are a mask from 0 to 7: 1 facing, 2 aiming,
-// 4 looking. The first selected direction is turned and the other selected ones become equal to it.
+// Subtract 7 from types 7 through 14 to get the direction mask (1 facing, 2 aiming, 4 looking).
+// Apply one signed byte each for yaw and pitch to the first selected direction, then copy it to
+// the others. Even a zero mask consumes both bytes.
 // @retail 0x29edc0
 PRIVATE void __stdcall recorded_animation_on_byte_turn(s_recorded_animation_directions *controller,
 	playback_unit_control_view *control, s_recorded_animation_event_header const *header, byte const **cursor)
@@ -150,8 +152,8 @@ PRIVATE void __stdcall recorded_animation_on_byte_turn(s_recorded_animation_dire
 	*cursor += k_recorded_animation_byte_turn_size;
 }
 
-// Turns the unit by changes of two bytes. The event types 15 to 22 are the mask of
-// recorded_animation_on_byte_turn from 0 to 7.
+// Types 15 through 22 use the same direction masks as the byte turns, with a signed short
+// each for yaw and pitch. Type 15 consumes both shorts without changing any direction.
 // @retail 0x29ef20
 PRIVATE void __stdcall recorded_animation_on_short_turn(s_recorded_animation_directions *controller,
 	playback_unit_control_view *control, s_recorded_animation_event_header const *header, byte const **cursor)
@@ -206,7 +208,7 @@ PRIVATE void __stdcall recorded_animation_on_short_turn(s_recorded_animation_dir
 typedef void (__stdcall *animation_event_handler)(s_recorded_animation_directions *,
 	playback_unit_control_view *, s_recorded_animation_event_header const *, byte const **);
 
-// The handlers by event type. Type 1 marks the end of the recording.
+// Type 0 consumes a header and delay only. Type 1 ends playback and stays under the cursor.
 animation_event_handler const g_recorded_animation_event_handlers_table[k_recorded_animation_event_type_count] =
 {
 	NULL,
@@ -235,13 +237,13 @@ animation_event_handler const g_recorded_animation_event_handlers_table[k_record
 	(animation_event_handler)recorded_animation_on_secondary_weapon
 };
 
-// Reads the initial controls and three pairs of angles. version selects the layout of the controls
-// independently of the recording's event format.
+// Reads the initial controls using control_version, then the facing, aiming and looking angles
+// that later turn events update.
 // @retail 0x29f080
 void __stdcall recorded_animation_read_initial_state(s_recorded_animation_directions *controller,
-	playback_unit_control_view *control, byte const **cursor, byte version)
+	playback_unit_control_view *control, byte const **cursor, byte control_version)
 {
-	recorded_animation_read_unit_control(control, cursor, version);
+	recorded_animation_read_unit_control(control, cursor, control_version);
 	*controller = *(s_recorded_animation_directions const *)*cursor;
 	*cursor += sizeof(s_recorded_animation_directions);
 }
@@ -280,15 +282,20 @@ bool __stdcall recorded_animation_apply_due_events(s_recorded_animation_directio
 		default:
 			__assume(0);
 		}
-		if (*unconsumed_ticks < ticks || (header->type_and_time >> k_recorded_animation_event_type_shift) == _recorded_animation_event_end)
+
+		if (*unconsumed_ticks < ticks ||
+			(header->type_and_time >> k_recorded_animation_event_type_shift) == _recorded_animation_event_end)
 			break;
 		*cursor += header_size;
-		animation_event_handler handler = g_recorded_animation_event_handlers_table[header->type_and_time >> k_recorded_animation_event_type_shift];
+		animation_event_handler handler =
+			g_recorded_animation_event_handlers_table[header->type_and_time >> k_recorded_animation_event_type_shift];
 		if (handler)
 			handler(controller, control, header, cursor);
 		*unconsumed_ticks -= ticks;
 	}
-	if ((header->type_and_time >> k_recorded_animation_event_type_shift) == _recorded_animation_event_end && *unconsumed_ticks == ticks)
+
+	if ((header->type_and_time >> k_recorded_animation_event_type_shift) == _recorded_animation_event_end &&
+		*unconsumed_ticks == ticks)
 		return false;
 	return true;
 }

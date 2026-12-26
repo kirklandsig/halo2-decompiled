@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 // Nearby actors on the same team form a clump. Its members share a list of known objects (props).
-// Each member keeps a reference to each prop and can track it independently.
+// Each prop reference belongs to two lists, one for the actor and one for the prop.
+// Members get their own references as space in the pool allows.
 
 #include "object_kinds.h"
 #include "actor_threat_assessment.h"
@@ -106,8 +107,8 @@ static inline void clump_datum_walk_new(s_clump_datum_walk *iterator)
 	}
 }
 
-/* The next clump, or NULL at the end or while the AI is inactive. The same step stands here three times,
-   with more or less of it inlined, to match the original's code. */
+/* All three steps return the next clump, or NULL at the end or while the AI is inactive. The same step stands here
+   three times, with more or less of it inlined, to match the original's code. */
 PRIVATE __forceinline byte *clump_datum_walk_next(s_clump_datum_walk *iterator, bool active)
 {
 	byte *clump = NULL;
@@ -352,8 +353,8 @@ bool __stdcall clump_can_enter_combat(long clump_index, real *at_level, real *at
 
 s_clump_state_entry g_ai_clump_states_table[k_clump_state_count] =
 {
-	{ _clump_idle, 0, clump_idle_update },
-	{ _clump_postcombat, 0, clump_postcombat_update },
+	{ _clump_idle, NULL, clump_idle_update },
+	{ _clump_postcombat, NULL, clump_postcombat_update },
 	{ _clump_alert, clump_can_enter_alert, clump_alert_update },
 	{ _clump_combat, clump_can_enter_combat, clump_combat_update },
 };
@@ -457,7 +458,8 @@ short __stdcall clump_idle_update(long clump_index, real *at_level, real *at_or_
 short __stdcall clump_postcombat_update(long clump_index, real *at_level, real *at_or_above)
 {
 	s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
-	if ((real)(g_game_time_globals->game_time - clump->state_time) * g_game_time_globals->seconds_per_tick > k_clump_postcombat_seconds)
+	if ((real)(g_game_time_globals->game_time - clump->state_time) *
+		g_game_time_globals->seconds_per_tick > k_clump_postcombat_seconds)
 	{
 		clump->has_seen_enemy = 0;
 		return _clump_idle;
@@ -805,9 +807,8 @@ void clump_prune_unnoticed_references(long actor_index)
 	}
 }
 
-// Removes a prop from the clump and frees it, along with the references of the actors to it and their
-// tracking records. This and some later functions take addresses of their parameters to match the
-// original's code.
+// Unlink and free each actor's reference and tracking record before freeing the shared prop. This and some later
+// functions take addresses of their parameters to match the original's code.
 // @retail 0x26aaf0
 void clump_prop_release_tracked_object(s_clump *clump, long prop_index)
 {
@@ -1208,7 +1209,8 @@ void clump_detach_member(long clump_index, long actor_index)
 	}
 }
 
-/* a prop (s_ai_prop) field by field, for setting up and copying one */
+/* The last five areas searched for this prop, each a pair of zone and area indices.
+   See s_prop_search_history_view in actor_behavior_target_search.cpp. */
 struct s_prop_notice_view
 {
 	short fields[10];
@@ -1455,8 +1457,8 @@ long clump_find_prop_including_swarm(long clump_index, long object_index)
 	return result;
 }
 
-// A newly seen enemy player or an immediate sighting always merits an announcement.
-// Other sightings require a lull outside combat.
+// Only the first sighting of each hostile prop can be announced. Players and immediate sightings
+// bypass the combat and timing tests. Each first sighting restarts the five-second wait.
 // @retail 0x26b7a0
 void clump_record_enemy_sighting(long prop_index, long clump_index, bool immediate,
 	bool *is_enemy, bool *first_enemy, bool *should_announce)
@@ -1865,8 +1867,9 @@ long clump_ensure_actor_prop_reference(long object_index, long actor_index, shor
 	return result;
 }
 
-// Puts every active actor into the clump of its team that fits it best, or into a new clump if none is
-// near. The props of the clump that it leaves are copied to the one it joins.
+// The first clump on the actor's team with the highest positive score wins. Nonempty clumps
+// within six units all tie. If none qualifies, try to create one at the actor's position.
+// Merge the old clump's knowledge into the new one before detaching the actor.
 // @retail 0x2689d0
 void clump_assign_active_actors(void)
 {
@@ -2168,7 +2171,8 @@ void clump_update_prop_list(long clump_index)
 		short cluster = actor->object_location.cluster_index;
 		if (cluster >= 0 && cluster < structure->cluster_count)
 		{
-			bitset_or(clusters, structure->cluster_visibility + ((structure->cluster_count + k_cluster_bit_mask) >> k_cluster_word_shift) * cluster,
+			bitset_or(clusters, structure->cluster_visibility +
+				((structure->cluster_count + k_cluster_bit_mask) >> k_cluster_word_shift) * cluster,
 				clusters, structure->cluster_count);
 		}
 		else
@@ -2264,7 +2268,8 @@ void clump_update_prop_list(long clump_index)
 			if (existing)
 			{
 				existing->priority = candidate->priority;
-				// A new type can inherit the first member's sighting.
+				// For sharing on notice, find the first member that has noticed the prop.
+				// Use its tracking record if available, otherwise sample the object again.
 				if (existing->type != candidate->type)
 				{
 					s_actor_object_observation *state = NULL;

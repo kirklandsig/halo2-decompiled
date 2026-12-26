@@ -4,6 +4,8 @@
 #include "havok_type_descriptor.h"
 #include "havok_type_descriptor_callbacks.h"
 
+// The export callback writes the same eight-word record that the creation callback
+// reads as s_havok_type_descriptor_settings. The field names are in havok_type_descriptor_export.cpp.
 struct s_havok_type_description
 {
 	long field_0;

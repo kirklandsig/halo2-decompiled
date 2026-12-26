@@ -34,19 +34,19 @@ enum
 #define k_lipsync_key_scale 0.0001f
 #define k_layer_weight_units 128.0f
 
-// The weights of both layers are stored as bytes in which 128 stands for 1. These scales, 1/128, are set when
-// the game starts.
+// Sound curve weights are signed bytes and channel weights are unsigned bytes.
+// Both use units of 1/128. The sound layer's own weight is a real.
 real g_unit_animation_periodic_weight_scale = g_unit_animation_weight_scale;
 real g_unit_animation_channel_weight_scale = g_unit_animation_weight_scale;
 
-static inline byte real_to_byte(real weight)
+static inline byte real_to_byte(real x)
 {
-	dword units = real_truncate(weight);
-	if (units > 0xFF)
+	dword v = real_truncate(x);
+	if (v > 0xFF)
 	{
 		return 0xFF;
 	}
-	return (byte)units;
+	return (byte)v;
 }
 
 /* Clears the sign bit to get the magnitude. Written this way to match the original's code. */
@@ -56,18 +56,18 @@ static inline real real_sign_cleared(real weight)
 	return weight;
 }
 
-static inline signed char real_to_signed_byte(real weight)
+static inline signed char real_to_signed_byte(real x)
 {
-	long units = real_truncate(weight);
-	if (units < -128)
+	long v = real_truncate(x);
+	if (v < -128)
 	{
-		units = -128;
+		v = -128;
 	}
-	else if (units > 127)
+	else if (v > 127)
 	{
-		units = 127;
+		v = 127;
 	}
-	return (signed char)units;
+	return (signed char)v;
 }
 
 static inline s_unit_animation_control *unit_animation_layers_get(long object_index)
@@ -135,8 +135,8 @@ bool unit_animation_periodic_layer_update(long object_index)
 			}
 		}
 
-		/* Fade-out holds the countdown at 255. At zero layer weight it counts down to zero,
-		   then restarts at a random 30 to 254 ticks. */
+		/* Fade-out holds the countdown at 255. At zero layer weight, counts 6 through 1
+		   briefly show frame 17 if it exists. At zero the countdown restarts at 30 to 254 ticks. */
 		if (unit_animation_layers_get(object_index)->periodic_layer.periodic_animation.index != NONE)
 		{
 			if (control->periodic_layer.layer_weight != 0.0f)
@@ -197,7 +197,8 @@ inline real smoothstep(real fraction);
 #define SOUND_ANIMATION_CURVE_VERSION 0x96c
 
 /* Reads the time in seconds and the value of a key. Data of another version leaves both as they are. */
-static inline void sound_animation_key_read(s_sound_animation_curves const *curves, s_sound_animation_key const *key, real *time, real *value)
+static inline void sound_animation_key_read(s_sound_animation_curves const *curves, s_sound_animation_key const *key,
+	real *time, real *value)
 {
 	if (curves->version == SOUND_ANIMATION_CURVE_VERSION)
 	{
@@ -206,7 +207,8 @@ static inline void sound_animation_key_read(s_sound_animation_curves const *curv
 	}
 }
 
-// The sound supplies one curve per frame. Only the twelve strongest reach the pose.
+// Curve n weights frame n of the periodic animation. After blending with the previous sample,
+// keep up to twelve curves with the largest absolute weights.
 // The loop over curves assumes the sound has at most k_lipsync_curve_limit channels.
 // @retail 0x10de40
 void unit_animation_sound_curves_blend(s_sound_animation_curve_set *set, s_unit_animation_periodic_layer *layer,
@@ -326,8 +328,8 @@ void unit_animation_sound_curves_blend(s_sound_animation_curve_set *set, s_unit_
 						}
 						else
 						{
-							// A tie leaves the earlier curve in its slot.
-							real smallest = 3.4028235e38f;
+							// Replace the first minimum only if the new curve is stronger.
+							real smallest = k_real_max;
 							long smallest_index = 0;
 							for (long slot = 0; slot < k_lipsync_sample_count; slot++)
 							{
@@ -402,6 +404,7 @@ void unit_animation_channel_blend_set(long object_index, short channel, real tar
 		}
 		else
 		{
+			// The immediate case reuses seconds for weights in units of 1/128.
 			seconds = 0.0f;
 			for (long slot = 0; slot < k_unit_animation_blend_channel_count; slot++)
 			{
@@ -415,7 +418,8 @@ void unit_animation_channel_blend_set(long object_index, short channel, real tar
 	}
 }
 
-// Moves the 13 channel weights a tick closer to the wanted channel. Returns false when no blend is running.
+// Each tick applies the elapsed fraction of the blend to the weights left by the previous tick.
+// Returns false when no blend is running.
 // @retail 0x10eaf0
 bool unit_animation_channel_blend_update(long object_index)
 {
@@ -586,7 +590,8 @@ void unit_animation_overlay_channels_reset(long object_index)
 	state->has_ride_overlays = 0;
 }
 
-// Gets the mode and the set of the unit's base animation. Returns false, with NONE for both, when none plays.
+// Gets the requested mode and set while the base channel has an animation, even if paused.
+// The graph may have supplied a different set. Without an animation both names are NONE.
 // @retail 0x10f630
 bool unit_animation_get_current_names(long object_index, long *mode_name, long *action_name)
 {

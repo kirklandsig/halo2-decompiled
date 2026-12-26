@@ -13,7 +13,6 @@
 
 enum
 {
-	k_bits_per_byte = 1 << k_bits_per_byte_shift,
 	k_team_index_bits = 4,
 	k_round_state_bits = 2,
 	k_round_number_bits = 5,
@@ -96,7 +95,8 @@ bool game_engine_globals_write_update(c_game_engine_entity_definition const *def
 	return update_space_available;
 }
 
-// Accumulate the fields present in the packet even if the team mapping is invalid.
+// An invalid team mapping stops the team index loop. The remaining fields are still read
+// and their presence bits added to the mask, but the update fails.
 // @retail 0xa4e20
 bool game_engine_globals_read_update(c_game_engine_entity_definition const *definition,
 	s_game_engine_globals_update *update, s_bitstream *stream, dword *read)
@@ -106,7 +106,7 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 	// Keep the result on the stack while reading the remaining fields.
 	bool *valid_reference = &valid;
 
-	// Check that each successive set of teams fits inside the preceding one.
+	// Check that playing_teams fits in teams_ever_present, that in selectable_teams, and that in team_mapping0.
 	if (bitstream_read_flag(stream))
 	{
 		update->teams_in_play = (word)bitstream_read_number(stream, k_variant_team_limit);
@@ -151,19 +151,20 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 		mask |= 1 << (long)_match_round_state_bit;
 	}
 
-	/* The presence bit and optional game_finished bit are read this way to match the original's code. */
+	// The presence bit and optional game_finished bit are read this way to match the original's code. Like
+	// stream_read_bit, they allow the first bit past the end.
 	long end = stream->size_in_bytes << (long)k_bits_per_byte_shift;
 	long position = stream->bit_position;
 	bool present = false;
 	if (position <= end)
-		present = (stream->data[position / k_bits_per_byte] & (1 << (position % k_bits_per_byte))) != 0;
+		present = (stream->data[position / k_stream_bits_per_byte] & (1 << (position % k_stream_bits_per_byte))) != 0;
 	stream->bit_position = position + 1;
 	if (present)
 	{
 		position = stream->bit_position;
 		bool finished = false;
 		if (position <= end)
-			finished = (stream->data[position / k_bits_per_byte] & (1 << (position % k_bits_per_byte))) != 0;
+			finished = (stream->data[position / k_stream_bits_per_byte] & (1 << (position % k_stream_bits_per_byte))) != 0;
 		stream->bit_position = position + 1;
 		update->game_finished = finished;
 		mask |= 1 << (long)_match_finished_bit;

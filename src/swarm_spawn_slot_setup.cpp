@@ -65,8 +65,8 @@ static __forceinline real random_real_range(dword *seed, real lower, real upper)
 }
 
 // A delay of at most one tick requests three creatures thrown in random directions.
-// Longer delays request one facing along the effect's forward axis. In either case the first
-// creature in the list gets a new forward velocity at a random speed within the given limits.
+// Longer delays request one facing along the effect's forward axis. Each successful spawn goes
+// to the front of the list, so the last creature added gets the new forward velocity.
 // @retail 0x2902b0
 void __stdcall swarm_initialize_spawn_slot(long character_index, long delay_ticks, long source_object_index, long node_index,
 	real minimum_speed, real maximum_speed, transform4x3f const *matrix, short slot_index)

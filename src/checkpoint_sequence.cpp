@@ -20,6 +20,8 @@
 #include "main_requests.h"
 #include "game_time_and_random.h"
 
+// Higher stages supersede lower ones. sequence_start_stage in hs_game_evaluators.cpp
+// resets the timer and safe check count only when it raises the stage.
 enum
 {
 	_checkpoint_stage_idle = 0,
@@ -41,9 +43,10 @@ enum
 // The last save tick travels with the saved game. NONE means there is no cooldown.
 long *g_checkpoint_last_save_time;
 
-// A projectile blocks a save on its own. For an enemy threat we need the actor's unit.
+/* Each tells whether something holds back a checkpoint; where it takes a pointer, it gives the object
+   responsible. */
 bool __stdcall projectile_find_first(long *projectile_index);
-long ai_find_actor_threatening_player(bool is_respawn_check);
+long ai_find_actor_threatening_player(bool is_respawn_check); /* ai.cpp; gives an actor, or -1 */
 
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 {
@@ -81,8 +84,8 @@ void checkpoint_sequence_reset(void)
 	g_checkpoint_sequence_globals.stage = _checkpoint_stage_idle;
 }
 
-// Tells whether no projectile, detonation, effect near a player, unit action or enemy holds back a
-// checkpoint.
+// The script's combat check omits the cooldown, player condition, revert and vehicle checks
+// in checkpoint_can_save. It also leaves the last reported blocking object alone.
 // @retail 0x225fe0
 bool checkpoint_is_combat_clear(void)
 {
@@ -175,8 +178,9 @@ bool checkpoint_can_save(void)
 	return result;
 }
 
-// During a cutscene only a cutscene save can proceed. Other requests wait.
-// Outside a cutscene, forced and cutscene requests skip the safety checks.
+// During a cutscene only a cutscene save can proceed. Other requests wait, but their
+// start time stays unchanged. Outside a cutscene, forced and cutscene requests both
+// skip the safety checks and take the usual path through healing and cooldown.
 // @retail 0x226050
 void checkpoint_sequence_update(void)
 {
@@ -184,7 +188,7 @@ void checkpoint_sequence_update(void)
 
 	if (cutscene && cutscene->is_playing)
 	{
-		/* A cutscene save skips both player healing and the update of the cooldown time. */
+		// Saving while the cutscene is playing leaves player health and the last save tick alone.
 		if (g_checkpoint_sequence_globals.stage == _checkpoint_stage_cutscene)
 		{
 			if (g_current_game->is_reverting)
@@ -239,7 +243,6 @@ void checkpoint_sequence_update(void)
 			}
 		}
 
-		// Heal players before the save and start the cooldown at this tick.
 		if (save)
 		{
 			g_checkpoint_sequence_globals.stage = _checkpoint_stage_idle;
@@ -249,7 +252,8 @@ void checkpoint_sequence_update(void)
 			return;
 		}
 
-		// Only a wait-until-safe request can keep retrying past the timeout.
+		// A successful check on the timeout tick has already saved and returned.
+		// Only a wait-until-safe request can keep retrying.
 		if (g_checkpoint_sequence_globals.stage != _checkpoint_stage_wait_until_safe &&
 			(real)(game_time->game_time - g_checkpoint_sequence_globals.start_time) *
 				game_time->seconds_per_tick >= k_checkpoint_timeout_seconds)

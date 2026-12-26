@@ -13,10 +13,10 @@ enum
 {
 	k_combat_restriction_no_melee = 1,
 	k_combat_restriction_no_firing = 2,
-	_facing_axis_forward = 0
+	_movement_axis_forward = 0
 };
 
-#define k_release_delay_seconds 2.f
+#define k_minimum_release_delay_seconds 2.f
 
 struct s_release_creature_slot
 {
@@ -42,7 +42,9 @@ s_slot_handler_2 g_actor_behavior_release_creature =
 	0, 0, actor_behavior_release_creature_update_movement
 };
 
-// Once damage disables both attacks, the swarm can no longer use this body.
+// Gives priority 3 when the actor's unit is a biped with both melee and firing restricted.
+// Destroyed parts of the body set these flags, and a body with both is of no use to a swarm
+// (prop_ref_is_usable_body).
 // @retail 0x256b00
 short __stdcall actor_behavior_release_creature_priority(long actor_index)
 {
@@ -69,7 +71,7 @@ short __stdcall actor_behavior_release_creature_priority(long actor_index)
 bool __stdcall actor_behavior_release_creature_start(long actor_index, s_slot *slot)
 {
 	s_release_creature_slot *state = (s_release_creature_slot *)slot;
-	real seconds = (slot_random() + 1.f) * k_release_delay_seconds;
+	real seconds = (slot_random() + 1.f) * k_minimum_release_delay_seconds;
 	state->release_ticks = (short)real_to_long(seconds * g_game_time_globals->ticks_per_second);
 	return true;
 }
@@ -83,5 +85,5 @@ void __stdcall actor_behavior_release_creature_update_movement(long actor_index,
 	actor->has_direct_movement = true;
 	actor->direct_movement_vector = actor->forward;
 	actor->requested_animation_mode = _animation_mode_after_script;
-	*(short *)actor->axis_override = _facing_axis_forward;
+	*(short *)actor->axis_override = _movement_axis_forward;
 }

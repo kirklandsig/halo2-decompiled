@@ -13,9 +13,9 @@
 #include "fullscreen_passes.h"
 #include "render_lights_shadows_sky.h"
 
-/* The larger the object is on the screen (screen_size, in pixels), the sooner its light is sampled again:
-   after 4 to 61 frames. An object that has not moved by 0.05 units keeps its sample, and nothing changes
-   while the physics of a lit object is at rest. */
+/* The projected diameter in pixels sets the minimum interval between sampling attempts, from
+   4 to 61 frames. Once lit, an object at rest skips the whole update. Otherwise it can keep
+   blending even when its center is too close to the last sample to take another. */
 // @retail 0x3dfe0
 void object_render_state_update_lighting(long cache_index, long object_index, real screen_size)
 {
@@ -29,15 +29,15 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
 	bool is_new = !state->has_lighting || !state->has_light;
 	if (frames_since_sample < 0)
 		frames_since_sample = 1;
-	// Decide whether it is time for a new sample.
+
+	// The first sample can be taken even at rest. Keep both assignments of true.
 	bool sample;
-	// Both branches set the sample flag to match the original's code.
 	if (is_new)
 	{
 		sample = true;
 		takes_target_at_once = true;
 	}
-	else if (object->motion_state_flags & 1)  // the physics is at rest
+	else if (object->motion_state_flags & k_motion_at_rest)
 		return;
 	else
 		sample = true;
@@ -58,17 +58,18 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
 	}
 	if (state->last_drawn_frame == (dword)NONE || frames_since_drawn > 1)
 		takes_target_at_once = true;
-	// Sample the light around an object that has moved.
+
+	// Measure from the last successful sample. A failed attempt still restarts the frame interval.
 	if (sample)
 	{
-		bool stationary = false;
+		bool near_last_sample = false;
 		if (state->has_light)
 		{
 			vector3f delta;
 			vector3d_from_points3d(&state->sample_position, &object->bounds_center, &delta);
-			stationary = dot3f(&delta, &delta) < 0.002500000176951289f;  // 0.05 squared
+			near_last_sample = dot3f(&delta, &delta) < 0.002500000176951289f;  // 0.05 squared
 		}
-		if (!stationary)
+		if (!near_last_sample)
 		{
 			state->last_sample_frame = g_render_frame_number;
 			if ((byte)object_lighting_sample_environment(object_index, is_new, &state->target_light))
@@ -94,15 +95,15 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
 			blend = 0.0f;
 		else if (blend > 1.0f)
 			blend = 1.0f;
-		// The repeated blend test matches the original's code.
+		// The repeated blend test matches the original's code. Machines enter this block even at zero blend.
 		if (blend > 0.0f ||
 			(distance3d(&state->sample_position, &object->bounds_center) > 0.05000000074505806f && blend > 0.0f) ||
 			object_try_get(object_index, k_object_machine_flag))
 		{
-			real half = blend * 0.5f;
+			real color_blend = blend * 0.5f;
 			vector3d_approach_direction_and_length(&light->direction, &target->direction, blend * 0.009999999776482582f);
-			packed_color_approach(&light->light_color, &target->light_color, half);
-			packed_color_approach(&light->surface_color, &target->surface_color, half);
+			packed_color_approach(&light->light_color, &target->light_color, color_blend);
+			packed_color_approach(&light->surface_color, &target->surface_color, color_blend);
 		}
 	}
 	else

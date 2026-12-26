@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Applying a description ignores small changes in the bounds. Setting the corners directly
-// skips that test. Only box volumes in a world update their overlaps.
+// Applying a description keeps the old box if each corner moves by at most 0.0001 on each axis.
+// Setting the corners directly skips that test. Overlaps change only if the volume is in a world.
 
 #include "placed_query_shape.h"
 
@@ -46,8 +46,8 @@ void c_havok_box_volume_writer::havok_bounds_volume_apply_description(void const
 // @retail 0x30b080
 void c_havok_query_bounds_volume::havok_bounds_volume_set_corners(__m128 const *replacement_bounds)
 {
-	s_havok_query_volume_bounds *kept = &bounds;
-	kept->minimum = replacement_bounds[0];
-	kept->maximum = replacement_bounds[1];
-	havok_volume_update_overlaps(kept);
+	s_havok_query_volume_bounds *current_bounds = &bounds;
+	current_bounds->minimum = replacement_bounds[0];
+	current_bounds->maximum = replacement_bounds[1];
+	havok_volume_update_overlaps(current_bounds);
 }

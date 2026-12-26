@@ -68,6 +68,7 @@ float c_havok_bounded_shape::havok_shape_reach_from_bounds(__m128 const &directi
 	__m128 const corner = _mm_add_ps(_mm_xor_ps(extent, _mm_and_ps(d, *(__m128 const *)reach_sign_mask)), center);
 	__m128 const product = _mm_mul_ps(corner, d);
 	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 	return result;
 }

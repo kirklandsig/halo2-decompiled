@@ -9,11 +9,12 @@
 
 enum { k_new_variant_flags_mask = 0xfffe };
 
+// Create a named variant on the hard disk with the defaults for its saved file type.
 // Reserve the file first. If saving fails, remove it and return NONE.
 // @retail 0x212380
 long game_variant_create_saved_file(long saved_type, long controller_index, byte *variant_name)
 {
-	// Taking the address keeps the unused controller index on the stack.
+	// Keep the address of the unused controller index. The file goes on the hard disk.
 	long const *controller_index_reference = &controller_index;
 	long file_index = saved_game_file_allocate_disk_slot(saved_type, (wchar_t const *)variant_name);
 	if (file_index != NONE)

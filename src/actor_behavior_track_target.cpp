@@ -27,13 +27,12 @@
 
 enum
 {
-	k_tracking_priority = 3,
-	k_tracking_states = 0xffc,
+	k_tracking_priority = k_actor_priority_high,
+	k_tracking_states = k_target_search_states,
 	k_tracking_crouch_flag = 1,
 	k_tracking_half_throttle_flag = 2,
-	k_tracking_fire_threat = 5,
-	k_tracking_foot_failure_limit = 32,
-	k_tracking_vehicle_failure_limit = 3,
+	k_tracking_foot_exclusion_limit = 32,
+	k_tracking_vehicle_exclusion_limit = 3,
 	_aim_origin_head = 1,
 	_search_unreachable = 3,
 	_dialogue_position_checked = 0x2e,
@@ -94,7 +93,7 @@ struct s_tracking_state
 	byte unknown0e[0x34 - 0xe];
 };
 
-/* Character settings for the search. Crouching takes precedence over half throttle. */
+/* Start of the character's tracking settings. Crouching takes precedence over half throttle. */
 struct s_character_search_duration
 {
 	dword flags;
@@ -136,7 +135,7 @@ short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot,
 	return result;
 }
 
-// Alert states 2 to 9, on foot or driving.
+// Alert states 2 to 9, on foot or driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_tracking_mask = k_tracking_states;
 
 s_slot_handler_2 g_actor_behavior_track_target =
@@ -189,17 +188,17 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 				else
 				{
 					point3f point;
-					point3f position;
+					point3f predicted_aim_origin;
 					short cluster;
-					long probe_mode = 0;
+					long probe_mode = _sight_probe_center;
 
 					path_point_get_world_position(&view->investigation_destination, &point);
-					actor_predict_aim_origin(actor->unit_index, _aim_origin_head, &point, NULL, NULL, &position);
+					actor_predict_aim_origin(actor->unit_index, _aim_origin_head, &point, NULL, NULL, &predicted_aim_origin);
 					cluster = view->investigation_destination.output_index == NONE ?
 						view->investigation_cluster_index : structure_find_cluster_above_point(g_loaded_level_section, &point);
 					state->is_finished = ai_rate_line_of_sight(actor->object_location.cluster_index,
-						&actor->head_position, &position, cluster, NONE, probe_mode, false,
-						actor->vehicle_index != NONE, true, NULL) == _perception_full;
+						&actor->head_position, &predicted_aim_origin, cluster, NONE, probe_mode, false,
+						actor->vehicle_index != NONE, true, NULL) == _sight_clear;
 				}
 				if (state->is_finished)
 				{
@@ -212,7 +211,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 		search_mode = view->search_mode;
 		if (view->search_mode == _search_inactive)
 		{
-			// Byte addressing keeps the three component calculations separate.
+			// s_prop_view_fields ends before search_direction (offset 0x94 of s_prop_tracking_view).
 			vector3f *direction = (vector3f *)((byte *)view + (long)offsetof(s_prop_tracking_view, search_direction));
 			s_prop_state_view *observation = prop_node_state(node);
 			s_sector_trace_result trace;
@@ -224,7 +223,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 			{
 				real distance = trace.distance;
 
-				// Stay clear of the edge even when the trace runs into a wall.
+				// Stop 0.3 units short of a blocking sector edge, and at most 1.2 units past the last sighting.
 				if (distance > k_search_advance_limit)
 					distance = k_search_advance_limit;
 				distance -= k_search_clearance;
@@ -267,7 +266,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 				actor_hold_position(actor_index);
 				state->is_finished = true;
 			}
-			else if (actor->is_flying || actor->path_exclusion_mask >= (actor->vehicle_index == NONE ? k_tracking_foot_failure_limit : k_tracking_vehicle_failure_limit))
+			else if (actor->is_flying || actor->path_exclusion_mask >= (actor->vehicle_index == NONE ? k_tracking_foot_exclusion_limit : k_tracking_vehicle_exclusion_limit))
 			{
 				if (view->search_mode == _search_inactive)
 					prop_search_finish(actor->prop_ref_index, _search_unreachable, actor_index);
@@ -278,9 +277,9 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Looks along the path while moving. At rest the actor aims at the target or investigation point
-// while elapsed time is below the greater of three seconds and a third of the duration.
-// In mode 0 the actor requests fire at threat level 5 or higher.
+// Looks along the path while moving. At rest the actor aims at the target or investigation point.
+// The two tick counts used to limit this aim start equal and neither changes in this behavior.
+// When following the last sighting, the actor requests fire for a recently seen or greater threat.
 // @retail 0x1b2bb0
 void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 {
@@ -320,7 +319,7 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 			}
 		}
 		if (view && view->search_mode == _search_inactive)
-			actor->wants_to_fire = actor_get_target_threat_level(actor) >= k_tracking_fire_threat;
+			actor->wants_to_fire = actor_get_target_threat_level(actor) >= _threat_recently_seen;
 		character = (s_character_search_duration *)actor_get_character_tracking_settings(actor_index);
 		if (character)
 		{
@@ -337,9 +336,10 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 	}
 }
 
-// Requires a nearby squad firing position. In mode 0 a missing sector or position also ends the
-// search as failed. Initializes both timers to three seconds in mode 0 or to a duration from the
-// character settings (default eight seconds) otherwise. The group may allow a callout.
+// Requires a squad firing position near the intended destination. At the last sighting, a missing
+// sector or position fails the whole search. At an investigation point it only fails this attempt.
+// The initial duration is three seconds at the last sighting, otherwise the character's search
+// duration or eight seconds by default.
 // @retail 0x1b23c0
 bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
 {
@@ -385,9 +385,10 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
 		if (view->search_mode == _search_inactive)
 		{
 			s_ai_prop *prop = (s_ai_prop *)(g_props->data + (node->prop_index & 0xffff) * (long)sizeof(s_ai_prop));
-			/* Suppress further requests about this prop once a call succeeds. */
+			/* The clump shares this flag so only one actor announces the start of the search. */
 			if (!prop->was_search_start_announced)
-				prop->was_search_start_announced = ai_dialogue_request_actor_line(_dialogue_search_start, actor_index, NULL, node->object_index, NONE);
+				prop->was_search_start_announced = ai_dialogue_request_actor_line(
+					_dialogue_search_start, actor_index, NULL, node->object_index, NONE);
 		}
 		else
 			ai_dialogue_request_actor_line(_dialogue_investigation_start, actor_index, NULL, node->object_index, NONE);

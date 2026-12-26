@@ -39,7 +39,8 @@ struct s_havok_axis_endpoint
 	unsigned short object;
 };
 
-// Each pair gives the byte offsets of the lower and upper slots in a 16-byte box record.
+// Byte offsets of the lower and upper slots for x, y and z, in that order.
+// The box stores its six slots in the order lower y, lower z, upper y, upper z, lower x, upper x.
 static const long g_havok_sweep_endpoint_offsets[6] = {8, 10, 0, 4, 2, 6};
 
 inline void havok_sweep_record_endpoint_slot(s_havok_axis_endpoint const *out, s_havok_axis_endpoint const *endpoints, char *objects, long axis)
@@ -145,6 +146,7 @@ void c_havok_sweep_axis_editor::havok_sweep_axis_remove_slots(char *objects, s_h
 		havok_sweep_sort_slots(removed->indices, 0, removed->count - 1, order);
 	}
 	long const removed_count = removed->count;
+	// The first removed slot is the first destination for a surviving endpoint.
 	long out = removed->indices[0];
 	long const count = size;
 	long next = 1;

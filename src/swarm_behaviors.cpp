@@ -45,7 +45,7 @@ enum
 #define k_swarm_hold_distance_stop_range 6.f
 #define k_combat_restriction_no_melee 1
 #define k_combat_restriction_no_firing 2
-#define k_swarm_maximum_distance_squared 3.4028235e38f
+#define k_swarm_maximum_distance_squared k_real_max
 
 // The timer runs only after the last creature clears the scatter threshold.
 struct s_swarm_scatter_slot
@@ -76,8 +76,7 @@ void __stdcall actor_behavior_swarm_hold_distance_update_movement(long actor_ind
 short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 
-// The mask of a handler holds the states of an actor in which it may run. An initializer below each handler
-// copies the mask in at startup, to match the original.
+// Each initializer copies the allowed actor states into its handler at startup.
 long g_actor_behavior_swarm_scatter_mask = k_swarm_behavior_state_mask;
 
 s_slot_handler_2 g_actor_behavior_swarm_scatter =
@@ -129,7 +128,8 @@ s_slot_handler_0 g_actor_behavior_swarm_claim_body =
 static c_slot_mask_initializer swarm_claim_body_initialize_mask(
 	g_actor_behavior_swarm_claim_body.mask, g_actor_behavior_swarm_claim_body_mask);
 
-// The behaviors to choose from, in order.
+// Earlier children can interrupt later ones. The body claim trigger resets its one-second timer
+// whenever it runs, even if it finds no body.
 s_slot_child g_actor_behavior_swarm_children_table[k_swarm_root_child_count] =
 {
 	{_behavior_command_script, k_reconsider_child_flag, NONE, {0}, 0.f, 0, 0},
@@ -209,7 +209,7 @@ short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *
 			else
 			{
 				s_actor_object_observation *prop = prop_state_get_by_index(actor->prop_ref_index);
-				real range = character->scatter_distance * k_swarm_scatter_completion_fraction;
+				real completion_distance = character->scatter_distance * k_swarm_scatter_completion_fraction;
 				s_ai_object_iterator iterator;
 				s_handler_object_view *object;
 
@@ -229,7 +229,7 @@ short __stdcall actor_behavior_swarm_scatter_evaluate(long actor_index, s_slot *
 						double distance_squared = delta_z * delta_z;
 						distance_squared += delta_x * delta_x;
 						distance_squared += delta_y * delta_y;
-						if (range > (real)sqrt(distance_squared))
+						if (completion_distance > (real)sqrt(distance_squared))
 						{
 							break;
 						}
@@ -444,7 +444,7 @@ bool prop_ref_is_usable_body(long prop_ref_index)
 	return result;
 }
 
-// With AI active and at most 13 active actors, chooses the unclaimed usable body whose upward marker
+// With AI active and at most 13 awake actors, chooses the unclaimed usable body whose upward marker
 // is closest to the actor. It assigns the free creature nearest the body's origin and returns done
 // immediately, leaving the creature to approach the marker.
 // @retail 0x256810
@@ -486,7 +486,7 @@ short __stdcall actor_behavior_swarm_claim_body_trigger(long actor_index, s_slot
 
 		if (best_prop_ref_index != NONE)
 		{
-			// Find the nearest unattached, unassigned creature in the swarm to that body.
+			// Find the nearest_creature_distance_squared unattached, unassigned creature in the swarm to that body.
 			s_prop_datum *prop_ref = prop_ref_get(best_prop_ref_index);
 			s_ai_prop *prop = prop_get(prop_ref->prop_index);
 			s_ai_object_iterator iterator;

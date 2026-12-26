@@ -24,7 +24,6 @@ void __cdecl havok_inertia_add_point_mass(float const *point, float mass, float 
 	inertia[2] = inertia[8];
 }
 
-// The rotation occupies the first three columns of the transform.
 struct hkRotation;
 
 struct c_transformed_point
@@ -60,6 +59,7 @@ struct s_physics_mass
 struct s_physics_mass_entry
 {
 	s_physics_mass mass;
+	// Passing rotation to transform also supplies the translation in the fourth column.
 	__m128 rotation[3];
 	__m128 translation;
 };
@@ -88,9 +88,9 @@ long __cdecl havok_parts_sum_mass_and_inertia(s_physics_mass_array const *array,
 	float total_volume = 0.0f;
 	for (int index = 0; index < array->size; index++)
 	{
-		c_transformed_point centre_in_world;
-		centre_in_world.transform(array->data[index].rotation, &array->data[index].mass.center);
-		center = _mm_add_ps(center, _mm_mul_ps(havok_vector_repeat_mass(array->data[index].mass.mass), centre_in_world.value));
+		c_transformed_point centre_in_common_frame;
+		centre_in_common_frame.transform(array->data[index].rotation, &array->data[index].mass.center);
+		center = _mm_add_ps(center, _mm_mul_ps(havok_vector_repeat_mass(array->data[index].mass.mass), centre_in_common_frame.value));
 		total_mass += array->data[index].mass.mass;
 		total_volume += array->data[index].mass.volume;
 	}
@@ -102,6 +102,7 @@ long __cdecl havok_parts_sum_mass_and_inertia(s_physics_mass_array const *array,
 	result->center = center;
 	result->mass = total_mass;
 	result->volume = total_volume;
+
 	c_havok_matrix_sum *sum = (c_havok_matrix_sum *)result->inertia;
 	sum->rows[0] = _mm_setzero_ps();
 	sum->rows[1] = _mm_setzero_ps();
@@ -113,6 +114,8 @@ long __cdecl havok_parts_sum_mass_and_inertia(s_physics_mass_array const *array,
 		inertia.columns[1] = array->data[part].mass.inertia[1];
 		inertia.columns[2] = array->data[part].mass.inertia[2];
 		inertia.havok_tensor_turn_by_rotation((hkRotation const *)array->data[part].rotation);
+
+		// Shift the rotated tensor from this part's centre to the combined centre of mass.
 		c_transformed_point offset;
 		offset.transform(array->data[part].rotation, &array->data[part].mass.center);
 		offset.value = _mm_sub_ps(offset.value, center);

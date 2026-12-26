@@ -31,8 +31,8 @@ PRIVATE __forceinline real visible_object_get_distance(point3f const *first_poin
 
 // The two pragmas around the function match the original's code.
 #pragma inline_depth(0)
-// Submits every object of the query. An object that a light meets in first person is submitted twice: first its
-// first-person models without a shadow, then its ordinary model for the shadow alone.
+// Walks the object list. If a light pass selects first-person models, revisit the same entry for the
+// ordinary model's shadow. The first-person models themselves cast no shadow.
 // @retail 0x133720
 void visibility_submit_objects(s_bit_vector_pool *query, bool includes_children)
 {
@@ -42,7 +42,8 @@ void visibility_submit_objects(s_bit_vector_pool *query, bool includes_children)
 	long list_index = 0;
 	while (list_index < query->lists[2]->count)
 	{
-		bool used_first_person = visibility_submit_object(query, (short)list_index, only_casts_shadow, &group_counter, NONE, includes_children);
+		bool used_first_person = visibility_submit_object(query, (short)list_index, only_casts_shadow,
+			&group_counter, NONE, includes_children);
 		only_casts_shadow = false;
 		if (used_first_person && query->mode == _visibility_query_light)
 		{
@@ -58,7 +59,8 @@ void visibility_submit_objects(s_bit_vector_pool *query, bool includes_children)
 // with first-person models, even if none are submitted. Lights and shadows skip a camouflaged object.
 // group_counter counts the depth groups in use.
 // @retail 0x133790
-bool visibility_submit_object(s_bit_vector_pool *query, short list_index, bool only_casts_shadow, long *group_counter, long group_index, bool includes_children)
+bool visibility_submit_object(s_bit_vector_pool *query, short list_index, bool only_casts_shadow,
+	long *group_counter, long group_index, bool includes_children)
 {
 	bool ignores_first_person = query->mode == _visibility_query_shadow || only_casts_shadow;
 	c_entry_list *object_list = query->lists[2];
@@ -85,10 +87,14 @@ bool visibility_submit_object(s_bit_vector_pool *query, short list_index, bool o
 	real pixels_per_unit = g_render_view_storage.projection.scale.y / view_depth;
 	real projected_radius = pixels_per_unit * request.bounds_radius;
 	request.projected_diameter = g_render_object_screen_size_scale * (projected_radius * 2.0f);
-	request.camera_distance = visible_object_get_distance(&request.bounds_center, &g_render_view_storage.camera.position) * g_render_view_storage.camera.scale;
+
+	// Distance fading uses the scaled distance to the camera, even for a light or shadow query.
+	request.camera_distance = visible_object_get_distance(&request.bounds_center,
+		&g_render_view_storage.camera.position) * g_render_view_storage.camera.scale;
 	byte shadow_opacity;
 	object_get_distance_fades(source_object_index, request.camera_distance, &request.distance_opacity, &shadow_opacity);
-	// The request of an ordinary model, without an overlay or a depth group
+
+	// Start with the caller's group index. An overlay can allocate a group of its own below.
 	object_list = query->lists[2];
 	long item_flags = object_list->entry_flags[list_offset];
 	request.geometry_flags = visibility_get_geometry_flags(query, item_flags);
@@ -144,9 +150,11 @@ bool visibility_submit_object(s_bit_vector_pool *query, short list_index, bool o
 
 // Submits overlays before the ordinary models. Camouflage replaces the ordinary draw and shares a depth
 // group with the object function overlay if both are present. Shield overlays exclude attached objects.
-// Only requests that include children and use ordinary models recurse through the attachments.
+// Function and camouflage overlays request children even if the original request did not.
+// First-person batches never walk the attachments.
 // @retail 0x133ab0
-void s_bit_vector_pool::submit_object_with_children(s_object_render_request *entry, bool includes_children, bool is_overlay, bool ignores_first_person)
+void s_bit_vector_pool::submit_object_with_children(s_object_render_request *entry, bool includes_children,
+	bool is_overlay, bool ignores_first_person)
 {
 	long child_index;
 	if (entry->batch.model_count > 0)
@@ -228,7 +236,8 @@ void s_bit_vector_pool::submit_object_with_children(s_object_render_request *ent
 		if (is_overlay || !is_camouflaged)
 			object_render_request_submit(entry, !includes_children);
 	}
-	// The attached objects, each with a request of its own
+
+	// Children inherit the parent's distance, projected diameter and bounds, even if the parent has no models.
 	if (includes_children && !entry->batch.uses_first_person_models)
 	{
 		child_index = OBJECT_DATUM_AT(entry->object_index)->first_child_index;
@@ -236,11 +245,13 @@ void s_bit_vector_pool::submit_object_with_children(s_object_render_request *ent
 		{
 			s_object_render_request child_request = *entry;
 			child_request.object_index = child_index;
-			// The weapon that a multiplayer game is about stays visible in the hands of a camouflaged unit.
+			// An objective weapon leaves the camouflage group and uses its own material.
 			if (child_request.depth_group_type == _depth_group_camouflage)
 			{
 				s_object_common_datum const *child = OBJECT_DATUM_AT(child_index);
-				if (child->object_type == _object_kind_weapon ? (bool)((s_weapon_definition *)g_tag_instances[child->definition_index & 0xffff].bytes)->objective_type : false)
+				if (child->object_type == _object_kind_weapon ?
+					(bool)((s_weapon_definition *)g_tag_instances[child->definition_index & 0xffff].bytes)->objective_type :
+					false)
 				{
 					child_request.has_depth_group = false;
 					child_request.depth_group_index = k_no_depth_group;
@@ -250,7 +261,10 @@ void s_bit_vector_pool::submit_object_with_children(s_object_render_request *ent
 					child_request.camouflage_strength = 0.0f;
 				}
 			}
-			child_request.part_visibility_flags = (child_request.part_visibility_flags & ~VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit)) | VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit);
+			// Accept the child as a whole instead of testing its parts against the parent's cluster mask.
+			child_request.part_visibility_flags =
+				(child_request.part_visibility_flags & ~VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit)) |
+				VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit);
 			child_request.cluster_mask_index = NONE;
 			object_render_batch_prepare(ignores_first_person, this->mode, child_index, child_request.camera_distance,
 				child_request.projected_diameter, &child_request.batch, &child_request.bounds_center, child_request.is_in_sky);

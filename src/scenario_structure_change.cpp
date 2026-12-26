@@ -21,8 +21,8 @@
 struct s_structure_bsp_reference;
 struct s_bsp3d;
 
-/* Pass NONE to leave the current BSP. The game index can change during game_bsp_end, so read it again
-   before deciding whether to start the requested BSP. */
+/* Pass NONE to leave the current BSP. The game tracks the active BSP separately from the loaded
+   geometry. game_bsp_end clears the active index, so read it again before deciding whether to begin. */
 // @retail 0x11c1b0 standard
 bool __stdcall structure_change(short bsp_index, bool unload_previous)
 {
@@ -52,7 +52,8 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
 		{
 			if (unload_previous)
 			{
-				cache_files_unload_structure_bsp((s_structure_bsp_reference *)(g_scenario->structures + g_scenario_loaded_structure * k_structure_bsp_reference_size));
+				cache_files_unload_structure_bsp((s_structure_bsp_reference *)(g_scenario->structures +
+					g_scenario_loaded_structure * k_structure_bsp_reference_size));
 			}
 			g_scenario_loaded_structure = NONE;
 			g_loaded_level_section = NULL;
@@ -73,6 +74,7 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
 			g_scenario_loaded_structure = requested_index;
 			if (cache_files_load_structure_bsp((s_structure_bsp_reference *)reference))
 			{
+				// s_structure_bsp_reference holds the BSP tag index at 0x14 and the lightmap tag index at 0x1c.
 				structure_bsp_build_instance_shapes(*(long *)(reference + 0x14));
 				long lightmap_index = *(long *)(reference + 0x1c);
 				if (lightmap_index != NONE)
@@ -94,6 +96,7 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
 		if (bsp_index != requested_index)
 			game_bsp_begin();
 	finish_change:
+		// Exclude the time spent switching BSPs from the next frame, even if loading failed.
 		g_main_time_last_frame_vblank_count = g_counters_storage.current;
 		result = loaded;
 	}

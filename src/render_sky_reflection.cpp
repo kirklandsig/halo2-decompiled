@@ -54,7 +54,8 @@ bool __stdcall render_sky_reflection(real height, dword color)
 	camera.top = 0;
 	camera.bottom = k_sky_reflection_height;
 
-	// Reflect the vertical axis and the height of the view about the water plane.
+	// Reflect the world-to-camera transform about z = height. The camera position supplied separately
+	// to the shader stays at the viewer.
 	projection.world_to_camera.up.i = 0.0f - projection.world_to_camera.up.i;
 	projection.world_to_camera.up.j = 0.0f - projection.world_to_camera.up.j;
 	projection.world_to_camera.up.k = 0.0f - projection.world_to_camera.up.k;

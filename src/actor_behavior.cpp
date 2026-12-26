@@ -71,7 +71,6 @@
 
 enum
 {
-	_default_child_timer = 0,
 	_vehicle_exit_timer = 5,
 	_vehicle_collect_timer = 6,
 	_dialogue_visit_ally_body = 0x37,
@@ -99,7 +98,8 @@ extern s_slot_handler_2 g_actor_behavior_keep_distance;
 extern s_slot_handler_1 g_actor_behavior_default;
 extern s_slot_handler_2 g_actor_behavior_point_circuit;
 
-// The port supplies the root choices in the order the actor tries them.
+/* The PC version supplies the root's children in the order they are tried. Without this table the root has
+   no children to choose from. */
 #if GAME_BUILD
 s_slot_child g_actor_behavior_root_child_table[] =
 {
@@ -119,7 +119,7 @@ s_slot_child g_actor_behavior_root_child_table[] =
 	{_behavior_vehicle_crouch, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
 	{_behavior_vehicle_exit, k_reconsider_child_flag, _vehicle_exit_timer, {0}, k_vehicle_exit_delay_seconds, 0, 0},
 	{_behavior_cover_group, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_player_vehicle, k_reconsider_child_flag, _default_child_timer, {0}, k_player_vehicle_delay_seconds, 0, 0},
+	{_behavior_player_vehicle, k_reconsider_child_flag, 0, {0}, k_player_vehicle_delay_seconds, 0, 0},
 	{_behavior_vehicle_enter, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
 	{_behavior_vehicle_reentry, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
 	{_behavior_vehicle_flip, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
@@ -294,9 +294,8 @@ s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count] =
 
 #define ACTOR_BEHAVIOR_OWNER(actor_index) ((s_slot_owner_entry *)(g_actors->data + ((actor_index) & 0xffff) * sizeof(s_slot_owner_entry)))
 
-/* Searches up from the given level and inserts below the nearest parent or command script.
-   A missing parent puts the child at level 1. A type that needs no parent goes below the given level.
-   Returns NONE past level 3. The loop is written this way to match the original's code. */
+/* Insert below the given level unless a parent is required. Then insert below the nearest matching
+   parent or command script, or at level 1 if neither is present. Return NONE past level 3. */
 // @retail 0x1a8080
 short actor_behavior_get_insert_level(short type, s_slot_owner_entry *owner, short level)
 {
@@ -353,7 +352,7 @@ bool actor_behavior_start_at_level(long actor_index, short type, s_slot *state, 
 			slot->state = _slot_stopped;
 		}
 
-		// Start a new group with no child selected.
+		// Install the new behavior. A group with supplied state starts with no child selected.
 		owner->current = level;
 		if (level < k_actor_behavior_depth)
 		{
@@ -378,16 +377,16 @@ bool actor_behavior_start_at_level(long actor_index, short type, s_slot *state, 
 	return started;
 }
 
-/* Offers a child to a behavior group for a limited time. A full queue replaces its lowest
-   priority entry only when the new request has higher priority. */
+/* Offers an extra child to a group for a limited time. Priority decides which requests survive
+   a full queue. The child's own handler supplies its priority when the group makes its choice. */
 // @retail 0x1a8220
-bool actor_behavior_queue_request(long actor_index, short type, short duration_ticks, long priority,
+bool actor_behavior_queue_request(long actor_index, short type, short duration_ticks, long queue_priority,
 	short group_type, short reference_type, short insertion_mode)
 {
 	short chosen = NONE;
 	bool result = false;
 	s_slot_owner_entry *owner = ACTOR_BEHAVIOR_OWNER(actor_index);
-	short lowest_priority = (short)priority;
+	short lowest_priority = (short)queue_priority;
 	short i = 0;
 
 	do
@@ -413,7 +412,7 @@ bool actor_behavior_queue_request(long actor_index, short type, short duration_t
 		entry->type = type;
 		entry->remaining_ticks = duration_ticks;
 		entry->group_type = group_type;
-		entry->priority = (short)priority;
+		entry->priority = (short)queue_priority;
 		entry->reference_behavior_type = reference_type;
 		entry->insertion_mode = insertion_mode;
 		result = true;
@@ -461,7 +460,7 @@ s_slot_child g_actor_behavior_default_child_table[] =
 {
 	{_behavior_vehicle_patrol, 0, NONE, {0}, 0, 0, 0},
 	{_behavior_vehicle_area, k_reconsider_child_flag, NONE, {0}, 0, 0, 0},
-	{_behavior_hold_position, 0, _default_child_timer, {0}, 0, 0, 0},
+	{_behavior_hold_position, 0, 0, {0}, 0, 0, 0},
 };
 
 s_slot_handler_1 g_actor_behavior_default =
@@ -526,7 +525,7 @@ static inline real actor_behavior_distance_squared3d(point3f const *from, point3
 	return dz * dz + dy * dy + dx * dx;
 }
 
-// Stop inside the visit radius. Close to the body, face it and speak once.
+// Stop inside the visit radius. Within two units, mark arrival, face the body and request a line once.
 // @retail 0x1b3c60
 void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *slot)
 {
@@ -564,7 +563,8 @@ void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *
 		{
 			if (!state->vocalized)
 			{
-				ai_dialogue_request_actor_line(_dialogue_visit_ally_body, actor_index, NULL, prop_node_get(state->prop_ref_index)->object_index, NONE);
+				ai_dialogue_request_actor_line(_dialogue_visit_ally_body, actor_index, NULL,
+					prop_node_get(state->prop_ref_index)->object_index, NONE);
 				state->vocalized = true;
 			}
 			state->arrived = true;
@@ -687,8 +687,9 @@ s_slot_handler_1 g_actor_behavior_wait =
 	actor_behavior_wait_choose, 1, g_actor_behavior_wait_child_table
 };
 
-// A recent hit rules out waiting. Under fire the actor halves the wait after
-// checking the duration, so a one-tick draw can start with zero ticks.
+/* Draws a wait from the character's range. The wait cannot start at threat level 12 or above or if
+   the rounded duration is less than one tick. Levels 10 and 11 halve the count after that check, so
+   a one-tick draw can start with zero ticks. */
 // @retail 0x1bd230
 bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot)
 {
@@ -703,7 +704,8 @@ bool __stdcall actor_behavior_wait_start(long actor_index, s_slot *slot)
 		if (range && range->upper > 0.0f)
 		{
 			state->counter = (short)real_to_long(random_real_between(
-				&g_random_seeds->deterministic_seed, __FILE__, __LINE__, range->lower, range->upper) * g_game_time_globals->ticks_per_second);
+				&g_random_seeds->deterministic_seed, __FILE__, __LINE__, range->lower, range->upper) *
+				g_game_time_globals->ticks_per_second);
 			if (state->counter > 0)
 			{
 				if (actor->threat_level >= _threat_aimed_fire)
@@ -860,8 +862,8 @@ void __stdcall actor_behavior_keep_distance_stop(long actor_index, s_slot *slot)
 	actor_get(actor_index)->reduces_target_bonus = false;
 }
 
-// A target change starts the approach over. After a position search the actor
-// lets the target move farther away before giving chase again.
+// A target change starts the approach over. Before a position search, clear the movement goal
+// inside 2.5 units. After a search, reset the approach when the target moves beyond 3.75 units.
 // @retail 0x1c1670
 short __stdcall actor_behavior_keep_distance_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -955,7 +957,7 @@ bool __stdcall actor_behavior_keep_distance_move(long actor_index, s_slot *slot)
 			search.type = _firing_position_search_combat;
 			s_prop_node_view *other;
 
-			// Penalize positions near any enemy the actor knows about.
+			// The nearest enemy sphere limits the distance bonus. The search has room for 32 spheres.
 			prop_ref_index = actor_get(actor_index)->first_prop_ref_index;
 			while ((other = actor_behavior_prop_next(&prop_ref_index)) != NULL &&
 				search.sphere_count < (long)NUMBEROF(search.spheres))
@@ -976,6 +978,7 @@ bool __stdcall actor_behavior_keep_distance_move(long actor_index, s_slot *slot)
 			{
 				actor_adopt_firing_position(actor_index, reference, displaced_actor_index, buffer, has_valid_search_path, true);
 			}
+			// Even an unsuccessful search changes the distance thresholds on the next evaluation.
 			state->repositioned = true;
 			ai_scratch_buffer_release(buffer);
 		}

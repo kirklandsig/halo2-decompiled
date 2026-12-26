@@ -14,8 +14,9 @@ struct s_havok_collection_ray_body
 	s_havok_collection_ray_body const *parent;
 };
 
-// An empty collection has both corners at the origin. The first child sets the initial box
-// and is queried again in the merge loop to match the original's code.
+// An empty collection has both corners at the origin. The first child sets the initial box and is queried again in
+// the merge loop to match the original's code. Its box initializes the result and is also the first box merged into
+// it.
 // @retail 0x2fbcc0
 void c_havok_shape_collection::get_bounds(__m128 const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 {
@@ -25,7 +26,7 @@ void c_havok_shape_collection::get_bounds(__m128 const *transform, float toleran
 	out->lower = _mm_setzero_ps();
 	out->upper = _mm_setzero_ps();
 	long key = first_key();
-	if (key != -1)
+	if (key != NONE)
 	{
 		part(key, buffer)->bounds(transform, tolerance, out);
 		do
@@ -35,7 +36,7 @@ void c_havok_shape_collection::get_bounds(__m128 const *transform, float toleran
 			out->upper = _mm_max_ps(out->upper, bounds.upper);
 			key = next_key(key);
 		}
-		while (key != -1);
+		while (key != NONE);
 	}
 	havok_timer_try_append("Et");
 }
@@ -46,8 +47,8 @@ float c_havok_shape_collection::havok_collection_get_maximum_projection(__m128 c
 {
 	havok_timer_try_append("TthkShapeCollection::getMaximumProjection");
 	__declspec(align(16)) char buffer[0x100];
-	float best = -3.40282347e+38f;
-	for (long key = first_key(); key != -1; key = next_key(key))
+	float best = -k_real_max;
+	for (long key = first_key(); key != NONE; key = next_key(key))
 	{
 		float const reach = part(key, buffer)->reach(direction);
 		best = best > reach ? best : reach;
@@ -65,7 +66,7 @@ void c_havok_shape_collection::havok_collection_collect_ray_hits(s_havok_collect
 	s_havok_collection_ray_body part_body;
 	if (ray->filter == 0)
 	{
-		for (long key = first_key(); key != -1; key = next_key(key))
+		for (long key = first_key(); key != NONE; key = next_key(key))
 		{
 			c_havok_collection_child_shape const *shape = part(key, buffer);
 			part_body.parent = body;
@@ -77,7 +78,7 @@ void c_havok_shape_collection::havok_collection_collect_ray_hits(s_havok_collect
 	}
 	else
 	{
-		for (long key = first_key(); key != -1; key = next_key(key))
+		for (long key = first_key(); key != NONE; key = next_key(key))
 		{
 			if (ray->filter->accepts(ray, this, key).value)
 			{

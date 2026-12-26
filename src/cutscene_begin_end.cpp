@@ -45,7 +45,8 @@ void cutscene_end(void)
 	g_cutscene_object_shadows_enabled = false;
 }
 
-// Disables player control and AI vocalizations, starts fading in the letterbox and deletes all projectiles.
+// Disables player control and AI vocalizations and starts fading in the letterbox.
+// Marks all projectiles for deletion unless this is a distributed client.
 // Bloom uses its cutscene fades. Objects cast no shadows until a script asks for them.
 // @retail 0x13bff0
 void cutscene_begin(void)
@@ -62,6 +63,7 @@ void cutscene_begin(void)
 	projectile_delete_all();
 	*g_bloom_settings = true;
 	g_current_game->includes_camera_visibility = true;
+	// Scripts can silence these loops. The sound code ignores this switch outside cutscenes.
 	g_object_looping_sound_globals->allows_cutscene_loops = true;
 	g_cutscene_object_shadows_enabled = false;
 }

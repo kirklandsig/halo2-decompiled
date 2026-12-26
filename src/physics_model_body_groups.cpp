@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* Sorts the rigid bodies of an object's physics model by the node they belong to, leaving out those of
-   region permutations the object does not show, and finds which body of the object's physics component
-   moves each node. */
+/* Groups the physics model's rigid bodies by node. Building the object's physics component uses only
+   active permutations. Damage follows constraints through all permutations. Once bodies have been
+   combined, a second lookup gives the component body that moves each node. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -37,8 +37,9 @@ struct s_physics_node_body_lists
 	s_physics_node_body_list unlisted;
 };
 
-// Finds the model's region that has the given number in the physics model, and its active permutation if that
-// one has the given permutation number. Either result is NONE when there is no match.
+// Translate the physics region and permutation to indices in the model tag. Keep the first matching
+// region even if its active permutation is missing or maps to a different physics permutation.
+// In that case only permutation_index stays NONE.
 // @retail 0x181cf0
 void object_model_find_active_permutation(long model_index, long object_index, long *region_index,
 	long physics_region_index, long physics_permutation_index, long *permutation_index)
@@ -89,7 +90,8 @@ void object_model_find_active_permutation(long model_index, long object_index, l
 // Sorts the indices of the physics model's rigid bodies by node. Unless include_inactive_bodies is set, only the
 // bodies of the object's active region permutations are listed.
 // @retail 0x181a80
-s_physics_node_body_lists *physics_model_build_node_body_lists(s_physics_node_body_lists *lists, long object_index, bool include_inactive_bodies)
+s_physics_node_body_lists *physics_model_build_node_body_lists(s_physics_node_body_lists *lists,
+	long object_index, bool include_inactive_bodies)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	long model_index = ((s_object_definition *)g_tag_instances[object->definition_index & k_tag_slot_mask].bytes)->model_tag_index;
@@ -134,8 +136,8 @@ s_physics_node_body_lists *physics_model_build_node_body_lists(s_physics_node_bo
 	return lists;
 }
 
-// Keep the count and pointer as direct members. A nested array changes the
-// base address the compiler uses for the loop over component bodies.
+// Keep the pointer and count as direct members. They are the data and size of
+// s_havok_component::rigid_bodies.
 struct s_model_havok_component
 {
 	byte unknown00[0x70];

@@ -1,6 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
-/* The relocation script moves units whose actors cannot activate back to squad starting locations.
-   It includes unassigned actors waiting to rejoin their original squad. */
+/* The relocation script moves units whose actors cannot activate to squad starting locations.
+   It includes unassigned actors waiting to join a selected squad. */
 
 #include "squads.h"
 #include "actor_datum.h"
@@ -27,7 +27,7 @@ enum
 {
 	k_start_word_shift = 5,
 	k_start_bit_mask = 31,
-	k_start_mask_words = 1, // One bit per starting location.
+	k_start_mask_words = 1,
 	k_start_search_passes = 2
 };
 
@@ -41,7 +41,8 @@ __forceinline real point3d_distance_squared(point3f const *from, point3f const *
 	return dz * dz + dy * dy + dx * dx;
 }
 
-/* The original inlines path_point_get_world_position here. */
+/* The original inlines path_point_get_world_position here. If the node is unavailable, use the stored coordinates,
+   just as in the distance test below. */
 __forceinline void squad_start_get_world_position(s_path_node_position const *start_position, point3f *world_position)
 {
 	if (start_position->output_index != NONE)
@@ -76,7 +77,8 @@ void ai_relocate_disabled_units(long ai_index)
 				dword used_starts[k_start_mask_words] = { 0 };
 				long candidates[k_maximum_actors];
 
-				// Collect members that have a unit but cannot activate.
+				// Collect both lists before moving anyone. A move can change squad membership.
+				// A unit cannot activate if its root is hidden or outside the structure.
 				s_squad_actor_iterator member_iterator;
 				squad_actors_begin(&member_iterator, squad_iterator.squad_index);
 				s_actor_view *candidate_actor;
@@ -87,7 +89,7 @@ void ai_relocate_disabled_units(long ai_index)
 						candidates[candidate_count++] = candidate_index;
 				}
 
-				// Include former members still waiting to rejoin this squad.
+				// A script can change previous_squad_index while the actor is unassigned.
 				long unassigned_actor_index = g_ai_shared_state->first_unassigned_actor_index;
 				while (unassigned_actor_index != NONE)
 				{
@@ -148,7 +150,7 @@ void ai_relocate_disabled_units(long ai_index)
 						point3f nearest_start;
 						squad_start_get_world_position(&squad->entries[start_index].position, &nearest_start);
 
-						// Detach the unit before placing it at the chosen start.
+						/* The unit must leave its parent before it can move independently. */
 						s_handler_object_view *unit = handler_object_get(actor->unit_index);
 						if (((s_object_common_datum *)unit)->parent_index != NONE)
 						{
@@ -160,8 +162,6 @@ void ai_relocate_disabled_units(long ai_index)
 						object_set_position_and_axes(actor->unit_index, &nearest_start, NULL, NULL, NULL, false);
 						used_starts[start_index >> (long)k_start_word_shift] |= 1UL << (start_index & (long)k_start_bit_mask);
 						moved_count++;
-
-						// Rejoin the squad if the actor can activate at its new location.
 						if (actor_update_bsp_locations(actor_index))
 						{
 							if (actor->previous_squad_index == squad_iterator.squad_index)
@@ -174,8 +174,6 @@ void ai_relocate_disabled_units(long ai_index)
 						{
 							actor->previous_squad_index = squad_iterator.squad_index;
 							squad_remove_actor(actor_index, false);
-
-							// Keep displaced members available for a later relocation while AI is active.
 							if (g_ai_shared_state->active)
 							{
 								s_actor_view *unassigned_actor = (s_actor_view *)actor_datum_get(actor_index);
@@ -189,7 +187,6 @@ void ai_relocate_disabled_units(long ai_index)
 					}
 				}
 
-				// Refresh orders once for the whole squad.
 				if (moved_count > 0)
 					squad_initialize_orders_and_activity(squad_iterator.squad_index);
 			}

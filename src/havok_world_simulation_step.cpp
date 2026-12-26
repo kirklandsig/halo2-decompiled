@@ -138,8 +138,8 @@ struct s_havok_solver_timing
 	}
 };
 
-// The full step times come from the substep times. Reading each term through the pointer
-// after the preceding store matches the original's code.
+// Recover the full step times from the substep times. Reading each term through the pointer after the preceding store
+// matches the original's code.
 inline void s_havok_solver_step_times::set_from(s_havok_solver_timing const *terms)
 {
 	scaled_delta = terms->scaled_delta;
@@ -230,6 +230,7 @@ public:
 	char unknown10[0x24 - 0x10];
 	long pending_merge_count;
 	char unknown28[0xa0 - 0x28];
+	// These two fields hold the sizes of the post-integration and post-collision island listener lists.
 	void *integrate_listener;
 	char unknowna4[0xac - 0xa4];
 	void *island_listener;
@@ -250,7 +251,8 @@ public:
 	bool stepping;
 	bool collision_pass_running;
 	char unknown12e[0x140 - 0x12e];
-	// The two passes share one step record through this union to match the original's code.
+	// Collision detection fills state. Integration reuses its collision input and updates the
+	// timing at the same addresses. Both views put the solver's substep time at 0x170.
 	union
 	{
 		s_havok_collision_step_state state;
@@ -278,6 +280,7 @@ void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing co
 {
 	havok_timer_try_append("LtSimulate");
 	{
+		// Copy the current query settings and calculate the times for one solver iteration and the full step.
 		state.description = *description_;
 		s_havok_step_collision_input &base = state;
 		base = *info;
@@ -333,7 +336,8 @@ void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing co
 	havok_timer_try_append("lt");
 }
 
-// Each active island advances or goes to sleep. The island listeners run in either case.
+// Queued deactivations take effect before the walk. Each remaining active island advances
+// or goes to sleep, and the island listeners run in either case.
 // World listeners run after the world processes removals and releases the queued references.
 // @retail 0x30fef0
 void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing const *description_)
@@ -356,9 +360,11 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 	for (int i = island_count - 1; i >= 0; i--)
 	{
 		c_havok_island_collision_detection *island = islands[i];
-		if (!(can_deactivate_islands && ((c_havok_island_deactivation_timers *)island)->havok_island_can_deactivate(&description_->delta).value))
+		if (!(can_deactivate_islands &&
+			((c_havok_island_deactivation_timers *)island)->havok_island_can_deactivate(&description_->delta).value))
 		{
 			((c_havok_island_integrator *)island)->havok_island_integrate((s_havok_island_step_input *)&input);
+			// Until this island's next sweep, other islands queue new pairs for it.
 			((s_havok_island_integration_state *)island)->has_completed_broadphase = false;
 		}
 		else
@@ -386,6 +392,8 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 	{
 		((c_havok_world_constraint_removal_view *)this)->havok_world_flush_constraint_removals();
 	}
+
+	// Close gaps in each entity's listener, constraint and action lists before releasing its queued reference.
 	for (long k = 0; k < pending_compaction_count; k++)
 	{
 		((c_havok_entity_list_compactor *)pending_compactions[k])->havok_entity_compact_reference_lists();

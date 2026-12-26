@@ -119,7 +119,8 @@ PRIVATE inline real *decal_quad_get_corner(transform4x3f const *matrix, real con
    g_projection_axis_order_table */
 inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out)
 {
-	point2f_set(out, point[g_projection_axis_order_table[axis * 2 + side][0]], point[g_projection_axis_order_table[axis * 2 + side][1]]);
+	point2f_set(out, point[g_projection_axis_order_table[axis * 2 + side][0]],
+		point[g_projection_axis_order_table[axis * 2 + side][1]]);
 }
 
 // Builds the decal rectangle from bounds (x0, x1, y0, y1). The inverse determinant converts flattened
@@ -240,7 +241,8 @@ PRIVATE __forceinline void decal_queue_face_across_edge(s_decal_mesh_view const 
 		point3f const *end = &mesh->vertices[edge->vertices[reverse]].position;
 		vector3f direction;
 		vector3d_from_points3d(start, end, &direction);
-		if (segment_intersects_sphere(start, &direction, &quad->matrix.position, g_decal_wrap_settings_table[mode].radius_scale * radius))
+		if (segment_intersects_sphere(start, &direction, &quad->matrix.position,
+			g_decal_wrap_settings_table[mode].radius_scale * radius))
 		{
 			long face = edge->faces[!reverse];
 			short i = 0;
@@ -267,11 +269,11 @@ void __stdcall decal_clip_to_face(s_decal_mesh_view const *mesh, s_decal_project
 	if (face_index == NONE)
 		return;
 	s_decal_mesh_face const *face = &mesh->faces[face_index];
-	short count, other_count;
+	short queued_face_count, fold_candidate_count;
 	if (gather)
 	{
-		count = *adjacent_count;
-		other_count = *secondary_count;
+		queued_face_count = *adjacent_count;
+		fold_candidate_count = *secondary_count;
 	}
 	plane3f plane;
 	bsp3d_get_plane((s_bsp3d const *)mesh, face->plane_index, &plane);
@@ -317,9 +319,10 @@ void __stdcall decal_clip_to_face(s_decal_mesh_view const *mesh, s_decal_project
 			if (valid)
 			{
 				bool clipped;
-				point_count = polygon2d_clip_with_vertex_mask(polygon_points, point_count, points, &clip, k_decal_clip_vertex_limit, &point_mask, &clipped, 0.0f);
+				point_count = polygon2d_clip_with_vertex_mask(polygon_points, point_count, points, &clip,
+					k_decal_clip_vertex_limit, &point_mask, &clipped, 0.0f);
 				if (gather && clipped)
-					decal_queue_face_across_edge(mesh, edge, reverse, vertex, quad, radius, mode, adjacent, &count);
+					decal_queue_face_across_edge(mesh, edge, reverse, vertex, quad, radius, mode, adjacent, &queued_face_count);
 			}
 			else
 			{
@@ -330,8 +333,10 @@ void __stdcall decal_clip_to_face(s_decal_mesh_view const *mesh, s_decal_project
 			previous = current;
 			points = polygon_points;
 		} while (edge_index != face->first_edge && point_count > 0);
-		// The polygon, with texture coordinates and back in space
-		if (point_count >= 3 && point_count <= k_decal_vertex_limit - output->vertex_count && !(face->surface_attributes[0] & k_surface_without_decals_mask))
+
+		// Measure texture coordinates along the original rectangle's edges, then project onto the face.
+		if (point_count >= 3 && point_count <= k_decal_vertex_limit - output->vertex_count &&
+			!(face->surface_attributes[0] & k_surface_without_decals_mask))
 		{
 			output->polygon_sizes[output->polygon_count++] = point_count;
 			for (short i = 0; i < point_count; ++i)
@@ -368,16 +373,16 @@ void __stdcall decal_clip_to_face(s_decal_mesh_view const *mesh, s_decal_project
 			s_decal_mesh_edge const *edge = &mesh->edges[edge_index];
 			bool reverse = edge->faces[1] == face_index;
 			decal_queue_face_across_edge(mesh, edge, reverse, &mesh->vertices[edge->vertices[!reverse]].position, quad, radius,
-				mode, adjacent, &count);
+				mode, adjacent, &queued_face_count);
 			edge_index = edge->next_edges[reverse];
 		} while (edge_index != face->first_edge);
-		if (g_decal_wrap_settings_table[mode].adjacent_angle * k_radians_per_degree >= angle && other_count < k_decal_face_limit)
-			secondary[other_count++] = face_index;
+		if (g_decal_wrap_settings_table[mode].adjacent_angle * k_radians_per_degree >= angle && fold_candidate_count < k_decal_face_limit)
+			secondary[fold_candidate_count++] = face_index;
 	}
 	if (gather)
 	{
-		*adjacent_count = count;
-		*secondary_count = other_count;
+		*adjacent_count = queued_face_count;
+		*secondary_count = fold_candidate_count;
 	}
 }
 
@@ -522,7 +527,8 @@ void decal_project_onto_mesh(s_decal_mesh_view const *mesh, long tag_index,
 	long faces[k_decal_face_limit];
 	long secondary[k_decal_face_limit];
 	s_decal_tag_settings const *definition = (s_decal_tag_settings const *)g_tag_instances[tag_index & 0xffff].bytes;
-	// The faces that the decal covers directly, from the one that was hit on
+
+	// Start at the hit face. Clipping appends neighbors to faces and saves candidates for folding in secondary.
 	output->polygon_count = 0;
 	output->vertex_count = 0;
 	faces[0] = placement->surface_index;
@@ -534,7 +540,8 @@ void decal_project_onto_mesh(s_decal_mesh_view const *mesh, long tag_index,
 		decal_clip_to_face(mesh, &projection->quad, output, face, true, projection->radius,
 			definition->wrap_mode, faces, &face_count, secondary, &secondary_count);
 	}
-	// The faces that a part of it is folded onto
+
+	// Reuse faces for one group at a time. Each face taken from secondary leaves NONE in its place.
 	if ((byte)g_decal_wrap_settings_table[definition->wrap_mode].flags)
 	{
 		short remaining = secondary_count;
@@ -560,7 +567,8 @@ void decal_project_onto_mesh(s_decal_mesh_view const *mesh, long tag_index,
 					{
 						plane3f plane;
 						decal_mesh_face_get_plane(mesh, face, &plane);
-						if (g_decal_wrap_settings_table[definition->wrap_mode].maximum_angle * k_radians_per_degree >= decal_angle_between_normals(&first_plane.n, &plane.n) &&
+						if (g_decal_wrap_settings_table[definition->wrap_mode].maximum_angle * k_radians_per_degree >=
+								decal_angle_between_normals(&first_plane.n, &plane.n) &&
 							projection->radius * k_decal_plane_distance > mesh_face_distance_to_plane(mesh, face, &first_plane) &&
 							projection->radius * k_decal_plane_distance > mesh_face_distance_to_plane(mesh, first_face, &plane))
 						{
@@ -670,7 +678,7 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 // @retail 0x17ee20
 bool decal_place_chain(s_decal_mesh_view const *mesh,
 	transform4x3f const *transform, long tag_index,
-	s_decal_placement const *placement, vector3f const *direction, real radius,
+	s_decal_placement const *placement, vector3f const *direction, real radius_scale,
 	bool is_permanent, long sequence_index, long ignore_nearby_limit)
 {
 	bool result = false;
@@ -682,7 +690,7 @@ bool decal_place_chain(s_decal_mesh_view const *mesh,
 		s_decal_preparation preparation;
 		memset(&preparation, 0, sizeof(preparation));
 		s_decal_clipped_polygons output;
-		if (!decal_prepare_projection(transform, tag_index, placement, direction, radius,
+		if (!decal_prepare_projection(transform, tag_index, placement, direction, radius_scale,
 			is_permanent, sequence_index, ignore_nearby_limit, &preparation, &state))
 			break;
 		output.polygon_count = 0;
@@ -717,8 +725,9 @@ PRIVATE __forceinline real decal_get_game_seconds()
 		? (real)g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f;
 }
 
-/* The next three are copies of transform4x3f_apply_point, matrix4x3_turn_and_scale_vector and
-   matrix4x3_unapply_vector, which the original has inline in decal_prepare_projection. */
+/* The nearby decal test uses world positions. Direction snapping works in the surface's own frame. The next three are
+   copies of transform4x3f_apply_point, matrix4x3_turn_and_scale_vector and matrix4x3_unapply_vector, which the
+   original has inline in decal_prepare_projection. */
 PRIVATE __forceinline void decal_point_to_world(transform4x3f const *matrix,
 	point3f const *point, point3f *out)
 {
@@ -771,7 +780,8 @@ PRIVATE __forceinline void decal_vector_to_local(transform4x3f const *matrix,
 	out->k = matrix->up.k * z + matrix->up.j * y + matrix->up.i * x;
 }
 
-/* The list of the latest placements, by its offset to match the original's code */
+/* The list of the latest placements, by its offset to match the original's code. A placement counts toward the nearby
+   limit even if clipping or creation fails later. */
 #define DECAL_RECENT_PLACEMENTS \
 	((s_decal_recent_placement *)((byte *)g_decal_globals + offsetof(s_decal_globals, recent_placements)))
 
@@ -801,7 +811,7 @@ PRIVATE __forceinline void decal_remember_placement(s_decal_recent_placement *en
 // NONE for a random one. A nonzero ignore_nearby_limit skips both checking and recording nearby placements.
 // @retail 0x17ef10
 bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
-	s_decal_placement const *placement, vector3f const *direction, real radius,
+	s_decal_placement const *placement, vector3f const *direction, real radius_scale,
 	bool is_permanent, short sequence_index, long ignore_nearby_limit,
 	s_decal_preparation *preparation, s_decal_chain_state *state)
 {
@@ -942,7 +952,9 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 		else
 		{
 			if (!state->reuse)
-				state->sequence_choice = random_index(&g_random_seeds->seed, (short)((short)preparation->bitmap->sequence_count - 1));
+				// random_index excludes its upper bound, so a fresh choice skips the last of two or more sequences.
+				state->sequence_choice = random_index(&g_random_seeds->seed,
+					(short)((short)preparation->bitmap->sequence_count - 1));
 			preparation->sequence_index = (short)(state->sequence_choice < 0 ? 0
 				: state->sequence_choice > preparation->bitmap->sequence_count - 1
 					? preparation->bitmap->sequence_count - 1 : state->sequence_choice);
@@ -952,12 +964,12 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 		preparation->sequence_index = 0;
 	preparation->frame_index = 0;
 	// The size and the bounds
-	if (radius == 0.0f)
-		radius = 1.0f;
+	if (radius_scale == 0.0f)
+		radius_scale = 1.0f;
 	if (!state->reuse)
 		state->radius_fraction = random_next_real(&g_random_seeds->seed, NULL, 0);
 	preparation->projection.radius = ((definition->maximum_radius - definition->minimum_radius)
-		* state->radius_fraction + definition->minimum_radius) * radius;
+		* state->radius_fraction + definition->minimum_radius) * radius_scale;
 	if (preparation->bitmap->kind == _bitmap_kind_sprites && decal_compute_frame_rectangles(definition,
 		preparation->sequence_index, 0, preparation->projection.radius,
 		&preparation->texture_bounds, &preparation->projection.bounds))
@@ -1020,7 +1032,7 @@ struct s_decal_mesh_record
 	byte unknowna0[sizeof(s_structure_instance_definition) - 0x70 - sizeof(s_decal_mesh_view)];
 };
 
-/* How far a trace starts before the point, so that it meets the surface */
+/* The first trace starts this far behind the point. Traces to nearby surfaces start this far ahead of the hit. */
 #define k_decal_trace_margin 0.01f
 
 /* The seed of the random choices of a permanent decal, together with its place */
@@ -1032,7 +1044,7 @@ struct s_decal_mesh_record
 // only on the initial hit.
 // @retail 0x17e670
 void decal_place_at_point(point3f const *point, s_effect_source *source, long tag_index,
-	vector3f const *vector, real radius, bool deterministic, long sequence_index, long quad_points)
+	vector3f const *vector, real radius_scale, bool deterministic, long sequence_index, long quad_points)
 {
 	if (!g_decal_placement_enabled)
 		return;
@@ -1075,7 +1087,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
 				g_decal_requested_position = placement->position;
 				g_decal_placement_pass_kind = _decal_pass_level;
 				decal_place_chain((s_decal_mesh_view const *)g_structure_collision_bsp, 0, tag_index,
-					placement, vector, radius, deterministic, sequence_index, quad_points);
+					placement, vector, radius_scale, deterministic, sequence_index, quad_points);
 			}
 			else if (placement->collision_type == _collision_hit_instance)
 			{
@@ -1094,7 +1106,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
 				g_decal_placement_pass_kind = _decal_pass_instance;
 				// Transform the four supplied points back to world space after a successful clip.
 				if (decal_place_chain(&mesh->view, matrix, tag_index, &collision, &local_direction,
-					radius, deterministic, sequence_index, quad_points) && quad_points)
+					radius_scale, deterministic, sequence_index, quad_points) && quad_points)
 					matrix4x3_apply_to_point_array(matrix, 4, (point3f const *)quad_points, (point3f *)quad_points);
 			}
 		}
@@ -1103,7 +1115,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
 	// six axes look for a surface of the level itself.
 	if (definition->maximum_radius * 2.0f > 0.2f && !deterministic && (world_hit || excluded != NONE))
 	{
-		real search_radius = radius * definition->maximum_radius * 0.25f;
+		real search_radius = radius_scale * definition->maximum_radius * 0.25f;
 		s_structure_geometry_instance *nearby[k_structure_instance_limit];
 		long count = decal_find_nearby_instances(excluded, cluster, &center, search_radius, k_structure_instance_limit, nearby);
 		for (long i = 0; i < count; ++i)
@@ -1129,7 +1141,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
 					matrix4x3_unapply_vector(matrix, &delta, &delta);
 					g_decal_placement_pass_kind = _decal_pass_nearby_instance;
 					decal_place_chain(&mesh->view, matrix, tag_index, &adjacent, &delta,
-						radius, false, sequence_index, 0);
+						radius_scale, false, sequence_index, 0);
 				}
 			}
 		}
@@ -1149,7 +1161,7 @@ void decal_place_at_point(point3f const *point, s_effect_source *source, long ta
 				{
 					g_decal_placement_pass_kind = _decal_pass_nearby_level;
 					if (decal_place_chain((s_decal_mesh_view const *)g_structure_collision_bsp, 0, tag_index,
-						&world, &ray, radius, false, sequence_index, 0))
+						&world, &ray, radius_scale, false, sequence_index, 0))
 						break;
 				}
 			}

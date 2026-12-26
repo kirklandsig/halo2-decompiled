@@ -49,7 +49,8 @@ struct s_havok_transform_shape_description : s_havok_shape_description
 	}
 };
 
-// A new description has no child and uses the identity transform.
+// A new description uses the identity transform. Supply a child before calling
+// havok_transform_type_create, whose constructor takes a reference to it.
 // @retail 0x2df520
 void __cdecl havok_transform_type_init_description(void *memory)
 {

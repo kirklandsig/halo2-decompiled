@@ -75,7 +75,7 @@ struct s_scenario_titles_view
 // Puts a title of the scenario in a free slot, to appear after the given seconds. With four titles already
 // there, the new one is dropped.
 // @retail 0x13c1e0
-void __stdcall cutscene_title_show(short title_index, real seconds)
+void __stdcall cutscene_title_show(short title_index, real delay_seconds)
 {
 	s_cutscene_globals *state = g_cutscene_globals;
 	short slot_index;
@@ -89,7 +89,7 @@ void __stdcall cutscene_title_show(short title_index, real seconds)
 	if (slot_index < k_cutscene_title_slot_count)
 	{
 		state->titles[slot_index].index = title_index;
-		state->titles[slot_index].ticks = (short)-real_to_long(g_game_time_globals->ticks_per_second * seconds);
+		state->titles[slot_index].ticks = (short)-real_to_long(g_game_time_globals->ticks_per_second * delay_seconds);
 	}
 }
 
@@ -201,7 +201,8 @@ void cutscene_subtitle_show(long string_handle, real seconds)
 static __forceinline real cutscene_letterbox_get_fraction(void)
 {
 	real result = 0.0f;
-	if ((g_current_game && g_current_game->map_active && g_current_game->active_bsp_index != NONE && g_current_game->game_type == _game_loop_state_main_menu) || !g_video_widescreen_enabled)
+	if ((g_current_game && g_current_game->map_active && g_current_game->active_bsp_index != NONE &&
+		g_current_game->game_type == _game_loop_state_main_menu) || !g_video_widescreen_enabled)
 	{
 		result = g_cutscene_globals->letterbox_fade * k_letterbox_maximum_bar_fraction;
 	}
@@ -260,9 +261,9 @@ static inline s_subtitle_slot_view *subtitle_slot_get(long index)
 	return index != NONE ? (s_subtitle_slot_view *)&g_player_slots[index] : NULL;
 }
 
-// Tells whether any signed in player wants subtitles. The language of the map comes from the globals tag and
-// defaults to English if the tag has no valid one. get_current_language is called for its effect: it sets
-// g_game_language the first time.
+// One signed-in player is enough. On always requests subtitles. Default requests them when the
+// game and map languages differ. The map language defaults to English.
+// get_current_language initializes g_game_language on its first call.
 // @retail 0x13cbf0
 bool cutscene_subtitles_are_wanted(void)
 {

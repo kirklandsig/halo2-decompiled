@@ -9,6 +9,7 @@
 
 enum
 {
+	// Round limits are choices. Values 0 through 3 count rounds played and 4 through 6 count wins.
 	k_variant_max_round_limit = 6,
 	k_variant_max_score = 0x7fff,
 	k_variant_max_lives = 0x7fff,
@@ -67,7 +68,7 @@ static __forceinline void flag_settings_verify(s_game_variant_flag_settings *set
 	pin_value(&settings->objective_mode, 0, k_variant_max_objective_mode);
 }
 
-/* Clamps the settings of king of the hill or juggernaut, which differ in their flags and their maximum. */
+/* The same field holds seconds between hill moves in King of the Hill and a speed setting in Juggernaut. */
 static __forceinline void king_settings_verify(s_game_variant_king_settings *settings, dword flags_mask, long maximum)
 {
 	settings->flags &= flags_mask;

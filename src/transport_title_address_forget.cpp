@@ -1,5 +1,6 @@
 // @flags /O2 /Gr /GL-
-// Shutdown and reset leave the address bytes in place. The next update queries them again.
+// Shutdown and reset invalidate the console's own address. transport_title_address_update clears
+// the old address bytes when it next attempts a lookup.
 #include "transport_and_player_cache.h"
 #include "transport_title_address_forget.h"
 

@@ -29,7 +29,7 @@ static __forceinline void havok_entity_property_out(hkEntity const *entity, dwor
 }
 
 /* Looks up the moving entity's body index and the opposing entity's component index.
-   Nothing reads the body index. Written this way to match the original's code. */
+   Keep the body lookup even though its result goes unused. */
 struct s_contact_entity_lookup
 {
 	long *moving_body_index;
@@ -43,8 +43,8 @@ struct s_contact_entity_lookup
 	}
 };
 
-/* The length of a vector's first three components. The vector math of this file sits in these two helpers and
-   not in the function below, to match the original's code. */
+/* The vector math of this file sits in these two helpers and not in the function below, to match the original's code.
+   Both ignore the fourth component. */
 static __forceinline void havok_vector_length3(hkVector4 const &vector, real *length)
 {
 	__m128 squared = _mm_mul_ps(vector.m_quad, vector.m_quad);
@@ -66,11 +66,11 @@ static __forceinline void havok_vector_distance3(hkVector4 const &first, hkVecto
 }
 
 /* The speed must exceed limit. For a nonfixed opponent, the lower of absolute and relative
-   speed counts. For fixed motion (kind 7), only absolute speed counts. On success the component's
-   impact recorder receives that speed minus reduction. */
+   speed counts. For fixed motion (kind 7), only absolute speed counts. The recorder receives
+   the excess over the speed the limiter will leave the moving body with. */
 // @retail 0x279410
 bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pair, hkEntity *moving,
-	hkEntity *opposing, real limit, real reduction, real approach)
+	hkEntity *opposing, real limit, real target_speed, real closing_speed)
 {
 	long component_index = havok_entity_property_get(moving, HAVOK_PROPERTY_COMPONENT_INDEX);
 	long other_component_index;
@@ -79,8 +79,8 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
 		s_contact_entity_lookup lookup(moving, opposing, &body_index);
 		other_component_index = lookup.opposing_component_index;
 	}
-	s_havok_component *part = havok_component_get(component_index);
-	s_object_common_datum *entity = (s_object_common_datum *)havok_object_get(part->object_index);
+	s_havok_component *moving_component = havok_component_get(component_index);
+	s_object_common_datum *entity = (s_object_common_datum *)havok_object_get(moving_component->object_index);
 	// When the opponent has a component, the original looks up the moving component again.
 	// The biped test below therefore checks the same object twice.
 	s_havok_component *other_component = other_component_index != NONE ? havok_component_get(component_index) : NULL;
@@ -101,21 +101,22 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
 	}
 
 	s_biped_record *current = NULL;
-	// A biped skips impacts against any component during a melee lunge and for 0.3 seconds after.
+	// unknown3dd[0] is the lunge countdown. A lunge resets it to 0.3 seconds in ticks.
+	// While it runs, the biped skips impacts against any body with a component.
 	if (entity->object_type == _object_kind_biped)
 	{
-		current = (s_biped_record *)havok_object_get(part->object_index);
+		current = (s_biped_record *)havok_object_get(moving_component->object_index);
 		if (current->unknown3dd[0] && other_object && other_object->object_type == _object_kind_biped)
 		{
 			return false;
 		}
 	}
 	bool result;
-	// For a biped that is not a ragdoll, a face-on contact also requires
-	// the approach speed to exceed the limit.
+	// A biped outside ragdoll mode also needs enough closing speed unless the contact
+	// glances off a surface. Pairs without a surface pass the face-on test.
 	if (current && !current->ragdoll_mode)
 	{
-		real clamped_approach = approach;
+		real clamped_approach = closing_speed;
 		if (clamped_approach > speed)
 		{
 			clamped_approach = speed;
@@ -136,7 +137,7 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
 	}
 	if (result)
 	{
-		havok_component_record_impact_speed(pair, part, speed - reduction);
+		havok_component_record_impact_speed(pair, moving_component, speed - target_speed);
 	}
 	return result;
 }

@@ -28,14 +28,15 @@ struct s_saved_game_file_path
 	}
 };
 
-// Waits for a saved file read to finish, records any task error and returns whether it succeeded.
+// Keep sound running while waiting. Only a failed task updates last_error.
+// A read that fails to start leaves the previous error in place.
 // @retail 0x2161d0
-bool saved_game_file_read_blocking(long file_index, void *buffer, long size)
+bool saved_game_file_read_blocking(long file_index, void *buffer, long data_size_bytes)
 {
 	bool succeeded = false;
 	s_saved_game_file_task task;
 
-	if (saved_game_file_read_async(file_index, buffer, size, &task))
+	if (saved_game_file_read_async(file_index, buffer, data_size_bytes, &task))
 	{
 		if (!task.done)
 		{
@@ -55,7 +56,7 @@ bool saved_game_file_read_blocking(long file_index, void *buffer, long size)
 // With the cache present, built-in reads finish immediately. Disk reads require a recognized
 // language in the cached or retained location.
 // @retail 0x2162b0
-bool saved_game_file_read_async(long file_index, void *buffer, long size, s_saved_game_file_task *task)
+bool saved_game_file_read_async(long file_index, void *buffer, long data_size_bytes, s_saved_game_file_task *task)
 {
 	bool result = false;
 
@@ -65,9 +66,9 @@ bool saved_game_file_read_async(long file_index, void *buffer, long size, s_save
 		long index = SAVED_GAME_INDEX_SLOT(file_index);
 		long bounded_index = index < 0 ? 0 :
 			index > files->builtin_file_count - 1 ? files->builtin_file_count - 1 : index;
-		if (bounded_index == index && (dword)size <= sizeof(files->builtin_files[index].data))
+		if (bounded_index == index && (dword)data_size_bytes <= sizeof(files->builtin_files[index].data))
 		{
-			memcpy(buffer, files->builtin_files[index].data, size);
+			memcpy(buffer, files->builtin_files[index].data, data_size_bytes);
 			task->done = true;
 			task->succeeded = true;
 			task->state = _saved_game_error_none;
@@ -85,7 +86,7 @@ bool saved_game_file_read_async(long file_index, void *buffer, long size, s_save
 		if (saved_game_file_get_location(file_index, &location) && location.language != NONE)
 		{
 			path.build(location.name, location.type);
-			result = saved_game_file_read_begin(buffer, size, false, task, path.text);
+			result = saved_game_file_read_begin(buffer, data_size_bytes, false, task, path.text);
 		}
 	}
 	return result;

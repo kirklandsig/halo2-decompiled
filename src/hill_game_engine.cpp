@@ -350,7 +350,7 @@ void c_hill_game_engine::update()
 				occupants |= 1 << (byte)iterator.datum_index;
 		}
 
-		// Clients need the new occupants for marker colors even when the same team holds the hill.
+		// Record and replicate occupant changes; hill_color checks each bit against living units.
 		word previous = ((s_hill_move_state *)g_hill_game_state)->occupant_mask;
 		if (occupants != previous)
 		{

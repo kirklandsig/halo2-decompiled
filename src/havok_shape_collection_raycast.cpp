@@ -22,7 +22,7 @@ c_havok_ray_test_result c_havok_shape_collection::havok_collection_cast_ray(s_ha
 	result.value = 0;
 	if (ray->filter == 0)
 	{
-		for (long key = first_key(); key != -1; key = next_key(key))
+		for (long key = first_key(); key != NONE; key = next_key(key))
 		{
 			if (part(key, buffer)->cast_ray(ray, hit).value)
 			{
@@ -33,7 +33,7 @@ c_havok_ray_test_result c_havok_shape_collection::havok_collection_cast_ray(s_ha
 	}
 	else
 	{
-		for (long key = first_key(); key != -1; key = next_key(key))
+		for (long key = first_key(); key != NONE; key = next_key(key))
 		{
 			if (ray->filter->accepts(ray, this, key).value)
 			{

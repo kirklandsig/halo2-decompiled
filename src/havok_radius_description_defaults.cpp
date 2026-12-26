@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Convex shape descriptions take their initial radius from a shared default of 0.05.
+// Convex shape descriptions that have a radius share an initial value of 0.05.
 
 struct s_havok_shape_description
 {

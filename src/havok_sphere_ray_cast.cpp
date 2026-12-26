@@ -11,7 +11,8 @@ inline float havok_sphere_ray_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
 	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 	return result;
 }
 
@@ -32,6 +33,7 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 	__m128 origin;
 	if (projection * projection > length_squared * radius_squared * 100.0f)
 	{
+		// With the closest point over ten radii away, a segment shorter than one radius cannot reach the sphere.
 		if (length_squared < radius_squared)
 			return s_havok_sphere_cast_answer(false);
 		projection = -projection;
@@ -51,13 +53,16 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 		return s_havok_sphere_cast_answer(false);
 	coefficient = -coefficient;
 	float numerator = coefficient - sqrt(discriminant);
+	// Restore the distance to the shifted origin in units of the fraction's denominator.
 	numerator += projection;
 	if (numerator >= length_squared || numerator < 0.0f)
 		return s_havok_sphere_cast_answer(false);
 	float fraction = numerator / length_squared;
 	hit->fraction = fraction;
 	__m128 scale = _mm_set_ps1(fraction);
-	__m128 point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_vector_ones, scale), segment->start), _mm_mul_ps(scale, segment->end));
+	__m128 point = _mm_add_ps(
+		_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_vector_ones, scale), segment->start),
+		_mm_mul_ps(scale, segment->end));
 	hit->normal = point;
 	float inverse_radius = 1.0f / radius;
 	hit->part = -1;

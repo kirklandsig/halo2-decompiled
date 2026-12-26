@@ -22,7 +22,7 @@ enum
 #define POOL_BITMAP_BYTES(count) ((((count) + k_bits_per_dword_mask) >> k_bits_per_dword_shift) * (long)sizeof(dword))
 
 // Allocates a pool with its records and used bits in one block. The records start at a multiple of
-// 1 << alignment_bits. The pool is not valid until record_pool_activate is called.
+// 1 << alignment_bits. The new pool starts invalid, with its records still uninitialized.
 // @retail 0x16b570
 s_record_pool *data_new(const char *name, long maximum_count, long size,
 	long alignment_bits, c_data_allocator *allocator)
@@ -165,39 +165,39 @@ long record_pool_allocate(s_record_pool *pool)
 	long new_datum_handle = NONE;
 	long index = pool->first_free_index;
 	long high_water = pool->high_water_index;
-	long new_index = NONE;
+	long slot_index = NONE;
 
 	// Reuse a hole before extending the occupied range.
 	for (; index < pool->high_water_index; index++)
 	{
 		if (!(pool->bitmap[index >> k_bits_per_dword_shift] & (1 << (index & k_bits_per_dword_mask))))
 		{
-			new_index = index;
+			slot_index = index;
 			break;
 		}
 	}
 
-	if (new_index == NONE)
+	if (slot_index == NONE)
 	{
 		if (high_water < pool->maximum_count)
 		{
-			new_index = high_water;
+			slot_index = high_water;
 		}
 	}
 
-	if (new_index != NONE)
+	if (slot_index != NONE)
 	{
-		byte *datum = pool->data + pool->size * new_index;
+		byte *datum = pool->data + pool->size * slot_index;
 
-		pool->bitmap[new_index >> k_bits_per_dword_shift] |= 1 << (new_index & k_bits_per_dword_mask);
+		pool->bitmap[slot_index >> k_bits_per_dword_shift] |= 1 << (slot_index & k_bits_per_dword_mask);
 		pool->actual_count++;
-		pool->first_free_index = new_index + 1;
-		if (pool->high_water_index <= new_index)
+		pool->first_free_index = slot_index + 1;
+		if (pool->high_water_index <= slot_index)
 		{
-			pool->high_water_index = new_index + 1;
+			pool->high_water_index = slot_index + 1;
 		}
 
-		// Keep the salt assignment here so allocation needs no call to record_pool_clear_new_record.
+		// The new salt distinguishes this occupant from the previous one at the same slot.
 		memset(datum, 0, pool->size);
 		((s_record_pool_slot *)datum)->salt_bits = pool->next_salt;
 		pool->next_salt++;
@@ -206,14 +206,15 @@ long record_pool_allocate(s_record_pool *pool)
 			pool->next_salt = k_datum_salt_high_bit;
 		}
 
-		new_datum_handle = (((s_record_pool_slot *)datum)->salt << k_datum_salt_shift) | new_index;
+		new_datum_handle = (((s_record_pool_slot *)datum)->salt << k_datum_salt_shift) | slot_index;
 	}
 
 	return new_datum_handle;
 }
 
 // Allocates the record at the given datum index. This consumes the pool's next salt even though
-// the supplied salt replaces it. Returns -1 if the record is in use or outside the pool.
+// the supplied salt replaces it. The caller must supply a nonzero salt because zero marks a free slot.
+// Returns NONE if the record is in use or outside the pool.
 // @retail 0x16b910
 long datum_new_at_index_with_salt(s_record_pool *pool, long datum_index)
 {

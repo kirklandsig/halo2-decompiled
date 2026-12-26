@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Retreat from a threat, or enlist an ally to track a target during a search.
+// Retreat from a threat, or enlist a searching ally to provide covering fire.
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -94,7 +94,7 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
-		if (view && view->search_mode == _search_inactive)
+		if (view && view->search_mode == 0)
 		{
 			real best_weight = 0.0f;
 			long nearest_ally_index = NONE;
@@ -138,7 +138,7 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 				}
 			}
 
-			// Offer tracking as a child of the ally's search for one second.
+			// Offer ally support after inspection in the ally's search for one second.
 			if (nearest_ally_index != NONE)
 			{
 				s_actor_view *supporter = actor_get(nearest_ally_index);
@@ -147,7 +147,8 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 				supporter->support_behavior_type = _behavior_track_target;
 				supporter->support_dialogue_type = _dialogue_support_tracking;
 				actor_behavior_queue_request(nearest_ally_index, _behavior_support_ally,
-					g_game_time_globals->ticks_per_second, k_actor_priority_high, _behavior_target_search, _behavior_inspect, _insertion_after);
+					g_game_time_globals->ticks_per_second, k_actor_priority_high,
+					_behavior_target_search, _behavior_inspect, _insertion_after);
 			}
 		}
 	}
@@ -164,7 +165,9 @@ s_slot_child g_actor_behavior_retreat_group_child_table[] =
 	{_behavior_retreat_wait, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
-long g_actor_behavior_retreat_group_mask = k_retreat_wait_states;
+/* The actor states in which the behavior may run: bits 0 to 9 stand for the alert states, bits 10 to 12 for
+   an actor on foot, driving or riding along. It is copied into the handler at start-up. */
+long g_actor_behavior_retreat_group_mask = 0x1ffc;
 
 s_slot_handler_1 g_actor_behavior_retreat_group =
 {

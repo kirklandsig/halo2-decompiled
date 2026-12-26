@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Temporary arrays of words, pairs and vectors use the same layout as those in havok_axis_sweep.cpp.
-// Each array rounds the block size up to a multiple of 16 bytes for both allocation and release.
+// Temporary arrays of words, pairs and vectors keep the original stack block even if they grow.
+// The destructor returns that block using its original capacity, rounded up to a 16-byte allocation.
 #include "havok_stack_arrays.h"
 
 // @retail 0x30d740

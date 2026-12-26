@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /GL- /GX
 // The motion deactivator tracks position and rotation against strict and relaxed limits.
-// It uses the shape's squared radius to account for its size.
+// Each sleep test multiplies the squared change in rotation by the shape's squared radius.
 
 #include "havok_motion_deactivator.h"
 #include <float.h>
@@ -33,7 +33,7 @@ void *c_havok_motion_deactivator::get_type_descriptor()
 // After the base destructor runs, havok_deactivator_free returns the block under tag 0x26.
 // @retail 0x3146e0 deleting c_havok_motion_deactivator
 
-// Both histories start with positions outside the normal range and identity rotations.
+// Both histories start at FLT_MAX so the first sleep tests save the body's actual pose.
 // The radius is half the diagonal of the shape's bounding box. A missing shape sets radius_squared to -1.
 // @retail 0x314710
 c_havok_motion_deactivator::c_havok_motion_deactivator(hkEntity *entity)
@@ -53,7 +53,8 @@ c_havok_motion_deactivator::c_havok_motion_deactivator(hkEntity *entity)
 	update_radius_squared((c_havok_deactivation_shape const *)((c_havok_entity_configuration const *)entity)->collision_shape);
 }
 
-// The serialized form supplies the limits and the cached squared radius.
+// Restore the limits and start fresh pose histories. The description stores the squared
+// radius as the bits of a float in a long.
 // @retail 0x3147c0
 c_havok_motion_deactivator::c_havok_motion_deactivator(s_havok_deactivation_settings const *description)
 {

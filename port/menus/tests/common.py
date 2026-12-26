@@ -227,7 +227,7 @@ def variant_setting_fields():
     """The place of each of a variant's settings, by its number: (its kind, its offset, its bit). The source names
     them (game_variant_fields.cpp, their bits in game_variant_validation.h), and the compiler says where they are under
     the console's layout."""
-    text = read_file(os.path.join(ROOT, "src", "game_variant_fields.cpp"))
+    text = re.sub(r"//[^\n]*", "", read_file(os.path.join(ROOT, "src", "game_variant_fields.cpp")))
     constants = dict((name, int(number, 0)) for name, number in re.findall(
         r"\b(\w*variant_\w+) = (0x[0-9a-f]+|\d+)\b",
         read_file(os.path.join(ROOT, "include", "game_variant_validation.h")) + text))

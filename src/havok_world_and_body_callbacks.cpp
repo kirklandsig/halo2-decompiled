@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// The Havok type descriptors use these callbacks to initialize world settings and copy
-// properties and motion between a rigid body and its description.
+// The Havok type descriptors use these callbacks to initialize world settings and to
+// export and apply rigid body settings. Only export copies the body's pose.
 #include <new>
 #include "havok_motion_description.h"
 #include "havok_world_and_body_callbacks.h"
@@ -10,7 +10,7 @@ struct s_havok_world_settings
 	s_havok_world_settings();
 };
 
-// The caller supplies the storage for the default world settings.
+// The world descriptor reserves 0x90 bytes for the settings defined in havok_world_defaults.cpp.
 // @retail 0x3112a0
 void __cdecl havok_world_settings_initialize(void *block)
 {

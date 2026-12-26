@@ -55,10 +55,11 @@ void __stdcall online_messages_enumerate(DWORD controller_index, s_online_messag
 	}
 }
 
-// Both plain messages and game invitations look for a game invite from this sender.
-// A friend request excludes only clan invitations, and a clan invitation excludes only friend requests.
+// The caller passes an e_selected_player_source. Its values coincide with the message kinds below.
+// Friends excludes clan invitations, Clan excludes friend requests, and Recent Players and Postgame
+// require a game invitation. The default mode excludes both friend requests and clan invitations.
 // @retail 0x8e7e0
-bool online_messages_find_from(const XUID *sender, DWORD controller_index, long kind)
+bool online_messages_find_from(const XUID *sender, DWORD controller_index, long menu_mode)
 {
 	bool found = false;
 	s_online_message_entry entries[k_maximum_messages];
@@ -69,9 +70,9 @@ bool online_messages_find_from(const XUID *sender, DWORD controller_index, long 
 	{
 		s_online_message_entry *entry = &entries[i];
 		if (*(ULONGLONG *)&entry->sender_xuid_low == sender->qwUserID &&
-			(kind == _online_message_kind_friend_request || !TEST_FIELD_BIT(entry->flag_bits.is_friend_request)) &&
-			(kind == _online_message_kind_clan_invite || !TEST_FIELD_BIT(entry->flag_bits.is_clan_invite)) &&
-			(kind != _online_message_kind_game_invite && kind != _online_message_kind_plain ||
+			(menu_mode == _online_message_kind_friend_request || !TEST_FIELD_BIT(entry->flag_bits.is_friend_request)) &&
+			(menu_mode == _online_message_kind_clan_invite || !TEST_FIELD_BIT(entry->flag_bits.is_clan_invite)) &&
+			(menu_mode != _online_message_kind_game_invite && menu_mode != _online_message_kind_plain ||
 				TEST_FIELD_BIT(entry->flag_bits.is_game_invite)))
 		{
 			found = true;
@@ -249,7 +250,8 @@ void online_message_block_set_text(s_online_message_block *block, const wchar_t 
 	block_text[k_online_message_text_length - 1] = 0;
 }
 
-// The limit is in bytes. A recording that exactly fills the buffer is already too large.
+// The block borrows the recording's address. The size is in bytes and the duration in milliseconds.
+// A recording that exactly fills the buffer is already too large.
 // @retail 0x8ef60
 void online_message_block_set_voice(s_online_message_block *block, long voice_size, long voice_recording,
 	long voice_duration)
@@ -324,7 +326,7 @@ bool online_message_property_size_valid(long property, DWORD size)
 	return valid;
 }
 
-// Sets a property of the message to send. An unknown property or a wrong size makes the message fail.
+// An unknown property or a wrong size fails the draft. The return value of XOnlineMessageSetProperty is ignored.
 // @retail 0x8f4b0
 void online_message_block_set_property(s_online_message_block *block, long property, const void *contents, DWORD size)
 {
@@ -422,7 +424,7 @@ void online_message_block_create(s_online_message_block *block, long controller_
 		DWORD flags;
 		WORD property_count;
 
-		// Choose how the service will deliver the message.
+		// The service numbers message types differently from the draft's message kinds.
 		switch (block->message_kind)
 		{
 		case _online_message_kind_friend_request:
@@ -478,10 +480,9 @@ void online_message_block_create(s_online_message_block *block, long controller_
 	}
 }
 
-/* The same lookup in several forms: the session id under which the online service lists the current session,
-   or null if it has none. network_session_interface_get_listing_id does the same. Written this way to match
-   the original's code. */
-/* Optimization is off for this one function to match the original's code. */
+/* Game invitations carry the live party's listing ID. These helpers look it up for the message property. The send
+   itself calls network_session_interface_get_listing_id. Written this way to match the original's code. Optimization
+   is off for this one function to match the original's code. */
 #pragma optimize("g", off)
 PRIVATE __forceinline s_session_id *online_message_get_session_id(c_network_game_session *session, long session_state)
 {
@@ -720,8 +721,8 @@ HRESULT online_message_block_send_message(long controller_index, s_online_messag
 	return result;
 }
 
-// The wait screen owns the draft until the send finishes. A clan invitation also invalidates
-// the cached clan details, even on failure.
+// The wait screen calls this on every update. Leave the draft with it while the task runs.
+// Once the wait ends, free the draft and invalidate cached clan details for a clan invitation, even on failure.
 // @retail 0x8f960
 void __stdcall online_message_block_send_finished(c_online_task_screen *screen)
 {

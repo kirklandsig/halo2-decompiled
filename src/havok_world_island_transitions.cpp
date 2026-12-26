@@ -36,7 +36,7 @@ static __forceinline void havok_world_release_queued_reference(void *pointer)
 		}
 		else
 		{
-			// Calling slot 0 skips the null check in delete to match the original's code.
+			// Call the deleting destructor directly to avoid a second null check.
 			((c_havok_queued_world_reference *)object)->destroy(1);
 		}
 	}
@@ -86,10 +86,10 @@ public:
 
 // The queue retains the body so the request follows it if its island changes before integration.
 // @retail 0x30cc20
-void hkWorld::havok_world_queue_body_deactivation(void *pending)
+void hkWorld::havok_world_queue_body_deactivation(void *body)
 {
-	pending_deactivations.append(pending);
-	((c_havok_referenced_object *)pending)->reference_count++;
+	pending_deactivations.append(body);
+	((c_havok_referenced_object *)body)->reference_count++;
 }
 
 // A sleeping island moves to the inactive list. The last active island takes its old slot
@@ -108,8 +108,8 @@ void hkWorld::havok_world_deactivate_island(c_havok_body_group *island)
 }
 
 // Waking an island resets both sleep timers before world and body listeners run.
-// After the callbacks, the broad phase queues new pairs assigned to this island if the bodies
-// belong to different islands.
+// After the callbacks, another island finding a pair with this one must queue the pair
+// here until this island can accept pairs directly again.
 // @retail 0x30ccd0
 void hkWorld::havok_world_activate_island(c_havok_body_group *island)
 {
@@ -130,10 +130,10 @@ void hkWorld::havok_world_activate_island(c_havok_body_group *island)
 
 // The queue keeps the entity alive until the world can compact its listener, constraint and action lists.
 // @retail 0x30cd50
-void hkWorld::havok_world_queue_entity_compaction(void *pending)
+void hkWorld::havok_world_queue_entity_compaction(void *entity)
 {
-	((c_havok_referenced_object *)pending)->reference_count++;
-	pending_compactions.append(pending);
+	((c_havok_referenced_object *)entity)->reference_count++;
+	pending_compactions.append(entity);
 }
 
 struct s_havok_queued_constraint_body
@@ -165,10 +165,10 @@ void c_havok_world_constraint_removal_view::havok_world_flush_constraint_removal
 {
 	for (long i = 0; i < pending_constraint_removals.size; i++)
 	{
-		s_havok_queued_constraint *contact = (s_havok_queued_constraint *)pending_constraint_removals.data[i];
-		if (contact->owner->handler != 0)
+		s_havok_queued_constraint *constraint = (s_havok_queued_constraint *)pending_constraint_removals.data[i];
+		if (constraint->owner->handler != 0)
 		{
-			havok_world_remove_constraint(contact);
+			havok_world_remove_constraint(constraint);
 		}
 		havok_world_release_queued_reference(pending_constraint_removals.data[i]);
 	}
@@ -227,7 +227,8 @@ void c_havok_island_deactivation_queue::havok_world_cancel_body_deactivation(c_h
 	{
 		if (entries.data[i] == entry)
 		{
-			// The second search starts at the front to match the original's code.
+			// The second search starts at the front to match the original's code. With duplicates it can find an
+			// earlier slot than i.
 			entries.fill_from_last(entries.index_of(entry));
 			entry->reference_count--;
 			if (entry->reference_count == 0)

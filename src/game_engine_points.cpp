@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* Looks up the score that counts for a player in a multiplayer match. */
+/* Looks up the current round score used to announce how many points a player or team needs to win. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -24,7 +24,8 @@ long game_engine_get_player_score(dword player_index)
 	{
 		s_player_datum *player = PLAYER_DATUM_AT(player_index);
 		bool uses_teams = false;
-		// Reuse the engine pointer from the score lookup so the compiler keeps a single load.
+
+		// Keep the second engine test. Bit 0 of the variant selects team scoring.
 		if (engine)
 		{
 			uses_teams = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);

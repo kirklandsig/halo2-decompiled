@@ -15,15 +15,15 @@ void __cdecl havok_welder_query_closest_points(s_havok_child_query_body const *a
 	havok_tree_query_closest_points(a, &child, input, collector);
 }
 
-// The tree agent checks its children against the new filter. When the wrapper is first,
-// havok_reversed_welder_update_filter supplies the same tree with the arguments reversed.
+// The outer wrapper contains the tree, which in turn contains the child collection.
+// havok_reversed_welder_update_filter also passes the tree second when the wrapper comes first.
 // @retail 0x2fac30
-void c_havok_bounded_pair_agent::havok_welder_update_filter(s_havok_tree_type_view **other, s_havok_tree_body_view const *description, s_havok_tree_filter_context const *context)
+void c_havok_bounded_pair_agent::havok_welder_update_filter(s_havok_tree_type_view **other, s_havok_tree_body_view const *wrapper_body, s_havok_tree_filter_context const *context)
 {
-	s_havok_tree_body_view wrapped;
-	wrapped.placement = description->placement;
-	wrapped.parent = description;
-	wrapped.shape = (s_havok_tree_collection_wrapper const *)description->shape->inner;
-	wrapped.key = description->key;
-	havok_tree_agent_update_filter(other, &wrapped, context);
+	s_havok_tree_body_view tree_body;
+	tree_body.placement = wrapper_body->placement;
+	tree_body.parent = wrapper_body;
+	tree_body.shape = (s_havok_tree_collection_wrapper const *)wrapper_body->shape->inner;
+	tree_body.key = wrapper_body->key;
+	havok_tree_agent_update_filter(other, &tree_body, context);
 }

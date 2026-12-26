@@ -42,7 +42,8 @@ void sorted_records_draw_begin(void)
 }
 
 // The operation, the destination factor and the source factor of each blend mode, in the order of
-// e_render_blend_mode. The last two modes have none, and only _blend_mode_off skips the lookup.
+// e_render_blend_mode. The last two slots are placeholders. _blend_mode_off skips the lookup
+// and the enum names no mode for slot 11.
 dword const g_render_blend_operation_table[k_blend_mode_table_count] = {
 	D3DBLENDOP_ADD, D3DBLENDOP_ADD, D3DBLENDOP_ADD, D3DBLENDOP_ADD,
 	k_blend_operation_target_minus_source, k_blend_operation_minimum, k_blend_operation_maximum,
@@ -98,15 +99,15 @@ real g_shadow_map_vertex_constants[k_shadow_row_count * 4];
 #include "render_targets.h"
 #include "vertex_inputs.h"
 
-// The place of a value in a range, as 0 to 1. Nothing here calls it.
+// The lower bound maps to 0 and the upper to 1. Values outside the range are not clamped.
 PRIVATE real normalize(real value, real lower, real upper)
 {
 	return (value - lower) / (upper - lower);
 }
 
-// Stretches a window of the view over the whole shadow map and sets the map to its full size of 512 by 512.
-// Both rectangles hold x0, x1, y0, y1. A flag of the light tells light_shadow_receiver_pass_variant that the
-// map has such a window.
+// Stretch the projected bounds of an object's shadow marker over the full 512 by 512 shadow map.
+// Both rectangles hold x0, x1, y0, y1. The horizontal coordinate runs in reverse.
+// The fitted map selects _shadow_receiver_marked_object in light_shadow_receiver_pass_variant.
 // @retail 0x494b0
 void shadow_map_fit_window(real const *window, real const *bounds)
 {
@@ -123,8 +124,11 @@ void shadow_map_fit_window(real const *window, real const *bounds)
 	g_shadow_map_vertex_constants[k_shadow_row_map_size + 1] = 512.0f;
 	g_shadow_map_vertex_constants[k_shadow_row_window] = scale_x;
 	g_shadow_map_vertex_constants[k_shadow_row_window + 1] = scale_y;
-	(*(dword *)&g_render_targets[_render_target_shadow_map].elements[0][4]) = (*(dword *)&g_render_targets[_render_target_shadow_map].sub_header[4]) = (*(byte *)&g_render_targets[_render_target_shadow_map].is_linear) ? k_shadow_map_packed_size : 0;
-	(*(dword *)&g_render_targets[_render_target_shadow_map].height) = (*(dword *)&g_render_targets[_render_target_shadow_map].width) = k_shadow_map_size;
+	(*(dword *)&g_render_targets[_render_target_shadow_map].elements[0][4]) =
+		(*(dword *)&g_render_targets[_render_target_shadow_map].sub_header[4]) =
+		(*(byte *)&g_render_targets[_render_target_shadow_map].is_linear) ? k_shadow_map_packed_size : 0;
+	(*(dword *)&g_render_targets[_render_target_shadow_map].height) =
+		(*(dword *)&g_render_targets[_render_target_shadow_map].width) = k_shadow_map_size;
 	g_shadow_map_vertex_constants[k_shadow_row_map_size + 2] = k_maximum_depth;
 	g_shadow_map_vertex_constants[k_shadow_row_map_size + 3] = 1.0f;
 	g_shadow_map_vertex_constants[k_shadow_row_window + 2] = scale_x * left * -512.0f;
@@ -133,12 +137,13 @@ void shadow_map_fit_window(real const *window, real const *bounds)
 	D3DDevice_SetVertexShaderConstantFast(_vertex_constant_shadow_map, g_shadow_map_vertex_constants, k_shadow_row_count);
 }
 
-// Sets the depth clip, multisample and polygon offset states for drawing into the shadow map. The two
-// shadow maps clip differently.
+// Set multisampling and polygon offset for the shadow map. Object shadows clamp depths outside
+// the range. Other shadows discard them.
 // @retail 0x495e0
 void shadow_map_states_begin(void)
 {
-	dword value = test_bit(g_render_view_storage.flags, _view_light_is_object_shadow_bit) ? k_depth_clip_control_clamp : k_depth_clip_control_cut;
+	dword value = test_bit(g_render_view_storage.flags, _view_light_is_object_shadow_bit) ?
+		k_depth_clip_control_clamp : k_depth_clip_control_cut;
 	g_render_state_cache[_render_state_depth_clip_control] = value;
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, value);
 	value = g_render_shadow_multisample_enabled ? 2 : 0;
@@ -175,7 +180,7 @@ void shadow_compare_states_begin(void)
 {
 	g_render_state_cache[D3DRS_SHADOWFUNC] = D3DCMP_GREATER;
 	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, D3DCMP_GREATER);
-	g_render_state_cache[_render_state_depth_clip_control] = 0x10;
+	g_render_state_cache[_render_state_depth_clip_control] = k_depth_clip_control_clamp;
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, k_depth_clip_control_clamp);
 	g_render_state_cache[_render_state_cull_mode] = g_render_cull_mode;
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, g_render_cull_mode);
@@ -185,6 +190,7 @@ void shadow_compare_states_begin(void)
 // @retail 0x49740
 void shadow_compare_states_end(void)
 {
+	// Here 0x200 turns off shadow comparison. It happens to equal the map width.
 	g_render_state_cache[D3DRS_SHADOWFUNC] = k_shadow_map_size;
 	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, 0x200);
 	g_render_state_cache[_render_state_depth_clip_control] = 0;
@@ -213,8 +219,8 @@ void material_detail_update_scales(void)
 		g_material_detail_scales[_material_detail_cutscene] *= 2.0f;
 }
 
-// Sets the sampler states of a texture stage. Flag 1 gives border instead of wrap addressing, flag 2 point
-// instead of linear filtering. The flags are read through a pointer to match the original's code.
+// Mask 1 selects border addressing for U and V instead of wrap. Mask 2 selects point filtering instead of linear for
+// magnification, minification and mip levels. The flags are read through a pointer to match the original's code.
 // @retail 0x47ea0
 void texture_stage_set_sampler_flags(short stage, byte flags)
 {
@@ -248,9 +254,9 @@ void texture_stage_set_sampler_flags(short stage, byte flags)
 	sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
 }
 
-/* Requests a type 0 bitmap from the tag, using a fallback for an empty tag or a different type.
-   NONE selects the default tag directly. A pending request returns true and leaves the sampler
-   states alone. Otherwise the sampler flags take effect. */
+/* Request a flat bitmap. An empty group or a different bitmap type selects bitmap 1 of the
+   default flat bitmap tag. NONE selects round_spot at the requested index instead.
+   A pending request returns true and leaves the sampler states alone. */
 // @retail 0x47fd0
 bool texture_stage_set_bitmap(long tag, short stage, short index, byte flags)
 {

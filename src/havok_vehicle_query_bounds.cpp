@@ -39,12 +39,15 @@ void havok_component_update_query_bounds(s_havok_component *component, transform
 			(bounds[0].hi - bounds[0].lo) * 0.5f,
 			(bounds[1].hi - bounds[1].lo) * 0.5f,
 			(bounds[2].hi - bounds[2].lo) * 0.5f);
+
 		box.local_to_world.m_rotation.m_col0.set(transform->forward.i, transform->forward.j, transform->forward.k);
 		box.local_to_world.m_rotation.m_col1.set(transform->left.i, transform->left.j, transform->left.k);
 		box.local_to_world.m_rotation.m_col2.set(transform->up.i, transform->up.j, transform->up.k);
 		box.position.set(transform->position.x, transform->position.y, transform->position.z);
 		box.local_to_world.m_translation = box.position;
-		havok_box_compute_bounds((__m128 const *)&box.local_to_world, &box.half_extents.m_quad, &box.local_center.m_quad, 0.0f, box.world_bounds);
+
+		havok_box_compute_bounds((__m128 const *)&box.local_to_world, &box.half_extents.m_quad,
+			&box.local_center.m_quad, 0.0f, box.world_bounds);
 		((c_havok_query_bounds_volume *)component->query_bounds_volume)->havok_bounds_volume_set_corners(box.world_bounds);
 	}
 }

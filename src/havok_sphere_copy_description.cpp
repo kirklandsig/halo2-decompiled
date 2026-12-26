@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// A sphere description needs only the user value and radius shared by rounded shapes.
+// The two words of a sphere description hold the user value and the radius, in that order.
+// The common exporter copies the radius bits unchanged.
 struct s_havok_rounded_shape_values
 {
 	long field_0;

@@ -1,5 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
+// Restore the physics mode selected by the biped's definition and death state.
+// unit_revive clears the death flag before asking for the default mode again.
+
 #include "unit_record.h"
 #include "globals.h"
 #include "biped_physics_reset.h"

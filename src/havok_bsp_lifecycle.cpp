@@ -78,12 +78,15 @@ void havok_start_structure_simulation()
 	g_havok_components->valid = true;
 	record_pool_release_all(g_havok_components);
 	g_havok_components_enabled = true;
+
+	// Build the fixed body before creating the world that will receive it.
 	havok_bsp_create_structure_shapes();
 	havok_world_create();
 	if (!g_havok_memory_mode_locked)
 		g_havok_memory_phase = _havok_memory_phase_runtime;
 	if (!g_havok_scratch_pool)
 		havok_scratch_pool_initialize();
+
 	havok_world_add_entity(g_havok_bsp_rigid_body, false);
 	g_havok_bsp_rigid_body->havok_body_add_contact_listener((long)g_havok_bsp_contact_listener);
 	havok_objects_rebuild();
@@ -103,7 +106,9 @@ void havok_stop_structure_simulation()
 	havok_objects_detach_all();
 	if (!g_havok_memory_mode_locked)
 		g_havok_memory_phase = _havok_memory_phase_startup;
-	((c_physics_body_island_view *)g_havok_bsp_rigid_body)->entity_observer_detach((c_havok_entity_observer *)g_havok_bsp_contact_listener);
+
+	((c_physics_body_island_view *)g_havok_bsp_rigid_body)->entity_observer_detach(
+		(c_havok_entity_observer *)g_havok_bsp_contact_listener);
 	--g_havok_world_entity_count;
 	g_physics_simulation_world->entity_world_remove((hkEntity *)g_havok_bsp_rigid_body);
 	havok_recover_pending_islands();
@@ -113,7 +118,8 @@ void havok_stop_structure_simulation()
 	havok_components_dispose();
 	g_impacts->valid = false;
 	g_impact_arrays->valid = false;
-	// This sets the depth to NONE. It is written this way to match the original's code.
+
+	// Restore the inactive save/load depth (NONE). It is written this way to match the original's code.
 	memset(&g_havok_save_load_depth, 0xff, sizeof(g_havok_save_load_depth));
 	delete (c_havok_bsp_contact_listener *)g_havok_bsp_contact_listener;
 	g_havok_bsp_contact_listener = NULL;

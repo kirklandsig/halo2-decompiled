@@ -51,7 +51,8 @@ struct s_havok_fixed_body_description : s_havok_body_description
 	{
 		if ((pairs.capacity_and_flags & 0x80000000) == 0)
 		{
-			g_havok_block_allocator->release_block(pairs.data, (pairs.capacity_and_flags & 0x7fffffff) * sizeof(s_havok_description_property), 0x12);
+			g_havok_block_allocator->release_block(pairs.data,
+				(pairs.capacity_and_flags & 0x7fffffff) * sizeof(s_havok_description_property), 0x12);
 		}
 	}
 };
@@ -110,6 +111,8 @@ struct s_havok_world_option
 	unsigned char field_0;
 };
 
+// Several floating-point settings are copied as raw words here. Their defaults and
+// units are in havok_world_defaults.cpp.
 struct s_havok_world_settings
 {
 	__m128 gravity_vector;
@@ -162,6 +165,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 			->havok_text_stream_write_string("]. **");
 		g_havok_error_handler->report("Error", 0x53c94b42, buffer, ".\\world\\hkWorld.cpp", 0xa74);
 	}
+
 	// Fixed body IDs count down. Other bodies and query volumes share the counter that counts up.
 	next_id = 1;
 	next_fixed_id = 0xfffffff;
@@ -178,15 +182,15 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	update_pair_capacity = pair_capacity / 2;
 	slots = new c_havok_pair_dispatch_table();
 	volume_pair_listener = new c_havok_world_volume_listener();
-	// The 8 by 8 table starts with empty listeners. A body has type 1 and a volume has type 2.
+	// The 8 by 8 table starts with default_contact_factory listeners. A body has type 1 and a volume has type 2.
 	// Slots 10, 17 and 18 cover both orders of a body and a volume, and pairs of volumes.
 	slots->havok_broadphase_set_pair_listener(10, volume_pair_listener);
 	slots->havok_broadphase_set_pair_listener(17, volume_pair_listener);
 	slots->havok_broadphase_set_pair_listener(18, volume_pair_listener);
-	c_havok_contact_constraint_factory *empty = new c_havok_contact_constraint_factory(this);
+	c_havok_contact_constraint_factory *default_contact_factory = new c_havok_contact_constraint_factory(this);
 	// Each of the dispatcher's 64 response pairs takes a reference to the default contact factory.
-	dispatcher = new s_havok_world_collision_dispatcher(havok_get_empty_pair_agent, (c_havok_referenced_object *)empty);
-	havok_reference_remove((c_havok_reference_counted *)empty);
+	dispatcher = new s_havok_world_collision_dispatcher(havok_get_empty_pair_agent, (c_havok_referenced_object *)default_contact_factory);
+	havok_reference_remove((c_havok_reference_counted *)default_contact_factory);
 	collision_filter = new c_havok_world_default_filter();
 	collision_input = new s_havok_collision_query_settings();
 	collision_input->dispatcher = dispatcher;
@@ -204,7 +208,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	((c_havok_pair_factory_setup *)this)->havok_world_register_contact_factories();
 	// The fixed island belongs to neither list. Motion kind 7 fixes the body in place.
 	fixed_island = new c_havok_simulation_island((long)this);
-	fixed_island->list_index = -1;
+	fixed_island->list_index = NONE;
 	fixed_island->is_awake.s_havok_island_state_flag::s_havok_island_state_flag(false);
 	fixed_island->can_add_pairs_directly.s_havok_island_state_flag::s_havok_island_state_flag(true);
 	{
@@ -214,6 +218,8 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 		fixed_body = new c_havok_rigid_body(&fixed);
 		((hkWorld *)this)->entity_world_insert((hkEntity *)fixed_body);
 	}
+
+	// The simulation step takes a copy of the query input and shares its contact and cast settings.
 	step_collision_input = *(s_havok_collision_input_fields *)collision_input;
 	s_havok_solver_step_parameters &steps = solver_parameters;
 	steps.field_0 = 1.0f;

@@ -36,7 +36,8 @@ void __stdcall biped_on_bsp_unload(long biped_index)
 	biped->ground_probe_time = NONE;
 }
 
-// A nonflying biped can start one collision radius above its placement point.
+// A nonflying biped with a centered shape uses the lower sphere center as its origin.
+// Move that origin one radius along the placement's up axis.
 // @retail 0xdc4c0
 void __stdcall biped_offset_spawn_by_radius(s_object_placement_data *placement)
 {
@@ -80,7 +81,7 @@ bool __stdcall biped_query_function_value(long biped_index, long function_name, 
 {
 	s_biped_record *biped = (s_biped_record *)OBJECT_DATUM_AT(biped_index);
 	s_biped_definition *definition = (s_biped_definition *)g_tag_instances[biped->definition_index & 0xffff].bytes;
-	bool result = false;
+	bool has_value = false;
 	real raw_magnitude = 0.0f;
 	real clamped_magnitude;
 
@@ -95,7 +96,7 @@ bool __stdcall biped_query_function_value(long biped_index, long function_name, 
 		if (biped->biped_stun_ticks > 0)
 		{
 			raw_magnitude = 1.0f;
-			result = true;
+			has_value = true;
 			clamped_magnitude = raw_magnitude;
 			goto store_outputs;
 		}
@@ -108,7 +109,7 @@ bool __stdcall biped_query_function_value(long biped_index, long function_name, 
 				biped->linear_velocity.k * biped->linear_velocity.k) /
 				definition->biped.physics.flying_physics.max_velocity;
 clamp_magnitude:
-			result = true;
+			has_value = true;
 			if (raw_magnitude < 0.0f)
 				clamped_magnitude = 0.0f;
 			else if (raw_magnitude > 1.0f)
@@ -121,7 +122,7 @@ store_outputs:
 		}
 		break;
 	}
-	return result;
+	return has_value;
 }
 
 // Attached bipeds, surface followers and ragdolls may tilt. Otherwise level

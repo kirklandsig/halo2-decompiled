@@ -68,8 +68,8 @@ struct s_equipment_definition_view
 #define EQUIPMENT_GET(index) (((s_equipment_header_view *)g_object_headers->data)[(index) & 0xffff].object)
 #define EQUIPMENT_DEFINITION_GET(index) ((s_equipment_definition_view *)g_tag_instances[(index) & 0xffff].bytes)
 
-// Applies the scenario's flags to equipment that was just placed. Placed equipment is never cleaned up as
-// garbage and casts no shadow. Unless it is placed at rest, it starts 0.05 world units higher.
+// Placement exempts equipment from garbage collection and disables its shadow. Unless does_accelerate
+// is set, it ignores impulses until pickup. Equipment placed awake starts 0.05 world units higher.
 // @retail 0xf8090
 void __stdcall equipment_apply_scenario_placement(long equipment_index, s_scenario_equipment_view *placement)
 {

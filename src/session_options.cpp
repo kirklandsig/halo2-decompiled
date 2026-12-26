@@ -246,7 +246,7 @@ int __cdecl controller_index_compare(const void *left, const void *right)
 static inline long controller_index_next(long index)
 {
 	long next = NONE;
-	if (index >= 0 && index < MAXIMUM_PLAYERS_PER_MACHINE - 1)
+	if (index >= 0 && index < k_maximum_gamepads - 1)
 	{
 		next = index + 1;
 	}
@@ -263,8 +263,8 @@ void __stdcall session_options_add_local_players(long count, s_game_options *opt
 	options->local_machine = options->machines[0];
 	options->local_machine_valid = true;
 
-	long order[MAXIMUM_PLAYERS_PER_MACHINE];
-	bool used[MAXIMUM_PLAYERS_PER_MACHINE];
+	long order[k_maximum_gamepads];
+	bool used[k_maximum_gamepads];
 	long index;
 	for (index = 0; index != NONE; index = controller_index_next(index))
 	{
@@ -272,7 +272,6 @@ void __stdcall session_options_add_local_players(long count, s_game_options *opt
 		order[index] = NONE;
 	}
 
-	// Prefer an unused gamepad. Fill any remaining seats in controller order.
 	for (long i = 0; i < count; i++)
 	{
 		long controller = NONE;
@@ -302,7 +301,7 @@ void __stdcall session_options_add_local_players(long count, s_game_options *opt
 		order[i] = controller;
 		used[controller] = true;
 	}
-	qsort(order, MAXIMUM_PLAYERS_PER_MACHINE, sizeof(long), controller_index_compare);
+	qsort(order, k_maximum_gamepads, sizeof(long), controller_index_compare);
 
 	// Assign local slots in the sorted order, with one team per multiplayer slot.
 	memset(options->players, 0, sizeof(options->players));

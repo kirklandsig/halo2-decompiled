@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 
+// Convert a game matrix to Havok's three rotation columns and translation.
+
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include <xmmintrin.h>

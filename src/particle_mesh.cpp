@@ -68,7 +68,8 @@ void __stdcall particle_on_model_draw(s_particle_datum const *particle, s_partic
 	real scale_i = particle_evaluate_scalar_property(&definition->scale_x, inputs->values) * scale;
 	real scale_j = particle_evaluate_scalar_property(&definition->scale_y, inputs->values) * scale;
 	real scale_k = particle_evaluate_scalar_property(&definition->scale_z, inputs->values) * scale;
-	// The turn and the scale, and then the axes that they are relative to
+
+	// Choose the local axis of rotation and scale each of the model's three axes.
 	matrix3x3 rotation, basis;
 	switch (definition->orientation)
 	{
@@ -86,6 +87,8 @@ void __stdcall particle_on_model_draw(s_particle_datum const *particle, s_partic
 	vector3f_scale(&rotation.forward, scale_i, &rotation.forward);
 	vector3f_scale(&rotation.left, scale_j, &rotation.left);
 	vector3f_scale(&rotation.up, scale_k, &rotation.up);
+
+	// Orient the model in the world. Both along-motion modes point its up axis along the velocity.
 	switch (definition->orientation)
 	{
 	case _particle_model_faces_camera:
@@ -108,7 +111,8 @@ void __stdcall particle_on_model_draw(s_particle_datum const *particle, s_partic
 		break;
 	}
 	matrix3x3_concatenate(&basis, &rotation, &rotation);
-	// The rows of the transform with the position, the color, and the triangles
+
+	// Each vertex input holds one row of the transform, with the translation in its fourth component.
 	word *indices = definition->indices;
 	D3DDevice_SetVertexData4f(k_model_transform_input, rotation.forward.i, rotation.left.i, rotation.up.i, position->x);
 	D3DDevice_SetVertexData4f(k_model_transform_input + 1, rotation.forward.j, rotation.left.j, rotation.up.j, position->y);

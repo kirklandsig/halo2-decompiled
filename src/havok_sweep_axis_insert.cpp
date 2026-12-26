@@ -25,6 +25,7 @@ void s_havok_sweep_axis::havok_sweep_axis_insert_interval(long unused, long id, 
 {
 	long count = size + 2;
 	ensure_capacity(count);
+	// Start at the old upper sentinel. Entries above both new ends move two slots, those between them one.
 	s_havok_sweep_endpoint *entry = &data[count - 3];
 	size = count;
 	while (high <= entry->value)

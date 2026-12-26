@@ -5,6 +5,6 @@
 #include "sphere_motion.h"
 
 // @retail 0x311920
-c_havok_scaled_sphere_motion::c_havok_scaled_sphere_motion(void const *a, void const *b) : c_havok_sphere_motion(a, b)
+c_havok_scaled_sphere_motion::c_havok_scaled_sphere_motion(void const *position, void const *orientation) : c_havok_sphere_motion(position, orientation)
 {
 }

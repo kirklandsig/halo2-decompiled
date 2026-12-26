@@ -216,7 +216,8 @@ void obstacle_tangent_directions(point2f const *point, s_obstacle_list const *li
 #endif
 	if (distance > 0.0f)
 	{
-		tangent_directions(&direction, left, right, distance, obstacle->radius + radius + k_obstacle_tangent_clearance_margin, tangent_length);
+		tangent_directions(&direction, left, right, distance,
+			obstacle->radius + radius + k_obstacle_tangent_clearance_margin, tangent_length);
 	}
 	else
 	{
@@ -361,7 +362,8 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         location_find_for_position(&location, &raised);
     }
     long object_indices[128];
-    short object_count = objects_search_by_radius(1, k_object_units_scenery_machines_crates_mask, &location, position, radius, object_indices, 128);
+    short object_count = objects_search_by_radius(1, k_object_units_scenery_machines_crates_mask,
+        &location, position, radius, object_indices, 128);
     s_object_marker first_markers[32];
     s_object_marker second_markers[32];
     s_object_marker third_markers[32];
@@ -442,9 +444,13 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         }
         else if (type == _object_kind_machine)
         {
-            s_obstacle_device_definition const *device = (s_obstacle_device_definition const *)g_tag_instances[obstacle_object_get(object_index)->definition_index & 0xffff].bytes;
+            s_obstacle_device_definition const *device = (s_obstacle_device_definition const *)
+                g_tag_instances[obstacle_object_get(object_index)->definition_index & 0xffff].bytes;
+            /* The field called power here is the machine's position. A door at 1 is fully open.
+               Bit 0 of the machine itself disables automatic opening. */
             if (!(device->machine_flags & 1) ||
-                ((device->machine_flags & 2) && (obstacle_object_get(object_index)->power == 1.0f || !(obstacle_object_get(object_index)->machine_flags & 1))))
+                ((device->machine_flags & 2) && (obstacle_object_get(object_index)->power == 1.0f ||
+                    !(obstacle_object_get(object_index)->machine_flags & 1))))
                 device_spheres = true;
         }
         else if (type == _object_kind_crate)
@@ -586,7 +592,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             }
             /* Bit 6 marks destructible objects only in the ordinary obstacle list. */
             if (motion && TEST_FIELD_BIT(flags & (1 << 6)) && (motion->flags & 2))
-                sphere_flags = 8;
+                sphere_flags = k_obstacle_destructible_flag;
         }
         if (definition->model_tag_index == NONE)
             continue;
@@ -628,21 +634,22 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             real squared = difference.i * difference.i + difference.j * difference.j + difference.k * difference.k * 4.0f;
             if (!(squared <= (bounding_reach + radius) * (bounding_reach + radius)))
                 continue;
-            dword moving = 0;
+            dword ordinary_obstacle_flags = 0;
             if (object->type == _object_kind_biped)
             {
                 real dot = dot3f(&difference, direction);
                 if (dot > 0.0f && vector3d_dot_product_zyx(&object->velocity, direction) > 2.0f)
-                    moving = 1;
+                    ordinary_obstacle_flags = k_obstacle_ignorable_flag;
             }
-            moving |= sphere_flags | obstacle_flags;
+            ordinary_obstacle_flags |= sphere_flags | obstacle_flags;
             if (blocking)
             {
                 if (blocking_obstacles)
-                    obstacle_list_add(blocking_obstacles, (word)obstacle_flags, (point2f const *)&center, object_index, bounding_reach + inflation);
+                    obstacle_list_add(blocking_obstacles, (word)obstacle_flags, (point2f const *)&center,
+                        object_index, bounding_reach + inflation);
             }
             else
-                obstacle_list_add(obstacles, (word)moving, (point2f const *)&center, object_index, bounding_reach + inflation);
+                obstacle_list_add(obstacles, (word)ordinary_obstacle_flags, (point2f const *)&center, object_index, bounding_reach + inflation);
         }
     }
 }
@@ -1215,10 +1222,16 @@ bool path_is_left_corner_preferred(point2f const *previous_point, point2f const 
 			normalize2d(&endpoint_first);
 			vector2d_from_points2d(right_corner, endpoint, &endpoint_second);
 			normalize2d(&endpoint_second);
-			real first_target_angle = vector2f_signed_angle_between((vector2f const *)&target_first, (vector2f const *)&first_direction);
-			real first_endpoint_angle = vector2f_signed_angle_between((vector2f const *)&first_direction, (vector2f const *)&endpoint_first);
-			real second_target_angle = vector2f_signed_angle_between((vector2f const *)&target_second, (vector2f const *)&second_direction);
-			real second_endpoint_angle = vector2f_signed_angle_between((vector2f const *)&second_direction, (vector2f const *)&endpoint_second);
+			real first_target_angle = vector2f_signed_angle_between(
+				(vector2f const *)&target_first, (vector2f const *)&first_direction);
+			real first_endpoint_angle = vector2f_signed_angle_between(
+				(vector2f const *)&first_direction, (vector2f const *)&endpoint_first);
+			real second_target_angle = vector2f_signed_angle_between(
+				(vector2f const *)&target_second, (vector2f const *)&second_direction);
+			real second_endpoint_angle = vector2f_signed_angle_between(
+				(vector2f const *)&second_direction, (vector2f const *)&endpoint_second);
+
+			/* Measure the remaining turn counterclockwise around the left corner and clockwise around the right. */
 			if (second_endpoint_angle > 0.0f)
 			{
 				second_endpoint_angle -= k_full_turn_radians;
@@ -1296,7 +1309,7 @@ struct s_avoidance_trace
 void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_path_step_view const *points,
 	short *result_count, s_path_step_view *result, bool *complete)
 {
-	/* Written this way to match the original's code. */
+	/* Trace with the actor's radius. Leave an extra 0.05 units when rounding a corner. */
 	real source_radius = query->source.radius;
 	real radius = source_radius + 0.05;
 	s_pathfinding_data *data = (s_pathfinding_data *)pathfinding_get_current_block();
@@ -1382,10 +1395,10 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_path
 						{
 							point2f left_corner;
 							point2f right_corner;
-							bool has_left_corner = path_find_boundary_corner((s_pathfinding_data *)query->pathfinding, &query->source.can_cross_broken_surfaces,
-								&origin, source_radius, edge, true, &left_corner);
-							bool has_right_corner = path_find_boundary_corner((s_pathfinding_data *)query->pathfinding, &query->source.can_cross_broken_surfaces,
-								&origin, source_radius, edge, false, &right_corner);
+							bool has_left_corner = path_find_boundary_corner((s_pathfinding_data *)query->pathfinding,
+								&query->source.can_cross_broken_surfaces, &origin, source_radius, edge, true, &left_corner);
+							bool has_right_corner = path_find_boundary_corner((s_pathfinding_data *)query->pathfinding,
+								&query->source.can_cross_broken_surfaces, &origin, source_radius, edge, false, &right_corner);
 							if (has_right_corner && has_left_corner)
 							{
 								point2f const *previous = next > 0 ? (point2f *)&points[next - 1].point.point :
@@ -1420,7 +1433,8 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_path
 									path_trace_horizontal_segment(data, (s_path_node_position *)&start, sector, (s_path_node_position *)&target,
 										NONE, location, &first_leg_trace);
 									if (!((s_sector_trace_result *)&first_leg_trace)->blocked &&
-										!path_trace_horizontal_segment(data, (s_path_node_position *)&target, ((s_sector_trace_result *)&first_leg_trace)->sector_index,
+										!path_trace_horizontal_segment(data, (s_path_node_position *)&target,
+											((s_sector_trace_result *)&first_leg_trace)->sector_index,
 											&next_step->point, next_step->node_index, location, &second_leg_trace))
 									{
 										sector = ((s_sector_trace_result *)&first_leg_trace)->sector_index;

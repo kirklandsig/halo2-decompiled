@@ -8,7 +8,7 @@
 
 // NONE checks every magazine defined for the weapon. The busy interval includes the pause between reload stages.
 // @retail 0x100880
-bool weapon_magazine_is_busy(long object_index, long slot_index)
+bool weapon_magazine_is_busy(long object_index, long magazine_index)
 {
 	s_weapon_firing_view *weapon = (s_weapon_firing_view *)OBJECT_DATUM_AT(object_index);
 	s_weapon_definition *definition =
@@ -16,7 +16,7 @@ bool weapon_magazine_is_busy(long object_index, long slot_index)
 	bool result = false;
 	for (long i = 0; i < definition->magazine_count; i++)
 	{
-		if (slot_index == NONE || slot_index == i)
+		if (magazine_index == NONE || magazine_index == i)
 		{
 			long state = weapon->magazines[(short)i].state;
 			if (state > _magazine_idle && state <= _magazine_chambering)

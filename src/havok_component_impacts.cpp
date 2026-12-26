@@ -41,8 +41,8 @@ static inline long havok_component_impact_count(s_havok_component const *compone
 	return component->impact_list_index == NONE ? 0 : havok_impact_list_get(component->impact_list_index)->count;
 }
 
-// Finds the impact of the component that a contact belongs to and returns its index, or NONE. contact is an
-// s_impact_data under another type name.
+// Returns the first matching impact index or NONE. contact points to an s_impact_data.
+// check_position also tests separation and, for more distant contacts, normal alignment.
 // @retail 0x1d5460
 long havok_component_impact_find(s_havok_component *component, s_havok_impact_contact const *contact, bool check_position)
 {
@@ -61,9 +61,10 @@ long havok_component_impact_find(s_havok_component *component, s_havok_impact_co
 	return NONE;
 }
 
-// Returns whether both lists have room. A specified rigid body must allow impacts. NONE skips that test.
-// A full component list drops its last entry with priority above maximum_camera_distance_squared. If only the global pool
-// is full, only the last sorted impact can be dropped, under the same condition.
+// A specified body must allow impacts. NONE skips that test.
+// A full component list drops the last qualifying entry in list order, which can differ from
+// distance order. If only the global pool is full, try the last slot in the distance ranking.
+// In either case the old impact must be farther away than the supplied squared-distance limit.
 // @retail 0x1d5500
 bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *component, real maximum_camera_distance_squared)
 {
@@ -80,7 +81,8 @@ bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *
 
 			for (slot_index = 0; slot_index < havok_component_impact_count(component); slot_index++)
 			{
-				if (havok_impact_get(havok_impact_list_get(component->impact_list_index)->impact_indices[slot_index])->priority > maximum_camera_distance_squared)
+				if (havok_impact_get(havok_impact_list_get(component->impact_list_index)->impact_indices[slot_index])->priority >
+					maximum_camera_distance_squared)
 				{
 					evict_slot_index = slot_index;
 				}
@@ -96,6 +98,7 @@ bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *
 		}
 		else if (g_impacts->actual_count == MAXIMUM_IMPACTS)
 		{
+			// An empty last slot advances the cursor for the next call and gives NONE this time.
 			long impact_index = impacts_last_sorted();
 
 			if (impact_index != NONE && havok_impact_get(impact_index)->priority > maximum_camera_distance_squared)

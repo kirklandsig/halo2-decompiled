@@ -303,9 +303,9 @@ inline long real_ceiled_to_long(real value)
 	long shift = k_ieee_float_mantissa_bits_bias - exponent;
 	long mantissa = ((bits & k_ieee_float_mantissa_mask) | k_ieee_float_implicit_bit) >> shift;
 	long sign = bits >> k_ieee_float_sign_shift;
-	long result = ((mantissa ^ sign) - sign) & ~((exponent - k_ieee_float_exponent_bias) >> k_ieee_float_sign_shift);
+	long result = ((mantissa ^ sign) - sign) & ~((exponent - k_ieee_float_exponent_bias) >> 31);
 	long increment;
-	if (!sign && bits && (((exponent - k_ieee_float_exponent_bias) >> k_ieee_float_sign_shift) ||
+	if (!sign && bits && (((exponent - k_ieee_float_exponent_bias) >> 31) ||
 		(((1 << shift) - 1) & bits & k_ieee_float_mantissa_mask)))
 		increment = 1;
 	else
@@ -879,7 +879,7 @@ void layered_fog_update(void)
 	g_filter_kernel_storage.multiplier = definition->multiplier * (1.0f - blend) + blend;
 	g_filter_kernel_storage.cuts_sheets_separately = (definition->flags & k_layered_fog_cut_sheets_separately_flag) != 0;
 
-	// Seed the four texture offsets the first time this view draws fog.
+	// Seed the four texture offsets the first time the selected state is used.
 	transform4x3f identity = *g_real_math_identity_matrix4x3;
 	transform4x3f *previous = &state->previous;
 	if (!state->initialized)
@@ -1005,7 +1005,7 @@ void layered_fog_update(void)
 		state->points[index].x -= (dy * sine * g_filter_kernel_storage.aspect + dx * cosine) * definition->motion_scale * radius * 0.5f;
 		state->points[index].y -= (dy * cosine * g_filter_kernel_storage.aspect - dx * sine) * definition->motion_scale * radius * 0.5f;
 
-		// An animated sheet blends three consecutive pictures. A still sheet uses the middle one.
+		// An animated sheet blends all three channels. A still sheet uses only the middle one.
 		if (definition->frame_duration != 0.0f)
 		{
 			real frame_fraction = FOG_SHEET(index).fraction;
@@ -1385,7 +1385,7 @@ bool __stdcall weather_particles_render(void *state_address)
 			{
 				D3DDevice_SetVertexDataColor(k_weather_color_attribute, vertex->color);
 				D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, vertex->position.x, vertex->position.y,
-					vertex->position.z, vertex->size * k_maximum_depth);
+					vertex->position.z, vertex->size * 16777215.0f);
 			}
 			else
 			{

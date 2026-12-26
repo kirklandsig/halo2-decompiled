@@ -30,6 +30,7 @@ enum
 	k_character_no_crouch_flag = 0x40,
 	k_last_path_exclusion_mask = 32,
 	k_isolated_search_limit = 5,
+	k_recovery_request_priority = 3,
 	_insertion_after = 3
 };
 
@@ -49,7 +50,7 @@ void actor_update_movement(long actor_index)
 	actor->requires_precise_facing = false;
 	actor->can_look_freely = true;
 
-	// A direct order supplies its own direction and locks the actor's gaze.
+	// Direct movement supplies its own direction and keeps body facing from turning freely.
 	vector3f override_direction;
 	if (actor->has_movement_override && actor_get_movement_override(actor_index, &override_direction))
 	{
@@ -149,7 +150,8 @@ void actor_update_movement(long actor_index)
 	if (actor->has_reached_waypoint)
 		actor->is_moving = false;
 
-	// Count ticks near the same spot, even on a direct move.
+	// Count ticks within 0.03 of the reference position, even on a direct move.
+	// Moving farther resets the count but leaves is_stuck set until the actor stops.
 	if (actor->is_moving)
 	{
 		vector3f displacement;
@@ -186,11 +188,12 @@ void actor_update_movement(long actor_index)
 		actor->stuck_ticks = 0;
 	}
 
-	// Give path recovery one second in the top group after repeated isolated searches.
+	// After repeated firing position searches with no reachable approach, offer path recovery
+	// to the top behavior group for one second, just after the dive trigger.
 	if (actor->isolated_search_count > k_isolated_search_limit)
 	{
 		actor_behavior_queue_request(actor_index, _behavior_path_recovery,
-			(short)real_to_long((real)g_game_time_globals->ticks_per_second), k_actor_priority_high,
+			(short)real_to_long((real)g_game_time_globals->ticks_per_second), k_recovery_request_priority,
 			_behavior_top, _behavior_dive_trigger, _insertion_after);
 		actor->isolated_search_count = 0;
 	}

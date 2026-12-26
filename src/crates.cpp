@@ -19,9 +19,7 @@ enum
 	_tag_code_crate = 'bloc',
 	k_scenario_crates_block_offset = 0x328,
 	k_scenario_crates_palette_offset = 0x330,
-	k_crate_tint_color_count = 4,
-	k_crate_low_body_level = 1,
-	k_crate_first_mid_body_level = 2
+	k_crate_tint_color_count = 4
 };
 
 #define k_crate_definition_skip_damage_collision_flag 1
@@ -72,10 +70,10 @@ struct s_crate_model_info_view
 
 #define CRATE_TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
-// A crate needs a bound physics model with at least one body. Either the tag or the body levels
-// can exclude the crate from damage collision queries.
+// Creation requires a bound physics model with at least one body. Damage traces skip the crate
+// if its tag requests it or every rigid body has level 1 or 2.
 // @retail 0x11bbf0
-bool __stdcall crate_create(long object_index, s_object_placement_data const *placement, long failed)
+bool __stdcall crate_create(long object_index, s_object_placement_data const *placement, long failure_flag_address)
 {
 	s_crate_object_view *crate = (s_crate_object_view *)OBJECT_DATUM_AT(object_index);
 	// Keep the first store through a separate pointer for the original compiler.
@@ -100,7 +98,7 @@ bool __stdcall crate_create(long object_index, s_object_placement_data const *pl
 				for (long i = 0; i < physics_model->body_count; i++)
 				{
 					short body_level = physics_model->rigid_bodies[i].level;
-					if (body_level != k_crate_low_body_level && body_level != k_crate_first_mid_body_level)
+					if (body_level != 1 && body_level != 2)
 						has_other_body_level = true;
 				}
 				if (!has_other_body_level)
@@ -114,8 +112,8 @@ bool __stdcall crate_create(long object_index, s_object_placement_data const *pl
 	return result;
 }
 
-// Applies the forces of phantoms to a crate and notes the time while it is not at rest. True if it did
-// either.
+// Run the phantom force update when enabled and record the current game tick while the crate is moving.
+// Either condition keeps the crate awake for another tick.
 // @retail 0x11bce0
 bool __stdcall crate_update(long object_index)
 {

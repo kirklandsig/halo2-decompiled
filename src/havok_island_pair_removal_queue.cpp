@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// The island queues pairs that no longer overlap so it can process their removal together.
+// When a fixed body leaves the world, its recorder queues ended overlaps here.
+// After dispatch, havok_broadphase_remove_entity drains each affected island's queue.
 #include "havok_growable_array.h"
 
 struct s_havok_broadphase_collision_pair

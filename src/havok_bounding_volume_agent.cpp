@@ -7,8 +7,7 @@
 
 #define k_havok_float_sign_mask 0x80000000
 
-// The first body with the bounding volume as its shape, and then, after set_shape, with the shape inside. The
-// wrapper's child is the bounding volume here. The parent is set before the placement to match the original's
+// The wrapper view calls the pointer at 0xc child. The parent is set before the placement to match the original's
 // code.
 struct s_havok_bounding_volume_child_side : s_havok_child_query_body
 {
@@ -77,8 +76,7 @@ c_havok_bounding_volume_agent *__cdecl havok_bounding_volume_agent_create(s_havo
 	return new c_havok_bounding_volume_agent(bounded_body, other_body, input, manager);
 }
 
-// Adds the contacts of the shape inside while its bounding volume overlaps the other shape, which the
-// collector tells by its early_out.
+// The first overlapping pair sets early_out. Only the inner agent writes contacts to the caller's output.
 // @retail 0x2e6e90
 void c_havok_bounding_volume_agent::process_collision(s_havok_child_query_body const *bounded_body, void const *other_body, void const *input, void *collector)
 {
@@ -250,6 +248,7 @@ void c_havok_bounding_volume_agent::update_filter(s_havok_child_query_body const
 {
 	s_havok_bounding_volume_shape const *shape = (s_havok_bounding_volume_shape const *)bounded_body->shape;
 	s_havok_child_query_body child(bounded_body, bounded_body->placement, (s_havok_child_shape_wrapper const *)shape);
+	// Update both existing agents. A filter change alone never creates the inner agent.
 	bounding_agent->slot_7(&child, other_body, input);
 	if (child_agent)
 	{
@@ -321,7 +320,8 @@ void c_havok_bounding_volume_agent_swapped::is_swapped(bool *result)
 	*result = true;
 }
 
-// Casts with a shape inside a bounding volume as the second shape, reversing the path and turning hits back.
+// Swapping the bodies reverses the cast path. The flip collectors need the original path to move
+// each reported point back into the caller's frame and reverse its normal.
 // @retail 0x2e7ab0
 void __cdecl havok_bounding_volume_query_linear_cast_swapped(s_havok_child_query_body const *other_body, s_havok_child_query_body const *bounded_body, s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector, c_havok_collision_point_collector *start_collector)
 {
@@ -334,7 +334,8 @@ void __cdecl havok_bounding_volume_query_linear_cast_swapped(s_havok_child_query
 	if (start_collector)
 	{
 		c_havok_flip_cast_collector flipped_start(input->path, start_collector);
-		havok_bounding_volume_query_linear_cast(bounded_body, other_body, &flipped_input.collision.dispatcher, &flipped, &flipped_start);
+		havok_bounding_volume_query_linear_cast(bounded_body, other_body,
+			&flipped_input.collision.dispatcher, &flipped, &flipped_start);
 	}
 	else
 	{
@@ -356,11 +357,13 @@ void c_havok_bounding_volume_agent_swapped::linear_cast(s_havok_child_query_body
 	if (start_collector)
 	{
 		c_havok_flip_cast_collector flipped_start(cast_input->path, (c_havok_collision_point_collector *)start_collector);
-		c_havok_bounding_volume_agent::linear_cast((s_havok_child_query_body const *)bounded_body, other_body, &flipped_input, &flipped, &flipped_start);
+		c_havok_bounding_volume_agent::linear_cast((s_havok_child_query_body const *)bounded_body,
+			other_body, &flipped_input, &flipped, &flipped_start);
 	}
 	else
 	{
-		c_havok_bounding_volume_agent::linear_cast((s_havok_child_query_body const *)bounded_body, other_body, &flipped_input, &flipped, 0);
+		c_havok_bounding_volume_agent::linear_cast((s_havok_child_query_body const *)bounded_body,
+			other_body, &flipped_input, &flipped, 0);
 	}
 }
 

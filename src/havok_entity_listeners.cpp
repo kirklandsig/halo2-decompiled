@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// The default constraint callbacks ignore entity events. Constraints can override individual callbacks.
+// The default constraint callbacks ignore entity events. event_1 handles destruction and
+// event_2 handles removal from the world. Joints override event_2 to notify their owner.
 #include "havok_entity_listeners.h"
 
 void s_havok_constraint_interface::event_1(hkEntity *)

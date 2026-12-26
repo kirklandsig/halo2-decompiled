@@ -26,7 +26,6 @@
 
 enum
 {
-	k_firing_position_path_flags = 0,
 	k_isolated_search_minimum_nodes = 8,
 	k_maximum_firing_position_candidates = 0x200
 };
@@ -90,7 +89,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 			source.distance_limit = k_target_path_distance_limit;
 			actor_build_path_settings(actor_index, &settings);
 			s_path_search_state *target_path = (s_path_search_state *)ai_scratch_buffer_get();
-			path_search_initialize(target_path, NULL, &settings, &source, k_firing_position_path_flags);
+			path_search_initialize(target_path, NULL, &settings, &source, 0);
 			path_search_run((byte *)target_path);
 			for (short i = 0; i < count; i++)
 			{
@@ -117,7 +116,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		}
 	}
 
-	// Cover tests need the direct bearing even when a path bends around an obstacle.
+	// Cover, search-direction and behind-ally rules need the direct bearing from the target.
 	if (request->needs_direct_target_direction)
 	{
 		for (short i = 0; i < count; i++)
@@ -151,12 +150,13 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 				actor->hazard_object_index, k_hazard_avoidance_weight, true);
 		}
 		actor_build_path_settings(actor_index, &settings);
-		path_search_initialize((s_path_search_state *)scratch, NULL, &settings, &source, k_firing_position_path_flags);
+		path_search_initialize((s_path_search_state *)scratch, NULL, &settings, &source, 0);
 		if (path_search_run(scratch))
 			*path_found = true;
 	}
 
-	// Reject distant positions before ranking. Keep track of finite routes beyond the limit.
+	// Only measure approaches inside the straight-line limit. Others keep their initial FLT_MAX.
+	// A measured route at or beyond the limit still counts against isolation.
 	short index = 0;
 	while (index < count)
 	{
@@ -212,7 +212,8 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		actor->isolated_search_count = 0;
 
 	// With nothing in range, this option clears the history and tests one random candidate.
-	// It must pass the rules, but its score need not be positive.
+	// Evaluation restores its validity before applying the rules. The distance limit no longer
+	// disqualifies it and its score need not be positive.
 	if (request->allows_random_fallback && !has_candidate_in_range)
 	{
 		best_index = random_index(&g_random_seeds->deterministic_seed, count);
@@ -229,7 +230,6 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	}
 	else
 	{
-		// Sort indices so the candidate records stay in the order the search collected them.
 		long order[k_maximum_firing_position_candidates];
 		c_array_sorter sorter;
 
@@ -259,7 +259,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		}
 		context->can_stop = can_stop;
 
-		// Test visibility in rank order until no remaining candidate can win.
+		// Run visibility and final rules in rank order, stopping early when can_stop allows it.
 		short rank = 0;
 		if (count <= 0)
 			return result;
@@ -286,7 +286,6 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	if (best_index == NONE)
 		return result;
 
-	// Report an owner only if another actor must give up the winning position.
 	if (reported_entry)
 		*reported_entry = *(s_firing_position_candidate_view *)&entries[best_index];
 	result = entries[best_index].reference;
@@ -303,10 +302,10 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	if (!request->uses_flight_paths)
 		return result;
 
-	// Pass the flight points collected from the search areas to the route planner.
+	// The cache copy fills both flight_points and the flight_point_count immediately after it.
 	s_path_source source;
 	actor_initialize_path_source(actor_index, &source);
-	path_search_initialize((s_path_search_state *)scratch, NULL, NULL, &source, k_firing_position_path_flags);
+	path_search_initialize((s_path_search_state *)scratch, NULL, NULL, &source, 0);
 	memcpy(((s_path_search_state *)scratch)->flight_points, &request->flight_point_cache, sizeof(request->flight_point_cache));
 	*path_found = true;
 	return result;

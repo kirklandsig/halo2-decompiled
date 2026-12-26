@@ -116,7 +116,9 @@ struct s_havok_hull_expansion_faces
 	{
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_penetration_hull_face *), _havok_allocation_tag_array);
+			g_havok_block_allocator->release_block(data,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_penetration_hull_face *),
+				_havok_allocation_tag_array);
 		}
 	}
 };
@@ -125,7 +127,7 @@ struct s_havok_hull_expansion_faces
 // as available slots when checking for room for one triangle per horizon edge.
 // A failed link leaves the new vertex in the hull.
 // @retail 0x30ae70
-int c_havok_penetration_hull::havok_hull_expand_with_vertex(long count, s_havok_hull_half_edge *horizon, __m128 const *position)
+int c_havok_penetration_hull::havok_hull_expand_with_vertex(long horizon_edge_count, s_havok_hull_half_edge *horizon, __m128 const *position)
 {
 	int index = vertex_count++;
 	s_havok_hull_fan_vertex &vertex = vertices[index];
@@ -134,7 +136,7 @@ int c_havok_penetration_hull::havok_hull_expand_with_vertex(long count, s_havok_
 	s_havok_hull_fan_vertex const *apex = &vertex;
 	{
 		s_havok_hull_expansion_faces new_faces;
-		((c_havok_hull_face_pool *)this)->havok_hull_allocate_faces((s_havok_hull_face_batch *)&new_faces, count);
-		return havok_hull_link_horizon_fan((s_havok_hull_fan_faces const *)&new_faces, (void const *)count, horizon, &apex);
+		((c_havok_hull_face_pool *)this)->havok_hull_allocate_faces((s_havok_hull_face_batch *)&new_faces, horizon_edge_count);
+		return havok_hull_link_horizon_fan((s_havok_hull_fan_faces const *)&new_faces, (void const *)horizon_edge_count, horizon, &apex);
 	}
 }

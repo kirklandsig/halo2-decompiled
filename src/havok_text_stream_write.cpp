@@ -5,7 +5,8 @@
 #include "havok_text_stream.h"
 #include "havok_string_operations.h"
 
-// Slot 2 of the destination stream accepts a byte count.
+// Slot 2 returns the number of bytes accepted. This view discards it, so a short write
+// ends the operation without a retry.
 class c_havok_text_sink : public c_havok_referenced_object
 {
 public:

@@ -34,7 +34,7 @@ enum
 
 // Short labels reserve 32 characters including the terminator. Long labels reserve 256.
 // @retail 0x22f9bf
-c_label_widget_base *screen_add_text_widget(c_ui_screen *screen, long index, s_text_block *definition)
+c_label_widget_base *screen_add_text_widget(c_ui_screen *screen, long definition_index, s_text_block *definition)
 {
 	c_label_widget_base *text;
 
@@ -50,7 +50,7 @@ c_label_widget_base *screen_add_text_widget(c_ui_screen *screen, long index, s_t
 	{
 		text->is_heap_allocated = true;
 		screen->add_child(text);
-		widget_text_apply_definition(text, (short)index, definition);
+		widget_text_apply_definition(text, (short)definition_index, definition);
 	}
 	return text;
 }
@@ -83,9 +83,9 @@ c_ui_widget *widget_add_model(c_ui_widget *parent, s_model_block *definition)
 
 // Each copy of a group shares the same definition. Its index selects a cell in the group's grid.
 // @retail 0x22fa7d
-c_widget_group *screen_add_widget_group(c_ui_screen *screen, long index, s_widget_grid_block *definition)
+c_widget_group *screen_add_widget_group(c_ui_screen *screen, long cell_index, s_widget_grid_block *definition)
 {
-	c_widget_group *widget = new c_widget_group(index, definition);
+	c_widget_group *widget = new c_widget_group(cell_index, definition);
 
 	if (widget)
 	{
@@ -109,7 +109,8 @@ void screen_remove_pane_widgets(c_ui_screen *screen)
 	{
 		c_ui_widget *next_widget = widget->next;
 
-		/* The two lower bounds on the widget type match the original's code. */
+		/* The two lower bounds on the widget type match the original's code. The tab bar is the last widget type that
+		   can take focus. */
 		if (widget->type > _ui_widget_list && widget->type > _ui_widget_tab_bar &&
 			(widget->type != _ui_widget_label || widget != &screen->title && widget != &screen->subtitle))
 		{
@@ -294,7 +295,8 @@ void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, boo
 			}
 			else if (layout->lists[screen->current_pane_index].button_count > 0)
 			{
-				// Only attach buttons that have both a widget and a pane definition.
+				// The smaller of the layout and current pane counts limits how many buttons to attach.
+				// widget_button_apply_definition looks up each button in the first pane.
 				long button_count = layout->lists[screen->current_pane_index].button_count;
 
 				if (pane->button_count <= button_count)
@@ -314,7 +316,7 @@ void screen_build_current_pane(c_ui_screen *screen, s_screen_layout *layout, boo
 				list_layout_items(layout->lists[screen->current_pane_index].list, false);
 
 configure_list:
-				/* The list calls select_pane as focus moves between records. */
+				/* select_pane adds the low 16 bits of the focused record's index to first_pane_index. */
 				if (definition->has_dynamic_panes)
 				{
 					layout->lists[screen->current_pane_index].list->notify_screen = true;
@@ -403,7 +405,8 @@ void __stdcall screen_initialize_title(c_ui_screen *screen)
 	}
 }
 
-// The subtitle shares the title layout but takes its color and text choice from the screen.
+// The title flags select the subtitle's own rectangle. Its font stays at the default.
+// The screen supplies the subtitle color and text choice.
 // @retail 0x22ff53
 void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 {

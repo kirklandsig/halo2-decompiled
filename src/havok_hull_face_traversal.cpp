@@ -96,20 +96,27 @@ void s_havok_penetration_hull_face::havok_hull_compute_face_plane()
 		_mm_mul_ps(_mm_shuffle_ps(first_edge, first_edge, k_shuffle_zxyw), _mm_shuffle_ps(second_edge, second_edge, k_shuffle_yzxw)));
 	__m128 const unnormalized_normal = normal;
 	__m128 const squares = _mm_mul_ps(unnormalized_normal, unnormalized_normal);
-	__m128 const length_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_zzzz), _mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_yyyy), squares));
+	__m128 const length_squared = _mm_add_ss(
+		_mm_shuffle_ps(squares, squares, k_shuffle_zzzz),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_yyyy), squares));
+
+	// Refine the reciprocal square root once before scaling the normal.
 	__m128 const inverse_length = _mm_rsqrt_ss(length_squared);
-	__m128 const correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(length_squared, inverse_length), inverse_length));
+	__m128 const correction = _mm_sub_ss(_mm_set_ss(3.0f),
+		_mm_mul_ss(_mm_mul_ss(length_squared, inverse_length), inverse_length));
 	__m128 const scale = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse_length), correction);
 	normal = _mm_mul_ps(_mm_shuffle_ps(scale, scale, k_shuffle_xxxx), normal);
 	__m128 const product = _mm_mul_ps(normal, *edges[0].vertex);
 	float plane_distance;
-	_mm_store_ss(&plane_distance, _mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_zzzz), _mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_yyyy), product)));
+	_mm_store_ss(&plane_distance, _mm_add_ss(
+		_mm_shuffle_ps(product, product, k_shuffle_zzzz),
+		_mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_yyyy), product)));
 	distance = plane_distance;
 }
 
-// Skip the entry edge and cross only if the origin projects outside an edge by enough
-// to give a side value below -0.0001. For a positive starting distance, skip neighbors below
-// 90 percent of that distance. Stop on revisiting a visited face or when no edge qualifies.
+// Cross the first edge whose side value is below -0.0001, skipping the entry edge.
+// If the starting face has positive distance, each neighbor must retain at least 90 percent
+// of that starting distance. Return the first face revisited or the face with no qualifying edge.
 // @retail 0x30aac0
 s_havok_penetration_hull_face *c_havok_penetration_hull::havok_hull_walk_to_projection(s_havok_penetration_hull_face *start)
 {
@@ -132,11 +139,16 @@ s_havok_penetration_hull_face *c_havok_penetration_hull::havok_hull_walk_to_proj
 			__m128 const edge_vector = _mm_sub_ps(*edge->next->vertex, edge_start);
 			__m128 const face_normal = face->normal;
 			__m128 const outward_edge_normal = _mm_sub_ps(
-				_mm_mul_ps(_mm_shuffle_ps(edge_vector, edge_vector, k_shuffle_yzxw), _mm_shuffle_ps(face_normal, face_normal, k_shuffle_zxyw)),
-				_mm_mul_ps(_mm_shuffle_ps(edge_vector, edge_vector, k_shuffle_zxyw), _mm_shuffle_ps(face_normal, face_normal, k_shuffle_yzxw)));
+				_mm_mul_ps(_mm_shuffle_ps(edge_vector, edge_vector, k_shuffle_yzxw),
+					_mm_shuffle_ps(face_normal, face_normal, k_shuffle_zxyw)),
+				_mm_mul_ps(_mm_shuffle_ps(edge_vector, edge_vector, k_shuffle_zxyw),
+					_mm_shuffle_ps(face_normal, face_normal, k_shuffle_yzxw)));
 			__m128 const dot_terms = _mm_mul_ps(outward_edge_normal, edge_start);
 			float side;
-			_mm_store_ss(&side, _mm_add_ss(_mm_shuffle_ps(dot_terms, dot_terms, k_shuffle_zzzz), _mm_add_ss(_mm_shuffle_ps(dot_terms, dot_terms, k_shuffle_yyyy), dot_terms)));
+			// A negative dot product puts the origin outside this edge.
+			_mm_store_ss(&side, _mm_add_ss(
+				_mm_shuffle_ps(dot_terms, dot_terms, k_shuffle_zzzz),
+				_mm_add_ss(_mm_shuffle_ps(dot_terms, dot_terms, k_shuffle_yyyy), dot_terms)));
 			if (side < k_havok_hull_edge_outside_threshold)
 			{
 				s_havok_penetration_hull_face *neighbour = edge->twin->face;
@@ -158,8 +170,9 @@ s_havok_penetration_hull_face *c_havok_penetration_hull::havok_hull_walk_to_proj
 	return face;
 }
 
-// Start with a lower bound of 0.00001 and the largest finite upper bound.
-// Fail if the starting projection does not exceed the lower bound or clipping empties the interval.
+// Project the new point's displacement from each face onto that face's normal.
+// The starting face must exceed the plane margin. All later tests share the interval
+// narrowed by the faces already visited.
 // @retail 0x30abe0
 int c_havok_penetration_hull::havok_hull_find_horizon(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point)
 {

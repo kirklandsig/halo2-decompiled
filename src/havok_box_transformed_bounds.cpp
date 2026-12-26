@@ -28,7 +28,8 @@ struct s_havok_transformed_box_bounds
 
 // Computes the lower and upper corners of the transformed box in out. The reach along each axis of the
 // world is the sum of the absolute values of the three turned half extents, and the tolerance is added to it.
-// The order of the operations is there to match the original's code.
+// get_bounds includes the box's rounding radius in tolerance. The order of the operations is there to match the
+// original's code.
 // @retail 0x2fe350
 void __cdecl havok_box_compute_transformed_bounds(void const *box_transform, const __m128 *half_extents, float tolerance, void *out)
 {

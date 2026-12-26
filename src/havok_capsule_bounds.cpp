@@ -24,8 +24,8 @@ struct s_havok_shape_bounds
 	s_havok_bounds_corner upper;
 };
 
-// Places both ends of the segment and grows the box around them by the radius and the tolerance. The lower
-// corner is finished before the upper one is started to match the original's code.
+// Transforms both endpoints and expands their box by the radius plus tolerance on each axis. The lower corner is
+// finished before the upper one is started to match the original's code.
 // @retail 0x2de0f0
 void c_physics_capsule_shape::get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const
 {

@@ -19,12 +19,18 @@ inline void havok_clear_w(__m128 &vector)
 s_havok_solver_motion_result const *c_havok_diagonal_inertia_motion::havok_diagonal_motion_apply_solution(float const *step, float scale, s_havok_solver_motion_result const *result)
 {
 	havok_motion_as_vector(world_linear_velocity).set_mul(havok_motion_broadcast_scalar(scale), result->linear);
-	havok_motion_as_vector(world_angular_velocity).set_mul(havok_motion_broadcast_scalar(scale), havok_motion_rotate_vector(transform_rotation, result->angular));
+	havok_motion_as_vector(world_angular_velocity).set_mul(havok_motion_broadcast_scalar(scale),
+		havok_motion_rotate_vector(transform_rotation, result->angular));
 	saved_linear = world_linear_velocity;
 	saved_angular = world_angular_velocity;
+
+	// Save the old centre and the distance swept by rotation at the body's sweep radius.
 	previous_centre_and_sweep = world_centre_and_fraction;
 	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(*step), world_linear_velocity);
-	havok_motion_as_vector(previous_centre_and_sweep)(3) = sweep_radius * *step * havok_motion_as_vector(world_angular_velocity).xyz_length();
+	havok_motion_as_vector(previous_centre_and_sweep)(3) =
+		sweep_radius * *step * havok_motion_as_vector(world_angular_velocity).xyz_length();
+
+	// Integrate the rotation with angular velocity as a quaternion whose scalar part is zero.
 	c_havok_rotation_quaternion spin;
 	havok_motion_as_vector(spin.vector).set_mul(havok_motion_broadcast_scalar(0.5f), world_angular_velocity);
 	havok_clear_w(spin.vector);
@@ -33,8 +39,11 @@ s_havok_solver_motion_result const *c_havok_diagonal_inertia_motion::havok_diago
 	rotation = _mm_add_ps(rotation, _mm_mul_ps(havok_motion_broadcast_scalar(*step), change.vector));
 	((s_havok_rotation_quaternion *)&rotation)->havok_quaternion_normalize();
 	transform_rotation.havok_rotation_from_quaternion(&rotation);
-	transform_translation = _mm_sub_ps(world_centre_and_fraction, havok_motion_rotate_vector(transform_rotation, local_centre_inverse_mass));
+	transform_translation = _mm_sub_ps(world_centre_and_fraction,
+		havok_motion_rotate_vector(transform_rotation, local_centre_inverse_mass));
 	havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f;
+
+	// The solver's final velocities already have their end-of-step values.
 	world_linear_velocity = result->next_linear;
 	world_angular_velocity = havok_motion_rotate_vector(transform_rotation, result->next_angular);
 	havok_clear_w(world_linear_velocity);

@@ -28,7 +28,7 @@ union s_game_options_storage
 };
 
 // Matchmaking requires a playlist index. A selected difficulty means a campaign game,
-// which allows up to two players on one machine. The game starts only if the map loads.
+// limited to one machine and, on the console, two players.
 // @retail 0x6ec80
 bool network_session_start_game(c_network_game_session *session, bool require_playlist)
 {
@@ -91,7 +91,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 		can_start = false;
 	if (machines && players)
 	{
-		// The placement of the mask and player index declarations matches the original's code.
+		// The roster starts with a machine mask. Build the player mask from the active slots.
 		dword active_mask = 0;
 		long player_index = 0;
 		do
@@ -155,6 +155,8 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 			strncpy(settings->map_path, (char *)scenario_path, sizeof(settings->map_path));
 			settings->map_path[sizeof(settings->map_path) - 1] = 0;
 			settings->simulation_mode = (char)mode;
+
+			// Game options reserve zero for a game without a network session.
 			switch (network_type)
 			{
 			case _network_session_type_offline:
@@ -187,7 +189,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 			settings->local_machine_valid = true;
 			settings->local_machine = machine;
 
-			// Network time advances during the map change, then stays fixed for the rest of the frame.
+			// Let network time advance during loading, then take a fresh timestamp for the session.
 			g_network_time_is_fixed = false;
 			g_network_time_fixed_value = GetTickCount();
 			if (session_options_are_valid(settings) && main_change_map(settings))
@@ -206,7 +208,7 @@ struct s_session_state_game_ids
 	long game_id_high;
 };
 
-// The session keeps the game ID so it can recognize this game on later updates.
+// The in-game state saves the ID so that leaving it can halt only the game it started.
 // If the launch fails, the host returns to the lobby and the other machines leave.
 // @retail 0x6ec10
 void c_session_state::session_state_launch_game(c_network_game_session *session)

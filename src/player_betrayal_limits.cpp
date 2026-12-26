@@ -50,13 +50,15 @@ void player_betrayal_timers_initialize(void)
 	g_player_betrayal_timers.unknown8 = NONE;
 }
 
-// Check both decay timers once per call. Only the first active local controller can lose its mark here.
+// The timers are shared. Check them once, using the first local player with a controller.
+// If the score falls below the threshold, clear only that controller's betrayal flag.
 // @retail 0x225730
 void player_betrayal_limits_update(void)
 {
-	dword time = GetTickCount();
+	dword now_ms = GetTickCount();
 
-	for (long local_player = players_first_active_local_player(); local_player != NONE; local_player = local_player_next_inline(local_player))
+	for (long local_player = players_first_active_local_player(); local_player != NONE;
+		local_player = local_player_next_inline(local_player))
 	{
 		long player_index = player_get_index(local_player);
 		s_player_datum *player = PLAYER_DATUM_AT(player_index);
@@ -66,13 +68,13 @@ void player_betrayal_limits_update(void)
 			bool preferences_changed = true;
 
 			if (global_preferences_globals.current.decaying_level > 0.0f
-				&& time - g_player_betrayal_timers.level_time > g_network_configuration.betrayal_decay_time)
+				&& now_ms - g_player_betrayal_timers.level_time > g_network_configuration.betrayal_decay_time)
 			{
 				real level = global_preferences_globals.current.decaying_level - 1.0f;
 
 				if (!(level > 0.0f))
 					level = 0.0f;
-				g_player_betrayal_timers.level_time = time;
+				g_player_betrayal_timers.level_time = now_ms;
 				global_preferences_globals.current.decaying_level = level;
 				global_preferences_globals.dirty = preferences_changed;
 				if (g_network_configuration.betrayal_score_threshold > level)
@@ -82,15 +84,15 @@ void player_betrayal_limits_update(void)
 				}
 			}
 			if (global_preferences_globals.current.decaying_count > 0
-				&& time - g_player_betrayal_timers.count_time > g_network_configuration.boot_count_decay_time)
+				&& now_ms - g_player_betrayal_timers.count_time > g_network_configuration.boot_count_decay_time)
 			{
 				long count = global_preferences_globals.current.decaying_count - 1;
 
-				g_player_betrayal_timers.count_time = time;
+				g_player_betrayal_timers.count_time = now_ms;
 				global_preferences_globals.dirty = preferences_changed;
 				global_preferences_globals.current.decaying_count = count > 0 ? count : 0;
 			}
-			g_player_betrayal_timers.update_time = time;
+			g_player_betrayal_timers.update_time = now_ms;
 			return;
 		}
 	}
@@ -163,8 +165,8 @@ void player_betrayal_record_boot(
 	}
 }
 
-// Whether the player has a gamepad on this console and the console has not booted too many betrayers lately
-// (by default, 2 earlier boots are still allowed).
+// A local player with a controller can request a boot with up to two prior requests by default.
+// The count includes requests whose outcome is still unknown.
 __declspec(noinline)
 // @retail 0x2259f0
 bool player_can_boot_betrayer(

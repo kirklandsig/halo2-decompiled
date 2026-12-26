@@ -54,9 +54,10 @@ public:
 	void update(long value);
 };
 
-// The resulting motion kind determines which settings apply. Fixed bodies take only friction and
-// restitution. Keyframed bodies skip the mass, inertia and centre of mass. Before setting each
-// velocity, the body requests activation if its island is asleep.
+// A fixed or keyframed body without a saved dynamic motion can refuse a change to dynamic motion.
+// Use the resulting kind to decide which settings apply. Fixed bodies take only friction and
+// restitution. Keyframed bodies skip mass, inertia and centre of mass. Before setting each velocity,
+// the body requests activation if its island is asleep.
 // @retail 0x312150
 void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_motion_description const *description)
 {
@@ -83,8 +84,7 @@ void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_mot
 		}
 		((c_havok_motion_settings_target *)motion)->linear_damping = description->linear_damping;
 		((c_havok_motion_settings_target *)motion)->angular_damping = description->angular_damping;
-		// The deactivator stays when it already is of the kind that the description asks for.
-		// The jump is written this way to match the original's code.
+		// A matching deactivator skips the update. The jump is written this way to match the original's code.
 		if (query)
 		{
 			int const requested_deactivator_type = description->deactivator_type;

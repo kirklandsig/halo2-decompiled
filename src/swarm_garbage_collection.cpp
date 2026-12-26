@@ -44,9 +44,8 @@ PRIVATE __forceinline s_swarm *swarm_datum_walk_next(s_swarm_datum_walk *walk, b
 	return swarm;
 }
 
-// In one pass, removes swarms without actors and those whose actors no longer receive updates and
-// have a recorded deactivation time. It removes those actors too. Returns the sum of the selected
-// swarms' creature counts.
+// Removes swarms without actors and those whose actors are asleep with a recorded deactivation time.
+// Removes those actors too. Returns the sum of the selected swarms' creature counts.
 // @retail 0x1c8560
 long __stdcall garbage_delete_swarms(long level, void *buffer, long size, bool *again, void *unused, long unused_size)
 {
@@ -68,6 +67,7 @@ long __stdcall garbage_delete_swarms(long level, void *buffer, long size, bool *
 		if (swarm_actor_index != NONE)
 		{
 			// Read the actor again and save its links before removing it.
+			// Save both indices before removing the actor, which unlinks its unit or swarm.
 			s_actor_view *swarm_actor = actor_get(swarm_actor_index);
 			long own_unit_index = swarm_actor->unit_index;
 			long actor_swarm_handle = swarm_actor->swarm_index;

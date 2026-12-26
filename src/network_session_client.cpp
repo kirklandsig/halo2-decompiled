@@ -92,6 +92,7 @@ void session_player_table_build_entry(const s_network_session_player *player, co
 	output->index = (short)player->slot;
 	output->controller = player->controller_index;
 	memcpy(&output->id, player, sizeof(output->id));
+	// The assigned properties fill the roster entry from name through hopper_rating.
 	memcpy(output->name, player->assigned_properties, sizeof(player->assigned_properties));
 	if (hopper_index != NONE)
 	{
@@ -106,7 +107,7 @@ void session_player_table_build_entry(const s_network_session_player *player, co
 	}
 	if (rules && output->team_index != 0xff)
 	{
-		if (rules[k_game_variant_rule_flags_offset] & 1) // teams
+		if (rules[k_game_variant_rule_flags_offset] & k_variant_teams_flag)
 		{
 			long team;
 			if ((char)output->team_index < 0)
@@ -247,7 +248,7 @@ inline bool network_session_members_ready(c_network_game_session *session, dword
 	return ready;
 }
 
-// Enters the joining state in its owner. The result stays a failure until a join begins.
+// Registers the joining state with the manager. Entering it later sets the result to pending.
 // @retail 0x6f090
 void session_state_joining_initialize(c_session_state_joining *state_, s_session_owner *owner)
 {
@@ -346,15 +347,15 @@ void c_session_state_matchmaking::session_state_matchmaking_initialize(s_session
 	c_session_state_matchmaking *state = this;
 	session_state_initialize((s_session_state_view *)state, (s_session_owner_view *)owner,
 		_session_manager_state_matchmaking, true, false);
-	// The references keep the order in which the original clears these fields.
-	byte &initial_flag = state->is_search_active;
-	initial_flag = false;
-	long &first_zero = state->search_results;
-	first_zero = 0;
-	long &second_zero = state->previous_results;
-	second_zero = 0;
-	long &third_zero = state->seen_session_ids;
-	third_zero = 0;
+	// The search starts inactive with no current results, previous results or list of seen sessions.
+	byte &search_active = state->is_search_active;
+	search_active = false;
+	long &current_results = state->search_results;
+	current_results = 0;
+	long &previous_results_address = state->previous_results;
+	previous_results_address = 0;
+	long &seen_session_ids_address = state->seen_session_ids;
+	seen_session_ids_address = 0;
 	state->online_query_index = NONE;
 	state->quality_probe_index = NONE;
 	state->initial_probe_index = NONE;
@@ -412,7 +413,8 @@ void c_session_state_joining::session_state_joining_begin_by_id(bool can_join_pr
 	}
 }
 
-// The target must accept this build and network and have room for the whole group.
+// Check the build, network and open slots for this machine's local users. The party host
+// requests places for the entire party later.
 // If the target is joining, matchmaking, starting a match or playing one, that state
 // takes precedence over any earlier error.
 // @retail 0x6f2b0
@@ -564,8 +566,8 @@ void __stdcall session_state_joining_set_mode(c_session_state_joining *state_)
 	}
 }
 
-// The leader resends the destination until the host reserves places for the party. A party cannot join
-// itself.
+// The leader resends the destination until the party enters reservation mode.
+// The host then asks the target for places. A party cannot join itself.
 // @retail 0x6f880
 void __stdcall session_state_joining_send_target(c_session_state_joining *state_)
 {
@@ -640,7 +642,7 @@ bool network_session_build_game_roster(c_network_game_session *session)
 
 			for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 			{
-				// The two copies match the original code.
+				// Player slots can have gaps. The two copies match the original code.
 				dword roster;
 				memcpy(&roster, &session->player_mask, sizeof(roster));
 				long hopper_index;
@@ -662,7 +664,7 @@ bool network_session_build_game_roster(c_network_game_session *session)
 	return result;
 }
 
-// Tells whether a screen is that dialog.
+// Only the choice and OK screens can be read as a dialog. Check the screen ID before the dialog ID.
 static inline bool session_dialog_is(c_ui_screen *screen, long dialog_id)
 {
 	bool result = false;
@@ -1061,7 +1063,8 @@ void session_state_joining_update_with_party(c_session_state_joining *self)
 			is_leader = party->local_member_index == party->leader_index;
 		if (!is_leader)
 		{
-			state->join_result = party->session_mode == _network_session_mode_lobby ? _session_join_result_canceled : _session_join_result_failed;
+			state->join_result = party->session_mode == _network_session_mode_lobby ?
+				_session_join_result_canceled : _session_join_result_failed;
 			return;
 		}
 		if (!state->has_started_party_join)

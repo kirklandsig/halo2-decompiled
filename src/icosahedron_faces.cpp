@@ -42,8 +42,8 @@ plane3f g_icosahedron_face_planes_table[k_icosahedron_face_count] =
 	{ -0.934171975f, 0.0f, -0.356822014f, 1.51152301f },
 };
 
-/* Only four faces can be nearest in each octant. Bits 0, 1 and 2 are set for
-   nonpositive x, y and z respectively. */
+/* Four candidates suffice in each octant. Bits 0, 1 and 2 select the nonpositive
+   side of x, y and z respectively, settling ties across octants on a coordinate plane. */
 long g_icosahedron_octant_faces_table[k_icosahedron_octant_count][k_icosahedron_octant_face_count] =
 {
 	{ 0, 2, 3, 16 },
@@ -73,6 +73,7 @@ long icosahedron_nearest_face(vector3f const *direction, real *cosine)
 		plane3f const *plane = &g_icosahedron_face_planes_table[face];
 		real dot = direction->i * plane->i + plane->j * direction->j + plane->k * direction->k;
 
+		// All face planes are equally far from the origin, so the largest dot gives the first intersection.
 		if (dot > best)
 		{
 			best = dot;

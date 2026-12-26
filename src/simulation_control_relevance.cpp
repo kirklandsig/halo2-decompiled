@@ -20,7 +20,8 @@ void __stdcall simulation_object_get_update_interval(long object_index,
 {
 	point3f position;
 	object_get_world_position(object_index, &position);
-	real unit_relevance = simulation_position_get_relevance(observers, &position, g_network_configuration.control_relevance_distance);
+	real unit_relevance = simulation_position_get_relevance(observers, &position,
+		g_network_configuration.control_relevance_distance);
 	*relevance = unit_relevance;
 	real fast_threshold = g_network_configuration.fast_update_relevance;
 	long maximum_interval = g_network_configuration.maximum_control_update_time;

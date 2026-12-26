@@ -83,7 +83,8 @@ void c_havok_fixed_memory::deallocate_aligned(void *address)
 		{
 			for (long j = i; j < m_count - 1; j++)
 			{
-				((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-1 - j] = ((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-2 - j];
+				((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-1 - j] =
+					((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-2 - j];
 			}
 			m_count--;
 			return;
@@ -103,7 +104,9 @@ void c_havok_fixed_memory::release_block(void *address, long size, long memory_c
 	deallocate_aligned(address);
 }
 
-/* Both reports count live blocks and their bytes, excluding gaps and the entry table. */
+/* Both overflow reports count live blocks and their bytes, excluding gaps and the entry table.
+   The physical pool uses the 20-byte record and the scratch pool uses the 16-byte record.
+   The game displays header_size as the pool total, although both report only the allocator's size. */
 struct s_fixed_memory_statistics
 {
 	long header_size;
@@ -174,42 +177,43 @@ void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory
 void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long memory_class)
 {
 	void *result = NULL;
-	long offset = 0;
-	long used = 0;
+	long gap_start = 0;
+	long last_block_end = 0;
 
 	if (m_count > 0)
 	{
 		s_fixed_memory_entry *last = &((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-m_count];
 
-		used = last->offset + last->size;
+		last_block_end = last->offset + last->size;
 	}
 
-	long limit = m_size - (m_count + 1) * (long)sizeof(s_fixed_memory_entry);
+	long entry_table_start = m_size - (m_count + 1) * (long)sizeof(s_fixed_memory_entry);
 
-	if (used < limit)
+	if (last_block_end < entry_table_start)
 	{
 		for (long i = 0; i < m_count; i++)
 		{
 			long gap_end = ((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-1 - i].offset;
 
-			if (gap_end >= size + offset)
+			if (gap_end >= size + gap_start)
 			{
 				s_fixed_memory_entry entry;
 				s_fixed_memory_entry *placed = &entry;
 
-				result = havok_fixed_memory_place_block(alignment, gap_end, size, placed, offset);
+				result = havok_fixed_memory_place_block(alignment, gap_end, size, placed, gap_start);
 				if (result)
 				{
 					m_count++;
 					for (long j = m_count - 1; j > i; j--)
 					{
-						((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-1 - j] = ((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-j];
+						((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-1 - j] =
+							((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-j];
 					}
 					((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-1 - i] = *placed;
 					break;
 				}
 			}
-			offset = gap_end + ((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-1 - i].size;
+			gap_start = gap_end + ((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-1 - i].size;
 		}
 
 		if (!result)
@@ -217,7 +221,7 @@ void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long mem
 			s_fixed_memory_entry entry;
 
 			result = havok_fixed_memory_place_block(alignment, m_size - (m_count + 1) * (long)sizeof(s_fixed_memory_entry),
-				size, &entry, offset);
+				size, &entry, gap_start);
 			if (result)
 			{
 				m_count++;

@@ -3,7 +3,7 @@
 // it was built from.
 #include <xmmintrin.h>
 
-// The settings all rounded shapes have: the user value (field_0) and the radius (field_4).
+// field_0 holds the user value. field_4 receives the bits of the box's floating-point radius.
 struct s_havok_rounded_shape_values
 {
 	long field_0;

@@ -86,7 +86,8 @@ public:
 void c_havok_contact_speed_limiter::slot4(void *world_)
 {
 	((c_havok_world_listener_list *)world)->detach(static_cast<c_havok_world_release_listener *>(this));
-	((c_havok_world_contact_unsubscription *)world)->havok_world_remove_contact_listener((c_havok_world_contact_listener *)static_cast<c_havok_contact_event_listener *>(this));
+	((c_havok_world_contact_unsubscription *)world)->havok_world_remove_contact_listener(
+		(c_havok_world_contact_listener *)static_cast<c_havok_contact_event_listener *>(this));
 	world = 0;
 	c_havok_referenced_object *object = this;
 	object->reference_count--;
@@ -108,8 +109,10 @@ void c_havok_contact_speed_limiter::slot4(void *world_)
 c_havok_contact_speed_limiter::c_havok_contact_speed_limiter(void *world_)
 {
 	world = world_;
-	((c_havok_boundary_world_view *)world_)->havok_world_add_destruction_listener(static_cast<c_havok_world_release_listener *>(this));
-	((c_havok_world_contact_subscription *)world_)->havok_world_add_contact_listener(static_cast<c_havok_contact_event_listener *>(this));
+	((c_havok_boundary_world_view *)world_)->havok_world_add_destruction_listener(
+		static_cast<c_havok_world_release_listener *>(this));
+	((c_havok_world_contact_subscription *)world_)->havok_world_add_contact_listener(
+		static_cast<c_havok_contact_event_listener *>(this));
 }
 
 // @retail 0x2dad80 deleting c_havok_contact_speed_limiter
@@ -129,7 +132,8 @@ c_havok_contact_speed_limiter::~c_havok_contact_speed_limiter()
 	if (world)
 	{
 		((c_havok_world_listener_list *)world)->detach(static_cast<c_havok_world_release_listener *>(this));
-		((c_havok_world_contact_unsubscription *)world)->havok_world_remove_contact_listener((c_havok_world_contact_listener *)static_cast<c_havok_contact_event_listener *>(this));
+		((c_havok_world_contact_unsubscription *)world)->havok_world_remove_contact_listener(
+			(c_havok_world_contact_listener *)static_cast<c_havok_contact_event_listener *>(this));
 	}
 }
 
@@ -195,7 +199,8 @@ static __forceinline float havok_velocity_length_squared(hkVector4 const &vector
 {
 	__m128 const squares = _mm_mul_ps(vector.m_quad, vector.m_quad);
 	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
 	return result;
 }
 
@@ -206,30 +211,30 @@ static __forceinline float havok_velocity_length_squared(hkVector4 const &vector
 void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contact_)
 {
 	s_havok_contact_event *contact = (s_havok_contact_event *)contact_;
-	s_havok_contact_collidable *first = contact->first;
-	while (first->parent)
+	s_havok_contact_collidable *first_root = contact->first;
+	while (first_root->parent)
 	{
-		first = first->parent;
+		first_root = first_root->parent;
 	}
-	s_havok_contact_collidable *second = contact->second;
-	while (second->parent)
+	s_havok_contact_collidable *second_root = contact->second;
+	while (second_root->parent)
 	{
-		second = second->parent;
+		second_root = second_root->parent;
 	}
 	if (((c_havok_collision_world_view *)world)->filter() == 0)
 	{
 		return;
 	}
-	if (!((c_havok_collision_pair_filter *)((c_havok_collision_world_view *)world)->filter())->slot_1(first, second).m_bool)
+	if (!((c_havok_collision_pair_filter *)((c_havok_collision_world_view *)world)->filter())->slot_1(first_root, second_root).m_bool)
 	{
 		return;
 	}
 	if (contact->first->shape->slot_5() == _havok_shape_kind_swept)
 	{
-		hkEntity *entity = first->entity;
+		hkEntity *entity = first_root->entity;
 		c_havok_sweep_distance_shape *shape = contact->first->shape;
 		float speed_squared = havok_velocity_length_squared(((hkRigidBody *)entity)->m_motion->m_linear_velocity);
-		hkEntity *other = second->entity;
+		hkEntity *other = second_root->entity;
 		if (havok_contact_try_record_impact((s_component_contact_pair const *)contact, entity, other,
 			shape->speed_limit, shape->speed_limit - shape->speed_margin, contact->closing_speed))
 		{
@@ -237,17 +242,20 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 			float const scale = inverse_speed * (shape->speed_limit - shape->speed_margin);
 			__m128 const scale_scalar = _mm_set_ss(scale);
 			hkVector4 velocity;
-			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(scale_scalar, scale_scalar, 0), ((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);
+			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(scale_scalar, scale_scalar, 0),
+				((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);
 			((s_havok_body_motion_control *)entity)->havok_body_set_linear_velocity(velocity);
 			contact->state->restitution = 0;
 		}
 	}
+
+	// The second_root test sees any change to the first_root body's velocity. Both use the event's closing speed.
 	if (contact->second->shape->slot_5() == _havok_shape_kind_swept)
 	{
-		hkEntity *entity = second->entity;
+		hkEntity *entity = second_root->entity;
 		c_havok_sweep_distance_shape *shape = contact->second->shape;
 		float speed_squared = havok_velocity_length_squared(((hkRigidBody *)entity)->m_motion->m_linear_velocity);
-		hkEntity *other = first->entity;
+		hkEntity *other = first_root->entity;
 		if (havok_contact_try_record_impact((s_component_contact_pair const *)contact, entity, other,
 			shape->speed_limit, shape->speed_limit - shape->speed_margin, contact->closing_speed))
 		{
@@ -255,7 +263,8 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 			float const scale = inverse_speed * (shape->speed_limit - shape->speed_margin);
 			__m128 const scale_scalar = _mm_set_ss(scale);
 			hkVector4 velocity;
-			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(scale_scalar, scale_scalar, 0), ((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);
+			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(scale_scalar, scale_scalar, 0),
+				((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);
 			((s_havok_body_motion_control *)entity)->havok_body_set_linear_velocity(velocity);
 			contact->state->restitution = 0;
 		}

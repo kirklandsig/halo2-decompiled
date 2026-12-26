@@ -29,7 +29,7 @@ struct s_lookup_ray_result
 	s_bsp_trace_result hit;
 };
 
-/* Transforms a point by the matrix. The x coordinate is summed term by term to match the original's code. */
+/* The x coordinate needs a different order of addition from y and z. */
 static inline void transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *result)
 {
 	real x = point->x;
@@ -66,7 +66,7 @@ static inline void transform4x3f_apply_vector(transform4x3f const *matrix, vecto
 	result->k = matrix->up.k * k + matrix->left.k * j + matrix->forward.k * i;
 }
 
-// Finds the nearest hit along the full offset direction, leaving the fraction at FLT_MAX on a miss.
+// Finds the nearest hit from point to point + direction. A miss leaves the fraction at FLT_MAX.
 // Bit 4 of the flags from collision_flags_to_test_flags skips breakable surfaces. Otherwise they count
 // as intact. The leaf list describes the last BSP tested, even if an earlier BSP supplied the hit.
 // @retail 0x1eff40
@@ -89,6 +89,8 @@ bool collision_model_trace_segment(s_collision_model_lookup *lookup, long flags,
 		transform4x3f_apply_point(&inverse, point, &local_point);
 		vector3f local_direction;
 		transform4x3f_apply_vector(&inverse, direction, &local_direction);
+
+		// The same fraction along the segment applies in every node's local coordinates.
 		s_bsp_trace_context query;
 		query.flags = flags;
 		query.geometry = (s_bsp_collision_tree const *)iterator.current_bsp;

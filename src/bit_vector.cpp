@@ -4,7 +4,8 @@
 
 #define k_bits_per_dword_shift 5
 
-/* Keeps the bits that are set in both vectors. bit_count is rounded up to whole dwords. */
+/* Intersects two bit vectors. Either input can also be the output. The last dword is intersected
+   in full, including any bits beyond bit_count. */
 // @retail 0x1c2330
 void bit_vector_intersect(dword *result, dword *first_bits, dword *second_bits, long bit_count)
 {

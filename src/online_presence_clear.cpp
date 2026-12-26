@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Resets the presence that friends see when the users of this machine have just logged on. */
+/* online_logon_finish resets presence both after a new logon and after a change of users. */
 
 #include "online_presence_clear.h"
 #include "online_tasks.h"
@@ -32,7 +32,7 @@ void online_presence_clear(XONLINE_USER *users)
 
 				source.state = _friend_presence_in_menus;
 				source.state_minutes = 0;
-				// Send the highest session time code even though the session ID is empty.
+				// The empty session ID goes with time code 253, which friends read as 600 session minutes.
 				source.session_minutes = k_longest_session_minutes;
 				source.lobby_privacy = _friend_lobby_none;
 				source.multiplayer_mode = _friend_no_multiplayer_mode;

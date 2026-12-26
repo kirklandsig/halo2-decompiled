@@ -19,7 +19,8 @@ struct s_havok_mask_filter_descriptor
 
 s_havok_mask_filter_descriptor g_havok_mask_filter_type =
 {
-	c_havok_type_descriptor(0, (long)&g_havok_filter_type, g_havok_mask_filter_callback_table, k_mask_filter_description_size, 0, 0, 0, 0)
+	c_havok_type_descriptor(0, (long)&g_havok_filter_type, g_havok_mask_filter_callback_table,
+		k_mask_filter_description_size, 0, 0, 0, 0)
 };
 
 // @retail 0x2fbac0

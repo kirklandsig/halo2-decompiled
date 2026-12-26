@@ -22,7 +22,7 @@ static inline bool stream_has_room(s_bitstream *stream, long bits)
 	return (stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position >= bits;
 }
 
-/* Creates an entity and can carry some of its pending field changes. */
+/* Writes a creation with the pending fields that the entity type allows at creation. */
 // @retail 0x98620
 bool replication_entity_write_creation(c_replication_entity_channel *self, s_bitstream *stream, long index, long observers,
 	long reserved_bits)
@@ -204,7 +204,7 @@ void c_replication_entity_channel::write_item(long index, long operation, long o
 {
 	if (open_packet == 0)
 	{
-		// Keep the allocator retry inline here so the packet setup retains its load order.
+		// Keep the retry after heap compaction inline here.
 		s_allocator_globals *globals = g_network_heap.allocator;
 		s_replication_sent_packet *block = (s_replication_sent_packet *)globals->allocator->allocate(sizeof(s_replication_sent_packet), 0, 0);
 		if (block == 0)
@@ -280,6 +280,7 @@ void c_replication_entity_channel::apply_block(s_replication_entity_block *block
 	case _replication_entity_message_chain_creation:
 	{
 		// Check every slot, even after a conflict rules out this chain.
+		// Each member occupies two consecutive payload items, creation data followed by state.
 		bool can_create = true;
 		for (long validation_index = 0; validation_index < block->info.count; validation_index++)
 		{
@@ -291,7 +292,7 @@ void c_replication_entity_channel::apply_block(s_replication_entity_block *block
 		if (!can_create)
 			return;
 
-		// Install all links before creating the game entities in a chain.
+		// A single entity takes its slot here. replication_table_add_chain installs all the linked slots.
 		if (block->info.count == 1)
 		{
 			long item_count = block->count;

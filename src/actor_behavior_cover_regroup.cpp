@@ -19,6 +19,7 @@ enum
 };
 
 #define k_regroup_distance 4.0f
+#define k_regroup_cover_remaining_seconds 4.0f
 #define k_regroup_invitation_seconds 4.0f
 #define k_regroup_wait_seconds 1.5f
 #define k_regroup_ticks_per_distance 10.0f
@@ -46,9 +47,9 @@ PRIVATE __forceinline real point3f_distance(point3f const *source_point, point3f
 	return (real)sqrt(offset.k * offset.k + offset.j * offset.j + offset.i * offset.i);
 }
 
-// Returns true if the ally is less than 4 units away and has less than 4 seconds left in cover.
-// The optional outputs give the actual distance and the ticks left, or 0x7fff ticks if out of range
-// or without a cover timer. An ally ready to regroup has zero ticks left.
+// An ally qualifies within 4 units if its cover or peek timer reads less than 4 seconds.
+// Always report the actual distance when requested. Report k_cover_no_timer outside that range,
+// or when no initialized timer is found. An ally ready to regroup reports zero ticks.
 // @retail 0x1be9e0
 bool actor_ally_is_leaving_cover(long actor_index, long other_index, real *distance, short *ticks)
 {
@@ -62,7 +63,7 @@ bool actor_ally_is_leaving_cover(long actor_index, long other_index, real *dista
 	if (separation < k_regroup_distance)
 	{
 		slot_ticks = actor_cover_get_remaining_ticks(other_index);
-		if (slot_ticks * g_game_time_globals->seconds_per_tick < k_regroup_invitation_seconds)
+		if (slot_ticks * g_game_time_globals->seconds_per_tick < k_regroup_cover_remaining_seconds)
 			result = true;
 	}
 	if (distance)
@@ -84,7 +85,8 @@ long __stdcall actor_behavior_cover_regroup_join(long actor_index, s_slot *slot)
 	iterator.actor_index = actor_index;
 	iterator.reference.block_or_type = _behavior_cover_regroup;
 	iterator.reference.entry_index = NONE;
-	for (s_slot_memory_entry *entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
+	for (s_slot_memory_entry *entry = joint_next_unexpired_invitation(&iterator);
+		entry; entry = joint_next_unexpired_invitation(&iterator))
 	{
 		if (result == NONE)
 		{
@@ -119,10 +121,10 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 	joint_state *joint = (joint_state *)joint_state_get(state->joint_index);
 	short pending_invitees = 0;
 	s_actor_view *actor = actor_get(actor_index);
-	/* Written this way to match the original's code. */
+
 	bool waiting = false;
 
-	// Stay in cover only while the target is out of sight and has not attacked recently.
+	// Without a tracking record, only the target's visual detection level can rule it out here.
 	if (actor->prop_ref_index != NONE)
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
@@ -162,7 +164,7 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 					}
 				}
 
-				// With all replies in, allow a short pause and call out if another actor joined.
+				// The leader counts as accepted. Start the final wait even if the leader is alone.
 				if (pending_invitees == 0)
 				{
 					short result = g_actor_behavior_result_continue;
@@ -192,10 +194,11 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 	return g_actor_behavior_result_continue;
 }
 
-// Makes candidates of the clump members near the actor that leave cover soon and returns their number. The
-// nearest and soonest get the highest score.
+// Return the number of other clump members added as candidates. When ranking them, each unit
+// of separation costs as much as ten more ticks in cover.
 // @retail 0x1bee40
-short __stdcall actor_behavior_cover_regroup_invite(long actor_index, long joint_index, long behavior_address, long request_address)
+short __stdcall actor_behavior_cover_regroup_invite(long actor_index, long joint_index,
+	long behavior_address, long request_address)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long count = 0;
@@ -220,8 +223,8 @@ short __stdcall actor_behavior_cover_regroup_invite(long actor_index, long joint
 	return (short)count;
 }
 
-// Keep the weapon lowered. Aim at the target until the last position has been
-// checked or sight is obstructed, then look at the last other member listed.
+// Keep the weapon lowered. Aim at the target while its last position is unchecked and in full view.
+// Otherwise look at the last other actor in the list, regardless of its invitation status.
 // @retail 0x1bed40
 void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -262,6 +265,7 @@ void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *sl
 	actor->wants_weapon_lowered = true;
 }
 
+// The handler gets this mask at startup, as in the original.
 long g_actor_behavior_cover_regroup_mask = k_regroup_states;
 
 s_slot_handler_2x g_actor_behavior_cover_regroup =
@@ -278,4 +282,5 @@ s_slot_handler_2x g_actor_behavior_cover_regroup =
 	actor_behavior_cover_regroup_control, (t_slot_proc4)actor_behavior_cover_regroup_invite,
 	k_regroup_minimum_participants, k_regroup_maximum_participants, k_regroup_invitation_seconds, 0
 };
-static c_slot_mask_initializer actor_cover_regroup_initialize_mask(g_actor_behavior_cover_regroup.base.head.mask, g_actor_behavior_cover_regroup_mask);
+static c_slot_mask_initializer actor_cover_regroup_initialize_mask(
+	g_actor_behavior_cover_regroup.base.head.mask, g_actor_behavior_cover_regroup_mask);

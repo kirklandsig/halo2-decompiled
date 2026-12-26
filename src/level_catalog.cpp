@@ -265,7 +265,7 @@ s_multiplayer_level_entry *level_find_multiplayer_map(long map_id)
 	return result;
 }
 
-// Both list lookups return null when the map lacks the menu definitions.
+// Both lists depend on the same menu definitions block, so the campaign table lookup serves both.
 // @retail 0x19c670
 s_record_pool *level_get_campaign_list()
 {
@@ -300,7 +300,7 @@ long __stdcall level_compare_map_ids(long first_id, long second_id, const void *
 	return first_id - second_id;
 }
 
-// A campaign ID of NONE selects multiplayer. Either lookup returns null if the map is missing.
+// A campaign ID of NONE selects multiplayer. A multiplayer map ID of NONE can match a free slot.
 // @retail 0x19c970
 const char *level_get_scenario_path(long campaign_id, long map_id)
 {
@@ -426,13 +426,14 @@ void level_build_multiplayer_list(s_record_pool *list)
 		c_array_sorter sorter;
 		sorter.sort_4byte(downloaded.map_ids, downloaded.count, level_id_is_greater, 0);
 	}
+
 	s_record_pool_iterator iterator;
 	s_level_datum *datum;
 
 	iterator.data = list;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
-	// Each step checks the pool's high water index again to match the original's code.
+	// New records start cleared. Only matches need their download flag set.
 	while ((datum = (s_level_datum *)slot_walk_advance(&iterator)) != NULL)
 	{
 		if (binary_search_4byte(datum->map_id, downloaded.map_ids, downloaded.count, level_compare_map_ids, 0) != NONE)

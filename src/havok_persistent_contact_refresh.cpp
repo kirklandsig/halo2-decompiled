@@ -17,16 +17,18 @@ struct s_havok_contact_update_list
 // that skips the smaller of their two delays between events.
 // @retail 0x318fb0
 void c_havok_contact_constraint_manager::processed(s_havok_contact_entity_body const *first,
-	s_havok_contact_entity_body const *second, void const *, void const *input)
+	s_havok_contact_entity_body const *second, void const *, void const *collision_output)
 {
-	s_havok_contact_update_list const *output = *(s_havok_contact_update_list const * const *)input;
-	s_havok_identified_contact_point const *entry = output->data;
-	for (long i = output->size - 1; i >= 0; --i, ++entry)
+	s_havok_contact_update_list const *contacts = *(s_havok_contact_update_list const * const *)collision_output;
+	s_havok_identified_contact_point const *entry = contacts->data;
+	for (long i = contacts->size - 1; i >= 0; --i, ++entry)
 	{
 		s_havok_solver_contact_point &point = constraint.points.data[constraint.ids.data[entry->id]];
 		point.position = entry->point.position;
 		point.normal = entry->point.normal;
 	}
+
+	// Refresh the solver on every call. Only the notifications wait for the countdown.
 	if (--remaining_update_count == 0)
 	{
 		s_havok_contact_entity *entity_a = first->entity;
@@ -36,7 +38,8 @@ void c_havok_contact_constraint_manager::processed(s_havok_contact_entity_body c
 			delay = havok_contact_delay(entity_a);
 		remaining_update_count = delay + 1;
 		s_havok_contact_event_header event;
-		s_havok_contact_processed_payload payload = {this, first, second, input};
+		s_havok_contact_processed_payload payload = {this, first, second, collision_output};
+		// The event starts with four pointers. The middle copy takes both bodies together.
 		memcpy(event.contact_payload,&payload.manager,4);
 		memcpy(event.contact_payload+4,&payload.a,8);
 		memcpy(event.contact_payload+12,&payload.input,4);

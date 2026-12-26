@@ -133,6 +133,8 @@ int c_havok_penetration_hull::havok_hull_link_horizon_fan(s_havok_hull_fan_faces
 		face->edges[1].next = &face->edges[2];
 		face->edges[2].next = &face->edges[0];
 		face->edges[0].next = &face->edges[1];
+
+		// Edge 0 runs opposite the surviving horizon edge. Edges 1 and 2 run to and from the apex.
 		face->edges[0].vertex = edge->next->vertex;
 		face->edges[1].vertex = edge->vertex;
 		face->edges[2].vertex = *apex;
@@ -174,12 +176,16 @@ void c_havok_penetration_hull::havok_hull_build_initial_tetrahedron()
 			edge->twin = (s_havok_hull_half_edge *)((char *)faces->edges + entry->twin_face_offset + entry->twin_edge_offset);
 		}
 	}
+
+	// Face 3 contains vertices 1, 2 and 3, so vertex 0 determines its orientation.
 	faces[3].havok_hull_compute_face_plane();
 	s_havok_hull_fan_vertex const *corners = vertices;
 	s_havok_penetration_hull_face *tetrahedron = faces;
-	__m128 const offset = _mm_mul_ps(_mm_sub_ps(corners[0].position, corners[1].position), tetrahedron[3].normal);
+	__m128 const dot_terms = _mm_mul_ps(_mm_sub_ps(corners[0].position, corners[1].position), tetrahedron[3].normal);
 	float side;
-	_mm_store_ss(&side, _mm_add_ss(_mm_shuffle_ps(offset, offset, k_shuffle_zzzz), _mm_add_ss(_mm_shuffle_ps(offset, offset, k_shuffle_yyyy), offset)));
+	_mm_store_ss(&side, _mm_add_ss(
+		_mm_shuffle_ps(dot_terms, dot_terms, k_shuffle_zzzz),
+		_mm_add_ss(_mm_shuffle_ps(dot_terms, dot_terms, k_shuffle_yyyy), dot_terms)));
 	if (side > 0.0f)
 	{
 		tetrahedron[2].edges[0].vertex = &corners[1];

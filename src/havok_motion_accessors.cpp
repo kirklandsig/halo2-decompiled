@@ -54,7 +54,8 @@ void c_motion_dispatch::set_mass(float mass)
 	havok_motion_set_inverse_mass(inverse);
 }
 
-// The solver sees the prescribed velocities, zero inverse mass, zero inverse inertia and identity axes.
+// Solver kind 2 is shared with fixed bodies. Keyframed bodies supply their prescribed velocities,
+// zero inverse mass and inertia, and identity axes. The solver record occupies 0x80 bytes.
 // @retail 0x319430
 void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {
@@ -84,9 +85,9 @@ void c_motion_dispatch::set_local_centre(__m128 const *local_centre)
 	float inverse_mass = local_centre_inverse_mass.m128_f32[3];
 	local_centre_inverse_mass = *local_centre;
 	local_centre_inverse_mass.m128_f32[3] = inverse_mass;
-	float last = world_centre_and_fraction.m128_f32[3];
+	float saved_sweep_fraction = world_centre_and_fraction.m128_f32[3];
 	((c_transformed_point *)&world_centre_and_fraction)->transform(&transform_rotation, &local_centre_inverse_mass);
-	world_centre_and_fraction.m128_f32[3] = last;
+	world_centre_and_fraction.m128_f32[3] = saved_sweep_fraction;
 }
 
 // Moving the body directly resets both ends of the sweep to the new centre and clears the fraction.
@@ -109,8 +110,8 @@ void c_motion_dispatch::set_rotation(__m128 const *orientation)
 	rotation = *orientation;
 	s_havok_query_transform *transform = (s_havok_query_transform *)&transform_rotation;
 	((s_havok_motion_rotation_matrix *)&transform->rotation)->havok_rotation_from_quaternion(&rotation);
+	// Both names refer to the same translation in the motion's transform. Keep the store.
 	_mm_store_ps(transform->translation.m128_f32, transform_translation);
-	// Only the three rotation columns change, so the translation stays in place.
 	((c_transformed_point *)&world_centre_and_fraction)->transform(transform, &local_centre_inverse_mass);
 	world_centre_and_fraction.m128_f32[3] = 0.0f;
 }
@@ -131,8 +132,10 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 // advances the solver cursor. The calculation expands in both places to match the original's code.
 #define HAVOK_KEYFRAMED_INTEGRATE_POSE \
 	previous_centre_and_sweep = world_centre_and_fraction; \
-	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(step->delta_time), world_linear_velocity); \
-	havok_motion_as_vector(previous_centre_and_sweep)(3) = MOTION_UNROUNDED sweep_radius * step->delta_time * havok_motion_as_vector(world_angular_velocity).xyz_length(); \
+	havok_motion_as_vector(world_centre_and_fraction).add_mul( \
+		havok_motion_broadcast_scalar(step->delta_time), world_linear_velocity); \
+	havok_motion_as_vector(previous_centre_and_sweep)(3) = MOTION_UNROUNDED sweep_radius * step->delta_time \
+		* havok_motion_as_vector(world_angular_velocity).xyz_length(); \
 	{ \
 		c_havok_rotation_quaternion omega, product; \
 		havok_motion_as_vector(omega.vector).set_mul(havok_motion_broadcast_scalar(0.5f), world_angular_velocity); \
@@ -144,7 +147,8 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 	transform_rotation.havok_rotation_from_quaternion(&rotation); \
 	{ \
 		s_havok_quaternion_rotated_vector rotated; \
-		rotated.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)&rotation, *(s_havok_quaternion_rotated_vector const *)&local_centre_inverse_mass); \
+		rotated.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)&rotation, \
+			*(s_havok_quaternion_rotated_vector const *)&local_centre_inverse_mass); \
 		transform_translation = _mm_sub_ps(world_centre_and_fraction, rotated.v); \
 	} \
 	havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f;

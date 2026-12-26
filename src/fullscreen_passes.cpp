@@ -229,7 +229,7 @@ void render_player_view(s_render_player_view *view, bool enabled)
 	}
 	else
 		location.invalid = true;
-	// The union reuses the sky color's space for the clip bounds to match the original's code.
+	// Once the sky's clear color has been copied into the fog, the four clip bounds can use its space.
 	union
 	{
 		vector3f color;
@@ -326,13 +326,13 @@ struct s_model_section_list_view
 
 // Returns the world position of a node that a section of the object model is attached to, or null.
 // @retail 0x23600
-void *object_section_get_node_position(long tag, byte const *indices, long section_index, long object_index, long node_index)
+void *object_section_get_node_position(long tag, byte const *indices, long region_index, long object_index, long node_index)
 {
 	void *result = NULL;
 	if (tag != NONE)
 	{
-		s_model_section_list_view *definition = (s_model_section_list_view *)g_tag_instances[tag & 0xffff].bytes;
-		s_model_section_nodes_view *section = &definition->sections[indices[section_index]];
+		s_model_section_list_view *definition = (s_model_section_list_view *)g_tag_instances[tag & k_model_tag_index_mask].bytes;
+		s_model_section_nodes_view *section = &definition->sections[indices[region_index]];
 		if (geometry_cache_block_acquire(&section->block, k_geometry_block_read_and_wait))
 		{
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
@@ -491,7 +491,8 @@ s_render_memory_arena g_render_memory_arena;
 #include "window_channels.h"
 extern long g_render_split_screen_layout, g_render_player_view_count, g_render_active_frame_mode;
 
-// Resets the frame's render memory and draws player views for mode zero and interface views otherwise.
+// Resets the frame's render memory. Each view has its own mode, zero for a player and nonzero for
+// the interface. The mode argument applies to the whole frame.
 // If the physics scratch pool is in use, it is released before drawing and restored afterward.
 // @retail 0x2b5d0
 void draw_all_views(long mode, long count, long players, long layout, s_render_frame_view const *source)
@@ -627,7 +628,14 @@ dword interleave_word_bits(
 	word even_bits)
 {
 	return
-		((((((((g_interleave_nibble_expansion_table[odd_bits >> 12] << 1 | g_interleave_nibble_expansion_table[even_bits >> 12]) << 7 | g_interleave_nibble_expansion_table[(odd_bits >> 8) & k_nibble_mask]) << 1 | g_interleave_nibble_expansion_table[(even_bits >> 8) & k_nibble_mask]) << 7 | g_interleave_nibble_expansion_table[(odd_bits >> 4) & k_nibble_mask]) << 1 | g_interleave_nibble_expansion_table[(even_bits >> 4) & k_nibble_mask]) << 7 | g_interleave_nibble_expansion_table[odd_bits & k_nibble_mask]) << 1) | g_interleave_nibble_expansion_table[even_bits & k_nibble_mask]);
+		((((((((g_interleave_nibble_expansion_table[odd_bits >> 12] << 1 |
+			g_interleave_nibble_expansion_table[even_bits >> 12]) << 7 |
+			g_interleave_nibble_expansion_table[(odd_bits >> 8) & k_nibble_mask]) << 1 |
+			g_interleave_nibble_expansion_table[(even_bits >> 8) & k_nibble_mask]) << 7 |
+			g_interleave_nibble_expansion_table[(odd_bits >> 4) & k_nibble_mask]) << 1 |
+			g_interleave_nibble_expansion_table[(even_bits >> 4) & k_nibble_mask]) << 7 |
+			g_interleave_nibble_expansion_table[odd_bits & k_nibble_mask]) << 1) |
+			g_interleave_nibble_expansion_table[even_bits & k_nibble_mask]);
 }
 
 __inline void histogram_add(
@@ -939,9 +947,9 @@ void *light_transfer_get_vertex_stream(long object_index, s_light_transfer_defin
 			if (!geometry_cache_block_acquire(&definition->block, k_geometry_block_read_and_wait))
 				return NULL;
 			byte *data = definition->data;
-			long size = data[0] == _vertex_layout_packed_light_transfer ? count * 10 : count * 20;
-			*(long *)(data + 4) = size;
-			*(long *)(data + 8) = size;
+			long byte_offset = data[0] == _vertex_layout_packed_light_transfer ? count * 10 : count * 20;
+			*(long *)(data + 4) = byte_offset;
+			*(long *)(data + 8) = byte_offset;
 			return data;
 		}
 	}
@@ -1368,7 +1376,7 @@ bool __stdcall screen_transition_vertex(long mode, real const *bounds, real cons
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 bool pixel_shader_apply(D3DPIXELSHADERDEF const *program);
 
-// Sets the states for covering the view with the plain color of the third fog layer, if it shows.
+// Sets the states for drawing the flat fog color, which combines the third layer and the plane fog.
 // @retail 0x26520
 bool __stdcall fog_flat_begin(void *context)
 {
@@ -1694,7 +1702,7 @@ bool __stdcall exposure_curve_apply_begin(void *context)
 	return true;
 }
 
-// Sets the states for adding the average of four samples of the offset picture onto the target.
+// Blends four samples of the copy on the alternate target, each at a different zoom, into the primary target.
 // @retail 0x29370 standard
 bool __stdcall screen_transition_blur_begin(long context)
 {
@@ -1948,7 +1956,10 @@ void fog_layers_draw(void)
 {
 	if (!g_transparent_objects_rendering)
 	{
-		if (g_frame_storage.fog_mode == _fog_mode_layers || g_frame_storage.fog_mode == _fog_mode_plane_as_first_layer || g_frame_storage.fog_mode == _fog_mode_plane_as_second_layer || g_frame_storage.draws_layers_with_plane)
+		if (g_frame_storage.fog_mode == _fog_mode_layers ||
+			g_frame_storage.fog_mode == _fog_mode_plane_as_first_layer ||
+			g_frame_storage.fog_mode == _fog_mode_plane_as_second_layer ||
+			g_frame_storage.draws_layers_with_plane)
 			screen_quad_draw((t_screen_quad_begin)fog_layers_begin, NULL, fog_layers_vertex, NULL, 0);
 		else if (g_frame_storage.fog_mode == _fog_mode_flat || g_frame_storage.fog_mode == _fog_mode_plane)
 			screen_quad_draw((t_screen_quad_begin)fog_flat_begin, NULL, fog_layers_vertex, NULL, 0);
@@ -3421,11 +3432,12 @@ void fog_set_shader_constants(byte const *state, point3f const *position, vector
     real const *settings = (real const *)state;
     real dot = dot3f((vector3f const *)position, direction);
     real first_span = settings[12] - settings[11];
-    real first = 1.0f / (0.0001f > first_span ? 0.0001f : first_span);
+    real first = 1.0f / (k_real_epsilon > first_span ? k_real_epsilon : first_span);
     real second_span = settings[18] - settings[17];
-    real second = 1.0f / (0.0001f > second_span ? 0.0001f : second_span);
-    real third = 1.0f / (0.0001f > settings[44] ? 0.0001f : settings[44]);
-    real fourth = 1.0f / (0.0001f > settings[45] ? 0.0001f : settings[45]);
+    real second = 1.0f / (k_real_epsilon > second_span ? k_real_epsilon : second_span);
+    // The plane fog reaches full strength at settings[44] along the view and settings[45] below the plane.
+    real third = 1.0f / (k_real_epsilon > settings[44] ? k_real_epsilon : settings[44]);
+    real fourth = 1.0f / (k_real_epsilon > settings[45] ? k_real_epsilon : settings[45]);
     constants[0] = direction->i * first;
     constants[1] = direction->j * first;
     constants[2] = direction->k * first;
@@ -3587,7 +3599,7 @@ bool __stdcall fog_layers_begin(void *context)
 bool __stdcall fog_sheets_depth_begin(void *context)
 {
 	/* Try the depth ramp when all four sheets share one combined channel. */
-	bool separate = !g_fog_sheets_draw_to_screen;
+	bool save_coverage = !g_fog_sheets_draw_to_screen;
 	if (!g_filter_kernel_storage.cuts_sheets_separately)
 	{
 		byte configuration[sizeof(s_fog_sheet_ramp)];
@@ -3596,7 +3608,7 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 		sheets->minimum_sheet_amount = g_frame_storage.minimum_sheet_amount;
 		sheets->maximum_sheet_amount = g_frame_storage.maximum_sheet_amount;
 		sheets->sheet_color = g_frame_storage.sheet_color;
-		sheets->separate = separate;
+		sheets->separate = save_coverage;
 		bool filtered = depth_ramp_set_pixel_shader(configuration, g_frame_storage.bounds.lo, g_frame_storage.bounds.hi, _depth_ramp_fog_sheets,
 			false, false, true, false, &g_fullscreen_pass_depth);
 		if (filtered)
@@ -3619,7 +3631,7 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 
 	/* Bind the output target, depth buffer, lookup bitmap and half-screen sheet texture. */
 	g_fullscreen_pass_depth = g_render_far_depth;
-	surface_select_with_viewport((short)(separate ? _render_target_depth_as_color : g_render_main_target_index), 0, false);
+	surface_select_with_viewport((short)(save_coverage ? _render_target_depth_as_color : g_render_main_target_index), 0, false);
 	texture_stage_bind_render_target(0, _render_target_depth_as_color);
 	sampler_state_write(0, D3DTSS_ADDRESSU, D3DTADDRESS_CLAMP);
 	sampler_state_write(0, D3DTSS_ADDRESSV, D3DTADDRESS_CLAMP);
@@ -3719,7 +3731,7 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 	fields->PSRGBOutputs[4] = 0xcd;
 	fields->PSRGBInputs[5] = 0x1c0c3c0d;
 	fields->PSRGBOutputs[5] = 0xc00;
-	if (separate)
+	if (save_coverage)
 	{
 		device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_blue);
 		device_state_write_cached(D3DRS_ALPHABLENDENABLE, FALSE);

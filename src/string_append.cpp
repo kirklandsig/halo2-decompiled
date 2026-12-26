@@ -5,7 +5,8 @@
 #include <string.h>
 #include "string_append.h"
 
-/* Appends suffix and returns the string. What does not fit is cut off, and the string always stays terminated. */
+/* The buffer must hold 256 characters. Appends as much of suffix as fits and always writes a zero
+   in the last slot, even when the original string fills the buffer. */
 // @retail 0x122810
 char *string_append_suffix(char *string, const char *suffix)
 {

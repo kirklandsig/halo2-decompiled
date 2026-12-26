@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Multiplayer scoring uses the victim's damage history to credit kills, assists and betrayals.
    Player and team scores carry across rounds, and other machines receive changes by row.
-   This file also handles difficulty modifiers, loading progress and on-screen hints.
-   Taking the address of an argument keeps its stack slot for later reads. */
+   This file also handles difficulty modifiers, loading progress and on-screen hints. */
 
 #include "game_loop.h"
 #include "game_time_and_random.h"
@@ -167,7 +166,7 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long cha
 	if ((short)previous_best < streak)
 	{
 		long streak_length = streak;
-		// Checking the first byte of the results object again matches the original code.
+		// A locked results table still supplies the previous best but cannot record a new one.
 		if (g_game_results.enabled && !g_game_results.locked)
 		{
 			long minimum = g_game_results_statistic_table[k_longest_streak_counter].minimum;
@@ -195,7 +194,9 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long cha
 		if ((short)team_maximum < row->player.kill_streak)
 			game_results_set_statistic(NONE, team, k_longest_streak_counter, row->player.kill_streak);
 	}
-	// Field access here changes the generated code for the last kill time and chain length.
+
+	// Keep the byte offsets here. The player starts four bytes into row, so last_kill_time
+	// is at 0x1c and kill_chain at 0x18.
 	if (*(long *)((byte *)row + 0x1c) >= chain_cutoff)
 		++*(short *)((byte *)row + 0x18);
 	else
@@ -250,8 +251,8 @@ void __stdcall game_engine_score_unit_death(void *score_table, long object_index
 	s_unit_damage_source *record;
 	short i;
 
-	// Pick the largest recent damage total and remember the reported player as a fallback.
-	// Both passes walk the history with the same pointer to match the original code.
+	// The time is that of the last hit. The amount includes earlier hits in the same record, even those before the
+	// cutoff. Both passes walk the history with the same pointer to match the original code.
 	for (i = 0, record = unit->damage_sources; i < k_unit_damage_source_count; ++i, ++record)
 	{
 		long player_index = record->player_index;
@@ -572,7 +573,8 @@ void __stdcall game_engine_build_statistics_update(void *statistics_state, long 
 		}
 	}
 
-	// Keep the two pointer bases for the compiler. Both rows run from round score to betrayal assists.
+	// Keep the different pointer bases. The round score is two columns before kills in the
+	// source and eight columns before betrayal assists in the destination.
 	short const *source = table->team_values[0] + k_kills_field;
 	for (long team = 0; team < k_variant_team_limit; source += k_replicated_score_columns, team++)
 	{
@@ -801,7 +803,7 @@ real game_get_allegiance_modifier(short row, short team)
 	}
 	else if (g_current_game->game_type == _game_state_campaign && !team_is_enemy(k_ai_player_team, team))
 	{
-		// Both row indices stay 16 bits wide to match the original code.
+		// Reading the unsigned table entry as a signed short turns 0xffff back into NONE.
 		short alternate = g_game_friendly_modifier_table[(short)row];
 		if ((short)alternate == NONE)
 			difficulty = _game_difficulty_normal;
@@ -860,7 +862,7 @@ bool __stdcall player_hint_draw_background(s_hint_screen_bounds const *bounds)
 {
 	s_hud_globals_definition *definition = g_hud_tag_settings;
 	long shader_index = definition->hint_shader_index;
-	// Keep the byte base so the compiler selects offsets before loading the four tag indices.
+	// Keep the byte offsets relative to the start of the HUD globals for both panel styles.
 	byte *bitmaps = (byte *)definition;
 	bool result = true;
 	long diagonal, corner, edge, center;
@@ -1122,8 +1124,10 @@ void player_hint_draw(long local_player_index)
 	limits.bottom = SHRT_MAX;
 	short_rectangle2d bounds, measured;
 	text_measure_string(text, &limits, &bounds, &measured, 1.0f);
-	long center_x = (g_render_view_storage.camera.outer.left + g_render_view_storage.camera.outer.right) / 2 - g_render_view_storage.camera.left;
-	long center_y = (g_render_view_storage.camera.outer.top + g_render_view_storage.camera.outer.bottom) / 2 - g_render_view_storage.camera.top;
+	long center_x = (g_render_view_storage.camera.outer.left + g_render_view_storage.camera.outer.right) / 2 -
+		g_render_view_storage.camera.left;
+	long center_y = (g_render_view_storage.camera.outer.top + g_render_view_storage.camera.outer.bottom) / 2 -
+		g_render_view_storage.camera.top;
 	long half_width = (short)(bounds.right - bounds.left) / 2 + k_hint_horizontal_padding;
 	long half_height = (short)(bounds.bottom - bounds.top) / 2 + k_hint_vertical_padding;
 	limits.left = (short)(center_x - half_width);
@@ -1136,8 +1140,8 @@ void player_hint_draw(long local_player_index)
 		text_draw_string(&limits, (word const *)text, NULL, NULL, 0, 1.0f, 0, NULL);
 }
 
-/* The starting corner rotates the same texture to fit different sides of the hint panel.
-   The point pointers match the original's code. */
+/* first_corner selects which point receives the top left corner. The remaining corners
+   follow clockwise, rotating the texture in quarter turns. */
 // @retail 0x1e90b0
 void player_hint_build_quad(const s_hint_screen_bounds *bounds, point2f *points, long first_corner)
 {

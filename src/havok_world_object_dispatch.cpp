@@ -35,7 +35,7 @@ public:
 	s_havok_type_check_result is_in(c_havok_typed_object *owner) const;
 };
 
-// Each 40-byte descriptor links to its parent. The type check starts at the object's own descriptor.
+// is_in starts at the object's own descriptor and follows next to each parent.
 struct s_havok_rigid_body_class;
 struct s_havok_object_class_descriptor;
 
@@ -59,10 +59,15 @@ struct s_havok_filter_class
 	c_havok_type_descriptor fields;
 };
 
-s_havok_volume_class g_havok_query_volume_type = { c_havok_type_descriptor(0, (long)&g_havok_world_object_type, 0, 0x18, 0, 0, 0, 0) };
-s_havok_constraint_class g_havok_constraint_type = { c_havok_type_descriptor(0, (long)&g_havok_base_type_descriptor, 0, 0xc, 0, 0, 0, 0) };
-s_havok_action_class g_havok_action_type = { c_havok_type_descriptor(0, (long)&g_havok_base_type_descriptor, 0, 4, 0, 0, 0, 0) };
-s_havok_filter_class g_havok_filter_type = { c_havok_type_descriptor(0, (long)&g_havok_base_type_descriptor, 0, 1, 0, 0, 0, 0) };
+// The second argument identifies the parent type. The fourth gives the description size in bytes.
+s_havok_volume_class g_havok_query_volume_type = {
+	c_havok_type_descriptor(0, (long)&g_havok_world_object_type, 0, 0x18, 0, 0, 0, 0) };
+s_havok_constraint_class g_havok_constraint_type = {
+	c_havok_type_descriptor(0, (long)&g_havok_base_type_descriptor, 0, 0xc, 0, 0, 0, 0) };
+s_havok_action_class g_havok_action_type = {
+	c_havok_type_descriptor(0, (long)&g_havok_base_type_descriptor, 0, 4, 0, 0, 0, 0) };
+s_havok_filter_class g_havok_filter_type = {
+	c_havok_type_descriptor(0, (long)&g_havok_base_type_descriptor, 0, 1, 0, 0, 0, 0) };
 
 class c_contact_query_world
 {

@@ -21,6 +21,7 @@ inline void *havok_triangle_contact_stack_allocate(long size)
 	return block;
 }
 
+// The sphere welder reads each slot as s_havok_triangle_contact_candidate.
 struct s_havok_triangle_contact_slot
 {
 	char bytes[0x30];

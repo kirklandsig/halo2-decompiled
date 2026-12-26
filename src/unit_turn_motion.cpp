@@ -1,13 +1,13 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* One step of the motion by which a unit turns its aim: speed up, coast, brake. It is applied to the yaw
-   and to the pitch by unit_turn_direction_within_limits. The function has a file of its own, with its own
-   build flags, to match the original's code, which calls it instead of expanding it in place. */
+/* unit_turn_direction_within_limits advances yaw and pitch separately through acceleration, coasting and braking. The
+   function has a file of its own, with its own build flags, to match the original's code, which calls it instead of
+   expanding it in place. */
 
 #include "unit_motion.h"
 
-/* Moves a position and velocity along the motion for a time in seconds. Returns true when the motion is
-   over: it was marked done before, or time is left after its last phase. A motion that is done leaves both
-   values as they are. The order of the parameters is written this way to match the original's code. */
+/* Advance the signed angle from the target and its angular velocity by time in seconds.
+   A motion already marked done returns true and copies both inputs unchanged. Otherwise
+   return true only if time remains after braking. Keep the output parameters in this order, to match the original's code. */
 // @retail 0xc7750
 bool unit_turn_motion_step(s_unit_motion const *motion, real time, real position, real velocity, real *out_velocity,
 	real *out_position)

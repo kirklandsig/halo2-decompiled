@@ -38,8 +38,8 @@ struct s_havok_cast_query_header
 	long field_c;
 };
 
-// A cast along direction, whose length is the length of the path. The last two members are real numbers that
-// this file only copies.
+// direction is the full displacement. The last two words preserve the bits of the floats
+// minimum_approach and extra_tolerance that havok_pair_linear_cast reads.
 struct s_havok_cast_query
 {
 	s_havok_cast_query_header head;
@@ -92,10 +92,12 @@ void __cdecl havok_collection_query_linear_cast_swapped(s_havok_collection_query
 	if (start_collector)
 	{
 		c_havok_cast_flip_collector flipped_start_collector(query->direction, start_collector);
-		havok_collection_query_linear_cast(collection_body, other_body, (s_havok_collection_query_input const *)&flipped, &cast_collector, &flipped_start_collector);
+		havok_collection_query_linear_cast(collection_body, other_body,
+			(s_havok_collection_query_input const *)&flipped, &cast_collector, &flipped_start_collector);
 	}
 	else
 	{
-		havok_collection_query_linear_cast(collection_body, other_body, (s_havok_collection_query_input const *)&flipped, &cast_collector, 0);
+		havok_collection_query_linear_cast(collection_body, other_body,
+			(s_havok_collection_query_input const *)&flipped, &cast_collector, 0);
 	}
 }

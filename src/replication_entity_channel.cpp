@@ -86,7 +86,7 @@ long c_replication_entity_channel::list_candidates(long observers, long max_coun
 					/* One that it knows is deleted or brought up to date. */
 					else if (entries[index].state == _replication_entity_known)
 					{
-						// Deletion takes precedence over any unsent fields.
+						// Deletion takes precedence over unsent fields. Events holding the entity can delay it.
 						if (slot->deletion_views & (1 << view_index))
 						{
 							if (slot->flags & _replication_slot_chain_head_flag)
@@ -449,7 +449,8 @@ void replication_event_channel_clear(c_replication_event_channel *self)
 	self->in_flight_event_count = 0;
 }
 
-// Address candidates from the priority word to preserve the original pointer arithmetic.
+// Address candidates from the priority word to preserve the original pointer arithmetic. The channel index is one
+// word before it.
 struct s_priority_entry_raw
 {
 	long words[sizeof(s_replication_update_candidate) / sizeof(long)];
@@ -534,7 +535,7 @@ bool c_replication_packet_client::write_packet(long sequence, s_bitstream *out, 
 	dword buffers[k_packet_channel_count][k_replication_channel_buffer_size / sizeof(dword)];
 	s_bitstream streams[k_packet_channel_count];
 	long total = 0;
-	bool overflowed = false;
+	bool budget_limited = false;
 
 	// Rate all three channels for the same observers before sorting them together.
 	long observers = (long)source->collect_observers();
@@ -578,6 +579,7 @@ bool c_replication_packet_client::write_packet(long sequence, s_bitstream *out, 
 				s_bitstream *stream = &streams[channel_index];
 				if (child != 0)
 				{
+					// Reserve the part of the channel buffer beyond the packet's remaining budget.
 					long start_bit = stream->bit_position;
 					child->write_item(CANDIDATE_FIELD(priority_field, index), CANDIDATE_FIELD(priority_field, entity_operation),
 						observers, sequence, (long)stream,
@@ -588,7 +590,7 @@ bool c_replication_packet_client::write_packet(long sequence, s_bitstream *out, 
 				}
 			}
 			else
-				overflowed = true;
+				budget_limited = true;
 		}
 	}
 
@@ -600,13 +602,13 @@ bool c_replication_packet_client::write_packet(long sequence, s_bitstream *out, 
 			channel->write_terminator(sequence, &streams[i]);
 	}
 
-	// Append in channel order, regardless of the order in which candidates won space.
+	// Append events, entities and controls in that order, regardless of priority.
 	for (long i = 0; i < k_packet_channel_count; i++)
 	{
 		if (children[i] != 0)
 			bitstream_finish_and_append(&streams[i], out);
 	}
-	return overflowed;
+	return budget_limited;
 }
 
 /* Takes an update that is about to be freed out of the list of updates of its entity. */

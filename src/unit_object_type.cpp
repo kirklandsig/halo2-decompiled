@@ -175,7 +175,7 @@ enum
 {
 	_seat_controls_weapon_bit = 3,
 	_seat_skip_look_transform_bit = 4,
-	_seat_third_person_bit = 6,
+	_seat_transition_camera_bit = 6,
 	_seat_requires_driver_bit = 9,
 	_seat_requires_enemy_bit = 14,
 	_seat_open_and_close_bit = 15,
@@ -298,7 +298,7 @@ enum
 #define k_unit_aim_change_threshold 0.0001f
 #define k_unit_aim_speed_scale 255.0f
 #define k_actor_boost_cooldown_seconds 0.0001f
-#define k_melee_origin_lift 0.1f
+#define k_landing_origin_lift 0.1f
 #define k_earliest_drop_fraction 0.25f
 #define k_latest_drop_fraction 0.75f
 #define k_unit_push_off_speed 0.6f
@@ -318,8 +318,8 @@ enum
 #define k_unit_facing_wander_range 1.7453293f
 #define k_camouflage_duration_seconds 8.0f
 #define k_camouflage_recovery_seconds 10.0f
-#define k_camouflage_fade_in_seconds 0.05f
-#define k_camouflage_fade_out_seconds 0.1f
+#define k_camouflage_fade_in_per_tick 0.05f
+#define k_camouflage_fade_out_per_tick 0.1f
 #define k_light_fade_in_seconds 0.2f
 #define k_light_fade_out_seconds 0.8f
 #define k_damage_report_delay_seconds 1.5f
@@ -353,7 +353,7 @@ enum
 	k_unit_clearance_attempts = 3,
 	k_player_enemy_kill_limit = 5,
 	k_nonplayer_enemy_kill_limit = 3,
-	_grenade_attack_category = 4,
+	_damage_kind_item_detonation = 4,
 	_regular_seat_pass = 0,
 	_boarding_seat_pass = 1,
 	k_seat_pass_count = _boarding_seat_pass + 1,
@@ -484,7 +484,7 @@ struct s_unit_child_iterator
 };
 
 void unit_create_starting_weapons(long unit_index);
-bool unit_rides_third_person_seat(long unit_index);
+bool unit_seat_uses_transition_camera(long unit_index);
 bool __stdcall unit_update_control_input(long unit_index);
 bool __stdcall unit_update_weapon_control(long unit_index);
 bool __stdcall unit_update_aim_and_look(long unit_index);
@@ -590,7 +590,7 @@ void __stdcall unit_on_creation_finished(long unit_index)
 	vehicle_update_driver_and_gunner(unit_index);
 }
 
-/* When aim snaps to its goal, players on foot or in third-person seats skip the animation's aim limits.
+/* When aim snaps to its goal, players on foot or in seats with a transition camera skip the aim limits.
    Gradual turns use the animation's own limit flag. */
 // @retail 0xc4970
 bool unit_aim_limits_apply(long unit_index)
@@ -598,7 +598,7 @@ bool unit_aim_limits_apply(long unit_index)
 	s_unit_record *unit = UNIT_GET(unit_index);
 	bool result = true;
 
-	if (unit->controlling_player != NONE && (unit->parent_index == NONE || unit_rides_third_person_seat(unit_index)))
+	if (unit->controlling_player != NONE && (unit->parent_index == NONE || unit_seat_uses_transition_camera(unit_index)))
 	{
 		result = false;
 	}
@@ -628,17 +628,17 @@ void unit_play_toggle_sound(long object_index, short sound_index)
 // @retail 0xc6b30
 bool __stdcall unit_on_update(long unit_index)
 {
-	bool changed = unit_update_control_input(unit_index);
+	bool keep_awake = unit_update_control_input(unit_index);
 
-	changed |= unit_update_weapon_control(unit_index);
-	changed |= unit_update_aim_and_look(unit_index);
-	changed |= unit_fade_rider_presence(unit_index);
-	changed |= unit_update_damage_timers(unit_index);
+	keep_awake |= unit_update_weapon_control(unit_index);
+	keep_awake |= unit_update_aim_and_look(unit_index);
+	keep_awake |= unit_fade_rider_presence(unit_index);
+	keep_awake |= unit_update_damage_timers(unit_index);
 	unit_dialogue_spoken_line_advance(unit_index);
 	unit_update_team(unit_index);
 	unit_camouflage_update(unit_index);
 	unit_update_light_toggle(unit_index);
-	return changed;
+	return keep_awake;
 }
 
 // Forced primary fire pulses every quarter second.
@@ -1120,7 +1120,7 @@ short unit_find_next_grenade_type(long unit_index, short grenade_type, short dir
 }
 
 // @retail 0xc48f0
-bool unit_rides_third_person_seat(long unit_index)
+bool unit_seat_uses_transition_camera(long unit_index)
 {
 	bool result = false;
 
@@ -1134,7 +1134,7 @@ bool unit_rides_third_person_seat(long unit_index)
 
 			if ((1 << parent->object_type) & k_object_unit_mask)
 			{
-				result = (*(dword *)&UNIT_SEATS(UNIT_DEFINITION_GET(parent))[unit->parent_seat_index].flags >> _seat_third_person_bit) & 1;
+				result = (*(dword *)&UNIT_SEATS(UNIT_DEFINITION_GET(parent))[unit->parent_seat_index].flags >> _seat_transition_camera_bit) & 1;
 			}
 		}
 	}
@@ -1973,7 +1973,7 @@ bool __stdcall unit_put_away_hand_weapon(long unit_index, short hand, bool finis
 	return result;
 }
 
-// Search the unit and then its weapon-sharing children depth first. Return the holder on success.
+// Search weapon-sharing children depth first after this unit. Return the weapon and optionally write its holder.
 // @retail 0xcbd80
 long __stdcall unit_find_usable_weapon(long object_index, long *holder_index)
 {
@@ -2515,7 +2515,7 @@ void unit_camouflage_switch(long unit_index, bool start)
 					unit->camouflage_state = _camouflage_on;
 					unit->camouflage_ticks = unit_camouflage_get_duration_ticks();
 					unit->state_flags |= 1 << _unit_camouflage_active_bit;
-					unit->camouflage_fade_rate = g_game_time_globals->ticks_per_second * k_camouflage_fade_in_seconds;
+					unit->camouflage_fade_rate = g_game_time_globals->ticks_per_second * k_camouflage_fade_in_per_tick;
 					unit_play_toggle_sound(unit_index, _sound_camouflage_on);
 				}
 				else
@@ -2528,7 +2528,7 @@ void unit_camouflage_switch(long unit_index, bool start)
 				unit->camouflage_state = _camouflage_recovering;
 				unit->camouflage_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * k_camouflage_recovery_seconds);
 				unit->state_flags &= ~(1 << _unit_camouflage_active_bit);
-				unit->camouflage_fade_rate = g_game_time_globals->ticks_per_second * k_camouflage_fade_out_seconds;
+				unit->camouflage_fade_rate = g_game_time_globals->ticks_per_second * k_camouflage_fade_out_per_tick;
 				unit_play_toggle_sound(unit_index, _sound_camouflage_off);
 			}
 		}
@@ -3249,7 +3249,6 @@ void __stdcall unit_replace_slot_weapon(long unit_index, long slot_index, long d
 		current_definition_index = weapon->definition_index;
 		current_objective_index = ((s_weapon_firing_view *)weapon)->objective_index;
 	}
-	// Count the original slots before a drop can change the selection.
 	if (unit->weapon_object_indices[0] != NONE)
 	{
 		occupied_slots = 1;
@@ -3904,8 +3903,9 @@ bool __stdcall unit_get_function_value(long unit_index, long name, real *functio
 	return found;
 }
 
-// Throw from a marker near the hand. Scale affects both the cone and the added speed.
-// Apply the speed limit after adding the carrier's velocity.
+/* Tosses an object from the requested marker or a default. Scale multiplies the 22.5 degree angle
+   from aim and the speed added to the root's velocity. Unit rigid_body_flags bit 1 bypasses the speed cap
+   of 4. Failed wall clearance deletes campaign objects except client copies. */
 // @retail 0xce6b0
 void unit_toss_object(long unit_index, long marker_name, long object_index, real scale)
 {
@@ -5008,9 +5008,9 @@ void unit_cause_area_damage(long unit_index, short type)
 	{
 	case _area_damage_landing:
 		object_get_world_position(unit_index, &point);
-		point.x += g_real_math_up3d->i * k_melee_origin_lift;
-		point.y += g_real_math_up3d->j * k_melee_origin_lift;
-		point.z += g_real_math_up3d->k * k_melee_origin_lift;
+		point.x += g_real_math_up3d->i * k_landing_origin_lift;
+		point.y += g_real_math_up3d->j * k_landing_origin_lift;
+		point.z += g_real_math_up3d->k * k_landing_origin_lift;
 		break;
 	case _area_damage_melee:
 	{
@@ -5047,14 +5047,14 @@ void unit_cause_area_damage(long unit_index, short type)
 		damage.origin = unit->bounds_center;
 		*(byte *)&damage.attack_category = _melee_attack_category;
 		damage.ignored_object_index = unit_index;
-		// Use the first hit to choose the material for the impact sound.
 		damage.cone_direction = forward;
-		long hit_index = damage_apply_in_radius(&damage, unit_index);
-		if (hit_index != NONE)
+		// The blast search prefers a player unit for the sound's material, even if cover blocked the damage.
+		long material_source_index = damage_apply_in_radius(&damage, unit_index);
+		if (material_source_index != NONE)
 		{
 			short material_type;
 
-			damage.material_index = *object_resolve_damage_material(hit_index, &material_type);
+			damage.material_index = *object_resolve_damage_material(material_source_index, &material_type);
 		}
 		long material_index = *(long *)&damage.material_index;
 		if (global_material_get_by_index(c_surface_material_index((short)material_index)))
@@ -5141,7 +5141,9 @@ bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, s
 
 			if (weapon_index != NONE &&
 				((TEST_FIELD_BIT((*(dword *)&seat->flags >> _seat_steer_bit) & 1) &&
-					weapon_prevents_driver_seat(weapon_index)) || (TEST_FIELD_BIT((*(dword *)&seat->flags >> _seat_controls_weapon_bit) & 1) && weapon_prevents_gunner_seat(weapon_index))))
+					weapon_prevents_driver_seat(weapon_index)) ||
+				(TEST_FIELD_BIT((*(dword *)&seat->flags >> _seat_controls_weapon_bit) & 1) &&
+					weapon_prevents_gunner_seat(weapon_index))))
 			{
 				result = false;
 			}
@@ -6335,8 +6337,8 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 				flags.bits | k_weapon_control_third : (word)(flags.bits & (word)~k_weapon_control_third);
 			flags.bits = block_fire ? flags.bits | k_weapon_control_held : (word)(flags.bits & (word)~k_weapon_control_held);
 			flags.bits = unit->current_zoom_level != NONE ? flags.bits | k_weapon_control_zoom : (word)(flags.bits & (word)~k_weapon_control_zoom);
-			real rate = primary ? *(real *)&unit->primary_trigger_pull : *(real *)&unit->secondary_trigger_pull;
-			weapon_set_control_input(weapon_index, flags, rate);
+			real trigger_pull = primary ? *(real *)&unit->primary_trigger_pull : *(real *)&unit->secondary_trigger_pull;
+			weapon_set_control_input(weapon_index, flags, trigger_pull);
 		}
 		unit_drop_unpaired_second_weapon(unit_index);
 	}
@@ -6777,7 +6779,7 @@ void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report)
 				damage.material_index = NONE;
 				object_get_world_position(unit_index, &center);
 				damage_event_initialize(&damage, damage_definition_index);
-				*(byte *)&damage.attack_category = _grenade_attack_category;
+				*(byte *)&damage.attack_category = _damage_kind_item_detonation;
 				damage.owner = owner;
 				damage.scale = 1.0f;
 				object_get_root_location(unit_index, (s_location *)&damage.leaf_index);
@@ -7128,7 +7130,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 			}
 		}
 	}
-	// Track the boost cycle separately from its cooldown.
+	// boost_cycle_time counts up during the boost, then counts down through recovery and cooldown.
 	bool boosting = (unit->object_type == _object_kind_vehicle && vehicle_is_performing_trick(unit_index)) || unit->input_buttons & k_unit_boost_button;
 	if (TEST_FIELD_BIT((definition->unit.flags >> _unit_has_boost_bit) & 1) && (boosting || unit->boost_cycle_time > 0.0f))
 	{

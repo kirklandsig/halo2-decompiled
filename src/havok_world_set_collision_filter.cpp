@@ -69,6 +69,7 @@ void c_havok_world::havok_world_set_collision_filter(c_havok_collision_group_fil
 			((c_havok_filter_disposer *)old)->destroy(1);
 		}
 	}
+	// The world owns one reference. Both collision inputs point to the filter's collection interface.
 	collision_filter = replacement;
 	collision_input->filter = replacement;
 	step_collision_filter = collision_filter;

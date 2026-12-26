@@ -84,7 +84,7 @@ void object_interpolated_value_start(long object_index, long name, real target, 
 	{
 		long index = NONE;
 		real current_value;
-		// Restart a running blend at its current value to avoid a jump.
+		// Start from an existing entry's current value, whether blending or already held.
 		real initial_value = object_interpolated_value_get(object_index, name, &current_value, &index)
 			? current_value : target;
 

@@ -576,7 +576,8 @@ bool online_round_create_id(unsigned __int64 *created_id)
 // @retail 0x73b10
 long __stdcall online_round_get_status(long round_id_low, long round_id_high)
 {
-	// The original keeps this parameter on the stack; taking its address does that here.
+	// The original keeps this parameter on the stack; taking its address does that here. Both halves belong to the
+	// game ID supplied to online_round_begin.
 	const long *round_id_low_reference = &round_id_low;
 	long result = _online_round_status_none;
 	if (ONLINE_ROUND->results_round_id.low == *round_id_low_reference &&
@@ -662,16 +663,16 @@ void online_round_begin(const s_session_id *session_id, const s_session_id *roun
 void session_listing_update_properties(c_session_listing *listing)
 {
 	s_session_listing_properties output;
-	bool changed = false;
+	bool send_immediately = false;
 	listing->fill_properties(&output);
 	long last = listing->properties_sent_ticks;
 	if (!last || output.properties.party_size_mask != listing->info.output.properties.party_size_mask ||
 		output.properties.adjusted_minimum_level != listing->info.output.properties.adjusted_minimum_level ||
 		output.properties.maximum_level != listing->info.output.properties.maximum_level)
-		changed = true;
+		send_immediately = true;
 	long now = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 	if ((now - last >= listing->get_update_interval() &&
-		memcmp(&listing->info.output, &output, sizeof(output)) != 0) || changed)
+		memcmp(&listing->info.output, &output, sizeof(output)) != 0) || send_immediately)
 	{
 		listing->info.output = output;
 		listing->update_task_index = online_match_session_update((const s_online_match_session_info *)&listing->info);
@@ -1166,8 +1167,8 @@ void c_session_listing::update()
 		}
 	}
 	is_online = connected;
-	bool active = should_advertise();
-	if (!is_active && create_task_index == NONE && active)
+	bool should_list = should_advertise();
+	if (!is_active && create_task_index == NONE && should_list)
 		session_listing_create(this);
 	session_listing_finish_create(this);
 	if (update_task_index != NONE)
@@ -1187,7 +1188,7 @@ void c_session_listing::update()
 	session_listing_update_delete(this);
 	if (is_active)
 	{
-		if (!active)
+		if (!should_list)
 			session_listing_unregister(this);
 		if (is_active && update_task_index == NONE)
 			session_listing_update_properties(this);
@@ -1293,6 +1294,7 @@ void c_match_listing::fill_properties(s_session_listing_properties *out)
 	out->public_open_count = description.open_public_slot_count;
 	out->private_filled_count = description.private_player_count;
 	out->public_filled_count = description.public_player_count;
+	// Listings and searches use the hopper's slot index. Leaderboards use hopper->identifier.
 	out->properties.hopper_identifier = description.matchmaking_list_index;
 	out->properties.party_size_mask = description.signed_party_size_mask;
 	out->properties.available_slot_count = description.available_slot_count;
@@ -1322,8 +1324,8 @@ long c_match_listing::write_probe_reply(long size, void *data)
 	stream.discarded_bit_count = 0;
 	stream.rollback_count = 0;
 	matchmaking_session_encode(&stream, &description);
-	if (stream.bit_position <= (stream.size_in_bytes << 3))
-		result = (stream.bit_position + 7) / 8;
+	if (stream.bit_position <= (stream.size_in_bytes << k_bits_per_byte_shift))
+		result = (stream.bit_position + 7) / k_stream_bits_per_byte;
 	return result;
 }
 
@@ -1370,8 +1372,9 @@ struct s_rating_summary
 #define RATED_PLAYER_USER_FLAGS(player) (*(const dword *)RATED_PLAYER_FIELD(player, xuid_flags))
 #define RESULTS_FIELD(results, field) ((byte *)(results) + (long)offsetof(s_match_player_rating_collection, field))
 
-// Reports the teams where a party is a team, and the players elsewhere. A hopper has three leaderboards.
-// Updates cached player statistics immediately and marks all known entries for this hopper stale.
+// Clan matches report one entry per team. Other matches report individual players, even in team games.
+// Each entry goes to three leaderboards. Only player reports update the local values immediately.
+// Both paths mark all known entries for this hopper stale.
 // @retail 0x741f0
 void __stdcall online_round_build_statistics(s_match_player_rating_collection *collection, s_statistics_report *report)
 {
@@ -1669,7 +1672,7 @@ void matchmaking_statistics_update(void)
 						s_matchmaking_hopper *hopper = matchmaking_hopper_at(hopper_index);
 						if (hopper)
 						{
-							// Users of the same team need its statistics only once.
+							// Request each clan and leaderboard pair once per batch. A duplicate stays queued.
 							XUID identity;
 							bool duplicate = false;
 							if (hopper->type == _matchmaking_hopper_type_teams_party_of_team)
@@ -1774,7 +1777,7 @@ void matchmaking_statistics_update(void)
 								s_matchmaking_hopper *hopper = matchmaking_hopper_at(hopper_index);
 								if (hopper)
 								{
-									// The state is known only if every statistic of the hopper came back.
+									// Count all six properties, including absent values, which become zero.
 									long received = 0;
 									for (i = 0; i < g_matchmaking_statistics.read_record_count; i++)
 									{
@@ -1804,7 +1807,8 @@ void matchmaking_statistics_update(void)
 									{
 										if (user_statistics->hoppers[hopper_index].state == _hopper_statistics_being_read)
 											user_statistics->hoppers[hopper_index].state = _hopper_statistics_wanted;
-										else if (user_statistics->hoppers[hopper_index].state == _hopper_statistics_being_read_again)
+										else if (user_statistics->hoppers[hopper_index].state ==
+											_hopper_statistics_being_read_again)
 											user_statistics->hoppers[hopper_index].state = _hopper_statistics_stale;
 										failed = true;
 									}

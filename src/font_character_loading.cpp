@@ -60,7 +60,7 @@ enum
 	k_maximum_predicted_characters = 0x100,
 	k_character_hash_bucket_count = 0x400,
 	k_byte_alignment_bits = 0,
-	k_font_cache_protected_frames = 1,
+	k_font_cache_protected_age = 1,
 	k_page_cache_maximum_time = 0x7fffffff,
 	k_page_cache_unbounded_limit = 0x7fffffff,
 	k_font_pixels_page_shift = 4,
@@ -88,7 +88,7 @@ struct s_font_prediction
 CHECK_SIZE(s_font_prediction, 0xc);
 
 /* The pixels of a character in the buffer. A record has the same datum index as its block in
-   g_font_cache_pixel_allocator. ready turns true when the pixels have been read. */
+   g_font_cache_pixel_allocator. ready signals completion of the read task, even on a short read. */
 struct s_font_pixels
 {
 	short salt;
@@ -462,7 +462,7 @@ PRIVATE void font_cache_delete_character(long datum_index)
 PRIVATE bool font_cache_character_in_use(long datum_index)
 {
 	s_font_character *character = font_character_at_index(datum_index);
-	bool in_use = g_font_cache_frame_count - character->last_used_frame <= k_font_cache_protected_frames ||
+	bool in_use = g_font_cache_frame_count - character->last_used_frame <= k_font_cache_protected_age ||
 		character->state == _font_character_state_reading_header_offset ||
 		character->state == _font_character_state_reading_header;
 
@@ -533,7 +533,8 @@ PRIVATE void font_cache_character_wait_header_offset(s_font_character *character
 	}
 }
 
-// Starts to read the character's header.
+// The offset table counts 16-byte units from the first character at 0x40400.
+// The header's pixels_offset, used later, is already a byte offset from the start of the file.
 // @retail 0x140f50
 PRIVATE void font_cache_character_read_header(s_font_character *character, bool wait)
 {
@@ -641,8 +642,7 @@ void font_cache_pixels_initialize(void)
 
 	s_page_cache_allocator *physical = font_pixels_memory_create(g_memory_virtual_allocator);
 	g_font_cache_pixel_allocator = physical;
-	// A full buffer gives up the spans with the greatest age per page.
-	// Written this way to match the original's code.
+	// Prefer the span with the greatest age per page. Written this way to match the original's code.
 	(*(s_page_cache_allocator *const *)&g_font_cache_pixel_allocator)->state = _page_cache_frees_fewest_pages;
 
 	data_make_valid_inlined(g_font_cache_pixel_records);
@@ -740,7 +740,7 @@ PRIVATE bool font_cache_character_allocate_pixels(long datum_index, bool wait)
 	{
 		long size = character->header.pixels_size;
 		long block_index = physical_memory_allocator_reserve(g_font_cache_pixel_allocator, size,
-			k_font_cache_protected_frames);
+			k_font_cache_protected_age);
 
 		if (block_index != NONE)
 		{
@@ -772,7 +772,7 @@ PRIVATE bool font_cache_character_allocate_pixels(long datum_index, bool wait)
 // @retail 0x141450
 PRIVATE byte *font_cache_pixels_get_buffer(long pixels_index)
 {
-	// Written this way to match the original's code.
+	// The block offset counts pages from the start of the compressed pixel buffer.
 	return *(byte *const *)&g_font_cache_pixel_buffer +
 		(PHYSICAL_BLOCK(pixels_index)->offset << g_font_cache_pixel_allocator->page_shift);
 }

@@ -77,7 +77,8 @@ enum
 	_script_state_no_thread = 4
 };
 
-/* Outcomes returned by hs_thread_run_if_due and command_script_run_thread. */
+/* The first three values correspond to finished, yielded and sleeping in e_hs_command_result.
+   command_script_run_thread also reports when there is no thread to run. */
 enum
 {
 	_script_thread_finished = 0,
@@ -295,7 +296,9 @@ struct s_joint_cs_datum
 };
 
 /* What the present order keeps for the actor, or for each creature of its swarm.
-   ticks counts down the time that is left. */
+   For a move by heading, direction is the travel direction and facing_mode_or_ticks the facing axis.
+   For a jump, direction.i and .j hold forward and upward speeds. facing_mode_or_ticks counts down
+   the run before or after the jump request, while ticks limits the whole order. */
 struct s_cs_state
 {
 	short ticks;
@@ -428,8 +431,10 @@ inline s_actor_cs_view *actor_cs_get(long actor_index)
 // @retail 0x257d00
 void command_script_pools_initialize(void)
 {
-	g_command_scripts = data_new_inlined("command scripts", k_maximum_command_scripts, sizeof(s_command_script_runtime_view), 0, g_game_state_allocator);
-	g_joint_command_scripts = data_new_inlined("joint command scripts", k_maximum_joint_command_scripts, sizeof(s_joint_cs_datum), 0, g_game_state_allocator);
+	g_command_scripts = data_new_inlined("command scripts", k_maximum_command_scripts,
+		sizeof(s_command_script_runtime_view), 0, g_game_state_allocator);
+	g_joint_command_scripts = data_new_inlined("joint command scripts", k_maximum_joint_command_scripts,
+		sizeof(s_joint_cs_datum), 0, g_game_state_allocator);
 }
 
 // Allocates a script with default settings and the thread given, or a new thread if that is NONE.
@@ -1154,6 +1159,7 @@ short command_script_step_behavior(long actor_index, long behavior_parameters, l
 		}
 		else if (cs->state == _script_state_suspended)
 		{
+			// The comparison gives _script_state_thread_ready (1) on failure and _script_state_running_order (0) otherwise.
 			cs->state = command_script_visit_participants(actor_index, command_script_start_order, cs_index) == _script_order_failed;
 		}
 		else if (cs->state == _script_state_thread_ready)
@@ -1347,8 +1353,8 @@ void command_script_clear_follow_target(long cs_index)
 	(&((s_scenario_scripting_view *)g_scenario)->scripting_data->point_sets[(set_index)])
 
 // Gives the actor the point of its order as its movement goal, and the second point as the arrival facing
-// or pass-through direction. Returns false when no goal can be set. Ground orders require a path sector.
-// The volatile result and the pools read first match the original's code.
+// or pass-through direction. Ground orders require a path sector. Without a unit this returns true without setting a
+// goal. The volatile result and the pools read first match the original's code.
 // @retail 0x259ec0
 bool command_script_set_move_goal(long actor_index, long cs_index)
 {
@@ -1678,7 +1684,8 @@ void command_script_apply_controls(long actor_index)
 	// A move can outlast its order while the script issues other commands.
 	if (cs->continues_moving)
 	{
-		if (actor_is_following_path(actor_index) || (actor_get(actor_index)->route_status == _actor_route_failed && !cs->retries_failed_paths))
+		if (actor_is_following_path(actor_index) ||
+			(actor_get(actor_index)->route_status == _actor_route_failed && !cs->retries_failed_paths))
 		{
 			cs->continues_moving = true;
 		}
@@ -1729,7 +1736,8 @@ void command_script_apply_controls(long actor_index)
 				long target_sector_index;
 				s_path_node_position ground_point; /* only the point is filled in */
 				path_find_root_ground_point(cs->follow_target_index, &target_sector_index, (s_location_view *)&ground_point);
-				if (actor_set_point_goal(actor_index, &ground_point, target_sector_index, cs->follow_target_index, false) && follow->stop_distance_squared > 0.f)
+				if (actor_set_point_goal(actor_index, &ground_point, target_sector_index, cs->follow_target_index, false) &&
+					follow->stop_distance_squared > 0.f)
 				{
 					actor->arrival_radius_override = (real)sqrt(follow->stop_distance_squared) * k_follow_arrival_radius_fraction;
 				}
@@ -2311,7 +2319,9 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		if (cs->has_move_goal)
 		{
 			done = false;
-			if (actor_has_arrived(actor_index) || (actor_has_failed_to_arrive(actor_index) && !cs->retries_failed_paths) || cs->type == _script_order_start_move)
+			if (actor_has_arrived(actor_index) ||
+				(actor_has_failed_to_arrive(actor_index) && !cs->retries_failed_paths) ||
+				cs->type == _script_order_start_move)
 			{
 				bool turning = false;
 
@@ -2356,9 +2366,9 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 	case _script_order_jump_by_velocity:
 		if (state->action_flags & k_cs_action_jumping)
 		{
-			bool stopped = object_index == actor->unit_index ? actor->is_airborne : true;
+			bool can_end_jump = object_index == actor->unit_index ? actor->is_airborne : true;
 
-			if (state->action_flags & k_cs_action_jump_requested && stopped)
+			if (state->action_flags & k_cs_action_jump_requested && can_end_jump)
 				state->ticks = 0;
 			done = state->ticks == 0;
 		}
@@ -2447,11 +2457,11 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 				if (command_script_point_is_valid(end_point))
 				{
 					short selector = cs->command.selector;
-					long value = *(long *)&cs->primary_argument;
+					long invite_ai_index = *(long *)&cs->primary_argument;
 					s_cs_slot_7e *slot = (s_cs_slot_7e *)g_command_script_behavior_parameters;
 
 					slot->formation_mode = selector;
-					slot->group_index = value;
+					slot->group_index = invite_ai_index;
 					slot->uses_script_points = true;
 					slot->start_point_index = start_point;
 					slot->end_point_index = end_point;
@@ -2483,7 +2493,8 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		}
 		break;
 
-	// Approach or follow: acquire the target within radius, then wait for arrival if requested.
+	// Acquire within range of the actor's current position. An approach waits for arrival.
+	// A follow lets the thread continue, leaving command_script_apply_controls to keep the actor in range.
 	case _script_order_follow:
 		if (cs->is_follow_pending)
 		{
@@ -2539,6 +2550,8 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 			done = cs->follow_target_index == NONE || cs->has_reached_target;
 		break;
 	}
+
+	// Only ongoing orders advance their timers and issue controls for this tick.
 	if (done)
 		result = _script_order_done;
 	else

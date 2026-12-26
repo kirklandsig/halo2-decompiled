@@ -182,8 +182,9 @@ inline void unit_flags_set(dword *flags, long bit, bool enabled)
 		*flags &= ~FLAG(bit);
 }
 
-// A controller keeps a living unit active. Death overrides both the controller and the request.
-// Refresh held weapons and the vehicle crew after the change.
+/* Death forces flags 0 and 1 off even if the unit has an actor, an actor slot or a player.
+   Otherwise any of those forces both flags on. After setting the flags, the game updates which
+   weapons count as held by a player and checks the unit's driver and gunner. */
 // @retail 0xcbf60 standard
 void __stdcall unit_set_active(long unit_index, bool active)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // The default Havok error handler filters reports by ID and source location before dispatch.
-// Each location has a count shared by all report levels.
+// Each location has a count shared by all report levels. The game formats reports
+// that pass both filters, then discards the formatted text.
 #include "havok_default_error_handler.h"
 
 enum
@@ -86,7 +87,7 @@ void c_havok_default_error_handler::count_location(char const *file, long line)
 	}
 }
 
-// The test uses the count before the decrement. A location stays silenced at zero until the next call.
+// A location stays silenced at zero. Only a decrement that starts at zero removes the entry.
 // @retail 0x2d86a0
 void c_havok_default_error_handler::uncount_location(char const *file, long line)
 {

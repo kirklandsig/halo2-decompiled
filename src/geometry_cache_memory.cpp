@@ -15,7 +15,7 @@ long g_geometry_cache_memory_size;
 enum
 {
 	k_geometry_cache_size = 0x700000,
-	k_campaign_geometry_cache_size = 0x680000
+	k_solo_campaign_geometry_cache_size = 0x680000
 };
 
 // Solo campaign stages reserve half a megabyte less than co-op and shared stages.
@@ -38,7 +38,7 @@ void __stdcall geometry_cache_memory_initialize(long stage)
 		case _game_memory_stage_shared:
 		case _game_memory_stage_online_campaign:
 		case _game_memory_stage_campaign:
-			size = (stage > _game_memory_stage_shared) ? k_campaign_geometry_cache_size : k_geometry_cache_size;
+			size = (stage > _game_memory_stage_shared) ? k_solo_campaign_geometry_cache_size : k_geometry_cache_size;
 			break;
 		default:
 			__assume(0);

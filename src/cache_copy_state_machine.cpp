@@ -38,7 +38,7 @@ long const g_cache_copy_buffer_size_table[k_map_copy_priority_count] = {0x40000,
 // @retail 0x2141f0
 bool cache_copy_advance(void)
 {
-	long priority = g_cache_copy_io_priority_table[g_cache_copy_globals.requests[_cache_copy_request_current].priority];
+	long io_priority = g_cache_copy_io_priority_table[g_cache_copy_globals.requests[_cache_copy_request_current].priority];
 	long state = g_cache_copy_globals.state;
 	bool success = true;
 
@@ -50,8 +50,10 @@ bool cache_copy_advance(void)
 			!cache_copy_has_failed(g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name) &&
 			map_location_get(g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name) != _map_location_cached)
 		{
-			((s_map_name const *)g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name)->map_file_path_get(g_cache_copy_globals.path);
-			g_cache_copy_globals.requests[_cache_copy_request_current] = g_cache_copy_globals.requests[_cache_copy_request_waiting];
+			((s_map_name const *)g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name)->
+				map_file_path_get(g_cache_copy_globals.path);
+			g_cache_copy_globals.requests[_cache_copy_request_current] =
+				g_cache_copy_globals.requests[_cache_copy_request_waiting];
 			state = _cache_copy_state_open_map;
 		}
 		memset(&g_cache_copy_globals.requests[_cache_copy_request_waiting], 0,
@@ -60,7 +62,7 @@ bool cache_copy_advance(void)
 		break;
 	case _cache_copy_state_open_map:
 		g_cache_copy_globals.task = async_open_queue_task(g_cache_copy_globals.path, _async_file_access_read,
-			_async_file_open_existing, _async_file_flag_no_buffering, _async_category_map_copy, priority,
+			_async_file_open_existing, _async_file_flag_no_buffering, _async_category_map_copy, io_priority,
 			&g_cache_copy_globals.file, &g_cache_copy_globals.done);
 		state = _cache_copy_state_map_opened;
 		break;
@@ -71,7 +73,7 @@ bool cache_copy_advance(void)
 	case _cache_copy_state_read_header:
 		memset(&g_cache_copy_globals.header, 0, sizeof(g_cache_copy_globals.header));
 		g_cache_copy_globals.task = async_read_queue_task(g_cache_copy_globals.file, &g_cache_copy_globals.header,
-			sizeof(s_cache_header), 0, _async_category_map_copy, priority, &g_cache_copy_globals.transfer_size,
+			sizeof(s_cache_header), 0, _async_category_map_copy, io_priority, &g_cache_copy_globals.transfer_size,
 			&g_cache_copy_globals.done);
 		state = _cache_copy_state_check_header;
 		break;
@@ -92,7 +94,8 @@ bool cache_copy_advance(void)
 						long slot = cache_file_slot_from_type(type);
 
 						if (!g_cache_file_table.files[slot].header.path[0] ||
-							CompareFileTime(&g_cache_file_table.files[slot].header.source_time, &g_cache_copy_globals.header.dependency_times[type]) != 0)
+							CompareFileTime(&g_cache_file_table.files[slot].header.source_time,
+								&g_cache_copy_globals.header.dependency_times[type]) != 0)
 						{
 							success = false;
 						}
@@ -104,7 +107,7 @@ bool cache_copy_advance(void)
 		break;
 	case _cache_copy_state_get_size:
 		g_cache_copy_globals.task = async_size_queue_task(g_cache_copy_globals.file, _async_category_map_copy,
-			priority, (dword *)&g_cache_copy_globals.progress.total, &g_cache_copy_globals.done);
+			io_priority, (dword *)&g_cache_copy_globals.progress.total, &g_cache_copy_globals.done);
 		state = _cache_copy_state_check_size;
 		break;
 	case _cache_copy_state_check_size:
@@ -123,9 +126,10 @@ bool cache_copy_advance(void)
 				s_cache_file *file = &g_cache_file_table.files[slot];
 
 				g_cache_copy_globals.slot = slot;
+				/* Invalidate the old map on disk before overwriting its data. The new header goes in last. */
 				memset(&file->header, 0, sizeof(file->header));
 				g_cache_copy_globals.task = async_write_queue_task_no_flush(file->file, &file->header,
-					sizeof(s_cache_header), 0, _async_category_map_copy, priority,
+					sizeof(s_cache_header), 0, _async_category_map_copy, io_priority,
 					&g_cache_copy_globals.transfer_size, &g_cache_copy_globals.done);
 				state = _cache_copy_state_header_cleared;
 			}
@@ -139,18 +143,20 @@ bool cache_copy_advance(void)
 		{
 			s_cache_file *file = &g_cache_file_table.files[g_cache_copy_globals.slot];
 
-			g_cache_copy_globals.task = async_flush_file(file->file, _async_category_map_copy, priority,
+			g_cache_copy_globals.task = async_flush_file(file->file, _async_category_map_copy, io_priority,
 				&g_cache_copy_globals.done);
 		}
 		state = _cache_copy_state_begin_data;
 		break;
 	case _cache_copy_state_begin_data:
+		/* Progress includes the header. The data copy and its checksum both start just past it. */
 		g_cache_copy_globals.transfer_size = 0;
 		g_cache_copy_globals.progress.completed = sizeof(s_cache_header);
 		state = _cache_copy_state_copy_piece;
 		break;
 	case _cache_copy_state_copy_piece:
-		cache_copy_buffer_resize(g_cache_copy_buffer_size_table[g_cache_copy_globals.requests[_cache_copy_request_current].priority]);
+		cache_copy_buffer_resize(
+			g_cache_copy_buffer_size_table[g_cache_copy_globals.requests[_cache_copy_request_current].priority]);
 		if (g_cache_copy_globals.buffer)
 		{
 			long remaining = g_cache_copy_globals.progress.total - g_cache_copy_globals.progress.completed;
@@ -159,7 +165,7 @@ bool cache_copy_advance(void)
 			g_cache_copy_globals.task = async_copy_position(g_cache_copy_globals.file,
 				g_cache_file_table.files[g_cache_copy_globals.slot].file, (void *)g_cache_copy_globals.buffer,
 				chunk, g_cache_copy_globals.progress.completed, g_cache_copy_globals.progress.completed,
-				_async_category_map_copy, priority, &g_cache_copy_globals.transfer_size, &g_cache_copy_globals.done);
+				_async_category_map_copy, io_priority, &g_cache_copy_globals.transfer_size, &g_cache_copy_globals.done);
 			state = _cache_copy_state_piece_copied;
 		}
 		else
@@ -169,7 +175,8 @@ bool cache_copy_advance(void)
 		break;
 	case _cache_copy_state_piece_copied:
 		success = (dword)g_cache_copy_globals.chunk_size == g_cache_copy_globals.transfer_size;
-		g_cache_copy_globals.checksum ^= checksum_buffer_mmx((void const *)g_cache_copy_globals.buffer, g_cache_copy_globals.transfer_size);
+		g_cache_copy_globals.checksum ^= checksum_buffer_mmx((void const *)g_cache_copy_globals.buffer,
+			g_cache_copy_globals.transfer_size);
 		if (success)
 		{
 			g_cache_copy_globals.progress.completed += g_cache_copy_globals.transfer_size;
@@ -194,7 +201,7 @@ bool cache_copy_advance(void)
 		{
 			s_cache_file *file = &g_cache_file_table.files[g_cache_copy_globals.slot];
 
-			g_cache_copy_globals.task = async_flush_file(file->file, _async_category_map_copy, priority,
+			g_cache_copy_globals.task = async_flush_file(file->file, _async_category_map_copy, io_priority,
 				&g_cache_copy_globals.done);
 		}
 		state = _cache_copy_state_write_header;
@@ -214,7 +221,8 @@ bool cache_copy_advance(void)
 		state = _cache_copy_state_finished;
 		break;
 	case _cache_copy_state_finished:
-		memcpy(&g_cache_file_table.files[g_cache_copy_globals.slot].header, &g_cache_copy_globals.header, sizeof(g_cache_copy_globals.header));
+		memcpy(&g_cache_file_table.files[g_cache_copy_globals.slot].header, &g_cache_copy_globals.header,
+			sizeof(g_cache_copy_globals.header));
 		memset(&g_cache_copy_globals.header, 0, sizeof(g_cache_copy_globals.header));
 		g_cache_copy_globals.result = _cache_copy_result_finished;
 		state = _cache_copy_state_clean_up;

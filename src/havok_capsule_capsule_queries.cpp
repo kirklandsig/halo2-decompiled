@@ -13,7 +13,7 @@ enum
 	k_capsule_endpoint_count = 2
 };
 
-// Minimum squared cross-product length (2^-23) needed to use the cross product as the contact normal.
+// Use the cross product as the normal only when its squared length exceeds 2^-23.
 #define k_minimum_cross_length_squared 1.192092896e-07f
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
@@ -76,7 +76,9 @@ struct s_havok_segment_closest_points
 };
 
 // Returns 0 when both closest points lie inside their segments, else bits for the ends they were held to.
-int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, s_havok_segment_closest_points *result);
+int __cdecl havok_segments_find_closest_points(
+	__m128 const *first_start, __m128 const *first_direction,
+	__m128 const *second_start, __m128 const *second_direction, s_havok_segment_closest_points *result);
 
 // The fourth component of the contact point holds the separation, negative for overlap.
 struct s_havok_capsule_capsule_contact
@@ -190,12 +192,13 @@ __forceinline void havok_capsule_capsule_report_contact(void const *first_body, 
 	}
 	head.direction_a = _mm_sub_ps(ends_a[1], ends_a[0]);
 	tail.direction_b = _mm_sub_ps(ends_b[1], ends_b[0]);
-	int const clamped = havok_segments_find_closest_points(&ends_a[0], &head.direction_a, &ends_b[0], &tail.direction_b, &closest);
+	int const clamped = havok_segments_find_closest_points(
+		&ends_a[0], &head.direction_a, &ends_b[0], &tail.direction_b, &closest);
 
 	// Skip the pair if the segment distance exceeds the combined radii plus tolerance.
 	float const radius = capsule_a->radius + capsule_b->radius;
 	float const reach = radius + ((s_havok_capsule_capsule_input const *)input)->tolerance;
-	// A distance that is not a number passes this test, as in the original.
+	// The negated comparison also admits a NaN distance.
 	if (!(closest.distance_squared > reach * reach))
 	{
 		// Choose the contact normal from the endpoint offset, the axis cross product, or a vector perpendicular to the first axis.
@@ -214,6 +217,7 @@ __forceinline void havok_capsule_capsule_report_contact(void const *first_body, 
 			float length_squared = havok_capsule_capsule_dot(across, across);
 			if (length_squared > k_minimum_cross_length_squared)
 			{
+				// Choose the sign that points from the second segment toward the first.
 				float along = havok_capsule_capsule_dot(across, closest.offset);
 				if (along < 0.0f)
 				{
@@ -227,7 +231,8 @@ __forceinline void havok_capsule_capsule_report_contact(void const *first_body, 
 			int smallest = 0;
 			int second = 1;
 			int third = 2;
-			// Written this way to match the original's code.
+			// Drop the smallest absolute component and turn the other two through a right angle. Written this way to
+			// match the original's code.
 			double const &x = (float)fabs(head.direction_a.m128_f32[0]);
 			float minimum = x;
 			float const y = (float)fabs(head.direction_a.m128_f32[1]);
@@ -257,7 +262,8 @@ normalize:
 			__m128 const scale = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse), correction);
 			head.contact.normal = _mm_mul_ps(_mm_shuffle_ps(scale, scale, 0), normal);
 		}
-		head.contact.point = _mm_add_ps(closest.first_point, _mm_mul_ps(havok_capsule_capsule_splat(capsule_b->radius - distance), head.contact.normal));
+		head.contact.point = _mm_add_ps(closest.first_point,
+			_mm_mul_ps(havok_capsule_capsule_splat(capsule_b->radius - distance), head.contact.normal));
 		head.contact.point.m128_f32[3] = distance - radius;
 		contacts->add_contact(&head.contact);
 	}
@@ -277,7 +283,7 @@ void c_havok_capsule_capsule_closest_view::havok_capsule_capsule_agent_closest(v
 	havok_capsule_capsule_report_contact(first_body, second_body, input, collector);
 }
 
-// The same query without an agent.
+// The dispatcher can query the closest points without creating an agent.
 // @retail 0x2f3d00
 void __cdecl havok_capsule_capsule_closest_points(void const *first_body, void const *second_body, void const *input, void *collector)
 {

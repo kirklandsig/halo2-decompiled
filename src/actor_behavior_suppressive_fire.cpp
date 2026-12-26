@@ -18,12 +18,10 @@ enum
 {
 	_sight_blocked_near_target = 3,
 	_dialogue_suppressive_fire = 0x20,
-	k_suppression_states = 0x1ff8, // Alert states 3 through 9 in any seat or on foot.
-	_actor_look_requested = 2,
-	_pattern_easy_or_normal = 0,
-	_pattern_heroic = 1,
-	_pattern_legendary = 2,
-	k_suppression_pattern_count = 3
+	_weapon_blend_easy_or_normal = 0,
+	_weapon_blend_heroic = 1,
+	_weapon_blend_legendary = 2,
+	k_weapon_blend_count = 3
 };
 
 #define k_maximum_suppression_start_distance 3.0f
@@ -64,7 +62,8 @@ PRIVATE __forceinline real actor_suppression_target_distance(s_prop_node_view *n
 	return path_point_distance(&state->location, &view->last_seen_position);
 }
 
-// Suppress only if the target disappeared behind nearby cover and has barely moved.
+// Gives priority 1 when line of sight is blocked near the target and its recorded
+// location is less than 3 units from where the actor last saw it.
 // @retail 0x1b7920
 short __stdcall actor_behavior_suppress_priority(long actor_index)
 {
@@ -85,8 +84,8 @@ short __stdcall actor_behavior_suppress_priority(long actor_index)
 	return result;
 }
 
-// Raise the last sighting to the target's sight point. Draw the callout time before
-// the grace period so the random sequence stays in order, as in the original.
+// Aim at sight height above the last seen position. The callout uses the general search grace
+// maximum plus up to two seconds. The distance check has its own suppression grace period.
 // @retail 0x1b79d0
 bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 {
@@ -117,9 +116,10 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-/* Inlining is off here to match the original's code. */
+
 #pragma inline_depth(0)
-// After the grace period, stop if tracking ends or the target has moved too far.
+// Losing the target reference or search settings ends fire immediately. After the grace period,
+// require a tracking view and compare the object's actual world position with the last sighting.
 // @retail 0x1b7b90
 short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -172,7 +172,7 @@ void __stdcall actor_behavior_suppress_tick(long actor_index, s_slot *slot)
 	}
 }
 
-long g_actor_behavior_suppress_mask = k_suppression_states;
+long g_actor_behavior_suppress_mask = k_behavior_alert_states;
 
 s_slot_handler_2 g_actor_behavior_suppressive_fire =
 {
@@ -186,18 +186,19 @@ s_slot_handler_2 g_actor_behavior_suppressive_fire =
 static c_slot_mask_initializer actor_suppressive_fire_initialize_mask(g_actor_behavior_suppressive_fire.head.mask,
 	g_actor_behavior_suppress_mask);
 
-// Easy and Normal share a firing pattern. Heroic and Legendary each have their own.
+// Easy and Normal share a blend ramp; Heroic and Legendary each have their own.
+// Suppression copies the final blend as a word.
 struct s_weapon_difficulty_entry
 {
 	long unknown00;
-	long firing_pattern_blend;
+	long final_blend;
 	long unknown08;
 };
 
 struct s_suppression_weapon_settings
 {
 	byte unknown00[0x98];
-	s_weapon_difficulty_entry difficulty[k_suppression_pattern_count];
+	s_weapon_difficulty_entry difficulty[k_weapon_blend_count];
 };
 
 CHECK_OFFSET(s_suppression_weapon_settings, difficulty, 0x98);
@@ -219,7 +220,7 @@ PRIVATE __forceinline point3f *actor_suppression_get_world_point(s_path_node_pos
 	return world_point;
 }
 
-// Fire at the saved point through cover, using Normal difficulty outside the campaign.
+// Aim, look and fire at the saved point ignoring visibility, using Normal difficulty outside the campaign.
 // @retail 0x1b7cc0
 void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slot *slot)
 {
@@ -232,14 +233,16 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 	actor->aiming_mode = _actor_aim_while_moving;
 	actor->aiming_direction_type = _actor_direction_point;
 	actor->aiming_target.point = point;
-	actor->looking_mode = _actor_look_requested;
+	actor->looking_mode = k_behavior_look_requested;
 	actor->looking_direction_type = _actor_direction_point;
 	actor->looking_target.point = point;
 	actor->unknown444 = NONE;
 	actor->wants_to_fire = true;
 	actor->ignores_visibility = true;
 	actor->has_point_target = true;
+	// Aim and look in world space, but keep the node-relative point for the firing request.
 	actor->requested_target_position = state->point;
+
 	if (weapon_index != NONE)
 	{
 		s_suppression_weapon_settings *weapon = (s_suppression_weapon_settings *)actor_get_character_weapon_settings(
@@ -254,16 +257,16 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 			switch (difficulty_level)
 			{
 			case _game_difficulty_heroic:
-				entry = &weapon->difficulty[_pattern_heroic];
+				entry = &weapon->difficulty[_weapon_blend_heroic];
 				break;
 			case _game_difficulty_legendary:
-				entry = &weapon->difficulty[_pattern_legendary];
+				entry = &weapon->difficulty[_weapon_blend_legendary];
 				break;
 			default:
-				entry = &weapon->difficulty[_pattern_easy_or_normal];
+				entry = &weapon->difficulty[_weapon_blend_easy_or_normal];
 				break;
 			}
-			actor->firing_pattern_blend = entry->firing_pattern_blend;
+			actor->firing_pattern_blend = entry->final_blend;
 		}
 	}
 }

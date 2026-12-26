@@ -195,7 +195,7 @@ void contrails_update_locations(void)
 
 // Creates a contrail for an attachment of an object and adds its first points if it is switched on.
 // @retail 0x17bab0
-long contrail_create_for_attachment(long object_index, short marker_index, long tag_index)
+long contrail_create_for_attachment(long object_index, short attachment_index, long tag_index)
 {
 	long contrail_index = NONE;
 
@@ -207,12 +207,12 @@ long contrail_create_for_attachment(long object_index, short marker_index, long 
 			s_contrail_datum *contrail = CONTRAIL(contrail_index);
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 			s_contrail_object_marker *marker =
-				&CONTRAIL_MARKERS(object->definition_index)[marker_index];
+				&CONTRAIL_MARKERS(object->definition_index)[attachment_index];
 
 			contrail->flags = 0;
 			contrail->tag_index = tag_index;
 			contrail->object_index = object_index;
-			contrail->marker_index = marker_index;
+			contrail->marker_index = attachment_index;
 			contrail->scale_function_name = marker->scale_function_name;
 			contrail->sequence_index = NONE;
 			contrail_advance_bitmap_frame(contrail);
@@ -254,8 +254,9 @@ void contrail_update(long contrail_index, bool detach, real dt)
 	contrail->attachment_update_time += dt;
 }
 
-/* Emission and aging use the full frame time. A change in emission adds a zero-scale point, which
-   tapers the ribbon if its width scales. Detached contrails disappear when their last point expires. */
+/* Emission advances the countdown by the full frame time even if contrail_update already advanced it.
+   A change in emission adds a zero-scale point to taper ribbons whose width scales.
+   Detached contrails disappear when their last point expires. */
 // @retail 0x17bc40
 void contrails_advance_frame(real dt)
 {
@@ -270,7 +271,7 @@ void contrails_advance_frame(real dt)
 		contrail->attachment_update_time = 0.0f;
 		if (contrail->object_index != NONE)
 		{
-			// Taper the ribbon at either edge of an emission interval.
+			// New points while the object's function is on
 			bool active = object_find_named_value(contrail->object_index, contrail->scale_function_name, &contrail->scale);
 
 			if (active != contrail->is_emitting)
@@ -393,9 +394,9 @@ void contrail_advance_bitmap_frame(s_contrail_datum *contrail)
 			frame_index < 0 || frame_index >= bitmap->sequences[sequence_index].bitmap_count)
 		{
 			short first = definition->sequence_first;
-			short last = first + definition->sequence_count;
+			short sequence_end_exclusive = first + definition->sequence_count;
 
-			contrail->sequence_index = (short)(first + (((last - first) * random_next(&g_random_seeds->seed)) >> (long)k_random_result_shift));
+			contrail->sequence_index = (short)(first + (((sequence_end_exclusive - first) * random_next(&g_random_seeds->seed)) >> (long)k_random_result_shift));
 			contrail->frame_index = 0;
 		}
 	}
@@ -406,7 +407,7 @@ void contrail_advance_bitmap_frame(s_contrail_datum *contrail)
 	}
 }
 
-// Returns how many points a contrail must emit in a time step and keeps the time left over.
+// Count the emissions due in dt seconds. point_delay keeps the seconds until the next one.
 // @retail 0x17c040
 short contrail_count_due_points(long contrail_index, real dt)
 {
@@ -463,10 +464,11 @@ void contrail_emit_at_markers(long contrail_index, short count, bool force_emiss
 		if (marker_count > 0)
 		{
 			// All ribbons share this draw for launch speed.
-			real speed = contrail_random_value_scaled(definition->flags, contrail->scale, definition->velocity_lower, definition->velocity_upper,
-				_contrail_scales_velocity_bit);
-			real cone_angle = contrail_scale_if_enabled(definition->flags, k_contrail_scales_cone_flag, contrail->scale, definition->cone_angle);
-			real inherited_velocity = contrail_scale_if_enabled(definition->flags, k_contrail_scales_inherited_velocity_flag,
+			real speed = contrail_random_value_scaled(definition->flags, contrail->scale,
+				definition->velocity_lower, definition->velocity_upper, _contrail_scales_velocity_bit);
+			real cone_angle = contrail_scale_if_enabled(definition->flags, k_contrail_scales_cone_flag,
+				contrail->scale, definition->cone_angle);
+			real inherited_velocity_scale = contrail_scale_if_enabled(definition->flags, k_contrail_scales_inherited_velocity_flag,
 				contrail->scale, definition->inherited_velocity);
 
 			for (short i = 0; i < marker_count; i++)
@@ -497,9 +499,9 @@ void contrail_emit_at_markers(long contrail_index, short count, bool force_emiss
 					{
 						s_contrail_point_datum *point = CONTRAIL_POINT(point_index);
 						vector3f direction;
-						vector3f velocity;
+						vector3f root_linear_velocity;
 
-						// Combine the launch velocity with motion inherited from the object.
+						// Combine the launch root_linear_velocity with motion inherited from the object.
 						point->flags = k_contrail_point_is_new_flag | k_contrail_point_changes_state_flag;
 						point->state_index = NONE;
 						point->state_time = 0.0f;
@@ -508,10 +510,10 @@ void contrail_emit_at_markers(long contrail_index, short count, bool force_emiss
 						random_vector_in_cone(&g_random_seeds->seed, &marker->matrix.forward, 0.0f, cone_angle, &direction);
 						point->position = marker->matrix.position;
 						contrail_location_from_point(&point->location, &point->position);
-						object_root_read_velocities(contrail->object_index, &velocity, 0);
-						point->velocity.i = inherited_velocity * velocity.i + direction.i * speed;
-						point->velocity.j = inherited_velocity * velocity.j + direction.j * speed;
-						point->velocity.k = inherited_velocity * velocity.k + direction.k * speed;
+						object_root_read_velocities(contrail->object_index, &root_linear_velocity, 0);
+						point->velocity.i = inherited_velocity_scale * root_linear_velocity.i + direction.i * speed;
+						point->velocity.j = inherited_velocity_scale * root_linear_velocity.j + direction.j * speed;
+						point->velocity.k = inherited_velocity_scale * root_linear_velocity.k + direction.k * speed;
 
 						// Only the last point stays at the marker. Interpolate the rest.
 						if (j < point_count)
@@ -564,6 +566,7 @@ void __stdcall contrail_age_and_move_points(long contrail_index, real dt)
 			s_contrail_point_datum *point = CONTRAIL_POINT(point_index);
 
 			// Alternate between holding a state and blending into its successor. Skip zero durations.
+			// Each new interval starts at zero, discarding any time beyond the end of the last one.
 			if (!(point->flags & k_contrail_point_is_over_flag))
 			{
 				point->state_time += point->state_rate * dt;
@@ -617,6 +620,7 @@ void __stdcall contrail_age_and_move_points(long contrail_index, real dt)
 			{
 				s_contrail_point_state *state = &definition->states[point->state_index];
 
+				// Physics uses half the current state's unscaled width, even during a blend.
 				if (state->physics_tag_index != NONE)
 					physics_move_point(0, g_tag_instances[state->physics_tag_index & k_datum_index_mask].bytes, &point->location, NONE,
 						&point->position, &point->velocity, 0, 0, 0, state->width * 0.5f, dt);
@@ -634,7 +638,8 @@ void __stdcall contrail_age_and_move_points(long contrail_index, real dt)
 			s_contrail_point_datum *last = CONTRAIL_POINT(last_index);
 			s_contrail_point_datum *previous = CONTRAIL_POINT(point_list[count - 1]);
 
-			if (!(last->flags & k_contrail_point_is_over_flag) || !(previous->flags & k_contrail_point_is_over_flag) || last->next_index != NONE)
+			if (!(last->flags & k_contrail_point_is_over_flag) ||
+				!(previous->flags & k_contrail_point_is_over_flag) || last->next_index != NONE)
 				break;
 			previous->next_index = NONE;
 			contrail->point_count[i]--;

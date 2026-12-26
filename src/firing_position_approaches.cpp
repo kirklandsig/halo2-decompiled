@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Ground actors need room to enter cover. Flying actors need waypoints linked to the area.
+// Tests the way to the start of a cover animation and collects flight points linked to a firing area.
 
 #include "string_handles.h"
 #include "bit_vector.h"
@@ -25,7 +25,7 @@ enum
 // Without an actor, test the path to the cover point itself.
 // @retail 0x29da40
 bool __stdcall firing_position_find_cover_start(long actor_index, s_path_node_position const *origin, long sector_index,
-	short pose_type, bool alternate, point3f const *cover_point, vector3f const *cover_direction,
+	short pose_type, bool peek, point3f const *cover_point, vector3f const *cover_direction,
 	s_path_node_position *start_point_out, long *sector_out)
 {
 	bool result = false;
@@ -33,13 +33,13 @@ bool __stdcall firing_position_find_cover_start(long actor_index, s_path_node_po
 	switch (pose_type)
 	{
 	case _cover_pose_1:
-		animation_mode = alternate ? _animation_peek_1 : _animation_cover_1;
+		animation_mode = peek ? _animation_peek_1 : _animation_cover_1;
 		break;
 	case _cover_pose_2:
-		animation_mode = alternate ? _animation_peek_2 : _animation_cover_2;
+		animation_mode = peek ? _animation_peek_2 : _animation_cover_2;
 		break;
 	case _cover_pose_3:
-		animation_mode = alternate ? _animation_peek_3 : _animation_cover_3;
+		animation_mode = peek ? _animation_peek_3 : _animation_cover_3;
 		break;
 	default:
 		goto done;

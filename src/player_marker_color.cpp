@@ -13,11 +13,11 @@ enum e_hud_marker_style
 
 // The HUD needs the RGB words only. Skip the alpha that precedes red.
 // @retail 0x13927e
-s_color_bits *player_get_marker_color(long player_index)
+s_color_bits *player_get_marker_color(long local_player_index)
 {
 	s_color_bits *color = (s_color_bits *)&g_hud_marker_style_colors[_hud_marker_style_default].red;
 
-	if (new_hud_is_alternate_style(player_index))
+	if (new_hud_is_alternate_style(local_player_index))
 		color = (s_color_bits *)&g_hud_marker_style_colors[_hud_marker_style_alternate].red;
 
 	return color;

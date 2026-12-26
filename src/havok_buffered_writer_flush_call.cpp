@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the flush of a buffered writer that callers reach through the
-// interface common to all output streams.
+// The stream interface discards the byte count from flush. It drains this writer's buffer without
+// calling flush_stream on the underlying stream.
 
 #include "havok_buffered_writer.h"
 

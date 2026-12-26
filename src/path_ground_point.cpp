@@ -6,11 +6,12 @@
 #include "path_ground_point.h"
 #include "vocalization_selection.h"
 
-/* Uses the low byte of marker to select the object's node unless marker is NONE. Stores the point
+/* Uses the low byte of the ground contact's BSP key to select the object's node unless the key is NONE.
+   Stores the point
    relative to that node if the binding and conversion succeed, otherwise in world space. Always
    returns true. */
 // @retail 0x210420
-bool path_point_from_ground_contact(point3f const *point, long object_index, long marker, s_path_node_position *node_point)
+bool path_point_from_ground_contact(point3f const *point, long object_index, long bsp_key, s_path_node_position *node_point)
 {
 	if (object_index == NONE)
 	{
@@ -19,7 +20,7 @@ bool path_point_from_ground_contact(point3f const *point, long object_index, lon
 		return true;
 	}
 
-	short binding_index = path_get_object_node_index(object_index, marker);
+	short binding_index = path_get_object_node_index(object_index, bsp_key);
 
 	if (binding_index == NONE)
 	{

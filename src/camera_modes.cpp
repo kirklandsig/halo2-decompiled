@@ -50,8 +50,8 @@ bool camera_is_observer(long local_index)
 	return g_camera_modes.entries[local_index].proc == camera_spectator_on_update;
 }
 
-// Returns the e_camera_view_type of a local player. A first person view counts as another one until the transition to
-// it is over.
+// Returns the local player's e_camera_view_type. During a transition to first person the result
+// is _camera_view_other until the transition timer reaches zero.
 // @retail 0x155760
 long camera_get_view_type(long local_index)
 {
@@ -147,8 +147,8 @@ struct s_camera_unit_definition
 	s_camera_seat *seats;
 };
 
-// Returns the view that suits a unit, first person or following. phase gets the e_camera_seat_phase; a unit that gets
-// in or out has the following view.
+// A third-person seat always uses the following view. Only seats with a transition camera report
+// getting in or out in phase and switch to the following view for those animations.
 // @retail 0x155810
 short camera_choose_unit_view(long unit_index, short *phase)
 {
@@ -174,19 +174,19 @@ short camera_choose_unit_view(long unit_index, short *phase)
 			}
 			if (uses_transition_camera)
 			{
-				bool is_moving = false;
+				bool in_seat_transition = false;
 
 				if (unit_animation_is_seat_entry(unit_index))
 				{
 					*phase = _camera_seat_phase_getting_in;
-					is_moving = true;
+					in_seat_transition = true;
 				}
 				else if (label == _animation_exit)
 				{
 					*phase = _camera_seat_phase_getting_out;
-					is_moving = true;
+					in_seat_transition = true;
 				}
-				if (is_moving)
+				if (in_seat_transition)
 				{
 					result = _camera_view_following;
 					goto done;
@@ -378,8 +378,8 @@ void camera_start_fall_observer(long unit_index)
 			s_camera_spectator_state *spectator = (s_camera_spectator_state *)&entry->mode_state_data;
 			camera_spectator_initialize(spectator, local_index, NONE);
 			spectator->target_seconds = k_fall_observer_seconds;
-			/* The steps of camera_install_update_callback, written out to match the original's code. The two
-			   comparisons are never true. */
+			/* The steps of camera_install_update_callback, written out to match the original's code. The spectator
+			   matches neither special case below, so it uses the default transition time. */
 			g_camera_modes.entries[local_index].proc = camera_spectator_on_update;
 			g_camera_modes.entries[local_index].unused10c = 1.0f;
 			g_camera_modes.entries[local_index].unused108 = 0;
@@ -422,7 +422,7 @@ struct s_camera_axis_defaults
 CHECK_SIZE(s_camera_axis_defaults, 0x20);
 
 extern real const g_camera_secondary_axis_scale, g_real_math_lowest_float, g_real_math_highest_float;
-s_camera_axis_defaults g_camera_axis_defaults_table[k_camera_axis_count] = { { { 5, 4, -1 }, 0.15f } };
+s_camera_axis_defaults g_camera_axis_defaults_table[k_camera_axis_count] = { { { 5, 4, NONE }, 0.15f } };
 
 /* The table itself holds only the indices and the scale of the first axis. This fills in the rest before the
    game starts. */
@@ -437,7 +437,7 @@ struct c_camera_axis_defaults_initializer
 		g_camera_axis_defaults_table[3].indices[1] = 2;
 		for (long i = 1; i < k_camera_axis_count; i++)
 		{
-			g_camera_axis_defaults_table[i].indices[2] = -1;
+			g_camera_axis_defaults_table[i].indices[2] = NONE;
 			g_camera_axis_defaults_table[i].scale = g_camera_secondary_axis_scale;
 		}
 		for (long i = 0; i < k_camera_axis_count; i++)
@@ -493,7 +493,7 @@ void camera_modes_reset(void)
 			case _camera_control_unchanged:
 				break;
 			}
-			/* The original walks along the initial values of the table and the targets of the entry. */
+			/* Walk the two arrays one axis at a time. Each target follows its initial and current values. */
 			dword const *value = ((dword const (*)[sizeof(s_camera_axis_defaults) / sizeof(dword)])
 				&g_camera_axis_defaults_table[0].initial_value)[0];
 			real *target =
@@ -572,7 +572,8 @@ void camera_modes_update(real elapsed)
 				break;
 			}
 
-			/* what that camera asks for; a script moves all cameras but runs only once */
+			/* Only the first assigned player runs the scripted callback. The other slots
+			   submit their previous commands with the view flag cleared. */
 			s_observer_command command;
 			g_camera_modes.reset_pending = 0;
 			memset(&command, 0, sizeof(command));
@@ -599,7 +600,8 @@ void camera_modes_update(real elapsed)
 			}
 		command_ready:
 
-			/* the command goes on to the observer, slowed down while the camera is still on its way */
+			/* Extend a shorter blend to the remaining transition time. Near the end of a
+			   transition to first person, cut position and distance to their final values. */
 			if (command.flags & k_camera_command_sets_view_flag)
 			{
 				if (entry->transition_time_remaining != 0.0f)

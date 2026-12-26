@@ -147,7 +147,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 {
 	s_actor_combat_view *actor = actor_combat_get(actor_index);
 	long weapon_index = actor_find_active_weapon(actor_index);
-	long secondary_weapon_index = actor_unit_offhand_weapon(actor_index);
+	long offhand_weapon_index = actor_unit_offhand_weapon(actor_index);
 	s_combat_weapon_entry *settings = NULL;
 	s_weapon_definition *weapon_definition = NULL;
 	s_character_grenade_settings *grenade_settings = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
@@ -218,7 +218,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	}
 	else if (actor->firing_state != _actor_firing_burst)
 	{
-		// Between bursts, restart the target clock if the prop or aim point changes.
+		// Restart the clock for a new target type, a different prop or a point that moved more than 0.5 units.
 		short target_type = _actor_target_none;
 
 		if (actor->wants_to_fire)
@@ -246,7 +246,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	actor->has_valid_fire_target = false;
 	actor_get_aim_origin(actor_index, &origin);
 
-	// A pending throw gets this tick even when the grenade request fails.
+	// Replanning a throw renews its one-second timer. A failed attempt costs one tick.
 	if (actor->grenade_attempt_ticks > 0)
 	{
 		if (actor_refresh_grenade_throw(actor_index))
@@ -302,13 +302,14 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 				}
 				if (has_required_barrel && actor_can_attempt_special_fire(actor_index, settings->special_type))
 				{
-					real delay = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, 0.0f, k_special_delay_variation_seconds) +
-						settings->special_delay;
+					real delay = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__,
+						0.0f, k_special_delay_variation_seconds) + settings->special_delay;
 					real roll = random_draw_fraction(&g_random_seeds->deterministic_seed);
 
 					actor->special_cooldown_ticks = (short)game_time_seconds_to_ticks(delay);
 					if (settings->special_chance > roll && actor_can_commit_special_fire(actor_index, settings->special_type))
 					{
+						// Each start of the vehicle charge behavior counts down one charge.
 						if (settings->special_type == _special_fire_gunner)
 							actor->remaining_charge_count = k_gunner_charge_count;
 						switch (settings->special_mode)
@@ -342,7 +343,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					if (target_view)
 						actor->visibility = target_view->visibility;
 					else if (actor->target_ticks % sight_check_ticks == 0)
-						actor->visibility = ai_rate_line_of_sight(NONE, &actor->head_position, &aim_position, NONE, NONE, _sight_probe_center, false,
+						actor->visibility = ai_rate_line_of_sight(NONE, &actor->head_position, &aim_position,
+							NONE, NONE, _sight_probe_center, false,
 							actor->vehicle_index != NONE, true, NULL);
 					actor->is_target_submerged = target_state->is_submerged;
 					actor->is_target_cluster_inactive = true;
@@ -360,22 +362,24 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					path_point_get_world_position(&actor->aim_position, &aim_position);
 					has_aim_position = true;
 					if (actor->target_ticks % sight_check_ticks == 0)
-						actor->visibility = ai_rate_line_of_sight(NONE, &actor->head_position, &aim_position, NONE, NONE, _sight_probe_center, false,
+						actor->visibility = ai_rate_line_of_sight(NONE, &actor->head_position, &aim_position,
+							NONE, NONE, _sight_probe_center, false,
 							actor->vehicle_index != NONE, true, NULL);
 				}
 
-				// A failed shot solution invalidates the target for this tick.
+				// Check aim with the first barrel. The burst will aim again with its selected barrel.
 				actor->uses_high_arc = false;
 				actor->uses_scatter_fire = actor->allows_scatter_fire && settings->scatter_distance > 0.0f;
-				if (!actor_aim_weapon_barrel(actor_index, weapon_index, k_first_weapon_barrel, &origin, &aim_position, false, &actor->aim_direction, NULL,
-					&actor->aim_distance, NULL, NULL))
+				if (!actor_aim_weapon_barrel(actor_index, weapon_index, k_first_weapon_barrel,
+					&origin, &aim_position, false, &actor->aim_direction, NULL, &actor->aim_distance, NULL, NULL))
 				{
 					actor->target_type = _actor_target_none;
 				}
 			}
 
 			// An ongoing burst skips the visibility, range and aim tolerance tests.
-			if (actor->target_type != _actor_target_none && !actor->is_target_cluster_inactive && (actor->is_fire_forced || actor->firing_delay_ticks <= 0) &&
+			if (actor->target_type != _actor_target_none && !actor->is_target_cluster_inactive &&
+				(actor->is_fire_forced || actor->firing_delay_ticks <= 0) &&
 				!actor_has_uninterruptible_animation(actor_index) && (actor->is_fire_forced || !actor->is_airborne || actor->is_flying) &&
 				!actor->is_target_submerged && !actor->is_submerged && actor->aiming &&
 				(actor->has_point_target || (actor_is_aiming_at_target(actor_index) && actor_is_looking_at_target(actor_index))))
@@ -433,7 +437,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			{
 				real radius = ((s_projectile_definition *)g_tag_instances[barrel->projectile_definition_index & 0xffff].bytes)->hazard_radius;
 
-				if (radius > 0.0f && actor_has_friend_near_point(actor_index, &aim_position, 0.0f, radius + k_projectile_safety_margin, NULL))
+				if (radius > 0.0f && actor_has_friend_near_point(actor_index, &aim_position,
+					0.0f, radius + k_projectile_safety_margin, NULL))
 					allow_fire = false;
 			}
 		}
@@ -675,7 +680,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		SET_FLAG(actor->unit_commands, _unit_input_main_primary_bit, primary_pressed);
 		actor->primary_weapon_trigger = trigger_pressure;
 		SET_FLAG(actor->unit_commands, _unit_input_main_secondary_bit, secondary_pressed);
-		if (secondary_weapon_index != NONE)
+		if (offhand_weapon_index != NONE)
 		{
 			SET_FLAG(actor->unit_commands, _unit_input_offhand_primary_bit, primary_pressed);
 			actor->offhand_weapon_trigger = trigger_pressure;

@@ -27,8 +27,9 @@ struct s_havok_boundary_overlap_event
 	s_havok_boundary_collidable *collidable;
 };
 
-// Marks the body's component as outside the world and asks for its object to be deleted. A client's copy of
-// an object that the host controls is only marked.
+// Marks the component as outside the world. On a distributed client, an object linked to a
+// simulation entity is only marked. All other cases request deletion of the object.
+// The boundary removal callback clears the mark when the body comes back inside.
 // @retail 0x2789f0
 void c_havok_overlap_listener::havok_boundary_on_overlap(s_havok_boundary_overlap_event *event)
 {

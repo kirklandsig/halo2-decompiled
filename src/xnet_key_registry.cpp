@@ -12,14 +12,13 @@
 #define k_xnkid_low_bits_mask 0xf
 #define BYTE_SWAP_LONG(v) ((((v) & 0xff0000) | ((v) >> 16)) >> 8 | ((((v) << 16) | ((v) & 0xff00)) << 8))
 
-// Puts a session's key into an entry of the registry, in place of the key it held. A session with local
-// addresses needs no key, so its entry is only filled in. The repeated tests and the references match the
-// original's code.
+// Unregister the old key first. If registration fails, the entry stays invalid. Sessions using local addresses fill a
+// valid entry without calling XNetRegisterKey. The repeated tests and the references match the original's code.
 // @retail 0x7a920
-bool transport_security_register_key(long index, long local, bool host, const XNKID *kid, const XNKEY *key)
+bool transport_security_register_key(long index, long uses_local_addresses, bool host, const XNKID *kid, const XNKEY *key)
 {
-	bool is_registered = false;
-	const volatile long *local_reference = &local;
+	bool entry_valid = false;
+	const volatile long *local_reference = &uses_local_addresses;
 	const XNKID *const *kid_reference = &kid;
 	const XNKID *key_id = *kid_reference;
 	s_xnet_registry_entry *entry = SESSION_KEY_ENTRY(index);
@@ -27,29 +26,29 @@ bool transport_security_register_key(long index, long local, bool host, const XN
 	if (entry->valid && SESSION_KEY_ENTRY(index)->valid)
 	{
 		XNetUnregisterKey(&entry->kid);
-		entry->valid = is_registered;
+		entry->valid = entry_valid;
 	}
 	if (*local_reference || XNetRegisterKey(key_id, key) == 0)
 	{
-		is_registered = true;
+		entry_valid = true;
 		entry->kid = *key_id;
 		entry->key = *key;
 		entry->host = host;
 		entry->local = *local_reference;
-		entry->valid = is_registered;
+		entry->valid = entry_valid;
 	}
-	return is_registered;
+	return entry_valid;
 }
 
 // Creates a host key and marks its identifier for online play or system link. Local sessions use zeros.
 // Even if key creation fails, the function tries to register the key and returns the registration result.
 // @retail 0x7a8a0
-bool transport_security_create_key(long local, long index, bool online)
+bool transport_security_create_key(long uses_local_addresses, long index, bool online)
 {
 	XNKID kid;
 	XNKEY key;
 
-	if (local)
+	if (uses_local_addresses)
 	{
 		memset(&kid, 0, sizeof(kid));
 		memset(&key, 0, sizeof(key));
@@ -58,22 +57,23 @@ bool transport_security_create_key(long local, long index, bool online)
 	{
 		kid.ab[0] = (kid.ab[0] & k_xnkid_low_bits_mask) | (online ? XNET_XNKID_ONLINE_PEER : XNET_XNKID_SYSTEM_LINK);
 	}
-	if (transport_security_register_key(index, local, true, &kid, &key))
+	if (transport_security_register_key(index, uses_local_addresses, true, &kid, &key))
 	{
 		return true;
 	}
 	return false;
 }
 
-// Turns a console's network address into a secure address with the key of one entry. Fails for local sessions
-// and for an entry without a key.
+// Only a valid entry and a session that both use secure addresses qualify.
+// The converted IPv4 address must be nonzero. The caller supplies the port.
 // @retail 0x7adf0
-bool transport_security_get_address(long key_index, long local, const XNADDR *xnaddr, word port, s_network_address_and_port *address)
+bool transport_security_get_address(long key_index, long uses_local_addresses, const XNADDR *xnaddr, word port,
+	s_network_address_and_port *address)
 {
 	s_xnet_registry_entry *entry = SESSION_KEY_ENTRY(key_index);
 	bool result = false;
 
-	if (!local && entry->valid && !entry->local)
+	if (!uses_local_addresses && entry->valid && !entry->local)
 	{
 		IN_ADDR in_addr;
 		result = XNetXnAddrToInAddr(xnaddr, &entry->kid, &in_addr) == 0;
@@ -88,21 +88,22 @@ bool transport_security_get_address(long key_index, long local, const XNADDR *xn
 	return result;
 }
 
-// Turns a console's network address into a secure address with the given key, or with the first key that
-// fits.
+// A key index of NONE tries the registry in order until an address conversion succeeds.
+// Any other index selects just that entry.
 // @retail 0x7ab10
-bool transport_security_find_address(long key_index, long local, word port, const XNADDR *xnaddr, s_network_address_and_port *address)
+bool transport_security_find_address(long key_index, long uses_local_addresses, word port, const XNADDR *xnaddr,
+	s_network_address_and_port *address)
 {
 	if (key_index == NONE)
 	{
 		for (long i = 0; i < k_session_key_count; i++)
 		{
-			if (transport_security_get_address(i, local, xnaddr, port, address))
+			if (transport_security_get_address(i, uses_local_addresses, xnaddr, port, address))
 			{
 				return true;
 			}
 		}
 		return false;
 	}
-	return transport_security_get_address(key_index, local, xnaddr, port, address);
+	return transport_security_get_address(key_index, uses_local_addresses, xnaddr, port, address);
 }

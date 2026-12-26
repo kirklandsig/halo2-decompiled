@@ -8,8 +8,8 @@
 #include "havok_triangle_capsule_queries.h"
 #include "havok_capsule_triangle_queries.h"
 
-// The agent uses its saved triangle measurements and reports the pair if either contact
-// has negative separation.
+// The agent uses its saved triangle measurements. The overlap test checks the first two
+// contact slots for negative separation. The contact update can use all three slots.
 // @retail 0x2f7790
 void c_havok_triangle_capsule_agent::get_penetrations(
 	void const *triangle_body, void const *capsule_body, void const *input, void *collector)

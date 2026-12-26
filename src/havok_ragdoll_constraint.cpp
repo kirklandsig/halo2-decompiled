@@ -4,11 +4,11 @@
 #include "havok_constraint_types.h"
 #include "havok_ragdoll_constraint.h"
 
-// The import callback in g_havok_ragdoll_callback_table updates an existing joint.
+// Import replaces the priority, pivots, axes, limits and friction. The joint keeps its two bodies.
 // @retail 0x3128e0
-void __cdecl havok_import_ragdoll(c_havok_ragdoll *object, s_havok_ragdoll_description const *d)
+void __cdecl havok_import_ragdoll(c_havok_ragdoll *object, s_havok_ragdoll_description const *description)
 {
-	object->import_description(d);
+	object->import_description(description);
 }
 
 // @retail 0x312a20

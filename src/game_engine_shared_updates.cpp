@@ -10,10 +10,10 @@
 
 // Fills an update with the state at the start of a game.
 // @retail 0x2bcdd0
-void c_game_engine_shared_updates::initialize_mode_state(long, s_stats *stats)
+void c_game_engine_shared_updates::initialize_mode_state(long, s_stats *update)
 {
-	memset(stats, 0, sizeof(s_stats));
-	((c_game_engine_interface *)this)->initialize_shared_settings(stats);
+	memset(update, 0, sizeof(s_stats));
+	((c_game_engine_interface *)this)->initialize_shared_settings(update);
 }
 
 // Copy requested settings into the update and return just the flags for those that changed.

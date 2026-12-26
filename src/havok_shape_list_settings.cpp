@@ -38,10 +38,10 @@ public:
 void c_havok_shape_list_filters::havok_shape_list_apply_filters(s_havok_shape_list_settings const *description)
 {
 	((c_havok_shape_user_value *)this)->havok_shape_set_user_value(&description->user_value);
-	int n = count;
-	if (description->count == n)
+	int child_count = count;
+	if (description->count == child_count)
 	{
-		for (int i = 0; i < n; i++)
+		for (int i = 0; i < child_count; i++)
 		{
 			entries[i].value = description->values[i];
 		}

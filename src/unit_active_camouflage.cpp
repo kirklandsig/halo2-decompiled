@@ -7,8 +7,8 @@
 #include "unit_player_and_surface_entities.h"
 #include "simulation_entity_create.h"
 
-// Clearing both flags starts the two fades in unit_camouflage_update. At rate 1 the
-// main fade takes four seconds from full strength. The extended fade takes three.
+// From full strength, the main fade takes four seconds at rate 1. The extended fade
+// takes three seconds regardless of rate. unit_camouflage_update runs both fades.
 // @retail 0xd0e00
 void unit_end_active_camouflage(long unit_index, real rate)
 {

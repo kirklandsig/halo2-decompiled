@@ -55,18 +55,18 @@ void c_havok_sphere_triangle_agent::get_penetrations(void const *a_, void const 
 	s_havok_sphere_triangle_overlap_shape const *sphere = a->shape;
 	s_havok_sphere_triangle_overlap_shape const *triangle = b->shape;
 	s_havok_sphere_triangle_overlap_transform const *frame = &b->placement->transform;
-	__m128 const d = _mm_sub_ps(a->placement->transform.position, frame->position);
+	__m128 const world_offset = _mm_sub_ps(a->placement->transform.position, frame->position);
 	__m128 row0 = frame->axes[0];
 	__m128 row1 = frame->axes[1];
 	__m128 row2 = frame->axes[2];
 	__m128 row3 = row2;
 	_MM_TRANSPOSE4_PS(row0, row1, row2, row3);
-	__m128 centre = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(row0, _mm_shuffle_ps(d, d, 0x00)),
-		_mm_mul_ps(row1, _mm_shuffle_ps(d, d, 0x55))),
-		_mm_mul_ps(row2, _mm_shuffle_ps(d, d, 0xaa)));
+	__m128 centre_in_frame = _mm_add_ps(_mm_add_ps(
+		_mm_mul_ps(row0, _mm_shuffle_ps(world_offset, world_offset, 0x00)),
+		_mm_mul_ps(row1, _mm_shuffle_ps(world_offset, world_offset, 0x55))),
+		_mm_mul_ps(row2, _mm_shuffle_ps(world_offset, world_offset, 0xaa)));
 	s_havok_point_triangle_distance closest;
-	havok_triangle_get_point_distance(&centre, triangle->corners, terms, &closest);
+	havok_triangle_get_point_distance(&centre_in_frame, triangle->corners, terms, &closest);
 	if (triangle->radius + sphere->radius > closest.distance)
 	{
 		((c_havok_sphere_triangle_overlap_collector *)collector)->slot_1(a, b);
@@ -86,16 +86,16 @@ void __cdecl havok_sphere_triangle_penetrations(void const *a_, void const *b_, 
 	s_havok_sphere_triangle_overlap_shape const *triangle = b->shape;
 	havok_triangle_prepare_barycentric_terms(triangle->corners, terms);
 	s_havok_sphere_triangle_overlap_transform const *frame = &b->placement->transform;
-	__m128 const d = _mm_sub_ps(a->placement->transform.position, frame->position);
+	__m128 const world_offset = _mm_sub_ps(a->placement->transform.position, frame->position);
 	__m128 row0 = frame->axes[0];
 	__m128 row1 = frame->axes[1];
 	__m128 row2 = frame->axes[2];
 	__m128 row3 = row2;
 	_MM_TRANSPOSE4_PS(row0, row1, row2, row3);
 	__m128 centre_in_frame = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(row0, _mm_shuffle_ps(d, d, 0x00)),
-		_mm_mul_ps(row1, _mm_shuffle_ps(d, d, 0x55))),
-		_mm_mul_ps(row2, _mm_shuffle_ps(d, d, 0xaa)));
+		_mm_mul_ps(row0, _mm_shuffle_ps(world_offset, world_offset, 0x00)),
+		_mm_mul_ps(row1, _mm_shuffle_ps(world_offset, world_offset, 0x55))),
+		_mm_mul_ps(row2, _mm_shuffle_ps(world_offset, world_offset, 0xaa)));
 	s_havok_point_triangle_distance closest;
 	havok_triangle_get_point_distance(&centre_in_frame, triangle->corners, terms, &closest);
 	if (triangle->radius + sphere->radius > closest.distance)

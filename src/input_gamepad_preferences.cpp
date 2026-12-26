@@ -24,7 +24,7 @@
 /* A gamepad that comes or goes does not end a movie before this time. */
 enum { k_gamepad_change_grace_milliseconds = 2000 };
 
-/* The bits that input_on_gamepad_change takes for gamepads that were plugged in. */
+/* The mask accepts bits 12 through 23. input_update_device_changes sets only 12 through 15. */
 enum { k_gamepad_insertions_mask = 0xfff000 };
 
 /* The byte of g_input_gamepad_globals that input_gamepad_state_initialize sets. */
@@ -64,8 +64,9 @@ dword g_input_gamepad_change_grace_start_time;
 #endif
 dword g_input_gamepad_first_change_time;
 
-/* Ends the movie that plays when a gamepad comes or goes. That can happen once the grace time has passed since
-   either the start of the game or the first gamepad was plugged in. */
+/* A gamepad change can end a movie once two seconds have passed since either the latest
+   grace timer reset or the first recorded gamepad insertion. Movies allowed during map
+   copying and movies that ignore gamepad changes are exempt. */
 // @retail 0x2184a0
 void input_on_gamepad_change(dword device_changes)
 {
@@ -91,11 +92,11 @@ void input_on_gamepad_change(dword device_changes)
 	}
 }
 
-/* The kinds of vehicle that fly (s_vehicle_tag_definition::type). */
+/* The vehicle physics types that use the flight inversion setting. */
 enum
 {
-	_vehicle_type_first_flying = 3,
-	_vehicle_type_second_flying = 5
+	_vehicle_kind_hover = 3,
+	_vehicle_flight = 5
 };
 
 static inline s_object_common_datum *input_object_get(long object_index)
@@ -103,21 +104,21 @@ static inline s_object_common_datum *input_object_get(long object_index)
 	return OBJECT_DATUM_AT(object_index);
 }
 
-/* Tells whether a local player steers a vehicle that flies, for the setting that inverts the look only then. */
+/* Flight inversion applies only in a seat that can steer a hover or flight vehicle. */
 // @retail 0x218510
-bool input_is_using_flight_controls(long local_player_index)
+bool input_is_using_flight_controls(long controller_index)
 {
 	long player_index;
 	long unit_index;
 	bool result;
 
-	if (local_player_index == NONE)
+	if (controller_index == NONE)
 	{
 		player_index = NONE;
 	}
 	else
 	{
-		player_index = ((s_players_globals *)g_local_player_assignments)->controller_player_indices[local_player_index];
+		player_index = ((s_players_globals *)g_local_player_assignments)->controller_player_indices[controller_index];
 	}
 	if (player_index == NONE)
 	{
@@ -144,7 +145,7 @@ bool input_is_using_flight_controls(long local_player_index)
 				byte *definition = g_tag_instances[parent->definition_index & 0xffff].bytes;
 				short type = *(short *)(definition + offsetof(s_vehicle_tag_definition, type));
 
-				if (type == _vehicle_type_first_flying || type == _vehicle_type_second_flying)
+				if (type == _vehicle_kind_hover || type == _vehicle_flight)
 				{
 					s_unit_seat_definition *seats =
 						*(s_unit_seat_definition **)(definition + offsetof(s_unit_definition, unit.seats.address));

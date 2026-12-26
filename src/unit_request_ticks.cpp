@@ -7,7 +7,8 @@
 #include "unit_request_ticks.h"
 
 // A handler can change the set of active requests. Test each bit when its turn comes.
-// Finishing here skips the finish callback. Only handlers that ask for another tick count.
+// A false return clears the bit without calling finished here. The update may already have
+// done the finishing work. Actions without an update keep their bit and do not count in the result.
 // @retail 0xe6830
 bool __stdcall unit_action_advance_active_requests(long unit_index)
 {

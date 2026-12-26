@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): finding the points and properties of a contact constraint by contact
-// id. The ids stay the same while the points change places, so a table gives the present index for each id.
+// id. The ids stay the same while the points change places. Both lookups require a live id,
+// since they use its table entry directly as an array index.
 #include "havok_constraint_manager.h"
 
 #define k_havok_array_capacity_mask 0x7fffffff
@@ -26,15 +27,15 @@ s_havok_contact_properties *c_havok_contact_constraint_manager::property(unsigne
 // @retail 0x318f50
 void s_havok_contact_id_map::collect(s_havok_growable_array *out) const
 {
-	for (long i = 0; i < size; ++i)
+	for (long id = 0; id < size; ++id)
 	{
-		if (data[i] != k_free_contact_point_index)
+		if (data[id] != k_free_contact_point_index)
 		{
 			if (out->size == (out->capacity_and_flags & k_havok_array_capacity_mask))
 			{
 				havok_array_double_capacity(out, sizeof(unsigned short));
 			}
-			((unsigned short *)out->data)[out->size] = (unsigned short)i;
+			((unsigned short *)out->data)[out->size] = (unsigned short)id;
 			out->size++;
 		}
 	}

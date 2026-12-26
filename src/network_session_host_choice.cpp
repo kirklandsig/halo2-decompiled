@@ -11,10 +11,11 @@
 
 inline long count_bits(dword value);
 
-// The handoff passes the member count as player_count to select the bandwidth cap.
-// The score combines capped bandwidth with the trimmed mean round-trip time.
+// player_count here counts machines in the session. It selects the bandwidth cap.
+// A bandwidth advantage and a lower mean latency both favor the first member.
 // The first member needs a lead of more than 0.3 points.
-static __forceinline bool session_member_score_order(const s_session_member *first, const s_session_member *second, long player_count)
+static __forceinline bool session_member_score_order(const s_session_member *first,
+	const s_session_member *second, long player_count)
 	{
 		long first_latency = ((const long *)first->properties.member_latency)[_average_latency];
 		long maximum = g_network_configuration.host_bandwidth_caps[player_count];
@@ -35,7 +36,8 @@ static __forceinline bool session_member_score_order(const s_session_member *fir
 // The member with more bits set in its reachability mask wins. Ties favor fewer local players.
 // The bandwidth and latency score matters only when both counts match.
 // @retail 0x619b0
-bool network_session_member_is_better_host(const s_session_member *members, long first_index, long second_index, long player_count)
+bool network_session_member_is_better_host(const s_session_member *members,
+	long first_index, long second_index, long member_count)
 {
 	const s_session_member *first = &members[first_index];
 	const s_session_member *second = &members[second_index];
@@ -53,6 +55,6 @@ bool network_session_member_is_better_host(const s_session_member *members, long
 	else if (first_players > second_players)
 		result = false;
 	else
-		result = session_member_score_order(first, second, player_count);
+		result = session_member_score_order(first, second, member_count);
 	return result;
 }

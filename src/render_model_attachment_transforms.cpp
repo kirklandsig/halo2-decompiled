@@ -85,7 +85,8 @@ PRIVATE __forceinline void real_negate_in_place(real *value)
 }
 #pragma optimize("g", on)
 
-// Place visible markers in world space. A remapping table translates model nodes to matrix indices.
+// Place markers in the space of the supplied node matrices. First-person callers transform them
+// from view space to world space afterward. The optional map translates model nodes to matrix indices.
 PRIVATE __forceinline long render_model_place_visible_markers(long marker_group_index, long render_model_index, byte const *region_permutations,
 	long const *node_remapping, transform4x3f const *node_matrices, bool mirrored, s_object_marker *markers, long count)
 {
@@ -158,11 +159,11 @@ long render_model_get_group_markers(long marker_group_index, long render_model_i
 		node_remapping, node_matrices, mirrored, markers, count);
 }
 
-/* Looks up the group by name. model_index and node_count are unused.
+/* Look up the group by name. Neither the model's node count nor the capacity of the matrix array limits the lookup.
    The parameters are read through pointers to match the original's code. */
 // @retail 0x1d90b0
-short render_model_get_named_markers(long render_model_index, long marker_name, byte const *region_permutations, long model_index,
-	long const *node_remapping, long node_count, transform4x3f const *node_matrices, bool mirrored, s_first_person_marker *markers,
+short render_model_get_named_markers(long render_model_index, long marker_name, byte const *region_permutations, long model_node_count,
+	long const *node_remapping, long node_matrix_capacity, transform4x3f const *node_matrices, bool mirrored, s_first_person_marker *markers,
 	long count)
 {
 	byte const *const *region_permutations_reference = &region_permutations;
@@ -171,16 +172,17 @@ short render_model_get_named_markers(long render_model_index, long marker_name, 
 	bool const *mirrored_reference = &mirrored;
 	s_first_person_marker *const *markers_reference = &markers;
 	long const *count_reference = &count;
-	long const *model_index_reference = &model_index;
-	long const *node_count_reference = &node_count;
+	long const *model_node_count_reference = &model_node_count;
+	long const *node_matrix_capacity_reference = &node_matrix_capacity;
 	long marker_group_index = render_model_marker_group_index(render_model_index, marker_name);
 	return render_model_get_group_markers(marker_group_index, render_model_index, *region_permutations_reference,
-		*node_remapping_reference, *node_matrices_reference, *mirrored_reference, (s_object_marker *)*markers_reference, *count_reference);
+		*node_remapping_reference, *node_matrices_reference, *mirrored_reference,
+		(s_object_marker *)*markers_reference, *count_reference);
 }
 
-/* Moves the node and its descendants toward the target for its node-relative marker. The node needs
-   both a parent and a grandparent. The solver limits reach to 98% of the two bones' combined length.
-   The weight blends only the node's position. The solver uses the full target rotation. */
+/* Bend the grandparent and parent to bring the node's marker toward the target. The solver limits
+   reach to 98% of the two bones' combined length. Weight blends only the target position.
+   The node takes the full target rotation and its descendants inherit the change. */
 // @retail 0x1d90e0
 void render_model_reach_marker_target(long render_model_index, long node_index, transform4x3f *nodes, transform4x3f const *marker_matrix,
 	transform4x3f const *target_matrix, real weight, long node_count)

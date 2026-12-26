@@ -3,7 +3,8 @@
 // so it can return to an intermediate point in the step.
 #include "sphere_motion.h"
 
-// Each body has a 0x80-byte result with velocities for this step and the next.
+// Each 0x80-byte result holds the end-of-step velocities at 0x10 and 0x20.
+// Scaling the vectors at 0x40 and 0x50 gives the mean velocities for the sweep.
 struct s_havok_sphere_solver_result
 {
 	char unknown0[0x10];
@@ -15,14 +16,16 @@ struct s_havok_sphere_solver_result
 	char unknown60[0x20];
 };
 
-// A negative duration runs the saved motion backwards. The quaternion rotates the local
-// centre of mass to recover the body's origin from its world centre.
+// The product of the two arguments is the signed time to replay. The rewind passes
+// the step duration first and the forward pass gives the fraction first.
+// Rotating the local centre of mass recovers the body's origin from its world centre.
 __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(float duration, float fraction)
 {
 	float length = duration * fraction;
 	previous_centre_and_sweep = world_centre_and_fraction;
 	havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(length), saved_linear);
-	previous_centre_and_sweep.m128_f32[3] = MOTION_UNROUNDED havok_motion_as_vector(saved_angular).xyz_length() * sweep_radius * length;
+	previous_centre_and_sweep.m128_f32[3] = MOTION_UNROUNDED
+		havok_motion_as_vector(saved_angular).xyz_length() * sweep_radius * length;
 	c_havok_rotation_quaternion change;
 	{
 		c_havok_rotation_quaternion spin;
@@ -35,7 +38,8 @@ __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(
 	transform_rotation.havok_rotation_from_quaternion(&rotation);
 	{
 		s_havok_quaternion_rotated_vector centre;
-		centre.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)&rotation, *(s_havok_quaternion_rotated_vector const *)&local_centre_inverse_mass);
+		centre.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)&rotation,
+			*(s_havok_quaternion_rotated_vector const *)&local_centre_inverse_mass);
 		transform_translation = _mm_sub_ps(world_centre_and_fraction, centre.v);
 	}
 	havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f;
@@ -57,13 +61,13 @@ void const *c_havok_sphere_motion::read_state(s_havok_motion_step const *step, f
 }
 
 // The fourth component of the world centre records the fraction of the step already taken.
-// Undo that fraction, then replay the step up to the fraction given by time.
+// Undo that fraction, then replay from the start up to the requested fraction.
 // @retail 0x31a2b0
-void c_havok_sphere_motion::interpolate(float time, float step_length)
+void c_havok_sphere_motion::interpolate(float fraction, float step_length)
 {
 	havok_sphere_motion_replay_velocities(-step_length, havok_motion_as_vector(world_centre_and_fraction)(3));
-	havok_sphere_motion_replay_velocities(time, step_length);
-	havok_motion_as_vector(world_centre_and_fraction)(3) = time;
+	havok_sphere_motion_replay_velocities(fraction, step_length);
+	havok_motion_as_vector(world_centre_and_fraction)(3) = fraction;
 }
 
 // This motion keeps the scaled velocities and clears their fourth components before moving.

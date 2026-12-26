@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Ob1 /Gr
-/* Scripts, network updates and melee hits on machines can move a device instantly.
-   It is in a file of its own to match the original's code. */
+/* Scripts, network updates and melee hits on machines can move a whole position group instantly. It is in a file of
+   its own to match the original's code. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -19,8 +19,8 @@ struct s_device_position_view
 	long position_group_index;
 };
 
-// Snaps the position group to a value clamped to [0, 1]. Even without a group, the device wakes and
-// marks a forced update so its next update can run without a change in position.
+// Snaps the position group to a value clamped to [0, 1]. Only the named device gets the forced
+// update flag here. It gets the flag and wakes even if it has no position group.
 // @retail 0x107370
 void device_snap_position(long device_index, real target_position)
 {

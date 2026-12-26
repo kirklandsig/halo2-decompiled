@@ -14,7 +14,7 @@ struct s_havok_distance_query_input;
 class c_havok_mopp_nearest_base
 {
 public:
-	c_havok_mopp_nearest_base() : distance(3.40282347e+38f) {}
+	c_havok_mopp_nearest_base() : distance(FLT_MAX) {}
 	virtual ~c_havok_mopp_nearest_base() {}
 
 	float distance;
@@ -132,28 +132,32 @@ inline __m128 havok_vector_splat(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// Express the box and its path in the grid's local coordinates. The tolerance expands the
-// shape bounds and is added again to the half extents used by the grid walker.
+// Express the box and its displacement in the tree body's frame. The grid walker converts
+// them to cell units. The tolerance expands the shape bounds and then the half extents again.
 // @retail 0x2eb670
 void __cdecl havok_mopp_query_linear_cast(void const *swept_body, void const *mopp_body, void const *input, void *collector, void *start_collector)
 {
 	havok_timer_try_append("TtMopp");
 	s_havok_mopp_cast_side const *const first = (s_havok_mopp_cast_side const *)swept_body;
-	s_havok_mopp_cast_side const *const second = (s_havok_mopp_cast_side const *)mopp_body;
+	s_havok_mopp_cast_side const *const tree_body = (s_havok_mopp_cast_side const *)mopp_body;
 	s_havok_mopp_cast_input const *const cast = (s_havok_mopp_cast_input const *)input;
 	c_query_transform transform;
-	transform.inverse_product(&second->placement->transform, &first->placement->transform);
+	transform.inverse_product(&tree_body->placement->transform, &first->placement->transform);
 	s_havok_mopp_cast_box bounds;
 	first->shape->bounds(&transform, cast->tolerance, &bounds);
 	s_havok_turned_direction path;
-	path.inverse_rotate(&second->placement->transform, &cast->path);
+	path.inverse_rotate(&tree_body->placement->transform, &cast->path);
 	s_havok_grid_sweep_input walk;
 	__m128 const half = havok_vector_splat(0.5f);
-	walk.start = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, half), bounds.minimum), _mm_mul_ps(half, bounds.maximum));
+	walk.start = _mm_add_ps(
+		_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, half), bounds.minimum),
+		_mm_mul_ps(half, bounds.maximum));
 	walk.end = _mm_add_ps(walk.start, path.value);
 	walk.swept_body = (c_havok_swept_shape_type **)first;
-	walk.holder = (s_havok_sweep_grid_holder **)second;
-	walk.half_extents = _mm_add_ps(_mm_mul_ps(havok_vector_splat(0.5f), _mm_sub_ps(bounds.maximum, bounds.minimum)), _mm_set1_ps(cast->tolerance));
+	walk.holder = (s_havok_sweep_grid_holder **)tree_body;
+	walk.half_extents = _mm_add_ps(
+		_mm_mul_ps(havok_vector_splat(0.5f), _mm_sub_ps(bounds.maximum, bounds.minimum)),
+		_mm_set1_ps(cast->tolerance));
 	walk.cast = cast;
 	c_havok_grid_sweep_walker walker;
 	walker.havok_grid_sweep_box(&walk, (long)collector, (long)start_collector);

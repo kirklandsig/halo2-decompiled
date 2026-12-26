@@ -15,7 +15,7 @@
 #include "network_session_host_and_peers.h"
 #include "online_session_search.h"
 
-/* The session a search has chosen, with the median round-trip time to its host. */
+/* The session a search has chosen, with the median round-trip time to its host in milliseconds. */
 struct s_search_session
 {
 	long uses_local_key;
@@ -37,13 +37,14 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 {
 	c_network_game_session *party = state->owner->party_session;
 	c_network_game_session *match = state->owner->match_session;
-	bool result = false;
+	bool update_again = false;
 	matchmaking_leave_match_session(state);
 	if (party->is_session_host())
 	{
 		if (party->session_mode != _network_session_mode_matchmaking_search)
 			goto done;
 		s_matchmaking_setup const *setup = (s_matchmaking_setup const *)state;
+		// is_search_active is the first byte of the search record embedded in the matchmaking state.
 		s_session_search *search = (s_session_search *)&state->is_search_active;
 		if (!state->is_search_active)
 		{
@@ -96,7 +97,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 				}
 				else
 					state->status = _matchmaking_status_no_destination;
-				result = true;
+				update_again = true;
 			}
 			// A search that has ended gives the party its choice again. A failed one ends matchmaking.
 			else if (state->search_state != _session_search_state_running)
@@ -105,7 +106,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 					network_session_set_mode(party, _network_session_mode_matchmaking_role_choice);
 				else
 					state->status = _matchmaking_status_search_failed;
-				result = true;
+				update_again = true;
 			}
 		}
 	}
@@ -118,9 +119,10 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 			if (now - start > state->extra_search_time + g_network_configuration.base_search_time)
 			{
 				network_session_set_mode(party, _network_session_mode_matchmaking_role_choice);
-				result = true;
+				update_again = true;
 			}
 			// The step tracks how far the search has widened the range of player levels.
+			// Progress counts all valid results, including sessions the party has already tried.
 			long step, step_limit, matches, public_players;
 			session_search_get_progress((s_session_search *)&state->is_search_active,
 				&step, &step_limit, &matches, &public_players);
@@ -130,5 +132,5 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 		}
 	}
 done:
-	return result;
+	return update_again;
 }

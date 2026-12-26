@@ -65,7 +65,8 @@ void gunner_get_vehicle_weapons(long object_index, long *weapons)
 			if (((1 << unit->type_code) & k_object_unit_mask) && unit->gunner_index == object_index)
 			{
 				weapons[_control_main_hand] = unit_inventory_weapon_index(root, unit->current_weapon_indices[_control_main_hand]);
-				weapons[_control_offhand] = unit_inventory_weapon_index(root, control_unit_get(root)->current_weapon_indices[_control_offhand]);
+				weapons[_control_offhand] = unit_inventory_weapon_index(root,
+					control_unit_get(root)->current_weapon_indices[_control_offhand]);
 			}
 		}
 	}
@@ -152,8 +153,8 @@ return_validity:
 	return valid;
 }
 
-// Each hand has two trigger flags for held or charging weapons. The packet reports a dry fire
-// once per hand, even if both triggers share a barrel.
+// Each trigger can report a fire request or a charge. Reading a barrel's dry fire clears
+// its flag, and all dry fires for one hand share a single bit in the packet.
 // @retail 0x82d20
 void simulation_control_read_weapon_triggers(long object_index, s_object_relevance_source *source, s_simulation_control_packet *result)
 {
@@ -196,7 +197,8 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
 			{
 				for (long trigger_index = 0; trigger_index < definition->trigger_count; trigger_index++)
 				{
-					// The original loop walks both state arrays by byte stride.
+					// The original loop walks both state arrays by byte stride. The trigger definition selects which
+					// barrel to read.
 					s_trigger_state_view *trigger_state = (s_trigger_state_view *)((byte *)weapon
 						+ (long)offsetof(s_weapon_firing_view, triggers) + trigger_index * (long)sizeof(s_trigger_state_view));
 					s_weapon_trigger_definition *trigger = &definition->triggers[trigger_index];
@@ -398,7 +400,8 @@ void simulation_player_apply_motion(long player_index, s_player_object_motion *m
 				(object->driver_index != NONE && control_unit_get(object->driver_index)->controlling_player == player_index)) &&
 				object->parent_index == NONE)
 			{
-				// The order of the axes and the volatile reads match the original's code.
+				// The order of the axes and the volatile reads match the original's code. The correction takes
+				// forward first, then up.
 				const vector3f *axes[2] = { &motion->up, &motion->forward };
 				const vector3f *angular = &motion->angular_velocity;
 				const vector3f *linear = &motion->linear_velocity;

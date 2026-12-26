@@ -131,7 +131,8 @@ __forceinline void havok_sweep_report_new_overlaps(c_havok_axis_sweep *sweep, lo
 					}
 					else
 					{
-						((s_havok_sweep_grid_cell *)((char *)sweep->cells + (other->owner & ~1)))->boxes.append((unsigned short)index);
+						((s_havok_sweep_grid_cell *)((char *)sweep->cells + (other->owner & ~1)))
+							->boxes.append((unsigned short)index);
 					}
 				}
 			}
@@ -196,9 +197,12 @@ void c_havok_axis_sweep::havok_sweep_add_box(long *owner, s_havok_sweep_bounds c
 	int const index = elements.size;
 	s_havok_sweep_box &element = elements.next_slot();
 	s_havok_sweep_box *data = elements.data;
-	axes[0].havok_sweep_axis_insert_interval((long)data, index, (unsigned short)box.low[0], (unsigned short)box.high[0], &element.slots[4], &element.slots[5]);
-	axes[1].havok_sweep_axis_insert_interval((long)data, index, (unsigned short)box.low[1], (unsigned short)box.high[1], &element.slots[0], &element.slots[2]);
-	axes[2].havok_sweep_axis_insert_interval((long)data, index, (unsigned short)box.low[2], (unsigned short)box.high[2], &element.slots[1], &element.slots[3]);
+	axes[0].havok_sweep_axis_insert_interval((long)data, index, (unsigned short)box.low[0], (unsigned short)box.high[0],
+		&element.slots[4], &element.slots[5]);
+	axes[1].havok_sweep_axis_insert_interval((long)data, index, (unsigned short)box.low[1], (unsigned short)box.high[1],
+		&element.slots[0], &element.slots[2]);
+	axes[2].havok_sweep_axis_insert_interval((long)data, index, (unsigned short)box.low[2], (unsigned short)box.high[2],
+		&element.slots[1], &element.slots[3]);
 	((c_havok_sweep_index_updater *)this)->havok_sweep_shift_slots_up((s_havok_sweep_box_slots *)data, index, element.slots);
 	element.owner = (long)owner;
 	*owner = index;
@@ -242,6 +246,7 @@ void c_havok_axis_sweep::havok_sweep_remove_box(long *owner, s_havok_sweep_pair_
 		box = elements.data[count - 1];
 		axes[0].data[box.slots[4]].id = (unsigned short)index;
 		axes[0].data[box.slots[5]].id = (unsigned short)index;
+		// A cell has endpoints of its own only on x. Its y and z slots refer to the sentinels.
 		if ((box.owner & 1) == 0)
 		{
 			axes[1].data[box.slots[0]].id = (unsigned short)index;
@@ -256,7 +261,8 @@ void c_havok_axis_sweep::havok_sweep_remove_box(long *owner, s_havok_sweep_pair_
 		}
 		if (cells_used && (box.owner & 1) == 0)
 		{
-			// Only cells along the moved box's x interval can still contain its old index.
+			// Cell k marks boundary k + 1 along x. Include the preceding cell only if its
+			// upper endpoint follows the moved box's lower endpoint.
 			unsigned short const x_low_slot = box.slots[4];
 			unsigned short const shift = (unsigned short)(16 - cell_shift);
 			int first = axes[0].data[x_low_slot].value >> shift;

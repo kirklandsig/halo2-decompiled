@@ -64,10 +64,10 @@ public:
 void c_havok_hull_vertex_queries::havok_hull_get_support_vertex(__m128 const *direction, __m128 *support) const
 {
 	__m128 best = _mm_set_ps1(-FLT_MAX);
-	int const vertex_count = block_count * k_havok_hull_vertex_block_size;
+	int const padded_vertex_count = block_count * k_havok_hull_vertex_block_size;
 	int best_index = 0;
 	s_havok_support_vertex_block const *block = blocks;
-	for (int i = 0; i < vertex_count; i += k_havok_hull_vertex_block_size)
+	for (int i = 0; i < padded_vertex_count; i += k_havok_hull_vertex_block_size)
 	{
 		// Project all four vertices in the block onto the query direction.
 		__m128 const scalar_x = _mm_set_ss(direction->m128_f32[0]);
@@ -81,17 +81,17 @@ void c_havok_hull_vertex_queries::havok_hull_get_support_vertex(__m128 const *di
 		__m128 const x = _mm_mul_ps(direction_x, block->coordinates[0]);
 		__m128 dots = _mm_add_ps(_mm_add_ps(x, y), z);
 		// Test which lanes beat the best projection so far and pick the largest among them.
-		int const better = _mm_movemask_ps(_mm_cmplt_ps(best, dots));
-		if (better != 0)
+		int const better_mask = _mm_movemask_ps(_mm_cmplt_ps(best, dots));
+		if (better_mask != 0)
 		{
 			float best_dot;
-			switch (better)
+			switch (better_mask)
 			{
 			// Multiple lanes beat the best: compare lanes directly, with ties going to the later lane.
 			default:
 				if (dots.m128_f32[0] > dots.m128_f32[1])
 				{
-			// Lane 0 beat the best while lane 1 did not, so skip the lane 0 vs lane 1 test.
+			// Mask 023 enters here directly. The default case gets here when lane 0 beats lane 1.
 			case k_havok_hull_lanes_023_mask:
 					if (dots.m128_f32[0] > dots.m128_f32[2])
 					{
@@ -119,7 +119,7 @@ void c_havok_hull_vertex_queries::havok_hull_get_support_vertex(__m128 const *di
 				}
 				else
 				{
-			// Lane 1 beat the best while lane 0 did not, so start from lane 1.
+			// Mask 123 enters here directly. The default case gets here when lane 1 wins or ties.
 			case k_havok_hull_lanes_123_mask:
 					if (dots.m128_f32[1] > dots.m128_f32[2])
 					{
@@ -146,7 +146,7 @@ void c_havok_hull_vertex_queries::havok_hull_get_support_vertex(__m128 const *di
 					}
 				}
 				break;
-			// A single lane beat the best: take that lane directly.
+			// Single-bit masks select a lane directly. The outer test excludes the zero mask.
 			case k_havok_hull_lane_none_mask:
 			case k_havok_hull_lane_0_mask:
 				best_dot = dots.m128_f32[0];
@@ -179,7 +179,8 @@ void c_havok_hull_vertex_queries::havok_hull_get_support_vertex(__m128 const *di
 	((int *)support)[3] = best_index | k_havok_hull_vertex_index_half_bits;
 }
 
-// The helper takes the destination pointer by reference to match the original's code.
+// Hull indices count vertices. The base convex shape's gather function takes byte offsets. The helper takes the
+// destination pointer by reference to match the original's code.
 // @retail 0x2fd430
 void c_havok_hull_vertex_queries::havok_hull_gather_indexed_vertices(unsigned short const *indices, int count, __m128 *vertices) const
 {

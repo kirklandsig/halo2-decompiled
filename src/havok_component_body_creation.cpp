@@ -30,7 +30,8 @@ struct s_havok_model_body_result
 };
 
 // Combines bodies from a node and eligible linked nodes, marking visited nodes. NONE selects bodies
-// without a node. An empty group returns false. The highest body level helps select the collision layer.
+// without a node. An empty group returns false. For crates the group's highest body level helps
+// select the collision layer.
 // @retail 0x1d5bf0
 bool havok_component_build_model_body(s_havok_component *component, s_physics_model_owner *owner, char const *motion_kinds,
  bool uses_sweep, long node_index, long *highest_level, dword *visited_nodes, s_physics_body_groups *body_groups, s_havok_model_body_result *result)
@@ -66,9 +67,13 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
   word definition_flags = first_definition->flags_word;
   // This value is never read. It is written this way to match the original's code.
   volatile bool is_flagged_or_vehicle;
-  if ((definition_flags & 1) || ((1 << g_object_headers->data[(component->object_index & 0xffff) * 12 + 3]) & k_object_vehicle_flag)) is_flagged_or_vehicle = true;
+  if ((definition_flags & 1) ||
+      ((1 << g_object_headers->data[(component->object_index & 0xffff) * 12 + 3]) & k_object_vehicle_flag))
+   is_flagged_or_vehicle = true;
   else is_flagged_or_vehicle = false;
-  s_havok_sweep_body_view *body = (s_havok_sweep_body_view *)havok_component_create_rigid_body(component, (s_havok_shape_wrapper *)shape,
+
+  s_havok_sweep_body_view *body = (s_havok_sweep_body_view *)havok_component_create_rigid_body(
+   component, (s_havok_shape_wrapper *)shape,
    physics_model->body_count == 1, motion_kind == 7 || motion_kind == 6, &mass_center, 1.0f, 0.0f,
    &inertia, mass, motion_kind, &transform, collision_layer, (bool)((definition_flags >> 1) & 1),
    first_definition->linear_drag, first_definition->angular_drag);
@@ -118,14 +123,17 @@ struct s_character_shape_reference
  c_havok_character_shape *living_collider;
 };
 
-// The shape of a standing or a crouched character: its capsule, or its sphere if it has no capsules.
+// Entry 0 is the standing shape and entry 1 the crouched shape. Use the capsule block when
+// present. Otherwise take the transform wrapper of the corresponding sphere.
 PRIVATE __forceinline s_character_shape_reference character_physics_get_living_shape(void *character_physics, long is_crouched)
 {
  long shape_index = (byte)is_crouched != 0;
  s_character_shape_reference reference;
  if (*(long *)((byte *)character_physics + 0x28))
-  reference.living_collider = (c_havok_character_shape *)(*(byte **)((byte *)character_physics + 0x2c) + shape_index * 0x50 + 0x20);
- else reference.living_collider = (c_havok_character_shape *)(*(byte **)((byte *)character_physics + 0x34) + shape_index * 0x80 + 0x30);
+  reference.living_collider = (c_havok_character_shape *)(
+   *(byte **)((byte *)character_physics + 0x2c) + shape_index * 0x50 + 0x20);
+ else reference.living_collider = (c_havok_character_shape *)(
+  *(byte **)((byte *)character_physics + 0x34) + shape_index * 0x80 + 0x30);
  return reference;
 }
 
@@ -141,7 +149,7 @@ PRIVATE __forceinline bool character_physics_is_point_tracked(long physics_mode)
 void __stdcall havok_component_add_character_body(s_havok_component *component, void *character_physics, byte *physics_state,
  long living_layer, long fallen_layer, bool is_crouched, bool is_fallen)
 {
- // Living characters ignore moving surfaces (0x40000) and gravity (4).
+ // Living characters ignore pushes from moving surfaces (0x40000).
  if (!is_fallen) component->flags |= 0x40000;
  else component->flags &= ~0x40000;
  dword physics_flags = *(dword *)character_physics;
@@ -152,20 +160,24 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
   return;
  }
  long owner_object_index = component->object_index;
- // Objects outside the active set get fixed motion (7). The others get motion kind 5.
+ // Request fixed motion (7) outside the active set and kind 5 inside it.
+ // The body factory can still force fixed motion from the object's own flag.
  long motion_kind = (~((long)g_object_headers->data[(owner_object_index & 0xffff) * 12 + 2] << 1) & 2) | 5;
  transform4x3f matrix = *g_real_math_identity_matrix4x3;
- byte no_node = 0xff;
+ byte no_model_body = 0xff;
  hkVector4 working_vector;
  working_vector.set(0.0f, 0.0f, 0.0f);
  c_havok_character_shape *shape;
- // Byte 0x23 of the physics state selects the fallen character's sphere.
- if (is_fallen) shape = (c_havok_character_shape *)(*(byte **)((byte *)character_physics + 0x24) + physics_state[0x23] * 0x80 + 0x30);
+ // Byte 0x23 selects a dead sphere. Its transform wrapper starts at 0x30 in the sphere record.
+ if (is_fallen) shape = (c_havok_character_shape *)(
+  *(byte **)((byte *)character_physics + 0x24) + physics_state[0x23] * 0x80 + 0x30);
  else shape = character_physics_get_living_shape(character_physics, is_crouched).living_collider;
  hkRotation zero_inertia;
  zero_inertia.m_col0 = working_vector;
  zero_inertia.m_col1 = working_vector;
  zero_inertia.m_col2 = working_vector;
+
+ // Living characters ignore gravity.
  if (!is_fallen) component->flags |= 4;
  else component->flags &= ~4;
  // The component tracks contacts (1), locks rotation (2) and has a single root body (0x200).
@@ -203,7 +215,8 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
  if (shape->function_5() == 7)
  {
   __m128 half = _mm_set_ss(0.5f);
-  working_vector.m_quad = _mm_mul_ps(_mm_shuffle_ps(half, half, 0), _mm_add_ps(*(__m128 *)((byte *)shape + 0x10), *(__m128 *)((byte *)shape + 0x20)));
+  working_vector.m_quad = _mm_mul_ps(_mm_shuffle_ps(half, half, 0),
+   _mm_add_ps(*(__m128 *)((byte *)shape + 0x10), *(__m128 *)((byte *)shape + 0x20)));
  }
  else if (shape->function_5() == 0x15) working_vector.m_quad = *(__m128 *)((byte *)shape + 0x40);
  else
@@ -222,7 +235,11 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
   motion_kind, &transform, collision_layer, false, 0.0f, 0.0f);
  // Zero inverse inertia prevents collisions from turning the body.
  if (!body->m_fixed) ((c_havok_character_motion *)body->m_motion)->function_c(&zero_inertia);
- if (!(bool)((component->flags >> 8) & 1)) body = (hkRigidBody *)havok_component_enable_body_sweep((s_havok_sweep_body_view *)body, (s_havok_sweep_builder *)component, 0.85f);
- havok_component_rigid_body_add(body, component, &no_node, 1, true);
+
+ // Bodies that follow an animation point skip the sweep. The width fraction sets its speed threshold.
+ if (!(bool)((component->flags >> 8) & 1))
+  body = (hkRigidBody *)havok_component_enable_body_sweep(
+   (s_havok_sweep_body_view *)body, (s_havok_sweep_builder *)component, 0.85f);
+ havok_component_rigid_body_add(body, component, &no_model_body, 1, true);
  component->main_rigid_body_index = 0;
 }

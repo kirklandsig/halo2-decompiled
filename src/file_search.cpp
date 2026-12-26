@@ -178,7 +178,8 @@ bool file_search_next(s_file_search *find, s_file_location *file, s_file_time *t
 			file->signature = FILE_REFERENCE_SIGNATURE;
 			file->location = location;
 			file_path_append_name(file->path, path);
-			// The flags are already clear. This test matches the original's code.
+			// This test matches the original's code. The memset above cleared the file bit, so the parent path stays
+			// intact.
 			if (file->flags & _file_reference_flag_is_file)
 			{
 				file_path_string_cut_last_part(file->path);
@@ -250,7 +251,9 @@ void file_path_string_cut_last_part(char *path)
 	path[index] = 0;
 }
 
-// Splits a path in place, skipping character zero and leaving the name and extension empty for directories.
+// All four results point into path. Scan backwards without testing path[0].
+// For d:\maps\level.map, directory is d:\maps and directory_name is maps.
+// For a directory, name and extension both point to the terminating zero.
 // @retail 0x137400
 void file_path_string_separate_parts(char *path, char **name, char **extension, char **directory,
 	char **directory_name, bool is_file)
@@ -263,25 +266,25 @@ void file_path_string_separate_parts(char *path, char **name, char **extension, 
 	*extension = end;
 	for (short i = length; i > 0; i--)
 	{
-		char *separator = &path[i];
-		if (*separator == '.')
+		char *p = &path[i];
+		if (*p == '.')
 		{
 			if (is_file && **name == 0 && **extension == 0)
 			{
-				*separator = 0;
-				*extension = separator + 1;
+				*p = 0;
+				*extension = p + 1;
 			}
 		}
-		else if (*separator == '\\')
+		else if (*p == '\\')
 		{
 			if (is_file && **name == 0)
 			{
-				*separator = 0;
-				*name = separator + 1;
+				*p = 0;
+				*name = p + 1;
 			}
 			else if (**directory_name == 0)
 			{
-				*directory_name = separator + 1;
+				*directory_name = p + 1;
 			}
 		}
 	}
@@ -302,8 +305,8 @@ char g_file_path_default_drive_root[] = "d:\\";
 void file_path_make_absolute(const char *path, char *dest)
 {
 	dest[0] = 0;
-	char drive_letter = path[0];
-	if (!(((drive_letter >= 'a' && drive_letter <= 'z') || (drive_letter >= 'A' && drive_letter <= 'Z')) && path[1] == ':' && path[2] == '\\'))
+	char c = path[0];
+	if (!(((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) && path[1] == ':' && path[2] == '\\'))
 	{
 		strncpy(dest, g_file_path_default_drive_root, k_file_path_capacity);
 		dest[k_file_path_capacity - 1] = 0;

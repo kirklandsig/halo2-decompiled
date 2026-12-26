@@ -29,7 +29,8 @@ struct s_havok_multisphere_type
 
 s_havok_multisphere_type g_havok_multisphere_type =
 {
-	c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_parent_type, g_havok_multisphere_callback_table, k_multisphere_description_size, 0, 0, (long)sphere_members, k_multisphere_member_count)
+	c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_parent_type, g_havok_multisphere_callback_table,
+		k_multisphere_description_size, 0, 0, (long)sphere_members, k_multisphere_member_count)
 };
 
 // All sphere sets share this descriptor.

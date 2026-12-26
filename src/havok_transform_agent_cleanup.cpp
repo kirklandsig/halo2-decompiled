@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok releases the child agent at offset 0xc before destroying the transform agent that owns it.
+// Slot 5 cleans up the child agent. Slot 0 with flag 1 then destroys and frees the transform agent.
 
 class c_havok_releasable_child
 {

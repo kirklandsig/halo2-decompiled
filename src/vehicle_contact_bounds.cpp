@@ -5,8 +5,8 @@
 #include "vehicle_contact_bounds.h"
 #include "vehicle_tag_definition.h"
 
-/* Copies six bounds into the buffer. Returns false if the block is empty or its first element lacks a box.
-   The component is unused. The parameter order matches the original's code. */
+/* Copy the lower and upper limits of x, y and z, in that order. Leave the buffer untouched if the block is empty or
+   its first element lacks a box. The parameter order matches the original's code. */
 // @retail 0x205510
 bool vehicle_get_contact_query_bounds(s_havok_component *component, void const *definition_physics, void *buffer)
 {

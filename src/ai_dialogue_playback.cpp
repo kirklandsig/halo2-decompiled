@@ -50,7 +50,7 @@ struct s_dialogue_definition_view
 CHECK_OFFSET(s_dialogue_definition_view, dialogue_name, 0x14);
 
 // Zero and NONE leave the previous choice in effect.
-inline void dialogue_name_override(long *playback_label, long override_label)
+inline void override_playback_label(long *playback_label, long override_label)
 {
 	if (override_label != _string_id_none && override_label != NONE)
 		*playback_label = override_label;
@@ -98,7 +98,7 @@ bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_i
 						}
 
 						long playback_label = NONE;
-						dialogue_name_override(&playback_label, vocalization->default_playback_label);
+						override_playback_label(&playback_label, vocalization->default_playback_label);
 						if (playback_label == NONE || playback_label == _string_id_none)
 							playback_label = default_playback_label;
 
@@ -111,7 +111,7 @@ bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_i
 						long unit_playback_label = dialogue->playback_label;
 						s_dialogue_definition_view *definition =
 							(s_dialogue_definition_view *)tags[dialogue->tag_index & k_tag_index_mask].bytes;
-						dialogue_name_override(&playback_label, unit_playback_label);
+						override_playback_label(&playback_label, unit_playback_label);
 						if (playback_label == NONE || playback_label == _string_id_none)
 							playback_label = unit_playback_label;
 
@@ -124,9 +124,10 @@ bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_i
 								if (variant->sound_index == NONE)
 									break;
 
-								/* Written this way to match the original's code. */
-								dialogue_name_override(&playback_label, variant->playback_label);
-								dialogue_name_override(&playback_label, variant->playback_label);
+								/* Written this way to match the original's code. The second applies the same label
+								   again. */
+								override_playback_label(&playback_label, variant->playback_label);
+								override_playback_label(&playback_label, variant->playback_label);
 
 								// Give the caller the same duration used for the wait.
 								real seconds = ai_play_sound_and_wait(actor_index, script_index, playback_label,
@@ -146,7 +147,8 @@ bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_i
 	return result;
 }
 
-// Objects use the first variant regardless of voice. Even a sound index of NONE goes to playback.
+// Objects use the first variant regardless of voice. True means a variant was submitted.
+// Playback can still fail and return zero seconds, including when the sound index is NONE.
 // @retail 0x292080
 bool ai_dialogue_play_object_line(long object_index, long line_name, real *duration_seconds)
 {

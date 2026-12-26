@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr /GL-
-// The game collision filter can be destroyed through any of its three base interfaces.
+// The game collision filter has three destruction paths, through its reference-counted
+// base and through the two collection interfaces.
 #include "base_definitions.h"
 #include "globals.h"
 #include "contact_rule_filter.h"
@@ -14,8 +15,8 @@ enum
 
 class c_havok_game_filter_view;
 
-/* Slot zero in each table reaches havok_game_filter_destroy. The two secondary entries
-   adjust the pointers at offsets 0xc and 0x10 back to the start of the filter. */
+/* These views show only the destruction entries. The two secondary entries adjust
+   pointers at offsets 0xc and 0x10 back to the start of the filter. */
 class c_havok_filter_storage
 {
 public:

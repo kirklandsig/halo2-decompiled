@@ -25,7 +25,9 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
 	if ((bool)(((dword)object->physics_and_script_flags >> _object_has_interpolated_values_bit) & 1) &&
 		object_interpolated_value_get(object_index, name, value, &blend_index))
 		return true;
-	// A type or definition supplies enabled. The constant one and an unsuccessful lookup use result.
+
+	// A recognized name can be off. Only a missing name lets the search continue.
+	// The constant one and a failed search both bypass enabled and return result.
 	bool found = true;
 	bool result;
 	// An empty name also means the constant one.
@@ -49,7 +51,8 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
 			object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 			s_object_definition *definition =
 				(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-			// If several functions have the same output name, the last result wins.
+
+			// Evaluate every matching output name. The last supplies both the value and its on/off state.
 			for (long i = 0; i < definition->functions.count; ++i)
 			{
 				s_object_function_ab *function = &((s_object_function_ab *)definition->functions.address)[i];

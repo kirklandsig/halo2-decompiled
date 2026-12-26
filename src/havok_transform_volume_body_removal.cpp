@@ -69,8 +69,8 @@ public:
 	void havok_transform_volume_remove_body(s_havok_departing_volume_body *entry);
 };
 
-// Ignore bodies without a shape. Listeners hear whether the body was present before the last entry
-// fills its place. A backward search removes only the last match.
+// Ignore bodies without a shape. Notify listeners even when the body is absent.
+// For a match, report it as present before replacing its last occurrence with the last entry.
 // @retail 0x30ba20
 void c_havok_volume_overlap_list::havok_transform_volume_remove_body(s_havok_departing_volume_body *entry)
 {

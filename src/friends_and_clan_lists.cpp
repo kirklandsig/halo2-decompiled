@@ -49,7 +49,7 @@ enum
 	/* the players who sent the user a clan invitation, whom the clan's list shows too */
 	k_clan_invite_sender_limit = 20,
 
-	/* both lists end with an empty entry */
+	/* The last row offers to add a friend, invite a player to the clan or start a clan. */
 	k_friends_list_capacity = MAX_FRIENDS + 1,
 	k_clan_members_list_capacity = k_clan_maximum_members + k_clan_invite_sender_limit + 1,
 
@@ -73,7 +73,7 @@ struct s_friend_player : s_friend
 /* s_online_player::flags */
 enum { k_clan_member_has_incoming_invite_flag = 1 << 0 };
 
-/* A clan member as the online service reports it (XONLINE_TEAM_MEMBER). */
+/* A view of XONLINE_TEAM_MEMBER after online_team_member_get_details has turned privileges into a rank. */
 #pragma pack(push, 1)
 struct s_online_player
 {
@@ -477,7 +477,7 @@ bool clan_user_is_only_leader(long controller_index, XUID const *clan_xuid)
 		((s_clan_membership *)&membership)->rank == _clan_rank_leader && g_online_player_data.clan_members_list)
 	{
 		s_list_item_iterator iterator;
-		// The original sets the iterator through a reference here and in the two functions above, and directly elsewhere.
+		/* Written this way to match the original's code. */
 		s_record_pool_iterator &data_iterator = iterator.iterator;
 
 		result = true;
@@ -598,7 +598,8 @@ void clan_members_list_add_empty_entry()
 
 	reference_index = record_pool_allocate(g_online_player_data.clan_member_reference_data);
 	s_friend_player_reference *reference =
-		(s_friend_player_reference *)(g_online_player_data.clan_member_reference_data->data + (reference_index & 0xffff) * sizeof(s_friend_player_reference));
+		(s_friend_player_reference *)(g_online_player_data.clan_member_reference_data->data +
+			(reference_index & 0xffff) * sizeof(s_friend_player_reference));
 
 	player->user_id_low = 0;
 	player->user_id_high = 0;
@@ -742,9 +743,8 @@ void friend_get_online_friend(s_friend const *player, XONLINE_FRIEND *result)
 	memcpy(result->StateData, player->state_data, sizeof(player->state_data));
 }
 
-/* Collects what the two lists know of a user. on_clan_members_list tells that the user is on the clan members list,
-   whose flags are added unless the user is a friend already, without an open friend request.
-   in_session tells that the user is in a game session. friend_record may be NULL. */
+/* If the user is on both lists, the friends list supplies the title, session and optional friend_record.
+   Add the clan list's flags only if a friend request is still open. in_session means the session ID is nonzero. */
 // @retail 0x1a33c4
 void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *on_clan_members_list, dword *flags,
 	DWORD *title_id, bool *in_session, XONLINE_FRIEND *friend_record)
@@ -971,7 +971,9 @@ long clan_members_list_add_invite_senders(XUID const *excluded, long excluded_co
 				s_online_player message_sender;
 				word name[k_clan_display_name_length];
 
-				((s_friend_player_reference *)(g_online_player_data.clan_member_reference_data->data + (reference_index & 0xffff) * sizeof(s_friend_player_reference)))->player_index = player_index;
+				((s_friend_player_reference *)(g_online_player_data.clan_member_reference_data->data +
+					(reference_index & 0xffff) * sizeof(s_friend_player_reference)))->player_index = player_index;
+
 				memset(&message_sender, 0, sizeof(message_sender));
 				message_sender.xuid = *message_entry_get_xuid(message);
 				string_copy(message_sender.gamertag, online_message_get_sender(message), XONLINE_GAMERTAG_SIZE);
@@ -1041,7 +1043,8 @@ void friends_list_update()
 			{
 				XONLINE_FRIEND *friend_record = &online_friends[i];
 				s_friend *friend_ =
-					(s_friend *)(g_online_player_data.friends_list->data + (record_pool_allocate(g_online_player_data.friends_list) & 0xffff) * sizeof(s_friend));
+					(s_friend *)(g_online_player_data.friends_list->data +
+						(record_pool_allocate(g_online_player_data.friends_list) & 0xffff) * sizeof(s_friend));
 				s_online_friend copy;
 				word name[k_clan_display_name_length];
 
@@ -1339,7 +1342,8 @@ void clan_members_update()
 
 	long previous_count = g_online_player_data.clan_members_list->actual_count;
 
-	/* a lookup runs: when it has results, make the list anew */
+	/* Rebuild on first results too. The member lookup returns zero members until the task finishes,
+	   so this pass may list only invitation senders. */
 	if (g_online_player_data.clan_members_task_index != NONE)
 	{
 		long status = online_task_poll(g_online_player_data.clan_members_task_index);
@@ -1374,7 +1378,9 @@ void clan_members_update()
 							(s_friend_player *)(g_online_player_data.clan_members_list->data + (player_index & 0xffff) * sizeof(s_friend_player));
 						long reference_index = record_pool_allocate(g_online_player_data.clan_member_reference_data);
 
-						((s_friend_player_reference *)(g_online_player_data.clan_member_reference_data->data + (reference_index & 0xffff) * sizeof(s_friend_player_reference)))->player_index = player_index;
+						((s_friend_player_reference *)(g_online_player_data.clan_member_reference_data->data +
+							(reference_index & 0xffff) * sizeof(s_friend_player_reference)))->player_index = player_index;
+
 						clan_list_entry_set(player, (s_online_player const *)&member, i + added_count);
 						if (valid && !(player->status_flags & k_friend_open_clan_invite_flags))
 						{
@@ -1440,10 +1446,10 @@ void clan_members_update()
 	/* a clan: look for its members again after a while */
 	else
 	{
-		long timeout = g_network_configuration.clan_member_refresh_time * 1000;
+		long refresh_interval_ms = g_network_configuration.clan_member_refresh_time * 1000;
 
 		if (!player_slot_live_tasks_pending(g_online_player_data.controller_index) &&
-			network_clock_elapsed(g_online_player_data.clan_members_time) > timeout)
+			network_clock_elapsed(g_online_player_data.clan_members_time) > refresh_interval_ms)
 		{
 			g_online_player_data.local_clan.valid = player_slot_get_clan(g_online_player_data.controller_index,
 				&g_online_player_data.local_clan.info);
@@ -1460,9 +1466,9 @@ void clan_members_update()
 		friends_lists_request_presence();
 }
 
-/* Takes in the presence of everyone on the two lists. A user on both has the same entry in both: the friend's session,
-   title, state data and flags, and k_clan_presence_flags of the clan's. For a user on only one list, a friend request
-   that is open, or a clan invitation, hides what the user shows only to friends (k_friend_presence_flags). */
+/* For a user on both lists, merge the flags and copy the friend's session, title and state data to the clan entry.
+   Each list keeps its own display name. For a user on just one list, a pending request or invitation hides the
+   online, voice, playing and joinable flags. */
 // @retail 0x1a3dfe
 void friends_lists_update_presence()
 {

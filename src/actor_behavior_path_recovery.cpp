@@ -57,7 +57,7 @@ enum
 #define k_maximum_probe_drop 2.0f
 #define k_recovery_extra_seconds 1.5f
 #define k_recovery_extra_distance 0.5f
-#define k_initial_prop_distance 3.4028235e38f
+#define k_initial_prop_distance k_real_max
 #define k_diagonal_component 0.70710677f
 #define k_recovery_search_distance 20.0f
 
@@ -99,20 +99,20 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 	s_pathfinding_data *pathfinding = NULL;
 	point3f origin;
 	real height;
-	real distance;
+	real trace_distance;
 	point3f start;
 	short i;
 	s_collision_trace_buffer collision;
 	bool result = false;
 
-	// Follow the current sector as far as possible and start probing at ground level.
+	// Trace up to five units through sectors and drop to ground level before probing.
 	if (bsp->pathfinding_count > 0)
 	{
 		pathfinding = bsp->pathfinding;
 	}
 	height = actor->position.z;
 	collision.result.surface_type_index = NONE;
-	distance = 0.0f;
+	trace_distance = 0.0f;
 	origin = actor->position;
 	if (actor->path_location.sector_index != NONE)
 	{
@@ -121,7 +121,7 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 		path_trace_sectors(pathfinding, &actor->position, actor->path_location.sector_index, NONE, direction,
 			k_recovery_trace_distance, NULL, &trace);
 		origin = trace.point;
-		distance = trace.distance;
+		trace_distance = trace.distance;
 		if (collision_trace_line(k_collision_path_clearance_mask, &origin, g_real_math_down3d, actor->unit_index, NONE,
 			&collision.result))
 		{
@@ -133,14 +133,14 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 	actor_recovery_get_probe_point(&origin, g_real_math_up3d, k_probe_start_height, &start);
 	for (i = 0; i < k_recovery_probe_count; i++)
 	{
-		real scale = (i + 1) * k_probe_spacing;
+		real probe_distance = (i + 1) * k_probe_spacing;
 		point3f ahead;
 		point3f end;
 		vector3f delta;
 		long node_index;
 		s_path_node_position location;
 
-		actor_recovery_get_probe_point(&origin, direction, scale, &ahead);
+		actor_recovery_get_probe_point(&origin, direction, probe_distance, &ahead);
 		actor_recovery_get_probe_point(&ahead, g_real_math_up3d, k_probe_end_height, &end);
 		vector3d_from_points3d(&start, &end, &delta);
 		if (collision_trace_line(k_collision_path_clearance_mask, &start, &delta, actor->unit_index, NONE, &collision.result))
@@ -148,7 +148,7 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 			break;
 		}
 		node_index = path_probe_ground_along_axis(g_real_math_up3d, &end, (long *)&location, &collision.result);
-		// Measure each rise from the previous probe, but every drop from the fixed origin.
+		// Measure rise from the actor's height or the last probe, and drop from the fixed origin.
 		if (!(height + k_maximum_probe_rise > collision.result.point.z) ||
 			!(k_maximum_probe_drop > origin.z - collision.result.point.z))
 		{
@@ -163,12 +163,13 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 			if ((node->flags & k_sector_walkable_flag) && (!(node->flags & k_sector_breakable_flag) ||
 				!pathfinding_sector_has_broken_surface(pathfinding, node)))
 			{
+				// Allow one second per unit of the sector trace plus a fixed allowance for the probes.
 				long ticks_per_unit = real_to_long(g_game_time_globals->ticks_per_second);
 				long extra_ticks = real_to_long(g_game_time_globals->ticks_per_second * k_recovery_extra_seconds);
 
 				result = actor_start_directional_move(actor_index, &actor->position, direction,
-					(i + 1) * k_probe_spacing + distance + k_recovery_extra_distance,
-					(short)((real)ticks_per_unit * distance + (real)extra_ticks));
+					(i + 1) * k_probe_spacing + trace_distance + k_recovery_extra_distance,
+					(short)((real)ticks_per_unit * trace_distance + (real)extra_ticks));
 				break;
 			}
 		}
@@ -182,7 +183,7 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_state *path)
 {
 	bool result = false;
-	long closest_index = NONE;
+	long closest_prop_ref_index = NONE;
 	s_actor_view *actor = actor_get(actor_index);
 	real closest_distance = k_initial_prop_distance;
 	s_iterator iterator;
@@ -194,12 +195,12 @@ bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_s
 		if (node->view_index != NONE && node->visibility >= _detection_clear && closest_distance > node->distance)
 		{
 			closest_distance = node->distance;
-			closest_index = iterator.index;
+			closest_prop_ref_index = iterator.index;
 		}
 	}
-	if (closest_index != NONE)
+	if (closest_prop_ref_index != NONE)
 	{
-		s_prop_state_view *prop = (s_prop_state_view *)prop_node_state(prop_node_get(closest_index));
+		s_prop_state_view *prop = (s_prop_state_view *)prop_node_state(prop_node_get(closest_prop_ref_index));
 		vector3f direction;
 
 		vector2d_from_points2d((point2f const *)&actor->position, (point2f const *)&prop->position, (point2f *)&direction);
@@ -316,7 +317,7 @@ bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 		long owner_index;
 		s_firing_position_request request;
 
-		// A reachable firing position clears the count even if the search picks no winner.
+		// A non-isolated search clears the count even if it picks no winner.
 		actor->isolated_search_count = 1;
 		buffer = ai_scratch_buffer_get();
 		has_valid_search_path = false;
@@ -336,7 +337,7 @@ bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 			bool has_search;
 			bool tried_direction = false;
 
-			// Map reachable ground so the probes can look beyond it.
+			// Exclude sectors reached by this search. If the search fails, the probes may use any walkable sector.
 			actor_update_path_location(actor_index);
 			actor_build_path_settings(actor_index, &settings);
 			actor_initialize_path_source(actor_index, &source);

@@ -55,7 +55,7 @@ void c_control_replicator::write_item(s_replication_event_node *node, long entit
 	stream_write_bit(stream, (pending_motion_mask & (1 << index)) != 0);
 	if (pending_motion_mask & (1 << index))
 		simulation_write_player_motion(stream, &motion_states[index]);
-	if ((stream->size_in_bytes << 3) - stream->bit_position < reserved_bits)
+	if ((stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position < reserved_bits)
 		stream->bitstream_pop_saved_position(true);
 	else
 	{
@@ -193,7 +193,7 @@ void c_simulation_event_dispatcher::encode_event(long event_type, long data_size
 // A local entity must be known to the recipient unless the event permits pending deletion.
 // @retail 0x8b2a0
 void c_simulation_event_dispatcher::rate_event(s_simulation_event_header *event, s_replication_observer_set *observers,
-	real *priority, long *size)
+	real *priority, long *estimated_bits)
 {
 	c_simulation_event_definition *handler = handlers->handlers[event->type];
 	long count = handler->entity_count();
@@ -217,10 +217,10 @@ void c_simulation_event_dispatcher::rate_event(s_simulation_event_header *event,
 		}
 	}
 
-	// Only eligible events need a size estimate or a relevance test.
+	// Only eligible events need a estimated_bits estimate or a relevance test.
 	if (handler->applies_to_recipient(event, observers))
 	{
-		handler->estimate_bits(event, observers, size);
+		handler->estimate_bits(event, observers, estimated_bits);
 		s_simulation_event_settings *definition = &g_network_configuration.simulation_event_settings[event->type];
 		real event_priority;
 		if (definition->fixed_priority > 0.0f)
@@ -241,7 +241,7 @@ void c_simulation_event_dispatcher::rate_event(s_simulation_event_header *event,
 
 fail:
 	*priority = 0.0f;
-	*size = 0;
+	*estimated_bits = 0;
 }
 
 // When the event leaves the queue, releases its hold on each entity. Deletion can proceed once the last
@@ -324,10 +324,10 @@ long c_control_replicator::list_candidates(long observers, long max_count, void 
 				long interval_milliseconds;
 				source->get_update_interval(i, observers, &relevance, &interval_milliseconds);
 				long last_sent = *send_time;
-				long elapsed = time_now() - last_sent;
-				if (elapsed >= g_network_configuration.control_staleness_time)
+				long elapsed_milliseconds = time_now() - last_sent;
+				if (elapsed_milliseconds >= g_network_configuration.control_staleness_time)
 					priority = g_network_configuration.stale_control_priority;
-				else if (elapsed >= interval_milliseconds)
+				else if (elapsed_milliseconds >= interval_milliseconds)
 					priority = g_network_configuration.due_control_scale * relevance + g_network_configuration.due_control_base;
 				else
 					priority = g_network_configuration.early_control_scale * relevance + g_network_configuration.early_control_base;
@@ -565,7 +565,8 @@ bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *acto
 		}
 	}
 	if (actor->time != NONE &&
-		(g_game_time_globals->game_time - actor->time) * g_game_time_globals->seconds_per_tick < g_network_configuration.control_expiry_time)
+		(g_game_time_globals->game_time - actor->time) * g_game_time_globals->seconds_per_tick <
+			g_network_configuration.control_expiry_time)
 	{
 		*object_index = actor->unit_index;
 		memcpy(output, actor->state, sizeof(actor->state));

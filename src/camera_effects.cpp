@@ -52,7 +52,7 @@ enum
 	k_camera_shake_active_flag = 1 << 0,
 	k_camera_shake_fading_out_flag = 1 << 1,
 
-	/* s_player_camera_effects::flags: an effect that began in this tick has its full strength */
+	/* A new flash shows even with zero ticks left. A new kick or shake starts at full strength. */
 	k_camera_new_flash_flag = 1 << 0,
 	k_camera_new_kick_flag = 1 << 1,
 	k_camera_new_shake_flag = 1 << 2
@@ -359,8 +359,8 @@ void screen_fade_to_color(short duration_in_thirtieths, real red, real green, re
 	camera_effects->start_time = time->game_time;
 }
 
-// Gets the color over the screen of a local player and its strength. The fade of the whole screen goes before
-// the flash of the player.
+// A whole-screen fade hides the player's flash even when the fade amount is zero.
+// With neither effect, only result->amount is set.
 // @retail 0x154310
 void screen_fade_evaluate(long local_index, s_screen_fade_result *result)
 {
@@ -516,10 +516,10 @@ void camera_effects_request_flash(s_screen_flash_request *request, s_player_came
 void camera_effects_request_kick(long index, s_camera_kick_settings *settings, s_player_camera_effects *slot,
 	vector3f *direction, real priority)
 {
-	real timer = (real)slot->kick_ticks;
+	real remaining_ticks = (real)slot->kick_ticks;
 
-	if (settings->duration > timer || priority > slot->kick_priority ||
-		(priority >= slot->kick_priority && settings->duration > g_game_time_globals->seconds_per_tick * timer))
+	if (settings->duration > remaining_ticks || priority > slot->kick_priority ||
+		(priority >= slot->kick_priority && settings->duration > g_game_time_globals->seconds_per_tick * remaining_ticks))
 	{
 		vector3f w;
 		vector3f v;
@@ -563,7 +563,7 @@ void camera_effects_request_kick(long index, s_camera_kick_settings *settings, s
 }
 
 // Replaces the shake if the new one lasts longer than the time left or has higher priority.
-// The duration test repeats to match the original's code.
+// The duration test repeats to match the original's code. A longer shake can replace one of higher priority.
 // @retail 0x155240
 void camera_effects_request_shake(s_camera_shake_settings *settings, s_player_camera_effects *slot, real priority)
 {
@@ -617,7 +617,7 @@ struct s_damage_feedback_definition
 #define k_damage_from_front 1.570796371f
 #define k_damage_from_front_left 2.356194496f
 
-/* A flash that is weaker or shorter (in seconds) than this is left out. */
+/* Both the flash amount and the duration in seconds must exceed this threshold. */
 #define k_least_flash_amount 0.05f
 
 // What a hit does to the view of a local player. The first response matching the shields supplies rumble and sound.
@@ -625,7 +625,7 @@ struct s_damage_feedback_definition
 // its second long is the object from which a directional hit came.
 // @retail 0x153d10
 void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *owner, void *direction, long unused,
-	real scale, real priority, bool directional)
+	real scale, real feedback_scale, bool directional)
 {
 	long local_index = user_index;
 	if (local_index == NONE)
@@ -689,7 +689,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 						camera_effects_request_flash(&request, slot,
 							curve_evaluate_transition(scale, _transition_curve_fourth_root));
 					}
-					rumble_player_play_effect(local_index, tag_index, i, priority);
+					rumble_player_play_effect(local_index, tag_index, i, feedback_scale);
 					sound_effect_start_damage_track(tag_index, i);
 					break;
 				}
@@ -698,8 +698,8 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 	}
 
 	/* the kick, the shake and the sound */
-	camera_effects_request_kick(local_index, &definition->kick, slot, (vector3f *)direction, priority);
-	camera_effects_request_shake(&definition->shake, slot, priority);
+	camera_effects_request_kick(local_index, &definition->kick, slot, (vector3f *)direction, feedback_scale);
+	camera_effects_request_shake(&definition->shake, slot, feedback_scale);
 	if (definition->sound_index != NONE)
 	{
 		s_sound_request request;
@@ -748,7 +748,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 				vector3f delta = { target.x - origin.x, target.y - origin.y, target.z - origin.z };
 				vector3f cross;
 				vector3f relative;
-				/* The cross and dot products are written this way to match the original's code. */
+				/* Project the vector from the player's head to the damage source onto right, forward and up. */
 				cross.i = axes->forward.j * axes->up.k - axes->forward.k * axes->up.j;
 				cross.j = axes->forward.k * axes->up.i - axes->up.k * axes->forward.i;
 				cross.k = (axes->forward.i * axes->up.j) - (forward->j * axes->up.i);
@@ -756,7 +756,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 				relative.j = forward->k * delta.k + forward->j * delta.j;
 				relative.j += forward->i * delta.i;
 				relative.k = up->k * delta.k + up->j * delta.j + up->i * delta.i;
-				/* The addresses are written out to match the original's code. */
+				/* Save the full displacement in side, up, forward order before normalizing it for the indicators. */
 				*(real *)((byte *)slot + offsetof(s_player_camera_effects, damage_direction_side)) = relative.i;
 				*(real *)((byte *)slot + offsetof(s_player_camera_effects, damage_direction_up)) = relative.k;
 				*(real *)((byte *)slot + offsetof(s_player_camera_effects, damage_direction_forward)) = relative.j;
@@ -890,7 +890,8 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
 			shake * camera_effects->shake_distance.x * amount,
 			shake * camera_effects->shake_distance.z * amount);
 #else
-		matrix4x3_from_euler_angles((camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * camera_effects->shake_angles[0] * amount,
+		matrix4x3_from_euler_angles(
+			(camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * camera_effects->shake_angles[0] * amount,
 			(camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * camera_effects->shake_angles[1] * amount,
 			(camera_shake_random_fraction(&random->seed) * 2.0f - 1.0f) * camera_effects->shake_angles[2] * amount,
 				&transform);
@@ -957,9 +958,9 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
 				real curve_val = curve_evaluate_transition(1.0f - age / duration, (short)curve_type);
 				amount = curve_val * priority;
 			}
-			real elapsed =
+			real elapsed_periods =
 				(slot->shake.duration - (real)slot->shake_ticks * time->seconds_per_tick) / slot->shake.wave_period;
-			real curve = curve_evaluate_periodic(slot->shake.wave_curve, elapsed);
+			real curve = curve_evaluate_periodic(slot->shake.wave_curve, elapsed_periods);
 			real scale = (slot->shake.wave_share * curve + (1.0f - slot->shake.wave_share)) * amount;
 			real raw_distance = slot->shake.distance * scale;
 			real distance = raw_distance > 0.0f ? raw_distance : 0.0f;

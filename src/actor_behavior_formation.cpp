@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Gather around a leader, then advance together. Each member of a wedge
-// covers its own side and can also shoot straight ahead.
+/* The formation, a behavior that 3 to 10 actors run together (0x7e). They gather in fixed places around their
+   leader; once everyone stands ready, the leader moves off and the others keep their places while they
+   fire. */
 
 #include "base_definitions.h"
 #include "ai_joint_behaviors.h"
@@ -36,11 +37,10 @@ enum
 
 enum
 {
-	_formation_joint_active = 1,
-	k_formation_leader = 0,
+	k_formation_leader_entry = 0,
+	k_formation_leader_place = 0,
 	k_formation_first_follower = 1,
 	k_formation_minimum_participants = 3,
-	k_formation_invitation_priority = 3,
 	_firing_position_search_squad_area = 4
 };
 
@@ -48,8 +48,8 @@ enum
 #define k_formation_invitation_score 1.0f
 #define k_line_spacing 0.45f
 #define k_wedge_row_offset -0.225f
-#define k_wedge_row_width 0.9f
-#define k_formation_unavailable_distance 3.4028235e38f
+#define k_wedge_row_width_step 0.9f
+#define k_formation_unavailable_distance k_real_max
 #define k_formation_claim_margin 0.1f
 #define k_wedge_forward_fire_cosine 0.9f
 #define k_formation_steering_dot_minimum 0.5f
@@ -58,8 +58,8 @@ enum
 #define k_formation_heading_error_limit 0.05f
 #define k_formation_advance_distance 50.0f
 
-/* The state of the behavior. joint_index is the joint state that the members share, position_index the
-   member's place. The two script points give a formation from a script its start and its end. */
+/* joint_index selects the shared formation. The joint's participant index identifies the actor,
+   while position_index is its place in the line or wedge and can change when another actor claims it. */
 struct s_formation_slot
 {
 	s_slot_header header;
@@ -81,7 +81,8 @@ CHECK_SIZE(s_formation_slot, sizeof(s_slot));
 CHECK_OFFSET(s_formation_slot, position_index, 0x1c);
 CHECK_OFFSET(s_formation_slot, start_point_index, 0x28);
 
-// Keep the point set in a local and force the lookup inline for the original compiler.
+// The high word selects the set and the low word selects the point. Keep the point set in a local and force the
+// lookup inline for the original compiler.
 __forceinline s_scenario_script_point *formation_script_point(long reference)
 {
 	s_scenario_point_set *set =
@@ -147,7 +148,8 @@ long __stdcall actor_behavior_formation_join(long actor_index, s_slot *slot)
 	iterator.actor_index = actor_index;
 	iterator.reference.block_or_type = _behavior_hold_formation;
 	iterator.reference.entry_index = NONE;
-	for (s_slot_memory_entry *entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
+	for (s_slot_memory_entry *entry = joint_next_unexpired_invitation(&iterator); entry;
+		entry = joint_next_unexpired_invitation(&iterator))
 	{
 		if (joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))
 		{
@@ -168,7 +170,7 @@ long __stdcall actor_behavior_formation_join(long actor_index, s_slot *slot)
 
 		s_slot_target_list *list = (s_slot_target_list *)joint_state_get(joint_index);
 
-		state->position_index = k_formation_leader;
+		state->position_index = k_formation_leader_place;
 		if (state->is_scripted)
 		{
 			list->mode = state->mode;
@@ -198,7 +200,7 @@ PRIVATE __forceinline void actor_formation_wedge_position(short index, vector2f 
 	point->x = forward->i * distance + origin->x;
 	point->y = forward->j * distance + origin->y;
 
-	real side = (index % 2 - 0.5) * (row * k_wedge_row_width);
+	real side = (index % 2 - 0.5) * (row * k_wedge_row_width_step);
 
 	point->x += side * left->i;
 	point->y += side * left->j;
@@ -245,7 +247,7 @@ void actor_formation_get_direction(s_slot_target_list *list, vector2f *direction
 	}
 	else
 	{
-		s_actor_view *leader = actor_get(list->entries[k_formation_leader].actor_index);
+		s_actor_view *leader = actor_get(list->entries[k_formation_leader_entry].actor_index);
 
 		*direction = *(vector2f *)&leader->forward;
 		if (normalize2d_fast(direction) != 0.0f)
@@ -298,7 +300,7 @@ short actor_formation_choose_position(long actor_index, s_formation_slot *state,
 
 	if (state->leads_group)
 	{
-		result = k_formation_leader;
+		result = k_formation_leader_place;
 	}
 	else
 	{
@@ -392,8 +394,8 @@ short actor_formation_choose_position(long actor_index, s_formation_slot *state,
 	return result;
 }
 
-// Wedge followers can fire on their side, along the center line or within
-// a narrow cone ahead. The leader can fire in any direction.
+// Modes 0 through 4 and the wedge leader allow fire in any direction. Other wedge members need a horizontal
+// target direction on their own side, directly ahead or behind, or within a forward cone of cosine 0.9.
 // @retail 0x1b1970
 bool actor_formation_can_fire(long actor_index, short index, short mode, vector2f const *forward,
 	vector2f const *left)
@@ -410,7 +412,7 @@ bool actor_formation_can_fire(long actor_index, short index, short mode, vector2
 		result = true;
 		break;
 	case _formation_wedge:
-		if (index == k_formation_leader)
+		if (index == k_formation_leader_place)
 		{
 			result = true;
 		}
@@ -442,18 +444,19 @@ bool actor_formation_can_fire(long actor_index, short index, short mode, vector2
 	return result;
 }
 
-// Face along the formation while gathering. During the advance, crouch and
-// keep the firing lanes of the two sides of the wedge separate.
+// While gathering, members face the formation heading on arrival and hold fire en route at alert state 7
+// or higher. During the advance they crouch and may fire from state 7 on. Followers steer toward their
+// places only while the leader moves and the direction scores at least 0.5 against its forward vector.
 // @retail 0x1b1a90
 void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (list->entries[k_formation_leader].actor_index == NONE)
+	if (list->entries[k_formation_leader_entry].actor_index == NONE)
 		return;
 
 	s_formation_slot *state = (s_formation_slot *)slot;
-	s_actor_view *leader = actor_get(list->entries[k_formation_leader].actor_index);
+	s_actor_view *leader = actor_get(list->entries[k_formation_leader_entry].actor_index);
 	point2f const *origin = (point2f const *)&leader->position;
 	vector2f forward;
 	vector2f left;
@@ -483,18 +486,19 @@ void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *
 					direction.x = point.x - actor->position.x;
 					direction.y = point.y - actor->position.y;
 					normalize2d(&direction);
-					if (dot_product2d((vector2f const *)&leader->forward, (vector2f const *)&direction) < k_formation_steering_dot_minimum)
+					if (dot_product2d((vector2f const *)&leader->forward, (vector2f const *)&direction) <
+						k_formation_steering_dot_minimum)
 					{
 						actor_hold_position(actor_index);
 					}
 					else
 					{
-						vector3f *facing = &actor->direct_movement_vector;
+						vector3f *movement_direction = &actor->direct_movement_vector;
 
 						actor->has_direct_movement = true;
-						facing->i = direction.x;
-						facing->j = direction.y;
-						facing->k = 0.0f;
+						movement_direction->i = direction.x;
+						movement_direction->j = direction.y;
+						movement_direction->k = 0.0f;
 					}
 				}
 			}
@@ -554,7 +558,7 @@ short __stdcall actor_behavior_formation_invite(long actor_index, long joint_ind
 			other = (s_actor_view *)ai_actor_iterator_next(&group_iterator))
 		{
 			if (other != actor && actor->behavior_class == other->behavior_class &&
-				joint_add_candidate(joint_index, group_iterator.actor_index, k_formation_invitation_priority, k_formation_invitation_score))
+				joint_add_candidate(joint_index, group_iterator.actor_index, k_joint_invitation_priority, k_formation_invitation_score))
 			{
 				count++;
 			}
@@ -571,7 +575,7 @@ short __stdcall actor_behavior_formation_invite(long actor_index, long joint_ind
 		{
 			long index = squad_walk.actor_index;
 			if (other != actor && actor->behavior_class == other->behavior_class &&
-				joint_add_candidate(joint_index, index, k_formation_invitation_priority, k_formation_invitation_score))
+				joint_add_candidate(joint_index, index, k_joint_invitation_priority, k_formation_invitation_score))
 			{
 				count++;
 			}
@@ -595,8 +599,8 @@ s_slot_handler_2x g_actor_behavior_formation =
 	k_formation_minimum_participants, k_maximum_joint_participants, k_formation_invitation_seconds, 0
 };
 
-// Gather at the leader or along a scripted route. Once the formation is ready,
-// only the leader plans a path. The others steer directly toward their places.
+// Participants gather around the leader or the scripted origin described below. Once ready, the leader
+// heads for the script's end point or seeks a firing position within 50 units.
 // @retail 0x1b13b0
 bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot, long list_address)
 {
@@ -605,7 +609,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 		s_actor_view *actor = actor_get(own_actor_index);
 		s_formation_slot *state = (s_formation_slot *)slot;
 		s_slot_target_list *list = (s_slot_target_list *)list_address;
-		long leader_index = list->entries[k_formation_leader].actor_index;
+		long leader_index = list->entries[k_formation_leader_entry].actor_index;
 
 		// Wait for invitations to close. Losing the leader ends the formation.
 		if (leader_index == NONE)
@@ -613,7 +617,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 			result = false;
 			goto done;
 		}
-		if (list->state != _formation_joint_active)
+		if (list->state != _joint_running)
 			goto done;
 		if (list->is_ready_to_advance)
 		{
@@ -669,9 +673,10 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 				heading.j = route_vector.j;
 				if (normalize2d((point2f *)&heading) == 0.0f)
 					heading = *g_real_math_unit_i2d;
-				// The original compiler reuses the route vector's stack space for origin.
+				/* The original does not set origin on this path. */
 #if GAME_BUILD
-				// The port copies it explicitly as a world point.
+				/* The original goes on with route_vector as origin, because it lies in the same memory. The
+				   PC version copies it there and gives the point no object to be relative to. */
 				*(vector3f *)&origin.point = route_vector;
 				origin.output_index = NONE;
 #endif
@@ -713,7 +718,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 					}
 				}
 
-				// Every accepted follower needs a place and must face along the formation.
+				// Every accepted follower needs a place and must be in position and facing along the formation.
 				if (is_everyone_ready)
 				{
 					for (short member_index = 0; member_index < k_maximum_joint_participants; ++member_index)
@@ -734,8 +739,10 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 							{
 								real member_offset_x = member->position.x - member_place.x;
 								real member_offset_y = member->position.y - member_place.y;
-								if (member_offset_y * member_offset_y + member_offset_x * member_offset_x > k_formation_ready_distance_squared ||
-									1.0 - dot_product2d(&heading, (vector2f const *)&member->forward) > k_formation_heading_error_limit)
+								if (member_offset_y * member_offset_y + member_offset_x * member_offset_x >
+									k_formation_ready_distance_squared ||
+									1.0 - dot_product2d(&heading, (vector2f const *)&member->forward) >
+									k_formation_heading_error_limit)
 								{
 									is_everyone_ready = false;
 									break;

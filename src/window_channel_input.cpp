@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr /GL-
-/* The focused widget's user mask tells the window which controllers it accepts and which it requires.
-   These methods are compiled separately to match the original's calling convention. */
+/* The focused widget's user mask determines whose input it accepts and which controllers
+   the reconnect dialog waits for. A mask of NONE accepts everyone and requires no one. */
 
 #include "base_definitions.h"
 #include "window_channels.h"

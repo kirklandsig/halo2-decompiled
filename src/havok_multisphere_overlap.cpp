@@ -22,8 +22,8 @@ void __cdecl havok_multisphere_query_penetrations(s_havok_child_query_body const
 		sphere.radius = ((float const *)point)[3];
 		child.shape = &sphere;
 		child.key = i;
-		long type = sphere.type();
-		havok_query_handler_proc handler = (*input)->penetration[type][other_type];
+		long sphere_type = sphere.type();
+		havok_query_handler_proc handler = (*input)->penetration[sphere_type][other_type];
 		handler(&child, other_body, input, collector);
 		if (((s_havok_stop_collector *)collector)->early_out)
 			break;

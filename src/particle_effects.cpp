@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// The effects, impact responses and sounds that a single particle starts when it is born, hits something or
-// dies. How strong they are depends on the particle's speed.
+// Starts effects, material responses and sounds for particle events. Both particle tag interfaces
+// supply impact and death effects but return NONE for birth effects.
+// On impact the direction comes from before the bounce and the speed from after it.
 
 #include "tag_groups.h"
 #include "effects.h"
@@ -16,9 +17,9 @@
 #include "material_impact_response.h"
 #include "impacts.h"
 
-/* The kind of response in a material effects tag. Items use this one too, and the ones after it. */
 enum
 {
+	/* Particles use event 10 in a material effects tag. Items add their impact sound size to 10. */
 	k_particle_material_response = 10,
 	_particle_first_material_variant = 0,
 	_effect_creation_default = 0,
@@ -72,11 +73,11 @@ void particle_play_sound(s_particle_datum const *particle, volatile long tag_ind
 	position.velocity = *g_real_math_zero_vector3d;
 	location_find_for_position(&position.location, &position.position);
 	real scale = particle_get_effect_scale(particle);
-	// The volatile parameter keeps the tag on the stack until this call.
+	// The volatile parameter matches the original's code.
 	sound_play_at_position(&position, scale, tag_index);
 }
 
-// Keep the calls that build and start the effect out of line.
+// Keep the local helper calls out of line to match the original's code.
 #pragma inline_depth(0)
 
 // Starts an effect at the supplied impact or, without one, at the particle. Its speed sets both scales.
@@ -96,16 +97,17 @@ void particle_spawn_effect(s_particle_datum const *particle, s_particle_impact c
 
 #pragma inline_depth(255)
 
-// Use the hit point for the material response and the particle's position for the level location.
+// Without an impact there is no material response. Use the particle's position for the level location.
+// The speed scales only the sounds of a material response.
 // @retail 0x247070
 void particle_play_material_effects(s_particle_datum const *particle, s_particle_impact const *impact,
-	long definition_index, long tag_index)
+	long particle_tag_index, long tag_index)
 {
 	s_location location;
 	location_find_for_position(&location, &particle->position);
 	if (impact)
 	{
-		c_particle_tag_interface *definition = particle_get_tag_interface(definition_index);
+		c_particle_tag_interface *definition = particle_get_tag_interface(particle_tag_index);
 		long variant = definition->uses_first_material_variant() ? _particle_first_material_variant : NONE;
 		short material_index = impact->material_index;
 		real scale = particle_get_effect_scale(particle);
@@ -117,7 +119,7 @@ void particle_play_material_effects(s_particle_datum const *particle, s_particle
 // Starts whatever tag a particle has for an event: an effect, a material response or a sound, by the tag's
 // group. Other groups and a tag index of NONE do nothing.
 // @retail 0x246e60
-void particle_trigger_effect(s_particle_datum const *particle, long definition_index, dword group, long tag_index,
+void particle_trigger_effect(s_particle_datum const *particle, long particle_tag_index, dword group, long tag_index,
 	s_particle_impact const *impact)
 {
 	if (tag_index != NONE)
@@ -128,7 +130,7 @@ void particle_trigger_effect(s_particle_datum const *particle, long definition_i
 			particle_spawn_effect(particle, impact, tag_index);
 			break;
 		case _tag_code_material_effects:
-			particle_play_material_effects(particle, impact, definition_index, tag_index);
+			particle_play_material_effects(particle, impact, particle_tag_index, tag_index);
 			break;
 		case _tag_code_sound:
 			particle_play_sound(particle, tag_index);

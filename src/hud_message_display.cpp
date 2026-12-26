@@ -112,7 +112,8 @@ enum
 	k_message_measure_size = 1000
 };
 
-/* The curves of the fades: a message hides slowly at first, the event line quickly. */
+/* Both powers apply to the fraction of time left. A queued message fades fastest at the
+   start of its fade, the event line fastest at the end. */
 #define k_message_fade_power 1.9f
 #define k_event_fade_power 0.4f
 
@@ -173,8 +174,8 @@ void hud_set_tutorial_message(short index)
 	}
 }
 
-// Shows a message of the map for a time, if it is of the kind for that and its flag in the tag is clear. The
-// countdown includes both the display time and the fade.
+// A timed element with a clear flag replaces the shared timed message. Its countdown
+// reserves the top of the display for the display and fade periods together.
 // @retail 0x24c878
 void hud_start_timed_message(short index)
 {
@@ -262,7 +263,8 @@ static inline s_hud_player *hud_player_get(long player_index)
 	return &g_hud_state->players[player_index];
 }
 
-// A new key restarts the flash and plays a sound if the prompt was absent for over a quarter second.
+// A change of key restarts the flash. Sound requires the previous key to have been NONE
+// for over a quarter second. Hiding a prompt alone does not clear its key.
 // @retail 0x24ca1d
 void hud_prompt_set_text(long player_index, word const *text, long prompt_key, long sound_tag_index)
 {
@@ -408,7 +410,8 @@ void hud_set_timed_event_text(long player_index, word const *text, long duration
 		s_hud_player *player = hud_player_get(player_index);
 
 		unicode_string_copy(player->event_text, text, k_hud_message_length);
-		// The volatile pointer keeps the writes in the order of the original.
+		// The volatile pointer keeps the writes in the order of the original. The draw code times the fade from
+		// event_start_time.
 		s_hud_player volatile *event_state = player;
 		event_state->event_set_time = g_game_time_globals->game_time;
 		event_state->is_event_active = true;
@@ -477,7 +480,8 @@ void hud_messages_update(long player_index)
 			s_hud_message *message = &player->messages[i];
 
 			if (message->active &&
-				(real)(g_game_time_globals->game_time - message->time) * g_game_time_globals->seconds_per_tick >= settings->fade_time + settings->display_time)
+				(real)(g_game_time_globals->game_time - message->time) * g_game_time_globals->seconds_per_tick >=
+					settings->fade_time + settings->display_time)
 			{
 				message->time = NONE;
 				message->active = false;
@@ -562,16 +566,16 @@ void hud_draw_player_messages(long local_player_index)
 		s_hud_state *hud = g_hud_state;
 
 		/* The top area: the timed message, the tutorial or the prompt. */
-		bool timer_message = hud->timed_message && hud->message_remaining_ticks;
+		bool has_timed_message = hud->timed_message && hud->message_remaining_ticks;
 		bool tutorial_message = g_hud_visibility_flags->tutorials_enabled && hud->tutorial_message;
 		bool prompt_message = player->is_prompt_visible && (player->prompt_override || player->prompt_text[0]);
 		long height = 0;
 
-		if (timer_message || tutorial_message || prompt_message)
+		if (has_timed_message || tutorial_message || prompt_message)
 		{
 			color4f color;
 			color4f shadow_color;
-			if (timer_message)
+			if (has_timed_message)
 			{
 				s_hud_timed_message_definition const *timed = &g_hud_tag_settings->timed_message;
 				real fraction;
@@ -634,7 +638,8 @@ void hud_draw_player_messages(long local_player_index)
 			text_set_style(font, NONE, _text_justification_left, 0, &color, &shadow_color);
 			text_set_color_unlimited(&color);
 
-			// Timed and tutorial messages reserve space here. Only the prompt supplies text to draw.
+			// Only a prompt supplies text here, even when a timed or tutorial message is active.
+			// Without measured prompt text, the queue starts below the full five-line box.
 			if (prompt_message && !player->prompt_override)
 			{
 				unicode_string_copy(text, player->prompt_text, k_hud_message_text_length);

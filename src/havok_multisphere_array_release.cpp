@@ -29,6 +29,7 @@ void c_havok_multisphere_array_owner::release()
 {
 	if ((capacity & k_havok_array_unowned_flag) == 0)
 	{
-		havok_allocator()->release(data, (capacity & k_havok_array_capacity_mask) * k_havok_sphere_record_size, _havok_allocation_tag_array);
+		havok_allocator()->release(data,
+			(capacity & k_havok_array_capacity_mask) * k_havok_sphere_record_size, _havok_allocation_tag_array);
 	}
 }

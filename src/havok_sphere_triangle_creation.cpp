@@ -8,15 +8,15 @@
 #include "havok_sphere_triangle_creation.h"
 
 // @retail 0x2f0e70
-c_havok_sphere_triangle_agent *__cdecl havok_sphere_triangle_agent_create(s_havok_transform_agent_side const *description, s_havok_sphere_query_triangle const **other, s_havok_transform_factory_table **dispatcher, long contact_owner)
+c_havok_sphere_triangle_agent *__cdecl havok_sphere_triangle_agent_create(s_havok_transform_agent_side const *sphere_body, s_havok_sphere_query_triangle const **triangle_body, s_havok_transform_factory_table **dispatcher, long contact_owner)
 {
-	return new c_havok_sphere_triangle_agent(other, contact_owner);
+	return new c_havok_sphere_triangle_agent(triangle_body, contact_owner);
 }
 
 // @retail 0x2f0ef0
-c_havok_triangle_sphere_agent *__cdecl havok_triangle_sphere_agent_create(s_havok_sphere_query_triangle const **description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long contact_owner)
+c_havok_triangle_sphere_agent *__cdecl havok_triangle_sphere_agent_create(s_havok_sphere_query_triangle const **triangle_body, c_havok_transform_type_view **sphere_body, s_havok_transform_factory_table **dispatcher, long contact_owner)
 {
-	return new c_havok_triangle_sphere_agent(description, contact_owner);
+	return new c_havok_triangle_sphere_agent(triangle_body, contact_owner);
 }
 
 // Both shapes supply a radius. Only the triangle supplies corners.
@@ -101,7 +101,7 @@ int __cdecl havok_sphere_triangle_get_contact(s_havok_sphere_triangle_test_body 
 		vertex++;
 	}
 	s_havok_point_triangle_distance closest;
-	int status = havok_triangle_get_point_distance(centre, &corners[0].value, terms, &closest);
+	int edge_or_vertex = havok_triangle_get_point_distance(centre, &corners[0].value, terms, &closest);
 	float const radii = sphere->radius + triangle->radius;
 	if (radii + input->tolerance > closest.distance)
 	{
@@ -112,7 +112,7 @@ int __cdecl havok_sphere_triangle_get_contact(s_havok_sphere_triangle_test_body 
 		contact->normal = closest.normal;
 		contact->point = point.value;
 		contact->point.m128_f32[3] = closest.distance - radii;
-		return status ? 2 : 1;
+		return edge_or_vertex ? 2 : 1;
 	}
 	return 0;
 }

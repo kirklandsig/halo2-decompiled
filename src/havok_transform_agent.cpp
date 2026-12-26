@@ -51,12 +51,14 @@ void c_havok_transform_agent::get_closest_points(void const *a, void const *b, v
 
 void c_havok_transform_agent::cast_pair(void const *a, void const *b, void const *input, void *collector, void *start)
 {
-	((c_havok_transform_agent_view *)this)->havok_transform_agent_linear_cast((s_havok_transform_query_side const *)a, (long)b, (long)input, (long)collector, (long)start);
+	((c_havok_transform_agent_view *)this)->havok_transform_agent_linear_cast(
+		(s_havok_transform_query_side const *)a, (long)b, (long)input, (long)collector, (long)start);
 }
 
 void c_havok_transform_agent::process_contacts(void const *a, void const *b, void const *input, void *hits)
 {
-	((c_havok_transform_agent_view *)this)->havok_transform_agent_collect_contacts((s_havok_transform_query_side const *)a, (long)b, (long)input, (long)hits);
+	((c_havok_transform_agent_view *)this)->havok_transform_agent_collect_contacts(
+		(s_havok_transform_query_side const *)a, (long)b, (long)input, (long)hits);
 }
 
 void c_havok_transform_agent::cleanup()

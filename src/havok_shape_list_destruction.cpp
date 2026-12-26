@@ -11,6 +11,7 @@ public:
 // @retail 0x2fc420
 c_physics_shape_list::~c_physics_shape_list()
 {
+	// Every slot must hold a child here, even though havok_shape_list_set_children skips null inputs.
 	for (long i = 0; i < children.size; i++)
 	{
 		c_havok_referenced_object *child = children.data[i].object;

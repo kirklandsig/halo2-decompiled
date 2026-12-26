@@ -198,9 +198,9 @@ static __forceinline char rigid_body_list_get(s_list_rigid_bodies const *bodies,
 	return node == NONE ? bodies->unlisted : bodies->lists[node];
 }
 
-/* Builds the constraint of one joint between its two rigid bodies. The kinds are 0 hinge, 1 hinge with
-   limits, 2 ragdoll joint, 3 spring, 4 ball and socket, 5 slider. Angles change from degrees to radians, and
-   angular limits may come in either order. Hinge angles change sign. Sliders keep the given order. */
+/* Builds one joint in the coordinates of its two bodies. Angular limits may come in either
+   order. Negate the limited hinge's angles before ordering them and converting to radians.
+   Slider travel limits keep their given order. */
 static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havok_component *component, s_physics_model_owner *owner,
 	s_list_rigid_bodies *bodies, s_component_joint *joint, s_physics_constraint_iterator *iterator, long type, long index)
 {
@@ -221,7 +221,8 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 		}
 	}
 
-	/* Build the library constraint for this joint kind. */
+	/* Column 2 gives the hinge axle, ragdoll plane axis or slider axis. Column 1 gives
+	   the hinge reference direction, ragdoll twist axis or slider perpendicular. */
 	s_havok_constraint_entities *constraint;
 	switch (type)
 	{
@@ -260,12 +261,18 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
 				&frame_a.m_rotation.m_col2.m_quad, &frame_b.m_rotation.m_col2.m_quad,
 				&frame_a.m_rotation.m_col1.m_quad, &frame_b.m_rotation.m_col1.m_quad);
-			info.twist_low = (angles->twist_minimum > angles->twist_maximum ? angles->twist_maximum : angles->twist_minimum) * k_radians_per_degree;
-			info.twist_high = (angles->twist_minimum > angles->twist_maximum ? angles->twist_minimum : angles->twist_maximum) * k_radians_per_degree;
+			info.twist_low = (angles->twist_minimum > angles->twist_maximum ?
+				angles->twist_maximum : angles->twist_minimum) * k_radians_per_degree;
+			info.twist_high = (angles->twist_minimum > angles->twist_maximum ?
+				angles->twist_minimum : angles->twist_maximum) * k_radians_per_degree;
+
 			// The ragdoll uses sines for the plane limits and the cosine of the larger cone angle.
-			info.plane_low = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_maximum : angles->plane_minimum) * k_radians_per_degree);
-			info.plane_high = (real)sin((angles->plane_minimum > angles->plane_maximum ? angles->plane_minimum : angles->plane_maximum) * k_radians_per_degree);
-			info.cone_limit = (real)cos((angles->cone_minimum > angles->cone_maximum ? angles->cone_minimum : angles->cone_maximum) * k_radians_per_degree);
+			info.plane_low = (real)sin((angles->plane_minimum > angles->plane_maximum ?
+				angles->plane_maximum : angles->plane_minimum) * k_radians_per_degree);
+			info.plane_high = (real)sin((angles->plane_minimum > angles->plane_maximum ?
+				angles->plane_minimum : angles->plane_maximum) * k_radians_per_degree);
+			info.cone_limit = (real)cos((angles->cone_minimum > angles->cone_maximum ?
+				angles->cone_minimum : angles->cone_maximum) * k_radians_per_degree);
 			info.friction = strength != 0.0f ? strength : angles->strength;
 			constraint = (s_havok_constraint_entities *)new c_havok_ragdoll(&info);
 		}
@@ -323,7 +330,9 @@ void __stdcall havok_component_build_constraints(s_havok_component *component, s
 	iterator.physics = g_tag_instances[physics_model_index & k_datum_index_mask].bytes;
 	s_component_joint *joint;
 	long element_size;
-	for (physics_model_constraint_iterator_begin(&iterator); (joint = (s_component_joint *)physics_model_constraint_iterator_get_element(&iterator, &element_size)) != NULL;
+
+	for (physics_model_constraint_iterator_begin(&iterator);
+		(joint = (s_component_joint *)physics_model_constraint_iterator_get_element(&iterator, &element_size)) != NULL;
 		physics_model_constraint_iterator_advance(&iterator))
 	{
 		long index = iterator.index;
@@ -331,13 +340,15 @@ void __stdcall havok_component_build_constraints(s_havok_component *component, s
 		long type = iterator.type;
 		if (!damage_constraint_is_broken(object_index, type, index) && joint->frames.node_a != NONE)
 		{
+			// Several nodes can already belong to one body. A joint inside that body is redundant.
 			long body_a = rigid_body_list_get(&bodies, joint->frames.node_a);
 			long body_b = rigid_body_list_get(&bodies, joint->frames.node_b);
 			if (body_a != body_b && body_a != NONE &&
 				!component->rigid_bodies.data[body_a].rigid_body->m_fixed &&
 				(body_b == NONE) == (joint->frames.node_b == NONE))
 			{
-				s_havok_constraint_entities *constraint = joint_constraint_create(component, owner, &bodies, joint, &iterator, type, index);
+				s_havok_constraint_entities *constraint =
+					joint_constraint_create(component, owner, &bodies, joint, &iterator, type, index);
 				havok_component_add_constraint(component, constraint, (short)type, (short)index);
 			}
 		}
@@ -351,7 +362,8 @@ void __stdcall havok_component_build_constraints(s_havok_component *component, s
 		if (second_entity == (hkEntity *)havok_world_get_fixed_body(g_physics_simulation_world))
 		{
 			if (component->main_rigid_body_index != NONE &&
-				(hkEntity *)component->rigid_bodies.data[component->main_rigid_body_index].rigid_body == component->constraints.data[constraint_index].constraint->entity_a)
+				(hkEntity *)component->rigid_bodies.data[component->main_rigid_body_index].rigid_body ==
+					component->constraints.data[constraint_index].constraint->entity_a)
 			{
 				component->main_rigid_body_index = NONE;
 				component->main_body_node_index = NONE;

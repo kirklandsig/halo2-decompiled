@@ -22,7 +22,8 @@ public:
 	virtual void slot_9() {}
 	virtual void respond(__m128 const *direction, __m128 *out, void *context) {}
 
-	__m128 accumulated; // Padding after the virtual table pointer aligns this vector at offset 0x10.
+	// These are lower_offset and upper_offset in c_havok_axis_sweep, starting at offset 0x10.
+	__m128 accumulated;
 	__m128 offset;
 	float scale[3];
 
@@ -37,6 +38,7 @@ void c_havok_sweep_origin_view::havok_sweep_move_origin(__m128 const *direction,
 	__m128 const sign = *(__m128 const *)g_havok_vector_sign_mask;
 	__m128 reversed = _mm_xor_ps(*direction, sign);
 	__m128 response;
+	// Slot 10 shifts the endpoints and returns the rounded displacement in world units.
 	respond(&reversed, &response, context);
 	_mm_store_ps((float *)&accumulated, _mm_add_ps(accumulated, response));
 	__m128 reciprocal;

@@ -36,7 +36,7 @@ struct s_location_storage
 
 	long builtin_file_count;
 	s_saved_game_builtin_file builtin_files[k_saved_game_builtin_file_count];
-	// Only the hard disk has a table. The original compiler needs the array here.
+	// The original compiler needs the array here. Its only table belongs to the hard disk.
 	s_location_storage_table locations[k_saved_game_device_count];
 	long generation;
 	byte copy_buffer[k_saved_game_copy_chunk_size];
@@ -44,7 +44,7 @@ struct s_location_storage
 CHECK_SIZE(s_location_storage, sizeof(s_saved_game_storage_cache));
 CHECK_OFFSET(s_location_storage, generation, offsetof(s_saved_game_storage_cache, generation));
 
-// The cache takes its generation before the counter advances and wraps.
+// File indices carry the cache generation so a later cache can reject stale indices.
 // @retail 0x215880
 void saved_game_cache_allocate(void *memory_source)
 {

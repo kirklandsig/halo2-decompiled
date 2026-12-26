@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Each visible section uses the base matrices or a list of its own in vertex index order.
+// Build the node and blend matrices, then give each visible region a range of them.
+// A section with a node map gets copies in the order its vertices use to index the map.
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -20,11 +21,11 @@ enum
 	k_geometry_block_resident_only = 0,
 	_region_first_matrix = 0,
 	_region_matrix_count = 1,
-	k_default_section_node_count = 40,  /* of a section that does not say how many nodes it uses */
+	k_default_section_node_limit = 40,  /* cap on the model's node count when the section gives no count */
 };
 
 /* Build the full set in scratch space when only the first matrix and the section lists will be kept.
-   This helper stays separate from render_model_build_matrix_set to match the original's code. */
+   Keep this as a separate helper. */
 PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f const *nodes, byte const *region_sections,
 	s_render_model_matrix_set *matrix_set, s_render_model_tag_view *model, long blend_group_index)
 {
@@ -84,6 +85,7 @@ PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f c
 			s_render_model_section_geometry *geometry = NULL;
 			if (!g_geometry_cache_memory || geometry_cache_block_acquire(&section->block, k_geometry_block_resident_only))
 				geometry = (s_render_model_section_geometry *)section->geometry;
+			// render_model_count_matrices reserved section->info.own_node_count copies for this map.
 			if (geometry->node_count > 0)
 			{
 				byte *node_map = geometry->nodes;
@@ -99,7 +101,8 @@ PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f c
 				matrix_set->region_matrix_ranges[region_index][_region_matrix_count] = section->info.node_count;
 				if (!matrix_set->region_matrix_ranges[region_index][_region_matrix_count])
 					matrix_set->region_matrix_ranges[region_index][_region_matrix_count] =
-						(short)(model->node_count < k_default_section_node_count ? model->node_count : k_default_section_node_count);
+						(short)(model->node_count < k_default_section_node_limit ?
+							model->node_count : k_default_section_node_limit);
 			}
 		}
 		else

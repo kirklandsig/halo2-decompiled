@@ -91,7 +91,7 @@ bool g_havok_rebuilding_simulation;
 bool g_havok_cleanup_in_progress;
 
 // The startup buffer begins immediately after its allocator in the shared block.
-// Only this construction writes the abstract allocator's table pointer, as in the original.
+// During startup, allocation stops at this buffer even if the runtime pool has space.
 // @retail 0x146a20
 void havok_memory_pools_initialize(void)
 {
@@ -171,16 +171,16 @@ void havok_scratch_pool_initialize(void)
 	g_havok_scratch_pool = new ((byte *)g_havok_memory_block + k_havok_scratch_pool_offset) c_havok_fixed_memory(buffer, size);
 }
 
-// At high or critical pressure, try fixed and inactive objects before active ones.
-// During the first attempt, a failed eviction triggers a rebuild unless the last was under ten ticks ago.
-// The original passes the active flag to havok_evict_object in AL.
+// Each attempt searches the fixed and inactive islands twice, then the active islands.
+// The first attempt allows garbage, the second adds crates, and the third adds uncontrolled units.
+// On the first attempt a failed eviction can trigger a rebuild after the ten-tick cooldown.
 // @retail 0x146bf0
 void havok_memory_relieve_pressure(void)
 {
 	if (!g_havok_cleanup_in_progress)
 	{
 		long level = havok_memory_get_pressure();
-		long last_time = g_havok_last_rebuild_time;
+		long last_rebuild_tick = g_havok_last_rebuild_time;
 		long attempt;
 
 		g_havok_cleanup_in_progress = true;
@@ -192,48 +192,51 @@ void havok_memory_relieve_pressure(void)
 			if (level >= _havok_memory_pressure_critical)
 			{
 				havok_report_statistics(1);
-				last_time = g_havok_last_rebuild_time;
+				last_rebuild_tick = g_havok_last_rebuild_time;
 			}
 			level = havok_memory_get_pressure();
 			for (pass = 0; pass < k_eviction_pass_count && level >= _havok_memory_pressure_high; pass++)
 			{
+				// The final pass also admits objects whose active flag is clear.
 				bool active = pass == _eviction_pass_active_islands;
 				bool any_object = pass > 1;
 				long tries = 0;
 
 				do
 				{
-					bool recent = last_time != NONE && g_game_time_globals->game_time - last_time < k_rebuild_cooldown_ticks;
+					bool rebuilt_recently = last_rebuild_tick != NONE && g_game_time_globals->game_time - last_rebuild_tick < k_rebuild_cooldown_ticks;
 
-					if (!havok_evict_object(attempt, active, any_object, recent, NONE))
+					// During the cooldown, client copies are eligible for eviction too.
+					if (!havok_evict_object(attempt, active, any_object, rebuilt_recently, NONE))
 					{
-						if (!attempt && !recent)
+						if (!attempt && !rebuilt_recently)
 						{
 							havok_memory_rebuild_simulation();
 							level = havok_memory_get_pressure();
-							g_havok_last_rebuild_time = last_time = g_game_time_globals->game_time;
+							g_havok_last_rebuild_time = last_rebuild_tick = g_game_time_globals->game_time;
 							break;
 						}
-						last_time = g_havok_last_rebuild_time;
+						last_rebuild_tick = g_havok_last_rebuild_time;
 						break;
 					}
 					level = havok_memory_get_pressure();
 					if (level < _havok_memory_pressure_high)
 					{
-						last_time = g_havok_last_rebuild_time;
+						last_rebuild_tick = g_havok_last_rebuild_time;
 						break;
 					}
 					tries++;
-					// Each attempt counts evictions across all three passes.
+					// Every eighth eviction across the passes forces a rebuild if pressure is still high.
+					// This rebuild ignores the cooldown.
 					if (++eviction_count % k_evictions_per_rebuild == 0)
 					{
 						havok_memory_rebuild_simulation();
 						level = havok_memory_get_pressure();
-						g_havok_last_rebuild_time = last_time = g_game_time_globals->game_time;
+						g_havok_last_rebuild_time = last_rebuild_tick = g_game_time_globals->game_time;
 					}
 					else
 					{
-						last_time = g_havok_last_rebuild_time;
+						last_rebuild_tick = g_havok_last_rebuild_time;
 					}
 				}
 				while (tries <= 50);
@@ -295,13 +298,15 @@ c_havok_abstract_allocator *havok_physical_pool_get(void)
 		while (!block && ((size >>= 1) >= k_physical_pool_minimum_size));
 
 		long padding = (((long)block + k_havok_pool_alignment_mask) & ~k_havok_pool_alignment_mask) - (long)block;
-		g_havok_physical_pool = new ((byte *)g_havok_memory_block + k_havok_physical_pool_offset) c_havok_fixed_memory(block, size - padding);
+		g_havok_physical_pool = new ((byte *)g_havok_memory_block + k_havok_physical_pool_offset)
+			c_havok_fixed_memory(block, size - padding);
 		havok_report_statistics(1);
 	}
 	return g_havok_physical_pool;
 }
 
-// Rates memory pressure from zero to three using page count, pool usage and overflow allocations.
+// Any live overflow allocation makes pressure critical. So does using at least 80% of the
+// runtime pages or 85% of the runtime bytes. Below those limits, live bytes set the level.
 // @retail 0x146fd0
 long havok_memory_get_pressure(void)
 {

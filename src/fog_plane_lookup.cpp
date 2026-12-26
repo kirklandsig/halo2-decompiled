@@ -29,7 +29,9 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 	plane_offset += fog_plane->j * point->y;
 	plane_offset += point->x * fog_plane->i;
 	fog_plane->d = plane_offset;
-	// A BSP plane takes precedence over a whole-cluster fog reference.
+
+	// fog_plane_index selects the plane seen from this cluster. Only when it is absent can
+	// fog_reference supply a whole-cluster fog. A reference to a BSP plane is skipped here.
 	{
 		long fog_tag_index;
 		if (cluster->fog_plane_index != NONE)
@@ -50,7 +52,8 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 		{
 			if (cluster->fog_reference == NONE || ((byte)cluster->fog_reference & k_fog_reference_plane_flag))
 				goto done;
-			s_planar_fog_entry *planar_fog = (s_planar_fog_entry *)scenario_get_planar_fog_entry(cluster->fog_reference & k_fog_reference_index_mask);
+			s_planar_fog_entry *planar_fog = (s_planar_fog_entry *)scenario_get_planar_fog_entry(
+				cluster->fog_reference & k_fog_reference_index_mask);
 			if (!planar_fog)
 				goto done;
 			fog_tag_index = planar_fog->tag_index;
@@ -82,12 +85,14 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 			fog->fade_start_distance = definition->fade_start_distance;
 			fog->fade_end_distance = definition->fade_end_distance;
 			fog->height_offset_scale =
-				definition->height_offset_scale < -1.0f ? -1.0f : definition->height_offset_scale > 1.0f ? 1.0f : definition->height_offset_scale;
+				definition->height_offset_scale < -1.0f ? -1.0f :
+				definition->height_offset_scale > 1.0f ? 1.0f : definition->height_offset_scale;
 			if (!fog->has_plane)
 			{
 				fog->plane.n = *normal;
 				// Whole-cluster fog uses the larger full distance or depth as the plane constant.
-				fog->plane.d = fog->plane_full_distance > fog->plane_full_depth ? fog->plane_full_distance : fog->plane_full_depth;
+				fog->plane.d = fog->plane_full_distance > fog->plane_full_depth ?
+					fog->plane_full_distance : fog->plane_full_depth;
 				fog->has_plane = true;
 			}
 			// Only a positive fade interval replaces the fallback range for the other fog layers.

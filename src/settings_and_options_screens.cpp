@@ -2569,7 +2569,7 @@ bool c_passcode_screen::handle_event(s_widget_event *event)
 	case _gamepad_button_pad_right:
 		if ((dword)entered_count < k_passcode_length)
 		{
-			byte buttons[k_all_gamepad_buttons_count + 2] =
+			byte buttons[18] =
 			{
 				k_not_a_passcode_button,
 				k_not_a_passcode_button,

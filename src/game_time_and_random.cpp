@@ -21,7 +21,6 @@ enum
 {
 	k_initial_random_seed = 0x78a8,
 	k_local_tick_limit_seconds = 5,
-	k_queue_gap_check_ticks = 7,
 	k_queued_ticks_to_keep = 1
 };
 
@@ -1122,7 +1121,6 @@ void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle,
 {
 	vector3f random_vector;
 	vector3f axis;
-	// Keep the axis on the stack while normalizing the cross product.
 	vector3f *unit_axis = &axis;
 
 	*result = *forward;
@@ -1141,7 +1139,8 @@ void random_vector_in_cone(dword *seed, vector3f const *forward, real min_angle,
 // @retail 0x146550
 void game_time_globals_allocate(void)
 {
-	s_game_time_globals *globals = (s_game_time_globals *)game_state_reserve_block("game time", "game time", sizeof(s_game_time_globals));
+	s_game_time_globals *globals = (s_game_time_globals *)game_state_reserve_block(
+		"game time", "game time", sizeof(s_game_time_globals));
 
 	g_game_time_globals = globals;
 	memset(globals, 0, sizeof(s_game_time_globals));
@@ -1172,7 +1171,7 @@ void game_time_stop(void)
 	}
 }
 
-// Returns the game time in seconds, or 0 when the clock does not run.
+// An active clock converts the entire tick count at the current rate, even while paused. An inactive clock returns 0.
 // @retail 0x146630
 real game_time_get_seconds(void)
 {
@@ -1220,7 +1219,8 @@ static __forceinline void game_time_apply_speed(real speed)
 	globals->scale = (real)options->ticks_per_second / (real)ticks;
 }
 
-// A synchronous client takes its ticks from the queue of updates sent by the host.
+/* the number of ticks the network allows now; synchronous tells that they wait in a queue, sent by another
+   machine */
 long simulation_get_available_ticks(bool *synchronous);
 PRIVATE void game_time_set_speed_internal(real speed);
 
@@ -1256,10 +1256,9 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 			}
 		}
 
-		// Changing speed can change the tick rate. Check the clock again before scheduling ticks.
 		if (*(bool *)&options->is_running && !globals->is_paused && globals->scale > 0.0f)
 		{
-			bool synchronous = false;
+			bool ticks_from_queue = false;
 			bool in_cutscene = false;
 			long maximum_ticks;
 			real ticks_elapsed;
@@ -1282,12 +1281,12 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 			}
 			else
 			{
-				maximum_ticks = simulation_get_available_ticks(&synchronous);
+				maximum_ticks = simulation_get_available_ticks(&ticks_from_queue);
 				globals = g_game_time_globals;
 			}
 
 			/* Ordinary frames also have a cap of 2 ticks, rising with speed to at most 10. */
-			if (!synchronous && !in_cutscene)
+			if (!ticks_from_queue && !in_cutscene)
 			{
 				real scale = globals->scale < k_normal_game_speed ? k_normal_game_speed :
 					(globals->scale > k_maximum_game_speed ? k_maximum_game_speed : globals->scale);
@@ -1304,27 +1303,27 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 			ticks_elapsed = (real)globals->ticks_per_second * elapsed_seconds + globals->leftover_ticks;
 			long candidate_ticks = real_truncate(ticks_elapsed);
 
-			/* With a queue, the ticks of the clock count only when they are one less than the ticks in the queue;
-			   else the whole queue runs. The repeated tests and assignments match the original's code. */
-			bool limited = true;
-			if (synchronous)
+			/* The last two comparisons require the clock to leave exactly one update queued. At any other queue
+			   depth, run every available update. The repeated tests and assignments match the original's code. */
+			bool use_maximum_ticks = true;
+			if (ticks_from_queue)
 			{
-				if (candidate_ticks <= maximum_ticks && candidate_ticks + k_queue_gap_check_ticks >= maximum_ticks &&
+				if (candidate_ticks <= maximum_ticks && candidate_ticks + 7 >= maximum_ticks &&
 					candidate_ticks + k_queued_ticks_to_keep >= maximum_ticks &&
 					candidate_ticks + k_queued_ticks_to_keep <= maximum_ticks)
 				{
 					ticks = candidate_ticks;
-					limited = false;
+					use_maximum_ticks = false;
 				}
 			}
 			else if (candidate_ticks <= maximum_ticks)
 			{
 				ticks = candidate_ticks;
-				limited = false;
+				use_maximum_ticks = false;
 			}
 
 			// When the limit decides the count, report only the time covered by those ticks.
-			if (limited)
+			if (use_maximum_ticks)
 			{
 				elapsed_seconds = (real)maximum_ticks * globals->seconds_per_tick;
 				ticks = maximum_ticks;

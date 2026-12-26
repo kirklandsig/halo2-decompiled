@@ -26,8 +26,9 @@ bool flags_writer_begin(s_flags_writer *writer, long index, char const *name)
 	return flag_slot_requested;
 }
 
-// Rewind a discarded field or one that leaves too little room for the remaining presence bits.
-// A skipped field consumes just its zero bit in the cleared buffer.
+/* Ends the current field. If the caller gave it up, or the stream has less room left than the reserve, the
+   stream goes back to the position before the field. A field that is not written leaves its bit at 0, by
+   moving the stream on by one bit. */
 // @retail 0xb5760
 void flags_writer_end(s_flags_writer *writer)
 {

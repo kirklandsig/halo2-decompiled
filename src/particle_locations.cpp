@@ -102,16 +102,16 @@ void particle_get_draw_transform(matrix3x3 *rotation, s_particle_emitter_datum c
 {
 	if (for_first_person)
 	{
-		matrix3x3 offset;
+		matrix3x3 camera_rotation;
 
 		*rotation = emitter->rotation;
 		*position = emitter->position;
-		offset.forward = g_frame_storage.camera.forward;
-		particle_cross_product3d(&g_frame_storage.camera.up, &g_frame_storage.camera.forward, &offset.left);
-		offset.up = g_frame_storage.camera.up;
-		matrix3x3_concatenate(&offset, rotation, rotation);
+		camera_rotation.forward = g_frame_storage.camera.forward;
+		particle_cross_product3d(&g_frame_storage.camera.up, &g_frame_storage.camera.forward, &camera_rotation.left);
+		camera_rotation.up = g_frame_storage.camera.up;
+		matrix3x3_concatenate(&camera_rotation, rotation, rotation);
 
-		vector3f_rotate_into_axes(&offset, (vector3f const *)position, (vector3f *)position);
+		vector3f_rotate_into_axes(&camera_rotation, (vector3f const *)position, (vector3f *)position);
 		position->x += g_frame_storage.camera.position.x;
 		position->y += g_frame_storage.camera.position.y;
 		position->z += g_frame_storage.camera.position.z;
@@ -155,7 +155,8 @@ long particle_location_create()
 // @retail 0x2486e0
 void __stdcall particle_location_delete(long particle_location_index)
 {
-	s_particle_location_datum *particle_location = DATUM(g_particle_location_pool, s_particle_location_datum, particle_location_index);
+	s_particle_location_datum *particle_location =
+		DATUM(g_particle_location_pool, s_particle_location_datum, particle_location_index);
 	long emitter_index = particle_location->first_emitter_index;
 
 	if (emitter_index != NONE)

@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* The texture cache's update for each frame. Code that waits for memory from the cache also calls it between
-   two attempts. The two functions have a file of their own to match the original's code. */
+/* The texture cache advances once per frame and also between the first attempts to borrow memory
+   from it. Each such retry advances the cache's frame counter again. */
 
 #include "physical_memory.h"
 #include "texture_cache_update.h"
@@ -9,7 +9,8 @@
 #include "bitmap_texture_fetch.h"
 #include "texture_cache_bitmaps.h"
 
-// Forget recent uses when the frame counter wraps, then advance the page cache clock.
+// When the frame counter wraps to zero, clear the cached bitmap references and restart at frame 4.
+// The page cache has its own clock.
 // @retail 0x12c5b0
 void texture_cache_advance_frame(void)
 {
@@ -20,8 +21,9 @@ void texture_cache_advance_frame(void)
 	physical_memory_new_frame(g_texture_cache_physical_memory);
 }
 
-/* Updates the locks, loads the predicted bitmaps and counts the frame. It updates the scale when the clock
-   passes the deadline set 200 milliseconds after the previous update. It then clears the frame load count. */
+/* Calls the update callbacks of borrowed blocks, loads predicted bitmaps and advances the frame.
+   The first call past the deadline adjusts the mipmap level bias and sets the next deadline
+   200 milliseconds ahead. Every call clears the frame load count. */
 // @retail 0x12c600
 void texture_cache_update_frame(void)
 {

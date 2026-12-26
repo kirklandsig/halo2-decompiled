@@ -143,12 +143,13 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 	if (flock_definition->creature.tag_index != NONE &&
 		flock_definition->source_count > 0 && flock->active_spawn_mask > 0)
 	{
-		// Only spawn points in active clusters enter the draw.
+		// Only spawn points in active clusters enter the draw. The signed test above excludes
+		// the whole flock when bit 15 is set, even if other points are active.
 		real accumulated_weight = 0.0f;
 		real total_weight = 0.0f;
 		short active_source_count = 0;
 		short spawn_point_index;
-		short active_point_index;
+		short candidate_point_index;
 		short chosen_point_index = NONE;
 		for (spawn_point_index = 0; spawn_point_index < flock_definition->source_count; spawn_point_index++)
 		{
@@ -184,13 +185,13 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 			// With no positive total, give each active point an equal chance.
 			short chosen_ordinal = random_index(&g_random_seeds->deterministic_seed, active_source_count);
 			short active_ordinal = 0;
-			for (active_point_index = 0; active_point_index < flock_definition->source_count; active_point_index++)
+			for (candidate_point_index = 0; candidate_point_index < flock_definition->source_count; candidate_point_index++)
 			{
-				if (flock->active_spawn_mask & (1 << active_point_index))
+				if (flock->active_spawn_mask & (1 << candidate_point_index))
 				{
 					if (chosen_ordinal == active_ordinal)
 					{
-						chosen_point_index = active_point_index;
+						chosen_point_index = candidate_point_index;
 						break;
 					}
 					active_ordinal++;
@@ -258,7 +259,8 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 					flock_add_member(flock_datum_index, object_index);
 					if (flock_definition->destination_count > 0)
 					{
-						short drawn_index = random_index(&g_random_seeds->deterministic_seed, (short)flock_definition->destination_count);
+						short drawn_index = random_index(&g_random_seeds->deterministic_seed,
+							(short)flock_definition->destination_count);
 						member->destination_index = drawn_index;
 					}
 				}

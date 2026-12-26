@@ -49,17 +49,20 @@ PRIVATE __forceinline long havok_bsp_get_surface_tree()
  return *(long *)((byte *)g_loaded_level_section + 0x208);
 }
 
-// A simulation rebuild skips the scenery map update. When the BSP has a surface tree,
-// the new tree shape keeps a reference to the surface collection.
+// A simulation rebuild skips the scenery map update. The tree shape retains both the
+// surface collection and the BSP's tree, so the caller can release its collection reference.
 // @retail 0x1c2910
 void havok_bsp_create_structure_shapes()
 {
  loading_progress_begin("building havok representation for bsp");
  if (!g_havok_rebuilding_simulation) havok_scenery_map_rebuild();
  havok_bsp_create_fixed_body();
+
+ // A positive value at 0x204 makes the surface tree handle at 0x208 available.
  if (*(long *)((byte *)g_loaded_level_section + 0x204) > 0)
  {
-  c_havok_bsp_surface_collection *surface_collection = (c_havok_bsp_surface_collection *)((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0xc, 0x22);
+  c_havok_bsp_surface_collection *surface_collection =
+   (c_havok_bsp_surface_collection *)((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0xc, 0x22);
   c_havok_block_allocator *allocator = (c_havok_block_allocator *)g_havok_memory_allocator;
   surface_collection->size_and_flags = 0xc;
   surface_collection = new (surface_collection) c_havok_bsp_surface_collection;

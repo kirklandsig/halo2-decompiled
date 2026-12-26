@@ -38,7 +38,7 @@ extern short const g_projection_axis_order_table[6][3] =
 	{ _axis_x, _axis_y, _axis_z },
 };
 
-/* Moves a point along a vector times a scale. The steps are written this way to match the original's code. */
+/* Add the scaled vector to the point. The steps are written this way to match the original's code. */
 PRIVATE __forceinline void point3f_offset_along_vector(point3f *result, point3f const *point, vector3f const *vector, real scale)
 {
 	real coordinate = vector->i * scale;
@@ -250,7 +250,8 @@ inline real *plane_unproject_point(real const *plane, real const *point, short a
 
 	out[first_axis] = point[0];
 	out[second_axis] = point[1];
-	out[axis] = fabs(plane[axis]) < k_real_epsilon ? 0.f : (plane[_plane_distance] - plane[first_axis] * point[0] - plane[second_axis] * point[1]) / plane[axis];
+	out[axis] = fabs(plane[axis]) < k_real_epsilon ? 0.f :
+		(plane[_plane_distance] - plane[first_axis] * point[0] - plane[second_axis] * point[1]) / plane[axis];
 	return out;
 }
 

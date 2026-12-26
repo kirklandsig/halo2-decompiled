@@ -82,8 +82,8 @@ void havok_component_impact_add(
 	impact_list->count++;
 }
 
-// Drops one reference from each active impact for the vehicle's friction point unless preserve
-// is set for a shared sound. The first two lines match the original's code.
+// Drops one reference from every impact with a positive count for this friction point. The shared sound pass sets
+// preserve and skips the whole scan. The first two lines match the original's code.
 // @retail 0x2079f0
 void vehicle_release_contact_impacts(long const *object_index, long friction_point_index, bool preserve)
 {
@@ -95,13 +95,13 @@ void vehicle_release_contact_impacts(long const *object_index, long friction_poi
 	{
 		for (long list_slot = 0; ; list_slot++)
 		{
-			long index = component->impact_list_index;
-			long count = havok_impact_list_count(index);
+			long list_index = component->impact_list_index;
+			long count = havok_impact_list_count(list_index);
 			if (list_slot >= count)
 			{
 				break;
 			}
-			long impact_index = ((s_havok_component_impacts *)g_impact_arrays->data)[index & k_datum_index_mask].impact_indices[list_slot];
+			long impact_index = ((s_havok_component_impacts *)g_impact_arrays->data)[list_index & k_datum_index_mask].impact_indices[list_slot];
 			s_component_impact_view *impact = &((s_component_impact_view *)g_impacts->data)[impact_index & k_datum_index_mask];
 			if (impact->count > 0 && impact->type == friction_point_index)
 			{

@@ -67,8 +67,8 @@ void c_havok_volume_pair_query::havok_volume_query_closest_points(long collector
 	for (int i = item_count - 1; i >= 0; i--)
 	{
 		s_havok_volume_query_body *const &entry = items[i];
-		long other = entry->object->kind();
-		dispatcher->closest_point_handlers[kind][other](&item, entry, input, collector);
+		long other_kind = entry->object->kind();
+		dispatcher->closest_point_handlers[kind][other_kind](&item, entry, input, collector);
 	}
 }
 
@@ -81,8 +81,8 @@ void c_havok_volume_pair_query::havok_volume_query_penetrations(long collector)
 	for (int i = item_count - 1; i >= 0; i--)
 	{
 		s_havok_volume_query_body *const &entry = items[i];
-		long other = entry->object->kind();
-		dispatcher->penetration_handlers[kind][other](&item, entry, input, collector);
+		long other_kind = entry->object->kind();
+		dispatcher->penetration_handlers[kind][other_kind](&item, entry, input, collector);
 	}
 }
 

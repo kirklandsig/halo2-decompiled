@@ -42,12 +42,11 @@ enum
 	k_maximum_qos_lookups = 32,
 	k_qos_alignment_bits = 0,
 	k_qos_reply_byte_alignment = 1,
-	k_transport_value_count = 2,   // Only zero and one are valid in the two-bit field.
 	k_solo_party_mask = 1,
 	k_user_flags_word = offsetof(XUID, dwUserFlags) / sizeof(dword)
 };
 
-// The identifier generator rejects the all-zero session ID.
+/* A random identifier must differ from the first eight zero bytes of g_network_empty_identifier. */
 const byte *g_transport_zero_identifier = g_network_empty_identifier;
 
 /* The probe pool and the online task list share this virtual memory allocator. */
@@ -102,7 +101,7 @@ bool transport_title_address_update(void)
 // A local address converts directly. A secure address can resolve even when the session
 // has no matching registry entry. In that case the returned index is NONE.
 // @retail 0x7ab60
-bool transport_security_resolve_address(const s_network_address_and_port *address, long local,
+bool transport_security_resolve_address(const s_network_address_and_port *address, long uses_local_addresses,
 	long *index_out, XNKID *kid_out, XNKEY *key_out, XNADDR *xnaddr_out)
 {
 	bool result = false;
@@ -116,7 +115,7 @@ bool transport_security_resolve_address(const s_network_address_and_port *addres
 
 	if (address->address_length == k_ipv4_address_length && address->ipv4_address)
 	{
-		if (local)
+		if (uses_local_addresses)
 		{
 			ina = byte_swap_long(address->ipv4_address);
 			memset(xnaddr_out, 0, sizeof(*xnaddr_out));
@@ -185,7 +184,7 @@ bool transport_security_connect(const s_network_address_and_port *address)
 	return result;
 }
 
-// The first four transport states have the same values in XNet.
+// Gives the library's status as an e_transport_connect_status.
 // @retail 0x7acf0
 long transport_security_get_connect_status(const s_network_address_and_port *address)
 {
@@ -198,13 +197,13 @@ long transport_security_get_connect_status(const s_network_address_and_port *add
 		in_addr.s_addr = ina;
 		switch (XNetGetConnectStatus(in_addr))
 		{
-		case _transport_connect_status_idle:
+		case 0:
 			return _transport_connect_status_idle;
-		case _transport_connect_status_pending:
+		case 1:
 			return _transport_connect_status_pending;
-		case _transport_connect_status_connected:
+		case 2:
 			return _transport_connect_status_connected;
-		case _transport_connect_status_lost:
+		case 3:
 			return _transport_connect_status_lost;
 		}
 	}
@@ -362,7 +361,6 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data)
 		STREAM_WRITE_RANGE(stream, variant->sixth_vehicle_choice, k_highest_vehicle_choice_6_to_7);
 		STREAM_WRITE_RANGE(stream, variant->seventh_vehicle_choice, k_highest_vehicle_choice_6_to_7);
 
-		// Choose the weapons on the map and the ones each player starts with.
 		STREAM_WRITE_RANGE(stream, variant->map_pickup_palette, k_highest_pickup_palette);
 		STREAM_WRITE_RANGE(stream, variant->weapon_respawn_rate, k_highest_weapon_respawn_rate);
 		STREAM_WRITE_RANGE(stream, variant->primary_starting_weapon, k_highest_starting_weapon);
@@ -499,7 +497,6 @@ byte player_properties_decode(s_bitstream *stream, void *destination)
 		memset(properties->clan_name, 0, sizeof(properties->clan_name));
 	}
 
-	// The team and both displayed levels can be absent independently.
 	if (bitstream_read_flag(stream))
 		properties->team = (char)bitstream_read_number(stream, k_player_team_bits);
 	else
@@ -549,11 +546,12 @@ byte player_properties_decode(s_bitstream *stream, void *destination)
 }
 
 // Either build number may be NONE. Each slot count is checked separately.
+// session_search_result_allowed checks protocol and build compatibility later.
 // @retail 0x7da60
 bool matchmaking_session_is_valid(const s_session_description_payload *description)
 {
 	if (description && description->uses_local_transport >= 0 &&
-		description->uses_local_transport < k_transport_value_count &&
+		description->uses_local_transport < 2 &&
 		description->protocol >= 0 && description->protocol < k_network_session_protocol + 1 &&
 		(description->build == NONE || (description->build > 0 && description->build <= k_session_description_maximum_build)) &&
 		(description->compatible_build == NONE || (description->compatible_build > 0 &&
@@ -570,7 +568,8 @@ bool matchmaking_session_is_valid(const s_session_description_payload *descripti
 }
 
 // Matchmaking reads the host's bandwidth, open slots and player levels from the probe reply.
-// The four-bit group count selects the identities that follow. Unused entries are cleared.
+// In clan matches the four-bit count gives the number of clan IDs that follow.
+// The search uses them to exclude matches that already contain the searching party's clan.
 // @retail 0x7df00
 bool matchmaking_session_decode(s_bitstream *stream, s_session_description_payload *description)
 {
@@ -814,6 +813,8 @@ void matchmaking_session_encode(s_bitstream *stream, const s_session_description
 	}
 
 // An inactive game type clears the whole variant. An unrecognized type fails the read.
+// Active variants rely on the message decoder to clear fields absent from the stream.
+// In particular, validation requires unknownb0 to be zero.
 // @retail 0x7d520
 bool game_variant_decode(s_bitstream *stream, void *variant_data)
 {
@@ -854,7 +855,6 @@ bool game_variant_decode(s_bitstream *stream, void *variant_data)
 		SESSION_READ_RANGE(variant->sixth_vehicle_choice, char, k_highest_vehicle_choice_6_to_7);
 		SESSION_READ_RANGE(variant->seventh_vehicle_choice, char, k_highest_vehicle_choice_6_to_7);
 
-		// Choose the weapons on the map and the ones each player starts with.
 		SESSION_READ_RANGE(variant->map_pickup_palette, char, k_highest_pickup_palette);
 		SESSION_READ_RANGE(variant->weapon_respawn_rate, char, k_highest_weapon_respawn_rate);
 		SESSION_READ_RANGE(variant->primary_starting_weapon, char, k_highest_starting_weapon);
@@ -979,7 +979,6 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 	stream_write_checked(stream, properties->access_level, k_player_access_level_bits);
 }
 
-// A party that fills a team uses the team imbalance limit unless the playlist sets a separate spread.
 static inline long ratings_party_spread(s_matchmaking_hopper *hopper)
 {
 	long result = 0;
@@ -994,8 +993,9 @@ static inline long ratings_party_spread(s_matchmaking_hopper *hopper)
 	return result;
 }
 
-// Inline form of session_summary_get_player_value for the original compiler.
-// Except in the first playlist, the machine's highest level sets a floor for its other rated players.
+// As in session_summary_get_player_value, playlist index zero leaves levels unchanged.
+// Other playlists raise each known level to at least the lowest level that can match
+// the party's highest level.
 static inline long adjusted_player_level(s_session_summary *summary, long player_index, long hopper_index)
 {
 	// Keep the separate pointer for the original compiler's inline expansion.
@@ -1033,7 +1033,7 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 	if (!summary || player_count > capacity)
 		result = false;
 
-	// The nested tests and the party loop match the original code.
+	// The playlist minimum applies to capacity. The roster can still be short of players.
 	if (result)
 	{
 		if (!hopper)
@@ -1057,7 +1057,8 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 		}
 		if (result)
 		{
-			// Record every player, but exclude guests from the level range and average.
+			// The range and average use the unadjusted levels of non-guests.
+			// matchmaking_assign_teams copies both levels into each player's assigned properties.
 			long open_slots = capacity - player_count;
 			bool needs_more_party_teams = false;
 			// Keep the initial NONE stores before setting the bounds for the scan.
@@ -1088,7 +1089,7 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 			else
 				out->average /= out->rated_count;
 
-			// Each machine contributes one party. Include its guests when counting occupied slots.
+			// Each summary entry is one party. Include guests in its total count but not its level average.
 			s_session_id machine_ids[MAXIMUM_PLAYERS_PER_SESSION];
 			out->group_count = summary->machine_count;
 			for (long j = 0; j < out->group_count; j++)
@@ -1118,8 +1119,7 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 					out->averages[j] /= out->rated_counts[j];
 			}
 
-			// The original fills both size tables even though only the team count and spread are used.
-			// The first slot in each table counts parties of one.
+			// The original fills party_counts and team_counts even though neither table is read.
 			long party_counts[MAXIMUM_PLAYERS_PER_SESSION];
 			long party = 0;
 			memset(party_counts, 0, sizeof(party_counts));
@@ -1129,7 +1129,6 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 				party++;
 			}
 
-			// Count parties large enough to form teams and check the allowed difference in size.
 			long last_team_size = NONE;
 			long first_team_size = NONE;
 			long spread = 0;
@@ -1159,7 +1158,8 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 					result = false;
 			}
 
-			// If a party already occupies a team, advertise the sizes that can fill the remaining teams.
+			// Once a party fills a team, admit only whole parties that can fill the remaining teams.
+			// A nonzero group_mask keeps matchmaking_update_gathering from starting the match.
 			out->add_mask = out->group_mask = 0;
 			if (matchmaking_hopper_has_party_teams(hopper) && party_team_count > 0 &&
 				party_team_count < matchmaking_hopper_get_team_count(hopper))
@@ -1203,7 +1203,8 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 					result = false;
 			}
 
-			// For ordinary openings, advertise every party size that still allows balanced teams.
+			// For ordinary openings, advertise fitting party sizes: balance-checked for party-limited teams,
+			// solo only for solo playlists, or any size up to open_slots.
 			if (result && !needs_more_party_teams && hopper->type != _matchmaking_hopper_type_teams_party_of_team)
 			{
 				if (matchmaking_hopper_is_party_limited(hopper))

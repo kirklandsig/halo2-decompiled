@@ -6,8 +6,8 @@
 #include "campaign_map_path.h"
 #include "game_option_records.h"
 
-// Returns the path of the map that follows the current one in the campaign, or NULL. If the options do not
-// give the campaign, both IDs come from the map filename. The repeated lookup matches the original's code.
+// Returns the path with the next higher map ID in this campaign, or NULL.
+// If the campaign ID is missing, look up both IDs by filename, once for each ID.
 // @retail 0x163610
 char *campaign_get_next_map_path()
 {

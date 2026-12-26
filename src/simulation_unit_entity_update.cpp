@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* A biped's creation data carries its appearance and team. Later updates carry changes to
-   control, seating, aim, equipment and camouflage. simulation_unit_events.cpp collects the changes.
-   The reader and writer use the same field order, with one presence bit per group. */
+/* A biped's creation data carries its appearance and team. An update can accompany creation
+   or arrive later. It adds control, seating, aim, equipment and camouflage to the common object
+   fields. c_unit_type::v27 in simulation_unit_events.cpp collects the changes. */
 
 #include "tag_groups.h"
 #include "object_kinds.h"
@@ -36,7 +36,7 @@
 
 enum
 {
-	k_byte_to_bit_shift = 3,
+	k_byte_to_bit_shift = k_bits_per_byte_shift,
 	k_unit_team_bits = 4,
 	k_unit_controller_bits = 4,
 	k_unit_controller_slot_count = 1 << k_unit_controller_bits,
@@ -46,7 +46,7 @@ enum
 	k_camouflage_bits = 6,
 	k_camouflage_maximum = 62,
 	k_unit_color_mask = (1 << k_appearance_colors) - 1,
-	k_unit_write_message_size = 256
+	k_unit_write_message_size = k_stream_message_capacity
 };
 
 #define k_camouflage_scale 62.0f
@@ -204,9 +204,9 @@ static __forceinline long unit_update_read_weapon_definition(s_bitstream *stream
 
 inline bool vector3f_is_unit_length(vector3f const *vector);
 
-// Reads the groups present and sets their flag bits. Rejects an invalid shared update, simultaneous
-// player and actor control, an invalid seat or aim, or both hands selecting the same slot other than -1.
-// Also rejects invalid objective indices, negative grenade counts and reads past the end.
+// Read the groups present and set their flags. Check the seat against the encoded range here.
+// v31 checks whether the vehicle actually has that seat. Both hands may be empty, but they
+// cannot select the same weapon slot.
 // @retail 0x9e520
 bool c_unit_type::v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream)
 {
@@ -316,7 +316,8 @@ bool c_unit_type::v15(long is_creation, long read_flags, long state_size, long s
 	}
 
 	// Camouflage has a presence bit and a separate on/off bit.
-	// The next two bits are read in place to match the original's code.
+	// The next two bits are read in place to match the original's code. As in stream_read_bit, the tests include the
+	// first bit past the end.
 	long capacity = stream->size_in_bytes;
 	capacity <<= k_byte_to_bit_shift;
 	long position = stream->bit_position;
@@ -359,7 +360,8 @@ static __forceinline void stream_write_scaled_real(s_bitstream *stream, real val
 
 __declspec(noinline) bool replication_entity_is_known_to_peer(c_replication_entity_channel *channel, long handle);
 
-// Separate copies of stream_write_checked and stream_write_bit match the original's code.
+// Separate copies of stream_write_checked and stream_write_bit match the original's code. An out-of-range value
+// produces a message but still reaches bitstream_write_number.
 static __forceinline void unit_update_write_checked(s_bitstream *stream, dword value, long bits)
 {
 	if (bits < (long)sizeof(dword) * CHAR_BIT && value >= (dword)(1 << bits))
@@ -381,9 +383,9 @@ static __forceinline void stream_append_bit(s_bitstream *stream, bool value)
 // The limit on inlining matches the original's code.
 #pragma inline_depth(1)
 
-// Writes the requested parts of an update, as far as they fit, and adds the bits of those written to the
-// written flags. The part of all objects goes first and leaves room for the 14 presence bits of the unit's
-// own parts. The vehicle is left out while the receiving machine does not know its entity.
+// Write the common object fields first, reserving 14 presence bits for the unit fields.
+// Add only the groups that fit to written_flags. Defer the seat assignment until the receiver
+// knows the vehicle entity.
 // @retail 0x9dfc0
 bool c_unit_type::v14(long is_creation, long requested_flags, long written_flags, long state_size,
 	long state, long observers, long output_stream, long reserved_bits)
@@ -449,7 +451,8 @@ bool c_unit_type::v14(long is_creation, long requested_flags, long written_flags
 			}
 			flags_writer_end(&writer);
 
-			// Pair each weapon definition with its ammunition and battery update.
+			// The mask groups all four definitions before all four ammunition states.
+			// The stream interleaves them by slot, with a separate presence bit for each.
 			slot_index = 0;
 			do
 			{
@@ -504,12 +507,12 @@ void c_unit_type::v31(long object_index, long flags, long state_size, long state
 	// Resolve the player slot to a live player before switching controllers.
 	if (update_flags & k_unit_control_flag)
 	{
-		long player_index = NONE;
+		long player_handle = NONE;
 		if (datum_get_absolute_inlined(g_player_records, update->controlling_player_index))
-			player_index = data_datum_index(g_player_records, update->controlling_player_index);
+			player_handle = data_datum_index(g_player_records, update->controlling_player_index);
 		long actor_index = update->actor_slot_index;
 		s_unit_record *controlled_unit = (s_unit_record *)OBJECT_DATUM_AT(object_index);
-		controlled_unit->replicated_player_index = player_index;
+		controlled_unit->replicated_player_index = player_handle;
 		controlled_unit->replicated_actor_index = actor_index;
 		unit_follow_network_controller(object_index);
 	}
@@ -524,7 +527,8 @@ void c_unit_type::v31(long object_index, long flags, long state_size, long state
 			s_unit_record *vehicle = (s_unit_record *)OBJECT_DATUM_AT(vehicle_index);
 			// Leave the rider on foot if the parent is not a unit or lacks this seat.
 			if (!((1 << vehicle->object_type) & k_object_unit_mask) || vehicle_seat_index < 0 ||
-				vehicle_seat_index >= ((s_unit_definition *)g_tag_instances[vehicle->definition_index & 0xffff].bytes)->unit.seats.count)
+				vehicle_seat_index >=
+					((s_unit_definition *)g_tag_instances[vehicle->definition_index & 0xffff].bytes)->unit.seats.count)
 			{
 				vehicle_index = NONE;
 				vehicle_seat_index = NONE;

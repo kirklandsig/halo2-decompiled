@@ -31,7 +31,8 @@ struct s_garbage_object_view
 CHECK_OFFSET(s_garbage_object_view, expiration_tick, 0x16c);
 CHECK_SIZE(s_garbage_object_view, 0x170);
 
-// Debris expires after 10 to 20 seconds. Deactivation can remove it sooner.
+// Record an expiration tick 10 to 20 seconds ahead. The garbage list has a separate cleanup time
+// with no added delay here, and deactivation can also remove the debris.
 // @retail 0x11bb40
 bool __stdcall garbage_create(long object_index, long placement, long failed)
 {

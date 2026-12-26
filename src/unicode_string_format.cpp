@@ -8,8 +8,7 @@
 
 // @flags /O2 /Gr
 
-// Writes formatted text and returns the buffer. What does not fit is cut off, and the last character is always set
-// to 0.
+// The caller supplies 256 UTF-16 code units. Write up to 255, always clear the last slot and return the buffer.
 // @retail 0x1630e0
 word *unicode_string_format(word *buffer, const word *format, ...)
 {

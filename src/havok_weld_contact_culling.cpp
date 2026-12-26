@@ -53,8 +53,8 @@ struct s_havok_weld_candidate
 	long field_70;
 	long field_74;
 	long field_78;
-	// Only contacts from agents of kind 1 or 2 have state 1 and can be culled.
-	// Contacts from other agents can still hide them.
+	// The welder sets state to 1 for a vertex or edge contact on the child part.
+	// Other contacts can hide those candidates but cannot themselves be culled.
 	char state;
 	char field_7d;
 };
@@ -83,9 +83,9 @@ int c_havok_contact_welding_test::havok_weld_cull_hidden_contacts(s_havok_weldin
 		{
 			s_havok_weld_candidate &last = data[end - 1];
 			s_havok_weld_candidate &current = data[i];
-			s_havok_weld_candidate kept(current);
+			s_havok_weld_candidate hidden(current);
 			current = last;
-			last = kept;
+			last = hidden;
 			end--;
 		}
 		else

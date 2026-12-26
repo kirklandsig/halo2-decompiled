@@ -346,7 +346,7 @@ static __forceinline bool simulation_view_is_established(const c_simulation_view
 }
 #pragma optimize("", on)
 
-// Both ends must agree on the ID. Notify the world separately about connection and synchronization.
+// Both ends must agree on the ID. Notify the world separately about establishment and synchronization.
 // @retail 0x861c0
 void c_simulation_view::update_established(void)
 {
@@ -486,7 +486,7 @@ void c_simulation_view::set_stalling(bool stalling)
 }
 
 // Input and acknowledgements can repeat but cannot go backwards. Ignore valid input
-// until the world is running. An acknowledgement cannot include a future tick.
+// while the world is not running. An acknowledgement cannot include a future tick.
 // @retail 0x85f50
 bool c_simulation_view::handle_player_update(bool is_out_of_sync, long action_sequence, long acknowledged_update,
 	dword controller_mask, const s_simulation_player_state *states)
@@ -679,7 +679,7 @@ bool c_simulation_view::update_player_mask(dword player_mask, dword valid_mask, 
 	if (established())
 	{
 		dword mask = 0;
-		for (long i = 0; i < k_player_control_count; i++)
+		for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 		{
 			if ((player_mask & (1 << i)) && (valid_mask & (1 << i)) && simulation_world_player_valid(i, world, &keys[i]))
 				mask |= 1 << i;
@@ -790,11 +790,12 @@ static __forceinline void view_add_child(c_replication_packet_client *packet_cli
 }
 
 // Attach a view to its connection. Distributed games also register three packet channels.
+// The final set_state call passes the current state and id, so it sends no announcement when they are valid.
 // @retail 0x85650
 void simulation_view_open_channel(c_simulation_view *view, s_network_observer *observer,
 	const XNADDR *address, long channel_index)
 {
-	// Remember which connection owns this view, including its current sequence.
+	// Attach to the observer channel and record its connection and current sequence.
 	network_observer_attach_channel(observer, _simulation_channel_owner, address);
 	long connection_index = observer->channels[channel_index].connection_index;
 	s_link_connection *connection = &((s_link_connection *)g_link_connections)[connection_index];

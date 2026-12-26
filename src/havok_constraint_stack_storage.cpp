@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): an array of constraints that starts in the allocator's stack area. A
-// change of a body's motion keeps the constraints of the body in it (src/havok_body_motion_selection.cpp).
+// When a body stops being fixed, havok_body_set_motion_type saves pointers to its constraints
+// here until the new island takes them. The array starts in the Havok allocator's stack area.
 #include "havok_referenced_objects.h"
 
 #define k_havok_array_unowned_flag 0x80000000
@@ -42,7 +42,8 @@ struct s_havok_detached_constraint_array
 	{
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
+			g_havok_block_allocator->release_block(data,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
 		}
 	}
 };
@@ -71,5 +72,6 @@ s_havok_constraint_stack_array::s_havok_constraint_stack_array(long capacity)
 // @retail 0x311da0
 s_havok_constraint_stack_array::~s_havok_constraint_stack_array()
 {
-	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(long) + k_stack_alignment_mask) & ~k_stack_alignment_mask);
+	g_havok_block_allocator->release_stack(stack_block,
+		(stack_capacity * sizeof(long) + k_stack_alignment_mask) & ~k_stack_alignment_mask);
 }

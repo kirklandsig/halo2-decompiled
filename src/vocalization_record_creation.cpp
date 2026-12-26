@@ -1,5 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
+// Turns a chosen line into a timed record in the queue shared by the speaker's side.
+
 #include "vocalization_records.h"
 #include "base_definitions.h"
 #include "ai_team_sides.h"
@@ -21,7 +23,8 @@ enum { k_priority_to_keep_repeated_line = 10 };
 #define k_cooldown_seconds_per_minute 60.0f
 #define k_other_side_reply_delay_limit_seconds 0.25f
 
-// Choose the sound and reserve a place in the speaker's queue. A rejected line gives back its record.
+// Choose a permutation of the supplied sound and return the queued record index, or NONE on failure.
+// Releasing a rejected record does not undo a sound cooldown already started.
 // @retail 0x20f2d0
 long vocalization_create_queued_record(short type, long sound_tag_index, long speaker_index,
 	long start_time, long parent_index, s_vocalization_context const *context)
@@ -34,7 +37,7 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
 	long record_index = record_pool_allocate(g_vocalization_records);
 	if (record_index != NONE)
 	{
-		// A reply remembers which side spoke first.
+		// A reply on the same side must immediately follow its parent in that side's queue.
 		s_vocalization_table *dialogue = vocalization_get_definitions();
 		s_vocalization_record *record = vocalization_record_get(record_index);
 		// Keep the signed byte stride when indexing the tag block.
@@ -65,7 +68,8 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
 			dword used_mask = 0;
 			sound_set_cooldown(sound_tag_index, definition->cooldown_minutes * k_cooldown_seconds_per_minute);
 			short permutation_count = sound_permutation_history_get_mask(sound_tag_index, &used_mask);
-			// If the history still has unused entries, drop low priority lines and reset it.
+			// A skipped pick can fill the mask and a later pick reset it during the same choice.
+			// If any bits are now free, discard a low-priority line and clear the used bits.
 			if (((~used_mask) & ((1 << permutation_count) - 1)) && definition->priority < k_priority_to_keep_repeated_line)
 			{
 				sound_permutation_history_set_mask(sound_tag_index, 0);
@@ -91,7 +95,7 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
 			record->allowed_delay_ticks =
 				(short)real_to_long(g_game_time_globals->ticks_per_second * k_other_side_reply_delay_limit_seconds);
 
-		// Check the speaker's team again before inserting the record.
+		// Save the voice so a reply cannot use the same voice, even on a different unit.
 		record->dialogue_name = unit_dialogue_get_name(speaker_index);
 		short team = speaker->team;
 		s_vocalization_queue *queue = &g_vocalization_queues[(short)ai_team_get_side(team)];

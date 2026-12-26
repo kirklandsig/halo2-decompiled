@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-// The game state owns the global values. Only the node pool has a separate allocation to free.
+// The game state owns the global values. The scenario supplies the expression nodes.
+// Only the node pool's header and occupancy bitmap have a separate allocation to free.
 
 #include "data_array.h"
 #include "hs_node_disposal.h"

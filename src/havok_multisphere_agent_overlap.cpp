@@ -12,8 +12,8 @@ void c_havok_multisphere_agent::havok_multisphere_agent_penetrations(s_havok_chi
 	s_havok_sphere_body child(multisphere_body, &placement);
 	s_havok_sphere_entry const *entry = agents.entries;
 	long const count = agents.entry_count;
-	long index = count - 1;
-	for (; index >= 0; ++entry, --index)
+	long child_key = count - 1;
+	for (; child_key >= 0; ++entry, --child_key)
 	{
 		__m128 const &point = shape->spheres[entry->sphere_index];
 		__m128 rotated;
@@ -22,7 +22,7 @@ void c_havok_multisphere_agent::havok_multisphere_agent_penetrations(s_havok_chi
 			((s_havok_transform_agent_placement const *)multisphere_body->placement)->transform.columns[3], rotated);
 		sphere.radius = ((float const *)&point)[3];
 		child.shape = &sphere;
-		child.key = index;
+		child.key = child_key;
 		entry->agent->slot_1(&child, other_body, input, collector);
 		if (((s_havok_stop_collector *)collector)->get_early_out())
 			break;

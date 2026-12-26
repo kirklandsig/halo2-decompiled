@@ -55,6 +55,8 @@ c_havok_world::~c_havok_world()
 		((c_havok_island_merger *)this)->havok_world_flush_island_merges();
 	}
 	locked = false;
+
+	// Each removal can move another volume or island into slot zero.
 	while (volumes.size > 0)
 	{
 		((c_contact_query_world *)this)->remove(volumes.data[0]);
@@ -76,7 +78,8 @@ c_havok_world::~c_havok_world()
 		}
 		waiting.size = 0;
 	}
-	// The fixed island belongs to neither list and survives the removal of its last body.
+	// The fixed island belongs to neither list. Its anchor body has both the reference
+	// taken on insertion and the one retained by the world at construction.
 	((hkWorld *)this)->entity_world_remove(fixed_body);
 	havok_world_release_reference((c_havok_referenced_object *)fixed_body);
 	fixed_body = 0;
@@ -109,10 +112,10 @@ c_havok_world::~c_havok_world()
 		volume_pair_listener_destructor->destroy(1);
 	}
 	havok_world_release_reference(collision_filter_reference);
-	void *settings_block = collision_input->block;
-	g_havok_block_allocator->release_block(settings_block, 0x20, 0x1a);
-	s_havok_world_query_settings *settings_itself = collision_input;
-	g_havok_block_allocator->release_block(settings_itself, 0x10, 0x1a);
+	void *step_settings = collision_input->block;
+	g_havok_block_allocator->release_block(step_settings, 0x20, 0x1a);
+	s_havok_world_query_settings *query_settings = collision_input;
+	g_havok_block_allocator->release_block(query_settings, 0x10, 0x1a);
 	if (contact_threshold_listener_destructor != 0)
 	{
 		contact_threshold_listener_destructor->destroy(1);

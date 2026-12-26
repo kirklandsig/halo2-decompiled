@@ -20,7 +20,7 @@
 enum e_rank_criterion
 {
 	_rank_stayed_in_game = 0,
-	_rank_player_active = 1,
+	_rank_player_connected = 1,
 	_rank_player_has_lives = 2,
 	_rank_player_has_team = 3,
 	_rank_player_wins = 4,
@@ -74,7 +74,7 @@ PRIVATE inline bool score_has_teams(void)
 long game_engine_compare_team_criterion(long first, long second, char criterion, bool fallback)
 {
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
-	// Keep the byte base here and below. Taking the member address changes the generated team comparison.
+	// Keep the byte offset from the match state in both the team and player comparisons.
 	s_statborg *table = 0;
 	if (engine)
 		table = (s_statborg *)((byte *)g_multiplayer_match_state + offsetof(s_game_engine_globals, statborg));
@@ -96,7 +96,7 @@ long game_engine_compare_team_criterion(long first, long second, char criterion,
 			result = table->teams[second].round_score - table->teams[first].round_score;
 			break;
 		case _rank_team_total_score:
-			// The running total omits the current round until it is banked.
+			// Compare total plus round score. During the finish countdown the last round can already be in both.
 			result = table->teams[second].total_score - table->teams[first].total_score
 				- table->teams[first].round_score + table->teams[second].round_score;
 			break;
@@ -167,11 +167,11 @@ long __stdcall game_engine_compare_player_criterion(long first, long second, cha
 		if (!game_engine_is_team_game())
 			result = score_inactive_player_order(first_player, second_player);
 		break;
-	case _rank_player_active:
+	case _rank_player_connected:
 		{
-			long first_active = (dword)first_player->flags & k_player_connected_flag;
-			long second_active = (dword)second_player->flags & k_player_connected_flag;
-			result = second_active - first_active;
+			long first_connected = (dword)first_player->flags & k_player_connected_flag;
+			long second_connected = (dword)second_player->flags & k_player_connected_flag;
+			result = second_connected - first_connected;
 		}
 		break;
 	case _rank_player_has_lives:
@@ -191,6 +191,7 @@ long __stdcall game_engine_compare_player_criterion(long first, long second, cha
 		result = table->players[second & 0xffff].round_score - table->players[first & 0xffff].round_score;
 		break;
 	case _rank_player_total_score:
+		// As for teams, include the round score even after the final round has been added to the total.
 		result = table->players[second & 0xffff].total_score - table->players[first & 0xffff].total_score
 			- table->players[first & 0xffff].round_score + table->players[second & 0xffff].round_score;
 		break;
@@ -414,7 +415,8 @@ PRIVATE inline bool score_team_present(long team)
 	return result;
 }
 
-// Break ties for display order only. Tied players and teams still share a rank.
+// With fallback set, the lower team index comes first when the team scores tie.
+// The rank calculations leave that criterion off, so tied teams still share a place.
 // @retail 0x23f3e0
 void game_engine_build_standings(s_score_display *display, long mode, bool fallback)
 {
@@ -438,7 +440,7 @@ void game_engine_build_standings(s_score_display *display, long mode, bool fallb
 		display->player_ranks[i] = (char)scoreboard_get_player_rank(mode, display->players[i], display);
 	if (score_has_teams())
 	{
-		// Keep the four tests together so the compiler advances by a group of teams.
+		// Keep the four tests together. Include every team that took part, even if all its players left.
 		for (long team = 0; team < k_variant_team_limit; team += k_team_batch)
 		{
 			if (score_team_present(team))
@@ -534,7 +536,7 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 		}
 	}
 
-	// Announce newcomers to first place. The time-based modes skip ties.
+	// Announce players or teams moving up from below first place. Games scored in seconds omit the tie announcement.
 	long current_count = teams ? current->team_count : current->player_count;
 	for (long j = 0; j < current_count; j++)
 	{

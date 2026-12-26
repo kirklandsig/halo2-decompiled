@@ -44,15 +44,15 @@ public:
 };
 
 // @retail 0x2fe1a0
-c_havok_ray_test_result c_pair_shape::cast_ray(s_havok_shape_ray_input const *a, s_havok_collection_ray_hit *b) const
+c_havok_ray_test_result c_pair_shape::cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 {
-	return target->slot8(a, b);
+	return target->slot8(ray, hit);
 }
 
 // @retail 0x2fe1c0
-void c_pair_shape::collect_hit(void const *a, const s_shape_query_body *input, void *c) const
+void c_pair_shape::collect_hit(void const *ray, const s_shape_query_body *body, void *collector) const
 {
-	c_havok_pair_ray_body query(input);
+	c_havok_pair_ray_body query(body);
 	query.set_shape(target);
-	target->slot9(a, &query, c);
+	target->slot9(ray, &query, collector);
 }

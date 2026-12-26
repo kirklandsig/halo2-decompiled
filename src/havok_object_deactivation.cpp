@@ -28,8 +28,8 @@ struct s_havok_deactivation_header
 };
 
 // A fallen biped in an active ragdoll leaves ragdoll mode without a placement request.
-// Exiting ragdoll can replace the component, so the object reads its component index afterwards.
-// If the component was built while the object was active, the game rebuilds it.
+// Leaving ragdoll rebuilds the bodies in the same component slot and refreshes the active-at-build bit.
+// The game rebuilds the bodies here if that bit is still set.
 // @retail 0x1c38a0
 void __stdcall havok_object_on_deactivation(long object_index)
 {
@@ -45,6 +45,7 @@ void __stdcall havok_object_on_deactivation(long object_index)
 			biped_exit_ragdoll(*index_address, false);
 	}
 	long component_index = object->havok_component_index;
-	if (component_index != NONE && (bool)((havok_component_get(component_index)->flags >> k_havok_component_was_active_at_build_bit) & 1))
+	if (component_index != NONE &&
+		(bool)((havok_component_get(component_index)->flags >> k_havok_component_was_active_at_build_bit) & 1))
 		havok_object_rebuild_component(*index_address, 0);
 }

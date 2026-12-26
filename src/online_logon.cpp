@@ -24,7 +24,7 @@
 #include "online_storage.h"
 #include "matchmaking_hopper.h"
 
-/* the services of the logon. The upload servers for game results belong to the last. */
+/* Result upload is the only optional service. online_logon_finish records which services it found. */
 s_online_service g_online_logon_service_table[k_online_service_count] =
 {
 	{ 0x2, 1, false },
@@ -86,7 +86,7 @@ void online_mutelists_refresh(XONLINE_USER *users)
 	}
 }
 
-// Returns the e_online_logon_users_status of the current logon.
+// Account management takes precedence over a waiting message. Other user errors leave the status unchanged.
 // @retail 0x6c6c0
 long online_get_logon_users_status(void)
 {
@@ -138,7 +138,8 @@ void online_get_service_ids(DWORD *service_ids)
 		service_ids[i] = g_online_logon_service_table[i].service_id;
 }
 
-// Gets the accounts stored on the console and its memory units, and returns how many. users has room for 16.
+// Gets the accounts stored on the console and its memory units and returns their count.
+// users must have room for k_maximum_stored_users accounts.
 // @retail 0x6c800
 DWORD online_get_users(XONLINE_USER *users)
 {
@@ -202,8 +203,8 @@ byte online_passcode_from_button(byte button)
 	else \
 		(result) = 126
 
-// Packs 32 bits for online_friend_get_presence_status. The time byte encodes the minutes in the state or, without
-// any, those of the session, which have codes of their own. It stays zero if neither is positive.
+// Packs 32 bits for online_friend_get_presence_status. A positive state time takes precedence over session time.
+// If neither is positive, the time code is zero, which the reader displays as one minute in the state.
 // Multiplayer mode and lobby privacy overwrite the top four bits of the state byte.
 // @retail 0x6cf00
 void online_presence_build(s_online_presence *presence, const s_online_presence_source *source)
@@ -280,7 +281,7 @@ void online_connect_to_service_20(void)
 /* Of an s_player_slot, read here as bytes. */
 enum
 {
-	k_player_slot_signed_in_bit = 5,            /* its user, an XONLINE_USER, is signed in */
+	k_player_slot_live_bit = 5,                 /* bit 4 marks the profile, bit 5 the online user */
 	k_player_slot_online_user_offset = 0x470
 };
 
@@ -326,7 +327,7 @@ long online_logon_add_user(long controller, XONLINE_USER *user)
 			users[controller] = *user;
 			for (long i = 0; i < XONLINE_MAX_LOGON_USERS; i++)
 			{
-				if (i != controller && (bool)((*(dword *)&g_player_slots[i] >> k_player_slot_signed_in_bit) & 1))
+				if (i != controller && (bool)((*(dword *)&g_player_slots[i] >> k_player_slot_live_bit) & 1))
 					users[i] =
 						*(const XONLINE_USER *)((const byte *)&g_player_slots[i] + k_player_slot_online_user_offset);
 			}
@@ -417,7 +418,7 @@ void online_file_task_finished(long result, long task_index)
 	}
 }
 
-/* Written this way to match the original's code. */
+/* Written this way to match the original's code. It closes the slot's clan and clan member tasks. */
 #pragma inline_depth(0)
 static __forceinline void online_controller_dispose_tasks(long controller)
 {
@@ -430,8 +431,8 @@ static __forceinline s_online_operation_record *online_task_lookup(long index)
 	return online_task_try_get(index);
 }
 
-// Signs a user out: closes the tasks of the controller and takes the user out of the logon, or
-// ends the logon if nobody else is left. Returns the task or NONE.
+// Closes the controller's friends and clan tasks and removes its user from the logon.
+// Returns the change-users task index, or NONE if the last user left or the task could not start.
 // @retail 0x6cc10
 long __stdcall online_logon_remove_user(long controller)
 {
@@ -440,9 +441,9 @@ long __stdcall online_logon_remove_user(long controller)
 	long result = NONE;
 	if (g_online_logon_task_index != result)
 	{
-		long previous = online_task_find(_online_task_type_friends_enumerate, controller);
-		if (previous != result)
-			online_task_close(previous);
+		long friends_task_index = online_task_find(_online_task_type_friends_enumerate, controller);
+		if (friends_task_index != result)
+			online_task_close(friends_task_index);
 		online_controller_dispose_tasks(controller);
 		XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
 		memset(users, 0, sizeof(users));
@@ -451,7 +452,7 @@ long __stdcall online_logon_remove_user(long controller)
 		do
 		{
 			const s_player_slot &slot = g_player_slots[i];
-			if (i != controller && (bool)((*(const dword *)&slot >> k_player_slot_signed_in_bit) & 1))
+			if (i != controller && (bool)((*(const dword *)&slot >> k_player_slot_live_bit) & 1))
 			{
 				users[i] = *(const XONLINE_USER *)((const byte *)&slot + k_player_slot_online_user_offset);
 				count++;

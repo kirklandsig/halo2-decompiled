@@ -7,7 +7,7 @@ struct c_havok_flushable_stream
     virtual void v0() = 0;
     virtual void v1() = 0;
     virtual void v2() = 0;
-    virtual long forwarded() = 0;
+    virtual long flush_stream() = 0;
 };
 
 struct c_havok_text_stream_flush_view
@@ -21,5 +21,5 @@ struct c_havok_text_stream_flush_view
 // @retail 0x2d9060
 long c_havok_text_stream_flush_view::havok_text_stream_flush_target()
 {
-    return stream->forwarded();
+    return stream->flush_stream();
 }

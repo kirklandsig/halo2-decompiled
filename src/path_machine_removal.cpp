@@ -19,7 +19,8 @@ struct s_path_node_binding_view
 };
 CHECK_SIZE(s_path_node_binding_view, 0x10);
 
-// A deleted machine may have several moving nodes in the same pathfinding table.
+// Clear every binding of the deleted machine. A machine can have several nodes in the table.
+// Path points that still refer to those entries will fall back to their stored coordinates.
 // @retail 0x2103d0
 void path_on_machine_deleted(long object_index)
 {

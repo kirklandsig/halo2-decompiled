@@ -9,7 +9,8 @@ c_havok_stdio_writer::c_havok_stdio_writer(const char *name)
 	file = fopen(name, "wb");
 }
 
-// A partial write leaves the stream open. A write of zero bytes detaches the file.
+// A short write keeps the stream open if any bytes were written.
+// A zero return from fwrite detaches the file and closes it if the writer owns it.
 // @retail 0x2d7ad0
 int c_havok_stdio_writer::write(const void *data, int count)
 {

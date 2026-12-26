@@ -14,8 +14,10 @@ static __forceinline void initialize_service_array(s_havok_growable_array *array
 {
 	array->data = 0;
 	array->size = 0;
+	// The high bit tells the destructor there is no owned storage to release.
 	array->capacity_and_flags = 0x80000000;
 }
+
 inline c_havok_default_error_handler::c_havok_default_error_handler()
 {
 	initialize_service_array((s_havok_growable_array *)&counts);

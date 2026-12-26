@@ -45,7 +45,8 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 #define BEAM_TAG_BYTES(tag) \
 	(*(byte **)((byte *)g_tag_instances + ((tag) & 0xffff) * (long)sizeof(s_tag_instance) + offsetof(s_tag_instance, bytes)))
 
-// Returns where the index of a material's template is. The tags of particles tell it through their interface.
+// The first word of s_material_shader_data holds the template index. Particles supply its address
+// through their tag interface.
 static __forceinline long const *effect_beam_get_material_reference(long tag)
 {
 	dword group = *(dword *)g_tag_instances[(short)tag].group_and_index;
@@ -65,7 +66,8 @@ void __stdcall effect_beam_on_material_draw(long tag, long context, long pass, l
 		pass, stage, entry, beam_index);
 }
 
-// Fills the draw record of a beam. Returns 1 only if the pass has a vertex shader for beams.
+// Fills the draw record. Accept the pass only if its second quad variant has at least one 16-byte
+// vertex instruction.
 // @retail 0x156ed0
 long __stdcall effect_beam_fill_material_record(long tag, long context, long pass, long stage,
 	long entry, long beam_index, s_sort_record *record)
@@ -189,6 +191,8 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 	// The identity: position and direction are in the world
 	real matrix[12] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
 	D3DDevice_SetVertexShaderConstant(_vertex_constant_shape_transform, matrix, 3);
+
+	// The shader asks effect_beam_on_shader_input for this beam's event progress as its system age.
 	g_function_context_storage.entry = beam_index;
 	shader_inputs_set_context(&g_function_context_storage.entry);
 	shader_pass_set(definition->material_tag, pass, stage, entry, 0, k_shader_scale_for_full_detail);

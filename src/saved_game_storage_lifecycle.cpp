@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* Map changes replace the string list for saved game labels. The menu rebuilds the built-in
-   file list, and shutdown waits for storage to finish before releasing the cache. */
+/* Map unload drops the string list for save labels. The main menu supplies a new list and
+   starts the built-in files with the default profile before adding the variant presets. */
 
 #include "base_definitions.h"
 #include "saved_game_storage.h"
@@ -33,7 +33,8 @@ void saved_game_initialize_for_menu(long saved_game_type_strings)
 
 void sound_system_update_while_waiting(void);
 
-// Waits for pending storage work, resets the subsystem flags and releases the saved game cache.
+// Wait for the storage idle flag before clearing both initialization flags.
+// Cache disposal also retains the locations of signed-in profiles.
 // @retail 0x215730
 void saved_game_storage_dispose(void)
 {

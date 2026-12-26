@@ -75,7 +75,8 @@ struct s_sound_listener
 	s_sound_listener_environment const *environments;
 };
 
-/* How many streams of each type (e_sound_channel_type) and how many voices to make. */
+/* sound_system_initialize supplies stream counts and voice counts in mono, stereo, WMA order.
+   The driver skips the three per-type voice counts at 0x6 and uses the standard voice count at 0xc. */
 struct s_sound_driver_counts
 {
 	short channels[k_sound_channel_type_count];
@@ -91,7 +92,7 @@ bool sound_effects_load_image(LPDIRECTSOUND direct_sound);
 void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound);
 void sound_driver_create_impulse_buffer(LPDIRECTSOUNDBUFFER *buffer_reference);
 
-// Asks the device whether the speakers are set up for surround sound. Returns false if it does not know.
+// Stores the speaker mode in surround. The return value says whether the query succeeded.
 PRIVATE __forceinline bool sound_driver_query_surround(void)
 {
 	DWORD speaker_flags;
@@ -157,8 +158,12 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 				SOUND_DRIVER_GLOBALS->standard_voice_count = voices;
 				for (long voice = 0; result && voice < counts->voices; voice++)
 					result = result && sound_driver_voice_create_buffer(voice);
+
+				/* The effects image can add a voice after the standard voices. */
 				sound_effects_create_input_voices(SOUND_DRIVER_GLOBALS->direct_sound);
-				/* the levels of the effect sends until sound_mix_apply sets those of the map */
+
+				/* Until sound_mix_apply supplies the map's settings, use these defaults.
+				   The three arrays form one s_sound_effect_settings, starting at effect_levels_a. */
 				SOUND_DRIVER_GLOBALS->effect_levels_a[0] = 0;
 				SOUND_DRIVER_GLOBALS->effect_levels_a[1] = k_half_gain_bits;
 				SOUND_DRIVER_GLOBALS->effect_levels_b[0] = 0;
@@ -191,7 +196,8 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 						spatial_description.dwSize = sizeof(spatial_description);
 						spatial_description.dwFlags = DSBCAPS_FXIN2 | DSBCAPS_CTRL3D;
 						spatial_description.dwInputMixBin = mixbin;
-						if (SUCCEEDED(SOUND_DRIVER_GLOBALS->direct_sound->CreateSoundBuffer(&spatial_description, spatial_buffer, NULL)))
+						if (SUCCEEDED(SOUND_DRIVER_GLOBALS->direct_sound->CreateSoundBuffer(
+							&spatial_description, spatial_buffer, NULL)))
 						{
 							(*spatial_buffer)->SetMaxDistance(FLT_MAX, DS3D_DEFERRED);
 							(*spatial_buffer)->SetMinDistance(FLT_MAX, DS3D_DEFERRED);
@@ -234,7 +240,8 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 						}
 					}
 				}
-				/* the impulse buffers, and all volumes at full */
+
+				/* The impulse buffers start silent. The four gains below start at full level. */
 				for (long impulse = 0; impulse < k_sound_driver_impulse_count; impulse++)
 				{
 					sound_driver_create_impulse_buffer(&SOUND_DRIVER_GLOBALS->impulse_buffers[impulse]);

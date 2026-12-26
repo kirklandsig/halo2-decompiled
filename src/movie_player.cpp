@@ -355,7 +355,7 @@ void bink_decode_frame(void)
 }
 
 // Without vertical sync, the synchronous poll waits for the next frame.
-// A skippable movie playing during a map copy also needs permission from the loader.
+// Skipping requires k_movie_flag_skippable; with k_movie_flag_allow_during_map_copy the loader must also allow it.
 // Unless k_movie_flag_keep_open is set, the last frame marks the movie for closing on the next poll.
 // @retail 0x155f80
 void bink_playback_poll_frame_and_skip(bool synchronous)
@@ -449,8 +449,9 @@ struct s_bink_image
 	s_bink_pixels pixels;
 };
 
-// Open the decoder, route its sound and prepare the first frame for display.
-// Movies allowed during map copying get a larger memory budget and a separate skip gate.
+/* Opening a movie sets up sound and decodes the first frame. k_movie_flag_allow_during_map_copy
+   permits playback during a map copy and raises the memory budget from 4 MB to 20 MB. A pending
+   copy or k_movie_flag_start_unskippable clears can_skip until the loader finishes waiting. */
 // @retail 0x156090
 void bink_playback_open_movie(char const *name, dword flags)
 {

@@ -49,6 +49,8 @@ void __cdecl havok_triangle_type_init_description(void *memory)
 	new (memory) s_havok_default_triangle_info;
 }
 
+// The creation callback reads the same three corners as first and second in the base
+// settings and third here.
 struct s_havok_triangle_creation_info : s_havok_rounded_primitive_settings
 {
 	__m128 third;

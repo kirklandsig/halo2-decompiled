@@ -10,8 +10,8 @@
 #define k_collision_model_bsp_entry_size 0x44
 #define k_collision_model_bsp_data_offset 4
 
-/* A permutation of a region: its BSPs (0x44 bytes each, the BSP itself at +4), and for each BSP 0x70 bytes in
-   bsp_trees, where its shapes are built. */
+/* The two arrays run in parallel. Each entry in bsps starts with the node index and three padding
+   bytes. The corresponding entry in bsp_trees holds the surface collection, tree and wrapper. */
 struct s_permutation_physics_shapes
 {
 	byte field_0[8];

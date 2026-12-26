@@ -31,7 +31,8 @@ struct s_byte_swap_definition
 	long unknown10;
 };
 
-/* The size counts bytes in the recording and the offset gives the destination in the control.
+/* size gives the byte count to copy, independently of definition->size. For example, the first
+   field uses the byte swap definition but occupies a long. offset is the destination in the control.
    An offset of NONE skips the recorded bytes. A size of NONE ends the list. */
 struct s_recorded_field
 {
@@ -90,7 +91,7 @@ s_byte_swap_definition g_recorded_animation_swap_def_vector3d =
 	g_byte_swap_real_vector3d_name, sizeof(vector3f), g_recorded_animation_swap_codes_vector3d_table, k_byte_swap_signature, 0
 };
 
-/* Version 1 stores the animation mode, aiming mode, control flags, weapon set and both weapon slots.
+/* Version 1 stores the stance identifier, aiming mode, control flags, weapon set and both weapon slots.
    After two unused bytes come two movement components and the facing, aiming and looking vectors.
    Vertical movement stays zero. */
 s_recorded_field g_recorded_animation_control_v1_fields_table[] =
@@ -139,18 +140,18 @@ s_recorded_field *g_recorded_animation_version_fields_table[k_recorded_animation
 	g_recorded_animation_version_4_fields
 };
 
-// Read the field lists in order, treating version zero as version one. Recordings before
+// Read the field lists through control_version, treating zero as one. Control layouts before
 // version four leave zoom at NONE. Skipped fields still consume bytes from the stream.
 // @retail 0x2c4e10
-void recorded_animation_read_unit_control(playback_unit_control_view *control, byte const **cursor, byte version)
+void recorded_animation_read_unit_control(playback_unit_control_view *control, byte const **cursor, byte control_version)
 {
 	// Both event decoders pass the same unit control buffer.
 	memset(control, 0, sizeof(s_unit_control_input));
 	((s_unit_control_input *)control)->magnification_step = NONE;
 
 	for (short version_index = 0;
-		version_index < (version > k_recorded_animation_minimum_control_version ?
-			version : k_recorded_animation_minimum_control_version);
+		version_index < (control_version > k_recorded_animation_minimum_control_version ?
+			control_version : k_recorded_animation_minimum_control_version);
 		version_index++)
 	{
 		for (s_recorded_field const *field = g_recorded_animation_version_fields_table[version_index];

@@ -986,7 +986,7 @@ void c_pause_game_screen::update_tree()
 	pause_game_screen_update_objectives(this);
 }
 
-/* B or Back closes the pause menu. */
+/* B or Back starts the closing animation on both pause screens. */
 // @retail 0x232102
 bool c_pause_game_screen::handle_event(s_widget_event *event)
 {
@@ -1020,7 +1020,7 @@ void c_handicap_settings_screen::on_loaded()
 	c_ui_screen::on_loaded();
 }
 
-/* The subtitle is another one for a player who is on Xbox Live and is not a guest. */
+/* Both pause screens show another text for players who are on Xbox Live and are not guests. */
 // @retail 0x232928
 void c_pause_game_screen::load(void *parameters)
 {

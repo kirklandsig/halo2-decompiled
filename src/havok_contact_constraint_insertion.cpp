@@ -47,7 +47,7 @@ static __forceinline void havok_contact_properties_copy_backward(s_havok_contact
 	}
 }
 
-// The property `offset` bytes into the storage. Written this way to match the original's code.
+// offset counts bytes from the first property.
 static __forceinline s_havok_contact_property *havok_contact_property_at_offset(contact_property_array *elements, long offset)
 {
 	return (s_havok_contact_property *)((char *)elements->data + offset);
@@ -71,8 +71,9 @@ static __forceinline s_havok_contact_property *havok_contact_properties_insert_s
 	return havok_contact_property_at_offset(elements, offset);
 }
 
-// Returns the id and supplies pointers to the point and its properties. Only impulse and bias start
-// at zero unconditionally. A flag of 1 pairs the point with the preceding point for the solver.
+// Returns the id and supplies pointers for the manager to fill in the geometry and material.
+// Impulse and bias start at zero. A point pairs with its predecessor unless that point already
+// pairs with the one before it.
 // @retail 0x31be80
 long s_havok_contact_constraint_prefix::add(s_havok_solver_contact_point **point,
 	s_havok_contact_property **property)
@@ -81,6 +82,8 @@ long s_havok_contact_constraint_prefix::add(s_havok_solver_contact_point **point
 	sizes.term_bytes = 0;
 	sizes.operation_bytes = 0;
 	sizes.result_count = 0;
+	// The island needs the peak for the whole constraint after insertion. The other three
+	// fields count only the extra space. The 0xb0 includes the new point's 0x30 bytes.
 	sizes.maximum_term_bytes = property_count * k_contact_row_term_bytes + k_added_contact_base_maximum_term_bytes;
 	// Each point needs a row. The second also reserves a row for turning friction.
 	if (property_count == 1)

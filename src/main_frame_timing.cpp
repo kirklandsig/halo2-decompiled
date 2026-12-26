@@ -96,11 +96,11 @@ __int64 g_main_time_wait_end_vblank_count;
 // @retail 0x12b2e0
 void main_time_wait_for_vblank(void)
 {
-	__int64 elapsed;
+	__int64 vblanks_past_target;
 	short late_vblanks;
 
 	g_main_time_wait_begin_vblank_count = VBLANK_COUNT + 1;
-	// The repeated test matches the original's code.
+	// The repeated test matches the original's code. The display callback can advance the count between reads.
 	if (VBLANK_COUNT < LAST_FRAME_VBLANK_COUNT - 1)
 	{
 		while (VBLANK_COUNT < LAST_FRAME_VBLANK_COUNT - 1)
@@ -108,9 +108,9 @@ void main_time_wait_for_vblank(void)
 		}
 	}
 	g_main_time_wait_end_vblank_count = VBLANK_COUNT + 1;
-	elapsed = g_main_time_wait_end_vblank_count - LAST_FRAME_VBLANK_COUNT;
-	late_vblanks = (short)(elapsed < 0 ? 0 : (elapsed > k_maximum_late_vblanks ?
-		k_maximum_late_vblanks : elapsed));
+	vblanks_past_target = g_main_time_wait_end_vblank_count - LAST_FRAME_VBLANK_COUNT;
+	late_vblanks = (short)(vblanks_past_target < 0 ? 0 : (vblanks_past_target > k_maximum_late_vblanks ?
+		k_maximum_late_vblanks : vblanks_past_target));
 	if (g_frame_timing.frame_interval > 0 && !late_vblanks)
 	{
 		g_frame_timing.frame_due = true;
@@ -154,17 +154,19 @@ short g_video_refresh_rate;
 long g_main_time_last_game_time;
 __int64 g_main_time_last_update_vblank_count;
 
-/* A frame accounts for at most ten seconds of elapsed time even after a long stall. */
+/* The next interval starts at the later of the last target and the first blank after the wait.
+   If the display has passed the new target, its count takes precedence. The result is the
+   frame length in seconds, limited to the range 0 to 10. */
 // @retail 0x12b0e0
 real main_time_advance_frame(void)
 {
 	real frame_seconds;
-	// The two clock reads match the original's code.
+	// The two clock reads match the original's code. Only the second supplies the saved millisecond timestamp.
 	dword now = GetTickCount();
-	__int64 target = LAST_FRAME_VBLANK_COUNT > g_main_time_wait_end_vblank_count ? LAST_FRAME_VBLANK_COUNT :
+	__int64 base_vblank = LAST_FRAME_VBLANK_COUNT > g_main_time_wait_end_vblank_count ? LAST_FRAME_VBLANK_COUNT :
 		g_main_time_wait_end_vblank_count;
-	__int64 next;
-	__int64 ticks;
+	__int64 target_vblank;
+	__int64 extended_milliseconds;
 	long game_time;
 	long rate;
 	real elapsed;
@@ -174,8 +176,7 @@ real main_time_advance_frame(void)
 	else
 		game_time = 0;
 
-	// When synchronized, schedule the next swap from the later of the target and the wait.
-	next = target;
+	target_vblank = base_vblank;
 	if (main_time_is_synced_to_vblank())
 	{
 		g_frame_timing.requested_interval = g_runtime_device_configuration.interval;
@@ -185,30 +186,29 @@ real main_time_advance_frame(void)
 			g_frame_timing.requested_interval = g_frame_timing.requested_interval > k_minimum_vblank_interval ?
 				g_frame_timing.requested_interval : k_minimum_vblank_interval;
 		g_frame_timing.frame_interval = g_frame_timing.requested_interval;
-		next = target + g_frame_timing.frame_interval;
+		target_vblank = base_vblank + g_frame_timing.frame_interval;
 	}
 
 	// Carry a wrap of the millisecond clock into the high half of the timestamp.
 	now = GetTickCount();
-	ticks = now;
-	ticks |= g_main_time_last_tick_count.value & k_tick_count_high_mask;
-	if (ticks < g_main_time_last_tick_count.value)
-		ticks += k_tick_count_wrap;
+	extended_milliseconds = now;
+	extended_milliseconds |= g_main_time_last_tick_count.value & k_tick_count_high_mask;
+	if (extended_milliseconds < g_main_time_last_tick_count.value)
+		extended_milliseconds += k_tick_count_wrap;
 
-	// A missed target counts as extra frame time.
-	if (VBLANK_COUNT > next)
-		next = VBLANK_COUNT;
+	if (VBLANK_COUNT > target_vblank)
+		target_vblank = VBLANK_COUNT;
 	rate = g_video_refresh_rate;
 	// The display runs at 50 or 60 Hz. An unknown rate defaults to 60 Hz.
 	if (rate <= 0)
 		rate = k_default_video_refresh_rate;
 	real frequency = rate;
-	elapsed = (real)(next - LAST_FRAME_VBLANK_COUNT) / frequency;
+	elapsed = (real)(target_vblank - LAST_FRAME_VBLANK_COUNT) / frequency;
 	frame_seconds = 0.0f > elapsed ? 0.0f : (elapsed > k_maximum_frame_seconds ? k_maximum_frame_seconds : elapsed);
 
 	g_main_time_last_game_time = game_time;
-	LAST_FRAME_VBLANK_COUNT = next;
-	g_main_time_last_tick_count.value = ticks;
+	LAST_FRAME_VBLANK_COUNT = target_vblank;
+	g_main_time_last_tick_count.value = extended_milliseconds;
 	g_main_time_last_update_vblank_count = VBLANK_COUNT;
 	return frame_seconds;
 }

@@ -36,7 +36,8 @@ enum
 
 struct s_batch_contact;
 
-// The fourth component of position is the distance.
+// The first three components give the point on the second shape. The fourth is the signed
+// separation between the shapes.
 struct s_havok_distance_contact
 {
 	__m128 position;
@@ -66,7 +67,9 @@ struct s_query_collector_entries
 	{
 		if (!(capacity_and_flags & k_havok_array_unowned_flag))
 		{
-			g_havok_memory_allocator->release_block((long)data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_distance_contact), _havok_allocator_tag_array);
+			g_havok_memory_allocator->release_block((long)data,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_distance_contact),
+				_havok_allocator_tag_array);
 		}
 	}
 };
@@ -177,9 +180,10 @@ struct s_havok_distance_collector
 // @retail 0x183910
 bool havok_component_find_closest_point(long component_index, point3f const *query_point, point3f *closest_point, vector3f *closest_normal)
 {
-	s_havok_distance_context *p = ((s_havok_query_world_view *)g_physics_simulation_world)->collision_settings;
-	s_havok_distance_context context = *p;
-	s_havok_query_component_view *component = &((s_havok_query_component_view *)g_havok_components->data)[component_index & k_datum_index_mask];
+	s_havok_distance_context *world_settings = ((s_havok_query_world_view *)g_physics_simulation_world)->collision_settings;
+	s_havok_distance_context context = *world_settings;
+	s_havok_query_component_view *component =
+		&((s_havok_query_component_view *)g_havok_components->data)[component_index & k_datum_index_mask];
 	bool is_found = false;
 	if (TEST_FIELD_BIT(component->flags.is_in_world))
 	{
@@ -207,7 +211,7 @@ bool havok_component_find_closest_point(long component_index, point3f const *que
 		context.tolerance = FLT_MAX;
 		real smallest_distance = FLT_MAX;
 
-		// Query each nonfixed body and keep the contact with the smallest distance.
+		// The sphere goes first so the returned point lies on the object's body.
 		for (long body_index = 0; body_index < component->rigid_body_count; ++body_index)
 		{
 			if (!component->rigid_bodies[body_index].rigid_body->is_immovable)
@@ -218,10 +222,13 @@ bool havok_component_find_closest_point(long component_index, point3f const *que
 				found_contacts.entries.capacity_and_flags = k_havok_array_unowned_flag | k_inline_contact_count;
 				found_contacts.entries.count = 0;
 				found_contacts.maximum = FLT_MAX;
+				// The shape pointer is the first field of the collidable body passed to the query.
 				c_havok_query_shape_view **body_shape = &component->rigid_bodies[body_index].rigid_body->collision_shape;
 				long body_shape_type = (*body_shape)->function_5();
 				long volume_shape_type = volume_shape->function_5();
-				context.dispatcher->closest_point_queries[volume_shape_type][body_shape_type](&volume.collidable.body, body_shape, &context, &found_contacts);
+				context.dispatcher->closest_point_queries[volume_shape_type][body_shape_type](
+					&volume.collidable.body, body_shape, &context, &found_contacts);
+
 				s_havok_distance_contact *contacts = (s_havok_distance_contact *)found_contacts.entries.data;
 				for (long contact_index = 0; contact_index < found_contacts.entries.count; ++contact_index)
 				{

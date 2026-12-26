@@ -108,9 +108,14 @@ void havok_recover_pending_islands()
 							hkRigidBody *body = island->bodies[i];
 							if (!body->m_fixed)
 							{
-								long object_index = havok_component_get(havok_entity_property_get((hkEntity *)body, HAVOK_PROPERTY_COMPONENT_INDEX))->object_index;
-								s_havok_island_object_header *object_header = &((s_havok_island_object_header *)g_object_headers->data)[object_index & k_datum_index_mask];
-								bool cleanup_selection = pass_index > _recovery_pass_defer_bipeds_and_machines || !(((1 << object_header->object_type) & k_object_biped_flag) || ((1 << object_header->object_type) & k_object_machine_flag));
+								long object_index = havok_component_get(
+									havok_entity_property_get((hkEntity *)body, HAVOK_PROPERTY_COMPONENT_INDEX))->object_index;
+								s_havok_island_object_header *object_header =
+									&((s_havok_island_object_header *)g_object_headers->data)[object_index & k_datum_index_mask];
+								bool cleanup_selection = pass_index > _recovery_pass_defer_bipeds_and_machines ||
+									!(((1 << object_header->object_type) & k_object_biped_flag) ||
+										((1 << object_header->object_type) & k_object_machine_flag));
+
 								// Several bodies can share an object. Check both lists for duplicates.
 								bool existing_entry = false;
 								long entry_index;
@@ -143,7 +148,9 @@ void havok_recover_pending_islands()
 							break;
 						pass_index++;
 					} while (pass_index < k_recovery_pass_count);
-					// Rebuild client copies with fixed motion; detach and delete other selected objects.
+
+					// Rebuild client copies with fixed motion. Detach the other selected objects
+					// and request their deletion.
 					for (long i = 0; i < cleanup_count; i++)
 					{
 						long object_index = cleanup_objects[i];
@@ -175,6 +182,7 @@ void havok_recover_pending_islands()
 								object->havok_component_index = NONE;
 							}
 							object = havok_object_get(object_index);
+							// Clearing havok_flag above also clears this bit if the component owner is this object.
 							if (((s_object_common_datum *)object)->rigid_body_flags_low & k_havok_object_counted_flag)
 							{
 								object->havok_flag = false;
@@ -189,7 +197,8 @@ void havok_recover_pending_islands()
 							object_request_deletion(object_index);
 						}
 					}
-					// Remove deferred objects from the world and reinsert them.
+
+					// Only a successful first pass leaves bipeds or machines to reinsert.
 					for (long i = 0; i < reinsert_count; i++)
 					{
 						long object_index = reinsert_objects[i];

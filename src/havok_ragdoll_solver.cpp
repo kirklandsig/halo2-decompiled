@@ -10,7 +10,8 @@ static __forceinline __m128 scale_joint_axis(float factor, __m128 const &axis)
 	return _mm_mul_ps(_mm_shuffle_ps(scalar, scalar, 0), axis);
 }
 
-// Swing limits use dot products. The cone's upper bound of 100 leaves only the lower limit active.
+// The two twist axes give the cone cosine. A's twist axis and B's plane axis give the plane sine.
+// The cone's upper bound of 100 leaves only the lower limit active.
 // Skip a limit when the cross product is too small to give a stable rotation axis.
 // @retail 0x312e00
 void c_havok_ragdoll::build_swing_limits(__m128 const &twist, __m128 const &cone, __m128 const &plane,
@@ -18,14 +19,14 @@ void c_havok_ragdoll::build_swing_limits(__m128 const &twist, __m128 const &cone
 {
 	{
 		__m128 axis = joint_cross(twist, cone);
-		float norm;
-		_mm_store_ss(&norm, joint_sum_three(_mm_mul_ps(axis, axis)));
-		if (!(norm < 1.1920928955078125e-7f))
+		float axis_length_squared;
+		_mm_store_ss(&axis_length_squared, joint_sum_three(_mm_mul_ps(axis, axis)));
+		if (!(axis_length_squared < 1.1920928955078125e-7f))
 		{
 			s_havok_angular_limit_input range;
 			float error;
 			_mm_store_ss(&error, joint_sum_three(_mm_mul_ps(twist, cone)));
-			range.axis = scale_joint_axis(1.0f / sqrtf(norm), axis);
+			range.axis = scale_joint_axis(1.0f / sqrtf(axis_length_squared), axis);
 			range.error = error;
 			range.minimum = cone_limit;
 			range.maximum = 100.0f;
@@ -34,14 +35,14 @@ void c_havok_ragdoll::build_swing_limits(__m128 const &twist, __m128 const &cone
 	}
 	{
 		__m128 axis = joint_cross(twist, plane);
-		float norm;
-		_mm_store_ss(&norm, joint_sum_three(_mm_mul_ps(axis, axis)));
-		if (!(norm < 1.1920928955078125e-7f))
+		float axis_length_squared;
+		_mm_store_ss(&axis_length_squared, joint_sum_three(_mm_mul_ps(axis, axis)));
+		if (!(axis_length_squared < 1.1920928955078125e-7f))
 		{
 			s_havok_angular_limit_input range;
 			float error;
 			_mm_store_ss(&error, joint_sum_three(_mm_mul_ps(twist, plane)));
-			range.axis = scale_joint_axis(1.0f / sqrtf(norm), axis);
+			range.axis = scale_joint_axis(1.0f / sqrtf(axis_length_squared), axis);
 			range.error = error;
 			range.minimum = plane_low;
 			range.maximum = plane_high;
@@ -57,12 +58,16 @@ void c_havok_ragdoll::build(s_havok_solver_input const *input, s_havok_solver_ou
 {
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
 	s_havok_joint_body_view const *a = (s_havok_joint_body_view const *)body_a;
+	// Each body stores its pivot, plane axis and twist axis consecutively. Only the pivot needs translation.
 	__m128 world_a[3], world_b[3];
 	rotate_joint_vectors(world_a, &pivot_a, a->transform(), 3);
 	world_a[0] = _mm_add_ps(world_a[0], a->transform()->translation);
 	rotate_joint_vectors(world_b, &pivot_b, ((s_havok_joint_body_view const *)body_b)->transform(), 3);
 	world_b[0] = _mm_add_ps(world_b[0], ((s_havok_joint_body_view const *)body_b)->transform()->translation);
+
 	build_swing_limits(world_a[2], world_b[2], world_b[1], input, output);
+
+	// Project B's plane axis onto the plane perpendicular to the twist bisector.
 	{
 		s_havok_angular_limit_input range;
 		range.axis = world_a[2];
@@ -78,7 +83,10 @@ void c_havok_ragdoll::build(s_havok_solver_input const *input, s_havok_solver_ou
 		range.axis = axis;
 		havok_solver_add_angular_limits(&range, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 	}
-	havok_solver_constrain_world_pivots(&world_a[0], &world_b[0], (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+
+	havok_solver_constrain_world_pivots(&world_a[0], &world_b[0],
+		(s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+
 	if (friction > 0.0f)
 	{
 		s_havok_angular_friction_input friction_rows;
@@ -86,6 +94,7 @@ void c_havok_ragdoll::build(s_havok_solver_input const *input, s_havok_solver_ou
 		friction_rows.axes = a->transform()->rotation;
 		friction_rows.count = 3;
 		friction_rows.values = (s_havok_friction_axis_result const *)&results[6];
-		havok_solver_add_angular_friction(&friction_rows, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+		havok_solver_add_angular_friction(&friction_rows,
+			(s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 	}
 }

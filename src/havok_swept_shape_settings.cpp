@@ -30,7 +30,8 @@ public:
 	void havok_swept_shape_set_settings(s_havok_sweep_settings const *settings);
 };
 
-// Store the squares of the full and reduced thresholds for comparisons with squared speed.
+// The swept pair agent compares squared speed with the full threshold squared.
+// The shape also stores the square of the threshold minus the reduction.
 // @retail 0x2dbcf0
 void c_havok_swept_shape::havok_swept_shape_set_settings(s_havok_sweep_settings const *settings)
 {

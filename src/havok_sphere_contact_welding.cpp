@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// The sphere welder filters contacts with a collection of triangles. It keeps face contacts and
-// checks whether a contact at the same or a smaller distance already accounts for an edge or vertex hit.
+// The sphere welder filters triangle contacts in a wrapped collection. It keeps face hits
+// and discards edge or vertex hits already covered by a closer or equally close contact.
+// Other shapes report their contacts directly.
 #include "havok_bounded_pair_agent.h"
 #include "havok_growable_array.h"
 #include "havok_agent_queries.h"
@@ -198,7 +199,8 @@ struct s_havok_triangle_contact_array
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_triangle_contact_candidate), 0x12);
+			g_havok_block_allocator->release_block(data,
+				(capacity_and_flags & 0x7fffffff) * sizeof(s_havok_triangle_contact_candidate), 0x12);
 		}
 	}
 };
@@ -296,7 +298,8 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 		c_havok_sphere_weld_shape const *shape = container->child->part(entry->key, buffer);
 		part.set_shape(shape, entry->key);
 		c_havok_sphere_weld_shape const *a_shape = a->shape;
-		if (havok_sphere_welder_get_factory(input->dispatcher, a_shape->kind(), shape->kind()) == (s_havok_transform_child_factory)havok_sphere_triangle_agent_create)
+		if (havok_sphere_welder_get_factory(input->dispatcher, a_shape->kind(), shape->kind())
+			== (s_havok_transform_child_factory)havok_sphere_triangle_agent_create)
 		{
 			if (contacts.size == (long)(contacts.capacity_and_flags & 0x7fffffff))
 			{
@@ -308,9 +311,11 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 			contacts.data[index].agent = agent;
 			contacts.data[index].part = shape;
 			contacts.data[index].key = entry->key;
-			contacts.data[index].point.value.m128_f32[3] = 3.40282347e+38f;
+			// A miss leaves the distance untouched. Sort it after all hits but keep its agent for cleanup.
+			contacts.data[index].point.value.m128_f32[3] = k_real_max;
 			s_havok_triangle_contact_candidate *contact = &contacts.data[index];
-			contact->found = havok_sphere_triangle_get_contact((s_havok_sphere_triangle_test_body const *)a, (s_havok_sphere_triangle_test_body const *)&part,
+			contact->found = havok_sphere_triangle_get_contact(
+				(s_havok_sphere_triangle_test_body const *)a, (s_havok_sphere_triangle_test_body const *)&part,
 				(s_havok_sphere_triangle_test_input const *)input, agent->terms, (s_havok_sphere_triangle_test_contact *)contact);
 		}
 		else
@@ -320,13 +325,13 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 	}
 
 	// Move redundant edge and vertex hits past the active range so their IDs can be released later.
-	long count = contacts.size;
-	for (long i = 0; i < count; i++)
+	long active_count = contacts.size;
+	for (long i = 0; i < active_count; i++)
 	{
 		s_havok_triangle_contact_candidate *first = &contacts.data[i];
 		float closest_distance = first->point.value.m128_f32[3];
 		long closest = i;
-		for (long j = i; j < count; j++)
+		for (long j = i; j < active_count; j++)
 		{
 			if (contacts.data[j].point.value.m128_f32[3] < closest_distance)
 			{
@@ -336,13 +341,14 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 		}
 		havok_sphere_welder_swap_candidates(contacts.data[closest], *first);
 		s_havok_triangle_contact_candidate const *closer = &contacts.data[i];
-		for (long j = i + 1; j < count; )
+		for (long j = i + 1; j < active_count; )
 		{
-			if (contacts.data[j].found == 2 && havok_weld_contact_is_redundant(&contacts.data[j], closer, input->settings->plane_tolerance).value)
+			if (contacts.data[j].found == 2
+				&& havok_weld_contact_is_redundant(&contacts.data[j], closer, input->settings->plane_tolerance).value)
 			{
 				contacts.data[j].found = 0;
-				havok_sphere_welder_swap_candidates(contacts.data[j], contacts.data[count - 1]);
-				count--;
+				havok_sphere_welder_swap_candidates(contacts.data[j], contacts.data[active_count - 1]);
+				active_count--;
 				continue;
 			}
 			j++;
@@ -362,6 +368,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 			{
 				part.parent = b;
 				part.placement = b->placement;
+				// Fetch the part again because later queries may have reused its temporary buffer.
 				c_havok_sphere_weld_shape const *shape = container->child->part(contacts.data[k].key, buffer);
 				s_havok_triangle_contact_candidate *added = &contacts.data[k];
 				part.set_shape(shape, added->key);

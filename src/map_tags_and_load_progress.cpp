@@ -20,7 +20,7 @@
 #include "cache_file_record.h"
 #include "saved_preferences.h"
 
-#define k_physical_address_high_bit 0x80000000
+#define k_physical_address_high_bit_mask 0x80000000
 #define k_tag_index_mask 0xffff
 
 enum
@@ -102,7 +102,7 @@ static __forceinline void *physical_memory_malloc_low(long size, dword protect)
 		result = (void *)address;
 		if (address)
 		{
-			result = (void *)(address | k_physical_address_high_bit);
+			result = (void *)(address | k_physical_address_high_bit_mask);
 			if (result)
 				XPhysicalProtect(result, aligned_size, protect);
 		}
@@ -315,7 +315,6 @@ long cache_list_find_next(s_tag_iterator *iterator)
 			if (iterator->group_tag != NONE)
 			{
 				s_cache_tag_group *group = cache_tag_group_get(instance->group_tag);
-				// Keep the three comparisons here so the loop can skip straight to the next slot.
 				if (iterator->group_tag != group->group_tag &&
 					iterator->group_tag != group->parent_group_tags[0] &&
 					iterator->group_tag != group->parent_group_tags[1])

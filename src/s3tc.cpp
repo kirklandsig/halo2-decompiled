@@ -87,7 +87,7 @@ void s3tc_decode_dxt1_pixel(S3TCBlockRGB const *block, S3TC_COLOR *pixel, short 
 	}
 	else
 	{
-		// The shorter palette has one midpoint and a transparent black entry.
+		// Average the endpoints rounding down. The fourth entry is transparent black.
 		channel = 0;
 		do
 		{
@@ -121,7 +121,7 @@ void s3tc_decode_dxt3_pixel(S3TCBlockRGBA_explicit const *block, S3TC_COLOR *pix
 void s3tc_decode_dxt5_pixel(S3TCBlockRGBA_interpolated const *block, S3TC_COLOR *pixel, short column, short row)
 {
 	word alphas[k_s3tc_dxt5_alpha_palette_count];
-	long alpha_index_bits;
+	long packed_alpha_indices;
 
 	s3tc_decode_dxt1_pixel(&block->rgb, pixel, column, row);
 	alphas[0] = block->alpha0;
@@ -148,15 +148,15 @@ void s3tc_decode_dxt5_pixel(S3TCBlockRGBA_interpolated const *block, S3TC_COLOR 
 	// Two rows of three-bit indices fit in three bytes. Read only the half containing this pixel.
 	if (row < k_s3tc_half_block_rows)
 	{
-		alpha_index_bits = (block->alpha_indices[2] << 16) | (block->alpha_indices[1] << 8) | block->alpha_indices[0];
-		pixel->a = (byte)alphas[(alpha_index_bits >>
+		packed_alpha_indices = (block->alpha_indices[2] << 16) | (block->alpha_indices[1] << 8) | block->alpha_indices[0];
+		pixel->a = (byte)alphas[(packed_alpha_indices >>
 			((column + k_s3tc_block_dimension * row) *
 			k_s3tc_dxt5_alpha_index_bits)) & k_s3tc_dxt5_alpha_index_mask];
 	}
 	else
 	{
-		alpha_index_bits = (block->alpha_indices[5] << 16) | (block->alpha_indices[4] << 8) | block->alpha_indices[3];
-		pixel->a = (byte)alphas[(alpha_index_bits >>
+		packed_alpha_indices = (block->alpha_indices[5] << 16) | (block->alpha_indices[4] << 8) | block->alpha_indices[3];
+		pixel->a = (byte)alphas[(packed_alpha_indices >>
 			((column + k_s3tc_block_dimension * row - k_s3tc_half_block_pixel_count) *
 			k_s3tc_dxt5_alpha_index_bits)) & k_s3tc_dxt5_alpha_index_mask];
 	}

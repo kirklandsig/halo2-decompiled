@@ -54,11 +54,11 @@ void c_query_point::inverse_transform(const c_query_transform *matrix, const __m
 	__m128 t3 = _mm_shuffle_ps(c2, c2, 0xee);
 	__m128 row_0 = _mm_shuffle_ps(t0, t1, 0x88);
 	__m128 row_1 = _mm_shuffle_ps(t0, t1, 0xdd);
-	__m128 r2 = _mm_shuffle_ps(t2, t3, 0x88);
+	__m128 row_2 = _mm_shuffle_ps(t2, t3, 0x88);
 	value = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(row_0, _mm_shuffle_ps(d, d, 0x00)),
 		_mm_mul_ps(row_1, _mm_shuffle_ps(d, d, 0x55))),
-		_mm_mul_ps(r2, _mm_shuffle_ps(d, d, 0xaa)));
+		_mm_mul_ps(row_2, _mm_shuffle_ps(d, d, 0xaa)));
 }
 
 // @retail 0x2da6e0
@@ -83,10 +83,10 @@ void s_havok_turned_direction::inverse_rotate(const c_query_transform *matrix, c
 	__m128 t3 = _mm_shuffle_ps(c2, c2, 0xee);
 	__m128 row_0 = _mm_shuffle_ps(t0, t1, 0x88);
 	__m128 row_1 = _mm_shuffle_ps(t0, t1, 0xdd);
-	__m128 r2 = _mm_shuffle_ps(t2, t3, 0x88);
+	__m128 row_2 = _mm_shuffle_ps(t2, t3, 0x88);
 	__m128 d = *direction;
 	value = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(row_0, _mm_shuffle_ps(d, d, 0x00)),
 		_mm_mul_ps(row_1, _mm_shuffle_ps(d, d, 0x55))),
-		_mm_mul_ps(r2, _mm_shuffle_ps(d, d, 0xaa)));
+		_mm_mul_ps(row_2, _mm_shuffle_ps(d, d, 0xaa)));
 }

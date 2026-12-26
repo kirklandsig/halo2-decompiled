@@ -47,7 +47,9 @@ void hud_reset_for_map(void)
 	flags->draw_items = !g_hud_items_disabled;
 	flags->tutorials_enabled = false;
 	flags->draw_messages = true;
-	g_hud_tag_settings = (s_hud_globals_definition *)g_tag_instances[interface_globals_tag_at(_interface_tag_hud_globals) & 0xffff].bytes;
+
+	g_hud_tag_settings = (s_hud_globals_definition *)
+		g_tag_instances[interface_globals_tag_at(_interface_tag_hud_globals) & 0xffff].bytes;
 	memset(g_hud_state, 0, sizeof(s_hud_state));
 	memset(g_hud_player_waypoints, NONE, k_hud_user_count * sizeof(s_nav_points));
 	memset(g_motion_sensor_globals, 0, k_motion_sensor_globals_size);
@@ -59,17 +61,17 @@ void hud_reset_for_map(void)
 // @retail 0x1917b2
 void hud_tick_all_players(void)
 {
-	long player_index;
+	long local_player_index;
 
 	motion_sensor_sample_players();
 	new_hud_update();
 	g_hud_state->next_sequence = 0;
-	for (player_index = 0; player_index < k_hud_user_count; player_index++)
+	for (local_player_index = 0; local_player_index < k_hud_user_count; local_player_index++)
 	{
-		hud_nav_refresh_waypoint_visibility(player_index);
+		hud_nav_refresh_waypoint_visibility(local_player_index);
 		if (g_hud_visibility_flags->draw_messages)
 		{
-			hud_messages_update(player_index);
+			hud_messages_update(local_player_index);
 		}
 	}
 }

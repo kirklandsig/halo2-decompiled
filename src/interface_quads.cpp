@@ -29,8 +29,8 @@ enum
 	k_divider_half_width = 1
 };
 
-// Draws the black lines between the views of several players. With three players, only the
-// bottom half of layout 1 or the right half of the other layout gets a second divider.
+// Draws the black lines between player views. With three players, the second divider splits
+// the bottom row in layout 1 or the right column in layout 2.
 // @retail 0x13e635
 void split_screen_draw_dividers(void)
 {
@@ -111,7 +111,8 @@ struct s_bitmap_quad_vertex
 // The bounds are fractions of the original bitmap. Null bounds draw the whole bitmap.
 // The alpha value ranges from 0 for transparent to 1 for opaque.
 // @retail 0x13e703
-void bitmap_draw_about_origin(byte const *bitmap, s_bitmap_screen_position const *screen_position, box2f const *bounds, real scale, real angle, real alpha)
+void bitmap_draw_about_origin(byte const *bitmap, s_bitmap_screen_position const *screen_position,
+	box2f const *bounds, real scale, real angle, real alpha)
 {
 	box2f full_bounds = { 0.0f, 1.0f, 0.0f, 1.0f };
 	real sine = (real)sin(angle);
@@ -120,6 +121,7 @@ void bitmap_draw_about_origin(byte const *bitmap, s_bitmap_screen_position const
 		bounds = &full_bounds;
 	dword vertex_color = ((dword)(alpha * 255.0f) << 24) | 0xffffff;
 	s_bitmap_quad_vertex vertices[4];
+	// Visit the bitmap corners clockwise from the top left before rotating them about the registration point.
 	for (short corner = 0; corner < 4; corner++)
 	{
 		real u = ((corner + 1) & 2) ? bounds->x1 : bounds->x0;
@@ -141,7 +143,7 @@ void bitmap_draw_about_origin(byte const *bitmap, s_bitmap_screen_position const
 	}
 	s_interface_quad_request request;
 	memset(&request, 0, sizeof(request));
-	// The request stores the blend mode at offset 0x94 and the point sampling flag at 0x96.
+	// Draw one bitmap with linear filtering and premultiplied alpha blending.
 	request.flags = 0;
 	request.point_sampling = false;
 	request.transform_scale_y = 1.0f;

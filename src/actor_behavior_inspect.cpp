@@ -96,8 +96,8 @@ bool __stdcall actor_behavior_inspect_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Request a peek once on arrival. Checking the last sighting can end the
-// search early unless the actor has a separate investigation point.
+// On arrival, try the peek only once, even if the unit refuses it.
+// Checking the last sighting can end the search early unless there is a separate investigation point.
 // @retail 0x1b89d0
 void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 {
@@ -138,8 +138,8 @@ void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 		state->is_finished = true;
 }
 
-// A close obstruction lets the actor look down the path. Other sight ratings
-// delay that switch for a second. Near the goal, keep watching the search point.
+// Only an obstruction near the actor counts down the delay before looking along the path.
+// Every other sight rating resets it to one second. Near the goal, keep watching the search point.
 // @retail 0x1b8ae0
 void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_slot *slot)
 {
@@ -239,7 +239,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 		s_firing_position_request request;
 		real distance;
 
-		// Gather corners near the current firing position before choosing the next one.
+		// Only look for nearby cover markers once the actor has reached a firing position.
 		{
 			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 			s_prop_view_fields *view = prop_node_view(node);
@@ -255,7 +255,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 					markers, marker_types);
 			}
 
-			// A chosen investigation point supplies its own sector and cluster.
+			// Keep the investigation sector. For a point attached to an object, find its cluster anew in world space.
 			memset(&request, 0, sizeof(request));
 			request.type = _firing_position_search_inspect;
 			if (view && view->search_mode == _search_investigation_point)
@@ -277,7 +277,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 			}
 		}
 
-		// Cap the minimum stand-off distance at the distance still to travel.
+		// Cap the minimum stand-off distance at the current distance to the search point.
 		s_character_tracking_settings const *tracking =
 			(s_character_tracking_settings const *)actor_get_character_tracking_settings(actor_index);
 		long minimum_distance;
@@ -334,7 +334,8 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 				bool pose_available = false;
 				bool has_pose_goal = false;
 
-				// Try a peek first. Fall back to a normal claim only if no pose was available.
+				// With no usable peek, claim the position normally. A usable peek whose route fails
+				// rules out the position altogether.
 				if (entry.cover_side != _cover_side_none &&
 					location->sector_index != NONE &&
 					location->sector_index != k_invalid_sector_index)

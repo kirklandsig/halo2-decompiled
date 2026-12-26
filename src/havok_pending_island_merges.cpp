@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// The world queues pairs of entities whose simulation islands need to merge.
+// The world drains its merge queue using each entity's current island. The first island
+// survives a merge and takes over the second island's bodies.
 
 #include "havok_collision_listeners.h"
 

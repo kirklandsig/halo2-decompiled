@@ -106,10 +106,13 @@ void c_havok_entity_inserter::havok_broadphase_insert_entity(s_havok_world_entit
 			havok_broadphase_set_pair_callback(dispatcher, (s_havok_pair_callback_interface *)&recorder);
 			dispatcher->havok_broadphase_dispatch_pair_changes(added.data, added.size, 0, 0, pair_listener);
 			havok_broadphase_set_pair_callback(dispatcher, &dispatcher->own_handler);
+
+			// The recorder lists each affected island once, even if it received several pairs.
 			for (int i = 0; i < recorder.values.size; i++)
 			{
 				s_havok_island_pending_additions *group = recorder.values.data[i];
-				((c_havok_island_pair_collector *)group)->havok_island_update_pairs((s_havok_stack_pair_entry *)group->pending.data, group->pending_count(), 0, 0);
+				((c_havok_island_pair_collector *)group)->havok_island_update_pairs(
+					(s_havok_stack_pair_entry *)group->pending.data, group->pending_count(), 0, 0);
 				group->pending.resize(0);
 			}
 		}

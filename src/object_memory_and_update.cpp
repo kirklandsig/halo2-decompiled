@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* The object header stays in its slot while the allocator can move the object and its variable-sized
-   blocks. Object indices link parents to their children for the walks before and after physics. */
+/* The memory and the updating of single objects: allocating and freeing them, growing their data, the garbage
+   collection that keeps room for new ones, their update before and after physics, and small functions that
+   read or set an object's flags, name, owner and attachments. */
 #include "object_kinds.h"
 #include "object_masks_storage.h"
 #include "unit_record.h"
@@ -170,8 +171,7 @@ enum
 	k_critical_headers = 0x33,
 	k_start_active_garbage = 0x32,
 	k_stop_active_garbage = 30,
-	k_garbage_scratch_size = 0x2800,
-	k_garbage_action_buffer_size = 0x200
+	k_garbage_scratch_size = 0x2800
 };
 
 struct s_garbage_object_list
@@ -212,7 +212,8 @@ bool garbage_collection_must_go_on(long level, bool *critical_out)
 	return result;
 }
 
-// Only roots are candidates. A client leaves replicated objects to the authority.
+// Gather roots from newest to oldest on the garbage list. Deletion takes them from the other end.
+// A distributed client leaves replicated objects to the authority.
 // @retail 0xbf240
 void __stdcall garbage_gather_objects(long level, s_garbage_object_list *buffer, long size)
 {
@@ -292,7 +293,7 @@ s_object_gc_step g_object_garbage_collection_table[] =
 // @retail 0xbf380
 void objects_collect_garbage()
 {
-	byte action_buffer[k_garbage_action_buffer_size];
+	byte unused[0x200];
 	byte scratch[k_garbage_scratch_size];
 	long level = NONE;
 	s_object_globals *globals = g_object_globals;
@@ -351,7 +352,7 @@ void objects_collect_garbage()
 					gathered = true;
 				}
 				again = false;
-				entry->action(level, scratch, sizeof(scratch), &again, action_buffer, sizeof(action_buffer));
+				entry->action(level, scratch, sizeof(scratch), &again, unused, sizeof(unused));
 				advance = !again;
 			}
 			if (advance)
@@ -578,11 +579,12 @@ void __stdcall object_wake_attached_units(long object_index)
 	}
 }
 
-// Finds the object placed in the scenario with the given identifier, the last one if several match, or -1.
+// The pointer starts at the first word of an eight-byte placement identifier.
+// Return the last matching object in table order, or NONE. Only source 0 also compares the origin BSP.
 // @retail 0xbf760
-long object_find_by_identifier(long const *unique_id)
+long object_find_by_identifier(long const *identifier_words)
 {
-	s_placement_identifier const *identifier = (s_placement_identifier const *)unique_id;
+	s_placement_identifier const *identifier = (s_placement_identifier const *)identifier_words;
 	long result = NONE;
 	if (identifier->source != NONE)
 	{
@@ -615,8 +617,8 @@ CHECK_SIZE(s_object_allocation_header, 0xc);
 CHECK_OFFSET(s_object_allocation_header, size, 6);
 CHECK_OFFSET(s_object_allocation_header, object, 8);
 
-// Keep this lookup inline. Expanding it at the two block writes and at release changes the generated code.
-inline s_object_common_datum *object_get_for_update(long object_index)
+// Keep this inline lookup through the header. A reallocation can move the object.
+inline s_object_common_datum *object_get_common_datum(long object_index)
 {
 	return OBJECT_DATUM_AT(object_index);
 }
@@ -687,11 +689,13 @@ bool object_memory_append(long object_index, long block_offset, short size, long
 	s_object_allocation_header *header = (s_object_allocation_header *)g_object_headers->data + (object_index & 0xffff);
 	if ((short)size == 0)
 	{
-		s_object_data_block *block = (s_object_data_block *)((byte *)object_get_for_update(object_index) + (short)block_offset);
+		s_object_data_block *block = (s_object_data_block *)((byte *)object_get_common_datum(object_index) + (short)block_offset);
 		block->offset = NONE;
 		block->size = 0;
 		return true;
 	}
+
+	// Reserve the maximum padding, then round the block's offset up to the requested alignment.
 	long mask = (1 << (byte)alignment_bits) - 1;
 	long extra = (short)size + mask;
 	long new_size = header->size + extra;
@@ -699,7 +703,7 @@ bool object_memory_append(long object_index, long block_offset, short size, long
 	{
 		short old_size = header->size;
 		header->size += (short)extra;
-		s_object_data_block *block = (s_object_data_block *)((byte *)object_get_for_update(object_index) + (short)block_offset);
+		s_object_data_block *block = (s_object_data_block *)((byte *)object_get_common_datum(object_index) + (short)block_offset);
 		block->offset = (short)((old_size + mask) & ~mask);
 		block->size = (short)size;
 		memset((byte *)header->object + old_size, 0, extra);
@@ -788,8 +792,8 @@ bool __stdcall object_is_tied_to_player(long object_index)
 	return result;
 }
 
-// Stop at a hidden object. Once a parent is known to be visible, each child only
-// needs to check its own flags. The recursive call includes the child's siblings.
+// A hidden object or one pending deletion ends this walk, including the remaining siblings.
+// With the ancestors known to be visible, each child needs to check only its own flags.
 // @retail 0xbef30
 void __stdcall object_relink_attached_lights(long object_index, long remove, long add, long siblings, bool parents_visible)
 {
@@ -860,7 +864,9 @@ void __stdcall object_update_after_physics(long object_index)
 	}
 
 	object_dispatch_late_update(object_index);
-	// Records whether a platform carried the object this tick. The volatile read matches the original's code.
+
+	// Save this tick's platform contact for the next tick, then clear the current contact. The volatile read matches
+	// the original's code.
 	if (TEST_FIELD_BIT(((s_object_common_datum volatile *)object)->carried_by_platform))
 		object->rigid_body_flags |= (long)k_was_carried_by_platform;
 	else
@@ -870,7 +876,8 @@ void __stdcall object_update_after_physics(long object_index)
 	// A change of bounds can already have reconnected the lights.
 	bool moved = object_update_bounding_sphere(object_index);
 	if ((header->flags & k_object_header_in_clusters) && !moved)
-		object_relink_attached_lights(object_index, 1, 1, 0, false);
+		object_relink_attached_lights(object_index, k_remove_attached_lights, k_add_attached_lights, 0, false);
+
 	long child = object->first_child_index;
 	while (child != NONE)
 	{
@@ -880,18 +887,18 @@ void __stdcall object_update_after_physics(long object_index)
 	object_adjust_node_matrices(object_index);
 }
 
-// Ticks awake objects and their children. An object attached this tick skips the work
-// and returns true. A false result normally puts the object to sleep, but a pending post-physics
-// update keeps it awake.
+// An awake object attached this tick returns true without ticking again. Otherwise a true
+// result keeps the object and its ancestors awake. A pending late update can keep the
+// object awake even when it returns false.
 // @retail 0xbc470
 bool __stdcall object_tick_before_physics(long object_index)
 {
 	s_object_header_datum *header = OBJECT_HEADER_GET(object_index);
-	bool active = false;
+	bool keep_awake = false;
 	if (header->flags & k_object_header_awake)
 	{
 		if (header->flags & k_object_header_attached_this_tick)
-			active = true;
+			keep_awake = true;
 		else
 		{
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
@@ -909,34 +916,33 @@ bool __stdcall object_tick_before_physics(long object_index)
 			{
 				s_animation_state *animation = (s_animation_state *)((byte *)object + object->animation_state_offset);
 				if (animation->graph_tag_index != NONE)
-					active = animation->blend_counters_update();
+					keep_awake = animation->blend_counters_update();
 			}
-			active |= object_dispatch_update(object_index);
-			active |= object_advance_timers(object_index);
-			active |= object_update_tint_colors(object_index);
+			keep_awake |= object_dispatch_update(object_index);
+			keep_awake |= object_advance_timers(object_index);
+			keep_awake |= object_update_tint_colors(object_index);
 
-			// An active child keeps its parent awake.
+			// An keep_awake child keeps its parent awake.
 			long child = object->first_child_index;
 			while (child != NONE)
 			{
-				active |= object_tick_before_physics(child);
+				keep_awake |= object_tick_before_physics(child);
 				child = OBJECT_DATUM_AT(child)->next_sibling_index;
 			}
 			if (object->havok_component_index != NONE && TEST_FIELD_BIT(object->physics_active))
 				havok_component_step_velocities((s_havok_component *)(g_havok_components->data +
 					(object->havok_component_index & 0xffff) * (long)sizeof(s_havok_component)));
 
-			// Leave time for the late update even if the countdown has run out.
 			if (object->awake_ticks > 0)
 			{
 				object->awake_ticks--;
-				active = true;
+				keep_awake = true;
 			}
-			else if (!active && !(header->flags & k_object_header_late_update))
+			else if (!keep_awake && !(header->flags & k_object_header_late_update))
 				header->flags &= ~(long)k_object_header_awake;
 		}
 	}
-	return active;
+	return keep_awake;
 }
 
 // Releases an object's attached lights, looping sounds and effects, and cuts loose its contrails. Returns the
@@ -944,7 +950,7 @@ bool __stdcall object_tick_before_physics(long object_index)
 // @retail 0xbee60
 dword object_attachments_release(long object_index)
 {
-	s_object_common_datum *object = object_get_for_update(object_index);
+	s_object_common_datum *object = object_get_common_datum(object_index);
 	long count = (dword)(long)object->attachments_size / sizeof(s_object_attachment_slot);
 	s_object_attachment_slot *attachments = (s_object_attachment_slot *)((byte *)object + object->attachments_offset);
 	for (long i = 0; i < count; i++)

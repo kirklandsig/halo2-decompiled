@@ -21,7 +21,7 @@ enum
 };
 
 #define k_firing_position_faces_up_flag 0x80
-// Keep the byte address of the high flags. Direct indexing changes the corner test's code.
+// The corner flags are in the high byte of edge->flags. Keep the byte offset for the corner test.
 enum
 {
 	k_edge_corner_flags_offset = (long)offsetof(s_pathfinding_edge, flags_and_surface_index) + 1
@@ -85,7 +85,8 @@ bool pathfinding_get_edge_normal(s_pathfinding_data const *pathfinding, long edg
 // Snap the nearest point on the edge to a marked corner within reach.
 // The optional direction is in world space. The point and normal stay in the edge's coordinates.
 // @retail 0x29d7b0
-bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *pathfinding, s_firing_position_source_record *definition,
+bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *pathfinding,
+	s_firing_position_source_record *definition,
 	vector3f const *direction, point3f *point, vector3f *normal, char *side)
 {
 	bool result = false;
@@ -94,7 +95,7 @@ bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *path
 		vector3f edge_normal;
 		if (pathfinding_get_edge_normal(pathfinding, edge_index, &edge_normal))
 		{
-			// Reject approaches facing away from the edge normal.
+			// Reject directions opposing the edge normal.
 			vector3f local_direction;
 			bool facing = true;
 			if (direction)
@@ -115,14 +116,14 @@ bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *path
 				real length = vector3f_normalize_get_length(&delta);
 				if (length > 0.0f)
 				{
-					// Project the firing position onto the finite edge.
+					// Project the firing distance_along_edge onto the finite edge.
 					vector3f offset;
 					vector3d_from_points3d(first, &definition->position, &offset);
-					real position = dot3f(&offset, &delta);
-					if (0.0f > position)
-						position = 0.0f;
-					else if (position > length)
-						position = length;
+					real distance_along_edge = dot3f(&offset, &delta);
+					if (0.0f > distance_along_edge)
+						distance_along_edge = 0.0f;
+					else if (distance_along_edge > length)
+						distance_along_edge = length;
 					if (side)
 						*side = _cover_side_none;
 
@@ -153,32 +154,33 @@ bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *path
 					}
 
 					// With no direction, try both corners in order.
-					if (check_start && k_cover_corner_distance_limit > position &&
+					if (check_start && k_cover_corner_distance_limit > distance_along_edge &&
 						(((byte *)edge)[k_edge_corner_flags_offset] & k_edge_corner_start_flag))
 					{
 						result = true;
-						position = 0.0f;
+						distance_along_edge = 0.0f;
 						if (side)
 							*side = _cover_side_start;
 					}
 					if (check_end)
 					{
-						if (k_cover_corner_distance_limit > length - position &&
+						if (k_cover_corner_distance_limit > length - distance_along_edge &&
 							(((byte *)edge)[k_edge_corner_flags_offset] & k_edge_corner_end_flag))
 						{
 							result = true;
-							position = length;
+							distance_along_edge = length;
 						}
-						// Without a direction even a match at the first end changes side from 1 to 2.
+						// With no direction, a start match alone also reports the end side.
+						// The point stays at the start unless the end matched too.
 						if (result && side)
 							*side = _cover_side_end;
 					}
 
 					// Even if neither corner qualifies, return the projection through point.
 					point3f projected;
-					projected.x = delta.i * position + first->x;
-					projected.y = delta.j * position + first->y;
-					projected.z = delta.k * position + first->z;
+					projected.x = delta.i * distance_along_edge + first->x;
+					projected.y = delta.j * distance_along_edge + first->y;
+					projected.z = delta.k * distance_along_edge + first->z;
 					if (point)
 						*point = projected;
 				}

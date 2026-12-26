@@ -40,13 +40,15 @@ void cluster_partition_add(dword const *cluster_mask, s_cluster_partition *parti
 	(void)&overflow;
 	short clusters[k_maximum_clusters_per_item];
 	short total_clusters;
-	short stored_clusters;
-	/* Gather the touched clusters from the mask, or flood outward from the location's cluster. */
+	short count;
+
+	// The mask lookup returns the number written and reports the total separately.
+	// The sphere walk returns the total, including clusters that did not fit.
 	if (cluster_mask)
-		stored_clusters = structure_clusters_from_bit_vector(cluster_mask, &total_clusters, k_maximum_clusters_per_item, clusters);
+		count = structure_clusters_from_bit_vector(cluster_mask, &total_clusters, k_maximum_clusters_per_item, clusters);
 	else
 	{
-		stored_clusters = 0;
+		count = 0;
 		short cluster = location->cluster_index;
 		if (cluster != NONE)
 		{
@@ -54,26 +56,26 @@ void cluster_partition_add(dword const *cluster_mask, s_cluster_partition *parti
 			{
 				++g_cluster_marks_storage.current_cluster_stamp;
 				g_cluster_marks_storage.is_cluster_walk_active = true;
-				stored_clusters = structure_flood_from_sphere(cluster, point, radius, k_maximum_clusters_per_item, clusters);
+				count = structure_flood_from_sphere(cluster, point, radius, k_maximum_clusters_per_item, clusters);
 				g_cluster_marks_storage.is_cluster_walk_active = false;
 			}
 			else
 			{
-				stored_clusters = 1;
+				count = 1;
 				clusters[0] = cluster;
 			}
 		}
-		total_clusters = stored_clusters;
-		if (stored_clusters > k_maximum_clusters_per_item)
-			stored_clusters = k_maximum_clusters_per_item;
+		total_clusters = count;
+		if (count > k_maximum_clusters_per_item)
+			count = k_maximum_clusters_per_item;
 	}
-	*overflow = total_clusters > stored_clusters;
-	if (stored_clusters > 0)
+	*overflow = total_clusters > count;
+	if (count > 0)
 	{
-		/* Each direction gets a separate allocation, so one link can succeed without the other.
-		   Only the cluster's link to the item carries a copy of the optional payload. */
+		/* Each direction gets a separate allocation, so one first_data_reference can succeed without the other.
+		   Only the cluster's first_data_reference to the item carries a copy of the optional payload. */
 		short *current_cluster = clusters;
-		long remaining = (word)stored_clusters;
+		long remaining = (word)count;
 		do
 		{
 			short cluster = *current_cluster;
@@ -81,21 +83,22 @@ void cluster_partition_add(dword const *cluster_mask, s_cluster_partition *parti
 			long cluster_reference_index = record_pool_allocate(cluster_references);
 			if (cluster_reference_index != NONE)
 			{
-				s_data_reference *reference = (s_data_reference *)cluster_partition_datum(cluster_references, cluster_reference_index);
+				s_data_reference *reference = (s_data_reference *)cluster_partition_datum(
+					cluster_references, cluster_reference_index);
 				reference->data_index = cluster;
 				reference->next_reference_index = *first_cluster_reference;
 				*first_cluster_reference = cluster_reference_index;
 			}
-			// The cluster keeps a separate list of items and their payloads.
-			long *link = &partition->cluster_first_data_references[cluster];
+			long *first_data_reference = &partition->cluster_first_data_references[cluster];
 			s_record_pool *data_references = partition->data_references;
 			long data_reference_index = record_pool_allocate(data_references);
 			if (data_reference_index != NONE)
 			{
-				s_data_reference *reference = (s_data_reference *)cluster_partition_datum(data_references, data_reference_index);
+				s_data_reference *reference = (s_data_reference *)cluster_partition_datum(
+					data_references, data_reference_index);
 				reference->data_index = data_index;
-				reference->next_reference_index = *link;
-				*link = data_reference_index;
+				reference->next_reference_index = *first_data_reference;
+				*first_data_reference = data_reference_index;
 				if (payload)
 					memcpy(reference + 1, payload, payload_size);
 			}

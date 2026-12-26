@@ -8,8 +8,8 @@
 #include "object_queries.h"
 #include "simulation_entity_create.h"
 
-#define k_machine_not_automatic_flag 1
-#define k_machine_never_closes_flag 2
+#define k_machine_disable_automatic_opening_flag 1
+#define k_machine_disable_automatic_closing_flag 2
 
 struct s_machine_flags_view
 {
@@ -18,7 +18,7 @@ struct s_machine_flags_view
 };
 CHECK_OFFSET(s_machine_flags_view, flags, 0x1cc);
 
-// An automatic door checks for nearby units every fourth tick on the host.
+// An automatic door checks for nearby units every fourth tick except on distributed clients.
 // @retail 0x107590
 void machine_door_set_automatic_opening(long device_index, bool enabled)
 {
@@ -26,14 +26,14 @@ void machine_door_set_automatic_opening(long device_index, bool enabled)
 	if (machine)
 	{
 		if (!enabled)
-			machine->flags |= k_machine_not_automatic_flag;
+			machine->flags |= k_machine_disable_automatic_opening_flag;
 		else
-			machine->flags &= ~k_machine_not_automatic_flag;
+			machine->flags &= ~k_machine_disable_automatic_opening_flag;
 		object_wake_with_parents(device_index);
 	}
 }
 
-// An automatic door starts counting down to closing only when fully open.
+// Clearing bit 1 lets a fully open door close after the delay in its definition.
 // @retail 0x1075e0
 void machine_door_set_automatic_closing(long device_index, bool enabled)
 {
@@ -41,9 +41,9 @@ void machine_door_set_automatic_closing(long device_index, bool enabled)
 	if (machine)
 	{
 		if (!enabled)
-			machine->flags |= k_machine_never_closes_flag;
+			machine->flags |= k_machine_disable_automatic_closing_flag;
 		else
-			machine->flags &= ~k_machine_never_closes_flag;
+			machine->flags &= ~k_machine_disable_automatic_closing_flag;
 		object_wake_with_parents(device_index);
 	}
 }

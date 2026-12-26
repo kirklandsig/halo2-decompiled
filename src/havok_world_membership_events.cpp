@@ -39,7 +39,8 @@ void __cdecl havok_world_notify_volume_removed(s_havok_event_listener_groups *wo
 	HAVOK_NOTIFY_EVENT_LISTENERS(world->volume_listeners, slot1, event)
 }
 
-// Both constraint events run while the constraint belongs to its island.
+// Both constraint events run while the constraint belongs to its island. At offset 0x60
+// the world stores constraint listeners and an entity stores contact listeners.
 // @retail 0x318240
 void __cdecl havok_world_notify_constraint_inserted(s_havok_event_listener_groups *world, void *event)
 {

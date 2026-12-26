@@ -14,7 +14,8 @@ public:
 };
 
 // The snapshot includes gravity, broad phase bounds, solver settings and collision options.
-// It expresses the penetration increment as a fraction of the penetration limit.
+// It expresses the penetration increment as a fraction of the penetration limit and
+// leaves the destination's weld alignment limit unchanged.
 // @retail 0x3111a0
 void __cdecl havok_world_export_settings(c_havok_world_settings_reader const *object, s_havok_world_settings_snapshot *out)
 {

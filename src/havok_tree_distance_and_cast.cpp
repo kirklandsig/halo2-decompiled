@@ -118,13 +118,18 @@ struct s_havok_distance_query_input;
 class c_havok_part_filter
 {
 public:
-	virtual c_havok_part_filter_answer accepts(s_havok_distance_query_input const *input, s_havok_child_query_body const *other, s_havok_child_query_body const *container_body, c_havok_distance_shape_view const *container, long key) const = 0;
+	virtual c_havok_part_filter_answer accepts(s_havok_distance_query_input const *input,
+		s_havok_child_query_body const *other, s_havok_child_query_body const *container_body,
+		c_havok_distance_shape_view const *container, long key) const = 0;
 };
 
-typedef void (__cdecl *t_havok_closest_points_query)(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
+typedef void (__cdecl *t_havok_closest_points_query)(s_havok_child_query_body const *a,
+	s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
 
 // The optional second collector receives contacts at the start of the cast.
-typedef void (__cdecl *t_havok_linear_cast_query)(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector, void *second_collector);
+typedef void (__cdecl *t_havok_linear_cast_query)(s_havok_child_query_body const *a,
+	s_havok_child_query_body const *b, s_havok_distance_query_input const *input,
+	void *collector, void *second_collector);
 
 // The type flags and the tables for agent creation and penetration tests precede these tables.
 // The first shape's type selects the row and the child's type selects the column.
@@ -243,7 +248,8 @@ void c_havok_tree_closest_points::havok_tree_agent_closest_points(
 	s_havok_child_query_body part;
 	part.parent = container_body;
 	part.placement = container_body->placement;
-	c_havok_nearest_part_container const *container = (c_havok_nearest_part_container const *)((c_havok_distance_tree_shape const *)container_body->shape)->container;
+	c_havok_nearest_part_container const *container =
+		(c_havok_nearest_part_container const *)((c_havok_distance_tree_shape const *)container_body->shape)->container;
 	__declspec(align(16)) char buffer[0x100];
 	for (; entry != end; entry++)
 	{

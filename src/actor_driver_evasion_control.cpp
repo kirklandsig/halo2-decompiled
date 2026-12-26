@@ -19,8 +19,8 @@
 #define k_evasion_boost_cosine 0.8f
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
-/* Inlining is off and the sum of squares spans the store to has_direct_movement to match the
-   original's code. */
+// A strafing driver predicts its own position half a second ahead to choose an escape direction. Inlining is off and
+// the sum of squares spans the store to has_direct_movement to match the original's code.
 #pragma inline_depth(0)
 // Steer away from slow hazards and across the path of fast ones.
 // @retail 0x1a9760
@@ -37,14 +37,14 @@ void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *s
 
 	// Compare the driver's predicted position with the hazard's current position.
 	vector3f direction = actor->hazard_velocity;
-	vector3f hazard_offset;
+	vector3f predicted_driver_offset;
 	vector3f hazard_direction;
 	vector3f const *facing = &actor->forward;
 	double partial_speed_squared = direction.i * direction.i + direction.k * direction.k;
 	double &speed_squared = partial_speed_squared;
 	actor->has_direct_movement = true;
-	for (long component = 0; component < (long)NUMBEROF(hazard_offset.n); ++component)
-		hazard_offset.n[component] = (actor->position.n[component] +
+	for (long component = 0; component < (long)NUMBEROF(predicted_driver_offset.n); ++component)
+		predicted_driver_offset.n[component] = (actor->position.n[component] +
 			actor->velocity.n[component] * k_evasion_prediction_seconds) - actor->hazard_position.n[component];
 	speed_squared += direction.j * direction.j;
 	real hazard_speed = (real)sqrt(speed_squared);
@@ -58,35 +58,36 @@ void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *s
 	else
 		hazard_speed = 0.0f;
 
-	// Choose the side the driver will be on when it reaches the predicted position.
+	// Turn the hazard's horizontal heading left by a quarter turn. Keep its vertical component
+	// for both side tests, then steer horizontally toward the driver's predicted side.
 	if (hazard_speed > k_crossing_speed_threshold)
 	{
-		vector3f perpendicular;
-		perpendicular.i = 0.0f - hazard_direction.j;
-		perpendicular.j = hazard_direction.i;
-		perpendicular.k = hazard_direction.k;
-		real side_offset = (hazard_offset.j * perpendicular.j + hazard_offset.k * perpendicular.k) + hazard_offset.i * perpendicular.i;
+		vector3f side_axis;
+		side_axis.i = 0.0f - hazard_direction.j;
+		side_axis.j = hazard_direction.i;
+		side_axis.k = hazard_direction.k;
+		real side_offset = (predicted_driver_offset.j * side_axis.j + predicted_driver_offset.k * side_axis.k) + predicted_driver_offset.i * side_axis.i;
 		if (side_offset > 0.0f)
-			direction = perpendicular;
+			direction = side_axis;
 		else
 		{
-			direction.i = perpendicular.i * -1.0f;
-			direction.j = perpendicular.j * -1.0f;
+			direction.i = side_axis.i * -1.0f;
+			direction.j = side_axis.j * -1.0f;
 		}
 
-		// Measure the signed clearance from the driver's current position.
+		// Project the driver's current offset from the hazard onto side_axis, aligned to side_offset.
 		vector3f delta;
 		delta.i = actor->position.x - actor->hazard_position.x;
 		delta.j = actor->position.y - actor->hazard_position.y;
 		delta.k = actor->position.z - actor->hazard_position.z;
-		real evade_distance = (delta.k * perpendicular.k + delta.j * perpendicular.j) + delta.i * perpendicular.i;
+		real evade_distance = (delta.k * side_axis.k + delta.j * side_axis.j) + delta.i * side_axis.i;
 		if (evade_distance * side_offset < 0.0f)
 			evade_distance *= -1.0f;
 		direction.k = 0.0f;
 		if (vector3f_normalize_get_length(&direction) == 0.0f)
 			direction = *g_real_math_forward3d;
 		evade_distance += actor->hazard_radius;
-		// Trace the other way for a negative distance. Zero takes the negative minimum.
+		/* The trace distance keeps its sign with a minimum magnitude of 1.5. Zero becomes -1.5. */
 		if (evade_distance > 0.0f)
 		{
 			if (!(evade_distance > k_minimum_evasion_trace))
@@ -95,7 +96,7 @@ void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *s
 		else if (evade_distance > -k_minimum_evasion_trace)
 			evade_distance = -k_minimum_evasion_trace;
 
-		// Reverse the steering direction when the chosen side is blocked.
+		// Reverse if the sector trace is blocked or fails to find a sector.
 		s_path_trace_result trace;
 		if (!actor_can_evade_along_direction(actor_index, (point2f const *)&direction, evade_distance, 0.0f, NULL, &trace))
 		{
@@ -106,7 +107,7 @@ void __stdcall actor_behavior_driver_evasion_control(long actor_index, s_slot *s
 	}
 	else
 	{
-		direction = hazard_offset;
+		direction = predicted_driver_offset;
 		if (vector3f_normalize_get_length(&direction) == 0.0f)
 			direction = *g_real_math_forward3d;
 	}

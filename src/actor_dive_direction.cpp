@@ -18,7 +18,7 @@
 
 CHECK_OFFSET(s_unit_definition, unit.distance_of_dive_anim, 0x124);
 
-// Treat a nearly stationary hazard as a point. Keep the local order of the products.
+/* Measures squared distance to the segment. A segment at most 0.01 units long counts as its start. */
 PRIVATE __forceinline real point_segment_squared_distance(point3f const *point, point3f const *start, vector3f const *segment)
 {
 	real result;
@@ -62,7 +62,7 @@ bool __stdcall actor_choose_dive_side(long actor_index, short *side, real *dista
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_unit_definition *unit_tag = (s_unit_definition *)g_tag_instances[ai_object_get(actor->unit_index)->definition_index & 0xffff].bytes;
-	bool clears_path = false;
+	bool clears_or_has_advantage = false;
 	bool ends_over_drop = false;
 	short dive_side = NONE;
 	real dive_distance = unit_tag->unit.distance_of_dive_anim;
@@ -100,7 +100,8 @@ bool __stdcall actor_choose_dive_side(long actor_index, short *side, real *dista
 		point_offset_along_vector(&actor->position, &left_direction, dive_distance, &left_end);
 		point_offset_along_vector(&actor->position, &right_direction, dive_distance, &right_end);
 
-		// Both traces require walkable ground. Measure clearance from the entire predicted path.
+		// Zero vertical distance restricts both dives to walkable sectors, so both drop flags stay false.
+		// Measure each landing's clearance from the entire predicted hazard path.
 		bool is_left_over_drop;
 		bool is_right_over_drop;
 		s_path_trace_result trace;
@@ -113,48 +114,51 @@ bool __stdcall actor_choose_dive_side(long actor_index, short *side, real *dista
 		real right_clearance = (real)sqrt(point_segment_squared_distance(&right_end, &actor->hazard_position, &hazard_path));
 		bool is_right_clear = can_dive_right && right_clearance > actor->hazard_radius;
 
-		// With two feasible dives, prefer a clear landing or a large gain in clearance.
+		// A clearance advantage over 0.3 units can win even if both landings are inside the hazard.
+		// With no decisive advantage, either side will do and the return value reports clearance.
 		if (can_dive_left)
 		{
 			if (can_dive_right)
 			{
 				real clearance_difference = left_clearance - right_clearance;
-				if (is_left_over_drop > is_right_over_drop || is_left_clear > is_right_clear || clearance_difference > k_dive_clearance_advantage)
+				if (is_left_over_drop > is_right_over_drop || is_left_clear > is_right_clear ||
+					clearance_difference > k_dive_clearance_advantage)
 				{
 					dive_side = _evade_left;
 					ends_over_drop = is_left_over_drop;
-					clears_path = true;
+					clears_or_has_advantage = true;
 				}
-				else if (is_right_over_drop > is_left_over_drop || is_right_clear > is_left_clear || clearance_difference < -k_dive_clearance_advantage)
+				else if (is_right_over_drop > is_left_over_drop || is_right_clear > is_left_clear ||
+					clearance_difference < -k_dive_clearance_advantage)
 				{
 					dive_side = _evade_right;
 					ends_over_drop = is_right_over_drop;
-					clears_path = true;
+					clears_or_has_advantage = true;
 				}
 				else
 				{
 					dive_side = _evade_either_side;
 					ends_over_drop = is_left_over_drop;
-					clears_path = is_left_clear;
+					clears_or_has_advantage = is_left_clear;
 				}
 			}
 			else
 			{
 				dive_side = _evade_left;
 				ends_over_drop = is_left_over_drop;
-				clears_path = is_left_clear;
+				clears_or_has_advantage = is_left_clear;
 			}
 		}
 		else if (can_dive_right)
 		{
 			dive_side = _evade_right;
 			ends_over_drop = is_right_over_drop;
-			clears_path = is_right_clear;
+			clears_or_has_advantage = is_right_clear;
 		}
 	}
 	*side = dive_side;
 	*distance = dive_distance;
 	*is_over_drop = ends_over_drop;
 	*heading = dive_heading;
-	return clears_path;
+	return clears_or_has_advantage;
 }

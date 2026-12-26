@@ -16,8 +16,8 @@ public:
 	void havok_world_simulate_step(s_havok_step_timing const *timing);
 };
 
-// The caller supplies the duration in seconds and its reciprocal. The collision pass prepares
-// the input that integration uses to advance the islands.
+// The game supplies one tick in seconds and its reciprocal. During teardown, havok_objects_detach_all
+// supplies a final 0.01-second step. The collision pass prepares the input for integration.
 // @retail 0x311100
 void c_havok_world_stepper::havok_world_simulate_step(s_havok_step_timing const *timing)
 {

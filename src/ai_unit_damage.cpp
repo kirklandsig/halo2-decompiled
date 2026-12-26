@@ -16,16 +16,17 @@
 enum { _damage_category_driver_credit = 9 };
 #define k_hit_attention_increase 0.2f
 
-// Delayed reports still update the attacker's knowledge and restart allegiance decay.
-// Only a fresh hit outside the ignore-difficulty category reaches the victim's actor.
+// A fresh report carries the hit's body and shield damage. A delayed report carries the peak
+// recent damage and no direction. Both can update the attacker's knowledge and postpone
+// allegiance decay. Only a fresh hit outside the ignore-difficulty category reaches the victim's actor.
 // @retail 0x1c9c80
-void ai_on_unit_damaged(long unit_index, long attacker_index, word damage_type, real amount, long direction,
+void ai_on_unit_damaged(long unit_index, long attacker_index, word damage_type, real amount, long direction_address,
 	bool is_delayed_report)
 {
 	// The unused addresses match the original's code.
 	(void)&damage_type;
 	(void)&amount;
-	(void)&direction;
+	(void)&direction_address;
 	(void)&is_delayed_report;
 	if (!g_ai_shared_state->active || !(amount >= 0.0f))
 		return;
@@ -65,7 +66,7 @@ void ai_on_unit_damaged(long unit_index, long attacker_index, word damage_type, 
 	if (unit->actor_index != NONE)
 	{
 		if (!is_delayed_report && damage_type != _damage_category_ignore_difficulty)
-			actor_on_damage(unit->actor_index, damage_type, source_index, amount, direction);
+			actor_on_damage(unit->actor_index, damage_type, source_index, amount, direction_address);
 		if (source_unit)
 			game_allegiance_restart_decay(source_unit->team, unit->team);
 	}

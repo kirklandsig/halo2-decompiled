@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // A world description collects gravity, broad phase bounds, solver settings and sleep intervals
 // from the running world. Its contact and cast settings come from the world's collision input.
+// The long fields used to copy floating-point settings preserve their bits without conversion.
 #include <xmmintrin.h>
 
 struct s_havok_world_step_options
@@ -113,15 +114,17 @@ void c_havok_world_settings_reader::havok_world_get_description(s_havok_world_se
 	out->contact_merge_distance = link->detail->contact_merge_distance;
 	out->contact_slide_limit = link->detail->contact_slide_limit;
 	out->weld_plane_tolerance = link->detail->weld_plane_tolerance;
-	// This flag controls whether collision checks can reuse a cached separation.
+
 	out->can_cache_separation = link->detail->can_cache_separation;
 	out->flag_78 = link->detail->flag_14;
 	out->linear_cast_tolerance = link->detail->linear_cast_tolerance;
 	out->linear_cast_iteration_count = link->detail->linear_cast_iteration_count;
 	out->uses_contact_threshold = uses_contact_threshold;
+	// Export the registration option at 0x23f. The current registration state is at 0x240.
 	out->uses_threshold_listener = uses_threshold_listener;
 	out->penetration_limit = penetration_limit;
 	out->penetration_increment_ratio = penetration_increment / penetration_limit;
+	// The contact search measures time in fractions of a step. The sleep intervals are in seconds.
 	out->minimum_search_step = minimum_search_step;
 	out->can_deactivate_islands = can_deactivate_islands;
 	out->strict_sleep_check_time = strict_sleep_check_time;

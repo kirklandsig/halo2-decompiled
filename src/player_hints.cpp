@@ -195,7 +195,8 @@ void player_hint_set_progress(long progress, s_hint_progress_bits *flags, long i
 		flags->high &= ~(1 << index);
 }
 
-// Both progress queries keep byte addressing so inlining them preserves the caller's loads.
+// The two progress words hold the low and high bits for all 32 hints. Both bits set means complete.
+// Keep byte addressing in both queries.
 // @retail 0x1e7a10
 bool player_hint_is_complete(long player, long index)
 {
@@ -224,7 +225,8 @@ long player_hint_get_progress(long player, long index)
 	return result;
 }
 
-// Changing the seat or hand on the same target leaves the release count intact.
+// Count use-button releases until the interaction kind or target object changes;
+// changes to target_value alone (another seat of the same kind or different weapon flags) leave the count intact.
 // @retail 0x1e8ce0
 void player_hint_track_interaction(s_hint_interaction_state *state, s_player_action *source)
 {
@@ -276,7 +278,7 @@ void player_hint_record_action(long player_index, s_player_action *source)
 	}
 }
 
-// A goal below the completion limit pauses the hint. A limit outside the two-bit range
+// Progress below the completion limit pauses the hint. A limit outside 1 to 3
 // lets the hint repeat indefinitely.
 // @retail 0x1e8d80
 bool __stdcall player_hint_advance_progress(long index, s_player_hint_state *state,
@@ -285,7 +287,7 @@ bool __stdcall player_hint_advance_progress(long index, s_player_hint_state *sta
 	bool completed = false;
 	s_hint_progress_bits *flags = (s_hint_progress_bits *)state->hint_progress;
 	long progress = ((flags->high & (1 << index)) ? 2 : 0) + ((state->hint_progress[0] & (1 << index)) ? 1 : 0);
-	// Waiting through a recharge also satisfies the general low-shield hint.
+	// A successful recharge also advances the low-shield hint toward its own completion limit.
 	if (index == _hint_shield_recharging)
 		player_hint_advance_progress(_hint_low_shield, state, player_hint_definition_at(_hint_low_shield),
 			&state->transitions[_hint_low_shield]);
@@ -326,7 +328,8 @@ void player_hint_on_enemy_kill(long player_index, long object_index, byte kind)
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	s_unit_record *object = UNIT_RECORD_AT(object_index);
 	long local_index = player->user_index;
-	if (local_index != NONE && ((1 << object->object_type) & k_object_unit_mask) && game_is_team_hostile(player->team, object->team))
+	if (local_index != NONE && ((1 << object->object_type) & k_object_unit_mask) &&
+		game_is_team_hostile(player->team, object->team))
 	{
 		s_player_hint_state *state = &g_player_hint_globals->signed_in_players[local_index];
 		byte type = kind & k_damage_reporting_mask;
@@ -528,7 +531,8 @@ void player_hint_update(long player_index)
 				}
 				break;
 
-			// Count visible time through the grace period if the start condition lapses.
+			// The HUD checks its display limit against elapsed_ticks. Keep counting through
+			// the grace period even if the HUD has already hidden the hint.
 			case _hint_active:
 				++state->elapsed_ticks;
 				if (player_hint_has_met_goal(local_index, selected))
@@ -576,7 +580,8 @@ void player_hint_update(long player_index)
 			}
 		}
 
-		/* Kill, reload and team chat goals also count when their hints are not selected, even in a pause. */
+		/* Check these goals even during a pause. A hint that just earned credit and cleared
+		   current_hint_index can be checked again here. Only the kill tests consume their events. */
 		for (long i = 0; i < k_player_hint_count; ++i)
 		{
 			if (i != state->current_hint_index)
@@ -649,7 +654,8 @@ void __stdcall player_hint_state_save_profiles(dword flush)
 						}
 						else if (*((byte *)state + (long)offsetof(s_player_hint_state, progress_unsaved)))
 						{
-							player_slot_store_profile(player->controller_index, (s_player_profile_settings *)&settings, profile_index);
+							player_slot_store_profile(player->controller_index,
+								(s_player_profile_settings *)&settings, profile_index);
 							*((byte *)g_player_hint_globals + index * (long)sizeof(s_player_hint_state) +
 								(long)offsetof(s_player_hint_state, progress_unsaved)) = 0;
 						}

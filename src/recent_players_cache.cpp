@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The cache of the names, appearances and highest levels of up to 350 players who are local, were met recently
    or were asked for by a screen. It is saved in a file and exchanged with the online statistics. The entries
-   are sorted by the players' identifiers, and two chains order them by last use and by last meeting. */
+   are sorted by identifier. One chain tracks use for eviction. The other orders the recent-player list,
+   which filters out entries without the met flag. */
 
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
@@ -56,8 +57,8 @@ static inline bool xuid_is_offline(unsigned __int64 xuid)
 	return (xuid >> k_offline_account_mark_shift) == k_offline_account_mark;
 }
 
-/* Gets the entry at the iterator and moves the iterator to the next player met. Returns false at the end of
-   the chain. */
+/* Steps through the meeting chain, including local players and entries known only by identifier.
+   The caller decides which entries to show. */
 static inline bool player_configuration_cache_iterate(long *iterator, s_player_configuration_cache_entry **entry)
 {
 	long index = *iterator;
@@ -100,8 +101,8 @@ bool player_configuration_cache_next_recent_player(s_recent_player *player, long
 	return result;
 }
 
-// Lists the players that are due for a refresh as statistics to read. Each takes one record, four properties
-// and a buffer for the name; the list ends early when one of the three runs out.
+// Each player due for refresh takes one record, four properties and one 64-byte name buffer.
+// buffer_capacity and buffer_count count names. The list stops when any space runs out.
 // @retail 0x80940
 void player_configuration_cache_build_read_requests(long record_capacity, s_cache_property_record *records,
 	long property_capacity, s_cache_property *properties, long buffer_capacity,
@@ -181,8 +182,8 @@ void player_configuration_cache_unlink_from_met_order(long index)
 		g_recent_players_file.oldest_met_index = entry->previous_met;
 }
 
-// Finds the entry of a player by a binary search. Returns -1 if there is none; position is then the place
-// where the entry belongs.
+// Binary search compares all 12 identity bytes, including the account flags, in memory order.
+// Returns NONE on a miss. If supplied, position receives the matching index or the insertion point.
 // @retail 0x7fc80
 long __stdcall player_configuration_cache_find(const void *identity, long *position)
 {
@@ -426,8 +427,7 @@ bool player_configuration_cache_is_valid(void)
 	return valid;
 }
 
-// Empties the cache and clears every entry. The local pair for the ends of the chains and the repeated index
-// into the entries are written this way to match the original's code.
+// Empties both chains and resets every slot to the default player properties, including an unknown level.
 // @retail 0x7f930
 void player_configuration_cache_reset(void)
 {
@@ -498,8 +498,8 @@ bool player_configuration_cache_load(void)
 	return is_loaded;
 }
 
-/* Starts to write the cache to its file, after waiting for the write before it. The first call opens the
-   file. Returns false if the file cannot be opened. */
+/* Opens and truncates the file on first use. Waits for the resize or previous write before queuing
+   the whole cache. Returns true once the write is queued, before it finishes. */
 // @retail 0x7fb50
 bool player_configuration_cache_save(void)
 {
@@ -533,8 +533,8 @@ bool player_configuration_cache_save(void)
 	return is_started;
 }
 
-// Lists the changed local players as statistics to write: the name, which is copied into a buffer, and
-// the three numbers.
+// Writes are selected by the changed flag, which a local update sets. Each record needs a 64-byte
+// name buffer and three numbers holding the colors, model and emblem, and highest level.
 // @retail 0x80bf0
 void player_configuration_cache_build_write_requests(long record_capacity, s_cache_property_record *records,
 	long property_capacity, s_cache_property *properties, byte *buffers,
@@ -591,8 +591,8 @@ void player_configuration_cache_build_write_requests(long record_capacity, s_cac
 	((s_cache_property_record const *)((byte const *)(field) - (long)offsetof(s_cache_property_record, properties)))
 
 // Stores the name and numbers only if all four values are present. A missing value preserves the old data but still
-// counts as a refresh. An unexpected type or a name without an address prevents the refresh. The walk goes from
-// one properties pointer to the next to match the original's code.
+// counts as a refresh. An unexpected type or a name without an address prevents the refresh.
+// record_properties points to the properties member of each successive record.
 // @retail 0x80aa0
 void player_configuration_cache_store_read_results(s_cache_property_record *records, long count)
 {
@@ -844,7 +844,8 @@ long player_configuration_cache_insert(const s_cached_player_identity *identity,
 	player->emblem_flags = source->emblem_flags;
 	player->highest_level_byte = source->highest_level;
 
-	// Put the player first by use and last by meeting until marked as met.
+	// Insert at the head of the use chain and tail of the meeting chain. An update moves the player
+	// to the head of the meeting chain even when it leaves the met flag clear.
 	if (g_recent_players_file.newest_used_index != NONE && g_recent_players_file.newest_used_index != position)
 		RECENT_PLAYER_ENTRIES[g_recent_players_file.newest_used_index].previous_used = (short)position;
 	g_recent_players_file.newest_used_index = position;
@@ -911,14 +912,14 @@ void player_configuration_cache_update(void)
 	// Mark stale entries for the next statistics request, even when disk saves are off.
 	unsigned __int64 file_time = 0;
 	GetSystemTimeAsFileTime((FILETIME *)&file_time);
-	dword current_time = (dword)(file_time / k_refresh_time_unit);
+	dword six_minute_ticks = (dword)(file_time / k_refresh_time_unit);
 	long index = 0;
 	s_player_configuration_cache_entry *entry = RECENT_PLAYER_ENTRIES;
 	if (g_recent_players_file.entry_count > 0)
 	{
 		do
 		{
-			if (current_time - entry->last_refresh_time > k_player_refresh_interval)
+			if (six_minute_ticks - entry->last_refresh_time > k_player_refresh_interval)
 				entry->flags |= k_recent_player_due_flag;
 			index++;
 			entry++;

@@ -13,15 +13,14 @@
 /* A marker shows no more icons than this. */
 enum { k_marker_maximum_icon_count = 2 };
 
-// Draws the icons of a marker above its pointer, whose height is the offset, and returns how many it has. The
-// count sizes the border. It includes every icon that can show in this place even if its bitmap cannot be found
-// later.
+// The first pass counts icons with the required sequences. The border uses that count even
+// if the second pass cannot find a bitmap. Only icons actually drawn advance to the next position.
 // @retail 0x24ecae
 long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_icon_placement const *placement,
 	real offset)
 {
 	/* Which icons have a sequence for where the target is. */
-	dword mask = 0;
+	dword eligible_icons = 0;
 	long count = 0;
 	long index;
 	for (index = 0; index < list->count; ++index)
@@ -35,7 +34,7 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 				(!placement->is_blocked || kind->blocked_sequence != NONE) &&
 				kind->sequence_index != NONE)
 			{
-				mask |= 1UL << index;
+				eligible_icons |= 1UL << index;
 				++count;
 			}
 		}
@@ -56,14 +55,14 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 		center.y += shift_y;
 		for (index = 0; index < list->count; ++index)
 		{
-			if (mask & (1UL << index))
+			if (eligible_icons & (1UL << index))
 			{
 				s_hud_marker_icon_definition const *kind = &g_hud_tag_settings->images[list->items[index].kind];
 				s_bitmap_tag const *group = (s_bitmap_tag *)g_tag_instances[kind->bitmap_index & 0xffff].bytes;
 				long sequence_index = placement->is_at_edge ? kind->edge_sequence :
 					placement->is_blocked ? kind->blocked_sequence : kind->sequence_index;
 
-				/* The bitmap, its part of the texture and the point of it that lies on the marker. */
+				/* Center a sprite on the icon's origin. A whole bitmap uses its registration point instead. */
 				long bitmap_index;
 				box2f bounds;
 				point2f pivot;

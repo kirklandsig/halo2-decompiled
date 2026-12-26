@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* The end of the sound cache (sound_cache.cpp). It has a file of its own so that sound_system_dispose
-   calls it instead of having it inlined, to match the original's code. */
+/* sound_system_dispose releases the sound cache pools when the last user of the sound system leaves. The chunk
+   storage belongs to the physical memory stage. It has a file of its own so that sound_system_dispose calls it
+   instead of having it inlined, to match the original's code. */
 
 #include "base_definitions.h"
 #include "sound_cache.h"

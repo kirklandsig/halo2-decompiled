@@ -53,7 +53,9 @@ inline float havok_hull_plane_distance(__m128 const &plane, __m128 const &offset
 {
 	__m128 const product = _mm_mul_ps(plane, point);
 	float result;
-	_mm_store_ss(&result, _mm_add_ps(_mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_yyyy), product), _mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_zzzz), offset)));
+	_mm_store_ss(&result, _mm_add_ps(
+		_mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_yyyy), product),
+		_mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_zzzz), offset)));
 	return result;
 }
 
@@ -78,6 +80,7 @@ c_havok_hull_ray_result c_havok_hull_geometry_view::havok_hull_cast_ray(s_havok_
 				return false;
 			}
 			float const fraction = from_distance / (from_distance - to_distance);
+			// The planes run backwards, so equal entry fractions favor the lower plane index.
 			if (enter <= fraction)
 			{
 				enter = fraction;
@@ -137,8 +140,8 @@ __m128 *c_havok_hull_geometry_view::havok_hull_get_vertices(__m128 *out) const
 	s_havok_hull_vertex_group const *block = vertex_blocks;
 	s_havok_expanded_hull_vertex *next = (s_havok_expanded_hull_vertex *)out;
 	__m128 vertex;
-	int index = vertex_count - 1;
-	for (; index >= k_havok_hull_vertex_block_size - 1; index -= k_havok_hull_vertex_block_size)
+	int remaining_minus_one = vertex_count - 1;
+	for (; remaining_minus_one >= k_havok_hull_vertex_block_size - 1; remaining_minus_one -= k_havok_hull_vertex_block_size)
 	{
 		havok_hull_set_vertex(vertex, block->x[0], block->y[0], block->z[0], radius);
 		(next++)->copy(vertex);
@@ -150,17 +153,17 @@ __m128 *c_havok_hull_geometry_view::havok_hull_get_vertices(__m128 *out) const
 		(next++)->copy(vertex);
 		block++;
 	}
-	if (index >= 0)
+	if (remaining_minus_one >= 0)
 	{
 		havok_hull_set_vertex(vertex, block->x[0], block->y[0], block->z[0], radius);
 		(next++)->copy(vertex);
 	}
-	if (index >= 1)
+	if (remaining_minus_one >= 1)
 	{
 		havok_hull_set_vertex(vertex, block->x[1], block->y[1], block->z[1], radius);
 		(next++)->copy(vertex);
 	}
-	if (index >= 2)
+	if (remaining_minus_one >= 2)
 	{
 		havok_hull_set_vertex(vertex, block->x[2], block->y[2], block->z[2], radius);
 		next->copy(vertex);

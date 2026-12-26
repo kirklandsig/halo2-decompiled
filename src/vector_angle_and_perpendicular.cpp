@@ -32,7 +32,8 @@ PRIVATE __forceinline real arccosine_pinned(real cosine)
 }
 
 // Returns the angle between two flat vectors of any length, or 0 when one has no length. It works from
-// the cosine of twice the angle, which needs no square root.
+// the cosine of twice the angle, which needs no square root. Squaring the dot product
+// loses its sign, so a negative dot product selects the supplementary angle.
 // @retail 0x11cd20
 real vector2f_angle_between(
 	vector2f const *first,
@@ -60,7 +61,8 @@ real vector3f_angle_between(
 	vector3f const *second)
 {
 	real result = 0.f;
-	real squared_length_product = (second->i * second->i + second->j * second->j + second->k * second->k) * (first->i * first->i + first->j * first->j + first->k * first->k);
+	real squared_length_product = (second->i * second->i + second->j * second->j + second->k * second->k) *
+		(first->i * first->i + first->j * first->j + first->k * first->k);
 	if (squared_length_product != 0.f)
 	{
 		real dot = second->k * first->k + second->j * first->j + second->i * first->i;
@@ -78,7 +80,9 @@ real vector3f_angle_between(
 real unit_vector3f_angle_between(vector3f const *first, vector3f const *second)
 {
 	real angle;
-	if (((long const *)first)[0] == ((long const *)second)[0] && ((long const *)first)[1] == ((long const *)second)[1] && ((long const *)first)[2] == ((long const *)second)[2])
+	if (((long const *)first)[0] == ((long const *)second)[0] &&
+		((long const *)first)[1] == ((long const *)second)[1] &&
+		((long const *)first)[2] == ((long const *)second)[2])
 		angle = 0.f;
 	else
 	{

@@ -1,15 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
-/* Dispatch visits the object's type hierarchy base first for creation, updates, removal, function
-   values and network entities. It skips missing callbacks. Queries stop at the first answer and creation
-   stops on failure. The other events are in object_dispatch.cpp. The loops are written this way to match
-   the original's code. */
+/* Calls the object's types base first for creation, updates, removal, queries and network entities.
+   Missing callbacks are skipped. Queries stop at the first answer. Keep the separate index and
+   entry pointer in the loops that use both. See also object_dispatch.cpp and object_type_linking.cpp. */
 
 #include "object_dispatch.h"
 #include "object_dispatch_sse.h"
 
-// After a failure the loop still visits the remaining entries but skips their calls. The caller unwinds creation.
+// A false return stops further creation calls and tells the caller to unwind.
+// The last argument lets a type report a memory shortage separately.
 // @retail 0x108a90
-bool object_dispatch_create(long object_index, long placement, long failed)
+bool object_dispatch_create(long object_index, long placement, long out_of_memory_address)
 {
 	s_object_type_definition *definition = OBJECT_TYPE_DEFINITION_FOR(object_index);
 	bool result = true;
@@ -20,7 +20,7 @@ bool object_dispatch_create(long object_index, long placement, long failed)
 		s_object_type_definition *type = *entry;
 		if (type->create)
 		{
-			result = result && type->create(object_index, placement, failed);
+			result = result && type->create(object_index, placement, out_of_memory_address);
 		}
 		i++;
 		entry = &definition->type_hierarchy[i];
@@ -121,8 +121,8 @@ void object_dispatch_late_update(long object_index)
 	}
 }
 
-/* Asks the object's types, until one answers, whether the object is in one of the clusters of a bit vector.
-   Returns true when one answered; the answer is then in *visible. */
+/* Returns true if a type answered the cluster query. The caller supplies a false visibility
+   flag at the address in visible. A machine with portals can set it for either side of a portal. */
 // @retail 0x108d30
 bool object_dispatch_test_cluster_visibility(long object_index, long clusters, long visible)
 {
@@ -147,7 +147,8 @@ bool object_dispatch_test_cluster_visibility(long object_index, long clusters, l
 	return iterator.answered;
 }
 
-/* Gets the object's named function value from the first type that has it; zero and off when none does. */
+// Returns true as soon as a type recognizes the name, even if the value is off.
+// An unrecognized name leaves the value at zero and enabled false.
 // @retail 0x108d90
 bool object_dispatch_query_function_value(long object_index, long name, real *value, bool *enabled)
 {

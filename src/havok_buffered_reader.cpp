@@ -15,7 +15,7 @@ enum e_havok_stream_result
 
 #define k_havok_reader_block_size 512
 
-// The source returns its status in a struct to match the original's code.
+// The source view below uses this one-field record for the result of c_havok_stream_reader::status.
 struct s_havok_reader_state_flag
 {
 	bool value;
@@ -51,9 +51,10 @@ public:
 	int havok_buffered_reader_refill();
 };
 
-// Returns 1 if the source reports failure or a read returns no bytes. A full buffer needs no read.
-// A mark beyond its limit is dropped. For a valid mark above zero, the bytes from the mark to position
-// move so that the next read starts at a multiple of 512 bytes. A mark at zero leaves the buffer in place.
+// Returns 1 if the source is unreadable or supplies no bytes. A short read of at least one byte succeeds.
+// Drops a mark past its limit. For a valid mark above zero, move the saved bytes so the next read starts
+// at a buffer offset divisible by 512. A valid mark at zero leaves the buffer in place.
+// If the saved bytes leave no room, the refill succeeds without reading.
 // @retail 0x2d9850
 int c_havok_buffered_reader_view::havok_buffered_reader_refill()
 {
@@ -129,8 +130,8 @@ int c_havok_buffered_reader::read(void *destination, int count)
 }
 
 // Counts the remaining buffered bytes as skipped before a refill, but leaves position unchanged.
-// A failed refill can therefore count bytes that are still readable. With a mark, a refill can
-// also omit skipped bytes from the data saved for rewind.
+// A failed refill can therefore count bytes that are still readable. A positive mark can leave
+// skipped bytes out of the saved data. With a valid mark at zero, skip can count the same bytes again.
 // @retail 0x2d99d0
 long c_havok_buffered_reader::skip(long count)
 {

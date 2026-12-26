@@ -21,11 +21,10 @@
 
 enum
 {
-	k_vehicle_creation_bits = 0x85,
+	k_object_creation_bits = 0x85,
 	k_model_variant_name_bits = 0x20,
 	k_no_model_variant = 0xff,
-	k_vehicle_relevance_count = 1,
-	k_byte_to_bit_shift = 3
+	k_byte_to_bit_shift = k_bits_per_byte_shift
 };
 
 c_vehicle_type g_simulation_entity_vehicle;
@@ -35,7 +34,6 @@ static void object_state_clear(s_entity_state *state)
 	memset(state, 0, sizeof(*state));
 }
 
-// The registry uses the type number and name to identify the vehicle definition.
 // @retail 0x9fe30
 long c_vehicle_type::v0()
 {
@@ -48,11 +46,11 @@ const char *c_vehicle_type::v1()
 	return "vehicle";
 }
 
-// The creation size includes the 32 bits for the model variant.
+// The creation estimate is fixed. The shared data varies in length and the model variant adds 32 bits.
 // @retail 0xa0880
 void c_object_type_definition::v9(long entity, long observers, long *bits)
 {
-	*bits = k_vehicle_creation_bits;
+	*bits = k_object_creation_bits;
 }
 
 // Stores the identifier of the entity in its object, if there is one.
@@ -105,6 +103,7 @@ long c_object_type_definition::v29(long data_size, s_entity_info *info, long *fl
 	long index;
 
 	simulation_object_fill_placement(&creation, info, flags, state, this);
+	// Here identifier holds the variant name that v13 read into subtype_data.
 	creation.model_variant_override = info->identifier;
 	if (info->placement_index != NONE)
 		index = simulation_object_create_from_scenario(info);
@@ -149,7 +148,7 @@ void c_vehicle_type::v10(s_creation_request *request, long observers, long size,
 	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
 
 	if (!(entry->weight > g_math_real_zero))
-		relevance = simulation_entities_get_relevance(k_vehicle_relevance_count, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)observers, NULL);
+		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance, (s_relevance_observers const *)observers, NULL);
 	string_format_bounded(buffer, size, "vehicle creation: relevance=%5.3f", relevance);
 }
 

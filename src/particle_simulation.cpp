@@ -14,7 +14,7 @@
 
 // @flags /O2 /arch:SSE /Gr
 
-/* A particle on a floor comes to rest at this speed or less. */
+/* The squared speed at which a particle on a floor comes to rest, equivalent to 0.25 units per second. */
 #define k_particle_rest_speed_squared 0.0625f
 
 /* The box around the particles of a location */
@@ -28,7 +28,8 @@ struct s_particle_position_bounds
 	real maximum_z;
 };
 
-/* The flags of a particle system, read as a byte and as a word to match the original's code */
+/* Two views of s_particle_system_datum::flags. The flags of a particle system, read as a byte and as a word to match
+   the original's code. */
 struct s_particle_system_activity_flags
 {
 	byte is_emitting : 1;
@@ -55,7 +56,8 @@ void particle_emitter_update_particles(s_particle_emitter_datum *emitter, s_part
 		(s_particle_system_activity_flags const *)((byte const *)system + offsetof(s_particle_system_datum, flags));
 	s_particle_system_simulation_flags const *simulation_flags =
 		(s_particle_system_simulation_flags const *)((byte const *)system + offsetof(s_particle_system_datum, flags));
-	byte *motion_rules = emitter_definition->motion_rules_index != NONE ? g_tag_instances[emitter_definition->motion_rules_index & 0xffff].bytes : 0;
+	byte *motion_rules = emitter_definition->motion_rules_index != NONE ?
+		g_tag_instances[emitter_definition->motion_rules_index & 0xffff].bytes : 0;
 	c_particle_tag_interface *tag_interface = particle_get_tag_interface(definition->tag_index);
 	if (TEST_FIELD_BIT(simulation_flags->simulates_particles))
 	{
@@ -74,7 +76,8 @@ void particle_emitter_update_particles(s_particle_emitter_datum *emitter, s_part
 				{
 					particle->normalized_age -= (real)real_truncate(particle->normalized_age);
 				}
-				else if ((definition->flags_high & k_particle_system_recycles_while_visible_high_flag) && location->distance_fade > 0.0f)
+				else if ((definition->flags_high & k_particle_system_recycles_while_visible_high_flag) &&
+					location->distance_fade > 0.0f)
 				{
 					particle->normalized_age -= (real)real_truncate(particle->normalized_age);
 				}
@@ -84,7 +87,8 @@ void particle_emitter_update_particles(s_particle_emitter_datum *emitter, s_part
 					has_expired_particle = true;
 				}
 			}
-			// Its motion
+
+			// A particle that comes to rest here is first tested for death at rest on the next update.
 			if (!(particle->flags & (k_particle_dead_flag | k_particle_at_rest_flag)) && particle->normalized_age <= 1.0f)
 			{
 				if ((particle->flags & k_particle_on_floor_flag) &&
@@ -103,7 +107,8 @@ void particle_emitter_update_particles(s_particle_emitter_datum *emitter, s_part
 			}
 			else if ((bool)((particle->flags >> _particle_at_rest_bit) & 1) && tag_interface->dies_at_rest())
 				particle->flags |= k_particle_dead_flag;
-			// The bounds, or its removal
+
+			// Include each survivor in the bounds. For a dead particle, repair the link from the last survivor.
 			if (!(particle->flags & k_particle_dead_flag))
 			{
 				previous_particle = particle;
@@ -125,8 +130,11 @@ void particle_emitter_update_particles(s_particle_emitter_datum *emitter, s_part
 			}
 			particle_index = next_particle_index;
 		}
+
+		// The bounds and removal pass is over. A collision that kills a particle leaves it linked until the next pass.
 		if (motion_rules && emitter->first_particle_index != NONE)
-			particle_apply_motion_rules((s_particle_motion_rules *)motion_rules, emitter->first_particle_index, system, location, dt);
+			particle_apply_motion_rules((s_particle_motion_rules *)motion_rules, emitter->first_particle_index,
+				system, location, dt);
 		if ((definition->flags_low & k_particle_system_stops_on_first_expiry_low_flag) && has_expired_particle)
 			system->simulates_particles = false;
 	}
@@ -166,11 +174,14 @@ void s_effect_particle_system_definition::particle_location_update_particles(s_p
 	{
 		for (long cleared_emitter_index = location->first_emitter_index; cleared_emitter_index != NONE; )
 		{
-			s_particle_emitter_datum *cleared_emitter = &((s_particle_emitter_datum *)g_particle_emitter_pool->data)[cleared_emitter_index & 0xffff];
+			s_particle_emitter_datum *cleared_emitter =
+				&((s_particle_emitter_datum *)g_particle_emitter_pool->data)[cleared_emitter_index & 0xffff];
 			particle_emitter_clear_particles(cleared_emitter);
 			cleared_emitter_index = cleared_emitter->next_index;
 		}
 	}
+
+	// Enclose the box measured before any offscreen clearing, then allow for the largest particle.
 	location->bounds_center.x = (bounds.minimum_x + bounds.maximum_x) * 0.5f;
 	location->bounds_center.y = (bounds.minimum_y + bounds.maximum_y) * 0.5f;
 	location->bounds_center.z = (bounds.minimum_z + bounds.maximum_z) * 0.5f;

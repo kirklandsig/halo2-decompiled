@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The swept shape description includes the user value and radius from the base shape,
 // the child shape, the speed threshold and the speed reduction.
+// The long fields in this view copy the floating-point values bit for bit.
 struct s_havok_rounded_shape_values
 {
 	long field_0;

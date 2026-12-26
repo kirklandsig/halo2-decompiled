@@ -44,15 +44,15 @@ public:
 	void havok_volume_notify_body_removal(long value, s_havok_overlap_membership_flag flag);
 };
 
-// Listeners run in reverse registration order before removal. The value holds the body pointer.
-// The flag tells listeners whether the body is in the overlap list.
+// Listeners run in reverse registration order before removal. They can receive a removal
+// for a body they rejected on entry, in which case the membership flag is false.
 // @retail 0x30af80
-void c_havok_volume_overlap_list::havok_volume_notify_body_removal(long value, s_havok_overlap_membership_flag flag)
+void c_havok_volume_overlap_list::havok_volume_notify_body_removal(long body, s_havok_overlap_membership_flag was_present)
 {
 	s_havok_volume_removal_event event;
-	event.value = value;
+	event.value = body;
 	event.source = this;
-	event.flag = flag.value;
+	event.flag = was_present.value;
 	for (int i = listener_count - 1; i >= 0; i--)
 	{
 		c_havok_overlap_removal_listener *listener = listeners[i];

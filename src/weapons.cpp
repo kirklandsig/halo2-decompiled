@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Each tick, weapons update their triggers, barrels, magazines, heat and animations. Shots wait until
-// the objects finish updating before they produce projectiles. This file also covers zoom and ammunition.
+// Each tick, weapons update their triggers, barrels, magazines, heat and animations. The tick queues
+// shots for after object updates. A replayed fire event fires them immediately. This file also covers
+// zoom and ammunition.
 // More weapon queries are in weapon_holder.cpp and weapon_target_lock.cpp.
 
 #include "tag_groups.h"
@@ -264,8 +265,8 @@ struct s_weapon_barrel_definition
 	real recovery_time;
 	real late_recovery_fraction;
 	short magazine_index;
-	short rounds_minimum;
-	short rounds_per_shot;
+	short rounds_minimum; // Rounds charged for each shot, including extra shots in the same tick.
+	short rounds_per_shot; // Minimum loaded count even when partial shots are allowed.
 	short tracer_interval;
 	long name;
 	short projectile_mode;
@@ -474,7 +475,7 @@ struct s_weapon_magazine
 
 CHECK_SIZE(s_weapon_magazine, 0x10);
 
-// The holder supplies input_commands. Shots stay pending until all objects have moved.
+// The holder supplies input_commands. The weapon's pending flag tells the update loop to check its barrels.
 struct s_weapon
 {
 	long definition_index;
@@ -945,7 +946,8 @@ static inline s_weapon *weapon_get_unchecked(long weapon_index)
 	return headers[index].weapon;
 }
 
-// A timed release counts down without firing here. Otherwise request the charged barrel and reset.
+// A positive charging_time starts a release timer. weapon_tick leaves the trigger in timed release
+// even when the timer reaches zero. Otherwise request the charged barrel and reset.
 // @retail 0x102e10
 void weapon_trigger_fire_charged_shot(long weapon_index, short trigger_index)
 {
@@ -1011,7 +1013,7 @@ bool weapon_trigger_can_charge(long weapon_index, short trigger_index)
 }
 
 // Moves the rounds of a second weapon of the same kind into the reserve, as far as there is room, and swaps
-// the battery fractions of the two if the second one has less.
+// their batteries if the second weapon has more charge left.
 // @retail 0x101740
 void weapon_merge_ammunition(long weapon_index, long other_index)
 {
@@ -2120,7 +2122,8 @@ bool __stdcall weapon_play_holder_animation(long weapon_index, long animation_na
 }
 
 // Resets triggers and starts barrel recovery even if the state then refuses to stow. immediate bypasses
-// that check. On success state_ticks blocks firing for the first person animation's duration.
+// that check. On success state_ticks blocks firing until event four of the first person put-away
+// animation, or its end if the event is missing.
 // @retail 0x100130
 bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 {
@@ -3239,7 +3242,7 @@ bool weapon_barrel_reload_if_empty(long weapon_index, long barrel_index)
 	return result;
 }
 
-// Plays the detonation effect of the weapon and deletes it, except on a network client.
+// Plays the detonation effect and requests deletion, except on a distributed client.
 // @retail 0x104030
 void weapon_explode_and_delete(long weapon_index)
 {
@@ -3285,7 +3288,7 @@ struct s_ammo_conversion_entry
 	long definition_index;
 };
 
-// Fills reserves from a matching weapon or a conversion entry. Network clients take nothing and return
+// Fills reserves from a matching weapon or a conversion entry. Distributed clients take nothing and return
 // false. For matching weapons the last magazine with room determines success. Only magazines that
 // supplied rounds count when checking whether the source still has ammunition.
 // @retail 0xffc60
@@ -4294,12 +4297,12 @@ bool __stdcall weapon_tick(long weapon_index)
 		// An idle barrel can enter this case and shoot on the same tick.
 		case _barrel_firing:
 			{
-				bool finished = false, stopped = false;
+				bool can_end_burst = false, must_end_burst = false;
 				if (fire_blocked)
 					weapon_barrel_begin_recovery(weapon_index, i);
-				else if (weapon_barrel_shot_is_due(i, weapon_index, &finished, &stopped))
+				else if (weapon_barrel_shot_is_due(i, weapon_index, &can_end_burst, &must_end_burst))
 				{
-					if (finished && !barrel->is_fire_requested)
+					if (can_end_burst && !barrel->is_fire_requested)
 						weapon_barrel_begin_recovery(weapon_index, i);
 					else
 					{
@@ -4308,9 +4311,9 @@ bool __stdcall weapon_tick(long weapon_index)
 						weapon_barrel_take_shot(weapon_index, i);
 					}
 				}
-				else if (stopped)
+				else if (must_end_burst)
 					weapon_barrel_begin_recovery(weapon_index, i);
-				else if (finished && !barrel->is_fire_requested)
+				else if (can_end_burst && !barrel->is_fire_requested)
 					weapon_barrel_begin_recovery(weapon_index, i);
 				else
 				{
@@ -4449,8 +4452,8 @@ union u_weapon_mark_code
 	};
 };
 
-/* What a shot homes in on, as the projectile keeps it: the index is a short here, a long in
-   s_weapon_target_reference. A named filler or a union in its place would change the original's code. */
+// The projectile takes only the low short of the model target index in s_weapon_target_reference. A named filler or a
+// union in its place would change the original's code.
 struct s_shot_target
 {
 	long object_index;
@@ -4507,6 +4510,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 	long marker_name = weapon_barrel_get_marker_name(weapon_index, barrel_index);
 	long marker_object_index = weapon_get_visible_object(weapon_index);
 	short marker_count = object_find_markers(marker_object_index, marker_name, markers, k_weapon_marker_capacity, false);
+	// Even with no match, object_find_markers fills markers[0] from the object's first node.
 	if (!marker_count)
 		marker_count = 1;
 	if (!TEST_FIELD_BIT(barrel_tag->uses_all_markers))
@@ -4913,7 +4917,8 @@ void __stdcall weapon_fire_pending_barrels(long weapon_index)
 			barrel->flags_low &= k_barrel_clear_pending_shot;
 		}
 	}
-	// The view of one word is written this way to match the original's code.
+	// Clear the weapon's pending flag after clearing each barrel's. The view of one word is written this way to match
+	// the original's code.
 	struct s_pending_shot_view
 	{
 		word pending : 1;

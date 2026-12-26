@@ -63,7 +63,8 @@ PRIVATE __forceinline real pinned_real(real const &value, real minimum, real max
 long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f const *point, s_light_sample *sample)
 {
 	s_collision_test_result collision;
-	// The field is set by its offset to match the original's code.
+	// The field is set by its offset to match the original's code. The sky test below uses a different field,
+	// bsp_material_index.
 	*(short *)((byte *)&collision + (long)offsetof(s_collision_test_result, material_type)) = NONE;
 	long result = _light_sample_without_surface;
 	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
@@ -357,8 +358,10 @@ void unit_update_weapon_ammunition(long object_index, long loaded_rounds, long r
 		{
 			s_object_magazine *magazine = tag->magazines;
 
-			weapon->loaded_round_count = (short)(loaded_rounds < 0 ? 0 : loaded_rounds > magazine->maximum_loaded_rounds ? magazine->maximum_loaded_rounds : loaded_rounds);
-			weapon->reserve_round_count = (short)(reserve_rounds < 0 ? 0 : reserve_rounds > magazine->maximum_reserve_rounds ? magazine->maximum_reserve_rounds : reserve_rounds);
+			weapon->loaded_round_count = (short)(loaded_rounds < 0 ? 0 :
+				loaded_rounds > magazine->maximum_loaded_rounds ? magazine->maximum_loaded_rounds : loaded_rounds);
+			weapon->reserve_round_count = (short)(reserve_rounds < 0 ? 0 :
+				reserve_rounds > magazine->maximum_reserve_rounds ? magazine->maximum_reserve_rounds : reserve_rounds);
 		}
 	}
 }
@@ -368,7 +371,7 @@ void unit_update_weapon_ammunition(long object_index, long loaded_rounds, long r
 void unit_animation_clear_sound_trigger(long object_index, long sound_tag_index)
 {
 	s_object *object = OBJECT_FROM_INDEX(object_index);
-	// The state of the unit's animations keeps the sound at 0x30.
+	// The periodic layer starts at 0x30 in the animation control. Its sound tag is at 0x38.
 	s_unit_sound_trigger_view *entry = (s_unit_sound_trigger_view *)((byte *)object + object->animation_control_offset + 0x30);
 
 	if (entry->sound_tag_index == sound_tag_index)
@@ -460,11 +463,10 @@ struct s_rgb24
 	byte r, g, b;
 };
 
-// Finds the baked vertex colors of an instance of level geometry or, without instance, of an object, and points
-// them at the first vertex: that of the instance, or of the object's section with the number vertex_index.
-// Returns null if they are not loaded.
+// Sets the color stream's byte offsets to the first vertex of the instance or of the selected model section.
+// An instance has one run of vertices, an object one per section. Returns null if the colors are unavailable.
 // @retail 0xd35a0
-s_geometry_stream *lightmap_get_vertex_color_block(long index, s_level_lightmap *lightmap, bool instance, long vertex_index)
+s_geometry_stream *lightmap_get_vertex_color_block(long index, s_level_lightmap *lightmap, bool instance, long section_index)
 {
 	s_geometry_stream *result = NULL;
 	s_lightmap_vertex_run *run;
@@ -477,10 +479,11 @@ s_geometry_stream *lightmap_get_vertex_color_block(long index, s_level_lightmap 
 	else
 	{
 		run = &lightmap->object_runs[index];
-		first_vertex = &run->first_vertices[vertex_index];
+		first_vertex = &run->first_vertices[section_index];
 	}
 	s_lightmap_vertex_resource *resource = &lightmap->resources[run->resource_index];
-	if ((resource->flags & k_lightmap_has_vertex_colors_flag) && geometry_cache_block_acquire(&resource->block, k_geometry_block_read_and_wait))
+	if ((resource->flags & k_lightmap_has_vertex_colors_flag) &&
+		geometry_cache_block_acquire(&resource->block, k_geometry_block_read_and_wait))
 	{
 		result = &resource->runtime->streams[1];
 		long offset;
@@ -820,7 +823,8 @@ void unit_rider_iterator_begin(s_object_child_iterator *iterator, long object_in
 
 	while (!done)
 	{
-		if (object->parent_index != NONE && TEST_FIELD_BIT(object->is_variant_child) && ((1 << OBJECT_FROM_INDEX(object->parent_index)->type) & k_object_unit_mask))
+		if (object->parent_index != NONE && TEST_FIELD_BIT(object->is_variant_child) &&
+			((1 << OBJECT_FROM_INDEX(object->parent_index)->type) & k_object_unit_mask))
 		{
 			object_index = object->parent_index;
 			object = OBJECT_FROM_INDEX(object_index);
@@ -844,9 +848,9 @@ extern vector3f const g_surface_lighting_ray_table[5] =
 };
 extern vector3f const g_surface_lighting_default_ray = { 0.0f, 0.0f, -10.0f };
 
-// Samples the light on the first surface that one of the rays hits. With hits_objects set the rays stop at objects
-// too, except object_index. Returns an e_light_sample_result. Without baked lighting for the loaded level it finds
-// no surface.
+// Try rays in order until a sample returns something other than _light_sample_without_surface.
+// Besides level geometry, the rays can hit scenery and machines. hits_objects admits other object types
+// with lightmap models too. The trace ignores object_index. Returns an e_light_sample_result.
 // @retail 0xd2a50
 long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool hits_objects, s_light_sample *sample,
 	long supplied_direction, point3f const *point)
@@ -861,7 +865,8 @@ long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool h
 	}
 	else
 	{
-		directions = (flags & k_light_sample_supplied_direction_flag) ? (vector3f const *)supplied_direction : &g_surface_lighting_default_ray;
+		directions = (flags & k_light_sample_supplied_direction_flag) ?
+			(vector3f const *)supplied_direction : &g_surface_lighting_default_ray;
 		count = 1;
 	}
 	if (g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section)
@@ -894,8 +899,8 @@ long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool h
 	return result;
 }
 
-// Samples the light at the point of a collision. Returns an e_light_sample_result. The extra pointer to the sample
-// matches the original's code.
+// Samples the light at a collision without tracing another ray. Returns an e_light_sample_result. The extra pointer
+// to the sample matches the original's code.
 // @retail 0xd2bb0
 long surface_lighting_sample_collision(void *source, s_light_sample *sample)
 {
@@ -911,7 +916,7 @@ long surface_lighting_sample_collision(void *source, s_light_sample *sample)
 #define LIGHT_SAMPLE_FLAGS_ONE_RAY(flags) \
 	((flags) & k_light_sample_several_rays_flag ? (flags) & ~k_light_sample_several_rays_flag : (flags))
 
-/* The kinds of vehicles that can leave the ground */
+/* The hover and flight physics types can use the sky sample. */
 #define k_flying_vehicle_types_mask ((1 << 3) | (1 << 5))
 
 PRIVATE __forceinline bool light_sample_failed(long result)
@@ -949,8 +954,7 @@ long object_lighting_sample_environment(long object_index, bool hits_objects, s_
 					if (light_sample_failed(status))
 						failed = true;
 				}
-				// Whatever flies takes the light of the sky instead, unless the lightmap was only not loaded in full
-				// size.
+				// For a flying object, try the sky unless the last ray already supplied a lower-resolution sample.
 				if (status != _light_sample_from_small_bitmap)
 				{
 					short type = definition->type;
@@ -1082,8 +1086,8 @@ bool object_lighting_apply_parameters(long type, s_light_sample const *sample, s
 	if (parameters)
 	{
 		vector3f const *direction = &sample->direction;
-		// The primary light has the color of the sample. It falls along the sample's direction, limited to an angle.
-		// The temporary values, copy into adjusted and blend order match the original's code.
+		// Bias and clamp the sampled light color. The sample points toward the light, so reverse the direction after
+		// limiting its steepness. The temporary values, copy into adjusted and blend order match the original's code.
 		color3f adjusted;
 		copy_vector((vector3f *)&adjusted, (vector3f const *)light_color);
 		vector3f normal = *direction;
@@ -1106,19 +1110,26 @@ bool object_lighting_apply_parameters(long type, s_light_sample const *sample, s
 		// It falls the opposite way, turned about the up axis.
 		real square = length * length;
 		color3f limited_light;
-		limited_light.red = lighting_pinned(adjusted.red, parameters->secondary_light_lower.red, parameters->secondary_light_upper.red);
-		limited_light.green = lighting_pinned(adjusted.green, parameters->secondary_light_lower.green, parameters->secondary_light_upper.green);
-		limited_light.blue = lighting_pinned(adjusted.blue, parameters->secondary_light_lower.blue, parameters->secondary_light_upper.blue);
+		limited_light.red = lighting_pinned(adjusted.red,
+			parameters->secondary_light_lower.red, parameters->secondary_light_upper.red);
+		limited_light.green = lighting_pinned(adjusted.green,
+			parameters->secondary_light_lower.green, parameters->secondary_light_upper.green);
+		limited_light.blue = lighting_pinned(adjusted.blue,
+			parameters->secondary_light_lower.blue, parameters->secondary_light_upper.blue);
 		color3f limited_surface;
 		lighting_pin_color(surface_color, &parameters->secondary_surface_lower, &parameters->secondary_surface_upper, &limited_surface);
-		real inverse_square = 1.0f - square;
-		record->secondary_color.red = record->primary_color.red * inverse_square + limited_surface.red * limited_light.red * square * 2.0f;
-		record->secondary_color.green = (record->primary_color.green * inverse_square) + limited_surface.green * limited_light.green * square * 2.0f;
-		record->secondary_color.blue = (record->primary_color.blue * inverse_square) + limited_surface.blue * limited_light.blue * square * 2.0f;
+		real primary_weight = 1.0f - square;
+		record->secondary_color.red = record->primary_color.red * primary_weight + limited_surface.red * limited_light.red * square * 2.0f;
+		record->secondary_color.green = (record->primary_color.green * primary_weight) + limited_surface.green * limited_light.green * square * 2.0f;
+		record->secondary_color.blue = (record->primary_color.blue * primary_weight) + limited_surface.blue * limited_light.blue * square * 2.0f;
 		record->secondary_direction = record->primary_direction;
 		lighting_negate(&record->secondary_direction);
-		vector3d_apply_axis_rotation(&record->secondary_direction, g_real_math_up3d, (real)sin(parameters->secondary_turn * g_math_degrees_to_radians), (real)cos(parameters->secondary_turn * g_math_degrees_to_radians));
-		// The ambient color, and the shadow, which falls at a steep angle and is stronger in bright light
+		vector3d_apply_axis_rotation(&record->secondary_direction, g_real_math_up3d,
+			(real)sin(parameters->secondary_turn * g_math_degrees_to_radians),
+			(real)cos(parameters->secondary_turn * g_math_degrees_to_radians));
+
+		// The ambient color uses the bias. The shadow intensity curve takes twice the original
+		// light's luminance, clamped to [0, 1].
 		lighting_pin_color(&adjusted, &parameters->ambient_lower, &parameters->ambient_upper, &record->ambient_color);
 		vector3f_negate_inline(&normal, &record->shadow_direction);
 		if (record->shadow_direction.k > -0.75f)
@@ -1129,7 +1140,8 @@ bool object_lighting_apply_parameters(long type, s_light_sample const *sample, s
 		real luminance = 2.0f * (0.11f * light_color->blue + 0.59f * light_color->green + 0.3f * light_color->red);
 		luminance = lighting_pin(luminance, 0.0f, 1.0f);
 		record->shadow_intensity = lighting_function(&parameters->shadow_intensity_curve, luminance);
-		// The strength of the three
+
+		// Direction length drives both directional lights. Ambient strength also depends on the biased color.
 		real primary_scale = lighting_function(&parameters->primary_scale, length);
 		real secondary_scale = lighting_function(&parameters->secondary_scale, length);
 		vector3f_scale(&record->primary_color_vector, primary_scale, &record->primary_color_vector);
@@ -1178,7 +1190,7 @@ void object_lighting_build_record(long type, s_light_sample const *sample, long 
 	bool found = block && object_lighting_apply_parameters(type, sample, block, record, &surface_color, &light_color);
 	if (!found)
 	{
-		// The primary light, as in object_lighting_apply_parameters
+		// Use the sampled color directly. The fallback steepness limit goes to the angle routine unchanged.
 		color3f *primary_color = &record->primary_color;
 		*primary_color = light_color;
 		vector3f_limit_steepness(&normal, &record->primary_direction, g_object_lighting_steepness_limit);
@@ -1200,7 +1212,9 @@ void object_lighting_build_record(long type, s_light_sample const *sample, long 
 		record->secondary_color.blue = (1.0f - square) * record->primary_color.blue + record->secondary_color.blue * square;
 		record->secondary_direction = record->primary_direction;
 		lighting_negate(&record->secondary_direction);
-		vector3d_apply_axis_rotation(&record->secondary_direction, g_real_math_up3d, (real)sin(g_object_lighting_fill_turn_degrees * k_radians_per_degree), (real)cos(g_object_lighting_fill_turn_degrees * k_radians_per_degree));
+		vector3d_apply_axis_rotation(&record->secondary_direction, g_real_math_up3d,
+			(real)sin(g_object_lighting_fill_turn_degrees * k_radians_per_degree),
+			(real)cos(g_object_lighting_fill_turn_degrees * k_radians_per_degree));
 		// The ambient color, the shadow and the strength of the lights
 		record->ambient_color = light_color;
 		vector3f_negate_inline(&normal, &record->shadow_direction);
@@ -1530,7 +1544,9 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sam
 			long bitmap_index = NONE;
 			long palette_index = NONE;
 			bool per_vertex;
-			if (index != NONE && TABLE_ENTRY(s_structure_geometry_instance, g_loaded_level_section->instances, triangle->instance_index)->uses_vertex_lightmap != 0)
+			if (index != NONE &&
+				TABLE_ENTRY(s_structure_geometry_instance, g_loaded_level_section->instances,
+					triangle->instance_index)->uses_vertex_lightmap != 0)
 				per_vertex = true;
 			else
 			{
@@ -1540,7 +1556,8 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sam
 				bitmap_index = entry->bitmap_index;
 				per_vertex = false;
 			}
-			long material = geometry_material_get_bitmap(TABLE_ENTRY(s_material_shader_reference, g_loaded_level_section->materials, part->material_index));
+			long material = geometry_material_get_bitmap(
+				TABLE_ENTRY(s_material_shader_reference, g_loaded_level_section->materials, part->material_index));
 			vector3f direction = *g_real_math_up3d;
 			color3f surface_color = *g_color_rgb_pink;
 			color3f light_color = *g_color_rgb_yellow;
@@ -1579,19 +1596,20 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sam
 		long section_index = record->section_index;
 		if (section_index != NONE)
 		{
-			s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[triangle->render_model_index & 0xffff].bytes;
+			s_render_model_tag_view *definition =
+				(s_render_model_tag_view *)g_tag_instances[triangle->render_model_index & k_model_tag_index_mask].bytes;
 			s_draw_geometry *geometry = TABLE_ENTRY(s_model_section_record, definition->sections, section_index)->geometry;
 			word const *corners = geometry->indices + triangle->first_index;
-			// The light worked out for the object, if its model has light transfer data. Only this changes the result:
-			// with the colors of the mesh alone the sample is filled in, and the result stays
-			// _light_sample_without_surface. The repeated assignments match the original's code.
+			// Only light transfer changes the return code. Mesh colors alone can fill the sample while the result
+			// stays _light_sample_without_surface. The repeated assignments match the original's code.
 			bool transfer_valid = false;
 			color3f transfer_color;
 			vector3f transfer_direction;
 			if (definition->light_transfer_count > 0)
 			{
 				s_light_transfer_definition *resource = definition->light_transfer;
-				s_stream_description *stream = (s_stream_description *)light_transfer_get_vertex_stream(triangle->object_index, resource, section_index);
+				s_stream_description *stream = (s_stream_description *)light_transfer_get_vertex_stream(
+					triangle->object_index, resource, section_index);
 				if (stream)
 				{
 					byte *data = stream->data + stream->data_offset;
@@ -1662,7 +1680,7 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sam
 						real scale = 1.0f / transfer_length;
 						vector3f_scale(&transfer_direction, scale, &transfer_direction);
 					}
-					// Scaling through vector3f_scale matches the original's code.
+					// Blend the unit directions by luminance, then restore the greater of their original lengths.
 					vector3f *out = &sample->direction;
 					vector3f_scale(&mesh_direction, mesh_weight, &mesh_direction);
 					vector3f_scale(&transfer_direction, transfer_weight, &transfer_direction);
@@ -1705,7 +1723,8 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sam
 			real u, v;
 			surface_interpolate_base_uv(geometry, triangle->triangle_index, triangle->u, triangle->v, &u, &v);
 			s_geometry_part_range *part = TABLE_ENTRY(s_geometry_part_range, geometry->parts, triangle->part_index);
-			long material = geometry_material_get_bitmap(TABLE_ENTRY(s_material_shader_reference, definition->materials, part->material_index));
+			long material = geometry_material_get_bitmap(
+				TABLE_ENTRY(s_material_shader_reference, definition->materials, part->material_index));
 			color3f sampled;
 			if (surface_sample_base_texture(material, 0, u, v, &sampled))
 			{

@@ -23,8 +23,7 @@ struct s_block_candidate_view
 CHECK_SIZE(s_block_candidate_view, 0x10);
 
 /* Caps each age at 300 ticks. If the ages differ by more than 150 ticks, the older span wins.
-   Otherwise candidate wins only if it has fewer pages. The pragmas keep this function out of line to match
-   the original's code. */
+   Otherwise the span with fewer pages wins. A tie keeps best. Keep this function out of line. */
 #pragma auto_inline(off)
 // @retail 0x13d320
 bool physical_memory_candidate_is_better(s_page_cache_allocator const *physical,

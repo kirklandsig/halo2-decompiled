@@ -3,7 +3,7 @@
 #include "animation_channel_status.h"
 #include "animation_playback_sampling.h"
 
-// A channel about to end still plays through its last tick.
+// A disabled, paused or ended channel counts as stopped. An impending end or a start delay alone does not.
 // @retail 0xe6800
 inline bool animation_channel_is_stopped(c_animation_channel const *channel)
 {

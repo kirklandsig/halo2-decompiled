@@ -5,7 +5,7 @@
 #include "party_and_match_sessions.h"
 #include "network_session_manager_stage.h"
 
-// The menu shows one last step while the match starts.
+// Returns an e_matchmaking_step. Matchmaking knows its own steps, and the start of the match comes last.
 // @retail 0x59570
 long network_session_manager_matchmaking_stage(void)
 {

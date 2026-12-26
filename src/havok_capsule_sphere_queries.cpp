@@ -12,14 +12,18 @@ typedef c_havok_flip_body_pair_collector c_havok_capsule_sphere_swap_collector;
 
 // Reports the pair to the collector when the sphere and the capsule overlap.
 // @retail 0x2f0b00
-void c_havok_sphere_capsule_agent::havok_sphere_capsule_agent_penetrations(s_havok_sphere_capsule_body const *sphere_body, s_havok_sphere_capsule_body const *capsule_body, void const *input, c_havok_capsule_overlap_collector *collector)
+void c_havok_sphere_capsule_agent::havok_sphere_capsule_agent_penetrations(
+	s_havok_sphere_capsule_body const *sphere_body, s_havok_sphere_capsule_body const *capsule_body,
+	void const *input, c_havok_capsule_overlap_collector *collector)
 {
 	havok_sphere_capsule_penetrations(sphere_body, capsule_body, input, collector);
 }
 
 // The same for an agent whose first side is the capsule. The pair is reported in that order.
 // @retail 0x2f0b20
-void c_havok_capsule_sphere_agent::havok_capsule_sphere_agent_penetrations(s_havok_sphere_capsule_body const *capsule_body, s_havok_sphere_capsule_body const *sphere_body, void const *input, c_havok_capsule_overlap_collector *collector)
+void c_havok_capsule_sphere_agent::havok_capsule_sphere_agent_penetrations(
+	s_havok_sphere_capsule_body const *capsule_body, s_havok_sphere_capsule_body const *sphere_body,
+	void const *input, c_havok_capsule_overlap_collector *collector)
 {
 	c_havok_capsule_sphere_swap_collector swapped(collector);
 	havok_sphere_capsule_penetrations(sphere_body, capsule_body, input, &swapped);
@@ -27,13 +31,15 @@ void c_havok_capsule_sphere_agent::havok_capsule_sphere_agent_penetrations(s_hav
 
 // Reports a capsule and a sphere that overlap, in that order, without keeping an agent.
 // @retail 0x2f0b80
-void __cdecl havok_capsule_sphere_penetrations(s_havok_sphere_capsule_body const *capsule_body, s_havok_sphere_capsule_body const *sphere_body, void const *input, c_havok_capsule_overlap_collector *collector)
+void __cdecl havok_capsule_sphere_penetrations(
+	s_havok_sphere_capsule_body const *capsule_body, s_havok_sphere_capsule_body const *sphere_body,
+	void const *input, c_havok_capsule_overlap_collector *collector)
 {
 	c_havok_capsule_sphere_swap_collector swapped(collector);
 	havok_sphere_capsule_penetrations(sphere_body, capsule_body, input, &swapped);
 }
 
-// Passes the closest points of the pair to the collector, as seen from the capsule's side.
+// The reversed collector exchanges the bodies, moves the contact point to the sphere and reverses the normal.
 // @retail 0x2f0be0
 void c_havok_capsule_sphere_agent::get_closest_points(void const *capsule_body, void const *sphere_body, void const *input, void *collector)
 {

@@ -85,7 +85,7 @@ void havok_objects_detach_all()
    {
     long handle = iterator->object_index;
     s_havok_object_activity_view *activity = (s_havok_object_activity_view *)havok_object_get(handle);
-    // Bit 6 requests memory cleanup around removal and island recovery afterward.
+    // Bit 6 marks an object whose physics is active in the world. Removing it can leave islands to recover.
     bool recover_islands = (bool)(((dword)activity->world_state_bits >> 6) & 1);
     if (recover_islands)
      havok_memory_relieve_pressure();
@@ -95,6 +95,7 @@ void havok_objects_detach_all()
      havok_component_destroy_and_uncount(object->havok_component_index);
      object->havok_component_index = NONE;
     }
+    // The component's owner was handled above. The flag prevents counting the same removal twice.
     havok_object_uncount(handle);
     if (recover_islands)
     {

@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-// Profile I/O can read just the header or transfer the full game state.
+// Read or write the profile's signed game state. A header-only request still reads the body to verify the signature.
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
@@ -8,7 +8,7 @@
 #include "settings_and_options_screens.h"
 #include "async.h"
 
-// Starts to read the header of a saved game state in the background.
+// Starts to read the header of a saved game state and does not wait; task tells when it is done.
 // @retail 0x124360
 bool game_state_profile_begin_header_read(long profile_index, s_saved_game_header *header, s_saved_game_read *task)
 {

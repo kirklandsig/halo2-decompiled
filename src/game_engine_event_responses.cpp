@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The messages and sounds with which a multiplayer game answers its events. An event names a cause (a player
-   and a team) and an effect (a player and a team). Each player gets the response that the multiplayer globals
-   have for the event's type and subtype and for the player's part in it: the cause, a teammate of the cause,
-   the one affected, a teammate of that one, or anyone else. */
+/* Multiplayer event messages and sounds. An event can identify a player and a team on either side of it.
+   For a team change, for instance, the cause team is the new team and the effect team is the old one.
+   The multiplayer globals supply responses by event type, subtype and audience. Each local player gets
+   the first matching response for their part in the event. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -216,7 +216,6 @@ s_event_response *game_engine_event_find_response(s_event *event, long player_in
 			bool has_required_participant = true;
 			bool match;
 
-			// A missing player or team rules out messages that need its name.
 			switch (response->required)
 			{
 			case _condition_cause_player:
@@ -233,7 +232,6 @@ s_event_response *game_engine_event_find_response(s_event *event, long player_in
 				break;
 			}
 
-			// The listener may also belong to an excluded audience.
 			switch (response->excluded)
 			{
 			case _condition_cause_player:
@@ -337,8 +335,8 @@ void game_engine_event_format_text(word const *string, long size, word *buffer, 
 	}
 }
 
-// The first eligible name starting with the token wins. Local tokens refer to the current view.
-// The game mode can expand other tokens. Unrecognized tokens survive unchanged.
+// A token can be a prefix of a longer token name. The first eligible match wins.
+// Status text passes no event. Local tokens use the current view. The game mode gets the last try.
 // @retail 0x19e1c0
 long game_engine_event_expand_token(s_event *event, long token_length, word const *token, word *destination, long count)
 {
@@ -498,7 +496,6 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		}
 	}
 
-	// The round clock supplies the countdown to switching sides.
 	else if (!wcsncmp(L"#switch_side_time", token, token_length))
 	{
 		long seconds = (short)g_multiplayer_match_state->round_time;
@@ -549,7 +546,7 @@ void game_engine_event_play_sound(s_event_response *response, s_event *event)
 			s_event_sound_permutation *permutation = &response->permutations[i];
 
 			cumulative_weight += permutation->weight;
-			// The first cumulative weight below the draw wins.
+			// With nonnegative weights, only the first variation can win. Otherwise the base sound stays.
 			if (draw > cumulative_weight)
 			{
 				use_queue = TEST_FIELD_BIT(permutation->flags.uses_sound_queue);
@@ -563,18 +560,19 @@ void game_engine_event_play_sound(s_event_response *response, s_event *event)
 		game_event_sound_request(sound_index, delay_ticks, event, use_queue);
 }
 
-// After the finish countdown starts, only the game-over response reaches the local HUD.
+// Shows a response to a local player, as a message and as a text with a timer, and plays its sound.
+// After the finish countdown starts, only the game-over response is still presented.
 // @retail 0x19e890
 void game_engine_event_present_response(long player_index, s_event_response *response, s_event *event)
 {
 	s_event_player *player = event_player_get(player_index);
 	s_event_globals *globals = ((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
-	s_event *const *event_reference = &event; /* used in one test only, to match the original's code */
+	s_event *const *event_reference = &event; /* Keep this indirection for the game-over test, to match the original's code. */
 
 	if (player->local_index != NONE && (!g_current_game->finish_countdown_started ||
 		(*event_reference)->type == _match_event_group && event->subtype == _match_event_game_over))
 	{
-		// Format both forms before the HUD chooses the message for the count.
+		// Plural responses also format a second form so the HUD can pick one for the count.
 		if (response->string_handle != NONE && response->string_handle != 0)
 		{
 			word string[k_engine_text_capacity];
@@ -630,12 +628,13 @@ void s_event_name_buffer::game_engine_event_player_name(long player_index)
 	text[k_event_text_limit] = 0;
 }
 
-/* Fills the buffer with a team's name; NONE gives the ninth name, for no team. It is inline to match the
-   original's code, which has a copy of it in game_engine_scoreboard_build. */
+/* NONE selects the ninth team name, for no team. It is inline to match the original's code, which has a copy of it in
+   game_engine_scoreboard_build. The scoreboard uses it too. */
 // @retail 0x19eae0
 inline void s_event_name_buffer::game_engine_event_team_name(long team)
 {
-	s_event_universal_globals *universal = ((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->universal;
+	s_event_universal_globals *universal =
+		((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->universal;
 	long team_names;
 
 	text[0] = 0;
@@ -667,7 +666,8 @@ void game_engine_event_dispatch(s_event *event)
 	}
 }
 
-// Clients receive these announcements from the host.
+// Announces an event on this machine and on the others. A client (mode 4) does nothing here, since it gets
+// the events from the host.
 // @retail 0x19eb90
 void game_engine_event_send(s_event *event)
 {

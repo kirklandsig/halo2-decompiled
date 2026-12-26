@@ -6,8 +6,7 @@
 #include "player_team_colors.h"
 #include "recent_player_records.h"
 
-// The cache holds four palette indices in one 32-bit value. The menu copies
-// them as a signed long and the remaining appearance fields one byte at a time.
+// The cached player stores all four colors in one word of 32 bits.
 struct s_player_status_source
 {
 	byte unknown00[offsetof(s_recent_player, colors)];

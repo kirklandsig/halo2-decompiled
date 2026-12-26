@@ -12,22 +12,23 @@ enum { _frustum_sphere_contained = 2 };
 // lies strictly inside the sides and far plane of a passing frustum. It may cross the near plane.
 // @retail 0x165010
 bool frustum_set_test_sphere(
-	s_frustum_set_view const *set, long section_index, point3f const *center, real radius, bool *contained)
+	s_frustum_set_view const *set, long cluster_position, point3f const *center, real radius, bool *contained)
 {
 	bool result = false;
-	// Byte addressing keeps the original indexing of both arrays.
+	// Byte addressing keeps the original indexing of both arrays. The sphere test reads only the bounds and planes of
+	// each s_view_volume.
 	s_visible_cluster_volumes const *cluster = (s_visible_cluster_volumes const *)((byte const *)set +
-		(long)offsetof(s_visible_cluster_collection, clusters)) + section_index;
+		(long)offsetof(s_visible_cluster_collection, clusters)) + cluster_position;
 	long camera_index;
 
 	*contained = false;
 	for (camera_index = 0; camera_index < ((s_visible_cluster_collection const *)set)->camera_count; camera_index++)
 	{
-		long volume;
+		long volume_offset;
 
-		for (volume = 0; volume < cluster->counts[camera_index] && !*contained; volume++)
+		for (volume_offset = 0; volume_offset < cluster->counts[camera_index] && !*contained; volume_offset++)
 		{
-			long frustum_index = cluster->heads[camera_index] + volume;
+			long frustum_index = cluster->heads[camera_index] + volume_offset;
 			s_sphere_frustum const *frustum = (s_sphere_frustum const *)((byte const *)set +
 				(long)offsetof(s_visible_cluster_collection, volumes) + frustum_index * (long)sizeof(s_view_volume));
 			long classification = frustum_classify_sphere(frustum, center, radius);

@@ -22,8 +22,8 @@ void __cdecl havok_multisphere_query_closest_points(s_havok_child_query_body con
 		sphere.radius = ((float const *)point)[3];
 		child.shape = &sphere;
 		child.key = i;
-		long type = sphere.type();
-		havok_query_handler_proc handler = (*input)->closest[type][other_type];
+		long sphere_type = sphere.type();
+		havok_query_handler_proc handler = (*input)->closest[sphere_type][other_type];
 		handler(&child, other_body, input, collector);
 	}
 }

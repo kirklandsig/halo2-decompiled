@@ -52,7 +52,8 @@ public:
 	void havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
 };
 
-// The collector limits the ray fraction and the body rotation takes the hit normal into world space.
+// The normal starts the hit record. Passing its address also gives the shape access to the
+// part key and the collector's initial fraction. Replace the part key with the body's key on a hit.
 // @retail 0x2df110
 void c_havok_castable_shape::havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 {

@@ -40,7 +40,8 @@ c_havok_buffered_reader::~c_havok_buffered_reader()
 			}
 			else
 			{
-				// This is not a plain delete, because the original's code has no test for null here.
+				// The outer test already established that the source exists. This is not a plain delete, because the
+				// original's code has no test for null here.
 				((c_havok_stream_deletion_view *)object)->destroy(k_deleting_destructor_free_flag);
 			}
 		}

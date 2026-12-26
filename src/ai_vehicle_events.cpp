@@ -32,7 +32,7 @@ enum
 
 #define k_player_seat_reservation_seconds 10.0f
 #define k_exiting_player_attention_seconds 2.0f
-#define k_no_squad_area_distance 3.4028234663852886e+38f
+#define k_no_squad_area_distance k_real_max
 #define k_nearby_squad_area_distance 3.0f
 
 CHECK_OFFSET(s_unit_definition, unit.spawned_turret_character.tag_index, 0x138);
@@ -82,13 +82,14 @@ void ai_player_vehicle_entered(long player_index, long vehicle_index)
 	}
 }
 
-// Reserve the seat for ten seconds away from the vehicle. Riders watch the player for two seconds.
+// Reserve the seat for ten seconds. The countdown pauses within three units of the vehicle's
+// bounding sphere. Riders watch the player for two seconds.
 // @retail 0x1bbcc0
 void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_index)
 {
 	if (g_ai_shared_state->active)
 	{
-		s_ai_player *player = ai_player_get(player_index);
+		s_ai_player *ai_player = ai_player_get(player_index);
 		long player_slot = NONE;
 
 		for (long slot = 0; slot < MAXIMUM_AI_PLAYERS; slot++)
@@ -99,17 +100,17 @@ void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_i
 				break;
 			}
 		}
-		if (player)
+		if (ai_player)
 		{
 			real duration_ticks;
 			long ticks;
 			s_object_child_iterator iterator;
 
-			player->unit_index = vehicle_index;
-			player->reserved_seat_index = (short)seat_index;
+			ai_player->unit_index = vehicle_index;
+			ai_player->reserved_seat_index = (short)seat_index;
 			duration_ticks = (real)g_game_time_globals->ticks_per_second * k_player_seat_reservation_seconds;
 			ticks = real_to_long(duration_ticks);
-			player->seat_reservation_ticks = (short)ticks;
+			ai_player->seat_reservation_ticks = (short)ticks;
 
 			unit_rider_iterator_begin(&iterator, vehicle_index);
 			while (unit_rider_iterator_next(&iterator))
@@ -131,8 +132,9 @@ void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_i
 	}
 }
 
-// A nearby squad area lets the actor rejoin its old squad or stay with the vehicle's squad.
-// Otherwise the actor can search for a squad after a delay.
+// The character's vehicle entry can require an immediate return to the former squad.
+// Otherwise try the former squad's foot areas first. A nearby area of the vehicle's squad
+// leaves membership alone. If neither is near, schedule a squad search in ten seconds.
 // @retail 0x1bba70
 void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_index)
 {

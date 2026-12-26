@@ -10,7 +10,8 @@
 
 #define k_unit_aggressive_pursuit_flag 0x20
 
-// Swarms have no single unit to update and keep their pursuit trigger.
+/* Turns aggressive pursuit on or off. For an actor with a unit (not a swarm), the unit's aggressive pursuit
+   flag mirrors it, and each change clears has_triggered_pursuit. */
 // @retail 0x1e4650
 void actor_set_aggressive_pursuit(long actor_index, bool enabled)
 {

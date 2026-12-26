@@ -67,13 +67,13 @@ hkBool c_havok_world_constraint_removal_view::havok_world_remove_constraint(void
 		result.m_bool = false;
 		return result;
 	}
-	c_havok_constraint_owner_island *handler = entry->first_body->handler;
-	if (handler->island_index == -1)
+	c_havok_constraint_owner_island *owner_island = entry->first_body->handler;
+	if (owner_island->island_index == NONE)
 	{
-		handler = entry->second_body->handler;
+		owner_island = entry->second_body->handler;
 	}
 	havok_world_notify_constraint_removed((s_havok_event_listener_groups *)this, entry);
-	handler->slot_1(entry);
+	owner_island->slot_1(entry);
 	result.m_bool = true;
 	return result;
 }
@@ -124,9 +124,9 @@ public:
 
 // World listeners receive events when contact points appear or disappear and after contact processing.
 // @retail 0x30caf0
-void c_havok_world_contact_subscription::havok_world_add_contact_listener(void *pointer)
+void c_havok_world_contact_subscription::havok_world_add_contact_listener(void *contact_listener)
 {
-	pointers.append(pointer);
+	pointers.append(contact_listener);
 }
 
 class c_havok_boundary_world_view
@@ -157,6 +157,7 @@ void c_havok_world::havok_world_enable_contact_threshold(s_havok_world_option re
 		listener = new c_havok_contact_threshold_listener;
 		if (listening)
 		{
+			// The contact list stores the interface eight bytes into the listener.
 			listeners.append(static_cast<c_havok_contact_event_interface *>(listener));
 			listener_added = true;
 		}

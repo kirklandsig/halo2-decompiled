@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// A strong impulse briefly puts the actor in a reaction pose.
+// A blast above the character's impulse threshold briefly puts the actor in a reaction pose.
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
@@ -69,7 +69,8 @@ void __stdcall actor_behavior_impulse_tick(long actor_index, s_slot *slot)
 	state->remaining_ticks--;
 }
 
-// Let the impulse carry the actor forward only if it pushes along the facing direction.
+// Requests the reaction pose and prevents firing. The actor moves along the impulse only if its
+// direction has a dot product greater than 0.1 with the actor's forward vector.
 // @retail 0x1b7860
 void __stdcall actor_behavior_impulse_shake_set_pose(long actor_index, s_slot *slot)
 {

@@ -37,7 +37,8 @@ hash_table *fixed_hash_table_allocate(const char *name, long data_size, long buc
 	hash_table_hash_proc hash_proc, hash_table_compare_proc compare_proc,
 	long maximum_count, c_data_allocator *allocator)
 {
-	hash_table *table = (hash_table *)allocator->allocate((long)offsetof(hash_table, buckets) + bucket_count * sizeof(hash_node *) +
+	hash_table *table = (hash_table *)allocator->allocate(
+		(long)offsetof(hash_table, buckets) + bucket_count * sizeof(hash_node *) +
 		maximum_count * (data_size + (long)offsetof(hash_node, data)));
 	if (table)
 	{
@@ -97,7 +98,8 @@ bool hash_table_remove(hash_table *table, void *key)
 	hash_node *previous = NULL;
 	for (hash_node *node = table->buckets[bucket]; node; node = node->next)
 	{
-		// The key is read through a volatile pointer to match the original's code.
+		// Compare each key in the bucket without testing its stored hash. The key is read through a volatile pointer
+		// to match the original's code.
 		if (table->compare_proc(*(void *volatile *)&key, node->key))
 		{
 			if (!previous)

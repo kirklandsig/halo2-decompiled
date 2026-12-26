@@ -62,7 +62,8 @@ public:
 	void add(s_havok_simplex_support_vertex const *vertex);
 };
 
-// The distance is the projection of the support point relative to the search origin.
+// distance is the dot product of the search direction with first - second_placed - origin.
+// It scales with the length of the direction.
 struct s_havok_projected_support_point
 {
 	s_havok_shape_pair_support support;
@@ -92,7 +93,8 @@ inline float havok_simplex_support_dot3(__m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);
 	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 	return result;
 }
 
@@ -100,7 +102,8 @@ inline float havok_simplex_support_length3(__m128 const &v)
 {
 	__m128 const squares = _mm_mul_ps(v, v);
 	float result;
-	_mm_store_ss(&result, _mm_sqrt_ss(_mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares))));
+	_mm_store_ss(&result, _mm_sqrt_ss(_mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares))));
 	return result;
 }
 
@@ -130,8 +133,10 @@ void c_havok_simplex_support_search::havok_simplex_choose_farther_support(__m128
 	s_havok_shape_pair_support along;
 	((c_havok_pair_support_query *)this)->havok_pair_get_support_points(direction, &along);
 	((c_havok_pair_support_query *)this)->havok_pair_get_support_points(&opposite, &out->support);
-	float const along_distance = havok_simplex_support_dot3(_mm_sub_ps(_mm_sub_ps(along.first, along.second_placed), *origin), *direction);
-	float const against_distance = havok_simplex_support_dot3(_mm_sub_ps(_mm_sub_ps(out->support.first, out->support.second_placed), *origin), opposite);
+	float const along_distance = havok_simplex_support_dot3(
+		_mm_sub_ps(_mm_sub_ps(along.first, along.second_placed), *origin), *direction);
+	float const against_distance = havok_simplex_support_dot3(
+		_mm_sub_ps(_mm_sub_ps(out->support.first, out->support.second_placed), *origin), opposite);
 	if (along_distance >= against_distance)
 	{
 		out->support = along;
@@ -180,13 +185,13 @@ void c_havok_simplex_support_search::havok_simplex_add_second_vertex()
 	s_havok_shape_pair_support along;
 	((c_havok_pair_support_query *)this)->havok_pair_get_support_points(direction, &along);
 	__m128 const along_offset = _mm_sub_ps(_mm_sub_ps(along.first, along.second_placed), differences[0]);
-	float const along_distance = havok_simplex_support_dot3(along_offset, along_offset);
+	float const along_distance_squared = havok_simplex_support_dot3(along_offset, along_offset);
 	__m128 const opposite = _mm_xor_ps(*direction, *(__m128 const *)g_havok_vector_sign_mask);
 	s_havok_shape_pair_support against;
 	((c_havok_pair_support_query *)this)->havok_pair_get_support_points(&opposite, &against);
 	__m128 const against_offset = _mm_sub_ps(_mm_sub_ps(against.first, against.second_placed), differences[0]);
-	float const against_distance = havok_simplex_support_dot3(against_offset, against_offset);
-	if (along_distance >= against_distance)
+	float const against_distance_squared = havok_simplex_support_dot3(against_offset, against_offset);
+	if (along_distance_squared >= against_distance_squared)
 	{
 		((c_havok_simplex_builder *)this)->add((s_havok_simplex_support_vertex const *)&along);
 	}
@@ -200,7 +205,8 @@ void c_havok_simplex_support_search::havok_simplex_add_second_vertex()
 __forceinline void havok_simplex_normalize_direction(__m128 &v)
 {
 	__m128 const squares = _mm_mul_ps(v, v);
-	__m128 const sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
+	__m128 const sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
 	__m128 const inverse = _mm_rsqrt_ss(sum);
 	__m128 const correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(sum, inverse), inverse));
 	__m128 const scale = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse), correction);
@@ -230,22 +236,22 @@ void c_havok_simplex_support_search::havok_simplex_add_third_vertex()
 		third = smallest;
 		smallest = 2;
 	}
-	s_havok_simplex_vector square;
-	square.value.m128_f32[smallest] = 0.0f;
-	square.value.m128_f32[second] = edge.value.m128_f32[third];
-	square.value.m128_f32[third] = -edge.value.m128_f32[second];
-	s_havok_simplex_vector cross = _mm_sub_ps(
-		_mm_mul_ps(_mm_shuffle_ps(edge, edge, 0xc9), _mm_shuffle_ps(square, square, 0xd2)),
-		_mm_mul_ps(_mm_shuffle_ps(edge, edge, 0xd2), _mm_shuffle_ps(square, square, 0xc9)));
-	havok_simplex_normalize_direction(square.value);
-	havok_simplex_normalize_direction(cross.value);
-	s_havok_projected_support_point first;
-	havok_simplex_choose_farther_support(&square.value, differences, &first);
+	s_havok_simplex_vector perpendicular;
+	perpendicular.value.m128_f32[smallest] = 0.0f;
+	perpendicular.value.m128_f32[second] = edge.value.m128_f32[third];
+	perpendicular.value.m128_f32[third] = -edge.value.m128_f32[second];
+	s_havok_simplex_vector second_perpendicular = _mm_sub_ps(
+		_mm_mul_ps(_mm_shuffle_ps(edge, edge, 0xc9), _mm_shuffle_ps(perpendicular, perpendicular, 0xd2)),
+		_mm_mul_ps(_mm_shuffle_ps(edge, edge, 0xd2), _mm_shuffle_ps(perpendicular, perpendicular, 0xc9)));
+	havok_simplex_normalize_direction(perpendicular.value);
+	havok_simplex_normalize_direction(second_perpendicular.value);
+	s_havok_projected_support_point first_support;
+	havok_simplex_choose_farther_support(&perpendicular.value, differences, &first_support);
 	s_havok_projected_support_point second_support;
-	havok_simplex_choose_farther_support(&cross.value, differences, &second_support);
-	if (first.distance > second_support.distance)
+	havok_simplex_choose_farther_support(&second_perpendicular.value, differences, &second_support);
+	if (first_support.distance > second_support.distance)
 	{
-		((c_havok_simplex_builder *)this)->add((s_havok_simplex_support_vertex const *)&first);
+		((c_havok_simplex_builder *)this)->add((s_havok_simplex_support_vertex const *)&first_support);
 	}
 	else
 	{

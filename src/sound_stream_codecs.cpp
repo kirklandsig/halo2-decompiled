@@ -309,10 +309,10 @@ void sound_stream_release_chunk(s_sound_stream *stream, s_sound_chunk *chunk)
 	}
 }
 
-// Creates the stream of a channel and attaches its codec. channel_count is the type of the channel
-// (e_sound_channel_type). The stream keeps WMA as stereo, because that is what the codec gives it.
+// Creates the stream and attaches its codec. The stream's channel_count field holds an
+// e_sound_channel_type. WMA decodes to stereo.
 // @retail 0x2ae660
-bool sound_stream_create(s_sound_stream *stream, c_sound_stream_codec *codec, DSSTREAMDESC *description, short channel_count)
+bool sound_stream_create(s_sound_stream *stream, c_sound_stream_codec *codec, DSSTREAMDESC *description, short channel_type)
 {
 	stream->codec = codec;
 	codec->attach(stream);
@@ -324,7 +324,7 @@ bool sound_stream_create(s_sound_stream *stream, c_sound_stream_codec *codec, DS
 		success = true;
 	}
 	IDirectSoundStream_SetHeadroom(stream->stream, 0);
-	stream->channel_count = channel_count == _sound_channel_type_wma ? _sound_channel_type_stereo : channel_count;
+	stream->channel_count = channel_type == _sound_channel_type_wma ? _sound_channel_type_stereo : channel_type;
 	stream->chunk_count = 0;
 	stream->started_count = 0;
 	stream->controller_index = NONE;
@@ -349,8 +349,8 @@ static inline void sound_stream_halt(s_sound_stream *stream)
 	}
 }
 
-// Only a stream without chunks stops playback and releases cache locks. In other states this clears the chunk
-// counts without unlocking the chunks.
+// Only the no-chunks state halts here. The driver calls this after sound_driver_channel_halt
+// has already stopped the stream and released its chunks. Clearing the counts alone releases no locks.
 // @retail 0x2ae6f0
 void sound_stream_stop(s_sound_stream *stream)
 {
@@ -633,7 +633,7 @@ public:
 	s_sound_effect_buffers *m_buffers;
 };
 
-/* The same as sound_mixbins_add, expanded in place to match the original's code. */
+/* Inline form of sound_mixbins_add. The caller must leave room for the new pair. */
 __forceinline void sound_stream_append_mixbin(s_mixbin_settings *settings, long mixbin, s_decibels decibels)
 {
 	settings->pairs[settings->mixbins.dwMixBinCount].dwMixBin = mixbin;

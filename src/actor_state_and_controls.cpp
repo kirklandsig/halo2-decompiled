@@ -82,8 +82,8 @@ inline void actor_request_jump(long actor_index)
 	actor->unit_action_requests = flags | k_control_jump;
 }
 
-// Sets or clears the boost request. An actor in a vehicle that does not fly cannot ask for a boost while the
-// vehicle is in the air. The request then stays as it is.
+// A nonflying actor cannot start a boost while its vehicle is airborne. Leave the existing
+// request alone in that case. Clearing the request is always allowed.
 // @retail 0x1e4290
 inline void actor_set_boost(long actor_index, bool enabled)
 {
@@ -114,7 +114,8 @@ inline void actor_set_boost(long actor_index, bool enabled)
 	}
 }
 
-// Orders can set the lower alert states. At the two lowest levels the actor forgets remembered props.
+// Ignore requests above fast notice. The two lowest states erase remembered props.
+// The hazard state ends their searches but keeps the memories.
 // @retail 0x1e4500
 void actor_set_alert_state(long actor_index, short alert_state)
 {
@@ -270,8 +271,8 @@ bool actor_change_activation(long actor_index, bool active)
 	return result;
 }
 
-// Checks whether an actor that can be activated has its unit, or a creature of its swarm, in one of the
-// clusters whose bits are set.
+// Check activation first, then test the root object's cluster. For a swarm, the creature
+// that permits activation and the one in an active cluster can be different.
 // @retail 0x1e12b0
 bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
 {

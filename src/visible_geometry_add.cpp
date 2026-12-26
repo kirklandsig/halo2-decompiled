@@ -19,7 +19,7 @@
 #include "shader_external_vector.h"
 
 #define k_visible_weight_per_pixel 0.25f
-#define k_visible_opacity_scale 256.0f
+#define k_visible_byte_scale 256.0f
 enum { k_visible_byte_max = 255 };
 
 extern byte g_visible_geometry_force_unbounded, g_visible_geometry_force_empty_bounds;
@@ -123,7 +123,7 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		{
 			if (is_camouflage_pass)
 			{
-				long amount = (long)(camouflage_strength * k_visible_opacity_scale);
+				long amount = (long)(camouflage_strength * k_visible_byte_scale);
 				if (amount < 0)
 					amount = 0;
 				else if (amount > k_visible_byte_max)
@@ -132,7 +132,7 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 			}
 			else
 			{
-				long amount = (long)(overlay_opacity * k_visible_opacity_scale);
+				long amount = (long)(overlay_opacity * k_visible_byte_scale);
 				if (amount < 0)
 					amount = 0;
 				else if (amount > k_visible_byte_max)
@@ -141,7 +141,7 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 			}
 		}
 
-		// The vertex kind selects the node layout. The lightmap kind depends on the object or instance.
+		// The vertex kind tells how vertices follow nodes. The lightmap kind selects baked lighting.
 		s_geometry_part_summary *section = (s_geometry_part_summary *)visible_geometry_get_section_info(
 			(short)index, (bool)((flags >> _visible_entry_is_instance_bit) & 1));
 		entry->flags = (entry->flags & k_visible_entry_lower_bits_mask) |

@@ -13,10 +13,6 @@
 
 enum
 {
-	k_task_slot_mask = 0xffff,
-	k_task_salt_shift = 16,
-	k_clan_member_enumeration_flags = 1,
-
 	// Only the combinations required for each rank are known.
 	k_clan_leader_privilege_1 = 1,
 	k_clan_leader_privilege_2 = 2,
@@ -33,8 +29,8 @@ static inline s_online_operation_record *online_task_try_get_salted(long task_in
 	if (task_index != NONE)
 	{
 		s_record_pool *tasks = g_online_tasks;
-		long index = task_index & k_task_slot_mask;
-		long salt = task_index >> k_task_salt_shift;
+		long index = task_index & k_online_task_slot_mask;
+		long salt = task_index >> k_online_task_salt_shift;
 
 		if (index < tasks->high_water_index)
 		{
@@ -147,7 +143,7 @@ long online_team_member_set_rank(long controller_index, XUID const *team, XONLIN
 				break;
 			case _clan_rank_may_change_members:
 				properties.dwPrivileges |= k_clan_change_members_privileges;
-				// Fall through to grant the invitation privilege too.
+				// Fall through to grant k_clan_member_privileges too.
 			case _clan_rank_may_invite:
 				properties.dwPrivileges |= k_clan_member_privileges;
 			case _clan_rank_lowest:
@@ -287,7 +283,7 @@ long online_team_members_enumerate(long controller_index, XUID const *team)
 
 		if (task)
 		{
-			if (SUCCEEDED(XOnlineTeamMembersEnumerate(controller_index, *team, k_clan_member_enumeration_flags, NULL,
+			if (SUCCEEDED(XOnlineTeamMembersEnumerate(controller_index, *team, 1, NULL,
 				(XONLINETASK_HANDLE *)&task->handle)))
 			{
 				task->flags = _online_task_started_flag;

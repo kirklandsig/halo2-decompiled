@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Tells whether a player is walking, for the code that turns the facing of the player to the movement. */
+/* Tests whether the player's movement can turn the biped to face the direction of travel. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -9,7 +9,8 @@
 #include "player_datum.h"
 #include "unit_record.h"
 
-// Standing still also counts as long as the biped is on foot.
+// Walking is a physics mode. Standing still counts, as can a brief loss of ground contact
+// before biped_is_airborne's delay expires.
 // @retail 0x150380
 byte player_is_walking(long player_index)
 {

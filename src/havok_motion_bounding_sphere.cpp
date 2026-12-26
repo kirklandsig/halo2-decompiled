@@ -62,7 +62,9 @@ inline float havok_vector_xyz_length(__m128 const &v)
 {
 	__m128 const squares = _mm_mul_ps(v, v);
 	float result;
-	_mm_store_ss(&result, _mm_sqrt_ss(_mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares))));
+	_mm_store_ss(&result, _mm_sqrt_ss(_mm_add_ss(
+		_mm_shuffle_ps(squares, squares, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares))));
 	return result;
 }
 
@@ -80,6 +82,6 @@ void c_havok_motion_radius_calculator::havok_motion_compute_bounding_radius()
 
 // The four vector constructors clear the accumulated force, torque and both saved velocities.
 // @retail 0x311890
-c_havok_sphere_motion::c_havok_sphere_motion(void const *a, void const *b) : c_motion_dispatch(a, b)
+c_havok_sphere_motion::c_havok_sphere_motion(void const *position, void const *orientation) : c_motion_dispatch(position, orientation)
 {
 }

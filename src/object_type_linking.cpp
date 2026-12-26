@@ -16,7 +16,7 @@
 // @retail 0x1088a0
 long object_type_find_by_tag(long tag_index)
 {
-	// Written this way to match the original's code.
+	// The tag instance starts with the group tag. Written this way to match the original's code.
 	long const *tag_index_ptr = &tag_index;
 	dword group_tag = ((s_tag_reference *)&g_tag_instances[(short)*tag_index_ptr])->group_tag;
 
@@ -49,13 +49,13 @@ void object_type_list_link(void)
 		next = &definition->next;
 		for (short i = 0; i < NUMBEROF(definition->type_hierarchy); i++)
 		{
-			s_object_type_definition *parent = definition->type_hierarchy[i];
-			if (!parent)
+			s_object_type_definition *hierarchy_entry = definition->type_hierarchy[i];
+			if (!hierarchy_entry)
 				break;
-			if (!parent->next)
+			if (!hierarchy_entry->next)
 			{
-				*next = parent;
-				next = &parent->next;
+				*next = hierarchy_entry;
+				next = &hierarchy_entry->next;
 			}
 		}
 	}

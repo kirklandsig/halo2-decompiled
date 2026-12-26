@@ -16,7 +16,8 @@ __forceinline float havok_triangle_raycast_dot3(__m128 const &a, __m128 const &b
 {
 	__m128 const product = _mm_mul_ps(a, b);
 	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 	return result;
 }
 
@@ -46,7 +47,8 @@ struct s_havok_triangle_hit_normal
 	__forceinline void scale_to_unit_length()
 	{
 		__m128 const squares = _mm_mul_ps(value, value);
-		__m128 const sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
+		__m128 const sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
+			_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
 		value = _mm_mul_ps(havok_triangle_raycast_inverse_sqrt(sum), value);
 	}
 };
@@ -83,7 +85,9 @@ s_havok_convex_ray_result c_triangle_shape::cast_ray(s_havok_convex_ray_input co
 			// Each edge allows a barycentric weight as low as -0.0001.
 			float const tolerance = length_squared * -0.0001f;
 			__m128 const f = _mm_set1_ps(fraction);
-			__m128 const point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, f), input->from), _mm_mul_ps(f, input->to));
+			__m128 const point = _mm_add_ps(
+				_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, f), input->from),
+				_mm_mul_ps(f, input->to));
 			__m128 const a = _mm_sub_ps(corners[0], point);
 			__m128 const b = _mm_sub_ps(corners[1], point);
 			if (havok_triangle_raycast_dot3(havok_triangle_raycast_cross3(a, b), normal) >= tolerance)
@@ -102,8 +106,8 @@ s_havok_convex_ray_result c_triangle_shape::cast_ray(s_havok_convex_ray_input co
 						output->normal.value = normal;
 					}
 					output->normal.scale_to_unit_length();
-					// A shape collection replaces -1 with the key of the triangle it hit.
-					output->key = -1;
+					// A triangle has no child key. A tree cast supplies the triangle's key on a hit.
+					output->key = NONE;
 					hit.value = true;
 					return hit;
 				}

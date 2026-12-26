@@ -1,7 +1,6 @@
 // @flags /O1 /Oi /Gr
-/* Signs a local player slot in with a profile, and with an online user when it has one, and signs it out
-   again. The logon to the online service and the logoff run as an online task, behind a screen that waits
-   for it (online_task_screen.h). */
+/* Signs a local slot in with a profile and an optional online user. The waiting screen handles
+   the initial logon and changes to its users. Signing everyone out ends the logon directly. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -66,7 +65,8 @@ void s_player_slot_profile::initialize(long player)
 	task_type = _player_slot_task_none;
 }
 
-/* Loads settings without signing in. A failed load leaves the profile index unchanged. */
+// Load settings for a later sign-in. NONE loads Guest, but sign_in requires a file index.
+// A failed load leaves the profile index unchanged.
 // @retail 0x24b652
 void s_player_slot_profile::set_profile_index(long profile_index)
 {
@@ -248,7 +248,8 @@ bool __stdcall dialog_callback_sign_out_player(long controller_index)
 	return true;
 }
 
-/* When the waiting screen closes with a task still pending, fail a sign-in or finish a sign-out. */
+// The waiting screen closed during a change to the users of an existing logon.
+// Treat a pending sign-in as failed and a pending sign-out as complete.
 // @retail 0x24bac5
 void player_slot_on_task_close(void *profile_argument)
 {
@@ -271,7 +272,6 @@ void s_player_slot_profile::task_succeeded()
 {
 	XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
 
-	// Refresh the user list even though this slot applies its own saved user below.
 	online_get_logon_users(users);
 	if (task_type == _player_slot_task_sign_in)
 	{

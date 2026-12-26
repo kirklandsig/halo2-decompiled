@@ -53,8 +53,8 @@
 
 enum
 {
-	k_session_default = 1,
-	k_session_match = 2,
+	k_session_simulation_synchronous = 1,
+	k_session_simulation_distributed = 2,
 	k_bomb_objective = 1,
 	k_seconds_per_minute = 60,
 	k_last_single_digit = 9,
@@ -118,11 +118,11 @@ struct s_game_variant_type_view
 	long type;
 };
 
-// The lobby and matchmaking group the supported multiplayer types under one session kind.
+// The lobby and matchmaking select distributed simulation for the supported multiplayer game types.
 // @retail 0x161c90
 long game_variant_get_session_kind(s_game_variant_type_view const *variant)
 {
-	long result = k_session_default;
+	long result = k_session_simulation_synchronous;
 
 	switch (variant->type)
 	{
@@ -133,7 +133,7 @@ long game_variant_get_session_kind(s_game_variant_type_view const *variant)
 	case _match_engine_juggernaut:
 	case _match_engine_territories:
 	case _match_engine_assault:
-		result = k_session_match;
+		result = k_session_simulation_distributed;
 		break;
 	default:
 		break;
@@ -227,8 +227,8 @@ real assault_bomb_get_arming_progress(long object_index)
 	return 0.0f;
 }
 
-// Checks whether a local user's view is held black while level geometry loads. The hold times out
-// after about three seconds. Each draw during the hold adds a tick to each HUD message timestamp.
+// Checks whether a local user's view is held black while level geometry loads. The timeout counts
+// draws of this view, with a limit equal to three seconds' worth of game ticks.
 // @retail 0x163040
 bool game_engine_is_blackout_held(long user_index)
 {
@@ -305,8 +305,8 @@ struct s_game_engine_player_info
 CHECK_SIZE(s_game_engine_player_info, 0x18);
 CHECK_OFFSET(s_game_engine_player_info, waypoint_action, 0x14);
 
-// All machines count down the death marker. Only the host or local game advances marker activity.
-// When the current activity expires, the next one lasts half a second. Changes go to clients (mode 4).
+// All machines count down the death marker. Distributed clients receive the current activity from
+// the host. Elsewhere, the queued activity takes over for half a second when the current one expires.
 // @retail 0x162a30
 void player_marker_update(long player_index)
 {
@@ -539,12 +539,13 @@ long game_engine_round_ticks_remaining(bool announce_changes)
 	long time_limit = g_current_game->round_time_limit;
 	long elapsed = FLOOR(g_game_time_globals->game_time - g_multiplayer_match_state->round_start_time, 0);
 	long time_left = FLOOR(g_game_time_globals->ticks_per_second * time_limit - elapsed, 0);
-	long previous_time_left = time_left;
+	long unadjusted_ticks_left = time_left;
 
-	time_left = g_game_engine_table[g_multiplayer_match_state->engine_index]->get_round_ticks_remaining(time_left, announce_changes, true);
+	time_left = g_game_engine_table[g_multiplayer_match_state->engine_index]->get_round_ticks_remaining(
+		time_left, announce_changes, true);
 	if (announce_changes)
 	{
-		if (time_left != previous_time_left)
+		if (time_left != unadjusted_ticks_left)
 		{
 			if (!g_game_engine_clock_change_announced)
 			{
@@ -650,8 +651,9 @@ void player_name_update_target_fade(long player_index)
 	}
 }
 
-// A hit keeps priority over other activity. A third distinct activity replaces the queued one.
-// A client receives the action from the host and never advances the queue.
+// A third distinct activity moves the queued one into view and takes its place in the queue.
+// If the current activity is a hit, it stays in view and the old queued activity is discarded.
+// Repeating the current activity refreshes its timer unless a hit is waiting behind it.
 // @retail 0x1628f0
 void player_marker_set_activity(long player_index, char state)
 {
@@ -1053,19 +1055,21 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 		row->score_value.valid = false;
 	}
 
-	// Only a measured connection quality gets a cell.
+	// Show connection bars only in an online session with more than one member.
 	row->connection.valid = false;
 	if (!hide_connection)
 	{
 		quality = k_initial_connection_quality;
-		if (simulation_connection_get_quality(&((s_multiplayer_match_state_connections_view *)g_multiplayer_match_state)->connections[player_index & 0xffff],
+		if (simulation_connection_get_quality(
+			&((s_multiplayer_match_state_connections_view *)g_multiplayer_match_state)->connections[player_index & 0xffff],
 			&quality))
 		{
 			bounds.left = position[0] + (short)score_width + (short)name_width + (short)rounds_won_width + k_player_name_offset;
 			bounds.top = position[1];
 			bounds.right = bounds.left + k_connection_column_width;
 			bounds.bottom = bounds.top + k_scoreboard_row_height;
-			row->connection.initialize(&bounds, &row_background, &row_text_color, (const word *)L"", k_scoreboard_connection_capacity, true);
+			row->connection.initialize(&bounds, &row_background, &row_text_color, (const word *)L"",
+				k_scoreboard_connection_capacity, true);
 			row->connection.text[0] = (word)quality;
 			row->connection.color_b.alpha = alpha;
 		}
@@ -1126,7 +1130,7 @@ PRIVATE __forceinline void score_panel_set_score_columns(s_game_engine_scoreboar
 	}
 }
 
-// Keep the byte stride from the header. Direct team indexing changes the compiler's address calculation.
+// Keep the byte offset from the start of the statistics table and the stride of a team record.
 #define SCOREBOARD_TEAM_SCORES(scores, team) \
 	((s_statborg_team *)((byte *)(scores) + (team) * sizeof(s_statborg_team) + offsetof(s_statborg, teams)))
 
@@ -1213,7 +1217,9 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		header_color.red = 1.0f;
 		header_color.green = 1.0f;
 		header_color.blue = 1.0f;
-		long name_width = k_team_name_space - (panel->rounds_won || panel->player_rounds_won ? k_rounds_column_width : 0) - (panel->score_value ? k_score_column_width : 0);
+		long name_width = k_team_name_space -
+			(panel->rounds_won || panel->player_rounds_won ? k_rounds_column_width : 0) -
+			(panel->score_value ? k_score_column_width : 0);
 		long score_width = panel->score_value ? k_score_column_width : 0;
 		long rounds_won_width = panel->rounds_won || panel->player_rounds_won ? k_rounds_column_width : 0;
 		text[0] = 0;
@@ -1294,8 +1300,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		long place = display.player_ranks[player_row] / 2 + 1;
 		bool dim = false;
 
-		// In a team game the place belongs to the team. Keep byte addressing here and for
-		// appearance so the compiler forms both addresses from the same player base.
+		// Show the team's place beside each of its players. Keep the byte offsets for team and appearance.
 		char const &team = *(char *)((byte *)player + offsetof(s_player_datum, team));
 		if (game_engine_is_team_game() && team != NONE)
 		{
@@ -1307,13 +1312,14 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 				}
 		}
 
-		// Use team colors when available and personal colors otherwise.
+		// A player with no team gets white. Otherwise use the team color or, in individual play, the player's own.
 		color3f colors[k_appearance_colors];
 		player_get_appearance_colors(game_engine_is_team_game() ? team : NONE, team == NONE,
 			(s_player_appearance *)((byte *)player + offsetof(s_player_datum, appearance)), colors);
 		color3f color = colors[0];
 		word flags = player->flags_word;
-		if ((flags & k_player_has_left_flag) || !(flags & k_player_connected_flag) || player_is_out_of_lives(row_player) || team == NONE)
+		if ((flags & k_player_has_left_flag) || !(flags & k_player_connected_flag) ||
+			player_is_out_of_lives(row_player) || team == NONE)
 			dim = true;
 		row_position.y += k_scoreboard_row_height;
 		s_player_row_columns *columns = (s_player_row_columns *)panel;

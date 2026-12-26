@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* The game constructs one shared network object at startup and registers its destructor for exit.
-   Its members handle the setup and cleanup of the link, sessions and simulation world. */
+   The empty bodies below leave construction and destruction to the members declared in
+   network_lifecycle.h, including the link, gateway, three sessions and simulation world. */
 
 #include "network_lifecycle.h"
 

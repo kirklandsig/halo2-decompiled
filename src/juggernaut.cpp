@@ -31,7 +31,6 @@ enum
 {
 	_juggernaut_players_bit = k_match_update_field_count,
 	k_juggernaut_players_flag = 1 << _juggernaut_players_bit,
-	k_kill_scoring_selector = 1,
 	_status_message_juggernaut = 0xf,
 	_statistic_juggernaut_control_time = 0x28
 };
@@ -85,7 +84,7 @@ public:
 	virtual void on_player_joined(long player_index);
 	virtual void on_player_ready(long player_index);
 	virtual void on_player_left(long player_index);
-	virtual bool v4(long selector);
+	virtual bool v4(long a);
 	virtual void draw_player_hud(long local_index);
 	virtual void update_player(long player_index);
 	virtual void update();
@@ -175,9 +174,8 @@ void juggernaut_set(long player_index, bool juggernaut)
 	juggernaut_update_teams();
 }
 
-// The draw excludes current juggernauts and the specified player. A ready player needs
-// a unit and must be neither queued to respawn nor out of lives. A player whose machine
-// is still getting ready can be chosen even without a unit.
+// Exclude current juggernauts and the specified player. Players whose machines are still
+// getting ready can be chosen without a unit, even if queued to respawn or out of lives.
 // @retail 0x192a30
 void juggernaut_choose_random(long excluded_player_index)
 {
@@ -192,7 +190,8 @@ void juggernaut_choose_random(long excluded_player_index)
 	{
 		long player_index = iterator.datum_index;
 
-		if (!(g_juggernaut_globals->players & (1 << (player_index & k_datum_index_mask))) && excluded_player_index != player_index)
+		if (!(g_juggernaut_globals->players & (1 << (player_index & k_datum_index_mask))) &&
+			excluded_player_index != player_index)
 		{
 			s_player_datum *player = iterator.player;
 			bool waiting = player_respawn_is_queued(player_index) || player_is_out_of_lives(player_index);
@@ -230,7 +229,7 @@ void c_juggernaut_engine::on_player_joined(long player_datum_index)
 	}
 }
 
-/* Leaving the game clears the same bit as joining. Slots 7 and 5 share this code in the original. */
+/* As on joining, the host clears the player's bit and distributed clients wait for the updated mask. */
 void c_juggernaut_engine::on_player_left(long player_datum_index)
 {
 	short player_index = (short)player_datum_index;
@@ -243,14 +242,14 @@ void c_juggernaut_engine::on_player_left(long player_datum_index)
 	}
 }
 
-// Juggernaut accepts the same selector as Slayer in this slot.
-bool c_juggernaut_engine::v4(long selector)
+/* Slot 34 accepts only 1, just as c_kill_scoring_engine::v4 does. */
+bool c_juggernaut_engine::v4(long a)
 {
 	bool result = false;
 
-	switch (selector)
+	switch (a)
 	{
-	case k_kill_scoring_selector:
+	case 1:
 		result = true;
 		break;
 	}
@@ -339,6 +338,7 @@ void c_juggernaut_engine::update()
 			}
 		}
 
+		// The iterator skips departed players. Rebuilding the mask also clears their bits and any vacant slots.
 		word difference = g_juggernaut_globals->players ^ players;
 		if (difference)
 		{
@@ -378,8 +378,8 @@ real c_juggernaut_engine::get_player_speed_multiplier(long player_datum_index)
 	return result;
 }
 
-// While a juggernaut is in play, teams without one are allies. With no juggernaut
-// on any team, every pair of different teams counts as enemies.
+// Two different teams are enemies if either has a juggernaut, even if both do.
+// With no juggernaut in play, every pair of different teams counts as enemies.
 // @retail 0x192670
 bool c_juggernaut_engine::teams_are_hostile(short team_a, short team_b)
 {
@@ -420,7 +420,7 @@ void c_juggernaut_engine::on_player_kill(long killer, long victim, bool, long)
 			event.effect_player_index = victim;
 			game_engine_event_send(&event);
 			juggernaut_set(victim, false);
-			// With no killer, the host tries to fill the vacancy on the next tick.
+			// With no killer, update() draws a replacement on the next tick if the mask is empty.
 			if (killer != NONE)
 			{
 				juggernaut_set(killer, true);
@@ -522,7 +522,7 @@ void c_juggernaut_engine::build_mode_update(dword *flags, long, long update_addr
 	*flags = changed;
 }
 
-// The client applies the host's player mask even if the shared update fails.
+// The host sends only the player mask. The client rebuilds the team mask when the player mask changes.
 // @retail 0x192900
 bool c_juggernaut_engine::apply_mode_update(dword flags, long, long update_address)
 {

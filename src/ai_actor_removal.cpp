@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* The removal of actors together with their units: all of a squad, all there are, or, when object memory runs
-   short, the next entry of the list that ai_importance_list_build (ai.cpp) makes. */
+/* Remove the actors of one squad or all actors, together with their units or swarms.
+   When object memory or free headers run critically low, the garbage collector removes
+   one entry at a time from the list built by ai_importance_list_build. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,15 +10,14 @@
 #include "ai_actor_removal.h"
 #include "ai.h"
 
-/* The this pointer is the index of the actor: it is a member function to match the original's calling
-   convention (actor_lifecycle.cpp). */
+/* actor_remove_with_objects in actor_lifecycle.cpp takes the actor index in the this pointer. */
 class c_actor_removal
 {
 public:
 	void actor_remove_with_objects(bool free_immediately);
 };
 
-/* Returns the next squad member, or NULL at the end or while the AI is off. */
+/* Save the next link before the caller removes the current actor from the squad. */
 PRIVATE inline s_actor_datum *ai_squad_actor_next(s_squad_actor_iterator *iterator)
 {
 	s_actor_datum *actor = NULL;
@@ -57,7 +57,8 @@ void ai_remove_squad_actors(long squad_index, bool free_immediately)
 // Removes the next entry for g_object_garbage_collection_table. Returns 1 for an actor, the stored
 // unit count for a squad or 0 for an empty queue. Sets again if more entries remain.
 // @retail 0x1c88c0
-long __stdcall garbage_remove_next_ai_entry(long level, void *buffer, long size, bool *again, void *unused_buffer, long unused_size)
+long __stdcall garbage_remove_next_ai_entry(long level, void *buffer, long size, bool *again,
+	void *unused_buffer, long unused_size)
 {
 	long removed_count = 0;
 	s_ai_importance_list *queue = (s_ai_importance_list *)buffer;

@@ -23,13 +23,13 @@ enum
 	k_clear_item_rest_on_object = 0xbf
 };
 
-// Items keep their support flags in the first byte after the common object fields.
-struct s_item_support_flags
+// Items keep their flags immediately after the common object fields.
+struct s_item_flags_view
 {
 	s_object_common_datum object;
 	byte flags_low;
 };
-CHECK_OFFSET(s_item_support_flags, flags_low, 0x12c);
+CHECK_OFFSET(s_item_flags_view, flags_low, 0x12c);
 
 void object_set_region_states(long index, byte const *states);
 
@@ -64,7 +64,7 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 				position = &state->position;
 				// A position update clears the flag that says an item rests on another object.
 				if ((1 << header[(long)offsetof(s_object_header_datum, type)]) & k_object_item_mask)
-					object[(long)offsetof(s_item_support_flags, flags_low)] &= (long)k_clear_item_rest_on_object;
+					object[(long)offsetof(s_item_flags_view, flags_low)] &= (long)k_clear_item_rest_on_object;
 			}
 			if (mask & k_object_orientation_flag)
 			{

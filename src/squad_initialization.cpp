@@ -9,8 +9,8 @@
 #include "squad_management.h"
 #include "ai_clumps.h"
 
-// Only the first spawn chooses orders. A valid squad order takes precedence
-// over the group order. Every spawn can change the squad's BSP and clumps.
+// Choose initial orders once. A valid scenario order for the squad takes precedence.
+// Refresh the BSP, statistics, activation and clumps after spawning, moving or transferring actors.
 // @retail 0x2011f0
 void squad_initialize_orders_and_activity(long squad_index)
 {
@@ -22,6 +22,7 @@ void squad_initialize_orders_and_activity(long squad_index)
 		s_squad_group_datum *group = NULL;
 		dword handled_groups[(k_maximum_squad_groups + 31) / 32];
 		memset(handled_groups, 0, sizeof(handled_groups));
+		// Mark the squad first so a parent initializing its orders can pass them down to it.
 		squad->flags |= k_squad_orders_initialized_flag;
 		word group_index = definition->parent_group;
 		if (group_index != (word)NONE)

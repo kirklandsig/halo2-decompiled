@@ -2,7 +2,7 @@
 #include "unit_requests.h"
 #include <string.h>
 
-// Optional arguments take their zero values.
+// Send a request with all arguments zero. For vehicle exit this means an unhurried dismount.
 // @retail 0xe68c0
 bool unit_request_by_type(long unit_index, long type)
 {

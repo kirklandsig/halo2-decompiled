@@ -39,9 +39,9 @@ public:
 	void havok_convex_extract_contact(void *unused, s_havok_separating_plane *plane, s_havok_convex_contact *out) const;
 };
 
-// A single vertex on the first shape takes priority. A vertex on the second shape projects along
-// the reversed normal. Otherwise both features are edges; use the closest point on the first edge
-// and split the weight equally.
+// Return a point in the first shape's frame. A single vertex there takes priority.
+// Otherwise project the second shape's vertex along the reversed normal, or use the
+// closest point on the first edge. The weight is the first body's share of the world point.
 // @retail 0x3032c0
 void c_havok_convex_contact_builder::havok_convex_extract_contact(void *unused, s_havok_separating_plane *plane, s_havok_convex_contact *out) const
 {

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // The sweep shifts sorted endpoints by a world offset and reports the shift it can apply.
-// It records the owner each time it clamps an endpoint.
+// Each clamp records the box's owner word, which can also be a tagged grid cell offset.
 #include "havok_growable_array.h"
 #include "havok_axis_sweep.h"
 #include <xmmintrin.h>

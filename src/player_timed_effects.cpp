@@ -7,8 +7,9 @@
 
 #define k_camouflage_expiry_rate 1.0f
 
-// Only camouflage needs to start a fade when its timer runs out.
-// effect always equals timer_index; it is written this way to match the original's code.
+// Each tick that the player has a unit, count down both power-ups. Only camouflage starts a fade on expiry. Only
+// camouflage needs to start a fade when its timer runs out. effect always equals timer_index; it is written this way
+// to match the original's code.
 // @retail 0x1521d0
 void player_update_timed_effects(long player_index)
 {

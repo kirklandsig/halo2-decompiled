@@ -5,12 +5,12 @@
 
 // The owner pointer lets collision callbacks find the world object from its collidable body.
 // @retail 0x30b340
-c_havok_world_object::c_havok_world_object(c_havok_referenced_object *object_, long value)
-	: world(0), body(object_), handle(value)
+c_havok_world_object::c_havok_world_object(c_havok_referenced_object *shape, long broadphase_type)
+	: world(0), body(shape), handle(broadphase_type)
 {
 	list.owner = this;
-	if (object_)
+	if (shape)
 	{
-		object_->reference_count++;
+		shape->reference_count++;
 	}
 }

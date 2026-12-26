@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Uploads and game states begin with the unpacked size, high byte first.
+/* Packing of data blocks, such as uploads and the game state for other machines. A packed block starts with
+   four bytes that hold the unpacked size, high byte first, and the zlib data follows. */
 
 #include "zlib_block_compress.h"
 #include "loop_allocator_zlib.h"
@@ -10,7 +11,7 @@ enum { k_zlib_compression_pool_size = 0x4b000 };
 
 #define BYTE_SWAP_LONG(v) ((((v) & 0xff0000) | ((v) >> 16)) >> 8 | ((((v) << 16) | ((v) & 0xff00)) << 8))
 
-// The original compiler must keep the size check out of line.
+// Keep zlib_block_get_unpacked_size out of line to match the original's code.
 __declspec(noinline) dword zlib_block_get_unpacked_size(void *block, dword size);
 
 // Gets the unpacked size from the first four bytes of a compressed block, or 0 if it is too short.
@@ -26,7 +27,8 @@ dword zlib_block_get_unpacked_size(void *block, dword size)
 	return result;
 }
 
-// Reserve space for the size prefix. On success compressed_size includes it.
+/* Packs source into destination, which has room for capacity bytes. compressed_size gets the packed size with
+   the four bytes of the header. Fails without memory for the packing or if the result does not fit. */
 // @retail 0x1995a0
 bool zlib_block_compress(byte const *source, dword source_size, byte *destination, long *compressed_size,
 	dword capacity, long level)

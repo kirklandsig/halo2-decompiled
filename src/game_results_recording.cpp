@@ -41,8 +41,9 @@ enum
 	_damage_melee_1a = 0x1a
 };
 
-// A kill stores both positions. An objective event uses the second position for the
-// team slot and objective type. Time is in seconds since the match began.
+// A kill stores both positions. An objective event uses the second position for objective_index
+// (team slot, 8 for neutral, ball slot, or NONE for a hill) and objective_type (1 flag, 2 bomb,
+// 3 ball, 4 hill). Time is in seconds since the match began.
 struct s_result_event
 {
 	byte type;
@@ -98,7 +99,8 @@ void game_results_get_player_appearance(long index, s_game_results_appearance *a
 	memset(appearance, 0, sizeof(*appearance));
 }
 
-// Gets the matchmaking level of a player from the final results, or -1.
+// Gets the player's adjusted skill level from the final results, or -1.
+// The hopper skill level occupies the following short.
 // @retail 0x196da0
 long game_results_get_player_level(long index)
 {
@@ -283,7 +285,7 @@ long game_results_category_from_damage_type(byte damage_code)
 	return category;
 }
 
-// Clamp the medal count to its range in the results table.
+// Adds to the number of medal medal_index (0 to 31) that player_index earned, held within its limits.
 // @retail 0x1970a0
 void game_results_add_medal(long player_index, long medal_index, long delta)
 {
@@ -310,8 +312,8 @@ void game_results_append_event(const s_game_results_event_words *sample)
 	}
 }
 
-// Records a kill: the killer, the victim, where both were, the damage category and the time. Nothing is
-// recorded when one of them has no body.
+// Store the player slots in the event, but use the full player indices to find both positions.
+// Each position can come from the current or previous unit. Skip the kill if either lookup fails.
 // @retail 0x197160
 void game_results_record_kill(long killer_index, long victim_index, byte damage_code)
 {

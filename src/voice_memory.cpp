@@ -21,9 +21,9 @@ void *c_physical_memory_source::allocate(long size)
 	return physical_memory_malloc_fixed(size, PAGE_READWRITE);
 }
 
-// Picks what voice is used for in a memory stage: nothing in a campaign without the online service, voice mail
-// only in one with it, and the full voice chat otherwise. Voice chat also gets a pool and the voice engine. The
-// code goes on as if the allocation of the pool could not fail.
+// The shared stage, including distributed campaigns, gets full voice chat. A local campaign gets
+// voice mail only when connected to the online service and no voice otherwise.
+// Chat assumes its pool allocation succeeds. The menu allocates the voice mail pool separately.
 // @retail 0x53310
 void __stdcall voice_memory_initialize(long stage)
 {

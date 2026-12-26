@@ -7,7 +7,7 @@
 #include "loop_allocator.h"
 #include "loop_allocator_zlib.h"
 
-// The callback returns the pointer without checking whether the allocation succeeded.
+// On failure loop_allocate leaves pointer untouched, so the callback returns an uninitialized value.
 // @retail 0x24f850
 void *__stdcall loop_allocator_zalloc(void *pool_address, long count, long size)
 {

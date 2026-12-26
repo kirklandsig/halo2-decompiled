@@ -20,7 +20,8 @@
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : CEILING((n),(ceiling)))
 #endif
 
-/* The margins keep a button down until its pressure has dropped, and up until it has grown, by that much. */
+/* While an analog button is down, its threshold can rise to 32 below the pressure.
+   While it is up, the threshold can fall to 64 above the pressure. */
 enum
 {
 	k_maximum_update_milliseconds = 100,
@@ -129,7 +130,7 @@ void input_update_device_changes(void)
 			}
 		}
 
-		/* bit n is the gamepad in port n */
+		/* Pack removals into bits 0 through 3 and insertions into bits 12 through 15. */
 		if (removals & 1)
 			device_changes = k_gamepad_0_removed_flag;
 		if (removals & 2)
@@ -160,9 +161,11 @@ PRIVATE inline short input_thumbstick_dead_zone(short value)
 	short result = 0;
 
 	if (value > k_thumbstick_dead_zone)
-		result = (short)((value - k_thumbstick_dead_zone) * k_thumbstick_maximum / (k_thumbstick_maximum - k_thumbstick_dead_zone));
+		result = (short)((value - k_thumbstick_dead_zone) * k_thumbstick_maximum /
+			(k_thumbstick_maximum - k_thumbstick_dead_zone));
 	if (value < -k_thumbstick_dead_zone)
-		result = (short)((value + k_thumbstick_dead_zone) * k_thumbstick_minimum / (k_thumbstick_minimum + k_thumbstick_dead_zone));
+		result = (short)((value + k_thumbstick_dead_zone) * k_thumbstick_minimum /
+			(k_thumbstick_minimum + k_thumbstick_dead_zone));
 
 	return result;
 }
@@ -259,7 +262,7 @@ void input_send_rumble(void)
 	}
 }
 
-// Runs one input update. Suppression lasts until the next one. A long frame adds only so much to the hold times.
+// Clear input suppression before polling the devices. Each update adds at most 100 ms to button hold times.
 // @retail 0x124950
 void input_update_all(void)
 {

@@ -349,7 +349,8 @@ bool object_placement_is_map_spawn(s_scenario_object_placement const *record)
 	return creatable && (persistent || named_or_crosses_bsps);
 }
 
-/* Creation on demand bypasses the automatic placement flag. An explicit BSP mask still applies. */
+/* Havok passes force when rebuilding its scenery map. This bypasses the initial check for
+   automatic creation. The BSP restrictions still apply. */
 // @retail 0xd5910
 bool object_placement_can_spawn_here(s_scenario_object_placement const *record, bool force)
 {
@@ -461,7 +462,8 @@ bool object_can_use_bsp_transition(long object_index, long key)
 
 	if (scenario->bsp_transition_volumes.count > 0)
 	{
-		s_bsp_transition_volume_reference *first = (s_bsp_transition_volume_reference *)scenario->bsp_transition_volumes.elements;
+		s_bsp_transition_volume_reference *first =
+			(s_bsp_transition_volume_reference *)scenario->bsp_transition_volumes.elements;
 		s_bsp_transition_volume_reference *last = first + scenario->bsp_transition_volumes.count;
 		s_bsp_transition_volume_reference *lower =
 			bsp_transition_lower_bound(first, last, &key, bsp_transition_reference_less_than_key);
@@ -491,7 +493,8 @@ bool object_can_use_bsp_transition(long object_index, long key)
 	return result;
 }
 
-// Both directions share a key. Put the larger BSP index in the high half.
+// Use the object's own BSP as the departure point if it differs from the previous map section.
+// Both directions share a key, with the larger BSP index in the high half.
 // @retail 0xd5460
 bool object_placement_can_cross_bsp(short previous_bsp_index, short bsp_index, long object_index)
 {
@@ -518,7 +521,8 @@ bool object_placement_can_cross_bsp(short previous_bsp_index, short bsp_index, l
 /* The object's policy selects the transition test. Only the origin and mask tests use the
    scenario placement, which can be absent for objects from other sources. */
 // @retail 0xd54e0
-bool object_placement_can_stay(long object_index, s_scenario_object_placement const *record, short bsp_index, short previous_bsp_index)
+bool object_placement_can_stay(long object_index, s_scenario_object_placement const *record,
+	short bsp_index, short previous_bsp_index)
 {
 	bool result = false;
 
@@ -621,7 +625,7 @@ void __stdcall object_placement_on_bsp_change(short bsp_index)
 			if (iteration.object->parent_object_index != NONE || iteration.object->placement_source == NONE)
 				continue;
 
-			// Objects created during play have no placement to look up.
+			// Only sources 0 and 1 carry a scenario placement index.
 			s_scenario_object_placement *record =
 				((1 << iteration.object->placement_source) & k_scenario_placement_source_mask) ?
 					scenario_lookup_spawn_record(iteration.object->type, iteration.object->placement_index) : NULL;
@@ -631,7 +635,7 @@ void __stdcall object_placement_on_bsp_change(short bsp_index)
 			bool stays = object_placement_can_stay(object_index, record, bsp_index, previous_bsp_index);
 			bool keep = object_is_tied_to_player(object_index) ? true : stays;
 
-			// Leave objects hidden for other reasons alone.
+			// Objects hidden for other reasons stay hidden even when their BSP index changes below.
 			if (hidden)
 			{
 				if (!keep)
@@ -703,14 +707,14 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 		s_scenario_palette_entry *entry = &((s_scenario_palette_entry *)palette->elements)[record->palette_index];
 		long tag_index = entry->tag_index;
 
-		// A missing tag still leaves the placement identifier for the caller.
+		// A missing tag leaves the return value false. The identifier and placement flags are still written below.
 		if (tag_index != NONE)
 		{
 			object_placement_set_defaults(placement, entry->tag_index, NONE, NULL);
 			placement->position = record->position;
 			placement->scale = record->scale > 0.0f ? record->scale : 1.0f;
 			vector3f const *rotation = &record->rotation;
-			vector3f const *const &rotation_reference = rotation; /* Written this way to match the original's code. */
+			vector3f const *const &rotation_reference = rotation; /* Keep the reference to the pointer, to match the original's code. */
 
 			angles_get_forward_and_up(rotation_reference, &placement->forward, &placement->up);
 			placement->signed_bsp_policy = (char)object_placement_get_bsp_policy(record);
@@ -727,7 +731,7 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 			}
 		}
 
-		// The second word of the placement identifier packs the BSP, type and source together.
+		// The last four bytes of the identifier hold the origin BSP, type and source.
 		placement->unique_id = record->unique_id;
 		placement->origin_bsp_type_source = *(long *)&record->origin_bsp_index;
 

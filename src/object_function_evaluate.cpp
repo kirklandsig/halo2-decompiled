@@ -52,15 +52,19 @@ bool object_function_evaluate(s_object_function_ab const *function, long object_
 	}
 	else if (periodic)
 	{
-		// A periodic curve keeps the input's on/off state. Each object can start up to a second ahead.
-		real time = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
+		// A periodic curve multiplies the input by a function of game time_seconds and keeps its on/off state.
+		// The optional offset is fixed for this object and ranges from zero to one second.
+		real time_seconds = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
 		if (function->flags & k_function_offset_by_object)
 		{
-			dword random = ((dword)object_index * k_object_random_multiplier + k_object_random_increment) >> k_object_random_shift;
-			time += random * k_object_random_scale;
+			dword random = ((dword)object_index * k_object_random_multiplier + k_object_random_increment) >>
+				k_object_random_shift;
+			time_seconds += random * k_object_random_scale;
 		}
-		value *= tag_function_evaluate(&function->curve, time, 1.0f);
+		value *= tag_function_evaluate(&function->curve, time_seconds, 1.0f);
 	}
+
+	// The scale can itself be a function from the definition. The input and gate use type callbacks.
 	if (function->scale_name)
 	{
 		real scale;

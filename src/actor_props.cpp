@@ -85,8 +85,8 @@ enum
 {
 	k_reaction_ticks = 1,
 	k_reaction_priority = 3,
-	_insert_default = 0,
-	_insert_relative_3 = 3
+	_insertion_first = 0,
+	_insertion_after = 3
 };
 
 enum
@@ -221,7 +221,7 @@ inline void prop_view_reset(s_prop_tracking_view *view)
 	view->needs_joint_search_restart = true;
 	view->is_last_position_checked = false;
 	view->position_check_ticks = 0;
-	view->last_position_detection = 0;
+	view->last_position_detection = _detection_none;
 }
 
 // Announce a nearby change of allegiance. A recent attacker who turned hostile counts at any distance.
@@ -275,7 +275,7 @@ void actor_raise_surprise_level(short level, long actor_index, long prop_ref_ind
 		if (level >= k_close_enemy_surprise)
 		{
 			actor_behavior_queue_request(actor_index, _behavior_retreat_surprise, k_reaction_ticks, k_reaction_priority,
-				_behavior_top, _behavior_retreat_group, _insert_relative_3);
+				_behavior_top, _behavior_retreat_group, _insertion_after);
 			long source_object_index = NONE;
 			if (prop_ref_index != NONE)
 			{
@@ -481,19 +481,19 @@ void actor_on_ally_death(long actor_index, long dead_actor_index, long prop_ref_
 		if (dead_actor->behavior_class == g_actor_types_table[actor->behavior_class]->leader_type)
 		{
 			actor_behavior_queue_request(actor_index, _behavior_retreat_leader, k_reaction_ticks, k_reaction_priority,
-				_behavior_top, _behavior_dive_trigger, _insert_relative_3);
+				_behavior_top, _behavior_dive_trigger, _insertion_after);
 		}
 		else if (dead_actor->behavior_class == actor->behavior_class)
 		{
 			actor_behavior_queue_request(actor_index, _behavior_retreat_casualty, k_reaction_ticks, k_reaction_priority,
-				_behavior_top, _behavior_dive_trigger, _insert_relative_3);
+				_behavior_top, _behavior_dive_trigger, _insertion_after);
 		}
 	}
 
 	if (dead_actor && dead_actor->behavior_class == actor->behavior_class)
 	{
 		actor_behavior_queue_request(actor_index, _behavior_lone_aggression, k_reaction_ticks, k_reaction_priority,
-			_behavior_top, NONE, _insert_default);
+			_behavior_top, NONE, _insertion_first);
 	}
 }
 
@@ -535,7 +535,7 @@ void prop_view_initialize(s_prop_tracking_view *view)
 	view->last_seen_time = NONE;
 	view->first_seen_time = NONE;
 	view->unreachable_time = NONE;
-	view->last_position_detection = 0;
+	view->last_position_detection = _detection_none;
 	view->visibility = _perception_blocked;
 	view->last_position_visibility = _perception_blocked;
 	view->enemy_attention = 0.f;
@@ -624,9 +624,9 @@ short prop_ref_get_event_priority(long prop_ref_index)
 }
 
 #pragma inline_depth(0)
-// Ends the search. If the clump permits, type 1 reports a timeout (0x33), type 2 no new place to
-// search (0x32) and type 3 an unreachable position (0x35 or 0x3b). Only type 3 marks failure.
-// The lookups and the pragma are written this way to match the original's code.
+// Type 0 ends the search silently. If the clump permits, type 1 reports a timeout, type 2 no new place to search and
+// type 3 an unreachable position. Only type 3 marks failure. The lookups and the pragma are written this way to match
+// the original's code.
 // @retail 0x25d420
 void prop_search_finish(long prop_ref_index, short reason, long actor_index)
 {
@@ -1060,6 +1060,7 @@ void actor_remember_prop(long prop_ref_index)
 		view->remembered_position = *last_known_position;
 		view->last_position_detection = datum->visual_detection_level;
 		view->last_position_visibility = view->visibility;
+		// Resetting the search clears the detection level just copied, but keeps the visibility.
 		prop_search_reset(prop_ref_index);
 
 		view->memory_remaining_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * k_prop_memory_seconds);
@@ -1092,7 +1093,9 @@ bool prop_ref_can_test_perception(s_prop_datum *datum)
 	s_ai_prop *prop = prop_get_by_index(datum->prop_index);
 	short awareness = prop->awareness_state;
 
-	if (awareness != _prop_perceived || (entry->kind && (awareness != prop->awareness_state || entry->tracking_mode >= _prop_track_by_priority || prop->is_player_controlled)))
+	if (awareness != _prop_perceived ||
+		(entry->kind && (awareness != prop->awareness_state ||
+			entry->tracking_mode >= _prop_track_by_priority || prop->is_player_controlled)))
 	{
 		result = true;
 	}
@@ -1171,8 +1174,8 @@ long actor_resolve_object_prop(long object_index, long actor_index, bool create)
 	return result;
 }
 
-// Notices an unknown prop or allocates tracking for a known one and returns the tracking index. The last
-// parameter is the priority.
+// Called for a prop without a tracking record. Notice it first if unknown, otherwise try to
+// allocate the record directly. Returns NONE if it still has no record.
 // @retail 0x25c3a0
 long prop_tracking_ensure(long actor_index, long prop_ref_index, short priority)
 {
@@ -1254,7 +1257,7 @@ short prop_rate_audibility(long listener_index, long object_index, short event_t
 	short result = _detection_none;
 	if (squad && squad->is_deaf)
 	{
-		result = 0;
+		result = _detection_none;
 	}
 	else if (event_type == _prop_event_fired || event_type == _prop_event_also_audible)
 	{
@@ -1305,11 +1308,12 @@ short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player
 			is_unseen |= is_player && datum->distance > k_non_enemy_player_camouflage_range;
 	}
 	if (is_unseen)
-		result = 0;
+		result = _detection_none;
 	else
 	{
 		bool use_facing = true;
-		if (actor_get(actor_index)->steering_mode == k_steering_ignores_facing || actor_get(actor_index)->behavior_class == _behavior_class_mounted_weapon ||
+		if (actor_get(actor_index)->steering_mode == k_steering_ignores_facing ||
+			actor_get(actor_index)->behavior_class == _behavior_class_mounted_weapon ||
 			(!is_enemy && datum->type != _prop_projectile) ||
 			(datum->state >= _prop_perceived && datum->state <= _prop_just_lost) || actor_get(actor_index)->is_close_approach_enabled)
 			use_facing = false;
@@ -1488,7 +1492,8 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 void actor_on_prop_noticed(long actor_index, long prop_ref_index, bool is_new);
 
 // Marks the prop as perceived and uses the highest of the old, shared and supplied tracking priorities.
-// Tries to track enemies. On first notice or renewed contact the actor samples the prop and reacts.
+// Tries to track enemies. The actor samples the prop and reacts on first notice or on finding
+// a remembered prop again. Regaining sight during the brief just-lost state skips both steps.
 // Always returns true.
 // @retail 0x25c230
 bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short priority)
@@ -1546,7 +1551,7 @@ void __stdcall actor_on_finding_ally_body(long actor_index, long body_prop_ref_i
 				enemy_prop_ref_index = iterator.index;
 				break;
 			}
-			if (datum->distance < 3.402823466e38f)
+			if (datum->distance < k_real_max)
 				enemy_prop_ref_index = iterator.index;
 		}
 	}
@@ -1568,7 +1573,7 @@ void __stdcall actor_on_finding_ally_body(long actor_index, long body_prop_ref_i
 				*(s_path_node_position *)&enemy_state->path_point = *(s_path_node_position *)&body_state->path_point;
 				long combat_request_ticks = real_to_long(g_game_time_globals->ticks_per_second * k_body_visit_request_seconds);
 				actor_behavior_queue_request(actor_index, _behavior_ally_body, (short)combat_request_ticks,
-					k_reaction_priority, _behavior_combat, _behavior_vehicle_combat, _insert_relative_3);
+					k_reaction_priority, _behavior_combat, _behavior_vehicle_combat, _insertion_after);
 				return;
 			}
 		}
@@ -1576,7 +1581,7 @@ void __stdcall actor_on_finding_ally_body(long actor_index, long body_prop_ref_i
 	actor_set_alert_state(actor_index, k_alert_fast_notice);
 	long default_request_ticks = real_to_long(g_game_time_globals->ticks_per_second * k_body_visit_request_seconds);
 	actor_behavior_queue_request(actor_index, _behavior_ally_body, (short)default_request_ticks,
-		k_reaction_priority, _behavior_default, NONE, _insert_default);
+		k_reaction_priority, _behavior_default, NONE, _insertion_first);
 }
 
 PRIVATE inline void actor_projectile_scale_velocity(vector3f const *vector, real scale, vector3f *out)
@@ -1596,7 +1601,8 @@ void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
 	long projectile_index = datum->object_index;
 	s_slot_object_view *projectile = object_get(projectile_index);
-	if (projectile->type == _object_kind_projectile && datum->visual_detection_level > 0 && actor_get(actor_index)->unit_index != NONE)
+	if (projectile->type == _object_kind_projectile && datum->visual_detection_level > _detection_none &&
+		actor_get(actor_index)->unit_index != NONE)
 		vocalization_request(_dialogue_sighting, actor_get(actor_index)->unit_index, projectile_index, NONE, NONE, NULL);
 	if (projectile->type == _object_kind_projectile)
 	{
@@ -1635,7 +1641,8 @@ void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 							*(s_path_node_position *)&shooter_state->path_point = ground_point;
 						}
 
-						// Trace a free projectile backward in the horizontal plane.
+						// Only a shooter already tracked before the knowledge update gets a search
+						// direction from the projectile's flight.
 						if (shooter_view && projectile->parent_index == NONE)
 						{
 							actor_projectile_scale_velocity(&projectile->velocity, -1.f, &shooter_view->search_direction);
@@ -1740,7 +1747,7 @@ void actor_on_prop_noticed(long actor_index, long prop_ref_index, bool is_new)
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
 	if (is_new && datum->type == _prop_projectile)
 		actor_on_projectile_noticed(actor_index, prop_ref_index);
-	else if (datum->visual_detection_level > 0)
+	else if (datum->visual_detection_level > _detection_none)
 		actor_on_prop_sighted(actor_index, prop_ref_index, is_new);
 	else
 	{
@@ -1816,7 +1823,8 @@ void actor_on_hearing_gunfire(long listener_index, long prop_ref_index, long sou
 			if (shooter_actor->alert_state >= k_target_callout_alertness && shooter_actor->prop_ref_index != NONE)
 			{
 				long target_prop_ref_index = shooter_actor->prop_ref_index;
-				actor_update_object_knowledge(listener_index, prop_ref_get(target_prop_ref_index)->object_index, _knowledge_heard, NONE, shooter_index, target_prop_ref_index);
+				actor_update_object_knowledge(listener_index, prop_ref_get(target_prop_ref_index)->object_index,
+					_knowledge_heard, NONE, shooter_index, target_prop_ref_index);
 			}
 		}
 	}

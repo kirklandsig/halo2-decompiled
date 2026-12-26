@@ -16,7 +16,7 @@
 
 enum { _dialogue_dive = 0x24 };
 
-#define k_no_predicted_impact 3.402823466e38f
+#define k_no_predicted_impact k_real_max
 #define k_urgent_vehicle_impact_seconds 1.0f
 #define k_urgent_unit_seconds 1.0f
 #define k_urgent_explosion_seconds 0.66f
@@ -30,14 +30,16 @@ short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
 	volatile short result = g_actor_behavior_result_none;
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 	if (actor->hazard_type == _hazard_none ||
-		((s_prop_node_view *)g_prop_references->data)[actor->hazard_prop_ref_index & 0xffff].state < _prop_perceived || actor->is_hazard_attached)
+		((s_prop_node_view *)g_prop_references->data)[actor->hazard_prop_ref_index & 0xffff].state < _prop_perceived ||
+		actor->is_hazard_attached)
 		return (short)result;
 	real reaction_range = actor->hazard_bounds_radius + k_hazard_reaction_margin;
-	if (actor->hazard_midpoint_distance_squared > reaction_range * reaction_range || actor_has_uninterruptible_animation(actor_index) ||
-		actor->unit_index == NONE)
+	if (actor->hazard_midpoint_distance_squared > reaction_range * reaction_range ||
+		actor_has_uninterruptible_animation(actor_index) || actor->unit_index == NONE)
 		return (short)result;
 
-	// Check the predicted path and discard hazards moving away fast enough.
+	// actor_check_threat_path repeats the distance test and overwrites is_in_path.
+	// It also rules out hazards moving away fast enough.
 	vector3f hazard_path;
 	point3f *hazard_start = &actor->hazard_position;
 	hazard_path.i = actor->predicted_hazard_position.x - hazard_start->x;
@@ -52,7 +54,9 @@ short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
 		// Moving vehicles use time to impact. Other hazards must already overlap the actor
 		// and have little time remaining on their own timer.
 		bool is_urgent = false;
-		real seconds_to_impact = ray_get_sphere_entry(&actor->hazard_position, &hazard_path, &actor->position, actor->hazard_radius);
+		// The ray test returns a multiple of the predicted displacement, zero for an overlap.
+		real seconds_to_impact = ray_get_sphere_entry(&actor->hazard_position, &hazard_path,
+			&actor->position, actor->hazard_radius);
 		if (seconds_to_impact < k_no_predicted_impact)
 			seconds_to_impact *= k_hazard_prediction_seconds;
 		switch (actor->hazard_type)
@@ -83,20 +87,21 @@ short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
 		real dive_distance;
 		point2f dive_heading;
 		bool is_over_drop;
-		bool clears_path = actor_choose_dive_side(actor_index, (short *)&dive_side, &dive_distance, &dive_heading, &is_over_drop);
+		bool has_useful_landing = actor_choose_dive_side(actor_index, (short *)&dive_side, &dive_distance, &dive_heading, &is_over_drop);
 		if ((short)dive_side != NONE && actor->can_dive && actor->vehicle_index == NONE)
 		{
-			// If there is time to wait, demand a useful dive and an imminent impact.
-			// The traces above allow no drop, so is_over_drop stays false.
+			// Without urgency, moving vehicles never dive, a unit must already overlap the actor, and
+			// projectiles or damaged vehicles must be under 0.25 seconds from impact. The dive must clear
+			// the path or beat the other side; actor_choose_dive_side allows no drop, so is_over_drop stays false.
 			bool is_worthwhile = false;
 			switch (actor->hazard_type)
 			{
 			case _hazard_projectile:
 			case _hazard_damaged_vehicle:
-				is_worthwhile = (clears_path || is_over_drop) && k_imminent_impact_seconds > seconds_to_impact;
+				is_worthwhile = (has_useful_landing || is_over_drop) && k_imminent_impact_seconds > seconds_to_impact;
 				break;
 			case _hazard_unit:
-				if ((clears_path || is_over_drop) && seconds_to_impact <= 0.0f)
+				if ((has_useful_landing || is_over_drop) && seconds_to_impact <= 0.0f)
 					is_worthwhile = true;
 				break;
 			case _hazard_moving_vehicle:
@@ -109,7 +114,8 @@ short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
 			if ((is_worthwhile || is_urgent) &&
 				actor_try_dive_animation(actor_index, &dive_heading, (short)dive_side, dive_distance, 0.0f))
 			{
-				s_character_evade_settings *evasion_settings = (s_character_evade_settings *)actor_get_character_evasion_settings(actor_index);
+				s_character_evade_settings *evasion_settings =
+					(s_character_evade_settings *)actor_get_character_evasion_settings(actor_index);
 				ai_dialogue_request_actor_line(_dialogue_dive, actor_index, NULL, NONE, NONE);
 				if (evasion_settings && evasion_settings->retreat_chance > 0.0f &&
 					evasion_settings->retreat_chance > random_draw_fraction(&g_random_seeds->deterministic_seed))

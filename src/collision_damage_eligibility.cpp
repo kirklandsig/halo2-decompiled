@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Decides whether a collision may do damage: a biped in a melee lunge neither takes nor causes any. */
+/* A lunging biped cannot receive collision damage or transfer it to another object. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -26,8 +26,8 @@ static inline bool object_is_lunging_biped(long object_index)
 	return result;
 }
 
-// Allows collision damage unless the object is a biped in a melee lunge. The test of object_is_lunging_biped
-// is written out here to match the original's code.
+// Test the object receiving damage. The test of object_is_lunging_biped is written out here to match the original's
+// code.
 // @retail 0x1dac00
 long collision_damage_object_is_eligible(long object_index)
 {
@@ -39,7 +39,7 @@ long collision_damage_object_is_eligible(long object_index)
 	return !is_lunging;
 }
 
-// Allows damage between two objects unless one of them is a biped in a melee lunge.
+// Transferred damage also requires the striker to be eligible.
 // @retail 0x1dac40
 long collision_damage_pair_is_eligible(long object_index, long other_object_index)
 {

@@ -42,7 +42,8 @@
 #include "biped_airborne.h"
 #include "render_view_records.h"
 
-// Depletion means an empty battery or a first magazine with capacity and no rounds loaded or in reserve.
+// For the switch prompt, an empty first magazine with capacity and no reserve rounds
+// counts as depleted even if the weapon has no reserve capacity. A fully spent battery also qualifies.
 // @retail 0x1916dc
 bool weapon_status_is_depleted(s_weapon_status const *status)
 {
@@ -149,8 +150,8 @@ void __stdcall hud_message_show_item_pickup(long definition_index, long player_i
 	}
 }
 
-/* A prompt is known by the index of its object plus one of these. A new key starts the flash of the prompt
-   anew. The keys of the respawn messages stand alone. */
+/* An object prompt adds an action key to the low 16 bits of the object index. The fallback
+   pickup prompt uses the low bits alone. Respawn keys stand alone. A change of key restarts the flash. */
 enum e_hud_prompt_key
 {
 	k_prompt_key_respawn_blocked_by_unit = 0x1,
@@ -195,7 +196,7 @@ enum
 		offsetof(s_player_control_action_state, interaction_targets)
 };
 
-// Inlining the pool expression by hand changes the code of the prompt switch.
+// Keep the object lookup in this inline helper.
 static __forceinline s_object_common_datum *hud_prompt_get_object(long index)
 {
 	return OBJECT_DATUM_AT(index);
@@ -212,11 +213,12 @@ static __forceinline byte *hud_prompt_get_object_definition(long index)
 // @retail 0x19188c
 void hud_update_action_prompt(long user_index)
 {
-	// Keep the returned index in a stack slot for the player lookup.
+	// Keep the reference. The player record uses the returned index, the HUD uses user_index.
 	long const &player_index = player_get_index(user_index);
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	short respawn_block_reason = ((s_players_globals *)g_local_player_assignments)->respawn_block_reason;
-	// Keep the byte address here. Indexing a typed control array changes the stack layout.
+	// Keep the byte offset. The interaction candidate occupies the start of this user's
+	// interaction_targets, before the separate melee target.
 	s_target_candidate *candidate = (s_target_candidate *)((byte *)g_player_control_globals +
 		user_index * sizeof(s_player_control_view) + k_player_control_target_offset);
 
@@ -395,7 +397,8 @@ void hud_update_action_prompt(long user_index)
 		{
 			long object_index = candidate->object_index;
 			dword flags = candidate->flags;
-			/* The texts are read by their offsets to match the original's code. */
+			/* The texts are read by their offsets to match the original's code. The two hand choices select one of
+			   five item prompts. */
 			byte *definition = hud_prompt_get_object_definition(object_index);
 			long message;
 			long prompt_key = object_index & 0xffff;
@@ -462,7 +465,8 @@ enum { _interface_tag_teammate_marker = 9 };
 /* The marker stands this far above the head, in world units. */
 #define k_teammate_marker_height 0.3f
 
-// Scale the marker over the first hundredth of the depth range, keeping a small part visible beyond it.
+// Over the first hundredth of the depth range the marker is cropped from the top.
+// The lower half always remains, along with at least 7.5 percent of the upper half.
 #define k_teammate_marker_depth_scale 100.0f
 #define k_teammate_marker_least_fraction 0.075f
 
@@ -502,8 +506,8 @@ void hud_draw_teammate_marker(long player_index)
 	}
 }
 
-// Draws the HUD of the player whose view is being rendered: the prompt, the markers, the messages and then the
-// new HUD, which checks its own visibility. The markers show only in a first person or a following view.
+// draw_items updates the prompt and draws markers in first person or following views with a unit.
+// draw_messages draws the prompt with the messages. The new HUD checks its own visibility.
 // @retail 0x1917eb
 void hud_draw_for_current_player(void)
 {
@@ -547,7 +551,7 @@ void hud_draw_teammate_markers(long local_player_index)
 		{
 			s_player_datum *other = (s_player_datum *)iterator.datum;
 			bool is_opponent;
-			// The second campaign check matches the original's code.
+			// The second campaign check matches the original's code. Campaign compares team bytes directly.
 			if (g_current_game->game_type == _game_state_campaign)
 				is_opponent = other->team_byte != player->team_byte;
 			else

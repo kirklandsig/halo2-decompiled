@@ -79,7 +79,8 @@ static __forceinline bool __cdecl havok_sphere_sphere_get_contact(s_havok_sphere
 	__m128 const offset = _mm_sub_ps(position_a, position_b);
 	__m128 const squares = _mm_mul_ps(offset, offset);
 	float distance_squared;
-	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
 	float const reach = input->tolerance + sphere_b->radius + sphere_a->radius;
 	if (distance_squared < reach * reach)
 	{

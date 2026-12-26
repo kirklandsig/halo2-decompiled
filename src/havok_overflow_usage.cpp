@@ -32,7 +32,7 @@ static long list_total(c_havok_fixed_memory *pool)
 	return total;
 }
 
-// The total counts live allocations and excludes the tables themselves.
+// Sum the requested bytes of live allocations in both pools. Alignment gaps and table entries are excluded.
 // @retail 0x147090
 long havok_overflow_bytes_used(void)
 {

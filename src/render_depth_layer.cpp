@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Sets up the depth range that a view is drawn in. A view with depth of field is drawn in two layers, first
-   the part beyond the split distance and then the part before it. Other views use one layer. */
+/* Sets the depth range for one pass of a view. When render_view_draw_scene splits a view for
+   depth of field, it draws beyond the split distance first and the nearer part second.
+   An unsplit view uses the whole clip range. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -24,17 +25,17 @@ bool depth_range_apply_parameters(s_render_depth_layer const *parameters)
 {
 	g_render_current_depth_layer = *parameters;
 	g_bloom_mask_drawn = false;
-	depth_value_store(&g_render_near_depth, (1.0f / g_render_clip_distances.hi) * g_render_clip_distances.lo * 16777215.0f);
-	depth_value_store(&g_render_far_depth, (1.0f / g_render_clip_distances.hi) * g_render_clip_distances.hi * 16777215.0f);
+	depth_value_store(&g_render_near_depth, (1.0f / g_render_clip_distances.hi) * g_render_clip_distances.lo * k_maximum_depth);
+	depth_value_store(&g_render_far_depth, (1.0f / g_render_clip_distances.hi) * g_render_clip_distances.hi * k_maximum_depth);
 	if (parameters->mode == _depth_layer_far || parameters->mode == _depth_layer_near)
 	{
 		if (parameters->mode == _depth_layer_far)
 		{
-			depth_value_store(&g_render_near_depth, parameters->distance * (1.0f / g_render_clip_distances.hi) * 16777215.0f);
+			depth_value_store(&g_render_near_depth, parameters->distance * (1.0f / g_render_clip_distances.hi) * k_maximum_depth);
 		}
 		else if (parameters->mode == _depth_layer_near)
 		{
-			depth_value_store(&g_render_far_depth, parameters->distance * (1.0f / g_render_clip_distances.hi) * 16777215.0f);
+			depth_value_store(&g_render_far_depth, parameters->distance * (1.0f / g_render_clip_distances.hi) * k_maximum_depth);
 			g_render_main_target_index = _render_target_screen_copy;
 			surface_select_with_viewport(_render_target_screen_copy, 0, true);
 			// Never true here, as the target is not the frame buffer.

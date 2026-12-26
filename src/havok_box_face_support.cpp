@@ -93,10 +93,11 @@ void c_havok_box_face_support::havok_box_first_face_support(s_havok_box_face_can
 	__m128 const positive_nudge = _mm_set_ss(k_havok_box_face_tie_nudge);
 	__m128 const positive = _mm_cmpgt_ps(second_frame_center_offset, havok_box_face_splat_first(zero));
 	__m128 const negative_nudge = {-k_havok_box_face_tie_nudge, -k_havok_box_face_tie_nudge, -k_havok_box_face_tie_nudge, 0.0f};
-	__m128 const nudge = _mm_or_ps(_mm_and_ps(positive, havok_box_face_splat_first(positive_nudge)), _mm_andnot_ps(positive, negative_nudge));
+	__m128 const nudge = _mm_or_ps(_mm_and_ps(positive, havok_box_face_splat_first(positive_nudge)),
+		_mm_andnot_ps(positive, negative_nudge));
 	__m128 signs = _mm_add_ps(axis_direction, _mm_mul_ps(havok_box_face_broadcast_side(side_value), nudge));
-	__m128 &kept = signs;
-	kept = _mm_and_ps(kept, *(__m128 const *)g_havok_vector_sign_mask);
+	__m128 &signs_ref = signs;
+	signs_ref = _mm_and_ps(signs_ref, *(__m128 const *)g_havok_vector_sign_mask);
 	corner = _mm_xor_ps(corner, signs);
 	face->first_point = havok_box_face_transform_point(&transform, &face->second_point);
 }
@@ -123,10 +124,11 @@ void c_havok_box_face_support::havok_box_second_face_support(s_havok_box_face_ca
 	__m128 const positive = _mm_cmpgt_ps(first_frame_center_offset, havok_box_face_splat_first(zero));
 	__m128 const scale = _mm_set_ss(-face->face_sign);
 	__m128 const positive_nudge = {k_havok_box_face_tie_nudge, k_havok_box_face_tie_nudge, k_havok_box_face_tie_nudge, 0.0f};
-	__m128 const nudge = _mm_or_ps(_mm_and_ps(positive, havok_box_face_splat_first(negative_nudge)), _mm_andnot_ps(positive, positive_nudge));
-	__m128 push = _mm_mul_ps(havok_box_face_splat_first(scale), nudge);
-	__m128 &push_kept = push;
-	__m128 const signs = _mm_and_ps(_mm_add_ps(axis_direction, push_kept), *(__m128 const *)g_havok_vector_sign_mask);
+	__m128 const nudge = _mm_or_ps(_mm_and_ps(positive, havok_box_face_splat_first(negative_nudge)),
+		_mm_andnot_ps(positive, positive_nudge));
+	__m128 axis_bias = _mm_mul_ps(havok_box_face_splat_first(scale), nudge);
+	__m128 &axis_bias_ref = axis_bias;
+	__m128 const signs = _mm_and_ps(_mm_add_ps(axis_direction, axis_bias_ref), *(__m128 const *)g_havok_vector_sign_mask);
 	__m128 const corner = _mm_xor_ps(face->first_point, signs);
 	face->first_point = corner;
 	// The corner in the second box's frame, by the inverse of the transform.

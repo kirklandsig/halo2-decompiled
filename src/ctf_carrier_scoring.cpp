@@ -83,11 +83,13 @@ void c_game_engine_markers::update_player(long player_index)
 		return;
 
 	/* Without the carrier bonus, active camouflage strength is capped at 0.5. */
-	if (!g_game_engine_table[g_multiplayer_match_state->engine_index]->player_has_bonus(player_index, _player_bonus_camouflage) && !game_is_distributed_client())
+	if (!g_game_engine_table[g_multiplayer_match_state->engine_index]->player_has_bonus(
+			player_index, _player_bonus_camouflage) && !game_is_distributed_client())
 		player_weaken_camouflage(player_index);
 
-	// In Assault, charge an unarmed bomb inside the arming zone and drain it outside.
-	if (g_current_game->engine_index == _match_engine_assault && !(g_ctf_objective_table->flags[slot] & k_ctf_slot_fully_charged_flag))
+	// e[slot] holds charge in ticks. NONE starts the next arming attempt at zero on its first tick.
+	if (g_current_game->engine_index == _match_engine_assault &&
+		!(g_ctf_objective_table->flags[slot] & k_ctf_slot_fully_charged_flag))
 	{
 		signed char team = player->signed_team;
 		if (team == NONE)
@@ -100,10 +102,10 @@ void c_game_engine_markers::update_player(long player_index)
 				game_engine_event_set_cause_player(player_index, &event);
 				game_engine_event_send(&event);
 			}
-			long limit = (short)g_current_game->bomb_arming_time * g_game_time_globals->ticks_per_second;
-			long ticks = MIN(g_ctf_objective_table->charge_ticks[slot] + 1, limit);
+			long arming_ticks_required = (short)g_current_game->bomb_arming_time * g_game_time_globals->ticks_per_second;
+			long ticks = MIN(g_ctf_objective_table->charge_ticks[slot] + 1, arming_ticks_required);
 			g_ctf_objective_table->charge_ticks[slot] = (short)ticks;
-			if ((short)ticks == limit)
+			if ((short)ticks == arming_ticks_required)
 			{
 				byte_flags_set(&g_ctf_objective_table->flags[slot], k_ctf_slot_fully_charged_bit, true);
 				byte_flags_set(&g_ctf_objective_table->flags[slot], k_ctf_slot_away_from_home_bit, true);
@@ -120,14 +122,18 @@ void c_game_engine_markers::update_player(long player_index)
 		return;
 	}
 
-	// Check whether the carrier reached a goal and meets the home-flag rule.
+	// Scoring or planting requires the carrier to be within one unit of a goal goal_marker_index.
+	// The arming zone above uses the larger bounds computed for each goal.
 	object_get_world_position(player->unit_index, &position);
 	s_ctf_goal_query point = { &position };
-	long marker = ctf_find_nearby_goal(point, player->signed_team);
-	if (marker == NONE)
+	long goal_marker_index = ctf_find_nearby_goal(point, player->signed_team);
+	if (goal_marker_index == NONE)
 		return;
 	bool allowed = true;
-	if ((g_current_game->engine_flags & k_ctf_home_flag_to_score_flag) && g_current_game->team_mode != _variant_one_team_objective && g_current_game->team_mode != _variant_neutral_objective && g_current_game->engine_index != _match_engine_assault)
+	if ((g_current_game->engine_flags & k_ctf_home_flag_to_score_flag) &&
+		g_current_game->team_mode != _variant_one_team_objective &&
+		g_current_game->team_mode != _variant_neutral_objective &&
+		g_current_game->engine_index != _match_engine_assault)
 	{
 		signed char team = player->signed_team;
 		allowed = game_engine_find_objective_entry(team) ? ctf_flag_is_home(g_ctf_objective_table, team) : false;
@@ -137,7 +143,7 @@ void c_game_engine_markers::update_player(long player_index)
 		if (game_decides_own_outcomes())
 		{
 			if (g_current_game->engine_index == _match_engine_assault)
-				assault_plant_bomb(marker, weapon_index, player_index);
+				assault_plant_bomb(goal_marker_index, weapon_index, player_index);
 			else
 			{
 				long team = (short)slot == _objective_slot_neutral ? NONE : (short)slot;

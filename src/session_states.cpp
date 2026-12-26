@@ -1,7 +1,8 @@
 // @flags /O2 /Gr
 /* The session manager takes a party from the lobby through a game or a match and back.
    Each of its states (e_session_manager_state) follows the play modes of the party's session and of the
-   match (e_network_session_mode). The hosts set those modes, and the states of all machines come after.
+   match (e_network_session_mode). Each machine follows the modes set by the hosts.
+   Only start-match, in-match and post-match have skip_cleanup set so they can keep the match open.
    The owner runs another update when a state returns true or requests a change of state. */
 
 #include "transport_and_player_cache.h"
@@ -785,8 +786,8 @@ void c_session_client::session_client_session_closed()
 	session_client_answer_all_requests(this, _join_refusal_unavailable);
 }
 
-// While admitting players, the client drops a departing party's reservations and roster entry
-// unless the party is its own. The separate handoff cases and index reference match the original's code.
+// When one machine leaves, its party ID identifies the other machines, reservations and roster entry to remove. The
+// host spares its own party. The separate handoff cases and index reference match the original's code.
 // @retail 0x6dbd0
 void c_session_client::session_client_member_left(const s_session_id *id)
 {
@@ -1094,7 +1095,7 @@ bool matchmaking_is_round_registered(c_session_state_matchmaking *state)
 	return result;
 }
 
-PRIVATE __forceinline bool matchmaking_update_round_registration(s_session_id old_key, s_session_id new_key)
+PRIVATE __forceinline bool matchmaking_round_keys_differ(s_session_id old_key, s_session_id new_key)
 {
 	return *(__int64 *)&old_key != *(__int64 *)&new_key;
 }
@@ -1113,7 +1114,8 @@ void matchmaking_update_round_registration(c_session_state_matchmaking *state)
 			s_session_id round_key;
 			round_key.low = match->round_id_low;
 			round_key.high = match->round_id_high;
-			if (matchmaking_update_round_registration(ONLINE_ROUND->round_key, round_key) ||
+			// The match's round ID is the registration key. The game ID identifies the results.
+			if (matchmaking_round_keys_differ(ONLINE_ROUND->round_key, round_key) ||
 				!online_round_get_status(ONLINE_ROUND->results_round_id.low, ONLINE_ROUND->results_round_id.high))
 			{
 				byte *rules = NULL;
@@ -1166,6 +1168,7 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 		const byte *summary = session_state_is_live(party) && party->has_roster_summary ? party->roster_summary : NULL;
 		if (summary)
 		{
+			// The copy spans the machine list in summary and the player fields through machine_indices.
 			memcpy(setup->summary, summary, sizeof(party->roster_summary));
 			if (!setup->player_count)
 				state->status = _matchmaking_status_inactive;
@@ -1195,8 +1198,8 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 	// How many players the party can host.
 	if (state->status == _matchmaking_status_running)
 	{
-		long player_count;
-		network_session_choose_best_host(host_index, members, NULL, NULL, NULL, &player_count);
+		long host_player_limit;
+		network_session_choose_best_host(host_index, members, NULL, NULL, NULL, &host_player_limit);
 		setup->player_limit = NONE;
 		s_matchmaking_hopper *hopper = (s_matchmaking_hopper *)setup->hopper_definition;
 		long type = *(long *)hopper;
@@ -1207,7 +1210,7 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 			_ReadWriteBarrier();
 			if (matchmaking_hopper_get_team_count(hopper) > 0 && matchmaking_hopper_minimum_team_size(hopper) > 0)
 			{
-				long team_size = player_count / matchmaking_hopper_get_team_count(hopper);
+				long team_size = host_player_limit / matchmaking_hopper_get_team_count(hopper);
 				if (team_size >= matchmaking_hopper_minimum_team_size(hopper))
 				{
 					if (team_size > matchmaking_hopper_maximum_team_size(hopper))
@@ -1218,11 +1221,11 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 		}
 		else
 		{
-			if (player_count >= matchmaking_get_minimum_players(hopper))
+			if (host_player_limit >= matchmaking_get_minimum_players(hopper))
 			{
-				if (player_count > matchmaking_hopper_get_player_capacity(hopper))
-					player_count = matchmaking_hopper_get_player_capacity(hopper);
-				setup->player_limit = player_count;
+				if (host_player_limit > matchmaking_hopper_get_player_capacity(hopper))
+					host_player_limit = matchmaking_hopper_get_player_capacity(hopper);
+				setup->player_limit = host_player_limit;
 			}
 		}
 	}
@@ -1245,7 +1248,7 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 // @retail 0x70570
 long matchmaking_get_stage(c_session_state_matchmaking *state)
 {
-	long result = 0;
+	long result = _matchmaking_step_none;
 	c_network_game_session *match = state->owner->match_session;
 	switch (state->owner->party_session->session_mode)
 	{
@@ -1385,8 +1388,8 @@ bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *pla
 	return result;
 }
 
-// A party member that registers for the round or is registered delays a stop request.
-// A party member whose registration came to any other end ends matchmaking.
+// Among machines in both sessions, registering or registered delays a stop request.
+// A status of none has no effect. Any other status ends matchmaking with a registration failure.
 // @retail 0x72260
 void matchmaking_check_stop_request(c_session_state_matchmaking *state)
 {
@@ -1541,7 +1544,8 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 						}
 						memcpy(destination.host_address, membership->members[host_index].words, sizeof(destination.host_address));
 
-						// The match takes the party's setup, a new game ID and requests from other parties.
+						// Publish the destination to the party and set up the match. Reservation requests
+						// wait in the queue until matchmaking_update_gathering opens admission.
 						network_session_host_set_join_destination(party, &destination);
 						network_session_parameters_set_hopper_index(match, ((s_matchmaking_setup *)state)->hopper_index);
 						network_session_parameters_set_language(match, network_session_get_language(party));
@@ -1574,7 +1578,7 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 	return result;
 }
 
-/* An s_session_summary for this file, which knows no XUID. */
+/* A view of s_session_summary with each 12-byte XUID split into a user ID and flags. */
 #pragma pack(push, 4)
 struct s_matchmaking_identity
 {

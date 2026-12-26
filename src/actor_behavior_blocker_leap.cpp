@@ -66,7 +66,8 @@ short __stdcall actor_behavior_blocker_leap_priority(long actor_index)
 			real distance_squared = z * z;
 			distance_squared += x * x;
 			distance_squared += y * y;
-			if (distance_squared < k_blocker_range_squared && actor_find_leap_point(&geometry.point, actor_index, actor->sight_blocker_index))
+			if (distance_squared < k_blocker_range_squared &&
+				actor_find_leap_point(&geometry.point, actor_index, actor->sight_blocker_index))
 			{
 				geometry.origin = geometry.point;
 				geometry.origin.x -= object_get(actor->sight_blocker_index)->bounds_radius;
@@ -85,7 +86,7 @@ done:
 
 // Requires a target and a saved blocker. Until a jump succeeds, the blocker's speed must be below 0.1.
 // Once the actor has been seen airborne, the blocker no longer has to hide the target. After landing
-// recovery the actor requests an animation toward the target if possible and the behavior ends.
+// recovery the actor requests a flinch facing the target if possible and the behavior ends.
 // @retail 0x1be6e0
 short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -96,7 +97,9 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 		(actor->sight_blocker_index == state->blocker_index || state->was_airborne))
 	{
 		vector3f const *velocity = &object_get(state->blocker_index)->velocity;
-		if (state->has_leapt || velocity->i * velocity->i + velocity->j * velocity->j + velocity->k * velocity->k < k_blocker_speed_limit * k_blocker_speed_limit)
+		if (state->has_leapt ||
+			velocity->i * velocity->i + velocity->j * velocity->j + velocity->k * velocity->k <
+				k_blocker_speed_limit * k_blocker_speed_limit)
 		{
 			result = g_actor_behavior_result_continue;
 			s_slot_object_view *unit = object_get(actor->unit_index);
@@ -123,7 +126,8 @@ bool actor_find_leap_point(point3f *point, long actor_index, long object_index)
 {
 	s_slot_object_view *object = object_get(object_index);
 	real margin = k_default_leap_margin;
-	s_character_movement_view *character = (s_character_movement_view *)character_movement_settings_get(actor_get(actor_index)->character_index);
+	s_character_movement_view *character = (s_character_movement_view *)
+		character_movement_settings_get(actor_get(actor_index)->character_index);
 	byte marker[sizeof(s_object_marker)];
 
 	if (character)
@@ -159,7 +163,7 @@ bool __stdcall actor_behavior_blocker_leap_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Restores perception even if the behavior ends before the actor lands.
+// Clear the actor's blindness even if the behavior ends before it lands.
 // @retail 0x1be6b0
 void __stdcall actor_behavior_blocker_leap_stop(long actor_index, s_slot *slot)
 {
@@ -185,7 +189,8 @@ bool __stdcall actor_behavior_blocker_leap_move(long actor_index, s_slot *slot)
 			else if (biped_is_airborne(actor->unit_index))
 				state->was_airborne = true;
 		}
-		else if (!actor_set_point_goal(actor_index, &state->ground_location.point, state->sector_index, state->blocker_index, false))
+		else if (!actor_set_point_goal(actor_index, &state->ground_location.point,
+			state->sector_index, state->blocker_index, false))
 			result = false;
 	}
 	return result;
@@ -200,6 +205,8 @@ void __stdcall actor_behavior_blocker_leap_reset(long actor_index, s_slot *slot)
 	state->blocker_index = NONE;
 }
 
+/* The actor states in which the behavior may run: bits 0 to 9 stand for the alert states, bits 10 to 12 for
+   an actor on foot, driving or riding along. It is copied into the handler at start-up. */
 long g_actor_behavior_blocker_leap_mask = k_behavior_alert_states;
 
 s_slot_handler_2 g_actor_behavior_blocker_leap =
@@ -212,10 +219,11 @@ s_slot_handler_2 g_actor_behavior_blocker_leap =
 	},
 	(t_slot_proc)actor_behavior_blocker_leap_move, slot_proc_nothing, actor_behavior_blocker_leap_control
 };
-static c_slot_mask_initializer actor_blocker_leap_initialize_mask(g_actor_behavior_blocker_leap.head.mask, g_actor_behavior_blocker_leap_mask);
+static c_slot_mask_initializer actor_blocker_leap_initialize_mask(
+	g_actor_behavior_blocker_leap.head.mask, g_actor_behavior_blocker_leap_mask);
 
-// Makes the actor aim at the object and launches it as soon as the leap can reach. From then on it aims at
-// its target, and its perception is suppressed until the behavior stops.
+// Aim at the blocker while trying to jump. A successful jump request suppresses sight until the behavior
+// stops. The next control update switches aim back to the target, even before the actor is seen airborne.
 // @retail 0x1be8f0
 void __stdcall actor_behavior_blocker_leap_control(long actor_index, s_slot *slot)
 {
@@ -229,7 +237,8 @@ void __stdcall actor_behavior_blocker_leap_control(long actor_index, s_slot *slo
 		actor->aiming_direction_type = _actor_direction_object;
 		actor->aiming_target.object_index = state->blocker_index;
 		point3f point;
-		if (actor_find_leap_point(&point, actor_index, state->blocker_index) && actor_try_jump_to_point(actor_index, NULL, &point, false))
+		if (actor_find_leap_point(&point, actor_index, state->blocker_index) &&
+			actor_try_jump_to_point(actor_index, NULL, &point, false))
 		{
 			actor->is_blind = true;
 			state->has_leapt = true;

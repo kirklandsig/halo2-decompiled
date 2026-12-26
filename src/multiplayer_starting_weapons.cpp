@@ -69,8 +69,8 @@ enum
 	k_starting_weapon_count = 2
 };
 
-// Zero and unrecognized settings keep the scenario weapon. A random draw skips
-// the last two settings and retries missing weapons and the other slot's weapon.
+// Zero and unrecognized settings keep the scenario weapon. Random draws use settings
+// 3 through 18, excluding list slots 16 and 17. Only random draws honor excluded_weapon.
 // @retail 0x19eda0
 long __stdcall multiplayer_weapon_from_setting(long default_weapon, char setting, long excluded_weapon)
 {
@@ -430,7 +430,7 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 	point2f const *vertices, long count, point3f const *center, real radius,
 	real perimeter, point3f const *color, real height)
 {
-	// Fade the entire band as the camera leaves the hill.
+	// Outside the hill, the distance at which vertices begin to fade shrinks toward zero.
 	real inner_radius = radius - k_ring_radius_inset;
 	real fade = planar_distance((point2f const *)center, (point2f const *)&g_render_view_storage.camera.position) - radius;
 	if (fade < 0.0f)
@@ -440,8 +440,8 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 	fade = 1.0f - fade / (g_hill_ring_fade_radius_scale * radius);
 	if (fade > 0.0f)
 	{
-		real spread = fade * radius * k_ring_fade_width_scale;
-		real maximum_distance = inner_radius + spread;
+		real fade_start_distance = fade * radius * k_ring_fade_width_scale;
+		real maximum_distance = inner_radius + fade_start_distance;
 
 		// Select the draw variant, then follow the material template to its pass.
 		shader_inputs_set_context(0);
@@ -457,7 +457,7 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 		s_shader_pass_tables *tables = ((s_material_shader_template *)polygon_tag(reference->template_index))->tables;
 		long first_stage = tables->groups[group].stage_range & k_shader_range_index_mask;
 
-		// Byte strides keep the index additions ahead of the table loads.
+		// stage is relative to the group's first stage and pass to that stage's first pass.
 		long first_pass = *(word *)((byte *)tables->stage_ranges +
 			(first_stage + stage) * (long)sizeof(word)) & k_shader_range_index_mask;
 		long pass_tag = ((s_shader_pass_entry *)((byte *)tables->passes +
@@ -481,7 +481,8 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 		DWORD old_cull;
 		D3DDevice_GetRenderState(D3DRS_CULLMODE, &old_cull);
 		select_immediate_descriptor(_ring_vertex_format);
-		// The repeated shader call matches the original's code.
+		// select_immediate_descriptor already applies the shader. The repeated shader call matches the original's
+		// code.
 		vertex_shader_apply(g_shader_storage.binding_cache);
 		texture_stages_apply();
 		D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
@@ -499,7 +500,7 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 		{
 			long index = step == count ? 0 : step;
 			real alpha = (maximum_distance - planar_distance(&vertices[index],
-				(point2f const *)&g_render_view_storage.camera.position)) / (maximum_distance - spread);
+				(point2f const *)&g_render_view_storage.camera.position)) / (maximum_distance - fade_start_distance);
 			if (alpha < 0.0f)
 				alpha = 0.0f;
 			else if (alpha > 1.0f)

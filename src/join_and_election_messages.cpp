@@ -10,8 +10,8 @@
 #include <string.h>
 #include <xtl.h>
 
-/* In the original, messages carrying just a session ID share the code of leave_session_encode.
-   Their decoders share the code of leave_session_decode or session_disband_decode. */
+/* These messages carry only the session ID. In the original, messages carrying just a session ID share the code of
+   leave_session_encode. */
 #define SESSION_ID_ENCODE(name) \
 	void __stdcall name##_encode(s_bitstream *stream, long size, s_session_id const *message) \
 	{ \
@@ -41,13 +41,13 @@ static inline bool mask_fits(dword mask, dword count)
 }
 
 // Adding one to each player level and rating lets zero stand for NONE in the message.
-// Only a machine that found the session in a search tells how it judged it and which group it shares.
+// Matchmaking also sends the party's levels, bandwidth, round-trip time, search duration and optional group ID.
 // @retail 0x000acc20
 void __stdcall message_join_request_encode(s_bitstream *stream, long size, s_network_message_join_request *message)
 {
 	stream_write_checked(stream, message->version, k_message_identifier_bits);
 	bitstream_write_buffer(stream, &message->session_id, k_session_id_bits);
-	bitstream_write_buffer(stream, &message->request.nonce, sizeof(message->request.nonce) * 8);
+	bitstream_write_buffer(stream, &message->request.nonce, sizeof(message->request.nonce) * k_stream_bits_per_byte);
 	bitstream_write_buffer(stream, &message->request.party_session_id, k_session_id_bits);
 	bitstream_write_buffer(stream, &message->request.member_identity, k_member_identity_bits);
 	stream_write_checked(stream, message->request.player_count, k_session_count_bits);
@@ -70,7 +70,8 @@ void __stdcall message_join_request_encode(s_bitstream *stream, long size, s_net
 		bitstream_write_buffer(stream, &message->request.details.host_upstream_bandwidth, k_long_bits);
 		bitstream_write_buffer(stream, &message->request.details.median_round_trip_time, k_long_bits);
 		bitstream_write_buffer(stream, &message->request.details.search_time, k_long_bits);
-		bool has_group = memcmp(&message->request.details.common_group_id, g_network_empty_identifier, sizeof(message->request.details.common_group_id)) != 0;
+		bool has_group = memcmp(&message->request.details.common_group_id, g_network_empty_identifier,
+			sizeof(message->request.details.common_group_id)) != 0;
 		stream_write_bit(stream, has_group);
 		if (has_group)
 			bitstream_write_buffer(stream, &message->request.details.common_group_id, k_user_id_bits);
@@ -84,7 +85,7 @@ bool __stdcall message_join_request_decode(s_bitstream *stream, long size, s_net
 {
 	message->version = (word)bitstream_read_number(stream, k_message_identifier_bits);
 	bitstream_read_buffer(stream, &message->session_id, k_session_id_bits);
-	bitstream_read_buffer(stream, &message->request.nonce, sizeof(message->request.nonce) * 8);
+	bitstream_read_buffer(stream, &message->request.nonce, sizeof(message->request.nonce) * k_stream_bits_per_byte);
 	bitstream_read_buffer(stream, &message->request.party_session_id, k_session_id_bits);
 	bitstream_read_buffer(stream, &message->request.member_identity, k_member_identity_bits);
 	message->request.player_count = bitstream_read_number(stream, k_session_count_bits);
@@ -121,14 +122,14 @@ bool __stdcall message_join_request_decode(s_bitstream *stream, long size, s_net
 void __stdcall message_join_abort_encode(s_bitstream *stream, long size, s_network_message_join_abort *message)
 {
 	bitstream_write_buffer(stream, &message->session_id, k_session_id_bits);
-	bitstream_write_buffer(stream, &message->nonce, sizeof(message->nonce) * 8);
+	bitstream_write_buffer(stream, &message->nonce, sizeof(message->nonce) * k_stream_bits_per_byte);
 }
 
 // @retail 0x000ad1e0
 bool __stdcall message_join_abort_decode(s_bitstream *stream, long size, s_network_message_join_abort *message)
 {
 	bitstream_read_buffer(stream, &message->session_id, k_session_id_bits);
-	bitstream_read_buffer(stream, &message->nonce, sizeof(message->nonce) * 8);
+	bitstream_read_buffer(stream, &message->nonce, sizeof(message->nonce) * k_stream_bits_per_byte);
 	if (!stream_overflowed(stream))
 		return true;
 	return false;
@@ -261,7 +262,8 @@ bool __stdcall election_decode(s_bitstream *stream, long size, s_network_message
 	message->map.connected_mask = bitstream_read_number(stream, k_session_mask_bits);
 	if (valid && !stream_overflowed(stream))
 	{
-		if (mask_fits(message->map.reachable_mask, message->map.machine_count) && mask_fits(message->map.connected_mask, message->map.machine_count))
+		if (mask_fits(message->map.reachable_mask, message->map.machine_count) &&
+			mask_fits(message->map.connected_mask, message->map.machine_count))
 			return true;
 	}
 	return false;
@@ -410,9 +412,11 @@ void network_message_join_and_host_messages(c_network_message_type_table *collec
 		peer_establish_encode, peer_establish_decode);
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_election, "election", sizeof(s_network_message_election),
 		election_encode, election_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_election_refuse, "election-refuse", sizeof(s_network_message_election_refuse),
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_election_refuse, "election-refuse",
+		sizeof(s_network_message_election_refuse),
 		election_refuse_encode, election_refuse_decode);
 	collection->network_message_set_definition(_network_message_type_time_synchronize, "time-synchronize", 0,
 		sizeof(s_network_message_time_synchronize), sizeof(s_network_message_time_synchronize),
-		(t_message_encode)time_synchronize_encode, (t_message_decode)time_synchronize_decode, (t_message_compare)time_synchronize_clear);
+		(t_message_encode)time_synchronize_encode, (t_message_decode)time_synchronize_decode,
+		(t_message_compare)time_synchronize_clear);
 }

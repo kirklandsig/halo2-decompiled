@@ -42,7 +42,8 @@ void c_query_transform::inverse_product(const c_query_transform *a, const c_quer
 	{
 		(&axes[0])[i] = havok_rotate_by_rows(row0, row1, row2, (&b->axes[0])[i]);
 	}
-	// The transpose is repeated here to match the original's code.
+	// The transpose is repeated here to match the original's code. Reading a again here requires the result to be
+	// separate from a.
 	havok_transform_get_axis_rows(a, row0, row1, row2);
 	position = _mm_sub_ps(position, havok_rotate_by_rows(row0, row1, row2, a->position));
 }

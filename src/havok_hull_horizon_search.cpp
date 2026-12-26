@@ -24,6 +24,7 @@ enum
 
 #define k_havok_hull_max_distance 3.40282347e+38f
 
+// clear_marks uses a Boolean view of the mark byte at 0x44. The search stores several distinct marks there.
 struct s_havok_hull_face_mark
 {
 	char unknown0[0x44];
@@ -102,8 +103,8 @@ void c_havok_penetration_hull::clear_marks()
 	}
 }
 
-// Follow faces whose projection exceeds the lower bound and collect horizon edges on
-// neighboring faces that do not. An empty projection interval ends the search with failure.
+// Follow faces where the new point's signed distance exceeds the current lower bound.
+// Each plane test can narrow the interval for all later visits. An empty interval ends the search.
 // The last edge found serves as the starting edge for the new triangles.
 // @retail 0x30a880
 int c_havok_penetration_hull::havok_hull_collect_horizon_edges(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point)
@@ -131,6 +132,7 @@ int c_havok_penetration_hull::havok_hull_collect_horizon_edges(int *count, s_hav
 				break;
 			}
 		}
+		// A surviving face can contribute several edges. Record each twin even on a repeat visit.
 		if (next->mark == _havok_hull_face_mark_not_above_low)
 		{
 			((s_havok_hull_boundary_vertex *)twin->vertex)->edge = twin;
@@ -138,7 +140,8 @@ int c_havok_penetration_hull::havok_hull_collect_horizon_edges(int *count, s_hav
 			*found = twin;
 		}
 	}
-	// Give discarded faces the largest distance and return them to the pool for reuse.
+	// Even on failure, return this face to the free list. The largest distance keeps it
+	// out of the nearest-face search while its slot awaits reuse.
 	face->distance = k_havok_hull_max_distance;
 	face_pointers[face_pointer_count] = face;
 	face_pointer_count++;

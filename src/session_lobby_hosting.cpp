@@ -1,6 +1,6 @@
 // @flags /O1 /Ob1 /Gr
-/* The lobby leaves the party and match together before hosting a new game.
-   Both functions stay out of line to match the original's code. */
+/* The lobby closes both sessions before hosting a new party. Both functions stay out of line to match the original's
+   code. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -8,8 +8,7 @@
 #include "party_and_match_sessions.h"
 #include "network_session_records.h"
 
-/* Hosts an online game if is_online is set, whatever offline says, an offline one if only offline is set, and
-   otherwise one on the system link. */
+/* Online takes precedence. Otherwise offline selects between a local game and System Link. */
 // @retail 0x199df9
 bool session_lobby_host_new_game(bool offline, bool is_online)
 {

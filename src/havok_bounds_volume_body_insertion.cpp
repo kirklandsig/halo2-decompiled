@@ -3,8 +3,9 @@
 // world.
 #include "havok_bounds_volume.h"
 
-// Each listener can change the previous answer. A duplicate found by the optional check is skipped
-// even if the final answer allows it. Without the check, listeners always receive a false flag.
+// Listeners run from last to first. The answer starts as rejection for a detected duplicate and
+// acceptance otherwise. Each listener can change it, but a detected duplicate is always skipped.
+// Without the check, listeners receive a false membership flag even for a duplicate.
 // @retail 0x30b2a0
 void c_contact_query_bounds_volume::havok_bounds_volume_add_body(s_havok_bounds_volume_body *body, bool check_duplicates)
 {

@@ -78,7 +78,7 @@ hkBool hkWorld::entity_world_remove(hkEntity *entity)
 		}
 		else
 		{
-			// Calling slot 0 skips the null check in delete to match the original's code.
+			// Call the deleting destructor directly to avoid a second null check.
 			((c_havok_entity_disposer *)counted)->destroy(1);
 		}
 	}

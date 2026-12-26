@@ -7,7 +7,7 @@
 #include "havok_sweep_origin_shift.h"
 
 // Halves the search range until its span is at most 16 entries, then scans for the first key
-// at least as large as the target. The final sentinel bounds the scan.
+// at least as large as the target. The scan can pass end and stops at the latest at the sentinel.
 // @retail 0x2dfec0
 s_havok_sweep_sort_entry *c_havok_sweep_endpoint_search::first_not_below(s_havok_sweep_sort_entry *begin, s_havok_sweep_sort_entry *end, unsigned short key) const
 {
@@ -30,7 +30,7 @@ s_havok_sweep_sort_entry *c_havok_sweep_endpoint_search::first_not_below(s_havok
 	return begin;
 }
 
-// Sorts entries by their 16-bit keys, including both boundary indices.
+// The batch supplies each box's lower x slot as its key. Both boundary indices are inclusive.
 // @retail 0x2dff20
 void __cdecl havok_sweep_sort_start_slots(s_havok_sweep_sort_entry *entries, int low, int high, c_havok_sweep_endpoint_search order)
 {
@@ -101,7 +101,8 @@ struct s_havok_endpoint_list
 	long size;
 	unsigned long capacity_and_flags;
 
-	s_havok_endpoint_list(s_havok_sweep_endpoint *storage, long capacity) : data(storage), size(0), capacity_and_flags(capacity | 0x80000000) {}
+	s_havok_endpoint_list(s_havok_sweep_endpoint *storage, long capacity)
+		: data(storage), size(0), capacity_and_flags(capacity | 0x80000000) {}
 
 	void append(s_havok_sweep_endpoint const &endpoint)
 	{
@@ -208,6 +209,7 @@ __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_
 	s_havok_sweep_pair_array *pairs, s_havok_long_array *found, int mode)
 {
 	int const count = sweep->elements.size;
+	// The clear writes a full 16-byte block even when the bit count ends on a block boundary.
 	int const words = (count >> 5) + 4;
 	long *bits = (long *)havok_sweep_allocate_query_bits((words * sizeof(long) + 15) & ~15);
 	havok_sweep_clear_flag_blocks(bits, count >> 3);
@@ -249,11 +251,14 @@ __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_
 				endpoint = sweep->axes[0].data + cell_box.slots[4] + 1;
 			}
 		}
+		// Toggle both ends up to the query's lower x bound to find the intervals still open there.
 		while (endpoint->value < box.low[0])
 		{
 			havok_sweep_toggle_box_bit(bits, endpoint->id);
 			endpoint++;
 		}
+
+		// Inside the query, add newly opened intervals and keep those that close.
 		while (endpoint->value < box.high[0])
 		{
 			if ((endpoint->value & 1) == 0)
@@ -302,7 +307,8 @@ __forceinline void havok_sweep_sort_collected_endpoints(s_havok_sweep_endpoint *
 }
 
 // Builds three sorted lists for casts through the matching boxes. Each axis has a sentinel
-// at zero and another at 65532. Grid cells contribute no endpoints.
+// at zero and another at 0xfffc. The sweep's own upper sentinel is 0xfffd.
+// Grid cells contribute no endpoints.
 // @retail 0x2e3370
 void c_havok_axis_sweep::havok_sweep_collect_endpoints(s_havok_sweep_bounds const *bounds, s_havok_overlap_endpoints *lists)
 {
@@ -404,12 +410,16 @@ void c_havok_axis_sweep::havok_sweep_reorder_boxes()
 		((s_havok_sweep_endpoint *)order.data)[i].value = axes[0].data[elements.data[i].slots[4]].value;
 		((s_havok_sweep_endpoint *)order.data)[i].id = (unsigned short)i;
 	}
+
+	// After sorting, order gives the old index at each new position. Build the reverse map as we copy.
 	havok_sweep_sort_box_keys((s_havok_sort_entry *)(order.data + 1), order.size - 1);
 	for (long i = 0; i < elements.size; i++)
 	{
 		remap.data[((s_havok_sweep_endpoint *)order.data)[i].id] = i;
 		elements.data[i] = ((s_havok_sweep_box *)saved.data)[((s_havok_sweep_endpoint *)order.data)[i].id];
 	}
+
+	// An even owner points to the box index. An odd owner encodes a byte offset into cells.
 	for (long i = 1; i < elements.size; i++)
 	{
 		s_havok_sweep_box const &element = elements.data[i];

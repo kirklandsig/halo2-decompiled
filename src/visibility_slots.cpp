@@ -10,7 +10,7 @@
 // The packed words keep their original load and store widths.
 enum
 {
-	_visibility_slot_owner_word = 0,
+	_visibility_slot_kind_word = 0,
 	_visibility_slot_link_word = 1,
 	k_visibility_slot_link_shift = 7,
 	k_visibility_slot_kind_middle_bit_mask = 0x10,
@@ -37,8 +37,9 @@ void visibility_slot_release(long index)
 	((dword *)slot)[_visibility_slot_link_word] |= k_no_visibility_slot << k_visibility_slot_link_shift;
 }
 
-// Called when an object index is reused. The middle bit of kind selects light and sky flares,
-// so object flares with the same owner index survive.
+// Releases the slots that an earlier object with this index had, when a new object is created. The mask in the
+// original tests the wrong bit of kind: it selects the flares of lights and of the sky and leaves those of objects
+// alone.
 // @retail 0x2e1e0
 void visibility_slots_release_object(long object_index)
 {
@@ -48,7 +49,7 @@ void visibility_slots_release_object(long object_index)
 		for (long slot_index = 0; slot_index < g_visibility_test_storage.visibility.count; ++slot_index)
 		{
 			s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[slot_index];
-			if (((dword *)slot)[_visibility_slot_owner_word] & k_visibility_slot_kind_middle_bit_mask)
+			if (((dword *)slot)[_visibility_slot_kind_word] & k_visibility_slot_kind_middle_bit_mask)
 			{
 				if (owner_index == NONE || owner_index == slot->owner_index)
 					visibility_slot_release(slot_index);

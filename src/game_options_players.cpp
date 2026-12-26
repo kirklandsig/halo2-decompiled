@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-// Carry the machines and player settings into the next campaign level.
+/* Carries the players and machines of the running game over into the options of the next one, as when a
+   campaign goes on to its next level. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,8 +10,8 @@
 #include "player_datum.h"
 #include "player_lifecycle.h"
 
-/* Stores the machines and up to 16 players of the running game in the options of another one. The pool of
-   players is read again for each player to match the original's code. */
+// Pack occupied player slots together in pool order, including players who left.
+// The next level's loadouts are matched to these entries by player key.
 // @retail 0x152450
 void game_options_store_players(s_game_options *options)
 {

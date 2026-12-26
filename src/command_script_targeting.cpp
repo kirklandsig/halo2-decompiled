@@ -79,9 +79,9 @@ inline void command_script_set_look(bool enable, short target_type, long target_
 	}
 }
 
-// Starts following the object, turns to face it with weapon lowered, and resumes once within the
-// acquisition radius. NONE follows the nearest player instead. The volatile writes match the
-// original's code.
+// With an object, request that the actor face it and lower its weapon while waiting for it to come within the
+// acquisition radius. NONE starts a search for the nearest player instead. The volatile writes match the original's
+// code.
 // @retail 0x276c00
 void command_script_start_object_follow(long object_index, real stop_distance, real acquisition_radius, real follow_radius)
 {
@@ -139,15 +139,14 @@ inline void command_script_set_aim_at_object(bool enable, long object_index)
 	}
 }
 
-/* As command_script_get, on a pool that the caller has read once. Written this way to match the original's
-   code. */
+/* Like command_script_get, with the caller's saved pool pointer. */
 inline s_command_script *command_script_pool_get(s_record_pool *scripts, long index)
 {
 	return &((s_command_script *)scripts->data)[index & 0xffff];
 }
 
-/* Makes the actor look and aim at the player that actor_find_player_to_watch gives, and stop both when there
-   is none or when disabled. */
+/* Look and aim at the nearest player the actor has noticed, falling back to the nearest by head
+   position. Disabling the command or finding no player clears both targets. */
 // @retail 0x276fd0
 void command_script_target_player(bool enable)
 {
@@ -220,7 +219,8 @@ void command_script_target_object(bool enable, long object_index)
 	}
 }
 
-// Bipeds face forward within 45 degrees and right from 135 degrees on either side.
+// The heading sets the direction of travel. The facing angle is relative to that direction.
+// A biped faces forward within 45 degrees and right from 135 degrees on either side.
 // Between those limits positive angles face backward and negative angles face left.
 // @retail 0x277120
 void command_script_move_by_heading(real heading_degrees, real distance, real facing_degrees)
@@ -324,8 +324,8 @@ void command_script_set_animation_mode(short mode_index)
 	}
 }
 
-// Selects one of six formations for ai_index and sets the script's crouch flag.
-// The formation runs from start_point_index to end_point_index.
+// The formation runs between the two script points. The actor crouches and invites the actors
+// selected by ai_index. The order stores that index in the bits of primary_argument.
 // @retail 0x277620
 void command_script_set_formation(short formation_mode, long ai_index, long start_point_index, long end_point_index)
 {
@@ -385,18 +385,18 @@ void __stdcall command_script_set_vehicle_speed(real forward_speed)
 			vehicle->speed = forward_speed;
 			script->has_speed_override = true;
 			script->speed_override = forward_speed;
-			real direction;
+			real previous_throttle;
 			if (fabs(forward_speed) < k_vehicle_throttle_speed_threshold)
-				direction = 0.0f;
+				previous_throttle = 0.0f;
 			else
-				direction = forward_speed > 0.0f ? 1.0 : -1.0;
+				previous_throttle = forward_speed > 0.0f ? 1.0 : -1.0;
 			switch (actor->steering_mode)
 			{
 			case _actor_steer_strafing_vehicle:
-				actor->previous_strafing_throttle = direction;
+				actor->previous_strafing_throttle = previous_throttle;
 				break;
 			case _actor_steer_by_arc:
-				actor->previous_arc_throttle = direction;
+				actor->previous_arc_throttle = previous_throttle;
 				break;
 			}
 		}

@@ -41,7 +41,8 @@ struct s_havok_entity_pointer_array
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			long *block = data;
-			g_havok_block_allocator->release_block(block, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
+			g_havok_block_allocator->release_block(block,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
 		}
 	}
 };
@@ -65,7 +66,8 @@ struct s_havok_inline_entity_observers
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			long *block = data;
-			g_havok_block_allocator->release_block(block, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
+			g_havok_block_allocator->release_block(block,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
 		}
 	}
 };
@@ -135,7 +137,7 @@ c_havok_physics_entity::~c_havok_physics_entity()
 			}
 			else
 			{
-				// The original calls the deleting destructor without another null check.
+				// Call the deleting destructor directly to avoid a second null check.
 				((c_havok_entity_owned_reference *)object)->destroy(k_havok_destroy_free_storage_flag);
 			}
 		}

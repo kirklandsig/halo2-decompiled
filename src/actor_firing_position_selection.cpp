@@ -46,13 +46,12 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 	state->is_inside_minimum_range = has_cover_markers;
 	bool result = true;
 
-	// Only look for nearby cover once the actor has reached a firing position.
 	s_object_marker cover_markers[k_cover_marker_capacity];
 	short marker_types[k_cover_marker_capacity];
 	if (!actor->is_awaiting_squad && actor->has_reached_firing_position)
 		has_cover_markers = actor_collect_object_cover_positions(actor_index, &target_state->position, cover_markers, marker_types);
 
-	// Prefer matching usage flags and let the search fall back to another position.
+	// Prefer matching usage flags; fall back to a reusable claim or a random candidate.
 	s_firing_position_search search;
 	memset(&search, 0, sizeof(search));
 	search.type = _firing_position_search_combat;
@@ -68,7 +67,7 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 	s_reference chosen_position = firing_position_search_with_fallback(&search, actor_index,
 		&candidate, &previous_owner, scratch, &path_found);
 
-	// Until the actor reaches a position, leave a search failure for the behavior to handle.
+	// Before the first arrival, a failed search sends the next evaluation to hold position.
 	if (REFERENCE_EQUAL(chosen_position, g_firing_position_none))
 	{
 		if (!actor->has_reached_firing_position)
@@ -84,8 +83,8 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 	}
 	else
 	{
-		// A usable pose must have its own path. Otherwise keep the search result only if no pose fit.
-		bool is_cover_available = false;
+		// A pose that fits but has no path rules out using this position without cover.
+		bool has_usable_pose = false;
 		s_firing_position_definition_view *position_definition = firing_position_resolve_reference(chosen_position);
 		bool has_pose_goal = false;
 		if (candidate.cover_side != 0 &&
@@ -93,16 +92,16 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 		{
 			has_pose_goal = actor_set_cover_pose_goal((s_actor_cover_pose const *)&candidate, actor_index, chosen_position,
 				(s_actor_cover_marker const *)usable_markers, true, &state->point, &state->cover_facing,
-				&state->cover_pose_type, &is_cover_available);
+				&state->cover_pose_type, &has_usable_pose);
 			if (has_pose_goal)
 			{
 				state->has_cover_goal = true;
 				state->was_pose_requested = false;
 			}
-			else if (is_cover_available)
+			else if (has_usable_pose)
 				chosen_position = g_firing_position_none;
 		}
-		if (!is_cover_available && !has_pose_goal)
+		if (!has_usable_pose && !has_pose_goal)
 			chosen_position = actor_adopt_firing_position(actor_index, chosen_position, previous_owner, scratch, path_found, true);
 
 		if (!REFERENCE_EQUAL(chosen_position, previous_position))
@@ -124,7 +123,8 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 				state->is_inside_minimum_range = true;
 		}
 
-		// Test weapon range from both the actor and any position it kept.
+		// Mark the target unreachable only if it is out of weapon range both here and at any
+		// position retained by the search. Changing that mark also recalculates the target score.
 		long weapon_index = actor_find_active_weapon(actor_index);
 		if (weapon_index != NONE)
 		{

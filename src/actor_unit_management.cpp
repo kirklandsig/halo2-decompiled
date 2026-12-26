@@ -138,8 +138,7 @@ void actor_predict_aim_origin(long object_index, long mode, point3f const *refer
 		*position = object->bounds_center;
 }
 
-/* Takes the actor off its unit, which is then inactive. The function is
-   declared __stdcall to match the original's code. */
+/* Clears both links and requests deactivation. The function is declared __stdcall to match the original's code. */
 // @retail 0x1e1250 standard
 void __stdcall actor_unlink_from_unit(long actor_index)
 {
@@ -175,8 +174,8 @@ void actor_take_control(long actor_index, long unit_index)
 	}
 }
 
-// Lets the unit stand still: it gets neutral controls that keep its facing, aiming and looking directions,
-// and is no longer active.
+// Give the unit neutral controls while preserving its facing, aim and gaze.
+// Request deactivation even though a living unit with an actor stays active.
 // @retail 0x1e31b0
 void actor_neutralize_unit_controls(long unit_index)
 {
@@ -274,7 +273,7 @@ long actor_choose_character_variant(long tag_index)
 	if (definition->count > 1)
 	{
 		signed char counts[k_character_variant_capacity];
-		signed char choices[k_character_variant_capacity];
+		signed char tied_entry_indices[k_character_variant_capacity];
 		memset(counts, 0, sizeof(counts));
 		s_actor_iterator iterator;
 		actor_iterator_initialize(&iterator, false);
@@ -300,23 +299,23 @@ long actor_choose_character_variant(long tag_index)
 				short count = counts[entry->variant];
 				if (count < minimum)
 				{
-					choices[0] = (signed char)i;
+					tied_entry_indices[0] = (signed char)i;
 					choice_count = 1;
 					minimum = count;
 				}
 				else if (count == minimum)
-					choices[choice_count++] = (signed char)i;
+					tied_entry_indices[choice_count++] = (signed char)i;
 			}
 		}
 
 		// Break ties using the game's deterministic seed.
 		if (choice_count > 0)
 		{
-			// The separate seed update keeps the draw in the original order.
+			// Even a single surviving choice advances the seed when the tag lists several variants.
 			dword seed = g_random_seeds->deterministic_seed * 0x19660d + 0x3c6ef35f;
 			g_random_seeds->deterministic_seed = seed;
 			short choice = (short)(((seed >> 16) * choice_count) >> 16);
-			result = definition->entries[choices[choice]].model_variant_override;
+			result = definition->entries[tied_entry_indices[choice]].model_variant_override;
 		}
 	}
 done:
@@ -361,7 +360,8 @@ void actor_release_position_claims(long actor_index, bool dynamic_only)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	actor_claim_firing_position(actor_index, g_firing_position_none);
-	if (actor->goal_type == _goal_firing_position || actor->goal_type == _goal_direct_firing_position || actor->goal_type == _goal_perch)
+	if (actor->goal_type == _goal_firing_position || actor->goal_type == _goal_direct_firing_position ||
+		actor->goal_type == _goal_perch)
 	{
 		if (!dynamic_only || (actor->goal_position_block_or_type & k_dynamic_firing_position_flag))
 			actor_reset_movement_goal(actor_index);
@@ -446,8 +446,8 @@ PRIVATE inline void location_make_empty(s_location *location)
 	location->bsp_index = g_scenario_loaded_structure;
 }
 
-// Drops everything that belongs to a structure bsp: the actor's location and path, the locations of its
-// props and its searches of mode 1, and tells the behaviors.
+// Clear the actor's path and the BSP locations of the actor and its props. Notify the behaviors
+// and mark searches for investigation points to restart.
 // @retail 0x1e23c0
 void actor_clear_bsp_locations(long actor_index)
 {
@@ -489,7 +489,7 @@ void actor_clear_bsp_locations(long actor_index)
 			view->needs_joint_search_restart = true;
 			view->is_last_position_checked = false;
 			view->position_check_ticks = 0;
-			view->last_position_detection = 0;
+			view->last_position_detection = _detection_none;
 		}
 	}
 }
@@ -697,8 +697,8 @@ void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty)
 /* The behavior_class selects a default team when neither squad nor unit supplies one. */
 extern short const g_actor_default_team_table[k_character_default_team_count];
 
-// Creates a unit controller and returns its actor index. Its team is that of the
-// squad's definition, else that of the unit, else the default of its class. start_inactive delays activation.
+// Creates a unit controller and returns its actor index. The squad's team takes precedence over the
+// unit's team, then the class default. start_inactive suppresses behavior ticks until activity resumes.
 // @retail 0x1e0160
 long __stdcall actor_initialize_unit_controller(long character_index, long squad_index, long unit_index, bool start_inactive)
 {
@@ -802,7 +802,8 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 			short entry_team = k_team_unspecified;
 			if (squad_index != NONE)
 			{
-				s_squad_placement_definition *entry = (s_squad_placement_definition *)(g_scenario->squad_data + ((squad_index & 0xffff)) * (long)sizeof(s_squad_placement_definition));
+				s_squad_placement_definition *entry = (s_squad_placement_definition *)(g_scenario->squad_data +
+					((squad_index & 0xffff)) * (long)sizeof(s_squad_placement_definition));
 				if (entry)
 					entry_team = entry->team;
 			}

@@ -18,7 +18,8 @@
 
 enum
 {
-	/* the data of a tag function: its second byte has flags, and without these its output range follows */
+	/* The high four bits of the second byte select the output kind. Zero means the two reals
+	   at offsets 4 and 8 are the output bounds (s_function_header in tag_function_data.h). */
 	k_tag_function_no_range_mask = 0xf0,
 	k_tag_function_lower_offset = 4,
 	k_tag_function_upper_offset = 8
@@ -124,7 +125,7 @@ static inline s_sound_track_definition_entry *sound_track_definition_entry(s_sou
 	return entry;
 }
 
-/* plays the impulse of a sound effect in one of the driver's impulse buffers */
+/* The track index selects the impulse buffer. The playback handle supplies the curve. */
 static inline void sound_track_start_impulse(long index, long handle)
 {
 	if (PIN(index, 0, k_sound_effect_track_count - 1) == index)
@@ -137,8 +138,8 @@ static inline void sound_track_start_impulse(long index, long handle)
 	}
 }
 
-/* Starts the impulse of each active track again after a saved state was loaded, then runs the update with no
-   time passed. The track for damage is tested twice, to match the original's code. */
+/* After loading a saved state, restart each active impulse and restore the mix at the saved time.
+   The damage track gets its playback label from the screen response. The script track stores it directly. */
 // @retail 0x225ab0
 void sound_effect_tracks_restore(void)
 {
@@ -203,7 +204,8 @@ static inline real sound_track_function_evaluate(s_sound_track_function const *f
 void sound_effect_start_damage_track(long tag_index, long entry_index)
 {
 	s_sound_track_definition_entry *entry = (s_sound_track_definition_entry *)tag_block_entry_address(
-		&((s_sound_track_definition *)g_tag_instances[tag_index & 0xffff].bytes)->entries, entry_index, sizeof(s_sound_track_definition_entry));
+		&((s_sound_track_definition *)g_tag_instances[tag_index & 0xffff].bytes)->entries,
+		entry_index, sizeof(s_sound_track_definition_entry));
 	long handle = sound_platform_playback_from_label(entry->label);
 
 	if (handle != NONE)
@@ -225,8 +227,8 @@ void sound_effect_start_damage_track(long tag_index, long entry_index)
 	}
 }
 
-// Starts the script track at full scale with the effect of the given name, in place of what it plays. The track has no
-// end of its own.
+// Replaces the script track at full scale. hs_sound_effect_set_scale can change it later by label.
+// The track has no duration of its own.
 // @retail 0x225ef0
 void sound_effect_start_script_track(long label)
 {
@@ -328,6 +330,8 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 				update.handle = sound_platform_playback_from_label(track->label);
 				break;
 			}
+
+			/* A track can still change the mix when it has no companion sounds to update. */
 			if (track->effect_index != NONE)
 				((s_track_effect_view *)((s_record_pool *)g_sound_effects)->data)[track->effect_index & 0xffff].scale = update.scale;
 			if (sound_get_platform_playback(NONE, update.handle))
@@ -349,9 +353,11 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 				long finished_effect_index = track->effect_index;
 				if (finished_effect_index != NONE)
 				{
-					/* sound_effect_stop, written out here to match the original's code */
-					s_track_effect_view *effect = &((s_track_effect_view *)((s_record_pool *)g_sound_effects)->data)[finished_effect_index & 0xffff];
-					((s_sound_effect_stop_flags *)effect)->source_stop_flags = 3;	/* both */
+					/* sound_effect_stop, written out here to match the original's code. Mark the effect unmanaged and
+					   stopped before playing its end entries, then leave deletion to sound_effects_update. */
+					s_track_effect_view *effect =
+						&((s_track_effect_view *)((s_record_pool *)g_sound_effects)->data)[finished_effect_index & 0xffff];
+					((s_sound_effect_stop_flags *)effect)->source_stop_flags = 3;
 					sound_effect_play_entries(finished_effect_index, _sound_effect_ends);
 					effect->flags |= 1;	/* is_pending_deletion */
 				}

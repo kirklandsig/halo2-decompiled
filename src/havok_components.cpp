@@ -561,8 +561,8 @@ struct s_havok_material
 	long restitution;
 };
 
-// Gives a contact of the component the friction and restitution of a material. A vehicle whose definition
-// says so has no friction while it has a driver or is directly controlled.
+// Copies the component's stored contact coefficients into the solver's contact properties. A vehicle
+// whose definition says so has no friction while it has a driver or is directly controlled.
 // @retail 0x1cf8b0
 void havok_component_friction_get(s_havok_friction *result, long component_index, s_havok_material const *material)
 {
@@ -570,7 +570,9 @@ void havok_component_friction_get(s_havok_friction *result, long component_index
 	s_havok_component_object_header *header = &((s_havok_component_object_header *)g_object_headers->data)[component->object_index & 0xffff];
 	real friction;
 
-	if (((1 << header->type) & k_object_vehicle_flag) && TEST_FIELD_BIT(((s_havok_vehicle_definition *)g_tag_instances[header->object->definition_index & 0xffff].bytes)->disables_friction_when_driven) &&
+	if (((1 << header->type) & k_object_vehicle_flag) &&
+		TEST_FIELD_BIT(((s_havok_vehicle_definition *)g_tag_instances[
+			header->object->definition_index & 0xffff].bytes)->disables_friction_when_driven) &&
 		(header->object->driver_index != NONE || TEST_FIELD_BIT(header->object->is_directly_controlled)))
 	{
 		friction = 0.0f;
@@ -686,7 +688,7 @@ void havok_component_build_for_object(long component_index)
 	s_havok_component *component = havok_component_get(component_index);
 	s_havok_component_owner_header *header = &((s_havok_component_owner_header *)g_object_headers->data)[component->object_index & 0xffff];
 	s_havok_component_owner *object = header->object;
-	bool flag = TEST_FIELD_BIT(header->is_in_active_set);
+	bool was_in_active_set = TEST_FIELD_BIT(header->is_in_active_set);
 
 	long object_type = object->type;
 	switch (object_type)
@@ -712,7 +714,7 @@ void havok_component_build_for_object(long component_index)
 	}
 	havok_object_set_velocity(component->object_index, object->linear_velocity, object->angular_velocity, false);
 	component->flags |= k_havok_component_tracks_contacts_flag;
-	if (flag)
+	if (was_in_active_set)
 	{
 		component->flags |= k_havok_component_built_active_flag;
 	}
@@ -1141,14 +1143,14 @@ void havok_component_node_states_get(s_havok_component *component, s_havok_node_
 	{
 		if (component->rigid_bodies.data[rigid_body_index].node_count > 0)
 		{
-			long node_index = component->rigid_bodies.data[rigid_body_index].nodes[0];
+			long model_body_index = component->rigid_bodies.data[rigid_body_index].nodes[0];
 
-			if (node_index >= 0 && node_index < MAXIMUM_HAVOK_NODES)
+			if (model_body_index >= 0 && model_body_index < MAXIMUM_HAVOK_NODES)
 			{
-				states->valid[node_index >> 5] |= 1 << (node_index & 0x1f);
-				component->rigid_body_matrix_get(rigid_body_index, &states->matrices[node_index]);
-				rigid_body_linear_velocity_get(component, rigid_body_index, &states->linear_velocities[node_index]);
-				rigid_body_angular_velocity_get(component, rigid_body_index, &states->angular_velocities[node_index]);
+				states->valid[model_body_index >> 5] |= 1 << (model_body_index & 0x1f);
+				component->rigid_body_matrix_get(rigid_body_index, &states->matrices[model_body_index]);
+				rigid_body_linear_velocity_get(component, rigid_body_index, &states->linear_velocities[model_body_index]);
+				rigid_body_angular_velocity_get(component, rigid_body_index, &states->angular_velocities[model_body_index]);
 			}
 		}
 	}
@@ -1167,14 +1169,14 @@ void havok_component_node_states_set(s_havok_component *component, s_havok_node_
 		/* The array is read again after this test to match the original's code. */
 		if (bodies[rigid_body_index].node_count > 0)
 		{
-			long node_index = component->rigid_bodies.data[rigid_body_index].nodes[0];
+			long model_body_index = component->rigid_bodies.data[rigid_body_index].nodes[0];
 
-			if (node_index >= 0 && node_index < MAXIMUM_HAVOK_NODES &&
-				(states->valid[node_index >> 5] & (1 << (node_index & 0x1f))))
+			if (model_body_index >= 0 && model_body_index < MAXIMUM_HAVOK_NODES &&
+				(states->valid[model_body_index >> 5] & (1 << (model_body_index & 0x1f))))
 			{
-				havok_component_rigid_body_matrix_set(rigid_body_index, component, &states->matrices[node_index]);
-				havok_component_rigid_body_linear_velocity_set(rigid_body_index, component, &states->linear_velocities[node_index]);
-				havok_component_rigid_body_angular_velocity_set(rigid_body_index, component, &states->angular_velocities[node_index]);
+				havok_component_rigid_body_matrix_set(rigid_body_index, component, &states->matrices[model_body_index]);
+				havok_component_rigid_body_linear_velocity_set(rigid_body_index, component, &states->linear_velocities[model_body_index]);
+				havok_component_rigid_body_angular_velocity_set(rigid_body_index, component, &states->angular_velocities[model_body_index]);
 			}
 		}
 	}
@@ -1499,7 +1501,8 @@ PRIVATE __forceinline real component_acceleration_scale(real target, real accele
 real havok_phantom_compute_velocity_change(bool allow_reverse, bool scale_by_mass, real mass, real target, real acceleration,
 	real velocity, real limit, real position, real exponent, bool force_acceleration, real *ratio)
 {
-	// The tick length is read at each use to match the original's code.
+	// target is the distance or angle before subtracting the desired distance (position).
+	// The exponent applies to the full distance or angle. The stopping test uses the remainder.
 	real scaled_acceleration = component_acceleration_scale(target, acceleration, exponent);
 	real step;
 	if (scale_by_mass && mass > 0.001f)
@@ -2217,7 +2220,8 @@ void __stdcall havok_body_update_surface_velocity(s_havok_component_rigid_body *
     for (long i = 0; i < contact_count; ++i)
     {
         s_havok_component_contact *contact = &component->contacts.data[i];
-        if (contact->rigid_body_index_a == body_index && (((byte *)contact)[0x44] & 0x20) && material_count < 3)
+        if (contact->rigid_body_index_a == body_index &&
+            (((byte *)contact)[0x44] & k_havok_contact_moving_surface_flag) && material_count < 3)
         {
             s_component_surface *surface = &((s_component_surface_mesh *)g_structure_collision_bsp)->surfaces[*(long *)((byte *)contact + 0xc)];
             bool found = false;
@@ -2262,7 +2266,8 @@ void __stdcall havok_body_update_surface_velocity(s_havok_component_rigid_body *
     for (long i = 0; i < contact_count; ++i)
     {
         s_havok_component_contact *contact = &component->contacts.data[i];
-        if (contact->rigid_body_index_a == body_index && !(((byte *)contact)[0x44] & 0x20) &&
+        if (contact->rigid_body_index_a == body_index &&
+            !(((byte *)contact)[0x44] & k_havok_contact_moving_surface_flag) &&
             dot3f(&contact->normal, &normal) > 0.25f)
             ++other_contacts;
     }
@@ -2415,6 +2420,8 @@ long __stdcall havok_component_contact_add(s_havok_component *component, short c
 		if (entry)
 			havok_component_contact_initialize(entry, contact_id, surface_index, key, entity_a, entity_b, object_index,
 				contact_surface_flags, friction, restitution, material_a, material_b);
+		// The new contact already participates in the surface velocity calculation.
+		// Its normal is filled in later by the caller's havok_component_update_contact.
 		if (array->data[result].surface_flags & k_havok_contact_moving_surface_flag)
 		{
 			long body_index = havok_entity_property_get(entity_a, HAVOK_PROPERTY_RIGID_BODY_INDEX);
@@ -3030,7 +3037,8 @@ void havok_component_refresh_pair_contacts(s_havok_contact_update_event *event, 
 					side.motion_sample = event->body_a->collision_shape;
 				else
 					side.motion_sample = *event->body_b;
-				havok_component_update_contact((s_havok_component_contact_view *)contact, event->contact_manager, false, side.is_second_body, component_index, rigid_body_index);
+				havok_component_update_contact((s_havok_component_contact_view *)contact, event->contact_manager,
+					false, side.is_second_body, component_index, rigid_body_index);
 			}
 		}
 	}

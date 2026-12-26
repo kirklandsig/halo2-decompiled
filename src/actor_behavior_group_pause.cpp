@@ -51,7 +51,8 @@ struct s_clump_readiness_iterator
 
 static inline s_actor_view *actor_group_pause_next_member(s_clump_readiness_iterator *iterator);
 
-// Count only members of the same class, including the actor itself.
+// More than 60 percent of the actor's class in the clump, counting the actor itself,
+// must have joint search somewhere on their behavior stack.
 // @retail 0x256070
 short __stdcall actor_behavior_group_pause_priority(long actor_index)
 {
@@ -99,7 +100,7 @@ static inline s_actor_view *actor_group_pause_next_member(s_clump_readiness_iter
 	return member;
 }
 
-// Copies the longest elapsed pause in the group so that late arrivals finish with the others.
+// Synchronize with the longest elapsed pause in the whole clump, including actors of other classes.
 // @retail 0x256150
 bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot)
 {

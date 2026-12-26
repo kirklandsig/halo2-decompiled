@@ -74,36 +74,37 @@ s_havok_box_cast_result c_havok_box_ray_query::havok_box_cast_ray(s_havok_box_ca
 	float enter = 0.0f;
 	float side = 1.0f;
 	int crossed = end_above | start_above;
-	int outside = start_above;
+	int entry_faces = start_above;
 	float leave = hit->fraction;
 	// Check positive faces first, then negative faces. A start on or beyond a face sets a lower
 	// bound on the entry fraction. An end on or beyond a face sets an upper bound on the exit.
-	// The inner loop is written this way to match the original's code.
+	// Visit z, y, x in each pass. Equal entry fractions give the normal of the last face visited.
+	// The byte axis_byte_offset selects the same axis in the masks, the endpoints and the normal.
 	for (int pass = 1; pass >= 0; pass--)
 	{
 		char const *const end_point = (char const *)&segment->end;
-		for (int offset = k_havok_axis_last_offset;;)
+		for (int axis_byte_offset = k_havok_axis_last_offset;;)
 		{
-			if ((crossed & *(int const *)((char const *)&axis_bits + offset)) == 0)
+			if ((crossed & *(int const *)((char const *)&axis_bits + axis_byte_offset)) == 0)
 			{
-				if ((offset -= k_havok_axis_component_stride) < 0)
+				if ((axis_byte_offset -= k_havok_axis_component_stride) < 0)
 				{
 					side = -1.0f;
 					break;
 				}
 				continue;
 			}
-			float const negative_extent = *(float const *)((char const *)&negative_extents + offset);
-			float const start_distance = side * *(float const *)((char const *)&segment->start + offset) + negative_extent;
-			float const end_distance = side * *(float const *)(end_point + offset) + negative_extent;
+			float const negative_extent = *(float const *)((char const *)&negative_extents + axis_byte_offset);
+			float const start_distance = side * *(float const *)((char const *)&segment->start + axis_byte_offset) + negative_extent;
+			float const end_distance = side * *(float const *)(end_point + axis_byte_offset) + negative_extent;
 			float const fraction = start_distance / (start_distance - end_distance);
-			if ((outside & *(int const *)((char const *)&axis_bits + offset)) != 0)
+			if ((entry_faces & *(int const *)((char const *)&axis_bits + axis_byte_offset)) != 0)
 			{
 				if (fraction >= enter)
 				{
 					enter = fraction;
 					normal = _mm_setzero_ps();
-					*(float *)((char *)&normal + offset) = side;
+					*(float *)((char *)&normal + axis_byte_offset) = side;
 				}
 			}
 			else if (!(leave < fraction))
@@ -114,14 +115,14 @@ s_havok_box_cast_result c_havok_box_ray_query::havok_box_cast_ray(s_havok_box_ca
 			{
 				return s_havok_box_cast_result(false);
 			}
-			if ((offset -= k_havok_axis_component_stride) < 0)
+			if ((axis_byte_offset -= k_havok_axis_component_stride) < 0)
 			{
 				side = -1.0f;
 				break;
 			}
 		}
 		crossed = end_below | start_below;
-		outside = start_below;
+		entry_faces = start_below;
 	}
 	hit->normal = normal;
 	hit->fraction = enter;

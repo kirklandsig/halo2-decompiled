@@ -22,13 +22,15 @@ void __cdecl havok_stream_free_block(void *object)
 		((c_havok_reference_base *)object)->memory_size, _havok_allocation_tag_stream);
 }
 
-// The original debug stream table at 0x411d3c has seven slots.
+// The seven slots at 0x411d3c follow the stream writer interface. Writes go straight
+// to both outputs, so flushing does nothing and the stream has no seek position.
 class c_havok_debug_writer : public c_havok_reference_base
 {
 public:
 	static void *operator new(unsigned int size)
 	{
-		c_havok_debug_writer *object = (c_havok_debug_writer *)g_havok_block_allocator->allocate_block(size, _havok_allocation_tag_stream);
+		c_havok_debug_writer *object = (c_havok_debug_writer *)g_havok_block_allocator->allocate_block(
+			size, _havok_allocation_tag_stream);
 		object->memory_size = (unsigned short)size;
 		return object;
 	}

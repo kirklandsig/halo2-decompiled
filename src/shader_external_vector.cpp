@@ -84,25 +84,29 @@ void shader_external_vector_get(long selector, vector3f *out)
 		break;
 	case 14:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->lighting.primary_direction;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
+			&g_shader_input_context->lighting.primary_direction;
 		copy_vector(out, vector);
 		break;
 	}
 	case 15:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->lighting.primary_color_vector;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
+			&g_shader_input_context->lighting.primary_color_vector;
 		copy_vector(out, vector);
 		break;
 	}
 	case 16:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->lighting.secondary_direction;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
+			&g_shader_input_context->lighting.secondary_direction;
 		copy_vector(out, vector);
 		break;
 	}
 	case 17:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->lighting.secondary_color_vector;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
+			&g_shader_input_context->lighting.secondary_color_vector;
 		copy_vector(out, vector);
 		break;
 	}
@@ -116,7 +120,8 @@ void shader_external_vector_get(long selector, vector3f *out)
 	   Selector 35 halves the primary light before clamping. Selector 24 boosts the ambient light. */
 	case 23:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->lighting.primary_color_vector;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
+			&g_shader_input_context->lighting.primary_color_vector;
 		*out = *vector;
 		out->i = pin_unit(out->i * g_reset_storage.primary_light_scale);
 		out->j = pin_unit(out->j * g_reset_storage.primary_light_scale);
@@ -125,7 +130,8 @@ void shader_external_vector_get(long selector, vector3f *out)
 	}
 	case 35:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->lighting.primary_color_vector;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
+			&g_shader_input_context->lighting.primary_color_vector;
 		*out = *vector;
 		out->i = pin_unit(out->i * g_reset_storage.primary_light_scale * 0.5f);
 		out->j = pin_unit(out->j * g_reset_storage.primary_light_scale * 0.5f);
@@ -134,7 +140,8 @@ void shader_external_vector_get(long selector, vector3f *out)
 	}
 	case 24:
 	{
-		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector : &g_shader_input_context->lighting.ambient_color_vector;
+		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
+			&g_shader_input_context->lighting.ambient_color_vector;
 		*out = *vector;
 		out->i = pin_unit((g_reset_storage.ambient_light_boost + 1.0f) * out->i);
 		out->j = pin_unit((g_reset_storage.ambient_light_boost + 1.0f) * out->j);
@@ -174,6 +181,8 @@ void shader_external_vector_get(long selector, vector3f *out)
 		out->j = g_frame_storage.plane_amount * g_frame_storage.plane_color.j;
 		out->k = g_frame_storage.plane_amount * g_frame_storage.plane_color.k;
 		break;
+	/* Here widget_inputs starts at the beginning of the record in interface_draw_inputs.h.
+	   33 and 34 read the two marker colors, 36 to 38 the three bitmap colors. 39 reads unknown64. */
 	case 33: copy_vector(out, (vector3f *)(g_interface_draw_inputs.widget_inputs + 0x00)); break;
 	case 34: copy_vector(out, (vector3f *)(g_interface_draw_inputs.widget_inputs + 0x0c)); break;
 	case 36: copy_vector(out, (vector3f *)(g_interface_draw_inputs.widget_inputs + 0x40)); break;
@@ -182,6 +191,7 @@ void shader_external_vector_get(long selector, vector3f *out)
 	case 39: copy_vector(out, (vector3f *)(g_interface_draw_inputs.widget_inputs + 0x64)); break;
 	case 40:
 	{
+		// Scalar input 37 supplies the same camouflage strength, from the first biped up the parent chain.
 		real value = object_get_biped_transparency(g_shader_input_context->object_index);
 		out->i = value;
 		out->j = value;
@@ -191,9 +201,11 @@ void shader_external_vector_get(long selector, vector3f *out)
 	/* The fog sheet uses this direction and the offset from scalar input 39.
 	   Both are zero unless the sheet has a positive distance range. */
 	case 41:
-		if (g_render_view_storage.view_context.fog_sheet_index != NONE && g_render_view_storage.view_context.sheet_end_distance > g_render_view_storage.view_context.sheet_start_distance)
+		if (g_render_view_storage.view_context.fog_sheet_index != NONE &&
+			g_render_view_storage.view_context.sheet_end_distance > g_render_view_storage.view_context.sheet_start_distance)
 		{
-			real inverse = 1.0f / (g_render_view_storage.view_context.sheet_end_distance - g_render_view_storage.view_context.sheet_start_distance);
+			real inverse = 1.0f / (g_render_view_storage.view_context.sheet_end_distance -
+				g_render_view_storage.view_context.sheet_start_distance);
 			out->i = 0.0f - g_render_view_storage.camera.forward.i * inverse;
 			out->j = 0.0f - g_render_view_storage.camera.forward.j * inverse;
 			out->k = 0.0f - g_render_view_storage.camera.forward.k * inverse;

@@ -88,8 +88,9 @@ void __stdcall particle_on_sprite_draw(s_particle_datum const *particle, s_parti
 	tint.red = color->red * tint.red;
 	tint.green = color->green * tint.green;
 	tint.blue = color->blue * tint.blue;
+
+	// Clamp all four components before packing. Alpha comes first in color4f. Keep the while loop.
 	real *components = &tint.alpha;
-	// A while loop, to match the original's code.
 	long channel = 0;
 	while (channel < 4)
 	{
@@ -100,7 +101,8 @@ void __stdcall particle_on_sprite_draw(s_particle_datum const *particle, s_parti
 		++channel;
 	}
 	dword packed_color = pack_color4f(&tint);
-	// The quad, relative to the particle, and its texture coordinates in this frame of the animation and in the next
+
+	// A fixed quad uses the same texture coordinates for both frames. Otherwise the bitmap supplies them.
 	u_sprite_rectangle quad;
 	u_sprite_rectangle uv_a, uv_b;
 	if (definition->flags & k_particle_fixed_quad_flag)
@@ -125,7 +127,7 @@ void __stdcall particle_on_sprite_draw(s_particle_datum const *particle, s_parti
 		point2f pivot = { 0.5f, 0.5f };
 		if (bitmap && bitmap->kind == _bitmap_kind_sprites)
 		{
-			// The sequence and its frame
+			// The render pass selects the initial sequence. A random sequence uses the same seed as the vertical flip.
 			if (definition->flags & k_particle_random_sequence_flag)
 			{
 				long count = definition->sequence_count < 1 ? 1 : definition->sequence_count;
@@ -138,6 +140,7 @@ void __stdcall particle_on_sprite_draw(s_particle_datum const *particle, s_parti
 			}
 			if (context->sequence)
 			{
+				// A looping sequence includes the interval from its last frame back to its first.
 				long intervals = context->sequence->sprite_count;
 				if (definition->flags & k_particle_stops_at_last_frame_flag)
 					intervals--;
@@ -156,7 +159,8 @@ void __stdcall particle_on_sprite_draw(s_particle_datum const *particle, s_parti
 				}
 			}
 		}
-		// The proportions: the longer side is 1
+
+		// Start with the current frame's longer side at 1. Blend only the next frame's shorter axis.
 		real inv_ax = 1.0f / box2f_width(&uv_a.bounds), inv_ay = 1.0f / box2f_height(&uv_a.bounds);
 		real inv_bx = 1.0f / box2f_width(&bounds_b), inv_by = 1.0f / box2f_height(&bounds_b);
 		real aspect_x = 1.0f, aspect_y = 1.0f;
@@ -169,7 +173,9 @@ void __stdcall particle_on_sprite_draw(s_particle_datum const *particle, s_parti
 			aspect_y = interpolate_linear(aspect_y, box2f_height(&bounds_b) * inv_bx, blend);
 		else
 			aspect_x = interpolate_linear(aspect_x, box2f_width(&bounds_b) * inv_by, blend);
-		// The corners, with the pivot at the particle
+
+		// Convert the pivot to quad coordinates before placing it at the particle.
+		// Encoding the texture coordinates overwrites uv_a.bounds with its corner and size.
 		real inv_x = interpolate_linear(inv_ax, inv_bx, blend);
 		real inv_y = interpolate_linear(inv_ay, inv_by, blend);
 		real width = context->aspect_ratio * aspect_x;

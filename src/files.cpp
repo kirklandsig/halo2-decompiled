@@ -7,8 +7,7 @@
 
 #define k_invalid_file_attributes 0xFFFFFFFF
 
-/* Makes a reference to a file, or to a directory, by its path. The flags are clear when they are tested, so
-   nothing is ever cut off. Written this way to match the original's code. */
+/* Makes a reference to a file or directory by its path. Written this way to match the original's code. */
 // @retail 0x136710
 s_file_location *file_ref_create(s_file_location *file, bool directory, const char *name)
 {
@@ -146,7 +145,6 @@ bool file_ref_open(s_file_location *file, dword flags, dword *error)
 		attributes = FILE_FLAG_SEQUENTIAL_SCAN;
 	}
 
-	// Translate the system error into the code the caller sees.
 	HANDLE handle = CreateFileA(path, access, share, NULL, OPEN_EXISTING, attributes, NULL);
 	if (handle == INVALID_HANDLE_VALUE)
 	{
@@ -315,7 +313,7 @@ bool file_ref_write(s_file_location *file, dword size, const void *buffer)
 	return success;
 }
 
-/* Written this way to match the original's code: the two calls are not inlined. */
+/* A failed seek skips the read. Written this way to match the original's code: the two calls are not inlined. */
 #pragma inline_depth(0)
 // @retail 0x136d50
 bool file_ref_read_at(s_file_location *file, dword position, dword size, bool silent, void *buffer)
@@ -343,7 +341,7 @@ bool file_ref_write_at(s_file_location *file, dword position, dword size, const 
 	return success && file_ref_write(file, size, buffer);
 }
 
-/* The time of the last write to the file or directory that a reference names, 0 on failure. */
+/* Stores the last write time of the file or directory. On failure, clears both halves of time and returns false. */
 // @retail 0x136df0
 bool file_ref_modified_time(s_file_location *file, FILETIME *time)
 {

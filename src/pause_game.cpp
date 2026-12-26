@@ -61,7 +61,7 @@ void pause_game_list_choose_settings(c_ui_screen *screen, s_controller_reference
 	parameters.load(&parameters);
 }
 
-// Warn the player when quitting will end the game for other players too.
+/* opens the dialog that asks whether to quit the game, and closes the screen */
 // @retail 0x2321fc
 void pause_game_list_choose_quit(c_ui_widget *screen, s_controller_reference **controller)
 {

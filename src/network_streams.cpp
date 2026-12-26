@@ -22,7 +22,6 @@
 #include "bitstream_vectors.h"
 
 #define k_bits_per_dword_shift 5
-#define k_stream_byte_offset_mask 7
 #define k_stream_dword_offset_mask 31
 #define k_milliseconds_per_second 1000
 
@@ -169,9 +168,9 @@ static __forceinline void network_heap_release_block(s_allocator_globals *heap, 
 /* The unused block query before release matches the original's code. */
 static inline void free_block(void *block)
 {
-	long block_size;
-	if (!g_network_heap.allocator->allocator->get_info(block, &block_size))
-		block_size = NONE;
+	long info;
+	if (!g_network_heap.allocator->allocator->get_info(block, &info))
+		info = NONE;
 	network_heap_release_block(g_network_heap.allocator, block);
 }
 
@@ -193,7 +192,7 @@ void message_stream_reset(s_network_stream_header *header)
 	if (stream->m_active)
 	{
 		// Release outgoing fragments, including any still waiting for a delivery report.
-		// Keep the size queries inline in both loops even though the results are discarded.
+		// Keep the block queries inline in both loops even though the results are discarded.
 		if (sequence_window_count(&stream->m_message_window))
 		{
 			for (long sequence = stream->m_message_window.oldest + 1; sequence <= stream->m_message_window.newest; sequence++)
@@ -206,9 +205,9 @@ void message_stream_reset(s_network_stream_header *header)
 				stream->m_message_bytes -= message->size;
 				void *block = message->data;
 				{
-					long block_size;
-					if (!g_network_heap.allocator->allocator->get_info(block, &block_size))
-						block_size = NONE;
+					long info;
+					if (!g_network_heap.allocator->allocator->get_info(block, &info))
+						info = NONE;
 				}
 				network_heap_release_block(g_network_heap.allocator, block);
 				message->data = 0;
@@ -229,9 +228,9 @@ void message_stream_reset(s_network_stream_header *header)
 				{
 					stream->m_fragment_bytes -= fragment->size;
 					void *block = fragment->data;
-					long block_size;
-					if (!g_network_heap.allocator->allocator->get_info(block, &block_size))
-						block_size = NONE;
+					long info;
+					if (!g_network_heap.allocator->allocator->get_info(block, &info))
+						info = NONE;
 					network_heap_release_block(g_network_heap.allocator, block);
 					fragment->data = 0;
 				}
@@ -512,7 +511,7 @@ long c_network_message_stream::read_packet(long const *identifier, s_bitstream *
 			if (is_final_fragment)
 			{
 				fragment_bits = bitstream_read_number(stream, k_fragment_length_bits) + 1;
-				fragment_size = (fragment_bits + k_stream_byte_offset_mask) / k_stream_bits_per_byte;
+				fragment_size = (fragment_bits + 7) / k_stream_bits_per_byte;
 			}
 			else
 			{
@@ -622,7 +621,7 @@ long c_network_acknowledgement_stream::reserve_bits(long capacity, long availabl
 		if (sequence_window_count(&m_acknowledgement_window) <= k_gap_mask_bits + 1)
 			return k_packet_header_bits + k_gap_format_bits + k_gap_mask_bits;
 		return sequence_window_count(&m_acknowledgement_window) + k_packet_header_bits +
-			k_gap_format_bits + k_packet_distance_bits;
+			2 + k_packet_distance_bits;
 	}
 	return k_packet_header_bits + k_extended_gap_format_bits;
 }
@@ -1129,10 +1128,10 @@ void c_network_message_stream::message_retired(long identifier, bool delivered)
 			break;
 		m_message_bytes -= message->size;
 		void *block = message->data;
-		// The original queries the block size even though release takes NONE.
-		long block_size;
-		if (!g_network_heap.allocator->allocator->get_info(block, &block_size))
-			block_size = NONE;
+		// The original runs the block query even though release takes NONE.
+		long info;
+		if (!g_network_heap.allocator->allocator->get_info(block, &info))
+			info = NONE;
 		network_heap_release_block(g_network_heap.allocator, block);
 		message->data = 0;
 		sequence_window_advance(&m_message_window, sequence);
@@ -1211,8 +1210,8 @@ void __stdcall message_stream_queue_message(
 
 	// The fragments include the checksum. The bitstream starts after it.
 	long payload_bits = stream.bit_position + k_stream_dword_bits;
-	long payload_bytes = (payload_bits + k_stream_byte_offset_mask) / k_stream_bits_per_byte;
-	stream.size_in_bytes = (stream.bit_position + k_stream_byte_offset_mask) / k_stream_bits_per_byte;
+	long payload_bytes = (payload_bits + 7) / k_stream_bits_per_byte;
+	stream.size_in_bytes = (stream.bit_position + 7) / k_stream_bits_per_byte;
 	long remainder = stream.size_in_bytes % stream.byte_alignment;
 	if (remainder)
 		stream.size_in_bytes += stream.byte_alignment - remainder;
@@ -1238,7 +1237,7 @@ void __stdcall message_stream_queue_message(
 			{
 				fragment_bits = remaining_bits;
 				is_last = true;
-				fragment_size = (remaining_bits + k_stream_byte_offset_mask) / k_stream_bits_per_byte;
+				fragment_size = (remaining_bits + 7) / k_stream_bits_per_byte;
 			}
 			else
 			{
@@ -1338,7 +1337,7 @@ bool __stdcall message_stream_read_message(
 				long fragment_size;
 				if (fragment->flags & _stream_fragment_last_flag)
 				{
-					fragment_size = (fragment->bit_count + k_stream_byte_offset_mask) / k_stream_bits_per_byte;
+					fragment_size = (fragment->bit_count + 7) / k_stream_bits_per_byte;
 					is_last = true;
 				}
 				else

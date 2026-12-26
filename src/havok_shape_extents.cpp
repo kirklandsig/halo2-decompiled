@@ -57,7 +57,9 @@ PRIVATE __forceinline real extent_length(__m128 vector)
 
 // A list passes each child the radius returned by the previous one. Most primitive shapes
 // replace that radius, so the final result can be smaller than an earlier child's radius.
-// Shape kinds 4 to 9 are sphere, triangle, box, capsule, hull and multisphere, with 17 for a bounding volume, 19 for a tree, 20 for a wrapper, 21 for a transform, 23 for a swept shape and 24 for a shape measured by its local box.
+// Kinds 4 through 9 are sphere, triangle, box, capsule, hull and multisphere.
+// Kinds 19, 20, 21 and 23 are tree, wrapper, transform and swept shape.
+// The width limits accumulate across children even when a child replaces the radius.
 // @retail 0x182d90
 real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius,
 	s_extent_transform const *transform, real *minimum, real *maximum)
@@ -106,6 +108,8 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 			c_extent_shape *child = data->shape_parameter.nested;
 			result = havok_shape_accumulate_extents(child, radius, &local, minimum, maximum);
 		}
+		// A paired shape stores its bounding volume first and its ray target second.
+		// Measure the bounding volume at offset 0xc.
 		else if (shape->shape_kind() == 17)
 		{
 			c_extent_shape *child = data->shape_parameter.nested;
@@ -131,11 +135,15 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 					*maximum = EXTENT_MAX(*maximum, width);
 					break;
 				}
+			// A triangle contributes zero width, even when its vertices give it a nonzero reach.
 			case 5:
 				{
 					real extent = 0.0f;
 					for (long i = 0; i < shape->vertex_count(); i++)
-						{ real length = extent_length(data->vectors[i]); extent = EXTENT_MAX(extent, length); }
+					{
+						real length = extent_length(data->vectors[i]);
+						extent = EXTENT_MAX(extent, length);
+					}
 					result = extent_length(local.columns[3]) + extent;
 					real width = 0.0f;
 					*minimum = EXTENT_MIN(*minimum, width);
@@ -146,7 +154,8 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 				{
 					real extent = extent_length(data->vectors[0]);
 					real offset = extent_length(local.columns[3]);
-					real width = EXTENT_MIN(data->vectors[0].m128_f32[0], EXTENT_MIN(data->vectors[0].m128_f32[1], data->vectors[0].m128_f32[2])) * 2.0f;
+					real width = EXTENT_MIN(data->vectors[0].m128_f32[0],
+						EXTENT_MIN(data->vectors[0].m128_f32[1], data->vectors[0].m128_f32[2])) * 2.0f;
 					result = offset + extent;
 					*minimum = EXTENT_MIN(*minimum, width);
 					*maximum = EXTENT_MAX(*maximum, width);
@@ -165,8 +174,10 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 				break;
 			case 8:
 				{
+					// The hull stores its box half extents first and its center second.
 					__m128 center = data->vectors[1];
-					real width = EXTENT_MIN(data->vectors[0].m128_f32[0], EXTENT_MIN(data->vectors[0].m128_f32[1], data->vectors[0].m128_f32[2])) * 2.0f;
+					real width = EXTENT_MIN(data->vectors[0].m128_f32[0],
+						EXTENT_MIN(data->vectors[0].m128_f32[1], data->vectors[0].m128_f32[2])) * 2.0f;
 					real extent = extent_length(data->vectors[0]);
 					real offset = extent_length(_mm_add_ps(center, local.columns[3]));
 					result = offset + extent;
@@ -174,7 +185,8 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 					*maximum = EXTENT_MAX(*maximum, width);
 				}
 				break;
-			// Kind 24 uses the longest full side of its local box for both width and reach.
+			// Kind 24 uses the longest full side of its local box as the width.
+			// Its reach also includes the distance from the origin to the translated shape origin.
 			case 24:
 				{
 					s_extent_transform identity;
@@ -218,11 +230,15 @@ PRIVATE __forceinline void extent_vector_set(__m128 *out, real x, real y, real z
 real __stdcall havok_shape_get_dimensions(c_extent_shape *shape, real *minimum, real *maximum)
 {
 	s_extent_transform transform;
-	extent_vector_set(&transform.columns[0], g_real_math_identity_matrix4x3->forward.i, g_real_math_identity_matrix4x3->forward.j, g_real_math_identity_matrix4x3->forward.k);
-	extent_vector_set(&transform.columns[1], g_real_math_identity_matrix4x3->left.i, g_real_math_identity_matrix4x3->left.j, g_real_math_identity_matrix4x3->left.k);
-	extent_vector_set(&transform.columns[2], g_real_math_identity_matrix4x3->up.i, g_real_math_identity_matrix4x3->up.j, g_real_math_identity_matrix4x3->up.k);
+	extent_vector_set(&transform.columns[0], g_real_math_identity_matrix4x3->forward.i,
+		g_real_math_identity_matrix4x3->forward.j, g_real_math_identity_matrix4x3->forward.k);
+	extent_vector_set(&transform.columns[1], g_real_math_identity_matrix4x3->left.i,
+		g_real_math_identity_matrix4x3->left.j, g_real_math_identity_matrix4x3->left.k);
+	extent_vector_set(&transform.columns[2], g_real_math_identity_matrix4x3->up.i,
+		g_real_math_identity_matrix4x3->up.j, g_real_math_identity_matrix4x3->up.k);
 	__m128 translation;
-	extent_vector_set(&translation, g_real_math_identity_matrix4x3->position.x, g_real_math_identity_matrix4x3->position.y, g_real_math_identity_matrix4x3->position.z);
+	extent_vector_set(&translation, g_real_math_identity_matrix4x3->position.x,
+		g_real_math_identity_matrix4x3->position.y, g_real_math_identity_matrix4x3->position.z);
 	transform.columns[3] = translation;
 	*minimum = FLT_MAX;
 	*maximum = -FLT_MAX;

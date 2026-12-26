@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The search scans the marker table in g_scenario in order. Each marker has three 16-bit keys
-   that identify it to the game rules. */
+/* Search the scenario markers in table order. key_a is the marker type. The other keys
+   depend on the type. Flag goals use key_b for the base and key_c for the goal number.
+   Teleporters use key_c to pair an entrance with an exit. */
 
 #include "base_definitions.h"
 #include "globals.h"

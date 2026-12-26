@@ -239,7 +239,8 @@ void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void co
 	while (key != end)
 	{
 		byte allowed;
-		if (((s_flag_byte *)((s_havok_penetration_query_input const *)input)->filter->allowed(&allowed, input, a, b, container, *key))->is_set())
+		if (((s_flag_byte *)((s_havok_penetration_query_input const *)input)->filter->allowed(
+			&allowed, input, a, b, container, *key))->is_set())
 		{
 			c_havok_overlap_shape_view const *child = container->part(*key, buffer);
 			part.set_part(*key, child);

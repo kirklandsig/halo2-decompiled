@@ -84,7 +84,8 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_
 	case _particle_input_system_random_1:
 		if (system)
 		{
-			/* the system read as an array of reals, to match the original's code */
+			/* The two consecutive input numbers select system->random[0] and system->random[1]. The system read as an
+			   array of reals, to match the original's code. */
 			real const *values = (real const *)system;
 			long value_index = input_index + (long)(offsetof(s_particle_system_datum, random) / sizeof(real)) -
 				_particle_input_system_random_0;
@@ -132,12 +133,11 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_
 		}
 		break;
 
-	// Use the rotation directly or scale it by the viewing direction before wrapping it.
 	case _particle_input_rotation:
 		if (particle)
 			result = particle_wrap_rotation(&particle->rotation_phase);
 		break;
-	case _particle_input_rotation_along_view:
+	case _particle_input_rotation_along_view: // the rotation, scaled by the cosine between the view and the particle
 		if (particle && location)
 		{
 			vector3f view_direction;
@@ -149,7 +149,7 @@ PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_
 			result = particle_wrap_view_phase(dot3f(&view_direction, &g_frame_storage.camera.forward) * particle->rotation_phase);
 		}
 		break;
-	case _particle_input_rotation_across_view:
+	case _particle_input_rotation_across_view: // the same with the camera's left axis
 		if (particle && location)
 		{
 			vector3f view_direction;

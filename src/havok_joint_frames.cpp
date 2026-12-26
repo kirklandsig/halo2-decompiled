@@ -11,6 +11,7 @@ PRIVATE __forceinline void havok_vector_normalize(__m128 *vector)
 	__m128 squares = _mm_mul_ps(value, value);
 	__m128 norm_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
 		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
+	// One Newton step refines the reciprocal length estimated from the three spatial components.
 	__m128 estimate = _mm_rsqrt_ss(norm_squared);
 	__m128 correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(norm_squared, estimate), estimate));
 	__m128 inverse_length = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), estimate), correction);
@@ -106,6 +107,7 @@ struct s_havok_hinge_frames
 	__m128 pivot_a;
 	__m128 pivot_b;
 	__m128 axle_b;
+	// The plain hinge description calls this first perpendicular axle_a.
 	__m128 first_perpendicular_a;
 	__m128 second_perpendicular_a;
 	void havok_hinge_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,

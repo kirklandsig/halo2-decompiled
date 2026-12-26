@@ -38,7 +38,7 @@ enum
 	k_tangents_per_circle = 2,
 	k_turns_per_tangent = 2,
 	k_turn_candidate_count = k_turn_circle_count * k_tangents_per_circle * k_turns_per_tangent,
-	k_use_ignore_priority_flag = 1
+	k_obstacle_collect_ignore = 1
 };
 
 #define k_tag_index_mask 0xffff
@@ -227,7 +227,8 @@ void actor_vehicle_generate_turns(long actor_index, long object_index, s_tag_ele
 		}
 		else
 		{
-			// Find the angle of each tangent relative to the radius through the vehicle.
+			// Find the angle between the radius to the waypoint and each radius to a tangent point.
+			// Adding and subtracting it from destination_angle gives the arcs from the vehicle.
 			real tangent_cosine = turn_radius / center_distance;
 			if (tangent_cosine > 1.0)
 				tangent_cosine = 1.0f;
@@ -364,8 +365,8 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 	}
 	else
 	{
-		real reverse_radius = -turn_radius;
-		point2f_offset_along_vector((point2f const *)path_position, reverse_radius,
+		real negative_turn_radius = -turn_radius;
+		point2f_offset_along_vector((point2f const *)path_position, negative_turn_radius,
 			(point2f const *)&trace_direction, (point2f *)&path_circle_center);
 	}
 	vector3f right;
@@ -463,7 +464,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 					turn->score *= k_turn_blocked_side_multiplier;
 			}
 
-			// A blocked center or both edges cut the arc short. Score only completed steps.
+			// Keep the angle of the blocked step, but score only the steps before it.
 			if (middle_blocked || (left_blocked && right_blocked))
 			{
 				turn->arc_angle = turn->uses_left_circle ? step_angle : -step_angle;
@@ -522,7 +523,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 					overlap = turn_radius > center_distance ? center_distance - inner_limit : outer_limit - center_distance;
 				else
 				{
-					// Beyond the swept angle only the end of the turn can overlap.
+					// Outside the swept angle, test only the end of the turn.
 					point2f end_direction;
 					if (turn->uses_left_circle)
 					{
@@ -588,7 +589,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 	bool has_next_direction = false;
 	bool is_last_waypoint = false;
 
-	// Both steering passes measure acceleration from the same throttle.
+	// All steering passes this tick measure acceleration from the same throttle.
 	if (pass == k_first_steering_pass)
 	{
 		real const *saved_throttle = &actor->arc_throttle;
@@ -646,7 +647,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 				obstacle_list.flag0_count = 0;
 				obstacle_list.flag3_count = 0;
 				*(short *)obstacle_list.unknown08 = 0;
-				obstacle_list_collect_nearby(actor_index, k_use_ignore_priority_flag, &path_settings, &obstacle_list, NULL,
+				obstacle_list_collect_nearby(actor_index, k_obstacle_collect_ignore, &path_settings, &obstacle_list, NULL,
 					&position, circle_radius * k_turn_search_radii, waypoint_offset, NULL, object_index, NONE);
 				obstacle_list_group(&obstacle_list, settings->clearance_radius);
 			}
@@ -680,7 +681,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 					g_actor_vehicle_turn_candidates[previous_candidate].score *= k_turn_previous_bonus;
 
 				// Retry the highest score after each penalty. Accept a blocked turn if it wins twice.
-				short rejected_mask = 0;
+				short penalized_mask = 0;
 				has_turn = false;
 				for (;;)
 				{
@@ -696,7 +697,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 					}
 					if (best_candidate == NONE)
 						break;
-					if (rejected_mask & (1 << best_candidate))
+					if (penalized_mask & (1 << best_candidate))
 					{
 						if (!(g_actor_vehicle_turn_candidates[best_candidate].score > 0.0f))
 							break;
@@ -707,7 +708,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 						has_turn = true;
 					else
 					{
-						rejected_mask |= 1 << best_candidate;
+						penalized_mask |= 1 << best_candidate;
 						if (!has_turn)
 							continue;
 					}
@@ -737,9 +738,9 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 				real turn_adjustment = 0.0f;
 				if (has_next_direction && turn->arc_angle > 0.0f && !turn->ends_moving_away)
 				{
-					long path_offset = actor->path_index * (long)sizeof(s_actor_point_entry);
+					long path_entry_byte_offset = actor->path_index * (long)sizeof(s_actor_point_entry);
 					turn_adjustment = actor_get_turn_adjustment(actor_index, object_index, (short)!is_last_waypoint,
-						(point2f const *)((byte *)&actor->path_entries[0].point + path_offset),
+						(point2f const *)((byte *)&actor->path_entries[0].point + path_entry_byte_offset),
 						(point2f const *)&position, (point2f const *)&next_direction, obstacles);
 				}
 				real maximum_steering = settings->maximum_yaw * k_radians_per_degree;

@@ -61,7 +61,6 @@ void visible_entries_mark_parts(void)
 			s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[(short)index];
 			if (state->query_type == _visibility_query_in_sphere)
 			{
-				// Transform the sphere center into the instance's frame before testing its tree.
 				point3f center = state->center;
 				transform4x3f const *transform = VISIBLE_ENTRY_TRANSFORM(entry);
 				if (transform)
@@ -171,7 +170,7 @@ void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center
 	{
 		if (geometry->tree_index_count > 0)
 		{
-			// Keep the two aligned lists separate. The tree returns individual hits and enclosed runs.
+			// leaf_indices gets the single subparts that the sphere touches, enclosed_ranges the runs that lie in it as a whole.
 			__declspec(align(16)) s_visibility_query_storage<k_visibility_sphere_result_capacity> leaf_indices, enclosed_ranges;
 			s_visibility_sphere_query query;
 			enclosed_ranges.list.indices = enclosed_ranges.indices;

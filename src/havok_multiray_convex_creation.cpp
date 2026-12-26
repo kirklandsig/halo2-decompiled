@@ -20,5 +20,6 @@ typedef c_havok_flip_point_collector c_havok_convex_multiray_flip_collector;
 void c_havok_convex_multiray_agent::get_closest_points(s_havok_multiray_agent_body const *convex_body, s_havok_multiray_agent_body const *multiray_body, void const *input, c_havok_multiray_agent_collector *collector)
 {
 	c_havok_convex_multiray_flip_collector flipped_collector(collector);
-	havok_multiray_convex_agent_closest(multiray_body, convex_body, input, (c_havok_multiray_agent_collector *)&flipped_collector);
+	havok_multiray_convex_agent_closest(multiray_body, convex_body, input,
+		(c_havok_multiray_agent_collector *)&flipped_collector);
 }

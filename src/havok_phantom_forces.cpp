@@ -1,6 +1,6 @@
-// Phantom shapes change the velocity and orientation of overlapping bodies according to their
-// physics model rules. The component tracks activity and uses the largest ratio of speed to
-// speed limit across active responses as the target for its stored ratio.
+// Phantom rules change the linear and angular velocities of overlapping bodies. Each response
+// measures the incoming speed along its own direction as a fraction of its speed limit.
+// The largest qualifying fraction sets the component's target speed ratio.
 #include "object_kinds.h"
 #include "string_handles.h"
 #include "object_tag_definitions.h"
@@ -119,7 +119,8 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
    if (pair->object_index != NONE && other_object && *(long *)(other_object + 0xb4) != NONE)
    {
     s_havok_component *other = havok_component_get(*(long *)(other_object + 0xb4));
-    long clamped_index = pair->body_index < 0 ? 0 : pair->body_index > other->rigid_bodies.size ? other->rigid_bodies.size : pair->body_index;
+    long clamped_index = pair->body_index < 0 ? 0 :
+     pair->body_index > other->rigid_bodies.size ? other->rigid_bodies.size : pair->body_index;
     if (clamped_index == pair->body_index)
     {
      bool scale_by_mass = (bool)((rule->flags >> 1) & 1);
@@ -138,7 +139,9 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
      long object_type = (g_object_headers->data + (other->object_index & 0xffff) * 12)[3];
      if ((1 << object_type) & k_object_biped_flag) biped_mark_external_force(other->object_index);
      else if ((1 << object_type) & k_object_creature_flag) creature_mark_pushed(other->object_index);
-     point3f const *motion_position = (point3f const *)((byte *)havok_component_rigid_body_get(pair->body_index, other)->m_motion + 0x70);
+     // Point and radial forces measure distance from the target body's centre of mass.
+     point3f const *motion_position =
+      (point3f const *)((byte *)havok_component_rigid_body_get(pair->body_index, other)->m_motion + 0x70);
      long target_index = pair->body_index;
      point3f body_position;
      body_position.x = motion_position->x;
@@ -157,7 +160,8 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
       if (point_distance == 0.0f) point_direction = *g_real_math_up3d;
       real point_speed = vector3f_dot_product_double(&point_direction, &linear_velocity);
       real point_ratio;
-      real point_step = havok_phantom_compute_velocity_change(true, scale_by_mass, havok_component_rigid_body_mass_get(target_index, other),
+      real point_step = havok_phantom_compute_velocity_change(true, scale_by_mass,
+       havok_component_rigid_body_mass_get(target_index, other),
        point_distance, force_scale * rule->point_acceleration, point_speed, rule->point_speed_limit, rule->target_distance,
        rule->distance_exponent, force_linear, &point_ratio);
       real point_budget = component_time_step() * rule->point_acceleration;
@@ -180,7 +184,9 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
        {
         if (lateral_speed > point_budget)
         {
-         vector3f_scale(&lateral_velocity, 1.0f - (lateral_speed-(point_budget >= 0.0f ? point_budget : 0.0f-point_budget))/lateral_speed, &lateral_velocity);
+         vector3f_scale(&lateral_velocity,
+          1.0f - (lateral_speed-(point_budget >= 0.0f ? point_budget : 0.0f-point_budget))/lateral_speed,
+          &lateral_velocity);
          vector3d_from_points3d((point3f const *)&lateral_velocity, (point3f const *)&point_change, &point_change);
         }
         else
@@ -194,14 +200,16 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
      if (rule->radial_acceleration != 0.0f && rule->radial_speed_limit != 0.0f)
      {
       vector3f toward_axis;
-      real response_fraction;
-      real axis_distance = havok_phantom_get_axis_distance(&marker.matrix.position, &body_position, &marker.matrix.forward, &toward_axis);
+      real radial_ratio;
+      real axis_distance = havok_phantom_get_axis_distance(&marker.matrix.position, &body_position,
+       &marker.matrix.forward, &toward_axis);
       if (axis_distance != 0.0f)
       {
        real radial_speed = vector3f_dot_product_double(&toward_axis, &linear_velocity);
-       real radial_step = havok_phantom_compute_velocity_change(true, scale_by_mass, havok_component_rigid_body_mass_get(target_index, other),
+       real radial_step = havok_phantom_compute_velocity_change(true, scale_by_mass,
+        havok_component_rigid_body_mass_get(target_index, other),
         axis_distance, rule->radial_acceleration * force_scale, radial_speed, rule->radial_speed_limit, rule->target_distance,
-        rule->distance_exponent, force_linear, &response_fraction);
+        rule->distance_exponent, force_linear, &radial_ratio);
        vector3f radial_change;
        vector3f_scale(&toward_axis, radial_step, &radial_change);
        if (axis_distance - rule->target_distance >= 0.0f)
@@ -218,13 +226,16 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
         {
          if (tangent_speed > rule->radial_acceleration * component_time_step())
          {
-          vector3f_scale(&tangent_velocity, 1.0f-(tangent_speed-(rule->radial_acceleration >= 0.0f ? rule->radial_acceleration : 0.0f-rule->radial_acceleration)*component_time_step())/tangent_speed, &tangent_velocity);
+          vector3f_scale(&tangent_velocity,
+           1.0f-(tangent_speed-(rule->radial_acceleration >= 0.0f ?
+            rule->radial_acceleration : 0.0f-rule->radial_acceleration)*component_time_step())/tangent_speed,
+           &tangent_velocity);
           vector3d_from_points3d((point3f const *)&tangent_velocity, (point3f const *)&radial_change, &radial_change);
          }
          else
           vector3d_from_points3d((point3f const *)&tangent_velocity, (point3f const *)&radial_change, &radial_change);
         }
-        if (!(peak_ratio > response_fraction)) peak_ratio = response_fraction;
+        if (!(peak_ratio > radial_ratio)) peak_ratio = radial_ratio;
         has_response = true;
        }
        vector3f_add(&velocity_change, &radial_change, &velocity_change);
@@ -237,7 +248,8 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
       real forward_j = marker.matrix.forward.j;
       real forward_ratio;
       // Forward acceleration uses a fixed distance of 10000 regardless of the body position.
-      real forward_step = havok_phantom_compute_velocity_change(true, scale_by_mass, havok_component_rigid_body_mass_get(target_index, other),
+      real forward_step = havok_phantom_compute_velocity_change(true, scale_by_mass,
+       havok_component_rigid_body_mass_get(target_index, other),
        10000.0f, rule->forward_acceleration * force_scale, dot3f(&linear_velocity, forward),
        rule->forward_speed_limit, rule->target_distance, rule->distance_exponent, force_linear, &forward_ratio);
       vector3f forward_change;
@@ -255,21 +267,23 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
       vector3f angular_change = *g_real_math_zero_vector3d;
       if (rule->alignment_strength != 0.0f && rule->angular_speed_limit != 0.0f)
       {
-       real angular_fraction;
+       real spin_ratio;
        // The marker rotation times the inverse body rotation gives the turn needed for alignment.
        transform4x3f body_transform;
        other->rigid_body_matrix_get(pair->body_index, &body_transform);
        matrix3x3_swap_rows_and_columns(&body_transform.rotation, &body_transform.rotation);
        matrix3x3 relative_rotation;
        quaternionf alignment;
-       quaternion_from_matrix3x3(matrix3x3_concatenate(&marker.matrix.rotation, &body_transform.rotation, &relative_rotation), &alignment);
+       quaternion_from_matrix3x3(
+        matrix3x3_concatenate(&marker.matrix.rotation, &body_transform.rotation, &relative_rotation), &alignment);
        vector3f alignment_axis;
        real alignment_angle;
        quaternion_get_angle_and_axis(&alignment, &alignment_angle, &alignment_axis);
        real spin_speed = vector3f_dot_product_double(&alignment_axis, &angular_velocity);
-       real spin_step = havok_phantom_compute_velocity_change(true, scale_by_mass, havok_component_rigid_body_mass_get(pair->body_index, other),
+       real spin_step = havok_phantom_compute_velocity_change(true, scale_by_mass,
+        havok_component_rigid_body_mass_get(pair->body_index, other),
         alignment_angle, rule->alignment_strength * force_scale, spin_speed, rule->angular_speed_limit, 0.0f,
-        rule->angle_exponent, force_angular, &angular_fraction);
+        rule->angle_exponent, force_angular, &spin_ratio);
        vector3f_scale(&alignment_axis, spin_step, &angular_change);
        vector3f off_axis_spin;
        vector3f_scale(&alignment_axis, spin_speed, &off_axis_spin);
@@ -277,7 +291,7 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
        vector3f_limit_length(&off_axis_spin, component_time_step() * rule->alignment_strength);
        vector3f_scale(&off_axis_spin, -1.0f, &off_axis_spin);
        vector3f_add(&angular_change, &off_axis_spin, &angular_change);
-       if (!(peak_ratio > angular_fraction)) peak_ratio = angular_fraction;
+       if (!(peak_ratio > spin_ratio)) peak_ratio = spin_ratio;
        has_response = true;
       }
       angular_velocity.i = angular_velocity.i + angular_change.i;
@@ -288,6 +302,7 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
      continue;
     }
    }
+   // Removal moves the last pair into this slot. Visit the replacement on the next iteration.
    component->phantom_overlaps->remove_at(overlap_index);
    --overlap_index;
   }

@@ -81,7 +81,8 @@ void hkRigidBody::activate(void)
 	}
 }
 
-// Queues the body for sleep if it is in a world and belongs to an active non-fixed island.
+// Queues an active non-fixed body for sleep. The world retains the body so the request follows
+// it if it changes islands before the queue is processed.
 // @retail 0x30bc90
 void c_physics_body_island_view::queue_deactivation(void)
 {

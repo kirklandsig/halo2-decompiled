@@ -51,13 +51,13 @@ real sound_decibels_to_gain(real decibels)
 // @retail 0x2197f0
 long sound_gain_to_decibels(real gain)
 {
-	real level = gain < 0.0f ? 0.0f : (gain > 1.0f ? 1.0f : gain);
+	real value = gain < 0.0f ? 0.0f : (gain > 1.0f ? 1.0f : gain);
 	real decibels;
 
-	if (gain > 0.0f && (level = (real)(k_decibels_per_decade * log10(level)),
-		!(level < k_sound_silence_db)))
+	if (gain > 0.0f && (value = (real)(k_decibels_per_decade * log10(value)),
+		!(value < k_sound_silence_db)))
 	{
-		decibels = level > 0.0f ? 0.0f : level;
+		decibels = value > 0.0f ? 0.0f : value;
 	}
 	else
 	{

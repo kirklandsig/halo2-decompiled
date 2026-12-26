@@ -17,6 +17,7 @@ void c_havok_object_property_array::release()
 {
 	if ((capacity & k_havok_array_external_storage_flag) == 0)
 	{
-		havok_allocator()->release(data, (capacity & k_havok_array_capacity_mask) * sizeof(s_havok_world_object_property), _havok_memory_class_array);
+		havok_allocator()->release(data,
+			(capacity & k_havok_array_capacity_mask) * sizeof(s_havok_world_object_property), _havok_memory_class_array);
 	}
 }

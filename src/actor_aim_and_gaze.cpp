@@ -95,7 +95,7 @@ enum
 #define k_idle_pitch_limit 0.17453292f
 #define k_idle_yaw_range 0.17453292f
 #define k_idle_pitch_range 0.08726646f
-#define k_steering_angle_scale 0.6f
+#define k_vehicle_steering_angle_scale 0.6f
 #define k_blocked_ahead_distance 1.25f
 #define k_open_direction_step 0.785398185f
 #define k_open_direction_distance 5.f
@@ -322,7 +322,9 @@ PRIVATE bool actor_direction_is_within_cone(real cosine, vector3f const *referen
 	return result;
 }
 
-// A recent death or a known enemy can attract attention even before movement and gunfire add to the score.
+// Scores how much a prop draws the actor's attention. A body scores more in its first seven seconds. The
+// first part of the score is dropped for the actor's own vehicle and for anyone in it, but also when both are
+// on foot, since neither has a vehicle then.
 // @retail 0x296600
 PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 {
@@ -351,7 +353,6 @@ PRIVATE real actor_score_prop_interest(long actor_index, long prop_ref_index)
 	else if (prop_get(reference->prop_index)->is_hostile && reference->state >= _prop_remembered)
 		interest = k_remembered_hostile_interest;
 
-	// Sharing a vehicle cancels the base score. Two actors on foot also share the index NONE.
 	if (reference->object_index == actor->vehicle_index || state->vehicle_index == actor->vehicle_index)
 		interest = 0.f;
 
@@ -471,8 +472,8 @@ PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real 
 	return result;
 }
 
-// Choose how long to hold a direction. The character supplies separate ranges for each alert band.
-// Extend the hold by half when requested. Without settings, use three seconds.
+// Draws the time in ticks for which an idle direction is held. The character has separate ranges for actors
+// at alert state 2 or more; extended makes the time half as long again. Without settings it is three seconds.
 // @retail 0x297c10
 PRIVATE long actor_choose_idle_look_duration(long actor_index, bool alternate_range, bool extended)
 {
@@ -510,8 +511,7 @@ PRIVATE long actor_choose_idle_look_duration(long actor_index, bool alternate_ra
 			lower *= k_extended_idle_time_scale;
 			upper *= k_extended_idle_time_scale;
 		}
-		/* The product is rounded to a whole tick only at the end. Written this way to match the original's
-		   code. */
+		// Draw a duration in seconds before converting to ticks and rounding.
 		real fraction = (real)random_next(&g_random_seeds->deterministic_seed) * (1.f / 65535.f);
 		real ticks = (lower + (upper - lower) * fraction) * g_game_time_globals->ticks_per_second;
 		long rounded;
@@ -525,7 +525,8 @@ PRIVATE long actor_choose_idle_look_duration(long actor_index, bool alternate_ra
 	return result;
 }
 
-// Wait for landings, vertical moves and blocking animations before looking around.
+// Airborne actors, bipeds in vertical animation, moving actors at alert activity or above
+// and actors blocked by an animation cannot choose a new idle direction.
 // @retail 0x2982f0
 PRIVATE bool actor_can_choose_idle_direction(long actor_index)
 {
@@ -536,7 +537,8 @@ PRIVATE bool actor_can_choose_idle_direction(long actor_index)
 	else
 	{
 		s_unit_record *unit = actor_looking_object_get(actor->unit_index);
-		if (unit->object_type == _object_kind_biped && ((s_biped_record *)unit)->physics_mode == _biped_physics_vertical_animation)
+		if (unit->object_type == _object_kind_biped &&
+			((s_biped_record *)unit)->physics_mode == _biped_physics_vertical_animation)
 			result = false;
 		else if (actor->activity_mode >= _activity_alert && actor->is_moving)
 			result = false;
@@ -661,7 +663,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 		if (!actor->is_moving)
 			goto done;
 		*direction = actor->waypoint_delta;
-		// Near a turn, look ahead along the next leg of the path.
+		// On foot at alert activity, use the next leg within one unit of an intermediate waypoint.
 		if (actor_is_following_path(actor_index) && actor->vehicle_index == NONE &&
 			actor->activity_mode == _activity_alert && actor->route.index < actor->route.count - 1 &&
 			magnitude3d(&actor->waypoint_delta) < k_next_leg_distance)
@@ -674,7 +676,7 @@ PRIVATE bool actor_resolve_direction(long actor_index, s_actor_direction_specifi
 	}
 
 	case _actor_direction_target:
-		// For a recent sighting, aim at the root marker or torso and look at the eyes or sight point.
+		// Aim at a marker on the target root. Look at the player or the observed sight point.
 		if (actor->prop_ref_index == NONE)
 			goto done;
 		reference = prop_ref_get(actor->prop_ref_index);
@@ -833,7 +835,8 @@ done:
 void actor_update_movement_aim(long actor_index)
 {
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
-	// Keep the second lookup for the original compiler.
+	// Keep the second lookup for the original compiler. Losing the path resets the aim mode but leaves the saved
+	// movement aim alone.
 	if (actor->aiming_direction_type == _actor_direction_path && !actor_looking_get(actor_index)->route.active)
 	{
 		actor->aiming_mode = _actor_aim_default;
@@ -886,15 +889,16 @@ PRIVATE bool actor_is_within_look_limits(long actor_index, bool aiming, s_actor_
 	return result;
 }
 
-// Set the pitch limit and yaw range to ten degrees and the pitch range to five.
+/* 10, 10 and 5 degrees in radians. They are set at start-up, as in the original. */
 real g_actor_idle_look_pitch_limit, g_actor_idle_look_yaw_range, g_actor_idle_look_pitch_range;
 static bool const initialize_actor_look_limits =
 	(g_actor_idle_look_pitch_limit = k_idle_pitch_limit,
 	 g_actor_idle_look_yaw_range = k_idle_yaw_range,
 	 g_actor_idle_look_pitch_range = k_idle_pitch_range, true);
 
-// Steering narrows the character bounds and the range around an idle aim.
-// A glance around the current aim keeps its full range.
+// Samples around the facing, current aim or idle aim. Vehicle steering scales the character
+// limits and the bounds around the idle aim to 60 percent; the range around the current aim is unchanged.
+// On failure the actor faces forward and the function returns false.
 // @retail 0x297660
 PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direction, bool use_character_bounds,
 	s_actor_direction_specification *specification)
@@ -908,7 +912,7 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 	{
 		vector3f base;
 		if (actor->steering_mode > _actor_skip_steering)
-			scale = k_steering_angle_scale;
+			scale = k_vehicle_steering_angle_scale;
 		if (use_character_bounds)
 		{
 			// Limit both sides of the character's pitch range around the horizontal.
@@ -1002,9 +1006,9 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 	return result;
 }
 
-// When the way ahead is blocked within 1.25 units, finds the most open of eight directions, traced up to 5
-// units, with a preference for those near the facing. It gives a direction only when the best one is more
-// than about 45 degrees off the facing. Written this way to match the original's code.
+// If the way ahead is blocked within 1.25 units, trace eight directions up to 5 units each.
+// Weight the clear fraction of each ray by its alignment with the forward direction.
+// Return the winner only if its dot product with that direction is below 0.7.
 // @retail 0x297d30
 PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_specification *specification)
 {
@@ -1216,7 +1220,8 @@ void actor_update_looking(long actor_index)
 				}
 				/* fall through */
 			case _actor_aim_idle:
-				if (actor_can_choose_idle_direction(actor_index) && actor_update_idle_direction(actor_index, false, true, &direction))
+				if (actor_can_choose_idle_direction(actor_index) &&
+					actor_update_idle_direction(actor_index, false, true, &direction))
 				{
 					has_aim_direction = true;
 					using_idle_direction = true;
@@ -1287,7 +1292,8 @@ void actor_update_looking(long actor_index)
 				// Keep the eyes on the aim while engaged or unable to glance around.
 				if (actor->aiming_mode >= _actor_aim_to_fire || actor->threat_level >= _threat_remembered ||
 					(actor->activity_mode >= _activity_alert && actor->is_moving) ||
-					!actor_can_choose_idle_direction(actor_index) || (using_idle_direction && actor->alert_state >= k_alert_fast_notice))
+					!actor_can_choose_idle_direction(actor_index) ||
+					(using_idle_direction && actor->alert_state >= k_alert_fast_notice))
 				{
 					looking = actor->aiming_direction;
 					has_look_direction = true;
@@ -1314,7 +1320,7 @@ void actor_update_looking(long actor_index)
 		else
 			actor->looking_direction = actor->forward;
 
-		// A free turn establishes the reference for the next tick.
+		// A free turn sets the facing reference sent to the unit this tick.
 		if (!using_idle_direction)
 			actor_reset_idle_directions(actor_index);
 		if (actor->can_look_freely)
@@ -1324,7 +1330,7 @@ void actor_update_looking(long actor_index)
 		}
 	}
 
-	// Ground movement uses only the horizontal reference.
+	// Non-flying actors use only the horizontal reference.
 	if (!actor->is_flying)
 	{
 		actor->reference_vector.k = 0.f;
@@ -1334,7 +1340,7 @@ void actor_update_looking(long actor_index)
 	if (actor->override_ticks > 0 && --actor->override_ticks <= 0)
 		actor->override_priority = k_default_override_priority;
 
-	// Off the path, use the perch animation to tell which way the actor faces.
+	// A stationary perch turn needs the side of the current animation.
 	if (actor->aiming)
 	{
 		unit_index = actor->unit_index;

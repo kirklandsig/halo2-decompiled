@@ -48,7 +48,8 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 		long state = current->state;
 		if (state)
 		{
-			// The second read of party_session matches the original code.
+			// The second read of party_session matches the original code. The state tested here is the party's link
+			// state.
 			c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.party_session;
 			const long *type = &current->network_type;
 			if (*type)
@@ -60,13 +61,14 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 						long campaign_id = NONE;
 						long map_id = NONE;
 						byte *scenario_path;
-						bool statistics = false;
-						dword team_mask = 0;
+						bool include_scores = false;
+						dword teams_with_players = 0;
 						long member_index = current->host_member_index;
 						s_network_session_membership *membership = (s_network_session_membership *)&current->membership_version;
 						byte *variant = 0;
 						if (SESSION_STATE_IS_LIVE(current->state))
 							variant = current->multiplayer_rules;
+						// The leader supplies the session name. The host supplies the address.
 						const wchar_t *name = membership->members[membership->leader_index].properties.description;
 						current->get_map_selection(&campaign_id, &map_id, &scenario_path);
 						memset(output, 0, sizeof(*output));
@@ -89,11 +91,11 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 						}
 						network_session_get_key(session, (s_session_id *)&output->session_id, (byte *)&output->key, NULL, NULL);
 						memcpy(&output->host_address, membership->members[member_index].words, sizeof(output->host_address));
-						long maximum = k_session_description_maximum_players;
+						long machine_limit = k_session_description_maximum_players;
 						if (SESSION_STATE_IS_LIVE(session->state))
-							maximum = session->max_member_count;
+							machine_limit = session->max_member_count;
 						// Once all machine slots are taken, the browser shows no openings even if player slots remain.
-						if (membership->member_count >= maximum)
+						if (membership->member_count >= machine_limit)
 						{
 							long used = membership->player_count;
 							switch (output->privacy)
@@ -128,6 +130,8 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 						}
 						output->lobby_mode = network_session_interface_get_lobby_mode() == _party_purpose_matchmaking ?
 							_party_purpose_matchmaking : _party_purpose_own_game;
+
+						// The browser reports the session manager's activity, such as matchmaking or playing.
 						short state = _session_manager_state_none;
 						if (g_session_lifecycle_state.initialized)
 							state = (short)g_session_lifecycle_state.state;
@@ -143,10 +147,12 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 						if (g_current_game && g_current_game->is_running && g_current_game->game_type == _game_state_multiplayer &&
 							state == _session_manager_state_in_game)
 						{
-							statistics = true;
+							include_scores = true;
 							game_engine_get_clock_for_summary(&output->clock_kind, &output->clock_seconds);
 						}
-						// The players in the order of their teams and scores.
+
+						// Higher team scores come first, then higher individual scores.
+						// The lower player index breaks a tie, including when scores are unavailable.
 						s_summary_player_sort_entry entries[k_session_description_maximum_players];
 						long count = 0;
 						for (long i = 0; i < k_session_description_maximum_players; i++)
@@ -160,14 +166,16 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 								entries[count].sort.player_index = i;
 								entries[count].sort.score = 0;
 								entries[count].sort.team_score = 0;
-								if (statistics && i != NONE && i >= 0 && i < g_player_records->high_water_index)
+								if (include_scores && i != NONE && i >= 0 && i < g_player_records->high_water_index)
 								{
 									byte *datum = (byte *)g_player_records->data + i * g_player_records->size;
 									if (*(word *)datum && datum[offsetof(s_player_datum, team)] != 0xff)
 									{
-										entries[count].sort.score = game_engine_get_individual_score(player_index_from_absolute_index(i));
-										entries[count].sort.team_score = statborg_get_team_score(*(signed char *)(datum + offsetof(s_player_datum, team)));
-										team_mask |= 1 << datum[offsetof(s_player_datum, team)];
+										entries[count].sort.score =
+											game_engine_get_individual_score(player_index_from_absolute_index(i));
+										entries[count].sort.team_score =
+											statborg_get_team_score(*(signed char *)(datum + offsetof(s_player_datum, team)));
+										teams_with_players |= 1 << datum[offsetof(s_player_datum, team)];
 									}
 								}
 								count++;
@@ -184,15 +192,16 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 							memcpy(&output->player_appearances[j], entries[j].player.properties + offsetof(s_player_properties, appearance),
 								 sizeof(output->player_appearances[j]));
 						}
-						if ((variant[k_game_variant_rule_flags_offset] & k_variant_teams_flag) && statistics)
+						if ((variant[k_game_variant_rule_flags_offset] & k_variant_teams_flag) && include_scores)
 						{
-							// A team with players appears even at zero points. A nonzero score keeps an empty team visible.
+							// Include teams with players even at zero points. The nonzero test also includes
+							// NONE (-1), which statborg_get_team_score returns for an inactive team.
 							output->team_mask = 0;
 							for (long team = 0; team < k_session_description_maximum_teams; team++)
 							{
 								long score = statborg_get_team_score(team);
 								output->team_scores[team] = score;
-								if (score || (team_mask & (1 << team)))
+								if (score || (teams_with_players & (1 << team)))
 									output->team_mask |= 1 << team;
 							}
 						}

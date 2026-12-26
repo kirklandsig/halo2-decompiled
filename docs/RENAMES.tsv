@@ -31246,7 +31246,7 @@ field	s_frame_storage.unknown150	background_color
 field	s_frame_storage.unknown1c8	secondary_sheet_color
 field	s_frame_storage.unknown25c	plane_start_distance
 field	s_font_render_entry.unknown04	packed_position
-field	s_friend_player_reference.unknown0	datum_header
+field	s_friend_player_reference.unknown0	slot_header
 field	s_friend_clan_id.unknown0	user_id_low
 field	s_friend_clan_id.unknown4	user_id_high
 field	s_friend_clan_id.unknown8	user_flags

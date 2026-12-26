@@ -153,6 +153,7 @@ __forceinline void havok_sweep_move_axis_interval(c_havok_axis_sweep *sweep, int
 	{
 		s_havok_sweep_endpoint *endpoint = endpoints.data + box.slots[high_slot];
 		int value;
+		// The inward passes can end overlaps opened by the outward passes above.
 		while (new_high < (value = endpoint[-1].value))
 		{
 			endpoint--;
@@ -231,7 +232,8 @@ __forceinline void havok_sweep_move_box(c_havok_axis_sweep *sweep, long *owner, 
 	havok_sweep_move_axis_interval(sweep, 2, data, box, index, bounds.low[2], bounds.high[2], false, added, removed);
 }
 
-// Moves boxes in owner order and appends newly overlapping and separated pairs to separate lists.
+// Move boxes in the supplied order. A pair can appear in both lists as the endpoints move.
+// The broad-phase dispatcher skips pairs present in both.
 // @retail 0x2e0350
 void c_havok_axis_sweep::havok_sweep_move_boxes(long *const *owners, s_havok_sweep_bounds const *bounds, long count, s_havok_sweep_pair_array *added, s_havok_sweep_pair_array *removed)
 {
