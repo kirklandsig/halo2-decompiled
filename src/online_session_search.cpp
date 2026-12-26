@@ -53,7 +53,7 @@ struct s_search_result
 	bool seen;
 	byte unknown03;
 	long original_index;
-	bool unknown08;                 /* set for each result and never tested here */
+	bool has_listing;               /* set for each result and never tested here */
 	byte unknown09[3];
 	s_online_match_session_info listing;
 	union
@@ -395,7 +395,7 @@ void session_search_collect_results(s_session_search *search)
 				search->results[result_index].seen =
 					session_search_seen(search, &found_sessions[result_index].session_id);
 				search->results[result_index].is_candidate = !search->results[result_index].seen;
-				search->results[result_index].unknown08 = true;
+				search->results[result_index].has_listing = true;
 				search->results[result_index].original_index = result_index;
 				memcpy(&search->results[result_index].listing, &found_sessions[result_index],
 					sizeof(found_sessions[result_index]));

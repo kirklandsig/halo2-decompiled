@@ -626,6 +626,7 @@ HRESULT online_message_block_send_team_recruit(s_online_message_block *block, lo
 			bool by_xuid = true;
 			XONLINE_TEAM_MEMBER_PROPERTIES properties;
 
+			// New members can invite other players to the clan.
 			properties.dwPrivileges = k_clan_member_privileges;
 			properties.TeamMemberDataSize = 0;
 			if (xuid)
@@ -641,6 +642,7 @@ HRESULT online_message_block_send_team_recruit(s_online_message_block *block, lo
 				result = XOnlineTeamMemberRecruitByName(controller_index, clan.xuid, gamertag, &properties,
 					(XONLINE_MSG_HANDLE)block->outgoing_message, NULL, (PXONLINETASK_HANDLE)&task->handle);
 			}
+			// The wait screen takes the task if sending starts.
 			if (SUCCEEDED(result))
 			{
 				task->flags = _online_task_started_flag;

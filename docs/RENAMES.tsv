@@ -35693,3 +35693,4 @@ identifier	function_12b691	main_loop_unused_noop
 field	s_network_message_ping.unknown08	ignored_flag
 field	s_loop_allocator.field3e	is_voice_pool
 field	s_online_friend.unknown1c	unused_flag
+field	s_search_result.unknown08	has_listing

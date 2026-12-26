@@ -707,6 +707,7 @@ void session_listing_update_delete(c_session_listing *listing)
 			clear = true;
 			break;
 		case _online_task_failed:
+			// An unknown session counts as a successful deletion.
 			if (!online_task_continue_failed(listing->delete_task_index))
 				clear = true;
 			online_task_close(listing->delete_task_index);
@@ -730,6 +731,7 @@ void session_listing_update_delete(c_session_listing *listing)
 			listing->has_remote_listing = false;
 		}
 	}
+	// Retries need a connection and three seconds between attempts.
 	if (!listing->is_active && listing->has_remote_listing && listing->delete_task_index == NONE &&
 		listing->is_online && (!listing->last_delete_time ||
 			network_clock_elapsed(listing->last_delete_time) >= k_listing_deletion_retry_interval))
@@ -1225,6 +1227,7 @@ void matchmaking_session_build_description(c_session_listing *listing, void *des
 	*(word *)(bytes + offsetof(s_session_description_payload, version)) = k_session_description_version;
 	*(long *)(bytes + offsetof(s_session_description_payload, protocol)) = k_network_session_protocol;
 	s_session_description_payload *output = (s_session_description_payload *)description;
+	// A live session supplies its own language.
 	long language = g_game_language;
 	if (language == NONE)
 	{
@@ -1234,6 +1237,7 @@ void matchmaking_session_build_description(c_session_listing *listing, void *des
 	if (SESSION_STATE_IS_LIVE(session->state))
 		language = session->language;
 	output->language = language;
+	// Joining players need the session key and the host's address.
 	XNKEY *key = (XNKEY *)(bytes + offsetof(s_session_description_payload, session_key));
 	s_session_id *id = (s_session_id *)(bytes + offsetof(s_session_description_payload, session_id));
 	if (session->state && session->has_session_key)
@@ -1247,6 +1251,7 @@ void matchmaking_session_build_description(c_session_listing *listing, void *des
 	output->matchmaking_list_index = hopper_index;
 	long started = session->creation_time;
 	output->elapsed_time = time(NULL) - started;
+	// The roster determines which party sizes can still join.
 	long ratings[sizeof(s_matchmaking_ratings) / sizeof(long)];
 	if (matchmaking_session_rate_players(session, (s_matchmaking_ratings *)ratings))
 	{
@@ -1264,6 +1269,7 @@ void matchmaking_session_build_description(c_session_listing *listing, void *des
 		output->average_level = RATINGS_LONG(ratings, average);
 		output->signed_party_size_mask = RATINGS_LONG(ratings, add_mask);
 		output->signed_team_size_mask = RATINGS_LONG(ratings, group_mask);
+		// The playlist can raise the advertised minimum level.
 		if (minimum != NONE)
 			output->adjusted_minimum_level = minimum > matchmaking_hopper_lowest_matched_level(RATINGS_LONG(ratings,
 				maximum), hopper) ? minimum :
@@ -1271,6 +1277,7 @@ void matchmaking_session_build_description(c_session_listing *listing, void *des
 		else
 			output->adjusted_minimum_level = NONE;
 		output->available_slot_count = available;
+		// Clan IDs let parties skip matches that already include their clan.
 		output->group_count = 0;
 		if (hopper->type == _matchmaking_hopper_type_teams_party_of_team)
 		{
@@ -1666,6 +1673,7 @@ void matchmaking_statistics_update(void)
 				for (long hopper_index = 0; hopper_index < k_matchmaking_hopper_count &&
 					added < k_hoppers_read_per_user; hopper_index++)
 				{
+					// Only stale statistics wait for the reread interval.
 					bool due = false;
 					if (user_statistics->hoppers[hopper_index].state == _hopper_statistics_wanted)
 						due = true;
@@ -1806,6 +1814,7 @@ void matchmaking_statistics_update(void)
 											}
 										}
 									}
+									// An incomplete set goes back in the queue.
 									if (received == k_hopper_statistic_count)
 										user_statistics->hoppers[hopper_index].state = _hopper_statistics_known;
 									else
@@ -1823,6 +1832,7 @@ void matchmaking_statistics_update(void)
 							}
 						}
 					}
+					// The same reply also refreshes cached player settings.
 					player_configuration_cache_store_read_results(g_matchmaking_statistics.read_records,
 						g_matchmaking_statistics.read_record_count);
 				}

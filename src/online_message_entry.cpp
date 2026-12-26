@@ -47,6 +47,7 @@ void online_message_entry_from_summary(s_online_message_service_summary *source,
 	{
 		entry->flags &= ~_online_message_service_bit_1_flag;
 	}
+	// One message can carry both voice and text.
 	if (source->low & _online_message_voice_flag)
 	{
 		entry->flags |= _online_message_voice_flag;
