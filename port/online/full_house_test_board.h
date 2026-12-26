@@ -31,6 +31,7 @@
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_BOARD_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_BOARD_H
 
+#include "full_house_test_pad.h"
 #include "player_interaction.h"	/* what X does: e_interaction_kind */
 #include "unit_object_type.h"	/* the bits of a seat's flags */
 
@@ -213,7 +214,7 @@ static long board_flip_offers;	/* offers to turn a vehicle over while this copy'
 static void board_turns_over(long player, unsigned int asks, s_pad_state *pad)
 {
 	if (board_presses(asks))
-		pad->analog[2] = 255;
+		pad->analog[PAD_USE] = 255;
 	static unsigned int counted;
 	unsigned int now = port_link_test_milliseconds();
 	if (board_offers(player) == _interaction_flip_vehicle && asks % 900 >= 100 && now - counted > 2000)
@@ -252,7 +253,7 @@ static short board_takes_seat(long local, long player, long unit, long vehicle, 
 		player_control_point_view(local, &along);
 	*marker = nearest;
 	if (board_presses(asks))
-		pad->analog[2] = 255;
+		pad->analog[PAD_USE] = 255;
 	return board_offers(player);
 }
 
@@ -275,7 +276,7 @@ static void board_pad(long local, s_pad_state *pad)
 	if (!board_asked)
 		return;
 	unsigned int now = port_link_test_milliseconds();
-	pad->analog[1] = pad->analog[6] = pad->analog[7] = 0;	/* no blow, no grenade, no shot */
+	pad->analog[PAD_BLOW] = pad->analog[PAD_GRENADE] = pad->analog[PAD_FIRE] = 0;
 	long player = g_local_player_assignments ? g_local_player_assignments->entries[local] : NONE, parent = NONE;
 	real at[3];
 	long unit = player == NONE ? NONE : player_unit(player & 15, &parent);
@@ -305,7 +306,7 @@ static void board_pad(long local, s_pad_state *pad)
 			pad->right_x = 3000;		/* and round, to stay on the map */
 		}
 		if (since > BOARD_DRIVES + BOARD_WAITS + BOARD_LEAVES && since % 1500 < 700)
-			pad->analog[2] = 255;		/* X */
+			pad->analog[PAD_USE] = 255;
 		return;
 	}
 	board_local[local].drives = 0;

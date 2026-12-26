@@ -1,6 +1,6 @@
 /* port: voice in the full house (PORT_TEST_VOICE 1), and the talk in its
    lobby; the turns in the map are in full_house_test_voice_map.h.
-   full_house_test.cpp includes this file and nothing else does.
+   full_house_test.cpp and full_house_plans_test.cpp include this file.
 
    The headset's frames carry numbers (online_host.h), so a copy knows how
    many of a talker's frames came. In the lobby the talkers take turns, in
@@ -59,7 +59,6 @@ struct s_house_turn
 	long talker[2];
 	port_voice_heard mark[2];
 	unsigned int sure_since[2];	/* the talker has been surely in reach since then, or 0 */
-	unsigned int maybe_until[2];
 	unsigned int sure[2];	/* milliseconds of its talk */
 	unsigned int maybe[2];
 	unsigned int last;
@@ -67,8 +66,10 @@ struct s_house_turn
 	bool cut[2];		/* the talker was dead at some point in the turn */
 	bool mate[2];		/* one of this copy's players is of the talker's team */
 	bool near[2];		/* the talker was, or may have been, in reach without the radio */
+	real least[2];		/* and came so near at the nearest, by this copy's places */
 };
 static s_house_turn house_turn;
+static unsigned int house_maybe_until[PLAYERS];	/* by player: so long its talk may still come here, whoever's turn it is */
 static bool house_turn_known;	/* house_turn is the turn under way */
 static bool house_turn_on;	/* and this copy judges it */
 static long house_turns_heard;		/* turns of others judged */

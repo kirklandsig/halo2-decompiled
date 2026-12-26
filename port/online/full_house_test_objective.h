@@ -29,6 +29,7 @@
 
 #include "ctf_assault.h"
 #include "engine_object_definition.h"
+#include "full_house_test_pad.h"
 #include "game_engine_markers.h"
 #include "game_engine_shared_rules.h"
 #include "saved_game_variant_types.h"
@@ -74,15 +75,6 @@ enum
 	OBJECTIVE_CARRY = 5000,		/* who took a thing fires no shot for so long: a trigger lets it go */
 
 	OBJECTIVE_LAST_TICKS = 5 * 30	/* the game's last five seconds, which a flag or a bomb can hold up */
-};
-
-/* the gamepad's buttons in s_pad_state's analog, as port_gamepad_set_state takes them */
-enum
-{
-	PAD_BLOW = 1,			/* B */
-	PAD_USE = 2,			/* X */
-	PAD_GRENADE = 6,		/* the left trigger */
-	PAD_FIRE = 7			/* the right one */
 };
 
 static const real OBJECTIVE_REACH = 1.0f;	/* a thing so near is reached for */
@@ -392,73 +384,111 @@ static bool objective_duel(long local, long player, const real *at, unsigned int
 
 /* ---- the gamepads ---- */
 
+/* a stick at rest and no button down */
+static void objective_stand_still(s_pad_state *pad)
+{
+	pad->left_x = pad->left_y = pad->right_x = pad->right_y = 0;
+	memset(pad->analog, 0, sizeof(pad->analog));
+}
+
+/* the place of the thing in the list that a player carries, or NONE */
+static long objective_carried_by(long player, const s_game_engine_object_entry *things, long count)
+{
+	for (long i = count - 1; i >= 0; i--)
+		if (things[i].carrier_player_index != NONE && (things[i].carrier_player_index & 15) == player)
+			return i;
+	return NONE;
+}
+
+/* whether a thing that a player at a place may take now lies in its reach */
+static bool objective_takes(long player, const real *at, const s_game_engine_object_entry *things, long count)
+{
+	for (long i = 0; i < count; i++)
+	{
+		if (things[i].carrier_player_index != NONE || !object_data(things[i].object_index) || !objective_may_take(player, &things[i]) ||
+			objective_left_alone(&things[i]) || objective_waits(things, count, i))
+			continue;
+		point3f place;
+		object_get_world_position(things[i].object_index, &place);
+		real there[3] = {place.x, place.y, place.z};
+		if (separation(at, there) < OBJECTIVE_REACH)
+			return true;
+	}
+	return false;
+}
+
+/* a player's gamepad where there are balls, flags or bombs: still, whether it is
+   to stand still, and take, to hold X there. False when that is all it does */
+static bool objective_things_pad(long local, long player, const real *at, unsigned int now, s_pad_state *pad, bool *still, bool *take)
+{
+	s_game_engine_object_entry *things;
+	real there[3];
+	long count = objective_things(&things), carried = objective_carried_by(player, things, count);
+	/* the last seconds: everybody stands still, and whoever has a thing drops it.
+	   Two who each have the other's flag wait for ever: it is let go, which a
+	   trigger does (player_apply_unit_action 0x14f820), not Y */
+	if (objective_kind != KIND_BALL && objective_time_is_up())
+	{
+		objective_stand_still(pad);
+		if (carried != NONE && now % 1000 < 300)
+			pad->analog[PAD_FIRE] = 255;
+		return false;
+	}
+	if (carried == NONE)
+	{
+		objective_carries_from[local] = 0;
+		*still = *take = objective_takes(player, at, things, count);
+		return true;
+	}
+	if (!objective_carries_from[local])
+		objective_carries_from[local] = marked(now);
+	if (objective_waits(things, count, carried))
+	{
+		pad->analog[PAD_FIRE] = now % 1000 < 300 ? 255 : 0;	/* a trigger lets it go */
+		return false;
+	}
+	/* with a thing it runs on, but where a bomb is armed */
+	*still = objective_kind == KIND_BOMB && objective_goal(player, there, false) && separation(at, there) < OBJECTIVE_REACH;
+	if (now - objective_carries_from[local] < OBJECTIVE_CARRY)
+		pad->analog[PAD_BLOW] = pad->analog[PAD_GRENADE] = pad->analog[PAD_FIRE] = 0;
+	return true;
+}
+
+/* who stands still does so for OBJECTIVE_STILL at most, and then runs for
+   OBJECTIVE_RUN: whether it still stands */
+static bool objective_still_stands(long local, bool still, unsigned int now)
+{
+	if (still && !objective_still_from[local])
+		objective_still_from[local] = marked(now);
+	unsigned int since = objective_still_from[local] ? now - objective_still_from[local] : 0;
+	if (since >= OBJECTIVE_STILL + OBJECTIVE_RUN || (!still && since < OBJECTIVE_STILL))
+		objective_still_from[local] = 0;
+	return still && since < OBJECTIVE_STILL;
+}
+
 /* one frame of a local player's gamepad, now milliseconds into the play: who
    has something to do where it is stands still, or fights; any other runs on as
    house_pads has it */
 static void objective_pad(long local, unsigned int now, s_pad_state *pad)
 {
 	long player = g_local_player_assignments ? g_local_player_assignments->entries[local] : NONE;
-	real at[3], there[3];
+	real at[3];
 	if (!objective_looks() || player == NONE || !player_unit_position(player & 15, at))
 	{
 		objective_still_from[local] = 0;
 		return;
 	}
 	player &= 15;
+	bool still = false, take = false;
 	if (objective_kind == KIND_JUGGERNAUT || objective_kind == KIND_SLAYER)
 	{
 		objective_duel(local, player, at, now, pad);
 		return;
 	}
-	bool still = false, take = false;
 	if (objective_carries_things())
 	{
-		s_game_engine_object_entry *things;
-		long count = objective_things(&things), carried = NONE;
-		for (long i = 0; i < count; i++)
-			if (things[i].carrier_player_index != NONE && (things[i].carrier_player_index & 15) == player)
-				carried = i;
-		/* the last seconds: everybody stands still, and whoever has a thing drops it */
-		if (objective_kind != KIND_BALL && objective_time_is_up())
-		{
-			pad->left_x = pad->left_y = pad->right_x = pad->right_y = 0;
-			memset(pad->analog, 0, sizeof(pad->analog));
-			/* two who each have the other's flag wait for ever: it is let go,
-			   which a trigger does (player_apply_unit_action 0x14f820), not Y */
-			if (carried != NONE && now % 1000 < 300)
-				pad->analog[PAD_FIRE] = 255;
+		if (!objective_things_pad(local, player, at, now, pad, &still, &take))
 			return;
-		}
-		if (carried == NONE)
-			objective_carries_from[local] = 0;
-		else if (!objective_carries_from[local])
-			objective_carries_from[local] = marked(now);
-		/* before a thing it may take it stands still and holds X; with one it runs on, but where a bomb is armed */
-		if (carried == NONE)
-		{
-			for (long i = 0; i < count; i++)
-			{
-				if (things[i].carrier_player_index != NONE || !object_data(things[i].object_index) || !objective_may_take(player, &things[i]) ||
-					objective_left_alone(&things[i]) || objective_waits(things, count, i))
-					continue;
-				point3f place;
-				object_get_world_position(things[i].object_index, &place);
-				there[0] = place.x;
-				there[1] = place.y;
-				there[2] = place.z;
-				take = take || separation(at, there) < OBJECTIVE_REACH;
-			}
-			still = take;
-		}
-		else if (objective_waits(things, count, carried))
-		{
-			pad->analog[PAD_FIRE] = now % 1000 < 300 ? 255 : 0;	/* a trigger lets it go */
-			return;
-		}
-		else if (objective_kind == KIND_BOMB)
-			still = objective_goal(player, there, false) && separation(at, there) < OBJECTIVE_REACH;
-		if (carried != NONE && now - objective_carries_from[local] < OBJECTIVE_CARRY)
-			pad->analog[PAD_BLOW] = pad->analog[PAD_GRENADE] = pad->analog[PAD_FIRE] = 0;
 	}
 	else if (objective_kind == KIND_HILL)
 		still = (*(word *)(objective_state() + HILL_OCCUPANTS) >> player & 1) != 0;
@@ -467,16 +497,9 @@ static void objective_pad(long local, unsigned int now, s_pad_state *pad)
 		long territory = *(char *)(objective_state() + TERRITORY_PLAYERS + player * 8 + TERRITORY_OF_A_PLAYER);
 		still = territory >= 0 && territory < objective_territories() && objective_holder(territory) != player;
 	}
-	/* and not for longer than OBJECTIVE_STILL, then it runs for OBJECTIVE_RUN */
-	if (still && !objective_still_from[local])
-		objective_still_from[local] = marked(now);
-	unsigned int since = objective_still_from[local] ? now - objective_still_from[local] : 0;
-	if (since >= OBJECTIVE_STILL + OBJECTIVE_RUN || (!still && since < OBJECTIVE_STILL))
-		objective_still_from[local] = 0;
-	if (!still || since >= OBJECTIVE_STILL)
+	if (!objective_still_stands(local, still, now))
 		return;
-	pad->left_x = pad->left_y = pad->right_x = pad->right_y = 0;
-	memset(pad->analog, 0, sizeof(pad->analog));
+	objective_stand_still(pad);
 	if (take && now % 1700 < 1500)
 		pad->analog[PAD_USE] = 255;		/* by a player that lives */
 }

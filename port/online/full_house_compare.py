@@ -2,7 +2,8 @@
 full_house_test.cpp plays the games; each copy writes down what it saw
 (full_house_test_*.h, a file for each subject), and here the lists are held
 against each other: the results, what the game says of a ball, a flag or a
-hill, where things lie, who jumps on whose screen, and who hit whom.
+hill, where things lie, who jumps on whose screen, who hit whom, what each
+player looks like, and what the announcer has to say.
 
 Each function that begins with same_ takes the folder of the copies' files and
 the copies' names, says what it found, and whether the copies agree. LATER is
@@ -21,10 +22,11 @@ PLACE = 0.5                    # and have a thing that lies still so far from wh
 SANK = 2.0                     # what a crate that came before the one below it is off by, at most
 TURNED = 0.05                  # a machine may be so far from where it has to be, of its whole way
 BENT = 0.2                     # of the rounds that were aimed beside so many may hit by their own spread
+CHARGES = 2.0                  # an overshield grows for so long on the host, which tells the others of it when it is full (0xd5de0)
 SHOWN = 0.75                   # of the rounds that went, the copies that only look on have to show so many between them
 WORLD = {1: "vehicle", 2: "weapon", 3: "grenade", 6: "scenery", 7: "machine", 8: "control", 11: "crate"}   # the types of the map's own things
 BENT_WAYS = ("beside", "scope")            # aimed beside: the game's help with the aim or a round's own spread makes these hit
-UNCOUNTED_WAYS = ("blow", "grenade", "17")     # a blow, a throw and the sword's stroke are no rounds that another copy could count
+UNCOUNTED_WAYS = ("blow", "grenade", "stick", "17")     # a blow, a throw and the sword's stroke are no rounds that another copy could count
 APART = {"beside": 10, "scope": 18, "needles": 10, "charged": 10}   # the two of a meeting are nearer than this, or something came between; else 4
 
 
@@ -74,11 +76,11 @@ def objective_notes(path):
     return notes
 
 
-def wrong_for(host, client, end):
+def wrong_for(host, client, end, late=LATE):
     """For how long, in seconds, the client said something the host had not
     said within LATE seconds, and how far behind it was with the changes
     that both have, each in seconds."""
-    late, wrong, behind = int(LATE * 1000), 0, []
+    late, wrong, behind = int(late * 1000), 0, []
     # when the host said what, stretched by how late the client may be; both clocks may be a frame apart
     spans = [(at - 200, (host[i + 1][0] if i + 1 < len(host) else end) + late, value) for i, (at, value) in enumerate(host)]
     for i, (at, value) in enumerate(client):
@@ -527,6 +529,120 @@ def same_jumps(exchange, names, later=""):
     return True
 
 
+# what a line of a copy's NAME-looks is about (full_house_test_looks.h's LOOK_ numbers)
+LOOKS = ("name, colours, emblem or team", "emblem on the body", "first weapon", "second weapon", "camouflage", "overshield")
+NAME, EMBLEM, WEAPON, SECOND_WEAPON, CAMOUFLAGE, OVERSHIELD = range(len(LOOKS))
+
+
+def looks_different(player, lists, leader, end):
+    """What of a player looked different on another copy than on the leader for
+    longer than a copy may be late: a line for each."""
+    for name in (n for n in lists if n != leader):
+        for kind, words in enumerate(LOOKS):
+            key = player * len(LOOKS) + kind
+            host, its = lists[leader].get(key), [c for c in lists[name].get(key, []) if c[0] < end]
+            if not host and not its:
+                continue
+            if not host or not its:
+                yield "only %s has player %d" % (leader if host else name, player)
+                break
+            wrong, _ = wrong_for(host, its, end, LATE + (CHARGES if kind == OVERSHIELD else 0))
+            if wrong > 0:
+                yield "player %d's %s: %s had it wrong for %.1f s" % (player, words, name, wrong)
+
+
+def same_looks(exchange, names, later="", finds=False):
+    """Whether every player looks the same on all copies: its name, colours and
+    emblem, the weapon in each hand, camouflage and an overshield. FINDS: the
+    host put players where second weapons lie, so somebody has to have had one."""
+    lists = lists_of(exchange, names, "-looks" + later, objective_notes)
+    if not lists:
+        return False
+    leader = leader_of(exchange, names, later)
+    end = min(notes.pop(-1)[0][0] for notes in lists.values())
+    host = lists[leader]
+    players = sorted({key // len(LOOKS) for key in host})
+    different = [line for player in players for line in looks_different(player, lists, leader, end)]
+    for line in different:
+        print("  " + line)
+
+    def times(kind, had):
+        return sum(had(value) for player in players for _, value in host.get(player * len(LOOKS) + kind, []))
+
+    faces = len({value for player in players for _, value in host.get(player * len(LOOKS) + NAME, [])})
+    pairs = times(SECOND_WEAPON, lambda weapon: weapon != -1)
+    print("  %d players with %d names, colours and emblems; a weapon came to a first hand %d times and to a second %d times; "
+          "camouflaged %d times, an overshield %d times: they look %s on all %d copies" % (
+              len(players), faces, times(WEAPON, lambda weapon: weapon != -1), pairs, times(CAMOUFLAGE, lambda on: on == 1),
+              times(OVERSHIELD, lambda on: on == 1), "NOT the same" if different else "the same", len(lists)))
+    if finds and not pairs:
+        print("  nobody found a second weapon")
+    return not different and (pairs > 0 or not finds)
+
+
+# the kinds of messages between the copies, in the order of the game's e_simulation_event
+MESSAGES = ("a hit's effects", "a damaged part", "damaged glass", "a projectile that sticks", "a projectile's end",
+            "a projectile that meets the world", "a projectile that meets something", "a word of the game's rules", "a vehicle boarded",
+            "a thing taken", "the bomb's end", "a vehicle left", "a shot", "a weapon reloaded", "a grenade's throw begun", "a blow begun",
+            "a wish to take a weapon", "a wish to put a weapon away", "a wish to drop a weapon", "a wish to turn a vehicle over",
+            "a vehicle's roll or loop", "a wish to use a switch", "a grenade let go", "a blow that hits", "a wish to enter a vehicle",
+            "a wish to boot a betrayer")
+
+
+def messages_that_came(exchange, names):
+    """Tells how often each kind of message came from one copy to another in all
+    games of a run, and which never did: what the run does not test."""
+    came = collections.Counter()
+    for name in names:
+        try:
+            with open(os.path.join(exchange, name + "-messages")) as f:
+                came.update({int(kind): int(times) for kind, _, times in map(str.split, f)})
+        except OSError:
+            pass        # a copy that left wrote none
+    print("  messages that came from another copy: " + ", ".join("%s %d" % (words, came[kind]) for kind, words in enumerate(MESSAGES) if came[kind]))
+    print("  and none about " + ", ".join(words for kind, words in enumerate(MESSAGES) if not came[kind]))
+
+
+WORD_LATE = 4.0                # an announcement may come so many seconds after the host sent it, when datagrams are lost
+
+
+def words_of(path):
+    """A copy's announcements, each with its clock, and from when to when it looked."""
+    with open(path) as f:
+        lines = [tuple(map(int, line.split())) for line in f]
+    return [(line[0], line[1:]) for line in lines[:-1]], lines[-1]
+
+
+def same_words(exchange, names, later=""):
+    """Whether every client got each announcement of the host's (who killed whom,
+    a flag taken, a new leader), once, and no other. Those near the play's begin and
+    end may be on one side alone."""
+    lists = lists_of(exchange, names, "-words" + later, words_of)
+    if not lists:
+        return False
+    leader, good, behind = leader_of(exchange, names, later), True, []
+    begin, until = max(first for _, (first, _) in lists.values()) + 1000, min(last for _, (_, last) in lists.values()) - WORD_LATE * 1000
+    host = lists[leader][0]
+    for name in (n for n in names if n != leader):
+        its, missing = list(lists[name][0]), 0
+        for at, word in host:
+            got = next((one for one in its if one[1] == word and -200 <= one[0] - at <= WORD_LATE * 1000), None)
+            if got:
+                its.remove(got)
+                behind.append(max(0, got[0] - at) / 1000)
+            else:
+                missing += begin <= at <= until
+        extra = sum(begin <= at <= until for at, _ in its)
+        if missing or extra:
+            good = False
+            print("  %s lacks %d announcements of %s's, and has %d that %s did not send" % (name, missing, leader, extra, leader))
+    behind.sort()
+    print("  %d announcements of %d kinds: %s%s" % (
+        len(host), len({word[:2] for _, word in host}), "all copies have them" if good else "the copies do NOT all have them",
+        ", %.2f s later in the middle and %.2f at most" % (behind[len(behind) // 2], behind[-1]) if behind else ""))
+    return good
+
+
 # a line of a copy's NAME-hits after its number (full_house_test_hits.h)
 MEETING = ("shooter", "victim", "runs", "at", "shot", "hurt", "dead", "rounds", "hurts", "apart", "sees", "mouse", "scope")
 
@@ -648,7 +764,7 @@ def same_hits(exchange, names, far, later="", way="start"):
     # those who run may be missed, and so may those aimed beside with the mouse
     stands = [fights for (shooter, _, runs), fights in kinds.items() if not runs and not (way in BENT_WAYS and shooter.endswith("the mouse"))]
     # a grenade can roll past
-    enough = sum(fights.hit for fights in stands) >= (0.5 if way == "grenade" else 0.75) * sum(fights.meetings for fights in stands) > 0
+    enough = sum(fights.hit for fights in stands) >= (0.5 if way in ("grenade", "stick") else 0.75) * sum(fights.meetings for fights in stands) > 0
     if not enough:
         print("  too few of those who stand still were hit")
     if sum(fights.shown for fights in kinds.values()) < SHOWN * sum(fights.went for fights in kinds.values()):

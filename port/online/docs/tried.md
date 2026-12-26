@@ -43,6 +43,18 @@ up to 2.3 units a second.
   showed the same results. The tests covered every kind of game, the menu's
   39 presets, every map on the disc, radio, headsets, vehicles, a Windows
   host and four homes joined by a VPN.
+- **What a player looks like.** Name, colours, emblem, the weapon in each hand,
+  camouflage and an overshield were the same on every copy, on all 12 maps. An
+  overshield shows two seconds late on the others, since the game's host tells of
+  it only when it is full.
+- **A weapon in each hand.** Shots of the second hand hit, kill and are seen by
+  the others like any, from a client too.
+- **Who killed whom.** Each announcement of the host's (a kill, a flag taken, a
+  new leader) came to every other copy once, after 0.02 seconds. With 90 ms of delay
+  each way and 2 datagrams in 100 lost it took 0.43 at most.
+- **Messages between PCs.** Of the game's 26 kinds (a shot, a boarded vehicle, a
+  used switch) 25 were seen to arrive and to be carried out. No game sent the last,
+  a second weapon put away.
 - **Objects at rest.** Positions of vehicles, crates, weapons and a flag
   agreed within 0.4 units. A crate can sink if it appears before the one
   under it. Some dropped weapons fell through the floor on every client.

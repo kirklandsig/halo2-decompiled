@@ -1,17 +1,27 @@
 /* port: what the full house test's own planning does, without the game: whom the
-   host puts where (full_house_test_board.h), what a driver does with its gamepad
-   (_drive.h) and which copies hear of a meeting (_hits.h). The three files run
-   here in a made-up world with a clock and files of its own, so nothing waits.
+   host puts where (full_house_test_board.h, _looks.h), what a driver does with its
+   gamepad (_drive.h), which copies hear of a meeting (_hits.h) and whom a copy
+   holds for near enough to be heard (_voice_map.h). The files run here in a made-up
+   world with a clock and files of its own, so nothing waits.
    full_house_plans_test.py builds and runs it. */
+#define PORT_ONLINE_NATIVE	/* what online_host.h declares is for this */
 #include "base_definitions.h"
 #include <xtl.h>
 #include "globals.h"
 #include "network_session_records.h"
+#include "equipment.h"
+#include "items.h"
 #include "network_voice.h"
+#include "object_datum.h"
+#include "object_kinds.h"
 #include "object_markers.h"
+#include "online_host.h"
 #include "player_queries.h"
 #include "system_link_test_host.h"
 #include "test_checks.h"
+#include "unit_record.h"
+#include "vehicle_tag_definition.h"
+#include "weapons.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -32,7 +42,16 @@ enum
 	UNITS = 1,
 	WEAPON = 50,
 	VEHICLES = 100,
-	OBJECT_SIZE = 0x400
+	OBJECT_SIZE = 0x400,
+	/* and what lies in the game's table of objects: a weapon that somebody carries,
+	   one that lies free, a power-up and a grenade. Their numbers are as the game
+	   makes them: the place in the table, and 1 in the upper half */
+	THING_CARRIED = 0,
+	THING_WEAPON = 1,
+	THING_POWER_UP = 2,
+	THING_GRENADE = 3,
+	THINGS = 4,
+	THING_IDENTIFIER = 1
 };
 static const real SEAT_UPRIGHT = 0.5f, FIRE_AIM = 0.5f;
 static const long SEAT_LINE_RAY = 0, SHOT_RAY = 0;
@@ -61,8 +80,18 @@ static unsigned int laid_at[CARS];
 static long laid[CARS];				/* how often each was laid on its roof */
 static bool this_copy_leads;
 
+static byte thing_bytes[THINGS][OBJECT_SIZE];
+static s_object_header_datum thing_headers[THINGS];
+static s_record_pool thing_pool;
+s_record_pool *g_object_headers = &thing_pool;
+static byte thing_tags[2][sizeof(s_pickup_equipment_tag)];	/* the power-up's and the grenade's */
+static s_tag_instance tag_instances[2];
+s_tag_instance *g_tag_instances = tag_instances;
+
 static byte *object_data(long object)
 {
+	if (object != NONE && object >> 16 == THING_IDENTIFIER)
+		return thing_bytes[object & 0xffff];
 	return object >= UNITS && object < UNITS + PEOPLE ? unit_bytes[object - UNITS] : object == WEAPON ? weapon_bytes :
 		object >= VEHICLES && object < VEHICLES + CARS ? car_bytes[object - VEHICLES] : NULL;
 }
@@ -75,16 +104,43 @@ static void put_object(long object, real x, real y, real radius)
 	memcpy(object_data(object) + 0x30, ball, sizeof(ball));
 }
 
+static s_unit_record *unit_bytes_of(long player) { return (s_unit_record *)unit_bytes[player]; }
+static real thing_place(long thing) { return 200.0f + 50.0f * (real)thing; }		/* its x */
+static const s_unit_record *unit_data(long unit) { return (const s_unit_record *)object_data(unit); }
+
+static void lay_things_about(void)
+{
+	for (long i = 0; i < THINGS; i++)
+	{
+		s_object_common_datum *thing = (s_object_common_datum *)thing_bytes[i];
+		thing->parent_index = NONE;
+		thing->type = i < THING_POWER_UP ? _object_kind_weapon : _object_kind_equipment;
+		thing->definition_index = i == THING_GRENADE;
+		thing_headers[i].identifier = THING_IDENTIFIER;
+		thing_headers[i].object = thing;
+		put_object(THING_IDENTIFIER << 16 | i, thing_place(i), 0.0f, 0.1f);
+	}
+	((s_weapon_firing_view *)thing_bytes[THING_CARRIED])->item_flags = k_item_carried_flag;
+	((s_pickup_equipment_tag *)thing_tags[0])->kind = _equipment_camouflage;
+	((s_pickup_equipment_tag *)thing_tags[1])->kind = _equipment_grenade;
+	tag_instances[0].bytes = thing_tags[0];
+	tag_instances[1].bytes = thing_tags[1];
+	thing_pool.data = (byte *)thing_headers;
+	thing_pool.size = sizeof(thing_headers[0]);
+	thing_pool.maximum_count = THINGS;
+}
+
 static void make_the_world(void)
 {
 	static const real forward[3] = {1.0f, 0.0f, 0.0f}, up[3] = {0.0f, 0.0f, 1.0f};
 	for (long i = 0; i < PEOPLE; i++)
 	{
 		put_object(UNITS + i, 100.0f + 3.0f * (real)i, 0.0f, 0.5f);
-		*(long *)(unit_bytes[i] + 0x218) = WEAPON;
+		unit_bytes_of(i)->weapon_object_indices[0] = WEAPON;
+		unit_bytes_of(i)->secondary_weapon_index = NONE;
 		rides_in[i] = NONE;
 	}
-	*(short *)(weapon_bytes + 0x22c) = 30;		/* its rounds */
+	((s_weapon_firing_view *)weapon_bytes)->magazines[0].rounds_loaded = 30;
 	for (long k = 0; k < CARS; k++)
 	{
 		put_object(VEHICLES + k, 20.0f * (real)k, 50.0f, 1.0f);
@@ -132,6 +188,7 @@ void __stdcall player_find_interaction_target(long, void *) {}
 static void unit_get_eye_position(long, point3f *eye) { memset(eye, 0, sizeof(*eye)); }
 static void player_control_point_view(long, vector3f const *) {}
 bool weapon_has_ammunition(long) { return true; }
+bool weapon_can_dual_wield(long) { return true; }
 short player_control_requested_magnification_index(long) { return NONE; }
 
 /* ---- the full house test's own helpers ---- */
@@ -168,6 +225,7 @@ static const byte *seat_definition(const byte *, long seat)
 	*(dword *)driver = 1 << 2;
 	return seat == 0 ? driver : NULL;
 }
+static const s_unit_definition *unit_definition(const s_unit_record *) { return NULL; }
 static bool vehicle_barrel_firing(long) { return false; }
 static long driven_by(long player) { return rides_in[player]; }
 static bool ground_at(real, real, real, real *ground) { *ground = 0.0f; return true; }
@@ -179,7 +237,14 @@ static bool drawn_place(long player, long *unit, real *place) { *unit = player_u
 /* ignores requests to turn a player's view in the made-up world */
 static void look_along(long, vector3f const *) {}
 static int port_window_mouse_aims(int) { return 0; }
-static bool objective_put(long player, const real *place) { put_object(UNITS + player, place[0], place[1], 0.5f); return true; }
+/* puts one of the made-up people at a place, and nobody else */
+static bool objective_put(long player, const real *place)
+{
+	if (player >= PEOPLE)
+		return false;
+	put_object(UNITS + player, place[0], place[1], 0.5f);
+	return true;
+}
 /* always finds a place the requested distance along the x axis from the given point */
 static bool objective_in_sight(const real *middle, long, real apart, real, real *place)
 {
@@ -189,6 +254,7 @@ static bool objective_in_sight(const real *middle, long, real apart, real, real 
 }
 static bool objective_beside(const real *middle, long turn, real *place) { return objective_in_sight(middle, turn, 2.5f, 0.6f, place); }
 static unsigned int marked(unsigned int now) { return (now - 1) | 1; }
+static unsigned int objective_put_at[PLAYERS];
 
 static bool drive_asked;
 static real jump_way[2], jump_fastest;
@@ -232,9 +298,41 @@ int PORT_LINK_TEST_CALL port_link_test_read(const char *name, void *data, int)
 	return -1;
 }
 
+/* ---- voice: every player has a headset, and only what a check says comes from it ---- */
+
+static const real VOICE_REACH = 9.5f;
+static struct { long own_mask; } house = {1};		/* this copy has the first player */
+static bool objective_teams;
+static unsigned int frames_came[PEOPLE];
+
+static long voice_get_player_mask(void) { return (1 << PEOPLE) - 1; }
+dword voice_get_local_player_mask(void) { return house.own_mask; }
+static long voice_get_connected_members(void) { return (1 << PEOPLE) - 1; }
+long voice_read_enabled_mask(void) { return (1 << PEOPLE) - 1; }
+static bool voice_position(long player, real *place) { return player_unit_position(player, place); }
+static real voice_reach(void) { return VOICE_REACH; }
+static bool muted_pair(long, long) { return false; }
+void PORT_NET_CALL port_voice_talk(int, int) {}
+void PORT_NET_CALL port_voice_heard_anew(unsigned int) {}
+int PORT_NET_CALL port_voice_heard_from(unsigned int talker, port_voice_heard *heard)
+{
+	memset(heard, 0, sizeof(*heard));
+	heard->frames = heard->off[0] = frames_came[talker];
+	return 0;
+}
+static void step(const char *) {}
+static void frame(void) {}
+static void pace(void) {}
+static void tell(const char *, const char *) {}
+static const char *client_file(const char *name) { return name; }
+static void wait_for_files(const char *, const char *, long, long, unsigned int) {}
+
 #include "full_house_test_board.h"
+#include "full_house_test_looks.h"
 #include "full_house_test_hits.h"
 #include "full_house_test_drive.h"
+#include "full_house_test_voice.h"
+#include "full_house_test_voice_map.h"
 
 /* ---- the checks ---- */
 
@@ -321,6 +419,70 @@ static void every_copy_hears_of_a_meeting(void)
 	check(meetings_of_a_play() > 0, "and of those that a client plans, once it leads in the host's place");
 }
 
+/* --finds: who has been put at what in a minute. Things lie apart from each other
+   by more than a player can reach */
+static void players_find_things(void)
+{
+	long at_weapon[PEOPLE] = {0}, at_power_up[PEOPLE] = {0}, elsewhere = 0;
+	unit_bytes_of(1)->secondary_weapon_index = 0;		/* the second player holds two already, */
+	rides_in[2] = NONE;
+	for (unsigned int end = world_clock + 60000; world_clock < end; world_clock += FRAME)
+	{
+		real at[3];
+		for (long i = 0; i < PEOPLE; i++)
+			put_object(UNITS + i, 0.0f, 0.0f, 0.5f);
+		finds_host_frame(FIND_WEAPON | FIND_POWER_UP, 1 << 2);		/* and the third is busy */
+		for (long i = 0; i < PEOPLE; i++)
+		{
+			player_unit_position(i, at);
+			at_weapon[i] += at[0] == thing_place(THING_WEAPON);
+			at_power_up[i] += at[0] == thing_place(THING_POWER_UP);
+			elsewhere += at[0] == thing_place(THING_CARRIED) || at[0] == thing_place(THING_GRENADE);
+		}
+	}
+	printf("put at the weapon that lies free: %ld, %ld and %ld times; at the power-up: %ld, %ld and %ld times; elsewhere %ld times\n",
+		at_weapon[0], at_weapon[1], at_weapon[2], at_power_up[0], at_power_up[1], at_power_up[2], elsewhere);
+	check(at_weapon[0] > 2 && at_power_up[0] + at_power_up[1] > 2, "players are put at a weapon that lies free, and at a power-up");
+	check(!at_weapon[1] && !at_weapon[2] && !at_power_up[2] && !elsewhere,
+		"at the weapon nobody who holds two, and nobody who is busy anywhere, nor anybody at a grenade or at what somebody carries");
+	unit_bytes_of(1)->secondary_weapon_index = NONE;
+}
+
+/* --voice: a minute in which each talker is far away in its own turn, and stands
+   beside this copy's player until PARTED milliseconds before it; its voice still
+   comes for so long after that. The milliseconds heard of talkers that this copy
+   holds for never in reach */
+static unsigned int far_talk_of_a_minute(unsigned int parted, unsigned int lasts)
+{
+	house_talks = true;
+	house_turn_known = house_turn_on = false;
+	house_turns_heard = house_ms_far_heard = house_ms_heard = 0;
+	memset(house_maybe_until, 0, sizeof(house_maybe_until));
+	house_clock = world_clock;
+	house_play_from = world_clock - HOUSE_MAP_FROM;
+	put_object(UNITS, 0.0f, 0.0f, 0.5f);
+	for (unsigned int passed = 0; passed < 60000; passed += PORT_VOICE_FRAME_MILLISECONDS)
+	{
+		unsigned int into = passed % HOUSE_MAP_TURN;
+		long talker = (long)(passed / HOUSE_MAP_TURN) % PEOPLE, next = (talker + 1) % PEOPLE;
+		for (long i = 1; i < PEOPLE; i++)
+			put_object(UNITS + i, i == talker || (i == next && into >= HOUSE_MAP_TURN - parted) ? 60.0f : 3.0f * (real)i, 0.0f, 0.5f);
+		frames_came[talker] += into >= HOUSE_MAP_QUIET && into + parted < lasts;
+		house_voice_frame();
+		world_clock += PORT_VOICE_FRAME_MILLISECONDS;
+	}
+	house_talks = false;
+	printf("talkers that part %u ms before their turns and are heard for %u ms more: %ld turns of others, %u ms came, %u of them from out of reach\n",
+		parted, lasts, house_turns_heard, house_ms_heard, house_ms_far_heard);
+	return house_ms_far_heard;
+}
+
+static void a_copy_knows_who_was_near(void)
+{
+	check(far_talk_of_a_minute(20, 900) == 0 && house_ms_heard > 0, "who was near until just before its turn may still be heard for a while");
+	check(far_talk_of_a_minute(2000, 2900) > 0, "but not who has been far away for longer");
+}
+
 int __cdecl main(void)
 {
 	session()->player_count = PEOPLE;
@@ -328,10 +490,13 @@ int __cdecl main(void)
 		session()->players[i].member_index = session_players[i].member_index = i;
 	world_time.game_time = 1000;
 	make_the_world();
+	lay_things_about();
 	every_vehicle_is_laid_on_its_roof(true, "with nothing but vehicles on their roofs, every vehicle has its turn");
 	every_vehicle_is_laid_on_its_roof(false, "and with drivers in between");
 	a_driver_backs_off();
+	players_find_things();
 	every_copy_hears_of_a_meeting();
+	a_copy_knows_who_was_near();
 	printf("%d of %d checks pass\n", checks - failures, checks);
 	return failures != 0;
 }

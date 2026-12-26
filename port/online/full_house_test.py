@@ -8,6 +8,8 @@ players on 2 to 16 copies of the game, and somebody who leaves.
     python3 port/online/full_house_test.py --drive-d DIR --reuse --scene host-leaves   # in the game
     python3 port/online/full_house_test.py --drive-d DIR --reuse --scene lobby         # the host leaves in the lobby
     python3 port/online/full_house_test.py --drive-d DIR --reuse --scene sleeps        # a client's PC sleeps for a minute in the game
+    python3 port/online/full_house_test.py --drive-d DIR --reuse --players 1 --scene boot --map-seconds 90    # a client kills its own team
+    python3 port/online/full_house_test.py --drive-d DIR --reuse --copies 3 --players 2 --time-limit 60 --finds --map every
     python3 port/online/full_house_test.py --drive-d DIR --reuse --copies 16 --players 1
     python3 port/online/full_house_test.py --drive-d DIR --reuse --copies 2 --players 1
     python3 port/online/full_house_test.py --drive-d DIR --reuse --copies 16 --players 1 --voice --windows 4
@@ -74,6 +76,18 @@ same player in the same seat (full_house_test_board.h). With --drive they get
 into vehicles and drive at each other at full speed (full_house_test_drive.h).
 The map has to have a switch, or vehicles with a seat for that.
 
+In every game each copy writes down what everybody looks like there: the name,
+colours and emblem, the weapon in each hand, camouflage and an overshield
+(full_house_test_looks.h). It has to be the same on all copies. With --finds
+players are put where second weapons and power-ups lie, and take them. Every copy
+also has to get each announcement of the host's once: who killed whom, a flag
+taken, a new leader (full_house_test_messages.h). And each counts the kinds of
+messages that came to it: the last two lines say which the run had, and which it
+did not test.
+
+With --scene boot one player of a team kills another three times. The dead one
+has the game boot its killer, and the others play on (full_house_test_boot.h).
+
 With --delay, --spread, --loss and --swap the network is a worse one, or with
 --far only the ways to and from the copies it names. Each copy writes down who
 jumps on its screen, on foot or with a vehicle (full_house_test_jumps.h). How
@@ -81,14 +95,16 @@ much they jump is told and not judged.
 
 With --hits players of two copies meet again and again and one fires at the
 other: when does the hit count, when does who fired see it, do all copies say the
-same, and do those that only look on show the shots (full_house_test_hits.h). "--hits 8,17,blow,grenade" plays a game
-for each way: the weapons of these numbers in the game's own setting for the
-first weapon (8 the rocket launcher, 17 the sword), blows, grenades. With
---mouse the first player of the named copies aims with the mouse itself, which
+same, and do those that only look on show the shots (full_house_test_hits.h).
+"--hits 8,17,blow,grenade" plays a game for each way: the weapons of these numbers
+in the game's own setting for the first weapon (8 the rocket launcher, 17 the
+sword), blows, grenades. With --mouse the first player of the named copies aims with the mouse itself, which
 the game gives no help with the aim (full_house_test_mouse.h): "--hits
 beside,scope" aims a rifle a little beside the other, the second time through
 its scope, so that only that help makes a hit. "needles" and "charged" aim
-beside too, with what flies after its target, and hit with either.
+beside too, with what flies after its target, and hit with either. "pair" fires a
+weapon in each hand, "second" only the one in the second hand, and "stick" throws
+grenades that stick to who is hit.
 
 With --slow the named copies take longer for each frame, as a slow PC does.
 
@@ -136,9 +152,9 @@ BY_TEAMS = KINDS[4:]
 WITH_THINGS = ("ball", "flag", "bomb")
 ROUNDS = 4                                        # a ready-made variant is cut to three rounds; their overtime comes on top
 BOARD = ("all", "roofs")
-WAYS = {"start": 0, "blow": 100, "grenade": 101, "beside": 102, "scope": 103, "needles": 104, "charged": 105}   # what the meetings of --hits
-                                                  # are fought with, by full_house_test_hits.h's numbers
-SCENES = ("whole", "client-leaves", "host-leaves", "lobby", "joins", "sleeps")
+WAYS = {"start": 0, "blow": 100, "grenade": 101, "beside": 102, "scope": 103, "needles": 104, "charged": 105,
+        "pair": 106, "second": 107, "stick": 108}                # what the meetings of --hits are fought with, by full_house_test_hits.h's numbers
+SCENES = ("whole", "client-leaves", "host-leaves", "lobby", "joins", "sleeps", "boot")
 START_SECONDS = 300                               # from the start to the map, at most
 END_SECONDS = 420                                 # from the end of the first play in the map to the end
 GAMES = 16                                        # one after another, at most
@@ -213,6 +229,10 @@ def same_games(args, exchange, names):
         return good
     if args.scene in ("host-leaves", "lobby"):
         names = names[1:]
+    elif args.scene == "boot":
+        booted = [name for name in names if os.path.exists(os.path.join(exchange, name + "-booted"))]
+        print("  booted for killing its own team: %s" % (", ".join(booted) or "nobody"))
+        good, names = good and len(booted) == 1, [name for name in names if name not in booted]
     for number, kind in enumerate(args.kinds, 1):
         later = "-%d" % number if number > 1 else ""
         if number > 1:
@@ -226,9 +246,12 @@ def same_games(args, exchange, names):
         if args.hits:
             print("  fought with: %s" % args.ways[number - 1])
             good = compare.same_hits(exchange, names, args.far.split(","), later, args.ways[number - 1]) and good
+        good = compare.same_looks(exchange, names, later, args.finds) and good
+        good = compare.same_words(exchange, names, later) and good
         good = compare.same_jumps(exchange, names, later) and good
         good = compare.same_world(exchange, names, later) and good
         good = compare.same_results(exchange, names, len(names) * args.players, later) and good
+    compare.messages_that_came(exchange, names)
     return good
 
 
@@ -238,7 +261,7 @@ def settings(args, name, number, each, folder, on_windows):
     numbers = {"MEMBERS": each, "CLIENT": number % each, "LOCAL": args.players, "HOUSES": args.houses, "SCENE": SCENES.index(args.scene),
                "MAP_SECONDS": args.map_seconds, "TIME_LIMIT": args.time_limit if args.scene == "whole" else 0, "REST": args.rest * 1000,
                "SWITCH": args.switch, "BOARD": BOARD.index(args.board) + 1 if args.board else 0, "HITS": args.hits is not None,
-               "DRIVE": args.drive}
+               "DRIVE": args.drive, "FINDS": args.finds}
     for game, kind in enumerate(args.kinds, 1):
         later = game if game > 1 else ""
         numbers["VARIANT%s" % later] = KINDS.index(compare.kind_of(kind))
@@ -451,7 +474,7 @@ def options():
                     help="the folder with the game's maps/ (default: HALO2_PORT_DRIVE_D)")
     ap.add_argument("--map", default=None, metavar="NAME,NAME", help="the map's name, or one for each game, or \"every\": "
                     "a game on each multiplayer map there (default: the first of them)")
-    ap.add_argument("--scene", choices=SCENES, default="whole", help="who leaves, and when (default: nobody)")
+    ap.add_argument("--scene", choices=SCENES, default="whole", help="who leaves, and when, or is booted (default: nobody)")
     ap.add_argument("--type", default="slayer", metavar="KIND", help="the kind of game: %s; KIND:N is the N-th of the "
                     "game's own ready-made variants of it, from 1 (default: slayer)" % ", ".join(KINDS))
     ap.add_argument("--then", default="", metavar="KIND,KIND", help="games of these kinds after the first, by the same people (default: none)")
@@ -477,10 +500,12 @@ def options():
     ap.add_argument("--hits", nargs="?", const="start", metavar="WAY,WAY", help="players of two copies meet again and again, and one fires at the "
                     "other: how long until a hit counts; slayer, and nobody else shoots. A game for each way it names: start (the weapon the "
                     "kind of game gives, the default), blow, grenade, beside and scope (shots that hit only by the game's help with the "
-                    "aim), needles and charged (shots beside that fly after the other), or the "
+                    "aim), needles and charged (shots beside that fly after the other), pair and second (a weapon in each hand, "
+                    "and both fire, or only the second hand's), stick (grenades that stick to who is hit), or the "
                     "number of a weapon in the game's own setting, 3 to 18")
     ap.add_argument("--mouse", default="", metavar="COPY,COPY", help="with --hits: the first player of these copies aims with the mouse itself, "
                     "in a window that nobody sees")
+    ap.add_argument("--finds", action="store_true", help="players are put where second weapons and power-ups lie, and take them; slayer")
     ap.add_argument("--drive", action="store_true", help="players take vehicles and drive at each other at full speed, on a map that has some")
     ap.add_argument("--trace", action="store_true", help="a line for each datagram in each copy's output.txt")
     ap.add_argument("--voice", action="store_true", help="the first player of every copy has a headset, and they all talk")
@@ -531,10 +556,14 @@ def check_options(ap, args):
         ap.error("--mouse goes with --hits, and takes host, client, client2 and so on")
     if any(way not in WAYS and not (way.isdigit() and 3 <= int(way) <= 18) for way in args.ways):
         ap.error("--hits takes %s, and numbers from 3 to 18" % ", ".join(WAYS))
+    if args.finds and (args.type != "slayer" or args.then or args.hits or args.board or args.drive):
+        ap.error("--finds goes with games of slayer alone")
     if args.drive and args.board:
         ap.error("--drive and --board move the same vehicles: one of them")
     if compare.kind_of(args.type) != "slayer" and args.scene not in ("whole", "client-leaves", "host-leaves"):
         ap.error("--type goes with a game that is played, and nobody asleep")
+    if args.scene == "boot" and (args.copies not in (4, 6, 8) or args.players > 1 or args.houses > 1 or args.map_seconds < 90):
+        ap.error("--scene boot takes 4, 6 or 8 copies with a player each, in two teams, and --map-seconds of 90 or more")
     if args.vpn and (args.one_pc or args.scene == "sleeps"):
         ap.error("--vpn goes with a PC for each copy, and nobody asleep")
     if args.one_pc and (args.copies > 4 or args.scene == "sleeps"):
@@ -554,7 +583,7 @@ def check_options(ap, args):
     args.ways = [args.ways[i % len(args.ways)] for i in range(games if args.ways else 0)]
     if any(not re.fullmatch("(%s)(:[1-9][0-9]?)?" % "|".join(KINDS), kind) for kind in kinds) or games > GAMES or games > 1 and args.scene != "whole":
         ap.error("--type takes one of %s, or one of them and :N; --then and --map up to %d games, after a whole one" % (", ".join(KINDS), GAMES))
-    if len(maps) > 1 or any(compare.kind_of(kind) in BY_TEAMS or ":" in kind for kind in kinds):
+    if len(maps) > 1 or args.scene == "boot" or any(compare.kind_of(kind) in BY_TEAMS or ":" in kind for kind in kinds):
         args.map = "tables/" + args.map if args.map else "tables"      # they say how many teams a map takes
     args.map = args.map or there[0]
 

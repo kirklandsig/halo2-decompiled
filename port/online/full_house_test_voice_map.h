@@ -1,5 +1,5 @@
 /* port: the full house's voice turns in the map (full_house_test_voice.h says how
-   they go). full_house_test.cpp includes this file and nothing else does. */
+   they go). full_house_test.cpp and full_house_plans_test.cpp include this file. */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_VOICE_MAP_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_VOICE_MAP_H
 
@@ -40,9 +40,9 @@ static void house_turn_ends(void)
 			house_ms_far_heard += heard;
 		/* a map's talk without the radio is for the speakers: the headset is not to play it a second time */
 		house_turns_twice += !house_turn.radio && house_frames_off(talker) - house_turn.mark[t].off[0] != frames_heard;
-		if (!right)
-			printf("%svoice turn %ld: player %ld: %u ms of its talk came, %u of them spoiled; surely in reach for %u ms, perhaps for %u\n", who,
-				house_turn.turn, talker, heard, spoiled, sure, maybe);
+		if (!right || (maybe == 0 && heard))
+			printf("%svoice turn %ld: player %ld: %u ms of its talk came, %u of them spoiled; surely in reach for %u ms, perhaps for %u, "
+				"%.1f away at the nearest\n", who, house_turn.turn, talker, heard, spoiled, sure, maybe, house_turn.least[t]);
 	}
 	house_turn_on = false;
 }
@@ -68,15 +68,16 @@ static bool house_turn_begins(long turn, bool seen, unsigned int now)
 	for (int t = 0; t < 2; t++)
 		if (house_turn.talker[t] != NONE)
 			house_mark(house_turn.talker[t], &house_turn.mark[t]);
+	house_turn.least[0] = house_turn.least[1] = 1000.0f;
 	return true;
 }
 
-/* whether this copy's players are surely in reach of a turn's talker now, and
-   whether one may be: *sure and *maybe */
-static void house_in_reach(int t, bool *sure, bool *maybe)
+/* by where this copy has everybody: whether one of its players is surely in reach
+   of a talker now, and whether one may be. A talker's voice may come for a while
+   after that (house_maybe_until). Returns how far away the nearest player is */
+static real house_in_reach(long talker, unsigned int now, bool *sure, bool *maybe)
 {
-	long talker = house_turn.talker[t];
-	real there[3], here[3];
+	real there[3], here[3], least = 1000.0f;
 	bool known = voice_position(talker, there), talker_lives = voice_player_is_alive(talker);
 	*sure = *maybe = false;
 	for (long i = 0; i < PLAYERS; i++)
@@ -90,22 +91,16 @@ static void house_in_reach(int t, bool *sure, bool *maybe)
 			continue;
 		}
 		real apart = separation(there, here);
+		if (apart < least)
+			least = apart;
 		if (lives && talker_lives && player_unit(i, NULL) != NONE && player_unit(talker, NULL) != NONE && apart < voice_reach() - HOUSE_EDGE)
 			*sure = true;
 		if (apart < voice_reach() + HOUSE_EDGE)
 			*maybe = true;
 	}
-	house_turn.near[t] = house_turn.near[t] || *maybe;
-	house_turn.cut[t] = house_turn.cut[t] || !talker_lives;
-	/* by radio a talker that lives has its whole team, however far
-	   (voice_observer_update_talk_button 0x57620,
-	   voice_observer_update_local_talkers 0x57360) */
-	for (long i = 0; house_turn.radio && i < PLAYERS; i++)
-		if ((house.own_mask >> i & 1) && !muted_pair(i, talker) && voice_players_on_same_side(i, talker))
-		{
-			house_turn.mate[t] = *maybe = true;
-			*sure = *sure || (!house_turn.cut[t] && voice_player_is_alive(i));
-		}
+	if (*maybe)
+		house_maybe_until[talker] = (now + HOUSE_MAYBE_AFTER) | 1;
+	return least;
 }
 
 /* the time in which a turn's talker had to be heard here, and that in which it
@@ -113,16 +108,29 @@ static void house_in_reach(int t, bool *sure, bool *maybe)
 static void house_reach_adds_up(int t, unsigned int now, unsigned int passed, bool talking)
 {
 	bool sure, maybe;
-	house_in_reach(t, &sure, &maybe);
+	long talker = house_turn.talker[t];
+	real apart = house_in_reach(talker, now, &sure, &maybe);
+	if (apart < house_turn.least[t])
+		house_turn.least[t] = apart;
+	house_turn.near[t] = house_turn.near[t] || maybe;
+	house_turn.cut[t] = house_turn.cut[t] || !voice_player_is_alive(talker);
+	/* by radio a talker that lives has its whole team, however far
+	   (voice_observer_update_talk_button 0x57620,
+	   voice_observer_update_local_talkers 0x57360) */
+	for (long i = 0; house_turn.radio && i < PLAYERS; i++)
+		if ((house.own_mask >> i & 1) && !muted_pair(i, talker) && voice_players_on_same_side(i, talker))
+		{
+			house_turn.mate[t] = true;
+			house_maybe_until[talker] = (now + HOUSE_MAYBE_AFTER) | 1;
+			sure = sure || (!house_turn.cut[t] && voice_player_is_alive(i));
+		}
 	if (!sure)
 		house_turn.sure_since[t] = 0;
 	else if (!house_turn.sure_since[t])
 		house_turn.sure_since[t] = marked(now);
-	if (maybe)
-		house_turn.maybe_until[t] = (now + HOUSE_MAYBE_AFTER) | 1;
 	if (talking && house_turn.sure_since[t] && now - house_turn.sure_since[t] >= HOUSE_SURE_AFTER)
 		house_turn.sure[t] += passed;
-	if (house_turn.maybe_until[t] && (int)(house_turn.maybe_until[t] - now) > 0)
+	if (house_maybe_until[talker] && (int)(house_maybe_until[talker] - now) > 0)
 		house_turn.maybe[t] += passed;
 }
 
@@ -156,6 +164,13 @@ static void house_voice_frame(void)
 	for (int t = 0; t < 2; t++)
 		if (house_turn.talker[t] != NONE && house_turn.talker[t] != house_own_talker)
 			house_reach_adds_up(t, now, passed, talking);
+	/* who talks next may have been near until just before its turn */
+	for (long k = 0; k < house_talker_count; k++)
+	{
+		bool sure, maybe;
+		if (house_talkers[k] != house_own_talker && house_talkers[k] != house_turn.talker[0] && house_talkers[k] != house_turn.talker[1])
+			house_in_reach(house_talkers[k], now, &sure, &maybe);
+	}
 }
 
 /* the play is over: the checks of all its turns, which are counted anew after it */

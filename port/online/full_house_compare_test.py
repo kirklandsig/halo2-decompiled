@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """port/online/full_house_compare_test.py: full_house_compare.py has to find a
 copy that is wrong, in what the games say of a ball and the players' scores, in
-where a flag, a vehicle or a machine is, and in who hit whom. Made-up lists
-take the place of the copies', most with one thing wrong, and some with
-nothing wrong.
+where a flag, a vehicle or a machine is, in who hit whom, in what a player
+looks like and in what the announcer says. Made-up lists take the place of the
+copies', most with one thing wrong, and some with nothing wrong.
 
     python3 port/online/full_house_compare_test.py      # needs nothing, no time
 
@@ -315,6 +315,71 @@ def roofs_judged_right(good, client):
             return compare.same_objective(exchange, ["host", "client"], "", "", "-rides") == good, said.getvalue()
 
 
+def looks(change=lambda clock, key, value: (clock, key, value)):
+    """A copy's list of two players' looks: the first takes a second weapon, is
+    camouflaged and dies; the second has an overshield. CHANGE: what else this
+    copy has for a line, or None when it lacks it."""
+    first, second = 0, len(compare.LOOKS)
+    notes = [(1000, player + key, value) for player, name in ((first, 11), (second, 22)) for key, value in enumerate((name, name * 2, 7, -1, 0, 0))]
+    notes += [(20000, first + compare.SECOND_WEAPON, 7), (30000, first + compare.CAMOUFLAGE, 1), (32000, second + compare.OVERSHIELD, 1),
+              (50000, second + compare.OVERSHIELD, 0)]
+    notes += [(60000, first + key, -1) for key in range(compare.EMBLEM, len(compare.LOOKS))]
+    return [line for line in (change(*note) for note in notes) if line]
+
+
+LOOKS = (
+    ("everybody looks the same 0.3 s later", True, looks(lambda clock, key, value: (clock + 300, key, value))),
+    ("another colour on one copy", False, looks(lambda clock, key, value: (clock, key, 12 if key == compare.NAME else value))),
+    ("no emblem on a body", False, looks(lambda clock, key, value: (clock, key, -1 if key == compare.EMBLEM else value))),
+    ("a second weapon that one copy never shows", False,
+     looks(lambda clock, key, value: None if key == compare.SECOND_WEAPON and value > 0 else (clock, key, value))),
+    ("a camouflaged player whom one copy still sees", False,
+     looks(lambda clock, key, value: None if key == compare.CAMOUFLAGE and value == 1 else (clock, key, value))),
+    ("an overshield that ends 5 s late", False,
+     looks(lambda clock, key, value: (clock + 5000 * (key > len(compare.LOOKS) and clock == 50000), key, value))),
+    ("a player whom one copy lacks", False, looks(lambda clock, key, value: (clock, key, value) if key < len(compare.LOOKS) else None)),
+)
+
+
+def looks_judged_right(good, client):
+    with tempfile.TemporaryDirectory() as folder:
+        for name, notes in zip(COPIES, (looks(), looks(), client)):
+            with open(os.path.join(folder, name + "-looks"), "w") as f:
+                f.writelines("%d 0 %d %d\n" % note for note in sorted(notes) + [(END, -1, 0)])
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            right = compare.same_looks(folder, COPIES, finds=True) == good
+        return right, said.getvalue()
+
+
+def words(change=lambda clock, word: [(clock, word)]):
+    """A copy's announcements: four kills, the last two the same, and a new leader."""
+    kills = [(20000, (1, 0, 3)), (40000, (1, 2, 1)), (60000, (1, 3, 0)), (75000, (1, 3, 0)), (75000, (7, 3, -1))]
+    host = [(clock, (0, subtype, -1, cause, -1, effect, -1, 0, -1)) for clock, (subtype, cause, effect) in kills]
+    return [line for clock, word in host for line in change(clock, word)]
+
+
+WORDS = (
+    ("announcements 0.1 s later", True, words(lambda clock, word: [(clock + 100, word)])),
+    ("one that came at the third try", True, words(lambda clock, word: [(clock + 3000 * (clock == 40000), word)])),
+    ("a kill that one copy never heard of", False, words(lambda clock, word: [(clock, word)] * (clock != 40000))),
+    ("a kill told twice", False, words(lambda clock, word: [(clock, word)] * (1 + (clock == 60000)))),
+    ("a kill by somebody else", False, words(lambda clock, word: [(clock, word[:3] + (2,) + word[4:] if clock == 20000 else word)])),
+)
+
+
+def words_judged_right(good, client):
+    with tempfile.TemporaryDirectory() as folder:
+        for name, lines in zip(COPIES, (words(), words(), client)):
+            with open(os.path.join(folder, name + "-words"), "w") as f:
+                f.writelines(" ".join(map(str, (clock,) + word)) + "\n" for clock, word in lines)
+                f.write("1000 %d\n" % END)
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            right = compare.same_words(folder, COPIES) == good
+        return right, said.getvalue()
+
+
 def main():
     random.seed(5)
     wrong = 0
@@ -339,6 +404,12 @@ def main():
             print(said)
     for name, good, client in ROOFS:
         right, said = roofs_judged_right(good, client)
+        wrong += not right
+        print("%-6s  %s: %s" % ("ok" if right else "FAILED", name, "agrees" if good else "found wrong"))
+        if not right:
+            print(said)
+    for name, good, client, judged in [case + (looks_judged_right,) for case in LOOKS] + [case + (words_judged_right,) for case in WORDS]:
+        right, said = judged(good, client)
         wrong += not right
         print("%-6s  %s: %s" % ("ok" if right else "FAILED", name, "agrees" if good else "found wrong"))
         if not right:
