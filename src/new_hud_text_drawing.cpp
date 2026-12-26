@@ -35,7 +35,7 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 {
 	s_hud_player_status const *status = (s_hud_player_status const *)status_data;
 	s_text_widget const *widget = (s_text_widget const *)widget_data;
-	/* Written this way to match the original's code. */
+	/* The original keeps these on the stack; taking the address does that here. */
 	(void)&user_index; (void)&status; (void)&widget; (void)&input_values;
 	if (widget->text && widget->shader_tag_index != NONE)
 	{

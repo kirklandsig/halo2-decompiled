@@ -32,7 +32,8 @@
 extern struct s_hopper_file_request_definition g_matchmaking_hopper_file_request;
 /* The request starts with a pending message header. Kind 4 borrows up to 128 KB for the download. */
 enum { k_hopper_download_capacity = 0x20000 };
-s_matchmaking_hopper_request g_matchmaking_hopper_request = { (dword)&g_matchmaking_hopper_file_request, 0, 4, 0, 0, NONE, { NONE, NONE, 0 }, NONE, 0, 0, k_hopper_download_capacity };
+s_matchmaking_hopper_request g_matchmaking_hopper_request = { (dword)&g_matchmaking_hopper_file_request, 0, 4, 0, 0,
+	NONE, { NONE, NONE, 0 }, NONE, 0, 0, k_hopper_download_capacity };
 s_matchmaking_hopper g_matchmaking_hoppers[k_matchmaking_hopper_count];
 
 // Hoppers for players set limits for the whole game, hoppers for teams set them per team.
@@ -207,7 +208,9 @@ long matchmaking_hopper_get_team_count(s_matchmaking_hopper *hopper)
 // @retail 0x00193470
 bool matchmaking_hopper_is_party_limited(s_matchmaking_hopper *hopper)
 {
-	return hopper->type == _matchmaking_hopper_type_teams_party_of_team || hopper->type == _matchmaking_hopper_type_players_alone || hopper->type == _matchmaking_hopper_type_teams_party_limits;
+	return hopper->type == _matchmaking_hopper_type_teams_party_of_team ||
+		hopper->type == _matchmaking_hopper_type_players_alone ||
+		hopper->type == _matchmaking_hopper_type_teams_party_limits;
 }
 
 // In these hoppers one party can fill the entire game.
@@ -220,13 +223,15 @@ bool matchmaking_hopper_allows_any_party(s_matchmaking_hopper *hopper)
 // @retail 0x001934b0
 bool matchmaking_hopper_has_teams(s_matchmaking_hopper *hopper)
 {
-	return hopper->type == _matchmaking_hopper_type_teams_party_of_team || hopper->type == _matchmaking_hopper_type_teams || hopper->type == _matchmaking_hopper_type_teams_party_limits;
+	return hopper->type == _matchmaking_hopper_type_teams_party_of_team ||
+		hopper->type == _matchmaking_hopper_type_teams || hopper->type == _matchmaking_hopper_type_teams_party_limits;
 }
 
 // @retail 0x001934d0
 bool matchmaking_hopper_has_party_teams(s_matchmaking_hopper *hopper)
 {
-	return (hopper->type == _matchmaking_hopper_type_teams_party_limits && hopper->teams.party_team_limits) || hopper->type == _matchmaking_hopper_type_teams_party_of_team;
+	return (hopper->type == _matchmaking_hopper_type_teams_party_limits && hopper->teams.party_team_limits) ||
+		hopper->type == _matchmaking_hopper_type_teams_party_of_team;
 }
 
 // The lowest rating that can meet a player with this one, from 0 to 127. The search works down while
@@ -399,7 +404,7 @@ struct s_matchmaking_hopper_map_entry
 {
 	long unknown000;
 	long map_id;
-	char names[k_matchmaking_hopper_language_count][k_hopper_map_name_length * sizeof(wchar_t)];
+	char names[k_language_count][k_hopper_map_name_length * sizeof(wchar_t)];
 	long weight;
 	byte settings[sizeof(s_game_variant)];
 };
@@ -470,7 +475,8 @@ bool matchmaking_hopper_read_map_block(long index, s_matchmaking_hopper_map_bloc
 		matchmaking_hopper_file_get_reference(&file);
 		if (file_ref_open(&file, 1, &error))
 		{
-			if (file_ref_seek(&file, sizeof(g_matchmaking_hoppers) + index * sizeof(s_matchmaking_hopper_map_block), true) &&
+			if (file_ref_seek(&file, sizeof(g_matchmaking_hoppers) + index * sizeof(s_matchmaking_hopper_map_block),
+				true) &&
 				file_ref_read(&file, sizeof(*block), block, true))
 			{
 				result = true;
@@ -490,7 +496,8 @@ bool matchmaking_hopper_get_name(long index, word *name)
 
 	if (matchmaking_hopper_valid(index))
 	{
-		utf8_string_to_utf16_string(g_matchmaking_hoppers[index].names[get_current_language()], name, k_matchmaking_hopper_name_length);
+		utf8_string_to_utf16_string(g_matchmaking_hoppers[index].names[get_current_language()], name,
+			k_matchmaking_hopper_name_length);
 		result = true;
 	}
 	return result;
@@ -503,34 +510,34 @@ bool matchmaking_hopper_get_description(long index, word *description)
 
 	if (matchmaking_hopper_valid(index))
 	{
-		utf8_string_to_utf16_string(g_matchmaking_hoppers[index].descriptions[get_current_language()], description, k_matchmaking_hopper_description_length);
+		utf8_string_to_utf16_string(g_matchmaking_hoppers[index].descriptions[get_current_language()], description,
+			k_matchmaking_hopper_description_length);
 		result = true;
 	}
 	return result;
 }
 
-// The cached status is 0 before a check, 1 if every map is present and 2 if a map is missing
-// or the map block cannot be read.
+// Finds out whether this machine has all maps of a hopper and keeps the e_hopper_map_status.
 // @retail 0x194660
 long matchmaking_hopper_check_maps(long index)
 {
 	s_matchmaking_hopper_map_block block;
-	long status = 0;
+	long status = _hopper_map_status_unknown;
 
 	if (matchmaking_hoppers_available())
 	{
 		if (matchmaking_hopper_read_map_block(index, &block))
 		{
-			status = 1;
+			status = _hopper_map_status_present;
 			for (long i = 0; i < block.map_count; i++)
 			{
 				if (!level_find_multiplayer_map(block.maps[i].map_id))
-					status = 2;
+					status = _hopper_map_status_missing;
 			}
 		}
 		else
 		{
-			status = 2;
+			status = _hopper_map_status_missing;
 		}
 	}
 
@@ -538,11 +545,11 @@ long matchmaking_hopper_check_maps(long index)
 	return status;
 }
 
-// The first query checks the maps. An index of NONE returns 0. Other invalid choices return 3.
+// Gets the e_hopper_map_status of a hopper. The first query checks the maps. An index of NONE gives unknown.
 // @retail 0x192df0
 long matchmaking_hopper_get_map_status(long index)
 {
-	long status = 0;
+	long status = _hopper_map_status_unknown;
 
 	if (index != NONE)
 	{
@@ -550,7 +557,7 @@ long matchmaking_hopper_get_map_status(long index)
 		{
 			s_matchmaking_hopper *hopper = &g_matchmaking_hoppers[index];
 
-			if (matchmaking_hopper_is_valid(hopper) && hopper->map_status == 0)
+			if (matchmaking_hopper_is_valid(hopper) && hopper->map_status == _hopper_map_status_unknown)
 				matchmaking_hopper_check_maps(index);
 			if (matchmaking_hopper_is_valid(hopper))
 			{
@@ -558,7 +565,7 @@ long matchmaking_hopper_get_map_status(long index)
 				goto done;
 			}
 		}
-		status = 3;
+		status = _hopper_map_status_invalid_hopper;
 	}
 
 done:
@@ -798,7 +805,8 @@ void matchmaking_hopper_build_default_maps(s_matchmaking_hopper_map_block *block
 		presets = g_matchmaking_solo_map_table;
 		count = (long)(sizeof(g_matchmaking_solo_map_table) / sizeof(g_matchmaking_solo_map_table[0]));
 	}
-	else if (slot == _default_hopper_small_team || slot == _default_hopper_unrestricted_team || slot == 14 || slot == _default_hopper_small_whole_team)
+	else if (slot == _default_hopper_small_team || slot == _default_hopper_unrestricted_team || slot == 14 ||
+		slot == _default_hopper_small_whole_team)
 	{
 		presets = g_matchmaking_small_team_map_table;
 		count = (long)(sizeof(g_matchmaking_small_team_map_table) / sizeof(g_matchmaking_small_team_map_table[0]));
@@ -834,7 +842,7 @@ void matchmaking_hopper_build_default_maps(s_matchmaking_hopper_map_block *block
 			map->map_id = presets[i].map_id;
 			char *names = map->names[0];
 			memcpy(names, name, sizeof(name));
-			copy_bytes(names + sizeof(name), names, (k_matchmaking_hopper_language_count - 1) * sizeof(name));
+			copy_bytes(names + sizeof(name), names, (k_language_count - 1) * sizeof(name));
 			map->weight = presets[i].weight;
 			game_variant_build_matchmaking_preset(presets[i].preset, (s_game_variant *)map->settings);
 			flags_set_bit(&((s_game_variant *)map->settings)->rule_flags, _variant_tiebreaker_bit, false);
@@ -932,7 +940,8 @@ bool __stdcall game_variants_received(s_pending_message_header *header)
 			if (file)
 			{
 				long decompressed_size = 0;
-				if (zlib_block_decompress(data, size, (byte *)file, &decompressed_size) && matchmaking_hopper_file_write(file))
+				if (zlib_block_decompress(data, size, (byte *)file, &decompressed_size) &&
+					matchmaking_hopper_file_write(file))
 					result = true;
 				texture_cache_take_back_block((long)file);
 			}

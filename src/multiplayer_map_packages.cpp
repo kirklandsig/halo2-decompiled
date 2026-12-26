@@ -89,8 +89,8 @@ struct s_map_package
 	char path[k_level_path_length];
 	long map_id;
 	long unknown110;
-	wchar_t names[k_level_language_count][k_level_name_length];
-	wchar_t descriptions[k_level_language_count][k_level_description_length];
+	wchar_t names[k_language_count][k_level_name_length];
+	wchar_t descriptions[k_language_count][k_level_description_length];
 	long display_order;
 	byte flags;
 	byte unknownc59[3];

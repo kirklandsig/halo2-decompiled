@@ -113,12 +113,14 @@ char *__fastcall window_manager_campaign_map_name();
 /* Ends the edit and clears the working copy even if no profile is saved. */
 void __fastcall profile_edit_end();
 
-/* Leaves both sessions and ends the online logon. The online task screens of channel 1 (0xb6) forget the
+/* Leaves both sessions and ends the online logon. The online task screens in the dialogs' channel forget the
    tasks they wait for. */
 void __fastcall window_manager_sign_out();
 
+/* Opens the screen that waits for an online task, for one controller, or for all if the index names none.
+   finished and cancelled are the screen's callbacks (online_task_screen_callback). */
 void __fastcall online_task_screen_open(
-	long controller_index, long task_index, long callback, long value, long context);
+	long controller_index, long task_index, long finished, long cancelled, long callback_argument);
 
 /* What becomes of the clan details of the player selected before. */
 enum e_target_player_clan

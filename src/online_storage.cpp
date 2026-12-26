@@ -27,7 +27,8 @@ enum
 
 	k_storage_path_length = 0x100,             /* characters, with the zero at the end */
 	k_upload_timeout = 2 * 60 * 1000,          /* milliseconds */
-	k_upload_compression_level = 3
+	k_upload_compression_level = 3,
+	k_upload_buffer_version = 1
 };
 
 /* The service's numbers for the places where files are. */
@@ -42,7 +43,7 @@ enum
 struct s_upload_buffer_header
 {
 	long size;                                 /* of the header and the data */
-	long version;                              /* always 1 */
+	long version;                              /* k_upload_buffer_version */
 };
 
 struct s_http_connection;
@@ -121,7 +122,8 @@ wchar_t const *g_online_storage_test_prefix = g_online_storage_test_prefix_liter
 /* Builds the path of a file by its e_online_storage_owner. The game's own files are in a folder named after the
    build number, or "test" for a development machine. owner is the user or the team. */
 // @retail 0xb4120
-bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t const *filename, wchar_t *destination_buffer, dword *path_size)
+bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t const *filename,
+	wchar_t *destination_buffer, dword *path_size)
 {
 	bool result = true;
 	long facility;
@@ -180,29 +182,30 @@ bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t con
 
 #include "network_socket.h"
 
+/* the connection of an upload, as http_connection.cpp has it */
 struct s_http_connection
 {
-    s_network_address_and_port address;
-    char hostname[16];
-    s_transport_endpoint internal_endpoint;
-    s_transport_endpoint *endpoint;
-    byte unknown30[4];
-    char path[0x80];
-    byte unknownb4[0x634 - 0xb4];
-    long upload_header_length;
-    long upload_part_length;
-    long upload_ending_length;
-    byte unknown640[0x96c - 0x640];
-    long upload_file_length;
-    long upload_position;
-    char response[0x200];
-    long response_length;
-    long attempt_count;
-    long state;
-    s_http_connection();
-    bool connect(long address, word port, char const *path, bool flag);
-    bool receive(bool *complete);
-    bool send();
+	s_network_address_and_port address;
+	char hostname[16];
+	s_transport_endpoint internal_endpoint;
+	s_transport_endpoint *endpoint;
+	byte upload_kind[4];
+	char path[0x80];
+	byte unknownb4[0x634 - 0xb4];
+	long upload_header_length;
+	long upload_part_length;
+	long upload_ending_length;
+	byte unknown640[0x96c - 0x640];
+	long upload_file_length;
+	long upload_position;
+	char response[0x200];
+	long response_length;
+	long attempt_count;
+	long state;
+	s_http_connection();
+	bool connect(long address, word port, char const *path, bool use_connect_option);
+	bool receive(bool *complete);
+	bool send();
 };
 
 /* Startup constructs the game results connection and clears the following 0x1c bytes,
@@ -247,7 +250,8 @@ void online_result_upload_advance()
 	else
 	{
 		bool complete = false;
-		if (!http_connection_update(&g_online_result_upload_connection, &complete) || GetTickCount() >= g_upload_storage.expires)
+		if (!http_connection_update(&g_online_result_upload_connection, &complete) ||
+			GetTickCount() >= g_upload_storage.expires)
 			online_result_upload_record_failure();
 		else if (complete)
 			online_result_upload_finish();
@@ -311,7 +315,8 @@ static inline long storage_facility(long kind)
 	}
 }
 
-/* Gets the e_online_storage_status for an error of the service. */
+/* Gets the e_online_storage_status for an error of the service. The first code is the console's own for a lack of
+   memory; the rest are the service's. */
 static __forceinline long storage_error(HRESULT error)
 {
 	switch (error)
@@ -339,12 +344,12 @@ static __forceinline long storage_error(HRESULT error)
 }
 
 // Starts the task that downloads a file from online storage to a directory; returns an
-// e_online_storage_status. The
-// address of controller is taken to match the original's code.
+// e_online_storage_status.
 // @retail 0xb4810
-long online_storage_download_to_file(long kind, long controller, struct _XUID owner, wchar_t const *filename, char const *directory, long *task_out)
+long online_storage_download_to_file(long kind, long controller, struct _XUID owner, wchar_t const *filename,
+	char const *directory, long *task_out)
 {
-	(void)&controller;
+	(void)&controller; // keeps the parameter on the stack, as in the original
 	*task_out = NONE;
 	long result = _online_storage_failed;
 	long facility = storage_facility(kind);
@@ -378,9 +383,10 @@ done:
 // Starts the task that downloads a file from online storage to a buffer; returns an
 // e_online_storage_status.
 // @retail 0xb4450
-long online_storage_download_to_memory(long kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer, dword size, long *task_out)
+long online_storage_download_to_memory(long kind, long controller, struct _XUID owner, wchar_t const *filename,
+	byte *buffer, dword size, long *task_out)
 {
-	(void)&controller;
+	(void)&controller; // keeps the parameter on the stack, as in the original
 	*task_out = NONE;
 	long result = _online_storage_failed;
 	long facility = storage_facility(kind);
@@ -411,14 +417,14 @@ done:
 	return result;
 }
 
-// Starts the task that uploads a file from a directory to online storage; returns an
-// e_online_storage_status. The
-// first two parameters stand in the other order than in the functions beside it, and the task gets the type
-// of a download to a file.
+// Starts the task that uploads a file from a directory to online storage; returns an e_online_storage_status.
+// The first two parameters stand in the other order than in the functions beside it, and the task has the same
+// type as a download to a file.
 // @retail 0xb4670
-long online_storage_upload_from_file(long controller, long kind, struct _XUID owner, wchar_t const *filename, char const *directory, long *task_out)
+long online_storage_upload_from_file(long controller, long kind, struct _XUID owner, wchar_t const *filename,
+	char const *directory, long *task_out)
 {
-	(void)&controller;
+	(void)&controller; // keeps the parameter on the stack, as in the original
 	*task_out = NONE;
 	long result = _online_storage_failed;
 	long facility = storage_facility(kind);
@@ -452,11 +458,11 @@ long online_storage_upload_from_file(long controller, long kind, struct _XUID ow
 	return result;
 }
 
-// Starts the task that uploads a buffer to online storage; returns an
-// e_online_storage_status. The errors that are
-// _online_storage_service_error_5 in the other functions are _online_storage_failed here.
+// Starts the task that uploads a buffer to online storage; returns an e_online_storage_status. The errors that
+// are _online_storage_service_error_5 in the other functions are _online_storage_failed here.
 // @retail 0xb42b0
-long online_storage_upload_from_memory(long kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer, dword size, long *task_out)
+long online_storage_upload_from_memory(long kind, long controller, struct _XUID owner, wchar_t const *filename,
+	byte *buffer, dword size, long *task_out)
 {
 	long result = _online_storage_failed;
 	*task_out = NONE;
@@ -519,7 +525,7 @@ struct s_packed_grs;
 // @retail 0xb3e90
 void __stdcall online_result_upload_game_results(byte *results)
 {
-	byte packed[0x150bc];
+	byte packed[k_packed_grs_size];
 	packed_grs_write((s_grs_source const *)results, (s_packed_grs *)packed);
 	online_result_upload_start((s_packed_clc const *)packed, sizeof(packed), "application/x-halo2pcr");
 }
@@ -528,9 +534,10 @@ s_upload_storage g_upload_storage;
 
 byte g_online_result_upload_blocked;
 
-/* The part of the connection that keeps what is sent. */
+/* The part of the connection that keeps what is sent: it begins with the four bytes before path. */
 #define UPLOAD_STATE \
-	(((s_transaction_storage *)((byte *)&g_online_result_upload_connection + offsetof(s_http_connection, unknown30)))->state)
+	(((s_transaction_storage *)((byte *)&g_online_result_upload_connection + \
+		offsetof(s_http_connection, upload_kind)))->state)
 
 // Compresses a block into the upload buffer and marks it to be sent within two minutes, if no other upload is
 // waiting.
@@ -546,14 +553,14 @@ bool __stdcall online_result_upload_start(s_packed_clc const *data, long size_in
 		{
 			s_upload_buffer_header *header = (s_upload_buffer_header *)g_upload_storage.buffer;
 			header->size = g_upload_storage.bytes_written + (long)sizeof(s_upload_buffer_header);
-			header->version = 1;
+			header->version = k_upload_buffer_version;
 			g_upload_storage.bytes_written += (long)sizeof(s_upload_buffer_header);
-			UPLOAD_STATE.kind = 1;
+			UPLOAD_STATE.kind = _http_upload_kind_memory;
 			UPLOAD_STATE.memory = (byte *)g_upload_storage.buffer;
 			UPLOAD_STATE.file_length = g_upload_storage.bytes_written;
 			http_upload_rewind((s_http_upload *)&UPLOAD_STATE.kind);
-			strncpy(UPLOAD_STATE.content_type, content_type, 32);
-			UPLOAD_STATE.content_type[31] = 0;
+			strncpy(UPLOAD_STATE.content_type, content_type, sizeof(UPLOAD_STATE.content_type));
+			UPLOAD_STATE.content_type[sizeof(UPLOAD_STATE.content_type) - 1] = 0;
 			g_upload_storage.attempt_count = 0;
 			g_upload_storage.expires = GetTickCount() + k_upload_timeout;
 			g_upload_storage.upload_pending = true;

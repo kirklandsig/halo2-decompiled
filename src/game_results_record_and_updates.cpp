@@ -1645,7 +1645,7 @@ void game_results_start(void)
 				long has_teams = matchmaking_hopper_has_teams(variant);
 				*(byte *)&g_game_results.hopper_has_teams = (byte)has_teams;
 				char const (*names)[k_hopper_name_length] = variant->names;
-				for (long i = 0; i < k_matchmaking_hopper_language_count; i++)
+				for (long i = 0; i < k_language_count; i++)
 					utf8_string_to_utf16_string(names[i], g_game_results.names[i], k_hopper_name_length);
 			}
 		}

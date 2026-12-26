@@ -30,8 +30,8 @@ enum e_online_storage_owner
 	_online_storage_owner_team
 };
 
-/* Allocates the upload buffer for a memory stage of the program: 40 KB up to stage 1, 1 KB in stages 2 and
-   3, none after that. */
+/* Allocates the upload buffer for a memory stage of the program (e_game_memory_stage): 40 KB up to the shared one,
+   1 KB for a campaign with the user online, none after that. */
 void __stdcall online_result_upload_memory_initialize(long stage);
 
 /* Closes the upload connection and forgets the upload buffer and what waits in it. */
@@ -68,7 +68,7 @@ long __fastcall online_storage_upload_from_memory(
 void __stdcall online_result_upload_game_results(byte *results);
 
 /* Compresses a block into the upload buffer and marks it to be sent within two minutes, if no other upload
-   is waiting. kind is the size of the block in bytes, name the content type. */
+   is waiting. */
 bool __stdcall online_result_upload_start(s_packed_clc const *data, long size_in_bytes, char const *content_type);
 
 #endif

@@ -278,7 +278,7 @@ c_xbox_live_menu_list::c_xbox_live_menu_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_xbox_live_menu_list::handle_item)
 {
-	data = user_interface_data_new("xbox live menu list", 4, sizeof(s_list_item_datum));
+	data = user_interface_data_new("xbox live menu list", k_xbox_live_menu_row_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -527,7 +527,7 @@ c_pause_game_list::c_pause_game_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_pause_game_list::handle_item)
 {
-	data = user_interface_data_new("pause game list", 5, sizeof(s_list_item_datum));
+	data = user_interface_data_new("pause game list", k_pause_game_item_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{

@@ -16,7 +16,6 @@
 #include "player_configuration_cache_written.h"
 #include "player_configuration_checks.h"
 #include "async_file_tasks.h"
-#include "network_session_records.h"
 
 enum
 {
@@ -47,9 +46,6 @@ struct s_cache_chain_ends
 	long last;
 };
 
-/* the top of an identifier that belongs to an account that exists only on this console */
-enum { k_offline_account_mark = 0xfefe };
-
 static inline bool xuid_is_offline(unsigned __int64 xuid)
 {
 	return (xuid >> 48) == k_offline_account_mark;
@@ -70,7 +66,7 @@ static inline bool player_configuration_cache_iterate(long *iterator, s_player_c
 /* Tells whether the player is a guest: the low two bits of the identifier's flags are the guest number. */
 static inline bool player_configuration_is_excluded(s_recent_player const *player)
 {
-	return (*(byte const *)&player->xuid_flags & 3) != 0;
+	return (*(byte const *)&player->xuid_flags & k_user_guest_number_mask) != 0;
 }
 
 /* Gets the next player met recently who is neither local nor a guest and has an online account and a name.
@@ -315,17 +311,23 @@ bool player_configuration_cache_is_valid(void)
 	}
 
 	/* the ends of the two chains */
-	if ((g_recent_players_file.newest_used_index == NONE || g_recent_players_file.oldest_used_index == NONE) && g_recent_players_file.newest_used_index != g_recent_players_file.oldest_used_index)
+	if ((g_recent_players_file.newest_used_index == NONE || g_recent_players_file.oldest_used_index == NONE) &&
+		g_recent_players_file.newest_used_index != g_recent_players_file.oldest_used_index)
 		valid = false;
-	if (g_recent_players_file.newest_used_index != NONE && (g_recent_players_file.newest_used_index < 0 || g_recent_players_file.newest_used_index >= g_recent_players_file.entry_count))
+	if (g_recent_players_file.newest_used_index != NONE && (g_recent_players_file.newest_used_index < 0 ||
+		g_recent_players_file.newest_used_index >= g_recent_players_file.entry_count))
 		valid = false;
-	if (g_recent_players_file.oldest_used_index != NONE && (g_recent_players_file.oldest_used_index < 0 || g_recent_players_file.oldest_used_index >= g_recent_players_file.entry_count))
+	if (g_recent_players_file.oldest_used_index != NONE && (g_recent_players_file.oldest_used_index < 0 ||
+		g_recent_players_file.oldest_used_index >= g_recent_players_file.entry_count))
 		valid = false;
-	if ((g_recent_players_file.newest_met_index == NONE || g_recent_players_file.oldest_met_index == NONE) && g_recent_players_file.newest_met_index != g_recent_players_file.oldest_met_index)
+	if ((g_recent_players_file.newest_met_index == NONE || g_recent_players_file.oldest_met_index == NONE) &&
+		g_recent_players_file.newest_met_index != g_recent_players_file.oldest_met_index)
 		valid = false;
-	if (g_recent_players_file.newest_met_index != NONE && (g_recent_players_file.newest_met_index < 0 || g_recent_players_file.newest_met_index >= g_recent_players_file.entry_count))
+	if (g_recent_players_file.newest_met_index != NONE && (g_recent_players_file.newest_met_index < 0 ||
+		g_recent_players_file.newest_met_index >= g_recent_players_file.entry_count))
 		valid = false;
-	if (g_recent_players_file.oldest_met_index != NONE && (g_recent_players_file.oldest_met_index < 0 || g_recent_players_file.oldest_met_index >= g_recent_players_file.entry_count))
+	if (g_recent_players_file.oldest_met_index != NONE && (g_recent_players_file.oldest_met_index < 0 ||
+		g_recent_players_file.oldest_met_index >= g_recent_players_file.entry_count))
 		valid = false;
 
 	/* the order of use: each entry once, and each link back to the one before */
@@ -455,10 +457,10 @@ bool player_configuration_cache_load(void)
 	memset(&file, 0, sizeof(file));
 	file.signature = FILE_REFERENCE_SIGNATURE;
 	file.location = NONE;
-	if ((byte)file.flags & 1)
+	if ((byte)file.flags & _file_reference_flag_is_file)
 		file_path_string_cut_last_part(file.path);
 	file_path_append_name(file.path, g_player_configuration_cache_path);
-	*(byte *)&file.flags |= 1;
+	*(byte *)&file.flags |= (long)_file_reference_flag_is_file;
 	if (file_ref_exists(&file))
 	{
 		dword file_size = 0;
@@ -467,11 +469,14 @@ bool player_configuration_cache_load(void)
 			dword open_error;
 			if (file_ref_open(&file, 1, &open_error))
 			{
-				if (file_ref_read(&file, (long)sizeof(s_recent_players_file), &g_recent_players_file.format_version, true))
+				if (file_ref_read(&file, (long)sizeof(s_recent_players_file), &g_recent_players_file.format_version,
+					true))
 				{
 					dword computed_checksum = NONE;
-					crc32_add_bytes(&computed_checksum, &g_recent_players_file.entry_count, k_recent_players_checksum_size);
-					if (computed_checksum == (dword)g_recent_players_file.checksum && player_configuration_cache_is_valid())
+					crc32_add_bytes(&computed_checksum, &g_recent_players_file.entry_count,
+						k_recent_players_checksum_size);
+					if (computed_checksum == (dword)g_recent_players_file.checksum &&
+						player_configuration_cache_is_valid())
 						is_loaded = true;
 				}
 				file_ref_close(&file);
@@ -494,15 +499,18 @@ bool player_configuration_cache_save(void)
 		async_create_file_blocking((s_file_location const *)&file, 2, 4, 4, 2, &g_player_configuration_cache_file);
 		g_player_configuration_cache_write_done = true;
 		if (g_player_configuration_cache_file.handle != INVALID_HANDLE_VALUE)
-			async_resize_queue_task(g_player_configuration_cache_file, 0, 2, 6, NULL, &g_player_configuration_cache_write_done);
+			async_resize_queue_task(g_player_configuration_cache_file, 0, 2, 6, NULL,
+				&g_player_configuration_cache_write_done);
 	}
 	if (g_player_configuration_cache_file.handle != INVALID_HANDLE_VALUE)
 	{
 		g_recent_players_file.checksum = NONE;
-		crc32_add_bytes((dword *)&g_recent_players_file.checksum, &g_recent_players_file.entry_count, k_recent_players_checksum_size);
+		crc32_add_bytes((dword *)&g_recent_players_file.checksum, &g_recent_players_file.entry_count,
+			k_recent_players_checksum_size);
 		g_recent_players_file.format_version = k_recent_players_file_version;
 		async_wait_until_done(&g_player_configuration_cache_write_done, false);
-		async_write_queue_task_no_flush(g_player_configuration_cache_file, &g_recent_players_file.format_version, (long)sizeof(s_recent_players_file), 0, 2, 6, NULL, &g_player_configuration_cache_write_done);
+		async_write_queue_task_no_flush(g_player_configuration_cache_file, &g_recent_players_file.format_version,
+			(long)sizeof(s_recent_players_file), 0, 2, 6, NULL, &g_player_configuration_cache_write_done);
 		is_started = true;
 	}
 	return is_started;
@@ -578,7 +586,8 @@ void player_configuration_cache_store_read_results(s_cache_property_record *reco
 	long remaining_count = count;
 	do
 	{
-		const s_cached_player_identity *identity = (const s_cached_player_identity *)CACHE_PROPERTY_RECORD_OF(record_properties)->identity;
+		const s_cached_player_identity *identity =
+			(const s_cached_player_identity *)CACHE_PROPERTY_RECORD_OF(record_properties)->identity;
 		if (CACHE_PROPERTY_RECORD_OF(record_properties)->board == k_recent_player_statistics_board &&
 			CACHE_PROPERTY_RECORD_OF(record_properties)->count == k_recent_player_statistic_count)
 		{
@@ -621,13 +630,15 @@ void player_configuration_cache_store_read_results(s_cache_property_record *reco
 				}
 			}
 		}
-		record_properties = (s_cache_property *const *)((byte const *)record_properties + (long)sizeof(s_cache_property_record));
+		record_properties =
+			(s_cache_property *const *)((byte const *)record_properties + (long)sizeof(s_cache_property_record));
 	} while (--remaining_count);
 }
 
 bool g_player_configuration_cache_dirty;
 
-long player_configuration_cache_insert(const s_cached_player_identity *identity, long position, const s_cached_player_source *source);
+long player_configuration_cache_insert(const s_cached_player_identity *identity, long position,
+	const s_cached_player_source *source);
 
 // The wrappers limit inline expansion to match the original's code.
 #pragma inline_depth(0)
@@ -641,7 +652,8 @@ static __forceinline void player_configuration_cache_mark_updated_met(long index
 // Every update moves the player to the front of the meeting list. A true recent flag marks
 // the player as recently met, and false leaves that mark unchanged.
 // @retail 0x80490
-void player_configuration_cache_update_player(const s_cached_player_identity *identity, const s_cached_player_source *source,
+void player_configuration_cache_update_player(const s_cached_player_identity *identity,
+	const s_cached_player_source *source,
 	bool local, bool recent)
 {
 	bool time_changed = false;
@@ -716,7 +728,8 @@ long __stdcall player_configuration_cache_insert_unknown(const s_cached_player_i
    is full, the player not used for the longest time is removed. The entries between the two places move by
    one, and the chains are corrected for it. The new player is the newest in use and the oldest met. */
 // @retail 0x7fe90
-long player_configuration_cache_insert(const s_cached_player_identity *identity, long position, const s_cached_player_source *source)
+long player_configuration_cache_insert(const s_cached_player_identity *identity, long position,
+	const s_cached_player_source *source)
 {
 	/* room for the player */
 	long removed = NONE;

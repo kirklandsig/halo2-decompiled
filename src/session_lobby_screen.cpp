@@ -88,7 +88,8 @@ screen_load_proc c_session_lobby_screen::get_load_proc()
 // @retail 0x24fa4c
 c_ui_screen *__stdcall session_lobby_screen_load(s_screen_parameters *parameters)
 {
-	c_session_lobby_screen *screen = new c_session_lobby_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_session_lobby_screen *screen = new c_session_lobby_screen(parameters->channel, parameters->window_slot,
+		parameters->user_flags);
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
 	return screen;
@@ -109,10 +110,10 @@ c_session_lobby_screen::c_session_lobby_screen(long channel, long window_slot, w
 	settings_invalid(false),
 	choice0(this, (session_choice_method)&c_session_lobby_screen::handle_lobby_choice),
 	choice1(this, (session_choice_method)&c_session_lobby_screen::handle_lobby_choice),
-	value1460(false),
-	value1464(0),
+	unused1460(false),
+	unused1464(0),
 	task_active(false),
-	value146c(NONE),
+	unused146c(NONE),
 	state_shown_time(0)
 {
 }
@@ -133,7 +134,8 @@ void session_lobby_screen_enter(c_session_lobby_screen *screen)
 {
 	if (session_lobby_is_matchmaking())
 	{
-		if (network_session_manager_is_leader() && g_session_lobby_countdown_requested && session_lobby_can_enter_hopper(window_manager_get_hopper_index()))
+		if (network_session_manager_is_leader() && g_session_lobby_countdown_requested &&
+			session_lobby_can_enter_hopper(window_manager_get_hopper_index()))
 		{
 			session_lobby_set_hopper(window_manager_get_hopper_index());
 			if (!session_lobby_advance_countdown(player_slot_find_signed_in(0), 3, 3))
@@ -210,11 +212,13 @@ void session_lobby_screen_update_help_text(c_ui_widget *screen, bool leads_party
 		{
 			if (leads_party)
 			{
-				string_handle = (byte)session_lobby_is_team_game(variant) ? _text_lobby_help_leader_with_teams : _text_lobby_help_leader;
+				string_handle = (byte)session_lobby_is_team_game(variant) ? _text_lobby_help_leader_with_teams :
+					_text_lobby_help_leader;
 			}
 			else
 			{
-				string_handle = (byte)session_lobby_is_team_game(variant) ? _text_lobby_help_member_with_teams : _text_lobby_help_member;
+				string_handle = (byte)session_lobby_is_team_game(variant) ? _text_lobby_help_member_with_teams :
+					_text_lobby_help_member;
 			}
 		}
 		text->widget_text_set_from_screen(string_handle);
@@ -226,7 +230,7 @@ void session_lobby_screen_update_help_text(c_ui_widget *screen, bool leads_party
 // @retail 0x24fc53
 void c_session_lobby_screen::load(void *parameters)
 {
-	/* The unused definition lookup matches the original's code. */
+	/* The original looks up the tag of the screen's definition and does not use it. */
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	c_ui_widget *buttons[2] = { &button0, &button1 };
 	s_screen_layout layout =
@@ -241,10 +245,10 @@ void c_session_lobby_screen::load(void *parameters)
 	build(&layout);
 	delegate_register(&button0.handlers, &choice0);
 	delegate_register(&button1.handlers, &choice1);
-	value1464 = 0;
-	value146c = NONE;
+	unused1464 = 0;
+	unused146c = NONE;
 	task_active = false;
-	value1460 = false;
+	unused1460 = false;
 	c_ui_widget::initialize();
 	focus_first_child(&button0);
 	if (!(*(byte *)parameters & k_screen_is_return_flag))
@@ -271,10 +275,12 @@ void c_session_lobby_screen::dispose()
 // @retail 0x24fd41
 int __cdecl session_lobby_player_compare_team(void const *left, void const *right)
 {
-	/* Taking the address of the first argument matches the original's code. */
+	/* The original keeps the first argument on the stack; taking its address does that here. */
 	void const *const *left_slot_ref = &left;
-	s_session_lobby_player_properties *left_player = (s_session_lobby_player_properties *)session_party_get_player_properties(*(long const *)*left_slot_ref);
-	s_session_lobby_player_properties *right_player = (s_session_lobby_player_properties *)session_party_get_player_properties(*(long const *)right);
+	s_session_lobby_player_properties *left_player =
+		(s_session_lobby_player_properties *)session_party_get_player_properties(*(long const *)*left_slot_ref);
+	s_session_lobby_player_properties *right_player =
+		(s_session_lobby_player_properties *)session_party_get_player_properties(*(long const *)right);
 	char left_team = left_player->team;
 	char right_team = right_player->team;
 
@@ -286,7 +292,8 @@ int __cdecl session_lobby_player_compare_team(void const *left, void const *righ
 // @retail 0x24ffc9
 void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, bool leads_party)
 {
-	/* The extra indirection and separate cases for the same label match the original's code. */
+	/* The original keeps the first argument on the stack, and has a case for each pane though the label is the
+	   same. */
 	c_session_lobby_screen *const *screen_reference = &screen;
 	short text_index;
 
@@ -319,11 +326,13 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 
 			if (player_index != NONE)
 			{
-				string_handle = session_leader_has_player(player_index) ? _text_lobby_leader_delays_start : _text_lobby_player_delays_start;
+				string_handle = session_leader_has_player(player_index) ? _text_lobby_leader_delays_start :
+					_text_lobby_player_delays_start;
 			}
 			else if (session_countdown_is_waiting())
 			{
-				string_handle = session_lobby_is_campaign() ? _text_lobby_loading_campaign_level : _text_lobby_loading_map;
+				string_handle = session_lobby_is_campaign() ? _text_lobby_loading_campaign_level :
+					_text_lobby_loading_map;
 			}
 			else
 			{
@@ -332,7 +341,8 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 			break;
 		}
 		case _lobby_status_waiting_for_leader:
-			string_handle = session_leader_is_in_settings() ? _text_lobby_leader_in_settings : _text_lobby_waiting_for_leader;
+			string_handle = session_leader_is_in_settings() ? _text_lobby_leader_in_settings :
+				_text_lobby_waiting_for_leader;
 			break;
 		case _lobby_status_wrong_players_or_teams:
 			if (session_lobby_is_campaign())
@@ -410,7 +420,8 @@ long player_slot_iterate_next(long player_index);
 void c_session_lobby_screen::update_tree()
 {
 	long lobby_mode = session_lobby_get_mode();
-	s_session_lobby_session_view *session = (s_session_lobby_session_view *)network_session_interface_get_game_variant();
+	s_session_lobby_session_view *session =
+		(s_session_lobby_session_view *)network_session_interface_get_game_variant();
 	bool leads_party = network_session_manager_is_leader();
 	bool is_campaign = session_lobby_is_campaign();
 
@@ -476,7 +487,8 @@ void c_session_lobby_screen::update_tree()
 		}
 		session_lobby_screen_update_map_image(this);
 		update_alone_hint_text();
-		session_lobby_screen_update_player_list(this, lobby_mode, (s_session_flags_view *)session, players, controller_players, player_count);
+		session_lobby_screen_update_player_list(this, lobby_mode, (s_session_flags_view *)session, players,
+			controller_players, player_count);
 		session_lobby_clear_leader_in_settings();
 		show_session_state();
 	}

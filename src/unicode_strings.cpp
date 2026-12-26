@@ -73,15 +73,19 @@ word *unicode_string_upper(word *string, long maximum_count)
 
 		if (c >= 'a' && c <= 'z')
 		{
-			c -= 0x20;
+			c -= 'a' - 'A';
 		}
 		else if (c > 0x7f)
 		{
 			long value = c;
 			switch (value)
 			{
-				case 0xe9: value = 0xc9; break;
-				case 0xf3: value = 0xd3; break;
+			case 0xe9:
+				value = 0xc9;
+				break;
+			case 0xf3:
+				value = 0xd3;
+				break;
 			}
 			c = (word)value;
 		}
@@ -296,7 +300,8 @@ bool unicode_line_break_allowed(utf32 previous, utf32 character)
 	{
 		bool non_beginning = unicode_character_cannot_begin_line(character);
 		bool non_ending = unicode_character_cannot_end_line(previous);
-		if ((unicode_ranges_contain(sizeof(g_unicode_white_space_ranges) / sizeof(g_unicode_white_space_ranges[0]), previous, g_unicode_white_space_ranges) ||
+		if ((unicode_ranges_contain(sizeof(g_unicode_white_space_ranges) / sizeof(g_unicode_white_space_ranges[0]),
+			previous, g_unicode_white_space_ranges) ||
 			unicode_character_is_east_asian(previous) || unicode_character_is_east_asian(character)) &&
 			!non_beginning && !non_ending)
 		{

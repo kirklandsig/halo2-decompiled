@@ -10,6 +10,7 @@
 
 #include <string.h>
 #include "camera_scripting_view.h"
+#include "object_datum.h"
 #include "object_queries.h"
 #include "camera_lifecycle.h"
 #include "character_physics_walking.h"
@@ -30,28 +31,15 @@ long camera_scripting_get_first_person_unit(void)
 	return result;
 }
 
-/* the field of an object that tells how far its node matrices are from its start */
-struct s_object_matrix_offset_view
-{
-	byte unknown000[0x116];
-	short matrix_offset;
-};
-
-struct s_object_matrix_header_view
-{
-	byte unknown00[8];
-	s_object_matrix_offset_view *object;
-};
-
 // Copies the matrix of an object's first node, or the identity if there is no such object.
 // @retail 0x16c6f0
 void object_get_root_matrix(long object_index, transform4x3f *matrix)
 {
 	if (object_try_get(object_index, NONE))
 	{
-		s_object_matrix_offset_view *object = ((s_object_matrix_header_view *)g_object_headers->data)[object_index & 0xffff].object;
+		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 
-		*matrix = *(transform4x3f *)((byte *)object + object->matrix_offset);
+		*matrix = *(transform4x3f *)((byte *)object + object->node_matrices_offset);
 	}
 	else
 	{

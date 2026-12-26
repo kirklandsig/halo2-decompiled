@@ -11,6 +11,7 @@
 #include "player_slot_online_status.h"
 #include "online_tasks.h"
 #include "online_message_entries.h"
+#include "online_task_screen.h"
 #include <string.h>
 
 #include "online_player_actions.h"
@@ -46,7 +47,7 @@ enum
 	_dialog_joining_unavailable = 0xbf
 };
 
-/* The texts of the two questions about the squad. */
+/* The texts of the two questions about the squad. An answer is told by its place in the list, from 1 on. */
 enum
 {
 	_text_leave_squad_title = 0x1000068a,
@@ -55,11 +56,16 @@ enum
 	_text_leader_joins_title = 0x1000068d,
 	_text_leader_joins_with_squad = 0x1200068e,
 	_text_leader_joins_alone = 0x1300068f,
-	_text_leader_stays = 0x10000690
+	_text_leader_stays = 0x10000690,
+
+	_answer_leave_squad_yes = 1,
+	_answer_leader_joins_with_squad = 1,
+	_answer_leader_joins_alone = 2
 };
 
 typedef bool (__stdcall *multiple_choice_callback)(long controller_index, long item);
-void dialog_multiple_choice_show(long a, long b, word user_flags, multiple_choice_callback callback, long title, long count, long *string_ids);
+void dialog_multiple_choice_show(long channel, long window_slot, word user_flags, multiple_choice_callback callback,
+	long title, long count, long *string_ids);
 void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_index, long mode);
 
 /* Only the id and gamertag carry over when converting a user to a friend record. */
@@ -129,21 +135,12 @@ void live_feedback_open_for_message(long controller_index)
 	parameters.load(&parameters);
 }
 
-/* the parts of a received message (s_online_message_entry) that describe a game invitation */
-struct s_game_invite_message_view
-{
-	byte unknown00[0x24];
-	dword title_id;
-	byte unknown28[8];
-	FILETIME time;
-};
-
 /* Declines the invitation using the message and session id. If either is missing, only an online
    friend with an invitation on record can receive a reply. */
 // @retail 0x23902b
 void __stdcall online_message_decline_game_invite(void *message, long controller_index, unsigned __int64 session_id)
 {
-	s_game_invite_message_view *invite = (s_game_invite_message_view *)message;
+	s_online_message_entry *invite = (s_online_message_entry *)message;
 	s_target_player_selection selection;
 
 	window_manager_get_target_player((s_target_player_selection *)&selection);
@@ -157,11 +154,12 @@ void __stdcall online_message_decline_game_invite(void *message, long controller
 			online_friend_from_user(&friend_, &selection.user);
 			friend_.dwFriendState |= XONLINE_FRIENDSTATE_FLAG_ONLINE | XONLINE_FRIENDSTATE_FLAG_RECEIVEDINVITE;
 			friend_.dwTitleID = invite->title_id;
-			friend_.gameinviteTime = invite->time;
+			friend_.gameinviteTime = *(FILETIME *)&invite->sent_time_low;
 			*(unsigned __int64 *)&friend_.sessionID = session_id;
 			selection.friend_record = friend_;
 			selection.type = _target_player_friend;
-			online_game_invite_answer(controller_index, (s_online_game_invite *)&selection.friend_record, _game_invite_answer_no);
+			online_game_invite_answer(controller_index, (s_online_game_invite *)&selection.friend_record,
+				_game_invite_answer_no);
 		}
 		break;
 	default:
@@ -170,8 +168,9 @@ void __stdcall online_message_decline_game_invite(void *message, long controller
 			selection.friend_record.dwFriendState |= XONLINE_FRIENDSTATE_FLAG_RECEIVEDINVITE;
 			*(unsigned __int64 *)&selection.friend_record.sessionID = session_id;
 			selection.friend_record.dwTitleID = invite->title_id;
-			selection.friend_record.gameinviteTime = invite->time;
-			online_game_invite_answer(controller_index, (s_online_game_invite *)&selection.friend_record, _game_invite_answer_no);
+			selection.friend_record.gameinviteTime = *(FILETIME *)&invite->sent_time_low;
+			online_game_invite_answer(controller_index, (s_online_game_invite *)&selection.friend_record,
+				_game_invite_answer_no);
 		}
 		else
 		{
@@ -275,7 +274,7 @@ bool __stdcall dialog_callback_leave_squad(long controller_index, long item)
 	window_manager_get_target_player((s_target_player_selection *)&selection);
 	switch ((short)item)
 	{
-	case 1:
+	case _answer_leave_squad_yes:
 		online_friend_join_game(&selection.friend_record, controller_index, _friend_join_leave_squad);
 		break;
 	}
@@ -303,10 +302,10 @@ bool __stdcall dialog_callback_leader_join_choice(long controller_index, long it
 	window_manager_get_target_player((s_target_player_selection *)&selection);
 	switch ((short)item)
 	{
-	case 1:
+	case _answer_leader_joins_with_squad:
 		online_friend_join_game(&selection.friend_record, controller_index, _friend_join_bring_squad);
 		break;
-	case 2:
+	case _answer_leader_joins_alone:
 		online_friend_join_game(&selection.friend_record, controller_index, _friend_join_choose_leader);
 		break;
 	}
@@ -399,7 +398,8 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_
 			}
 			else if (mode == _friend_join_choose_leader)
 			{
-				((s_join_screen_view *)window_manager_open_channel_3_screen((word)(1 << controller_index), (long)squad_leader_screen_load))->should_join_friend = true;
+				((s_join_screen_view *)window_manager_open_channel_3_screen((word)(1 << controller_index),
+					(long)squad_leader_screen_load))->should_join_friend = true;
 				return;
 			}
 			else
@@ -507,7 +507,7 @@ void __stdcall online_friend_join_selected(long controller_index)
 void __stdcall online_message_join_invited_game(long controller_index, void *message, unsigned __int64 session_id)
 {
 	s_target_player_selection selection;
-	s_game_invite_message_view *invite;
+	s_online_message_entry *invite;
 
 	((s_target_player_selection *)&g_window_manager.target_player)->join_pending = false;
 	window_manager_get_target_player((s_target_player_selection *)&selection);
@@ -515,7 +515,7 @@ void __stdcall online_message_join_invited_game(long controller_index, void *mes
 	{
 	case _target_player_user:
 	{
-		invite = (s_game_invite_message_view *)message;
+		invite = (s_online_message_entry *)message;
 		XONLINE_FRIEND friend_;
 
 		if (!invite || !session_id)
@@ -528,31 +528,32 @@ void __stdcall online_message_join_invited_game(long controller_index, void *mes
 		*(unsigned __int64 *)&selection.friend_record.sessionID = session_id;
 		selection.friend_record.dwTitleID = invite->title_id;
 		selection.type = _target_player_friend;
-		selection.friend_record.gameinviteTime = invite->time;
+		selection.friend_record.gameinviteTime = *(FILETIME *)&invite->sent_time_low;
 		message = NULL;
-		online_game_invite_answer(controller_index, (s_online_game_invite *)&selection.friend_record, _game_invite_answer_yes);
+		online_game_invite_answer(controller_index, (s_online_game_invite *)&selection.friend_record,
+			_game_invite_answer_yes);
 		selection.friend_record.dwFriendState = XONLINE_FRIENDSTATE_FLAG_ONLINE;
-		window_manager_set_target_player((s_target_player_selection *)&selection, 1);
+		window_manager_set_target_player((s_target_player_selection *)&selection, _target_player_clan_forget);
 		break;
 	}
 	}
-	invite = (s_game_invite_message_view *)message;
+	invite = (s_online_message_entry *)message;
 	if (invite && session_id)
 	{
 		*(unsigned __int64 *)&selection.friend_record.sessionID = session_id;
 		selection.friend_record.dwTitleID = invite->title_id;
-		selection.friend_record.gameinviteTime = invite->time;
-		window_manager_set_target_player((s_target_player_selection *)&selection, 1);
+		selection.friend_record.gameinviteTime = *(FILETIME *)&invite->sent_time_low;
+		window_manager_set_target_player((s_target_player_selection *)&selection, _target_player_clan_forget);
 	}
 	online_friend_join_game(&selection.friend_record, controller_index, _friend_join_ask);
 }
 
-/* The clan id comes from g_window_manager.clan_invite_sender. */
+/* the clan of the invitation that the user answers: an XUID, kept in g_window_manager.clan_invite_sender */
 #pragma pack(push, 4)
 struct s_clan_task_target
 {
 	unsigned __int64 xuid;
-	long unknown8;
+	long xuid_flags;
 };
 #pragma pack(pop)
 
@@ -562,7 +563,9 @@ void __stdcall clan_invite_accept(long controller_index)
 {
 	if ((*(s_clan_task_target *)g_window_manager.clan_invite_sender).xuid)
 	{
-		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.clan_invite_sender), controller_index, _clan_invite_answer_yes);
+		long task_index = online_team_answer_recruit(
+			(XUID const *)&(*(s_clan_task_target *)g_window_manager.clan_invite_sender), controller_index,
+			_clan_invite_answer_yes);
 
 		if (task_index != NONE)
 		{
@@ -577,7 +580,9 @@ void __stdcall clan_invite_decline(long controller_index)
 {
 	if ((*(s_clan_task_target *)g_window_manager.clan_invite_sender).xuid)
 	{
-		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.clan_invite_sender), controller_index, _clan_invite_answer_no);
+		long task_index = online_team_answer_recruit(
+			(XUID const *)&(*(s_clan_task_target *)g_window_manager.clan_invite_sender), controller_index,
+			_clan_invite_answer_no);
 
 		if (task_index != NONE)
 		{
@@ -592,7 +597,9 @@ void __stdcall clan_invite_block(long controller_index)
 {
 	if ((*(s_clan_task_target *)g_window_manager.clan_invite_sender).xuid)
 	{
-		long task_index = online_team_answer_recruit((XUID const *)&(*(s_clan_task_target *)g_window_manager.clan_invite_sender), controller_index, _clan_invite_answer_never);
+		long task_index = online_team_answer_recruit(
+			(XUID const *)&(*(s_clan_task_target *)g_window_manager.clan_invite_sender), controller_index,
+			_clan_invite_answer_never);
 
 		if (task_index != NONE)
 		{
@@ -622,7 +629,8 @@ bool online_squad_can_form(long controller_index)
 		}
 		else if (!session_party_free_slots())
 		{
-			dialog_ok_show(_window_channel_3, _dialog_squad_is_full, k_window_channel_shared_window, 1 << controller_index, 0, 0);
+			dialog_ok_show(_window_channel_3, _dialog_squad_is_full, k_window_channel_shared_window,
+				1 << controller_index, 0, 0);
 		}
 		else if (session_lobby_get_privacy() == _lobby_privacy_closed)
 		{
@@ -636,7 +644,8 @@ bool online_squad_can_form(long controller_index)
 	}
 	else
 	{
-		dialog_ok_show(_window_channel_3, _dialog_no_online_squad, k_window_channel_shared_window, 1 << controller_index, 0, 0);
+		dialog_ok_show(_window_channel_3, _dialog_no_online_squad, k_window_channel_shared_window,
+			1 << controller_index, 0, 0);
 	}
 	return result;
 }
@@ -659,14 +668,6 @@ static inline XUID const *online_selection_get_xuid(s_target_player_selection co
 	}
 	return result;
 }
-
-/* the online task screen as its callbacks read it */
-struct s_online_task_screen_view
-{
-	byte unknown000[0x61c];
-	long task_index;
-	HRESULT result;
-};
 
 /* Deletes the plain messages that the user has received from the selected player. */
 // @retail 0x239a3d
@@ -723,13 +724,11 @@ void online_friend_prompt_removal(long controller_index)
 // @retail 0x239968
 void __stdcall clan_on_leave_complete(c_online_task_screen *screen)
 {
-	s_online_task_screen_view *view = (s_online_task_screen_view *)screen;
-	c_ui_screen *widget = (c_ui_screen *)screen;
 	bool failed = false;
 
-	if (view->task_index != NONE)
+	if (screen->task_index != NONE)
 	{
-		switch (online_task_poll(view->task_index))
+		switch (online_task_poll(screen->task_index))
 		{
 		case _online_task_finished:
 			break;
@@ -745,14 +744,14 @@ void __stdcall clan_on_leave_complete(c_online_task_screen *screen)
 	online_task_screen_finish(screen);
 	if (failed)
 	{
-		dialog_ok_show(_window_channel_dialog, online_result_get_error_dialog(view->result),
-			k_window_channel_shared_window, widget->user_flags, 0, 0);
+		dialog_ok_show(_window_channel_dialog, online_result_get_error_dialog(screen->result),
+			k_window_channel_shared_window, screen->user_flags, 0, 0);
 	}
 	else
 	{
-		clan_invite_accept(widget->get_controller_index());
+		clan_invite_accept(screen->get_controller_index());
 	}
-	player_slot_refresh_clan(widget->get_controller_index());
+	player_slot_refresh_clan(screen->get_controller_index());
 }
 
 /* Leaves the user's clan to accept an invitation to another: removes the user from it, or deletes the clan if

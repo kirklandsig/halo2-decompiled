@@ -68,7 +68,8 @@ long camera_get_view_type(long index)
 	{
 		result = _camera_view_following;
 	}
-	else if (entry->proc == camera_scripting_on_director_update || (entry->proc == camera_director_on_update && g_camera_director_scripting_enabled))
+	else if (entry->proc == camera_scripting_on_director_update ||
+		(entry->proc == camera_director_on_update && g_camera_director_scripting_enabled))
 	{
 		result = _camera_view_scripted;
 	}
@@ -138,6 +139,7 @@ struct s_camera_seat
 	byte unknown04[0xb0 - 4];
 };
 
+/* the part of the tag of a unit or vehicle that has them */
 struct s_camera_unit_definition
 {
 	byte unknown00[0x1cc];
@@ -160,7 +162,8 @@ short camera_choose_unit_view(long unit_index, short *phase)
 
 		if ((1 << parent->type) & k_object_unit_mask)
 		{
-			s_camera_unit_definition *definition = (s_camera_unit_definition *)g_tag_instances[parent->definition_index & 0xffff].bytes;
+			s_camera_unit_definition *definition =
+				(s_camera_unit_definition *)g_tag_instances[parent->definition_index & 0xffff].bytes;
 			s_camera_seat *seat = &definition->seats[unit->parent_seat_index];
 			bool uses_transition_camera = seat->uses_transition_camera;
 
@@ -228,7 +231,8 @@ void camera_update_seat_view(long local_index, bool force)
 
 	if (local_player_exists(local_index))
 	{
-		unit_index = ((s_player_datum *)g_player_records->data)[g_local_player_assignments->entries[local_index] & 0xffff].unit_index;
+		unit_index = ((s_player_datum *)g_player_records->data)
+			[g_local_player_assignments->entries[local_index] & 0xffff].unit_index;
 	}
 	else
 	{
@@ -270,10 +274,10 @@ void camera_update_seat_view(long local_index, bool force)
 // Gives all local cameras to the scripted camera, or gives each player the view that suits its unit again.
 // The scripted camera takes it as a new command.
 // @retail 0x155a30
-void __stdcall camera_scripting_set_enabled(byte value)
+void __stdcall camera_scripting_set_enabled(byte is_enabled)
 {
-	/* Read through a pointer to match the original's code. */
-	byte const *value_reference = &value;
+	/* The original keeps this parameter on the stack; reading it through a pointer does that here. */
+	byte const *value_reference = &is_enabled;
 	*g_camera_scripting_enabled = *value_reference;
 	for (long index = 0; index < k_local_player_limit; index++)
 	{
@@ -488,10 +492,11 @@ void camera_modes_reset(void)
 			case _camera_control_unchanged:
 				break;
 			}
-			/* The initial values lie eight words apart in the table; walked this way to match the original's
-			   code. */
-			dword const *value = ((dword const (*)[sizeof(s_camera_axis_defaults) / sizeof(dword)])&g_camera_axis_defaults_table[0].initial_value)[0];
-			real *target = (real *)((byte *)entry + offsetof(s_camera_mode_state, axes) + offsetof(s_camera_axis_state, target));
+			/* The original walks along the initial values of the table and the targets of the entry. */
+			dword const *value = ((dword const (*)[sizeof(s_camera_axis_defaults) / sizeof(dword)])
+				&g_camera_axis_defaults_table[0].initial_value)[0];
+			real *target =
+				(real *)((byte *)entry + offsetof(s_camera_mode_state, axes) + offsetof(s_camera_axis_state, target));
 			long remaining = k_camera_axis_count;
 			do
 			{
@@ -506,7 +511,8 @@ void camera_modes_reset(void)
 		}
 	}
 	short *mode = (short *)((byte *)g_camera_scripting_globals + offsetof(s_camera_scripting_object_view, mode));
-	long *object = (long *)((byte *)g_camera_scripting_globals + offsetof(s_camera_scripting_object_view, object_index));
+	long *object =
+		(long *)((byte *)g_camera_scripting_globals + offsetof(s_camera_scripting_object_view, object_index));
 	*mode = _camera_scripting_mode_none;
 	*object = NONE;
 }
@@ -587,22 +593,26 @@ void camera_modes_update(real elapsed)
 						goto command_ready;
 					}
 				}
-				((void (__stdcall *)(void *, void *, s_observer_command *))entry->proc)(&entry->mode_state_data, &input, &command);
+				((void (__stdcall *)(void *, void *, s_observer_command *))entry->proc)(
+					&entry->mode_state_data, &input, &command);
 			}
-command_ready:
+		command_ready:
 
 			/* the command goes on to the observer, slowed down while the camera is still on its way */
 			if (command.flags & k_camera_command_sets_view_flag)
 			{
 				if (entry->transition_time_remaining != 0.0f)
 				{
-					if (entry->transition_time_remaining < k_first_person_cut_seconds && entry->proc == camera_apply_player_look)
+					if (entry->transition_time_remaining < k_first_person_cut_seconds &&
+						entry->proc == camera_apply_player_look)
 					{
 						entry->transition_time_remaining = 0.0f;
 						command.channel_timers[_camera_channel_position] = 0.0f;
-						command.channel_flags[_camera_channel_position] = k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag;
+						command.channel_flags[_camera_channel_position] =
+							k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag;
 						command.channel_timers[_camera_channel_distance] = 0.0f;
-						command.channel_flags[_camera_channel_distance] = k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag;
+						command.channel_flags[_camera_channel_distance] =
+							k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag;
 					}
 					else if (!(command.timer > entry->transition_time_remaining))
 					{
@@ -619,9 +629,11 @@ command_ready:
 			}
 			else
 			{
-				((s_observer_command *)((byte *)entry + offsetof(s_camera_mode_state, command)))->flags &= ~k_camera_command_sets_view_flag;
+				((s_observer_command *)((byte *)entry + offsetof(s_camera_mode_state, command)))->flags &=
+					~k_camera_command_sets_view_flag;
 			}
-			camera_observer_submit_command(index, (s_observer_command *)((byte *)entry + offsetof(s_camera_mode_state, command)));
+			camera_observer_submit_command(index,
+				(s_observer_command *)((byte *)entry + offsetof(s_camera_mode_state, command)));
 		}
 	}
 }

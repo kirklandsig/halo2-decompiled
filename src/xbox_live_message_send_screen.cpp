@@ -304,8 +304,8 @@ c_xbox_live_message_send_list::~c_xbox_live_message_send_list()
 // @retail 0x2b7cd8
 void c_xbox_live_message_send_list::initialize()
 {
-	s_state_block *memory = (s_state_block *)user_interface_memory_allocate(sizeof(s_state_block));
-	s_state_block *allocated_block;
+	s_online_message_block *memory = (s_online_message_block *)user_interface_memory_allocate(sizeof(s_online_message_block));
+	s_online_message_block *allocated_block;
 
 	if (memory)
 	{

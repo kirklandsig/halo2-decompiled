@@ -13,12 +13,7 @@
 #include "http_upload_read.h"
 #include "http_connection.h"
 
-enum
-{
-	_http_upload_kind_memory = 1,
-	_http_upload_kind_file = 2,
-	k_http_path_max_length = 0x7f
-};
+enum { k_http_path_max_length = 0x7f };
 
 struct s_upload_file
 {

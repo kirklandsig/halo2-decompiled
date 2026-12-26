@@ -36,7 +36,8 @@ enum e_stick_layout
 	_stick_layout_default = 0,
 	_stick_layout_swapped,
 	_stick_layout_look_sideways_on_left,
-	_stick_layout_look_sideways_on_right
+	_stick_layout_look_sideways_on_right,
+	k_stick_layout_count
 };
 
 /* The look speeds are in degrees per second. */

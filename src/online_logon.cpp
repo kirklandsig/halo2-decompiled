@@ -16,6 +16,7 @@
 #include "network_configuration_records.h"
 #include "pending_messages.h"
 #include "online_logon.h"
+#include "gamepad_buttons.h"
 #include "online_mutelist.h"
 #include "pending_message_queue.h"
 #include "player_slot_state.h"
@@ -161,28 +162,28 @@ bool online_user_requires_passcode(const XONLINE_USER *user)
 	return result;
 }
 
-// Gets the passcode key of a controller button, or 0 for a button that no passcode can use. button is an index
-// into the buttons of a gamepad (input_gamepads.h).
+// Gets the passcode key of a controller button, or 0 for a button that no passcode can use. button is an
+// e_gamepad_button.
 // @retail 0x6c850
 byte online_passcode_from_button(byte button)
 {
 	switch (button)
 	{
-	case 2:
+	case _gamepad_button_x:
 		return XONLINE_PASSCODE_GAMEPAD_X;
-	case 3:
+	case _gamepad_button_y:
 		return XONLINE_PASSCODE_GAMEPAD_Y;
-	case 6:
+	case _gamepad_button_left_trigger:
 		return XONLINE_PASSCODE_GAMEPAD_LEFT_TRIGGER;
-	case 7:
+	case _gamepad_button_right_trigger:
 		return XONLINE_PASSCODE_GAMEPAD_RIGHT_TRIGGER;
-	case 8:
+	case _gamepad_button_pad_up:
 		return XONLINE_PASSCODE_DPAD_UP;
-	case 9:
+	case _gamepad_button_pad_down:
 		return XONLINE_PASSCODE_DPAD_DOWN;
-	case 10:
+	case _gamepad_button_pad_left:
 		return XONLINE_PASSCODE_DPAD_LEFT;
-	case 11:
+	case _gamepad_button_pad_right:
 		return XONLINE_PASSCODE_DPAD_RIGHT;
 	default:
 		return 0;
@@ -201,10 +202,9 @@ byte online_passcode_from_button(byte button)
 	else \
 		(result) = 126
 
-// Packs 32 bits for online_friend_get_presence_status. The time byte encodes the first positive value
-// of minutes_a and minutes_b, with codes of their own for minutes_b. It stays zero if neither is positive.
-// Multiplayer mode and lobby privacy overwrite the top four bits of the state byte. The game never gives the
-// states 2 to 4.
+// Packs 32 bits for online_friend_get_presence_status. The time byte encodes the minutes in the state or, without
+// any, those of the session, which have codes of their own. It stays zero if neither is positive.
+// Multiplayer mode and lobby privacy overwrite the top four bits of the state byte.
 // @retail 0x6cf00
 void online_presence_build(s_online_presence *presence, const s_online_presence_source *source)
 {
@@ -212,13 +212,13 @@ void online_presence_build(s_online_presence *presence, const s_online_presence_
 	presence->magic = k_online_presence_signature;
 
 	byte time = 0;
-	if (source->minutes_a > 0)
+	if (source->state_minutes > 0)
 	{
-		ENCODE_MINUTES(time, source->minutes_a);
+		ENCODE_MINUTES(time, source->state_minutes);
 	}
-	else if (source->minutes_b > 0)
+	else if (source->session_minutes > 0)
 	{
-		ENCODE_MINUTES(time, source->minutes_b);
+		ENCODE_MINUTES(time, source->session_minutes);
 		time += k_presence_first_session_time;
 	}
 	presence->time = time;
@@ -229,13 +229,13 @@ void online_presence_build(s_online_presence *presence, const s_online_presence_
 	case _friend_presence_in_menus:
 		state = 0;
 		break;
-	case 2:
+	case _friend_presence_unused_2:
 		state = 4;
 		break;
-	case 3:
+	case _friend_presence_unused_3:
 		state = 8;
 		break;
-	case 4:
+	case _friend_presence_unused_4:
 		state = 12;
 		break;
 	case _friend_presence_in_campaign:
@@ -284,7 +284,8 @@ enum
 	k_player_slot_online_user_offset = 0x470
 };
 
-// Signs a user in on a controller: starts a logon, or adds the user to the users of the current one. Returns the task or NONE.
+// Signs a user in on a controller: starts a logon, or adds the user to the users of the current one. Returns the
+// task or NONE.
 // @retail 0x6c8b0
 long online_logon_add_user(long controller, XONLINE_USER *user)
 {
@@ -326,7 +327,8 @@ long online_logon_add_user(long controller, XONLINE_USER *user)
 			for (long i = 0; i < XONLINE_MAX_LOGON_USERS; i++)
 			{
 				if (i != controller && (bool)((*(dword *)&g_player_slots[i] >> k_player_slot_signed_in_bit) & 1))
-					users[i] = *(const XONLINE_USER *)((const byte *)&g_player_slots[i] + k_player_slot_online_user_offset);
+					users[i] =
+						*(const XONLINE_USER *)((const byte *)&g_player_slots[i] + k_player_slot_online_user_offset);
 			}
 			long index = online_task_new_if_logged_on();
 			s_online_operation_record *task = online_task_try_get(index);
@@ -378,7 +380,7 @@ void online_logon_end(void)
 }
 
 // Turns the result code of an online file task into an e_online_storage_status and reports it to the
-// request that the task was for.
+// request that the task was for. storage_error in online_storage.cpp has the same codes.
 // @retail 0x6c4a0
 void online_file_task_finished(long result, long task_index)
 {

@@ -107,7 +107,7 @@ c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters)
 {
 	c_press_start_screen *screen;
 
-	parameters->type_bit2 = true;
+	parameters->clears_history = true;
 	screen = new c_press_start_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);

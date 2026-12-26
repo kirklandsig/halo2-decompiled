@@ -49,7 +49,7 @@ long online_friends_startup(void)
 		{
 			task->flags = _online_task_started_flag;
 			task->type = _online_task_type_friends;
-			task->controller_index = 0xff;
+			task->controller_index = k_online_task_any_controller;
 		}
 		else
 		{
@@ -204,7 +204,8 @@ DWORD online_friend_flags_get_state(dword flags)
 		state = XONLINE_FRIENDSTATE_FLAG_ONLINE;
 	if (flags & (1 << _friend_flag_joinable_bit))
 		state |= XONLINE_FRIENDSTATE_FLAG_JOINABLE;
-	if ((flags & (1 << _friend_flag_received_friend_request_bit)) || (flags & (1 << _friend_flag_received_clan_invite_bit)))
+	if ((flags & (1 << _friend_flag_received_friend_request_bit)) ||
+		(flags & (1 << _friend_flag_received_clan_invite_bit)))
 		state |= XONLINE_FRIENDSTATE_FLAG_RECEIVEDREQUEST;
 	if (flags & (1 << _friend_flag_sent_friend_request_bit))
 		state |= XONLINE_FRIENDSTATE_FLAG_SENTREQUEST;
@@ -340,7 +341,8 @@ void online_game_invite_answer(DWORD controller_index, const s_online_game_invit
 			info.SessionID = invite->session_id;
 			strncpy(info.szInvitingUserGamertag, invite->gamertag, XONLINE_GAMERTAG_SIZE);
 			info.xuidInvitingUser = invite->xuid;
-			if (SUCCEEDED(XOnlineGameInviteAnswer(controller_index, &info, answers[answer], NULL, (PXONLINETASK_HANDLE)&task->handle)))
+			if (SUCCEEDED(XOnlineGameInviteAnswer(controller_index, &info, answers[answer], NULL,
+				(PXONLINETASK_HANDLE)&task->handle)))
 			{
 				task->flags = _online_task_started_flag;
 				task->type = _online_task_type_answer_game_invite;
@@ -418,7 +420,8 @@ bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_, s_friend_p
 				status->session_minutes = 600;
 			byte flags = friend_->StateData[3];
 			if (flags & k_presence_in_game_flag)
-				status->state = (flags & k_presence_multiplayer_flag) ? _friend_presence_in_multiplayer : _friend_presence_in_campaign;
+				status->state = (flags & k_presence_multiplayer_flag) ? _friend_presence_in_multiplayer :
+					_friend_presence_in_campaign;
 			else if (flags & 4)
 				status->state = (flags & 8) ? 4 : 2;
 			else if (flags & 8)

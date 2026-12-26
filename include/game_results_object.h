@@ -6,6 +6,7 @@
 #define GAME_RESULTS_OBJECT_H
 
 #include "globals.h"
+#include "languages.h"
 #include "game_results_snapshot.h"
 #include "layout_checks.h"
 
@@ -23,7 +24,7 @@ struct s_game_results
 	byte is_incomplete;                   /* the map was left before the game ended */
 	byte unknown13;
 	long variant_index;                   /* the matchmaking hopper the game was started from, or -1 */
-	word names[9][0x10];                  /* the hopper's name in each language */
+	word names[k_language_count][0x10];   /* the hopper's name in each language */
 	bool is_party_limited;                /* matchmaking_hopper_is_party_limited of the hopper */
 	bool hopper_has_teams;                /* matchmaking_hopper_has_teams of the hopper */
 	bool uses_team_parties;               /* the hopper takes parties up to the size of a team */

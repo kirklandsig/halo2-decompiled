@@ -49,8 +49,9 @@ struct s_screen_offset
 
 extern s_screen_offset const g_new_hud_motion_sensor_offset_table[k_hud_layout_size_count] = { { 41, -42 }, { 31, -31 }, { 31, -31 } };
 
+/* The original puts no function in line from here on. */
 #pragma inline_depth(0)
-/* Written this way to match the original's code: nothing is expanded in place from here on. */
+
 // While textures or text are loading, the HUD draws the last fully loaded status for this player.
 // The current zoom step still determines whether to hide the motion sensor.
 // @retail 0x13954b standard

@@ -490,7 +490,7 @@ void profile_select_update_model(dword const *appearance, c_ui_model_view *widge
 }
 
 struct s_player_profile;
-void player_profile_get_highest_key(s_player_profile *profile, long *best_key, long *best_index);
+void player_profile_get_highest_key(s_player_profile *profile, long *best_map_id, long *best_difficulty);
 
 // Shows the profile's name, model, colors, thumbstick layout and button layout.
 // Shows the difficulty of the furthest completed map and the next map's name, or the last map at the end.

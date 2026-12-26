@@ -13,8 +13,8 @@ struct s_online_presence_source
 	long state;             /* in the menus, a campaign or multiplayer (online_player_status_texts.h) */
 	long lobby_privacy;     /* 0 without a session, else the choice of session_lobby_get_privacy plus one */
 	long multiplayer_mode;
-	short minutes_a;        /* the minutes spent in this state */
-	short minutes_b;        /* Session minutes apply only if minutes_b > 0 and minutes_a <= 0. */
+	short state_minutes;    /* the minutes spent in this state */
+	short session_minutes;  /* the minutes of the session, which count only without state_minutes */
 };
 
 enum

@@ -44,7 +44,8 @@
 #include "render_targets.h"
 #include "bitmap_layout.h"
 
-__declspec(noinline) long bitmap_compute_total_size(short width, short height, short depth, short format, short alignment, long mipmap_count);
+__declspec(noinline) long bitmap_compute_total_size(
+	short width, short height, short depth, short format, short alignment, long mipmap_count);
 
 /* The graphics device's format for each bitmap format, for textures whose rows lie one after the other. -1 where
    there is none. */
@@ -129,7 +130,14 @@ byte g_camera_director_snap_ticks = 2;
 /* set by a new frame: the constants of the sprites' vertex shader must be sent again */
 byte g_effect_sprite_constants_stale;
 /* the vertex inputs of the attributes of a sprite (effect_sprite_set_attribute_slots) */
-long g_effect_sprite_direction_slot = NONE, g_effect_sprite_blend_slot = NONE, g_effect_sprite_primary_uv_slot = NONE, g_effect_sprite_position_slot = NONE, g_effect_sprite_size_angle_slot = NONE, g_effect_sprite_quad_bounds_slot = NONE, g_effect_sprite_secondary_uv_slot = NONE, g_effect_sprite_color_slot = NONE;
+long g_effect_sprite_direction_slot = NONE,
+	g_effect_sprite_blend_slot = NONE,
+	g_effect_sprite_primary_uv_slot = NONE,
+	g_effect_sprite_position_slot = NONE,
+	g_effect_sprite_size_angle_slot = NONE,
+	g_effect_sprite_quad_bounds_slot = NONE,
+	g_effect_sprite_secondary_uv_slot = NONE,
+	g_effect_sprite_color_slot = NONE;
 byte g_effect_sprite_draw_enabled = 1;
 
 void __stdcall camera_orbit_on_exit(s_camera_director_state *state);
@@ -142,7 +150,6 @@ enum
 	k_camera_director_mode_count
 };
 
-/* Only the orbit camera has callbacks to save the view on exit and restore it on entry. */
 typedef void (__stdcall *camera_update_proc)(void *, void *, void *);
 typedef void (__stdcall *camera_state_proc)(s_camera_director_state *);
 
@@ -158,19 +165,21 @@ camera_update_proc const g_camera_director_update_table[k_camera_director_mode_c
 	camera_orbit_on_update
 };
 
+/* Only the orbit camera has callbacks, which save the view on exit and restore it on entry. */
 s_camera_state_procs const g_camera_director_state_table[k_camera_director_mode_count] =
 {
 	{ 0, 0 },
 	{ camera_orbit_on_exit, camera_orbit_on_enter }
 };
 
-/* A place in the scenario where players start */
+/* a place in the scenario where players start */
 struct s_camera_start_location
 {
 	point3f position;
 	real yaw;
 };
 
+/* the part of a scenario that lists them */
 struct s_camera_scenario_starts
 {
 	byte unknown00[0x100];
@@ -320,7 +329,9 @@ PRIVATE __forceinline bool camera_spectator_has_next_slot(s_record_pool *players
 	return false;
 }
 
-PRIVATE __forceinline s_player_datum *camera_spectator_next_player_record(s_record_pool *players, long *index, long *datum)
+/* The next player of the pool, with the index in the pool and the datum index, or NULL at the end. */
+PRIVATE __forceinline s_player_datum *camera_spectator_next_player_record(
+	s_record_pool *players, long *index, long *datum)
 {
 	if (!camera_spectator_has_next_slot(players, index) || *index == NONE)
 		return NULL;
@@ -463,7 +474,8 @@ void camera_spectator_initialize(s_camera_spectator_state *spectator, long local
 	spectator->field_of_view = g_camera_default_fov;
 	spectator->distance = camera_spectator_random_range(k_spectator_least_distance, k_spectator_greatest_distance);
 	spectator->yaw = camera_spectator_random_range(0.f, k_two_pi_radians);
-	spectator->pitch = (real)(-(double)camera_spectator_random_range(k_spectator_least_pitch, k_spectator_greatest_pitch));
+	spectator->pitch =
+		(real)(-(double)camera_spectator_random_range(k_spectator_least_pitch, k_spectator_greatest_pitch));
 	spectator->blend_seconds = k_spectator_blend_seconds;
 	real delay = k_spectator_seconds_per_target;
 	if (suppress_auto_advance != NONE)
@@ -524,7 +536,8 @@ void camera_spectator_advance_target(s_camera_spectator_state *spectator)
 		same_team = camera_spectator_has_teammate(spectator->player_index);
 	}
 
-	spectator->target_player_index = camera_spectator_find_next_player(spectator->player_index, spectator->target_player_index, same_team);
+	spectator->target_player_index =
+		camera_spectator_find_next_player(spectator->player_index, spectator->target_player_index, same_team);
 	if (spectator->target_player_index != NONE)
 		unit_index = camera_spectator_get_player(spectator->target_player_index)->unit_index;
 
@@ -588,7 +601,9 @@ PRIVATE __forceinline void camera_spectator_set_command_flag(s_observer_command 
 	command->flags |= (1u << bit);
 }
 
-PRIVATE __forceinline void camera_spectator_set_channel(s_observer_command *command, long channel, byte flags, real timer)
+/* Gives a channel of the camera (e_camera_channel) a time of its own. */
+PRIVATE __forceinline void camera_spectator_set_channel(
+	s_observer_command *command, long channel, byte flags, real timer)
 {
 	switch (channel)
 	{
@@ -698,11 +713,13 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 			{
 				if (camera_target_has_fall_flag(object) || spectator->fall_ticks > 0)
 				{
-					long maximum = real_to_long((real)(g_game_time_globals->ticks_per_second * k_spectator_fall_seconds));
+					long maximum = real_to_long(
+						(real)(g_game_time_globals->ticks_per_second * k_spectator_fall_seconds));
 					if (spectator->fall_ticks < maximum)
 						spectator->fall_ticks++;
 				}
-				if (spectator->fall_ticks == real_to_long((real)(g_game_time_globals->ticks_per_second * k_spectator_fall_seconds)))
+				if (spectator->fall_ticks ==
+					real_to_long((real)(g_game_time_globals->ticks_per_second * k_spectator_fall_seconds)))
 					spectator->fall_position = camera_observer_player_get_view_state(spectator->local_index)->position;
 			}
 		}
@@ -748,16 +765,21 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 		camera_spectator_set_command_flag(command, _camera_command_sets_view_bit);
 		command->timer = 0.f > spectator->blend_seconds ? 0.f : spectator->blend_seconds;
 	}
-	camera_spectator_set_channel(command, _camera_channel_position, k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag, 0.f);
+
+	/* The view turns to a new target at once, and comes closer to it from a short distance. */
+	camera_spectator_set_channel(command, _camera_channel_position,
+		k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag, 0.f);
 	if (spectator->blend_seconds == k_spectator_blend_seconds)
 	{
 		command->distance = k_spectator_start_distance;
-		camera_spectator_set_channel(command, _camera_channel_distance, k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag, 0.f);
+		camera_spectator_set_channel(command, _camera_channel_distance,
+			k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag, 0.f);
 	}
 
 	/* Move on when the time is up or the player asks for it. */
 	spectator->blend_seconds -= controls->elapsed_seconds;
-	spectator->target_seconds = 0.f > spectator->target_seconds - controls->elapsed_seconds ? 0.f : spectator->target_seconds - controls->elapsed_seconds;
+	spectator->target_seconds = 0.f > spectator->target_seconds - controls->elapsed_seconds ? 0.f :
+		spectator->target_seconds - controls->elapsed_seconds;
 	if (spectator->player_index != NONE)
 	{
 		s_player_datum *player = camera_spectator_get_player(spectator->player_index);
@@ -805,8 +827,8 @@ bool input_is_button_down(long index)
 	return result;
 }
 
-/* The vertex shader of the sprites takes its constants from register 52 on: how to find an angle in the table, then the
-   table of angles, the rotation of the view in three rows, and two rows of limits. */
+/* The vertex shader of the sprites takes its constants from this register on: how to find an angle in the table,
+   then the table of angles, the rotation of the view in three rows, and two rows of numbers for the program. */
 enum
 {
 	k_sprite_constants_register = 52,
@@ -815,9 +837,12 @@ enum
 	k_sprite_constant_row_count = 22
 };
 
-// Refreshes the sprite vertex shader constants when marked stale. They hold the sine and
-// cosine of 16 angles from 0 to 360 degrees, each with the difference to the next, from which the shader
-// works out the rotation of a sprite, and the rotation of the view.
+#define k_one_over_two_pi 0.15915494f
+#define k_one_over_greatest_short 3.051851e-05f
+
+// Refreshes the sprite vertex shader constants when marked stale. They hold the sine and cosine of an angle
+// every 24 degrees from 0 to 360, each with the difference to the next, from which the shader works out the
+// rotation of a sprite, and the rotation of the view.
 // @retail 0x23e460
 void effect_sprite_upload_shader_constants(void)
 {
@@ -825,8 +850,8 @@ void effect_sprite_upload_shader_constants(void)
 	{
 		real constants[k_sprite_constant_row_count][4] =
 		{
-			/* the register of the first angle, the steps between the angles, and 1 / (2 pi) */
-			{ 53.f, 15.f, 0.f, 0.15915494f },
+			/* the register of the first angle, and the steps between the angles */
+			{ 53.f, 15.f, 0.f, k_one_over_two_pi },
 			{ (real)sin(0.f), (real)cos(0.f), 0.f, 0.f },
 			{ (real)sin(0.41887903f), (real)cos(0.41887903f), 0.f, 0.f },
 			{ (real)sin(0.83775806f), (real)cos(0.83775806f), 0.f, 0.f },
@@ -847,7 +872,7 @@ void effect_sprite_upload_shader_constants(void)
 			{ g_frame_storage.rotation[1], g_frame_storage.rotation[4], g_frame_storage.rotation[7], 0.f },
 			{ g_frame_storage.rotation[2], g_frame_storage.rotation[5], g_frame_storage.rotation[8], 0.f },
 			{ 1.f, 0.f, 0.99f, 42.f },
-			{ 2.f, 3.051851e-05f, 1.f, 42.f }
+			{ 2.f, k_one_over_greatest_short, 1.f, 42.f }
 		};
 
 		for (long i = k_sprite_angle_row; i < k_sprite_angle_row + k_sprite_angle_count; i++)
@@ -862,7 +887,7 @@ void effect_sprite_upload_shader_constants(void)
 	}
 }
 
-/* The call stays separate to match the original's code. */
+/* The original calls this function and does not put it in line. */
 __declspec(noinline) void effect_sprite_set_attribute_slots(void);
 
 // Sets the vertex inputs that the attributes of sprites and beams go to.
@@ -886,6 +911,17 @@ byte g_effect_sprite_immediate_format_enabled = 1;
 /* The first entry of a range in the tables of a shader, in the low nine bits of its word */
 #define SHADER_RANGE_FIRST(range) ((range) & 0x1ff)
 
+enum
+{
+	/* rows of g_vertex_stream_descriptor_table: how the inputs of a sprite's vertices come */
+	k_sprite_vertex_layout = 42,
+	k_sprite_immediate_vertex_layout = 43,
+
+	/* where a vertex shader has the matrix that places what it draws, one row for each axis of the world */
+	k_placement_matrix_register = 78,
+	k_placement_matrix_row_count = 3
+};
+
 /* The scale on the screen at which a material has all of its detail */
 #define k_shader_scale_for_full_detail 10000.0f
 
@@ -904,15 +940,17 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	s_shader_pass_tables *tables = ((s_material_shader_template *)g_tag_instances[*reference & 0xffff].bytes)->tables;
 	long first_stage = SHADER_RANGE_FIRST(tables->groups->stage_range);
 	long first_pass = SHADER_RANGE_FIRST(tables->stage_ranges[first_stage + stage]);
-	long shader_tag = ((s_shader_pass_entry const *)((byte *)tables->passes + (first_pass + pass) * (long)sizeof(s_shader_pass_entry)))->pass_tag;
+	long shader_tag = ((s_shader_pass_entry const *)((byte *)tables->passes +
+		(first_pass + pass) * (long)sizeof(s_shader_pass_entry)))->pass_tag;
 	/* the first variant of the pass */
-	s_shader_pass_program_view *shader = *(s_shader_pass_program_view **)(*(byte **)(g_tag_instances[shader_tag & 0xffff].bytes + 0x20) + 4);
+	s_shader_pass_program_view *shader =
+		*(s_shader_pass_program_view **)(*(byte **)(g_tag_instances[shader_tag & 0xffff].bytes + 0x20) + 4);
 	g_particle_sprite_pass_active = true;
 	g_render_state_cache[_render_state_stipple_enabled] = 0;
 	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
 
-	/* the matrix, one row for each axis of the world */
-	real constants[12];
+	/* the matrix */
+	real constants[k_placement_matrix_row_count * 4];
 	constants[0] = matrix->forward.i;
 	constants[1] = matrix->left.i;
 	constants[2] = matrix->up.i;
@@ -925,7 +963,7 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	constants[9] = matrix->left.k;
 	constants[10] = matrix->up.k;
 	constants[11] = matrix->position.z;
-	D3DDevice_SetVertexShaderConstant(78, constants, 3);
+	D3DDevice_SetVertexShaderConstant(k_placement_matrix_register, constants, k_placement_matrix_row_count);
 	shader_pass_set(tag, 0, stage, pass, 0, k_shader_scale_for_full_detail);
 	texture_stages_apply();
 
@@ -939,13 +977,13 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	{
 		vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, vertex_shader_tag, entry);
 		if (g_effect_sprite_draw_enabled && g_effect_sprite_immediate_format_enabled)
-			vertex_format_select_immediate(43);
+			vertex_format_select_immediate(k_sprite_immediate_vertex_layout);
 		else
 		{
 			s_shader_cache *cache = (s_shader_cache *)g_shader_storage.binding_cache;
 			vertex_streams_reset(g_shader_storage.binding_cache);
-			cache->wanted[0] = g_vertex_stream_descriptor_table[42];
-			if (cache->current[0] != g_vertex_stream_descriptor_table[42])
+			cache->wanted[0] = g_vertex_stream_descriptor_table[k_sprite_vertex_layout];
+			if (cache->current[0] != g_vertex_stream_descriptor_table[k_sprite_vertex_layout])
 				cache->descriptors_changed = true;
 			vertex_shader_apply(g_shader_storage.binding_cache);
 		}
@@ -964,23 +1002,23 @@ enum
 	k_push_four_reals = 0x1a00
 };
 
-/* These functions write to the push buffer of the graphics device: values for a vertex input, and the start
-   and the end of a list of vertices. */
-static inline void push_vertex_data4f(dword *&push, long slot, real a, real b, real c, real d)
+/* These functions write to the push buffer of the graphics device: values for a vertex input (the reals x, y, z
+   and w), and the start and the end of a list of vertices. */
+static inline void push_vertex_data4f(dword *&push, long slot, real x, real y, real z, real w)
 {
 	push[0] = D3DPUSH_ENCODE(k_push_four_reals + slot * 16, 4);
-	((real *)push)[1] = a;
-	((real *)push)[2] = b;
-	((real *)push)[3] = c;
-	((real *)push)[4] = d;
+	((real *)push)[1] = x;
+	((real *)push)[2] = y;
+	((real *)push)[3] = z;
+	((real *)push)[4] = w;
 	push += 5;
 }
 
-static inline void push_vertex_data2f(dword *&push, long slot, real a, real b)
+static inline void push_vertex_data2f(dword *&push, long slot, real x, real y)
 {
 	push[0] = D3DPUSH_ENCODE(k_push_two_reals + slot * 8, 2);
-	((real *)push)[1] = a;
-	((real *)push)[2] = b;
+	((real *)push)[1] = x;
+	((real *)push)[2] = y;
 	push += 3;
 }
 
@@ -1009,9 +1047,11 @@ static inline void push_end(dword *&push)
 /* what effect_sprite_draw_quad writes: five inputs of four numbers, two of two, a color and the list of corners */
 enum { k_sprite_quad_command_count = 5 * 5 + 2 * 3 + 2 + 13 };
 
-// The four corners share the sprite attributes and blend between two sets of texture coordinates.
+// Draws one sprite. Its four corners share all attributes, among them two sets of texture coordinates, one for
+// each of two frames, and frame_blend between them.
 // @retail 0x23ed30
-void effect_sprite_draw_quad(point3f *position, point3f *direction, real size, real angle, dword color, real frame_blend, real *primary_texture_bounds, real *secondary_texture_bounds, real *quad_bounds)
+void effect_sprite_draw_quad(point3f *position, point3f *direction, real size, real angle, dword color,
+	real frame_blend, real *primary_texture_bounds, real *secondary_texture_bounds, real *quad_bounds)
 {
 	dword *push;
 
@@ -1022,9 +1062,12 @@ void effect_sprite_draw_quad(point3f *position, point3f *direction, real size, r
 		push_vertex_data4f(push, g_effect_sprite_position_slot, position->x, position->y, position->z, 1.f);
 		push_vertex_data2f(push, g_effect_sprite_size_angle_slot, size, angle);
 		push_vertex_data4ub(push, g_effect_sprite_color_slot, color);
-		push_vertex_data4f(push, g_effect_sprite_primary_uv_slot, primary_texture_bounds[0], primary_texture_bounds[1], primary_texture_bounds[2], primary_texture_bounds[3]);
-		push_vertex_data4f(push, g_effect_sprite_quad_bounds_slot, quad_bounds[0], quad_bounds[1], quad_bounds[2], quad_bounds[3]);
-		push_vertex_data4f(push, g_effect_sprite_secondary_uv_slot, secondary_texture_bounds[0], secondary_texture_bounds[1], secondary_texture_bounds[2], secondary_texture_bounds[3]);
+		push_vertex_data4f(push, g_effect_sprite_primary_uv_slot, primary_texture_bounds[0],
+			primary_texture_bounds[1], primary_texture_bounds[2], primary_texture_bounds[3]);
+		push_vertex_data4f(push, g_effect_sprite_quad_bounds_slot, quad_bounds[0],
+			quad_bounds[1], quad_bounds[2], quad_bounds[3]);
+		push_vertex_data4f(push, g_effect_sprite_secondary_uv_slot, secondary_texture_bounds[0],
+			secondary_texture_bounds[1], secondary_texture_bounds[2], secondary_texture_bounds[3]);
 
 		/* the corners, each as a pair of shorts from 0 to 1 and an unused word */
 		push_begin(push, D3DPT_QUADLIST, 8);

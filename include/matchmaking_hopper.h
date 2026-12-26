@@ -6,6 +6,7 @@
 #define MATCHMAKING_HOPPER_H
 
 #include "base_definitions.h"
+#include "languages.h"
 #include <stddef.h>
 #include "pending_messages.h"
 #include "layout_checks.h"
@@ -13,7 +14,6 @@
 enum
 {
 	k_matchmaking_hopper_count = 16,
-	k_matchmaking_hopper_language_count = 9,
 	k_matchmaking_hopper_name_length = 0x10,
 	k_matchmaking_hopper_description_length = 0x80,
 	k_matchmaking_hopper_rating_count = 128,
@@ -80,8 +80,8 @@ struct s_matchmaking_hopper
 	long type;
 	long map_status;                 /* an e_hopper_map_status */
 	dword identifier; /* Identifiers range from 1 to 100 and are independent of the slot index. */
-	char names[k_matchmaking_hopper_language_count][k_matchmaking_hopper_name_length];
-	char descriptions[k_matchmaking_hopper_language_count][k_matchmaking_hopper_description_length];
+	char names[k_language_count][k_matchmaking_hopper_name_length];
+	char descriptions[k_language_count][k_matchmaking_hopper_description_length];
 	/* Each rating from 0 to 127 indexes the highest rating it can match. */
 	char highest_matched_rating[k_matchmaking_hopper_rating_count];
 	long gather_time_limit_milliseconds; /* The host adds extra time to this gathering limit in milliseconds. */

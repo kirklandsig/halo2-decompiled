@@ -45,8 +45,8 @@ bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const
 bool loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line);
 void loop_free(s_loop_allocator *loop, void **pointer);
 void loop_compact(s_loop_allocator *loop);
-struct s_state_block;
-void online_message_block_free(s_state_block *block);
+struct s_online_message_block;
+void online_message_block_free(s_online_message_block *block);
 void __stdcall object_free(long object_index);
 extern s_loop_allocator *port_checks_test_heap;
 void *decal_vertex_cache_get_vertices(long index);
@@ -338,7 +338,7 @@ static long heap_case(const char *name, char *state)
 	if (strcmp(name, "heap-message") == 0 || strcmp(name, "heap-message-freed") == 0)
 	{
 		/* the block of a message, given back by the message's own file: no finding until it is read */
-		online_message_block_free((s_state_block *)block[1]);
+		online_message_block_free((s_online_message_block *)block[1]);
 		return strcmp(name, "heap-message") == 0 ? 0 : port_checks_test_read((byte *)block[1] + 4);
 	}
 	if (strcmp(name, "heap-handed") == 0)

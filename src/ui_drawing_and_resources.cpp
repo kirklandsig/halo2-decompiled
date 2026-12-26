@@ -171,7 +171,7 @@ void ui_play_sound(long sound)
 				case _language_chinese:
 					name = _string_id_chinese;
 					break;
-				case k_language_other:
+				case _language_portuguese:
 					name = _string_id_portuguese;
 					break;
 				default:
@@ -683,7 +683,7 @@ void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect 
 // @retail 0x235f31
 void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *from, point2f const *split, dword color, short mode)
 {
-	/* Written this way to match the original's code. */
+	/* The original keeps these parameters on the stack; taking the address does that here. */
 	(void)&color;
 	(void)&mode;
 	s_float_rect bounds;

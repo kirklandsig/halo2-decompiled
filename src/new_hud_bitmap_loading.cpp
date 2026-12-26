@@ -15,7 +15,7 @@
 // @retail 0x22af8d
 bool new_hud_bitmap_is_ready(long index, byte const *unused, s_new_hud_bitmap_widget const *widget)
 {
-	// Written this way to match the original's code.
+	// The original keeps this parameter on the stack; taking the address does that here.
 	byte const *const *unused_reference = &unused;
 	(void)*unused_reference;
 	bool result = true;

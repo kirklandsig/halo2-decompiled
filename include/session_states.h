@@ -389,7 +389,7 @@ bool network_session_build_game_roster(c_network_game_session *session);
 /* The manager enters the state (e_session_manager_state) on its next update and gives it the data. */
 void session_owner_request_state(s_session_owner *owner, long manager_state, long data_size, long data);
 bool network_session_local_is_leader(c_network_game_session *session);
-void __stdcall session_search_stop(byte *search);
+void __stdcall session_search_stop(byte *search_or_size);
 void session_state_joining_update_lookup(c_session_state_joining *self);
 void session_state_joining_update_with_party(c_session_state_joining *self);
 void session_state_joining_update_alone(c_session_state_joining *self);

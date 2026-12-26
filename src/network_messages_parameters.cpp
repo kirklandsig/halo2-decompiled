@@ -464,7 +464,7 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 	if (message->has_mode_update)
 		valid = valid && message->session_mode > 0 && message->session_mode < k_network_session_mode_count && message->mode_change_count >= 0;
 	if (message->has_language)
-		valid = valid && message->language >= 0 && message->language < k_matchmaking_hopper_language_count;
+		valid = valid && message->language >= 0 && message->language < k_language_count;
 	if (message->has_privacy)
 		valid = valid && message->privacy >= 0 && message->privacy < k_network_session_privacy_count;
 	if (message->has_capacity_limits)
@@ -666,7 +666,7 @@ bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size,
 	if (message->change_mode)
 		result = result && message->mode > 0 && message->mode < k_network_session_mode_count;
 	if (message->change_language)
-		result = result && message->language >= 0 && message->language < k_matchmaking_hopper_language_count;
+		result = result && message->language >= 0 && message->language < k_language_count;
 	if (message->change_privacy)
 		result = result && message->privacy >= 0 && message->privacy < k_network_session_privacy_count;
 	if (message->change_lobby_mode)

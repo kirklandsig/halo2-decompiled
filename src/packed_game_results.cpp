@@ -4,6 +4,7 @@
    each upload and many of its sections. */
 
 #include "base_definitions.h"
+#include "languages.h"
 #include "globals.h"
 #include <string.h>
 #include "packed_game_results.h"
@@ -16,7 +17,6 @@ enum
 	k_packed_record_fill_byte = 0xcd,
 	k_packed_clc_version = 1,
 	k_packed_grs_version = 6,
-	k_packed_hopper_language_count = 9,
 	k_packed_player_count = 16,
 	k_packed_team_count = 16,
 	k_packed_machine_count = 16,
@@ -149,7 +149,7 @@ struct s_block104
    to match the original's code. */
 struct s_block20x9
 {
-	s_block20 entries[k_packed_hopper_language_count];
+	s_block20 entries[k_language_count];
 };
 
 struct s_block8ca0
@@ -459,7 +459,7 @@ PRIVATE __forceinline long player_slot_copy_active_profile(s_player_slot_profile
 
 /* Packs a campaign level completion with four profiles. A missing profile index gives an empty
    tagged record. Both this record and packed_grs_write store the build number (0x2651) in size,
-   though their actual sizes are 0x33b and 0x150bc bytes respectively. */
+   though their actual sizes are 0x33b and 0x150bc (k_packed_grs_size) bytes. */
 // @retail 0x1c5ca0
 void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 {
@@ -749,7 +749,7 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 		packed->hopper_names = source->hopper_names;
 		i++;
 	}
-	while (i < k_packed_hopper_language_count);
+	while (i < k_language_count);
 	packed->is_party_limited = source->is_party_limited;
 	packed->hopper_has_teams = source->hopper_has_teams;
 	packed->uses_team_parties = source->uses_team_parties;

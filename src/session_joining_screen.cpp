@@ -43,7 +43,7 @@ c_ui_screen *__stdcall session_joining_screen_load(s_screen_parameters *paramete
 {
 	c_session_joining_screen *screen;
 
-	parameters->type_bit2 = true;
+	parameters->clears_history = true;
 	screen = new c_session_joining_screen(parameters->channel, parameters->window_slot, parameters->user_flags);
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);

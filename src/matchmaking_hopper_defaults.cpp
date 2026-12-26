@@ -97,8 +97,8 @@ struct s_built_hopper
 	long type;
 	long map_status;
 	s_hopper_identifier identifier;
-	char names[k_matchmaking_hopper_language_count][k_matchmaking_hopper_name_length];
-	char descriptions[k_matchmaking_hopper_language_count][k_matchmaking_hopper_description_length];
+	char names[k_language_count][k_matchmaking_hopper_name_length];
+	char descriptions[k_language_count][k_matchmaking_hopper_description_length];
 	char highest_matched_rating[k_matchmaking_hopper_rating_count];
 	long gather_time_limit_milliseconds;
 	long maximum_start_delay_milliseconds;
@@ -166,12 +166,12 @@ void matchmaking_hopper_build_common(s_built_hopper *hopper, long type, s_hopper
 	{
 		long string_list_index = strings->string_list_index;
 
-		for (long name_index = 0; name_index < k_matchmaking_hopper_language_count; ++name_index)
+		for (long name_index = 0; name_index < k_language_count; ++name_index)
 		{
 			hopper_string_get(string_list_index, name_string, text);
 			utf16_string_to_utf8_string(text, hopper->names[name_index], sizeof(hopper->names[0]));
 		}
-		for (long description_index = 0; description_index < k_matchmaking_hopper_language_count; ++description_index)
+		for (long description_index = 0; description_index < k_language_count; ++description_index)
 		{
 			hopper_string_get(string_list_index, description_string, text);
 			utf16_string_to_utf8_string(text, hopper->descriptions[description_index], sizeof(hopper->descriptions[0]));

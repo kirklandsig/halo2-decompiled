@@ -327,7 +327,8 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 						break;
 					}
 				}
-				else if (presence.multiplayer_mode == _friend_plays_in_limited_hopper || presence.multiplayer_mode == _friend_plays_in_open_hopper)
+				else if (presence.multiplayer_mode == _friend_plays_in_limited_hopper ||
+					presence.multiplayer_mode == _friend_plays_in_open_hopper)
 				{
 					message.load((c_widget *)list->get_screen(), _player_text_in_hopper_game);
 					suffix.load((c_widget *)list->get_screen(), _player_text_not_joinable);
@@ -350,17 +351,17 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 					unicode_string_append(message.text, suffix.text, k_row_text_length);
 					message.text[k_row_text_length - 1] = 0;
 					break;
-				case 2:
+				case _friend_presence_unused_2:
 					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_2);
 					unicode_string_append(message.text, suffix.text, k_row_text_length);
 					message.text[k_row_text_length - 1] = 0;
 					break;
-				case 3:
+				case _friend_presence_unused_3:
 					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_3);
 					unicode_string_append(message.text, suffix.text, k_row_text_length);
 					message.text[k_row_text_length - 1] = 0;
 					break;
-				case 4:
+				case _friend_presence_unused_4:
 					suffix.load((c_widget *)list->get_screen(), _player_text_last_state_4);
 					unicode_string_append(message.text, suffix.text, k_row_text_length);
 					message.text[k_row_text_length - 1] = 0;
@@ -432,11 +433,13 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 			invite->is_visible = true;
 			if (received)
 			{
-				bitmap_widget_set_frame((s_picture_widget_view *)invite, (short)(invitations + k_message_frame_invite_count_offset));
+				bitmap_widget_set_frame((s_picture_widget_view *)invite,
+					(short)(invitations + k_message_frame_invite_count_offset));
 			}
 			else
 			{
-				bitmap_widget_set_frame((s_picture_widget_view *)invite, (short)(invitations + k_message_frame_count_offset));
+				bitmap_widget_set_frame((s_picture_widget_view *)invite,
+					(short)(invitations + k_message_frame_count_offset));
 			}
 		}
 		else if ((player_pending && !friends) || (pending && friends))

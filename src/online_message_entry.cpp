@@ -6,24 +6,17 @@
 #include "online_message_entries.h"
 #include "online_message_entry.h"
 
-/* the part of a message record up to the sender's name */
-struct s_named_entry
+/* the sender's XUID, copied as one block */
+struct s_message_sender_xuid
 {
-	byte unknown0[0xc];
-	char name[0x10];
-};
-
-/* the sender's user id and what follows it, copied as one block */
-struct s_entry_header
-{
-	long unknown0;
-	long unknown4;
-	long unknown8;
+	long low;
+	long high;
+	long flags;
 };
 
 // Gets the name of the sender of a message, or an empty string if there is no message.
 // @retail 0x8ebc0
-const char *online_message_get_sender(s_named_entry *entry)
+const char *online_message_get_sender(s_online_message_entry *entry)
 {
 	const char *name = "";
 	if (entry)
@@ -39,25 +32,25 @@ const char *online_message_get_sender(s_named_entry *entry)
 void online_message_entry_from_summary(s_online_message_service_summary *source, s_online_message_entry *entry)
 {
 	memset(entry, 0, sizeof(s_online_message_entry));
-	*(s_entry_header *)entry = *(s_entry_header *)source;
+	*(s_message_sender_xuid *)entry = *(s_message_sender_xuid *)source;
 	char *name = entry->name;
 	strncpy(name, source->name, sizeof(source->name));
 	name[sizeof(source->name) - 1] = 0;
-	if (source->low & 0x1)
+	if (source->low & _online_message_service_bit_0_flag)
 	{
-		entry->flags |= 0x1;
+		entry->flags |= _online_message_service_bit_0_flag;
 	}
 	else
 	{
-		entry->flags &= ~0x1;
+		entry->flags &= ~_online_message_service_bit_0_flag;
 	}
-	if (source->low & 0x2)
+	if (source->low & _online_message_service_bit_1_flag)
 	{
-		entry->flags |= 0x2;
+		entry->flags |= _online_message_service_bit_1_flag;
 	}
 	else
 	{
-		entry->flags &= ~0x2;
+		entry->flags &= ~_online_message_service_bit_1_flag;
 	}
 	if (source->low & _online_message_voice_flag)
 	{
@@ -83,13 +76,13 @@ void online_message_entry_from_summary(s_online_message_service_summary *source,
 	{
 		entry->flags &= ~_online_message_read_flag;
 	}
-	if (source->low & 0x20)
+	if (source->low & _online_message_service_bit_5_flag)
 	{
-		entry->flags |= 0x20;
+		entry->flags |= _online_message_service_bit_5_flag;
 	}
 	else
 	{
-		entry->flags &= ~0x20;
+		entry->flags &= ~_online_message_service_bit_5_flag;
 	}
 	if (source->low & _online_message_clan_flag)
 	{
@@ -99,23 +92,23 @@ void online_message_entry_from_summary(s_online_message_service_summary *source,
 	{
 		entry->flags &= ~_online_message_clan_flag;
 	}
-	if (source->low & 0x80)
+	if (source->low & _online_message_service_bit_7_flag)
 	{
-		entry->flags |= 0x80;
+		entry->flags |= _online_message_service_bit_7_flag;
 	}
 	else
 	{
-		entry->flags &= ~0x80;
+		entry->flags &= ~_online_message_service_bit_7_flag;
 	}
-	if (source->all & 0x100)
+	if (source->all & _online_message_service_bit_8_flag)
 	{
-		entry->flags |= 0x100;
+		entry->flags |= _online_message_service_bit_8_flag;
 	}
 	else
 	{
-		entry->flags &= ~0x100;
+		entry->flags &= ~_online_message_service_bit_8_flag;
 	}
-	if (source->all & 0xff000000)
+	if (source->all & k_online_message_service_high_flags)
 	{
 		entry->flags |= _online_message_high_flags_flag;
 	}
@@ -135,13 +128,13 @@ void online_message_entry_from_summary(s_online_message_service_summary *source,
 	case _online_message_type_clan_invite:
 		entry->flags |= _online_message_clan_invite_flag;
 		break;
-	case 5:
+	case _online_message_type_5:
 		entry->flags |= _online_message_type_5_flag;
 		break;
-	case 6:
+	case _online_message_type_6:
 		entry->flags |= _online_message_type_6_flag;
 		break;
-	case 7:
+	case _online_message_type_7:
 		entry->flags |= _online_message_type_7_flag;
 		break;
 	case _online_message_type_plain:
@@ -167,19 +160,20 @@ long online_message_get_details_tag(long property)
 	switch (property)
 	{
 	case _message_property_voice_mail:
-		return 0x9c1;
+		return _message_property_tag_voice_mail;
 	case _message_property_voice_format:
-		return 0x3c2;
+		return _message_property_tag_voice_format;
 	case _message_property_voice_duration:
-		return 0x4c3;
+		return _message_property_tag_voice_duration;
 	case _message_property_text:
-		return 0x6c4;
+		return _message_property_tag_text;
 	case _message_property_text_language:
-		return 0x4c5;
+		return _message_property_tag_text_language;
 	case _message_property_session_id:
-		return 0x581;
+		return _message_property_tag_session_id;
 	case _message_property_clan_name:
-		return 0x681;
+		return _message_property_tag_clan_name;
+	// What the rest are is not known: the game only asks for the seven above.
 	case 7:
 		return 0xb81;
 	case 8:
@@ -221,10 +215,10 @@ long online_message_get_details_tag(long property)
 
 // Sets up an empty message to be written: no text, no voice recording, no task.
 // @retail 0x8eeb0
-void online_message_block_initialize(s_state_block *block)
+void online_message_block_initialize(s_online_message_block *block)
 {
-	block->message_text = 0;
-	memset(&block->message_text, 0, sizeof(block->message_text));  /* the original clears this twice */
+	block->message_text[0] = 0;
+	memset(block->message_text, 0, sizeof(block->message_text[0]));  /* the original clears the first character twice */
 	block->voice_size = 0;
 	block->voice_recording = 0;
 	block->message_kind = _online_message_kind_none;

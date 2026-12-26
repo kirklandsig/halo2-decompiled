@@ -303,7 +303,7 @@ struct s_hud_globals_definition
 	byte unknownb7[0xcc - 0xb7];
 	s_hud_timed_message_definition timed_message;
 	byte unknownec[0x120 - 0xec];
-	long unknown120;
+	long unknown120;                    /* the index of a tag. Without it no waypoint of a script shows. */
 	byte unknown124[0x290 - 0x124];
 	real motion_sensor_range;
 	real motion_sensor_minimum_speed;

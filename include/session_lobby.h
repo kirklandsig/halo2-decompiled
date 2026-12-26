@@ -26,7 +26,8 @@ enum e_lobby_privacy
 {
 	_lobby_privacy_open = 0,
 	_lobby_privacy_invite_only,
-	_lobby_privacy_closed
+	_lobby_privacy_closed,
+	k_lobby_privacy_count
 };
 
 /* What session_lobby_get_menu_state returns: which part of the menus fits the state of the session. */

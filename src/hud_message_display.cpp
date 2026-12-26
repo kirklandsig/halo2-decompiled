@@ -37,7 +37,7 @@
 #include "user_interface_text_parser.h"
 #include "game_engine_shared_rules.h"
 
-/* The pragma keeps the intrinsic call to match the original's code. */
+/* The original uses the intrinsic form of pow. */
 #pragma intrinsic(pow)
 
 struct s_link
@@ -154,13 +154,14 @@ void delegate_broadcast_widget_activation(void *list_pointer, s_widget_event **e
 	}
 }
 
+// Gets the HUD globals tag of the map, or null while there is none.
 // @retail 0x24c80b
 s_hud_globals_definition *hud_get_globals_definition(void)
 {
 	s_hud_globals_definition *definition = 0;
 	s_hud_globals_definition *settings = g_hud_tag_settings;
 	if (settings)
-		definition = (s_hud_globals_definition *)settings->unknown00;
+		definition = settings;
 	return definition;
 }
 
@@ -254,7 +255,7 @@ void hud_prompt_set_visible(long player_index, bool is_visible)
 
 	if (is_visible)
 	{
-		// The repeated assignment matches the original's code.
+		// The original clears it a second time here.
 		player->prompt_override = 0;
 		unicode_string_copy(player->prompt_text, (const word *)L"", k_hud_prompt_length);
 	}
@@ -280,7 +281,9 @@ void hud_prompt_set_text(long player_index, word const *text, long prompt_key, l
 
 	if (player->prompt_key != prompt_key)
 	{
-		if (player->prompt_key == NONE && player->prompt_age_ticks > g_game_time_globals->ticks_per_second / k_prompt_quiet_fraction && sound_tag_index != NONE)
+		if (player->prompt_key == NONE &&
+			player->prompt_age_ticks > g_game_time_globals->ticks_per_second / k_prompt_quiet_fraction &&
+			sound_tag_index != NONE)
 			sound_play_nonspatial(1.0f, sound_tag_index);
 		player->prompt_key = prompt_key;
 		player->prompt_age_ticks = 0;
@@ -312,9 +315,10 @@ s_hud_message *hud_message_select_slot(s_hud_player *player, word const *text, w
 		if (!message->active)
 			return message;
 		if (message->has_count && !message->expired && text && plural_text &&
-			!wcsncmp((wchar_t const *)message->text, (wchar_t const *)(message->count > 1 ? plural_text : text), k_hud_message_length))
+			!wcsncmp((wchar_t const *)message->text, (wchar_t const *)(message->count > 1 ? plural_text : text),
+				k_hud_message_length))
 			return message;
-		// The repeated test matches the original's code.
+		// The original tests this a second time here.
 		if (!message->active)
 			return message;
 		if (oldest_time > message->time)
@@ -365,7 +369,8 @@ void hud_message_expire_count(long player_index, word const *text, word const *p
 			s_hud_message *message = &player->messages[i];
 
 			if (message->active && message->has_count && !message->expired && text && plural_text &&
-				!wcsncmp((wchar_t const *)message->text, (wchar_t const *)(message->count > 1 ? plural_text : text), k_hud_message_length))
+				!wcsncmp((wchar_t const *)message->text, (wchar_t const *)(message->count > 1 ? plural_text : text),
+				k_hud_message_length))
 				message->expired = true;
 		}
 	}
@@ -409,7 +414,7 @@ void hud_set_timed_event_text(long player_index, word const *text, long duration
 		s_hud_player *player = hud_player_get(player_index);
 
 		unicode_string_copy(player->event_text, text, k_hud_message_length);
-		// The volatile writes match the original's code.
+		// The volatile pointer keeps the writes in the order of the original.
 		s_hud_player volatile *event_state = player;
 		event_state->event_set_time = g_game_time_globals->game_time;
 		event_state->is_event_active = true;
@@ -456,7 +461,8 @@ void hud_messages_update(long player_index)
 {
 	s_hud_globals_definition *settings = hud_get_globals_definition();
 
-	if (settings && player_index != NONE && !cutscene_is_playing() && game_engine_can_draw_hud(player_get_index(player_index)))
+	if (settings && player_index != NONE && !cutscene_is_playing() &&
+		game_engine_can_draw_hud(player_get_index(player_index)))
 	{
 		s_hud_state *hud = g_hud_state;
 		s_hud_player *player = &hud->players[player_index];
@@ -476,7 +482,8 @@ void hud_messages_update(long player_index)
 		{
 			s_hud_message *message = &player->messages[i];
 
-			if (message->active && (real)(g_game_time_globals->game_time - message->time) * g_game_time_globals->seconds_per_tick >= settings->fade_time + settings->display_time)
+			if (message->active &&
+				(real)(g_game_time_globals->game_time - message->time) * g_game_time_globals->seconds_per_tick >= settings->fade_time + settings->display_time)
 			{
 				message->time = NONE;
 				message->active = false;
@@ -522,7 +529,8 @@ struct s_local_player_table_view
 
 /* Measures from the given top left corner. Both outputs receive the first measured rectangle. */
 // @retail 0x24ce9d
-void hud_measure_message_text(long left, long top, short_rectangle2d *bounds, short_rectangle2d *result, word const *text)
+void hud_measure_message_text(long left, long top, short_rectangle2d *bounds, short_rectangle2d *result,
+	word const *text)
 {
 	short_rectangle2d rect;
 
@@ -541,7 +549,8 @@ void hud_draw_player_messages(long local_player_index)
 {
 	s_hud_globals_definition *settings = hud_get_globals_definition();
 
-	if (settings && local_player_index != NONE && !cutscene_is_playing() && game_engine_can_draw_hud(player_get_index(local_player_index)))
+	if (settings && local_player_index != NONE && !cutscene_is_playing() &&
+		game_engine_can_draw_hud(player_get_index(local_player_index)))
 	{
 		bool split_screen = ((s_local_player_table_view *)g_local_player_assignments)->count > 1;
 		long font = split_screen ? k_hud_split_screen_message_font : k_hud_message_font;
@@ -589,7 +598,9 @@ void hud_draw_player_messages(long local_player_index)
 			{
 				s_hud_globals_definition *globals = g_hud_tag_settings;
 
-				unpack_color4f(hud->is_tutorial_highlighted ? globals->message_color : (!(globals->tutorial_color_flags & k_hud_has_alternate_tutorial_color_flag) ? globals->message_color : globals->alternate_tutorial_color), &color);
+				unpack_color4f(hud->is_tutorial_highlighted ? globals->message_color :
+					(!(globals->tutorial_color_flags & k_hud_has_alternate_tutorial_color_flag) ?
+					globals->message_color : globals->alternate_tutorial_color), &color);
 			}
 			else
 			{
@@ -739,17 +750,20 @@ void hud_draw_player_messages(long local_player_index)
 		color4f const *shadow = (color4f *)g_color_argb_black;
 		shadow_color = *shadow;
 		long game_time = g_game_time_globals->game_time;
-		long status_top = g_render_view_storage.camera.outer.bottom - g_render_view_storage.camera.top - k_event_line_bottom_offset;
+		long status_top =
+			g_render_view_storage.camera.outer.bottom - g_render_view_storage.camera.top - k_event_line_bottom_offset;
 		*(s_color_bits *)&color.red = *player_get_marker_color(local_player_index);
 		bounds.left = g_render_view_storage.camera.outer.left - g_render_view_storage.camera.left;
 		bounds.right = g_render_view_storage.camera.outer.right - g_render_view_storage.camera.left;
 		bounds.bottom = status_top + line_height * k_message_box_line_count;
 		bounds.top = status_top;
 
-		if (game_time >= status_player->event_start_time && game_time < status_player->event_start_time + status_player->event_duration_ticks)
+		if (game_time >= status_player->event_start_time &&
+			game_time < status_player->event_start_time + status_player->event_duration_ticks)
 		{
 			long duration = !status_player->event_duration_ticks ? 1 : status_player->event_duration_ticks;
-			real fade = pow(1.0f - (real)(game_time - status_player->event_start_time) / (real)duration, k_event_fade_power);
+			real fade = pow(1.0f - (real)(game_time - status_player->event_start_time) / (real)duration,
+				k_event_fade_power);
 
 			color.alpha = new_hud_get_opacity(local_player_index) * fade;
 			shadow_color.alpha = new_hud_get_opacity(local_player_index) * fade;

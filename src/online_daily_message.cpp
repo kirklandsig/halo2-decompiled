@@ -3,6 +3,7 @@
    where the menus read it. The file holds the message and then a list of lines, both in the game language. */
 
 #include "base_definitions.h"
+#include "languages.h"
 #include "files.h"
 #include <string.h>
 #include <stddef.h>
@@ -20,7 +21,6 @@ enum
 {
 	k_daily_message_length = 256,
 	k_daily_message_maximum_lines = 32,
-	k_daily_message_language_count = 9,
 	k_daily_message_version = 1,
 	k_daily_message_request_capacity = 0x8000,
 	k_daily_message_header_size = 16                /* in front of the packed data */
@@ -42,8 +42,8 @@ struct s_name_list
 /* The downloaded data, unpacked. */
 struct s_daily_message_data
 {
-	s_name_buffer messages[k_daily_message_language_count];
-	s_name_list lines[k_daily_message_language_count];
+	s_name_buffer messages[k_language_count];
+	s_name_list lines[k_language_count];
 };
 CHECK_SIZE(s_daily_message_data, 0x25224);
 

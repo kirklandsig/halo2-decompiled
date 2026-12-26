@@ -13,6 +13,7 @@
 #include <string.h>
 #include <wchar.h>
 #include "level_catalog.h"
+#include "game_loop.h"
 #include "saved_game_storage.h"
 #include "player_configuration_checks.h"
 #include "saved_game_catalog.h"
@@ -51,23 +52,23 @@ color3f player_color_from_index(long index)
 	return result;
 }
 
-/* Gets the highest of the profile's four keys that belongs to a campaign level, and the place of that key
-   among the four. The last tie wins. The results are NONE and 1 when there is no match. */
+/* Gets the furthest campaign level that the profile reached on any difficulty, and that difficulty. The higher
+   difficulty wins a tie. The results are NONE and the normal difficulty when it reached none. */
 // @retail 0x1a06f0
-void player_profile_get_highest_key(s_player_profile *profile, long *best_key, long *best_index)
+void player_profile_get_highest_key(s_player_profile *profile, long *best_map_id, long *best_difficulty)
 {
-	long i;
+	long difficulty;
 
-	*best_key = NONE;
-	*best_index = 1;
-	for (i = 0; i < 4; i++)
+	*best_map_id = NONE;
+	*best_difficulty = _game_difficulty_normal;
+	for (difficulty = 0; difficulty < k_game_difficulty_count; difficulty++)
 	{
-		long key = profile->keys[i];
+		long map_id = profile->furthest_levels[difficulty];
 
-		if (key != NONE && level_find_campaign_definition(key) && *best_key <= key)
+		if (map_id != NONE && level_find_campaign_definition(map_id) && *best_map_id <= map_id)
 		{
-			*best_key = key;
-			*best_index = i;
+			*best_map_id = map_id;
+			*best_difficulty = difficulty;
 		}
 	}
 }
@@ -241,10 +242,10 @@ long __stdcall player_profile_make(long controller_index, word *name)
 		profile.appearance.emblem_foreground = (byte)player_profile_random(64);
 		profile.appearance.emblem_background = (byte)player_profile_random(32);
 		wide_string_copy(profile.name, (wchar_t const *)name, 31);
-		profile.keys[0] = NONE;
-		profile.keys[1] = NONE;
-		profile.keys[2] = NONE;
-		profile.keys[3] = NONE;
+		profile.furthest_levels[0] = NONE;
+		profile.furthest_levels[1] = NONE;
+		profile.furthest_levels[2] = NONE;
+		profile.furthest_levels[3] = NONE;
 		if (!saved_game_file_write_synchronous(file_index, &profile, sizeof(profile), profile.name))
 		{
 			saved_game_file_remove_from_storage(file_index);

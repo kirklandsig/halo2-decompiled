@@ -104,7 +104,7 @@ void c_window_channel::update()
 {
 	if (next)
 	{
-		bool is_returning = TEST_FIELD_BIT(request.type_bit0);
+		bool is_returning = TEST_FIELD_BIT(request.is_return);
 		next->before_load();
 		((c_widget *)next)->widget_set_focus(true);
 		next->load(&request);

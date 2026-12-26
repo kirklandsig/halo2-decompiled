@@ -41,10 +41,7 @@ enum
 	/* The cache generation has nine bits in a file index. */
 	k_saved_game_cache_generation_count = 512,
 
-	k_saved_playlist_size = 0x15cb8,
-
-	/* The eight languages of e_language and index 8, whose names are the English ones. */
-	k_saved_game_name_language_count = 9
+	k_saved_playlist_size = 0x15cb8
 };
 
 /* A file index packs the save type into bits 0 to 3, the storage device into bits 4 to 7 (0 is the hard

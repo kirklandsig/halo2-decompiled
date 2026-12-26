@@ -156,13 +156,16 @@ public:
 	long m3c;
 };
 
-/* The kinds of message a player is told of. The service has three more, which become 4 to 6. */
+/* The kinds of message a player is told of: the types of the service (e_online_message_type) in its order. */
 enum e_channel_message_type
 {
 	_channel_message_plain,
 	_channel_message_friend_request,
 	_channel_message_game_invite,
-	_channel_message_clan_invite
+	_channel_message_clan_invite,
+	_channel_message_type_5,
+	_channel_message_type_6,
+	_channel_message_type_7
 };
 
 /* a message the notification channel shows, filled in by online_notification_receive: its type picks the
@@ -172,7 +175,11 @@ struct s_channel_message
 	long type;                      /* an e_channel_message_type */
 	long id;
 	s_online_message_entry entry;
-	bool flags[4];                  /* it has text, it has a voice recording, and two more from the service */
+	/* Nothing reads these four. */
+	bool has_text;
+	bool has_voice;
+	bool has_service_bit_8;         /* _online_message_service_bit_8_flag */
+	bool has_service_high_flags;    /* any of k_online_message_service_high_flags */
 	byte unknown4c[4];
 };
 

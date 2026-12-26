@@ -67,7 +67,8 @@ long player_slot_find_session_user(long session_user_index)
 		long index = 0;
 		do
 		{
-			if (TEST_FIELD_BIT(player_slots()[index].signed_in) && player_slots()[index].session_user_index == session_user_index)
+			if (TEST_FIELD_BIT(player_slots()[index].signed_in) &&
+				player_slots()[index].session_user_index == session_user_index)
 			{
 				result = index;
 				break;
@@ -147,7 +148,8 @@ long player_slot_find_online_user(XONLINE_USER *users)
 
 	do
 	{
-		if (users[index].xuid.qwUserID != 0 && users[index].szGamertag[0] && SUCCEEDED(users[index].hr) && !player_slot_is_guest(index))
+		if (users[index].xuid.qwUserID != 0 && users[index].szGamertag[0] && SUCCEEDED(users[index].hr) &&
+			!player_slot_is_guest(index))
 		{
 			result = index;
 			break;
@@ -261,7 +263,7 @@ bool player_slot_live_tasks_pending(long index)
 {
 	s_player_slot_view *slot = &player_slots()[index];
 
-	return slot->live_task != NONE || slot->live_task2 != NONE;
+	return slot->clan_task != NONE || slot->clan_member_task != NONE;
 }
 
 /* Copies the clan record. A zero clan ID clears the output and returns false. */
@@ -334,7 +336,8 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 	if (changed && slot->profile_index != NONE)
 	{
 		g_saved_game_storage_globals.table.count++;
-		g_saved_game_storage_globals.table.entries[g_saved_game_storage_globals.table.count - 1].file_index = (void *)slot->profile_index;
+		g_saved_game_storage_globals.table.entries[g_saved_game_storage_globals.table.count - 1].file_index =
+			(void *)slot->profile_index;
 	}
 	voice_apply_player_voice_mask(settings->voice_mask, index);
 	voice_set_port_state(index, settings->voice_through_tv);
@@ -365,14 +368,14 @@ void player_slots_refresh_profile_indices()
 // @retail 0x18f58c
 void player_slots_initialize()
 {
-	memset(g_player_slots, 0, 0x3208);
+	memset(g_player_slots, 0, (long)sizeof(s_player_slots_storage));
 	long index = 0;
 	do
 	{
 		s_player_slot_view *slot = &player_slots()[index];
 		slot->session_user_index = NONE;
-		slot->live_task = NONE;
-		slot->live_task2 = NONE;
+		slot->clan_task = NONE;
+		slot->clan_member_task = NONE;
 		online_mutelist_reset(index);
 		player_slot_sign_out(index);
 		index = player_slot_iterate_next(index);
@@ -383,11 +386,11 @@ void player_slots_initialize()
 void __stdcall player_slot_store_profile(long index, s_player_profile_settings *settings, long profile_index);
 
 /* During play, changes to a signed-in profile stay in the slot marked unsaved.
-   In the main menu (state 3) or outside a game, the slot requests a save immediately. */
+   In the main menu or outside a game, the slot requests a save immediately. */
 // @retail 0x18fcc4
 void __stdcall player_slot_change_profile(long index, s_player_profile *profile, long profile_index)
 {
-	if (game_loop_running() && g_current_game->game_type != 3)
+	if (game_loop_running() && g_current_game->game_type != _game_loop_state_main_menu)
 	{
 		s_player_slot_view *slot = &player_slots()[index];
 		if ((slot->flags & _player_slot_flag_signed_in) && memcmp(&slot->profile, profile, sizeof(s_player_profile)))
@@ -408,7 +411,8 @@ void __stdcall player_slot_store_profile(long index, s_player_profile_settings *
 	s_player_slot_view *slot = &player_slots()[index];
 	if (slot->flags & _player_slot_flag_signed_in)
 	{
-		if ((slot->flags & _player_slot_flag_profile_unsaved) || memcmp(&slot->profile, settings, sizeof(s_player_profile)))
+		if ((slot->flags & _player_slot_flag_profile_unsaved) ||
+			memcmp(&slot->profile, settings, sizeof(s_player_profile)))
 		{
 			player_slot_set_profile(index, settings, profile_index);
 			if (profile_index != NONE)

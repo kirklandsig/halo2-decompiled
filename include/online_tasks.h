@@ -14,8 +14,8 @@ struct s_online_address
 	byte bytes[6];
 };
 
-/* What a task does (s_online_operation_record::type). Nothing creates a task of the types that have no name
-   here, though most of them have a title and a description for the wait screen. */
+/* What a task does (s_online_operation_record::type). Nothing creates a task of the types called unused,
+   though the wait screen has a title and a description for each of them. */
 enum e_online_task_type
 {
 	_online_task_type_logon,                      /* lasts as long as anybody is signed in */
@@ -32,20 +32,28 @@ enum e_online_task_type
 	_online_task_type_mutelist_startup,           /* has to outlast the tasks that read the mute lists */
 	_online_task_type_mutelist_get,
 	_online_task_type_check_new_content,
-	_online_task_type_stats_read = 18,            /* also registers, extends and reports an online round */
+	_online_task_type_unused_14,
+	_online_task_type_unused_15,
+	_online_task_type_unused_16,
+	_online_task_type_unused_17,
+	_online_task_type_stats_read,                 /* also registers, extends and reports an online round */
 	_online_task_type_stats_write,
-	_online_task_type_feedback = 22,
+	_online_task_type_unused_20,
+	_online_task_type_unused_21,
+	_online_task_type_feedback,
 	_online_task_type_teams_enumerate,            /* the teams of one user */
 	_online_task_type_team_create,
 	_online_task_type_team_delete,
-	_online_task_type_team_recruit = 27,
+	_online_task_type_unused_26,
+	_online_task_type_team_recruit,
 	_online_task_type_team_recruit_by_name,
 	_online_task_type_team_answer_recruit,
 	_online_task_type_team_member_set_rank,
 	_online_task_type_team_member_remove,
 	_online_task_type_team_members_enumerate,
 	_online_task_type_presence,                   /* one for all users, while they are signed in */
-	_online_task_type_send_message = 35,
+	_online_task_type_unused_34,
+	_online_task_type_send_message,
 	_online_task_type_send_game_invite,
 	_online_task_type_answer_game_invite,
 	_online_task_type_message_details,
@@ -53,7 +61,9 @@ enum e_online_task_type
 	_online_task_type_result_query,
 	_online_task_type_storage_upload_from_memory,
 	_online_task_type_storage_download_to_memory,
-	_online_task_type_storage_file = 44           /* a download to a file or an upload from one */
+	_online_task_type_unused_43,                  /* would end like the other tasks of the storage */
+	_online_task_type_storage_file,               /* a download to a file or an upload from one */
+	_online_task_type_unused_45
 };
 
 /* With this controller, online_task_find and online_task_exists take the task of any controller, as with
@@ -82,7 +92,8 @@ enum e_online_logon_status
 	_online_logon_invalid_user,
 	_online_logon_signed_in_elsewhere,
 	_online_logon_servers_busy,
-	_online_logon_failed = 10              /* for any other reason, and before the first logon */
+	_online_logon_unused_9,                /* nothing gives it */
+	_online_logon_failed                   /* for any other reason, and before the first logon */
 };
 
 /* What online_task_continue returns while there is no connection to the service. */
@@ -217,7 +228,11 @@ enum e_online_nat_type
 
 long __fastcall online_get_nat_type(void);
 
-/* Reports four bytes of user state. A null session pointer sends an all-zero session ID. */
+/* The size of the user state that comes with a notification state. */
+enum { k_online_notification_state_size = 4 };
+
+/* Reports k_online_notification_state_size bytes of user state. A null session pointer sends an all-zero
+   session ID. */
 void __fastcall online_set_notification_state(
 	const XNKID *session_id, DWORD user_index, BYTE *state_data, DWORD state_flags);
 

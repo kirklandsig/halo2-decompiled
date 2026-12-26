@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "window_manager.h"
+#include "online_task_screen.h"
 #include "ui_definition.h"
 #include "ui_drawing_and_resources.h"
 #include "saved_game_variant_writer.h"
@@ -228,8 +229,8 @@ inline bool window_channel_has_screen(c_window_channel *window)
 	return window->current != 0 || window->next != 0;
 }
 
-/* Tells whether any window has a screen or one coming. */
-// window_manager_any_window_in_use tests the same windows at a separate retail entry point.
+/* Tells whether any window has a screen or one coming. window_manager_any_window_in_use tests the same windows;
+   the original has the function twice. */
 // @retail 0x147d13
 bool window_manager_has_any_screen()
 {
@@ -241,9 +242,12 @@ bool window_manager_has_any_screen()
 	}
 	for (long i = 0; !active && i < k_windows_per_channel; i++)
 	{
-		active = window_channel_has_screen(&g_window_manager.windows_5[i]) || window_channel_has_screen(&g_window_manager.windows_3[i]) ||
-			window_channel_has_screen(&g_window_manager.windows_1[i]) || window_channel_has_screen(&g_window_manager.window_0) ||
-			window_channel_has_screen(&g_window_manager.window_4) || window_channel_has_screen(&g_window_manager.window_2);
+		active = window_channel_has_screen(&g_window_manager.windows_5[i]) ||
+			window_channel_has_screen(&g_window_manager.windows_3[i]) ||
+			window_channel_has_screen(&g_window_manager.windows_1[i]) ||
+				window_channel_has_screen(&g_window_manager.window_0) ||
+			window_channel_has_screen(&g_window_manager.window_4) ||
+				window_channel_has_screen(&g_window_manager.window_2);
 	}
 	return active;
 }
@@ -389,7 +393,7 @@ void dialog_show_online_logon_error(long error, bool keep)
 		choice = true;
 		leave = true;
 		break;
-	case 9:
+	case _online_logon_unused_9:
 		dialog_id = _dialog_online_connection_lost;
 		first = dialog_callback_dashboard_network_configuration;
 		choice = true;
@@ -414,7 +418,8 @@ void dialog_show_online_logon_error(long error, bool keep)
 	{
 		if (choice)
 		{
-			dialog_choice_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window, (long)NONE, first, second, 0);
+			dialog_choice_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window, (long)NONE, first,
+				second, 0);
 		}
 		else
 		{
@@ -435,11 +440,13 @@ void window_manager_remove_screen(c_ui_screen *screen)
 	bool active;
 
 	window->remove(screen);
-	active = window_channel_has_screen(&g_window_manager.default_window) || window_channel_has_screen(&g_window_manager.window_0) ||
+	active = window_channel_has_screen(&g_window_manager.default_window) ||
+		window_channel_has_screen(&g_window_manager.window_0) ||
 		window_channel_has_screen(&g_window_manager.window_4) || window_channel_has_screen(&g_window_manager.window_2);
 	for (long i = 0; !active && i < k_windows_per_channel; i++)
 	{
-		active = window_channel_has_screen(&g_window_manager.windows_5[i]) || window_channel_has_screen(&g_window_manager.windows_3[i]) ||
+		active = window_channel_has_screen(&g_window_manager.windows_5[i]) ||
+			window_channel_has_screen(&g_window_manager.windows_3[i]) ||
 			window_channel_has_screen(&g_window_manager.windows_1[i]);
 	}
 	if (!active)
@@ -653,7 +660,8 @@ void game_variant_commit_changes()
 	{
 		if (!SAVED_GAME_INDEX_IS_BUILTIN(g_window_manager.edited_variant_file_index))
 		{
-			saved_game_store_variant(NONE, g_window_manager.edited_variant_file_index, g_window_manager.variant_edit_buffer, 0);
+			saved_game_store_variant(NONE, g_window_manager.edited_variant_file_index,
+				g_window_manager.variant_edit_buffer, 0);
 		}
 		g_window_manager.edited_variant_file_index = NONE;
 	}
@@ -676,13 +684,16 @@ void dialog_show_variant_storage_error(long error, word controller_flags)
 	switch (error)
 	{
 	case _saved_game_error_too_many_files:
-		dialog_choice_show(_window_channel_3, _dialog_too_many_variants, k_window_channel_shared_window, controller_flags, dialog_callback_dashboard_memory, dialog_callback_accept, 0);
+		dialog_choice_show(_window_channel_3, _dialog_too_many_variants, k_window_channel_shared_window,
+			controller_flags, dialog_callback_dashboard_memory, dialog_callback_accept, 0);
 		break;
 	case _saved_game_error_no_space:
-		dialog_choice_show(_window_channel_3, _dialog_no_space_for_variant, k_window_channel_shared_window, controller_flags, dialog_callback_dashboard_memory_for_game_variant, dialog_callback_accept, 0);
+		dialog_choice_show(_window_channel_3, _dialog_no_space_for_variant, k_window_channel_shared_window,
+			controller_flags, dialog_callback_dashboard_memory_for_game_variant, dialog_callback_accept, 0);
 		break;
 	default:
-		dialog_choice_show(_window_channel_3, _dialog_variant_not_saved, k_window_channel_shared_window, controller_flags, dialog_callback_dashboard_memory_for_game_variant, dialog_callback_accept, 0);
+		dialog_choice_show(_window_channel_3, _dialog_variant_not_saved, k_window_channel_shared_window,
+			controller_flags, dialog_callback_dashboard_memory_for_game_variant, dialog_callback_accept, 0);
 		break;
 	}
 }
@@ -789,7 +800,7 @@ void profile_edit_delete()
 	g_window_manager.profile_edit.profile_index = NONE;
 }
 
-void global_preferences_set_playlist(long value);
+void global_preferences_set_playlist(long hopper_index);
 
 // Stores the index of the chosen matchmaking hopper and updates the playlist preference unless it is -1.
 // @retail 0x148cfc
@@ -810,7 +821,8 @@ void window_manager_set_campaign_difficulty(long difficulty)
 	}
 	else
 	{
-		g_window_manager.selected_challenge_level = difficulty > _game_difficulty_legendary ? _game_difficulty_legendary : difficulty;
+		g_window_manager.selected_challenge_level = difficulty > _game_difficulty_legendary ?
+			_game_difficulty_legendary : difficulty;
 	}
 }
 
@@ -846,22 +858,12 @@ void profile_edit_end()
 	g_window_manager.profile_edit.profile_index = NONE;
 }
 
-/* The waiting screen in friends_and_clan_lists.cpp uses these fields to identify the task and callback. */
-struct s_online_task_screen_view
-{
-	byte unknown000[0x610];
-	long callback;
-	long value;
-	long context;
-	long task_index;
-};
-
 c_ui_screen *__stdcall online_task_screen_load(s_screen_parameters *parameters);
 
 void network_session_manager_leave_party(bool close);
 void network_session_manager_leave_match(bool close);
 
-/* Leaves both sessions and ends the online logon. The online task screens of channel 1 (0xb6) forget the
+/* Leaves both sessions and ends the online logon. The online task screens in the dialogs' channel forget the
    tasks they wait for. */
 // @retail 0x148823
 void window_manager_sign_out()
@@ -883,27 +885,31 @@ void window_manager_sign_out()
 
 			if (screen && screen->screen_id == _screen_online_task)
 			{
-				((s_online_task_screen_view *)screen)->task_index = NONE;
+				((c_online_task_screen *)screen)->task_index = NONE;
 			}
 		}
 	}
 	online_logon_end();
 }
 
-/* Opens the screen that waits for an online task, for one controller, or for all if the index names none. */
+/* Opens the screen that waits for an online task, for one controller, or for all if the index names none.
+   finished and cancelled are the screen's callbacks (online_task_screen_callback). */
 // @retail 0x1487c3
-void online_task_screen_open(long controller_index, long task_index, long callback, long value, long context)
+void online_task_screen_open(long controller_index, long task_index, long finished, long cancelled,
+	long callback_argument)
 {
 	s_screen_parameters parameters;
-	s_online_task_screen_view *screen;
+	c_online_task_screen *screen;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_index < k_player_slot_count ? 1 << controller_index : 0xff, _window_channel_dialog, k_window_channel_shared_window, (long)online_task_screen_load);
-	screen = (s_online_task_screen_view *)parameters.load(&parameters);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_index < k_player_slot_count ?
+		1 << controller_index : 0xff, _window_channel_dialog, k_window_channel_shared_window,
+		(long)online_task_screen_load);
+	screen = (c_online_task_screen *)parameters.load(&parameters);
 	screen->task_index = task_index;
-	screen->callback = callback;
-	screen->value = value;
-	screen->context = context;
+	screen->finished = (online_task_screen_callback)finished;
+	screen->cancelled = (online_task_screen_callback)cancelled;
+	*(long *)screen->callback_argument = callback_argument;
 }
 
 /* Returns the selected player's ID, or null for any other type. */
@@ -1020,13 +1026,16 @@ void dialog_show_profile_storage_error(long error, short controller_flags)
 	switch (error)
 	{
 	case _saved_game_error_too_many_files:
-		dialog_choice_show(_window_channel_3, _dialog_too_many_profiles, k_window_channel_shared_window, controller_flags, dialog_callback_dashboard_memory, dialog_callback_accept, 0);
+		dialog_choice_show(_window_channel_3, _dialog_too_many_profiles, k_window_channel_shared_window,
+			controller_flags, dialog_callback_dashboard_memory, dialog_callback_accept, 0);
 		break;
 	case _saved_game_error_no_space:
-		dialog_choice_show(_window_channel_3, _dialog_no_space_for_profile, k_window_channel_shared_window, controller_flags, dialog_callback_dashboard_memory_for_profile, dialog_callback_accept, 0);
+		dialog_choice_show(_window_channel_3, _dialog_no_space_for_profile, k_window_channel_shared_window,
+			controller_flags, dialog_callback_dashboard_memory_for_profile, dialog_callback_accept, 0);
 		break;
 	case _saved_game_error_failed:
-		dialog_choice_show(_window_channel_3, _dialog_profile_not_saved, k_window_channel_shared_window, controller_flags, dialog_callback_dashboard_memory_for_profile, dialog_callback_accept, 0);
+		dialog_choice_show(_window_channel_3, _dialog_profile_not_saved, k_window_channel_shared_window,
+			controller_flags, dialog_callback_dashboard_memory_for_profile, dialog_callback_accept, 0);
 		break;
 	}
 }
@@ -1062,7 +1071,9 @@ void window_manager_open_postgame_statistics(void)
 	s_screen_parameters parameters;
 
 	parameters.field_c = 0;
-	screen_parameters_initialize((s_screen_parameters *)&parameters, k_screen_clears_history_flag, 0, player_slots_signed_in_mask(), _window_channel_menu, k_window_channel_shared_window, (long)postgame_create_match_report);
+	screen_parameters_initialize((s_screen_parameters *)&parameters, k_screen_clears_history_flag, 0,
+		player_slots_signed_in_mask(), _window_channel_menu, k_window_channel_shared_window,
+		(long)postgame_create_match_report);
 	parameters.load(&parameters);
 }
 
@@ -1097,7 +1108,7 @@ void window_manager_update_depth_range(void)
 	}
 }
 
-/* The same as window_manager_get_channel_window. Written this way to match the original's code. */
+/* The same as window_manager_get_channel_window, which the original has here once more and in line. */
 static __forceinline c_window_channel *window_manager_get_window(long channel, long index)
 {
 	switch (channel)
@@ -1141,7 +1152,8 @@ bool __stdcall window_manager_can_accept_input(long user_index)
 	{
 		c_window_channel *window;
 
-		if (index == k_window_channel_shared_window && window_channel_can_accept_input(window = &g_window_manager.window_0))
+		if (index == k_window_channel_shared_window &&
+			window_channel_can_accept_input(window = &g_window_manager.window_0))
 		{
 			result = window->window_channel_has_user(user_index);
 		}
@@ -1157,7 +1169,8 @@ bool __stdcall window_manager_can_accept_input(long user_index)
 		{
 			result = g_window_manager.windows_3[index].window_channel_has_user(user_index);
 		}
-		else if (index == k_window_channel_shared_window && window_channel_can_accept_input(window = &g_window_manager.window_4))
+		else if (index == k_window_channel_shared_window &&
+			window_channel_can_accept_input(window = &g_window_manager.window_4))
 		{
 			result = window->window_channel_has_user(user_index);
 		}
@@ -1193,7 +1206,8 @@ bool __stdcall window_manager_is_controller_required(long controller)
 	{
 		c_window_channel *window;
 
-		if (index == k_window_channel_shared_window && window_channel_can_accept_input(window = &g_window_manager.window_0))
+		if (index == k_window_channel_shared_window &&
+			window_channel_can_accept_input(window = &g_window_manager.window_0))
 		{
 			result = window->window_channel_is_controller_required(controller);
 		}
@@ -1209,7 +1223,8 @@ bool __stdcall window_manager_is_controller_required(long controller)
 		{
 			result = g_window_manager.windows_3[index].window_channel_is_controller_required(controller);
 		}
-		else if (index == k_window_channel_shared_window && window_channel_can_accept_input(window = &g_window_manager.window_4))
+		else if (index == k_window_channel_shared_window &&
+			window_channel_can_accept_input(window = &g_window_manager.window_4))
 		{
 			result = window->window_channel_is_controller_required(controller);
 		}
@@ -1350,7 +1365,8 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 			{
 				handled = window_channel_dispatch_event(&g_window_manager.window_4, message);
 			}
-			else if (window_channel_has_screen(&g_window_manager.windows_5[index]) && !window_channel_has_screen(&g_window_manager.windows_3[index]))
+			else if (window_channel_has_screen(&g_window_manager.windows_5[index]) &&
+				!window_channel_has_screen(&g_window_manager.windows_3[index]))
 			{
 				handled = window_channel_dispatch_event(&g_window_manager.windows_5[index], message);
 			}
@@ -1392,7 +1408,8 @@ void __stdcall window_manager_open_initial_screen(long reason)
 	g_window_manager.active = true;
 	if (reason > _menu_open_reason_back_to_main_menu)
 	{
-		if (reason == _menu_open_reason_statistics || reason != _menu_open_reason_campaign_lobby && reason <= _menu_open_reason_match_over)
+		if (reason == _menu_open_reason_statistics || reason != _menu_open_reason_campaign_lobby &&
+			reason <= _menu_open_reason_match_over)
 		{
 			window_manager_open_postgame_statistics();
 			goto done;
@@ -1415,7 +1432,7 @@ void __stdcall window_manager_open_initial_screen(long reason)
 		s_screen_parameters parameters;
 
 		parameters.field_c = 0;
-		/* Written this way to match the original's code. */
+		/* The original fills in these parameters itself and does not call screen_parameters_initialize. */
 		*(short *)&parameters.user_flags = NONE;
 		parameters.channel = _window_channel_menu;
 		parameters.type = k_screen_clears_history_flag;
@@ -1532,7 +1549,7 @@ struct s_short_rectangle_edges
 void window_fill_rectangle(s_short_rectangle_edges const *window, dword color)
 {
 	s_short_rectangle_edges bounds = *window;
-	/* Written this way to match the original's code. */
+	/* The original keeps this parameter on the stack; taking the address does that here. */
 	dword const *color_reference = &color;
 	interface_rectangle_fill((short_rectangle2d const *)&bounds, *color_reference);
 }
@@ -1630,7 +1647,8 @@ void __stdcall window_manager_update(real elapsed)
 
 	/* the menus always have a screen: if none shows and no film plays, the first one opens again */
 	if (g_window_manager_shell_mode == _shell_mode_main_menu && g_scenario && !bink_playback_has_open_movie() &&
-		!g_window_manager.windows_5[k_window_channel_shared_window].current && !g_window_manager.windows_5[k_window_channel_shared_window].next)
+		!g_window_manager.windows_5[k_window_channel_shared_window].current &&
+			!g_window_manager.windows_5[k_window_channel_shared_window].next)
 	{
 		window_manager_open_initial_screen(_menu_open_reason_none);
 	}
@@ -1642,7 +1660,8 @@ void __stdcall window_manager_update(real elapsed)
 		attract_mode_play_movie();
 	}
 	main_menu_music_update((s_main_menu_music *)&g_window_manager.main_menu_music);
-	if (game_loop_running() && g_current_game->game_type == _game_loop_state_main_menu && window_manager_main_menu_focused())
+	if (game_loop_running() && g_current_game->game_type == _game_loop_state_main_menu &&
+		window_manager_main_menu_focused())
 	{
 		g_window_manager.last_menu_focus_time = g_window_manager_time_ms;
 	}
@@ -1731,7 +1750,8 @@ void window_manager_render(long index, long fallback_index, c_render_window *win
 			{
 				color = 0;
 			}
-			if (game_loop_running() && (g_current_game->game_type == _game_state_campaign || g_current_game->game_type == _game_state_multiplayer))
+			if (game_loop_running() && (g_current_game->game_type == _game_state_campaign ||
+				g_current_game->game_type == _game_state_multiplayer))
 			{
 				color = 0;
 			}

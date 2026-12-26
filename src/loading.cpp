@@ -48,7 +48,7 @@ struct s_network_session_state_view
 class c_network_game_session
 {
 public:
-	bool get_map_selection(long *a, long *b, byte **c);
+	bool get_map_selection(long *campaign_id_out, long *map_id_out, byte **scenario_path_out);
 };
 
 char const *g_map_shared_path = g_map_shared_path_literal;

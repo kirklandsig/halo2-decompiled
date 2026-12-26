@@ -3,6 +3,7 @@
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
+#include "languages.h"
 #include "game_variant_validation.h"
 #include "player_profile_storage.h"
 #include "input_gamepads.h"
@@ -143,9 +144,9 @@ void __stdcall saved_game_parse_display_name(word const *display_name, long type
 	name[k_saved_game_name_length] = 0;
 	long string_handle = saved_game_type_get_name_id(type);
 	long first_language = g_saved_game_storage_globals.language;
-	for (long i = 0; i < k_saved_game_name_language_count; i++)
+	for (long i = 0; i < k_language_count; i++)
 	{
-		long current_language = (first_language + i) % k_saved_game_name_language_count;
+		long current_language = (first_language + i) % k_language_count;
 		s_localized_text prefix;
 		prefix.text[0] = 0;
 		prefix.fill(string_handle, current_language);

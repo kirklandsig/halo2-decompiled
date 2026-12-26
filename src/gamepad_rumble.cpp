@@ -193,7 +193,8 @@ void rumble_player_play_effect(
 	}
 }
 
-/* Written this way to match the original's code. */
+/* Holds a fraction between 0 and 1. The volatile writes keep the original's order: it stores 1 before it knows that
+   the fraction is smaller. */
 PRIVATE __forceinline void rumble_clamp_motor_fraction(real *clamped_fraction, real fraction)
 {
 	if (0.0f > fraction)
@@ -224,7 +225,8 @@ s_rumble_state rumble_player_evaluate(
 
 		if (active_effect->definition_index != NONE && active_effect->effect_index != NONE)
 		{
-			s_rumble_definition *definition = (s_rumble_definition *)g_tag_instances[active_effect->definition_index & 0xffff].bytes;
+			s_rumble_definition *definition =
+				(s_rumble_definition *)g_tag_instances[active_effect->definition_index & 0xffff].bytes;
 			real elapsed_seconds = player_state->timers[slot_index];
 
 			if (active_effect->effect_index >= 0 && active_effect->effect_index < definition->effect_count)
@@ -241,7 +243,8 @@ s_rumble_state rumble_player_evaluate(
 						real fraction = elapsed_seconds / motor->duration;
 
 						rumble_clamp_motor_fraction(&fraction, fraction);
-						motors[motor_index] += tag_function_evaluate_fraction(motor->function, fraction, 1.0f) * active_effect->scale;
+						motors[motor_index] += tag_function_evaluate_fraction(motor->function, fraction,
+							1.0f) * active_effect->scale;
 					}
 				}
 			}
@@ -275,22 +278,26 @@ void rumble_advance_gamepad_effects(
 		real *second_timer = g_rumble_state->entries[0].timers + 1;
 		long const *player_assignment = g_local_player_assignments->entries;
 
-		for (; local_player_index < k_local_player_limit; local_player_index++, player_assignment++, second_timer += sizeof(s_player_rumble_state) / sizeof(real))
+		for (; local_player_index < k_local_player_limit; local_player_index++, player_assignment++,
+			second_timer += sizeof(s_player_rumble_state) / sizeof(real))
 		{
-			s_player_rumble_state *player_state = (s_player_rumble_state *)((byte *)second_timer - k_rumble_second_timer_offset);
+			s_player_rumble_state *player_state =
+				(s_player_rumble_state *)((byte *)second_timer - k_rumble_second_timer_offset);
 			s_rumble_state state = rumble_player_evaluate(player_state);
 			long player_index = NONE;
 			if (local_player_index != NONE)
 				player_index = *player_assignment;
 			long slot_index;
 
-			/* The second timer adds the operands in reverse order. Written this way to match the original's code. */
+			/* The original adds the operands for the second timer in reverse order. */
 			for (slot_index = 0; slot_index < k_rumble_effect_slot_count; slot_index++)
-				second_timer[slot_index - 1] = slot_index == 1 ? seconds + second_timer[slot_index - 1] : second_timer[slot_index - 1] + seconds;
+				second_timer[slot_index - 1] = slot_index == 1 ? seconds + second_timer[slot_index - 1] :
+					second_timer[slot_index - 1] + seconds;
 
 			if (player_index != NONE)
 			{
-				s_player_datum *player = (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * (long)sizeof(s_player_datum));
+				s_player_datum *player =
+					(s_player_datum *)(g_player_records->data + (player_index & 0xffff) * (long)sizeof(s_player_datum));
 
 				if (player->controller_index != NONE)
 				{

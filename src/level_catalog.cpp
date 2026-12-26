@@ -328,16 +328,6 @@ int __cdecl level_compare_multiplayer_order(const void *first_map_id, const void
 typedef long (__stdcall *t_search_4byte_compare_function)(long, long, const void *);
 long binary_search_4byte(long key, const long *base, long count, t_search_4byte_compare_function compare, const long *context);
 
-/* An entry of the menus' lists. The custom game menu hides downloaded maps until a player reaches the last level of
-   the campaign. If the campaign has no levels, the menu shows all maps. */
-struct s_level_datum
-{
-	short identifier;
-	bool is_downloaded;
-	byte unknown03;
-	long map_id;
-};
-
 static inline s_level_datum *level_datum_get(s_record_pool *data, long index)
 {
 	return (s_level_datum *)(data->data + index * sizeof(s_level_datum));

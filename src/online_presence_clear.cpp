@@ -12,7 +12,7 @@ enum { k_longest_session_minutes = 0x7fff };
 // @retail 0x6c1d0
 void online_presence_clear(XONLINE_USER *users)
 {
-	/* Written this way to match the original's code. */
+	/* The original keeps this parameter on the stack; taking the address does that here. */
 	XONLINE_USER *const *users_reference = &users;
 	for (long i = 0; i != NONE; i = controller_index_next(i))
 	{
@@ -27,8 +27,8 @@ void online_presence_clear(XONLINE_USER *users)
 				s_online_presence_source source;
 
 				source.state = _friend_presence_in_menus;
-				source.minutes_a = 0;
-				source.minutes_b = k_longest_session_minutes;
+				source.state_minutes = 0;
+				source.session_minutes = k_longest_session_minutes;
 				source.lobby_privacy = 0;
 				source.multiplayer_mode = 0;
 				online_presence_build(&presence, &source);

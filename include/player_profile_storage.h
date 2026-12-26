@@ -42,7 +42,7 @@ struct s_player_profile
 			byte unknown060[0xe4 - 0x60];
 			long last_playlist_index;
 			byte unknown0e8[0xec - 0xe8];
-			long keys[4];            /* campaign map identifiers, NONE when empty */
+			long furthest_levels[4]; /* for each difficulty the campaign map reached, NONE without one */
 			dword type_flags;        /* bit 0 inverts the look; default type 1 sets it */
 			byte button_layout;
 			byte thumbstick_layout;
@@ -58,7 +58,7 @@ struct s_player_profile
 	};
 };
 CHECK_OFFSET(s_player_profile, name, 0x8);
-CHECK_OFFSET(s_player_profile, keys, 0xec);
+CHECK_OFFSET(s_player_profile, furthest_levels, 0xec);
 CHECK_OFFSET(s_player_profile, type_flags, 0xfc);
 CHECK_OFFSET(s_player_profile, appearance, 0x118);
 CHECK_OFFSET(s_player_profile, hint_progress, 0x128);

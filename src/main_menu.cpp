@@ -36,6 +36,7 @@ enum
 {
 	_legal_notice_row_decline = 0,
 	_legal_notice_row_accept,
+	k_legal_notice_row_count,
 
 	_text_legal_notice_decline = 0xe000223,
 	_text_legal_notice_accept = 0x7000224
@@ -141,7 +142,7 @@ c_legalese_acceptance_list::c_legalese_acceptance_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_legalese_acceptance_list::handle_item)
 {
-	data = user_interface_data_new("legalese acceptance list", 2, sizeof(s_list_item_datum));
+	data = user_interface_data_new("legalese acceptance list", k_legal_notice_row_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -156,7 +157,7 @@ c_main_menu_list::c_main_menu_list(word user_flags) :
 	c_ui_item_list(user_flags),
 	handler(this, (list_item_method)&c_main_menu_list::handle_item)
 {
-	data = user_interface_data_new("main menu list", 5, sizeof(s_list_item_datum));
+	data = user_interface_data_new("main menu list", k_main_menu_row_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{

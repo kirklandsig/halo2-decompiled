@@ -40,7 +40,8 @@ enum e_voice_output
 	_voice_output_automatic,        /* as each voice asks, and on the speakers without a headset */
 	_voice_output_speakers,
 	_voice_output_headset,
-	_voice_output_off
+	_voice_output_off,
+	k_voice_output_count
 };
 
 /* What is known about the voice of a player (player_voice_flags). */

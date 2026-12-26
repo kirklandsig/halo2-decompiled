@@ -808,7 +808,7 @@ void c_saved_variant_menu::fill()
 // @retail 0x2cb001
 bool __stdcall variant_list_on_delete_confirmed(long unused)
 {
-	/* Written this way to match the original's code. */
+	/* The original keeps this parameter on the stack; taking the address does that here. */
 	long const *unused_reference = &unused;
 	(void)unused_reference;
 	saved_game_delete_and_reindex(g_saved_variant_delete_index);

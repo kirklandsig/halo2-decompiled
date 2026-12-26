@@ -29,7 +29,7 @@ void new_hud_draw_player_icon(s_bitmap_quad_bounds const *bounds, long shader_in
 {
 	point2f corners[k_quad_corner_count];
 	real texture_bounds[4];
-	/* Written this way to match the original's code. */
+	/* The original keeps these parameters on the stack; taking the address does that here. */
 	(void)&shader_index; (void)&bitmap_tag_index; (void)&bitmap_index; (void)&player_index;
 	if (shader_index != NONE && bitmap_tag_index != NONE && player_index != NONE && opacity > 0.0f)
 	{

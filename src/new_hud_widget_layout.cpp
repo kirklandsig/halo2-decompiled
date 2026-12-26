@@ -25,22 +25,27 @@
 enum
 {
 	k_hud_first_font = 6,
-	k_hud_second_font = 8
+	k_hud_second_font = 8,
+
+	/* how a text widget's tag names them */
+	_hud_font_selector_first = 0,
+	_hud_font_selector_second = 1,
+
+	k_hud_two_digit_limit = 99
 };
 
 // Gives the font for a selector of a text widget, or NONE for a selector that is not known.
 // @retail 0x22a85b
-long new_hud_font_from_selector(
-	char selector)
+long new_hud_font_from_selector(char selector)
 {
 	long result = NONE;
 
 	switch (selector)
 	{
-	case 0:
+	case _hud_font_selector_first:
 		result = k_hud_first_font;
 		break;
-	case 1:
+	case _hud_font_selector_second:
 		result = k_hud_second_font;
 		break;
 	}
@@ -63,7 +68,7 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 			long value = (long)new_hud_function_evaluate(NONE, widget->text);
 			if (widget->flags & k_hud_text_two_digits_flag)
 			{
-				value = value < 0 ? 0 : value > 99 ? 99 : value;
+				value = value < 0 ? 0 : value > k_hud_two_digit_limit ? k_hud_two_digit_limit : value;
 				if (value < 10)
 				{
 					unicode_string_format(text, (word const *)L"0%d", value);
@@ -141,7 +146,7 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 bool new_hud_text_is_ready(s_text_widget const *widget, long unused,
 	s_hud_player_status const *state, color4f const *widget_inputs)
 {
-	/* Written this way to match the original's code. */
+	/* The original keeps this parameter on the stack; taking the address does that here. */
 	long const *unused_reference = &unused;
 	(void)unused_reference;
 	bool result = true;
@@ -186,7 +191,8 @@ CHECK_OFFSET(s_widget_transform, rotation, 0x2c);
 static __forceinline real widget_transform_value(s_widget_transform_function const *transform)
 {
 	real input = new_hud_function_evaluate(NONE, transform->name);
-	return tag_function_scale_to_bounds(&transform->function, tag_function_evaluate_fraction(&transform->function, input, 1.0f));
+	return tag_function_scale_to_bounds(&transform->function,
+		tag_function_evaluate_fraction(&transform->function, input, 1.0f));
 }
 
 static __forceinline void offset_widget_position(point2f *position, point2f const *axis, real distance)

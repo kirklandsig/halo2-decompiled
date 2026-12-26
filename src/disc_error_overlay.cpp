@@ -3,6 +3,7 @@
    in the console language when the fonts or a map cannot be loaded. */
 
 #include "base_definitions.h"
+#include "languages.h"
 #include <xtl.h>
 #include "map_tags_and_load_progress.h"
 #include "disc_error_overlay.h"
@@ -21,8 +22,7 @@
 
 enum
 {
-	k_disc_error_language_count = 9,
-	k_disc_error_last_language = k_disc_error_language_count - 1,
+	k_disc_error_last_language = k_language_count - 1,
 	k_disc_error_image_width = 262,
 	k_disc_error_image_height = 132,
 	k_disc_error_image_unpacked_size = k_disc_error_image_width * k_disc_error_image_height,
@@ -137,30 +137,30 @@ void __stdcall disc_error_on_buffer_reclaim(long address, long unused)
 }
 #pragma optimize("", on)
 
-/* The size of the image in each language, in pixels, then its size in bytes, unpacked and packed. The order
-   is that of e_language in include/language.h. No language has the number 8; its image is the English one. */
-extern long const g_disc_error_width_table[k_disc_error_language_count] =
+/* The size of the image in each language (e_language), in pixels, then its size in bytes, unpacked and packed.
+   Portuguese has the English image. */
+extern long const g_disc_error_width_table[k_language_count] =
 {
 	k_disc_error_image_width, k_disc_error_image_width, k_disc_error_image_width,
 	k_disc_error_image_width, k_disc_error_image_width, k_disc_error_image_width,
 	k_disc_error_image_width, k_disc_error_image_width, k_disc_error_image_width
 };
 
-extern long const g_disc_error_height_table[k_disc_error_language_count] =
+extern long const g_disc_error_height_table[k_language_count] =
 {
 	k_disc_error_image_height, k_disc_error_image_height, k_disc_error_image_height,
 	k_disc_error_image_height, k_disc_error_image_height, k_disc_error_image_height,
 	k_disc_error_image_height, k_disc_error_image_height, k_disc_error_image_height
 };
 
-extern long const g_disc_error_unpacked_size_table[k_disc_error_language_count] =
+extern long const g_disc_error_unpacked_size_table[k_language_count] =
 {
 	k_disc_error_image_unpacked_size, k_disc_error_image_unpacked_size, k_disc_error_image_unpacked_size,
 	k_disc_error_image_unpacked_size, k_disc_error_image_unpacked_size, k_disc_error_image_unpacked_size,
 	k_disc_error_image_unpacked_size, k_disc_error_image_unpacked_size, k_disc_error_image_unpacked_size
 };
 
-extern long const g_disc_error_compressed_size_table[k_disc_error_language_count] = { 0x53d, 0xa94, 0x4ee, 0x59f, 0x4a5, 0x455, 0x787, 0x951, 0x53d };
+extern long const g_disc_error_compressed_size_table[k_language_count] = { 0x53d, 0xa94, 0x4ee, 0x59f, 0x4a5, 0x455, 0x787, 0x951, 0x53d };
 
 /* The images, packed with zlib after their unpacked size (4 bytes, the highest first). A pixel is one byte
    from 0 to 2. */
@@ -1027,7 +1027,7 @@ extern byte const g_disc_error_chinese_image[2385] = {
     0x22,
 };
 
-byte const *g_disc_error_images_table[k_disc_error_language_count] =
+byte const *g_disc_error_images_table[k_language_count] =
 {
 	g_disc_error_english_image, g_disc_error_japanese_image, g_disc_error_german_image,
 	g_disc_error_french_image, g_disc_error_spanish_image, g_disc_error_italian_image,
@@ -1045,7 +1045,7 @@ struct s_disc_error_image
 };
 
 #pragma optimize("s", on)
-// Gets the packed image for a language. Returns 0 and leaves image as it is if language is not from 0 to 8.
+// Gets the packed image for a language. Returns 0 and leaves image as it is if there is no such language.
 // The test is written twice to match the original's code.
 // @retail 0x21350e
 long disc_error_get_image(long language, s_disc_error_image *image)

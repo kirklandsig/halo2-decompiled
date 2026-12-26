@@ -26,7 +26,7 @@
 #include "screen_ids.h"
 #include "level_definitions.h"
 
-void global_preferences_get_lobby_difficulty(long *value);
+void global_preferences_get_lobby_difficulty(long *difficulty);
 
 /* These settings open separate screens defined in settings_and_options_screens.cpp. */
 void squad_settings_open_maps(s_controller_reference **controller);

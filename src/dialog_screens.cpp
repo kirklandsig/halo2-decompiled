@@ -311,7 +311,7 @@ c_dialog_choice_list::c_dialog_choice_list(word user_flags) :
 	second_chosen(0),
 	handler(this, (list_item_method)&c_dialog_choice_list::handle_item)
 {
-	data = user_interface_data_new("error ok/cancel list", 2, 4);
+	data = user_interface_data_new("error ok/cancel list", k_dialog_choice_count, (long)sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{

@@ -7,13 +7,20 @@
 
 struct s_upload_file;
 
-/* kind is 1 for data in memory and 2 for data from a file; an upload of any other kind has nothing to send.
-   http_upload_build_headers builds the text around the data. http_upload_read_next copies the header,
+/* Where the data of an upload comes from. */
+enum e_http_upload_kind
+{
+	_http_upload_kind_none,         /* there is nothing to send */
+	_http_upload_kind_memory,
+	_http_upload_kind_file
+};
+
+/* http_upload_build_headers builds the text around the data. http_upload_read_next copies the header,
    part, data and ending in order. position counts bytes requested so far, even on a failed file read.
    path is the path on the server and extra_headers supplies additional header lines. */
 struct s_http_upload
 {
-    long kind;
+    long kind;                      /* an e_http_upload_kind */
     char path[0x80];
     char header[0x400];
     char part[0x100];

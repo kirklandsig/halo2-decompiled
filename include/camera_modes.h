@@ -112,7 +112,7 @@ enum { k_camera_own_unit_view_mask = (1 << _camera_view_first_person) | (1 << _c
 
 /* Gives all local cameras to the scripted camera, or gives each player the view that suits its unit again.
    The second byte of the scripted camera's state marks a new command. */
-void __stdcall camera_scripting_set_enabled(byte value);
+void __stdcall camera_scripting_set_enabled(byte is_enabled);
 
 /* Lets the local player watch the unit fall to its death. The spectator tries to switch targets after two
    seconds, even in multiplayer. */

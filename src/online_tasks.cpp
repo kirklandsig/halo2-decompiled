@@ -66,9 +66,8 @@ long online_task_poll(long task_index)
 		status = task->flag_bits.failed ? _online_task_failed : _online_task_finished;
 	else if (task->flag_bits.has_results)
 		status = _online_task_has_first_results;
-	else
-		if (task->flag_bits.started)
-			status = _online_task_started;
+	else if (task->flag_bits.started)
+		status = _online_task_started;
 	else
 		status = _online_task_not_started;
 	return status;
@@ -105,8 +104,8 @@ static inline void online_task_iterator_new(s_record_pool_iterator *iterator)
 	iterator->datum_index = NONE;
 }
 
-/* finds the next used place of the pool from index on, or NONE. The volatile read is written this way to
-   match the original's code. */
+/* Finds the next used place of the pool from index on, or NONE. The volatile read makes the original
+   compiler read the count again for each place. */
 PRIVATE __forceinline long online_tasks_next_used_index(s_record_pool *pool, long index)
 {
 	long result = NONE;
@@ -115,10 +114,13 @@ PRIVATE __forceinline long online_tasks_next_used_index(s_record_pool *pool, lon
 		for (; index < *(const volatile long *)&pool->high_water_index; index++)
 		{
 			if (pool->bitmap[index >> 5] & (1 << (index & 0x1f)))
-				{ result = index; break; }
-					}
+			{
+				result = index;
+				break;
+			}
 		}
-		return result;
+	}
+	return result;
 }
 
 /* Saves the slot number and the task index including its salt. Returns null at the end. */
@@ -142,7 +144,8 @@ PRIVATE __forceinline byte *online_task_iterator_advance(s_record_pool_iterator 
 	return task;
 }
 
-/* gets the index of the first task of a type for a controller (NONE and k_online_task_any_controller match any), or NONE */
+/* Gets the index of the first task of a type for a controller, or NONE. NONE and k_online_task_any_controller
+   stand for any controller. */
 // @retail 0x6b800
 long online_task_find(long type, long controller_index)
 {
@@ -163,7 +166,7 @@ long online_task_find(long type, long controller_index)
 	return result;
 }
 
-/* tells whether there is a task of a type for a controller: 1 or 0. Several callers compare the result
+/* Tells whether there is a task of a type for a controller: 1 or 0. Several callers compare the result
    with 2 to limit the number of tasks, so their limit never applies. */
 // @retail 0x6b890
 long online_task_exists(long type, long controller_index)
@@ -187,7 +190,8 @@ long online_task_exists(long type, long controller_index)
 	return result;
 }
 
-/* a walk over the tasks that keeps the pool a second time, to match the original's code */
+/* A walk over the tasks. It keeps the pool a second time: the original's code reads one copy for the search
+   and the other for the task. */
 struct s_online_task_iterator
 {
 	s_record_pool *data;
@@ -242,15 +246,18 @@ void online_tasks_dispose_all(void)
 			case _online_task_type_logon:
 				dispose = g_online_tasks->actual_count == 1;
 				break;
+			// The logon may still be there.
 			case _online_task_type_change_users:
 				dispose = g_online_tasks->actual_count <= 2;
 				break;
+			// So may the change of the users.
 			case _online_task_type_friends:
 				dispose = g_online_tasks->actual_count <= 3;
 				break;
 			case _online_task_type_mutelist_startup:
 				dispose = !online_task_exists(_online_task_type_mutelist_get, k_online_task_any_controller);
 				break;
+			// So may the friends.
 			case _online_task_type_presence:
 				dispose = g_online_tasks->actual_count <= 4;
 				break;
@@ -264,26 +271,26 @@ void online_tasks_dispose_all(void)
 			case _online_task_type_match_session_update:
 			case _online_task_type_mutelist_get:
 			case _online_task_type_check_new_content:
-			case 14:
-			case 15:
-			case 16:
-			case 17:
+			case _online_task_type_unused_14:
+			case _online_task_type_unused_15:
+			case _online_task_type_unused_16:
+			case _online_task_type_unused_17:
 			case _online_task_type_stats_read:
 			case _online_task_type_stats_write:
-			case 20:
-			case 21:
+			case _online_task_type_unused_20:
+			case _online_task_type_unused_21:
 			case _online_task_type_feedback:
 			case _online_task_type_teams_enumerate:
 			case _online_task_type_team_create:
 			case _online_task_type_team_delete:
-			case 26:
+			case _online_task_type_unused_26:
 			case _online_task_type_team_recruit:
 			case _online_task_type_team_recruit_by_name:
 			case _online_task_type_team_answer_recruit:
 			case _online_task_type_team_member_set_rank:
 			case _online_task_type_team_member_remove:
 			case _online_task_type_team_members_enumerate:
-			case 34:
+			case _online_task_type_unused_34:
 			case _online_task_type_send_message:
 			case _online_task_type_send_game_invite:
 			case _online_task_type_answer_game_invite:
@@ -292,7 +299,7 @@ void online_tasks_dispose_all(void)
 			case _online_task_type_result_query:
 			case _online_task_type_storage_upload_from_memory:
 			case _online_task_type_storage_download_to_memory:
-			case 43:
+			case _online_task_type_unused_43:
 			case _online_task_type_storage_file:
 				dispose = true;
 				break;
@@ -325,7 +332,8 @@ s_online_operation_record *online_task_from_index(long task_index)
 }
 
 // Gets the string for the title of the wait screen, by the task's type; 0 if the task is gone and NONE for a
-// type without one.
+// type without one. The strings are numbered in the order of the types: in their ids the titles count from
+// 0x61f and the descriptions from 0x64c, and the high byte is the length of the text.
 // @retail 0x6ba80
 long online_task_get_title(long task_index)
 {
@@ -378,16 +386,16 @@ long online_task_get_title(long task_index)
 		case _online_task_type_check_new_content:
 			result = 0x1900062c;
 			break;
-		case 14:
+		case _online_task_type_unused_14:
 			result = 0x1400062d;
 			break;
-		case 15:
+		case _online_task_type_unused_15:
 			result = 0x1600062e;
 			break;
-		case 16:
+		case _online_task_type_unused_16:
 			result = 0x1200062f;
 			break;
-		case 17:
+		case _online_task_type_unused_17:
 			result = 0x11000630;
 			break;
 		case _online_task_type_stats_read:
@@ -396,10 +404,10 @@ long online_task_get_title(long task_index)
 		case _online_task_type_stats_write:
 			result = 0xb000632;
 			break;
-		case 20:
+		case _online_task_type_unused_20:
 			result = 0xd000633;
 			break;
-		case 21:
+		case _online_task_type_unused_21:
 			result = 0x13000634;
 			break;
 		case _online_task_type_feedback:
@@ -414,7 +422,7 @@ long online_task_get_title(long task_index)
 		case _online_task_type_team_delete:
 			result = 0xd000638;
 			break;
-		case 26:
+		case _online_task_type_unused_26:
 			result = 0xd000639;
 			break;
 		case _online_task_type_team_recruit:
@@ -438,7 +446,7 @@ long online_task_get_title(long task_index)
 		case _online_task_type_presence:
 			result = 0xa000640;
 			break;
-		case 34:
+		case _online_task_type_unused_34:
 			result = 0x10000641;
 			break;
 		case _online_task_type_send_message:
@@ -462,13 +470,13 @@ long online_task_get_title(long task_index)
 		case _online_task_type_storage_download_to_memory:
 			result = 0x21000648;
 			break;
-		case 43:
+		case _online_task_type_unused_43:
 			result = 0x20000649;
 			break;
 		case _online_task_type_storage_file:
 			result = 0x2200064a;
 			break;
-		case 45:
+		case _online_task_type_unused_45:
 			result = 0xf00064b;
 			break;
 		default:
@@ -532,16 +540,16 @@ long online_task_get_description(long task_index)
 		case _online_task_type_check_new_content:
 			result = 0x19000659;
 			break;
-		case 14:
+		case _online_task_type_unused_14:
 			result = 0x1400065a;
 			break;
-		case 15:
+		case _online_task_type_unused_15:
 			result = 0x1600065b;
 			break;
-		case 16:
+		case _online_task_type_unused_16:
 			result = 0x1200065c;
 			break;
-		case 17:
+		case _online_task_type_unused_17:
 			result = 0x1100065d;
 			break;
 		case _online_task_type_stats_read:
@@ -550,10 +558,10 @@ long online_task_get_description(long task_index)
 		case _online_task_type_stats_write:
 			result = 0xb00065f;
 			break;
-		case 20:
+		case _online_task_type_unused_20:
 			result = 0xd000660;
 			break;
-		case 21:
+		case _online_task_type_unused_21:
 			result = 0x13000661;
 			break;
 		case _online_task_type_feedback:
@@ -568,7 +576,7 @@ long online_task_get_description(long task_index)
 		case _online_task_type_team_delete:
 			result = 0xd000665;
 			break;
-		case 26:
+		case _online_task_type_unused_26:
 			result = 0xd000666;
 			break;
 		case _online_task_type_team_recruit:
@@ -592,7 +600,7 @@ long online_task_get_description(long task_index)
 		case _online_task_type_presence:
 			result = 0xa00066d;
 			break;
-		case 34:
+		case _online_task_type_unused_34:
 			result = 0x1000066e;
 			break;
 		case _online_task_type_send_message:
@@ -616,13 +624,13 @@ long online_task_get_description(long task_index)
 		case _online_task_type_storage_download_to_memory:
 			result = 0x21000675;
 			break;
-		case 43:
+		case _online_task_type_unused_43:
 			result = 0x20000676;
 			break;
 		case _online_task_type_storage_file:
 			result = 0x22000677;
 			break;
-		case 45:
+		case _online_task_type_unused_45:
 			result = 0xf000678;
 			break;
 		default:
@@ -641,7 +649,8 @@ void online_check_development_address(void)
 
 	for (dword i = 0; i < sizeof(g_online_development_address_table) / sizeof(g_online_development_address_table[0]); i++)
 	{
-		if (!memcmp(g_transport_and_bandwidth_globals.hardware_address, &g_online_development_address_table[i], sizeof(s_online_address)))
+		if (!memcmp(g_transport_and_bandwidth_globals.hardware_address, &g_online_development_address_table[i],
+			sizeof(s_online_address)))
 		{
 			development = true;
 			break;
@@ -654,10 +663,7 @@ long g_online_logon_task_index = NONE;
 long g_online_last_logon_status = _online_logon_failed;
 bool g_online_logon_message_waiting;
 
-// Gets the status of the logon: 0 in progress, 1 connected, 2 the account needs attention, 3 an update is
-// required, 4 the service cannot be reached, 5 the connection was lost, 6 invalid user, 7 the user logged on
-// elsewhere, 8 the servers are busy, 10 any other failure. Without a task it is the last status that was
-// found.
+// Gets the status of the logon (e_online_logon_status). Without a task it is the last status that was found.
 // @retail 0x6cd50
 long online_task_get_logon_status(long task_index)
 {
@@ -714,7 +720,7 @@ long online_task_get_logon_status(long task_index)
 		break;
 	case XONLINE_S_LOGON_USER_HAS_MESSAGE:
 		g_online_logon_message_waiting = true;
-	// Falls through: a user with a message counts as a failure here.
+		// Falls through: a user with a message counts as a failure here.
 	default:
 		result = _online_logon_failed;
 		break;
@@ -765,15 +771,17 @@ HRESULT online_task_update(s_online_operation_record *task)
 			task->flags |= _online_task_has_results_flag;
 			break;
 		case XONLINETASK_S_SUCCESS:
-			{} // Falls through. The original has a case of its own here.
-				default:
+			{}
+			// Falls through. The original's code has a case of its own for success.
+		default:
 			task->flags = (task->flags & ~_online_task_started_flag) | _online_task_finished_flag;
 			break;
 		}
 	}
 	else
 	{
-		task->flags = (task->flags & ~_online_task_started_flag) | (_online_task_finished_flag | _online_task_failed_flag);
+		task->flags =
+			(task->flags & ~_online_task_started_flag) | (_online_task_finished_flag | _online_task_failed_flag);
 	}
 	return result;
 }
@@ -880,7 +888,7 @@ long online_get_nat_type(void)
 	return nat_type;
 }
 
-// Reports four bytes of user state. A null session pointer sends an all-zero session ID.
+// Reports the user's state. A null session pointer sends an all-zero session ID.
 // @retail 0x6d040
 void online_set_notification_state(const XNKID *session_id, DWORD user_index, BYTE *state_data, DWORD state_flags)
 {
@@ -891,7 +899,7 @@ void online_set_notification_state(const XNKID *session_id, DWORD user_index, BY
 			id = *session_id;
 		else
 			memset(&id, 0, sizeof(id));
-		XOnlineNotificationSetState(user_index, state_flags, id, 4, state_data);
+		XOnlineNotificationSetState(user_index, state_flags, id, k_online_notification_state_size, state_data);
 	}
 }
 
@@ -922,14 +930,14 @@ bool online_notification_receive(long controller, s_channel_message *result)
 			case _online_message_type_clan_invite:
 				result->type = _channel_message_clan_invite;
 				break;
-			case 5:
-				result->type = 4;
+			case _online_message_type_5:
+				result->type = _channel_message_type_5;
 				break;
-			case 6:
-				result->type = 5;
+			case _online_message_type_6:
+				result->type = _channel_message_type_6;
 				break;
-			case 7:
-				result->type = 6;
+			case _online_message_type_7:
+				result->type = _channel_message_type_7;
 				break;
 			default:
 				result->type = _channel_message_plain;
@@ -937,10 +945,10 @@ bool online_notification_receive(long controller, s_channel_message *result)
 			}
 			result->id = notification.dwMessageID;
 			memset(&result->entry, 0, sizeof(result->entry));
-			result->flags[0] = (notification.dwNotifyFlags & _online_message_text_flag) != 0;
-			result->flags[1] = (notification.dwNotifyFlags & _online_message_voice_flag) != 0;
-			result->flags[2] = (notification.dwNotifyFlags & 0x100) != 0;
-			result->flags[3] = (notification.dwNotifyFlags & 0xff000000) != 0;
+			result->has_text = (notification.dwNotifyFlags & _online_message_text_flag) != 0;
+			result->has_voice = (notification.dwNotifyFlags & _online_message_voice_flag) != 0;
+			result->has_service_bit_8 = (notification.dwNotifyFlags & _online_message_service_bit_8_flag) != 0;
+			result->has_service_high_flags = (notification.dwNotifyFlags & k_online_message_service_high_flags) != 0;
 			s_online_message_entry entries[k_maximum_messages];
 			long count = k_maximum_messages;
 			online_messages_enumerate(controller, entries, &count);
@@ -1096,7 +1104,7 @@ bool online_task_update_by_type(s_online_operation_record *task, long task_index
 			break;
 		case _online_task_type_storage_upload_from_memory:
 		case _online_task_type_storage_download_to_memory:
-		case 43:
+		case _online_task_type_unused_43:
 		case _online_task_type_storage_file:
 		{
 			HRESULT status = online_task_update(task);
@@ -1126,7 +1134,8 @@ bool online_task_update_by_type(s_online_operation_record *task, long task_index
 	return result;
 }
 
-/* Finds the first occupied slot at or after index. Written this way to match the original's code. */
+/* Finds the first occupied slot at or after index. It keeps the count and the bits in locals, unlike
+   online_tasks_next_used_index: the original's code has both forms. */
 static __forceinline long online_task_next_absolute_index(s_record_pool *data, long index)
 {
 	long result = NONE;

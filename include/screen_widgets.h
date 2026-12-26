@@ -117,15 +117,15 @@ struct s_screen_parameters
 		word type;
 		struct
 		{
-			word type_bit0 : 1;
-			word type_bit1 : 1;
-			word type_bit2 : 1;
+			word is_return : 1;
+			word skips_history : 1;
+			word clears_history : 1;
 		};
 	};
 	word user_flags;
 	long channel;
 	long window_slot;
-	dword field_c;
+	dword field_c;                  /* set to 0 by whoever fills in the rest, and never read */
 	dword id[3];
 	screen_load_proc load;
 };
@@ -532,7 +532,7 @@ public:
 	void update_length();
 
 	/* Sets the string and how it is drawn. justification is an e_text_justification. */
-	void setup(word *text, long font, color3f const *color, short flags, long style, long justification, long value24);
+	void setup(word *text, long font, color3f const *color, short flags, long style, long justification, long unused24);
 
 	long font;
 	color3f color;
@@ -541,7 +541,7 @@ public:
 	long style;
 	long justification;
 	real scale;
-	long value24;
+	long unused24;          /* nothing reads it */
 	byte tab_stops[0x38 - 0x28];
 	long tab_stop_count;
 	short cursor;
@@ -624,7 +624,7 @@ public:
 	virtual void on_focus_lost() {}
 	virtual c_ui_text_base *widget_get_text_buffer() = 0;
 
-	/* Drawing requires both value6d and is_visible to be set and the animation delay to have elapsed. */
+	/* Drawing requires both is_drawable and is_visible to be set and the animation delay to have elapsed. */
 	virtual bool can_render();
 
 	static void *operator new(unsigned int size)
@@ -735,7 +735,7 @@ public:
 	short animation_index;
 	short layer;
 	bool is_heap_allocated;
-	bool value6d;
+	bool is_drawable;       /* always set: nothing clears it */
 	bool is_visible;
 	byte unknown6f;
 };

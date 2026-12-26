@@ -97,10 +97,10 @@ public:
 	bool settings_invalid;	/* The selected game failed validation on entry. */
 	c_session_choice_handler choice0;
 	c_session_choice_handler choice1;
-	bool value1460;
-	long value1464;
+	bool unused1460;
+	long unused1464;
 	bool task_active;	/* The screen calls session_search_menu_close on exit if this flag is set. */
-	long value146c;
+	long unused146c;
 	dword state_shown_time;	/* The leader clears the shared status after three seconds. */
 };
 CHECK_SIZE(c_session_lobby_screen, 0x1474);

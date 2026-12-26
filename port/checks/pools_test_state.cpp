@@ -92,10 +92,10 @@ void *decal_vertex_cache_get_vertices(long index)
 		(((s_physical_block *)manager->blocks->data)[index & 0xffff].offset << manager->page_shift);
 }
 
-struct s_state_block;
+struct s_online_message_block;
 s_loop_allocator *port_checks_test_heap;
 
-void online_message_block_free(s_state_block *block)
+void online_message_block_free(s_online_message_block *block)
 {
 	block_taken_out(port_checks_test_heap, block);
 }

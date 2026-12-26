@@ -19,7 +19,6 @@
 #include "shader_pass_parameters.h"
 
 /* the languages that a map can name: those of e_language and the entry after them */
-enum { k_map_language_count = k_language_other + 1 };
 
 /* the part of the screen's height that a full letterbox bar covers */
 #define k_letterbox_maximum_bar_fraction 0.125f
@@ -277,7 +276,7 @@ bool cutscene_subtitles_are_wanted(void)
 	if (g_scenario)
 	{
 		s_language_globals_view *globals = (s_language_globals_view *)g_globals_tag;
-		if (globals->language >= 0 && globals->language < k_map_language_count)
+		if (globals->language >= 0 && globals->language < k_language_count)
 		{
 			map_language = globals->language;
 		}

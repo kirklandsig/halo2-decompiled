@@ -7,6 +7,7 @@
 
 #include "simulation_types.h"
 #include "base_definitions.h"
+#include "languages.h"
 #include "network_observer_configuration.h"
 #include <wchar.h>
 #include "layout_checks.h"
@@ -145,7 +146,7 @@ struct s_network_configuration
 	long rewarded_level_gap;
 	long equal_level_bonus;
 	long level_bonus_baseline;
-	long language_scores[9][9];
+	long language_scores[k_language_count][k_language_count];
 	long exact_fit_bonus;
 	long maximum_scored_session_time;
 	double session_age_weight;

@@ -19,6 +19,7 @@
 #include "online_message_entries.h"
 #include "online_y_menu.h"
 #include "friends_and_clan_lists.h"
+#include "recent_player_records.h"
 #include "globals.h"
 
 #include "online_task_screen.h"
@@ -240,7 +241,7 @@ void __stdcall online_task_screen_end_clan_edit(c_online_task_screen *screen)
 	clan_identity_cache_clear();
 }
 
-/* Builds the screen. The tag of its definition is looked up and not used, to match the original's code. */
+/* Builds the screen. The original looks up the tag of its definition and does not use it. */
 void c_online_task_screen::load(void *parameters)
 {
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
@@ -917,8 +918,6 @@ void friends_lists_request_presence()
 		online_presence_submit(g_online_player_data.presence_task_index);
 }
 
-struct s_named_entry;
-
 static inline XUID *message_entry_get_xuid(s_online_message_entry *entry)
 {
 	XUID *xuid = NULL;
@@ -963,7 +962,7 @@ long clan_members_list_add_invite_senders(XUID const *excluded, long excluded_co
 				((s_friend_player_reference *)(g_online_player_data.clan_member_reference_data->data + (reference_index & 0xffff) * sizeof(s_friend_player_reference)))->player_index = player_index;
 				memset(&message_sender, 0, sizeof(message_sender));
 				message_sender.xuid = *message_entry_get_xuid(message);
-				string_copy(message_sender.gamertag, online_message_get_sender((s_named_entry *)message), XONLINE_GAMERTAG_SIZE);
+				string_copy(message_sender.gamertag, online_message_get_sender(message), XONLINE_GAMERTAG_SIZE);
 				message_sender.flags = 1; /* has_incoming_clan_invite and nothing else */
 				clan_list_entry_set(player, &message_sender, added_count);
 				if (clan_display_name_find((XUID const *)&player->clan_id, name))
@@ -1156,8 +1155,8 @@ void friends_lists_create(long controller_index)
 	{
 		XUID const *xuid = (XUID const *)&player;
 
-		/* 0xfefe at the top of an id marks an account that exists only on this console. */
-		if (xuid->qwUserID && !XOnlineIsUserGuest(xuid->dwUserFlags) && (xuid->qwUserID >> 48) != 0xfefe &&
+		/* A player with an account that exists only on their console does not count. */
+		if (xuid->qwUserID && !XOnlineIsUserGuest(xuid->dwUserFlags) && (xuid->qwUserID >> 48) != k_offline_account_mark &&
 			player.name[0])
 		{
 			g_online_player_data.recent_player_xuid = *xuid;
