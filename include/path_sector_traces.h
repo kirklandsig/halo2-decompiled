@@ -60,7 +60,9 @@ struct s_sector_trace_result
 
 /* Traces from origin, which lies in sector_index, along direction up to distance or until it reaches
    target_sector_index (NONE for no target). Returns true for a blockage, including a target missed
-   at the distance limit. A target starting less than 0.01 units beyond the limit still counts.
+   at the distance limit. Two tolerances apply at the limit. A crossing up to 0.0001 units beyond it is still tested for
+   a blockage like any other. Farther out only a crossing into the target counts, as clear, if it is less than 0.01
+   units beyond the limit.
    An optional location can rule out edges with bit 7 set. A crossing more than 0.1 units behind
    the previous one or another clear crossing after 201 crossings ends the trace as clear.
    The trace is clear if pathfinding is null, the start sector is invalid

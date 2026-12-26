@@ -733,13 +733,13 @@ void online_connection_lost_leave_sessions(void)
 	c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.party_session;
 	if (session->state)
 	{
-		network_session_check_tracking(session);
+		network_session_end_round_early(session);
 		network_session_close(session);
 	}
 	session = (c_network_game_session *)g_session_lifecycle_state.match_session;
 	if (session->state)
 	{
-		network_session_check_tracking(session);
+		network_session_end_round_early(session);
 		network_session_close(session);
 	}
 }
@@ -782,13 +782,13 @@ void __stdcall network_sessions_on_link_lost(long unused)
 			c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.party_session;
 			if (session->state)
 			{
-				network_session_check_tracking(session);
+				network_session_end_round_early(session);
 				network_session_close(session);
 			}
 			session = (c_network_game_session *)g_session_lifecycle_state.match_session;
 			if (session->state)
 			{
-				network_session_check_tracking(session);
+				network_session_end_round_early(session);
 				network_session_close(session);
 			}
 			dialog_ok_show(_window_channel_dialog, _dialog_network_session_lost, k_window_channel_shared_window, (word)-1, 0, 0);

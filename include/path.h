@@ -15,7 +15,7 @@ enum
 	k_path_search_maximum_nodes = 1024,
 	k_path_heap_root = 1,
 	k_path_saved_link_count = 3,
-	k_last_path_exclusion_mask = 32,
+	k_last_path_exclusion_mask = 32, /* beyond the bits of s_path_location, so it leaves out nothing */
 	k_path_saved_link_size = 8
 };
 
@@ -187,20 +187,22 @@ void __fastcall path_source_configure_influence(
 /* True for an ordinary edge whose saved link is excluded on this attempt. */
 bool __fastcall path_location_has_blocked_edge(long edge_index, s_path_location const *location);
 
-/* Walk back from this sector while the line to each parent is clear in the same frame.
-   Write the approach point and whether it is the start. An unseen sector leaves both untouched
-   and returns false. */
+/* Finds the point from which an actor can approach the given point in a straight line, as early on the route to its
+   sector as possible, and tells whether that is the start of the path. Goes back from the sector to its parents as long
+   as the line to each is clear and in the same coordinate frame. A sector that the search has not reached leaves both
+   outputs untouched and returns false. */
 bool __fastcall path_find_approach_point(
 	s_path_search_state *state, s_path_node_position const *point, long node_index, bool *is_path_start,
 	s_path_node_position *out);
 
-/* Return whether the actor can use the resulting steps. A valid route can be partial.
-   With actor_index NONE, build the route without an actor. */
+/* Turns a finished search into the steps that an actor follows. Returns whether the actor can use them. A valid route
+   can be partial. With actor_index NONE, builds the route without an actor. */
 bool __fastcall path_finalize_actor_route(
 	long actor_index, s_path_search_state *state, s_path_result_view *result);
 
-/* If the goal sector is unreachable, the search accepts a point at or inside the radius. Finalizing the
-   route requires that fallback point to be strictly inside. */
+/* Sets the goal of the search: the point, its sector (node_index) and the radius within which a point near it will do.
+   If the goal sector is unreachable, the search accepts a point at or inside the radius. path_finalize_actor_route
+   requires that fallback point to be strictly inside. */
 void __fastcall path_set_destination(
 	s_path_search_state *state, s_path_node_position const *point, long node_index, real radius);
 

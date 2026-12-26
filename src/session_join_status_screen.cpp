@@ -15,7 +15,7 @@
 #include "record_pool.h"
 #include "screen_ids.h"
 
-void network_session_manager_check_joining_leader(void);
+void network_session_manager_request_join_cancellation(void);
 bool network_session_manager_is_joining(void);
 
 class c_session_join_status_screen : public c_ui_screen
@@ -133,7 +133,7 @@ void c_session_join_status_screen::update_tree()
 				player_slots_signed_in_mask(), 0, 0);
 		// The leader check can request cancellation while the join continues.
 		if (check_joining_leader)
-			network_session_manager_check_joining_leader();
+			network_session_manager_request_join_cancellation();
 		if (!network_session_manager_is_joining())
 			start_animation(_widget_animation_close);
 	}

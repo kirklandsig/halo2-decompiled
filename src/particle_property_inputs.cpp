@@ -34,7 +34,9 @@ PRIVATE __forceinline real particle_wrap_rotation(real const *rotation)
 	return wrapped_rotation;
 }
 
-// Missing sources give zero. For an effect scale the caller must supply a system.
+// Returns the value of one input (e_particle_input), or zero if the particle, system or location that it comes from
+// is missing. For an effect scale the caller must supply a system. The two rotations relative to the view also give
+// zero without a location, although they are worked out from the camera and the particle alone.
 PRIVATE __forceinline real particle_evaluate_input(long input_index, s_particle_system_datum *system_data,
 	s_particle_location_datum const *location_data, s_particle_datum const *particle_data)
 {

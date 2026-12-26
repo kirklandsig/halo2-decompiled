@@ -35,7 +35,6 @@ enum
 	k_charge_priority = 4,
 	k_default_ram_recovery_seconds = 2,
 	k_ram_player_on_foot_chance_row = 0x1f,
-	k_pathfinding_invalid_index = 0xffff,
 	k_edge_jump_transition_flag = 0x200,
 	k_edge_stops_ram_flag = 0x400,
 	k_alert_driver_mask = 0xbfe,
