@@ -19,7 +19,7 @@ enum
 struct s_shader_binding
 {
 	/* The game reads only the tag and program index. */
-	long field_00; /* Set to zero on load. */
+	long unused_load_word; /* Zero on load. */
 	long tag; /* NONE selects the built-in program table. */
 	long index; /* Entry in the tag or built-in table, NONE for an empty slot. */
 	long unused_slot_state; /* Zero on load, NONE on release. */
@@ -43,16 +43,16 @@ struct s_shader_cache
 	long active; /* Binding index, NONE before the first load. */
 	long program_start; /* First instruction on the device. */
 	bool program_changed;
-	byte field_89[3];
+	byte pad_89[3];
 	byte const *wanted[k_vertex_stream_count];
 	byte const *current[k_vertex_stream_count];
 	byte vertex_attributes[k_vertex_attribute_format_bytes];
 	bool descriptors_changed;
-	byte field_20d[3];
+	byte pad_20d[3];
 	s_shader_stream streams[k_vertex_stream_count];
 	long stream_count; /* Applying the streams resets the count for the next draw. */
 	bool streams_changed;
-	byte field_2d5[3];
+	byte pad_2d5[3];
 
 	s_shader_cache();
 };

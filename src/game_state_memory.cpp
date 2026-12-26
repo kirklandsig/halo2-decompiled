@@ -483,7 +483,7 @@ void game_state_save_to_profile(s_saved_game_file_task_view *task)
 	else if (game_state_profile_write(profile_index, g_game_state_globals.base_address,
 		(long)sizeof(s_arena_header), k_game_state_size))
 	{
-		task->state = _saved_game_error_none;
+		task->error = _saved_game_error_none;
 		task->done = true;
 		task->succeeded = true;
 		player_slot_mark_campaign_saved(slot_index);

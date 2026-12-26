@@ -3125,7 +3125,7 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
 	g_shader_input_state.colors.first = input->primary_color;
 	copy_vector(&g_shader_input_state.colors.second, &input->secondary_color);
 	g_shader_input_state.intensity = input->intensity;
-	g_shader_input_state.unknown_485960 = 0.0f;
+	g_shader_input_state.unused_light_value = 0.0f;
 	g_shader_input_state.light_kind = light_shape->kind_low;
 	if (light)
 	{

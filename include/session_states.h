@@ -186,7 +186,8 @@ public:
 	/* Leave both sessions on disconnect. Return true when starting to leave an unused match. */
 	bool leave_ended_sessions();
 
-	/* Save the new game ID on success. On failure the host returns to the lobby and peers leave. */
+	/* Launch the party's game and save its ID on success. On failure the host returns to the lobby and peers
+	   leave. The ID goes into the fields of c_session_state_in_game, so only that state may call this. */
 	void session_state_launch_game(c_network_game_session *session);
 
 	long index;                     /* an e_session_manager_state */
@@ -255,7 +256,7 @@ public:
 	class c_session_state_matchmaking *matchmaking;
 	long countdown_tick_time; /* Network time in ms at the last change. */
 	long last_countdown_seconds; /* NONE while idle. */
-	long unknown1c;
+	long unknown1c; /* Cleared on entry and never read. */
 };
 
 /* The party can search for a match or host one. Timers and durations here use milliseconds
@@ -268,7 +269,8 @@ public:
 	virtual void leave(long next_state);
 	virtual const char *describe_session_state();
 
-	/* Register the state and choose random extensions for searching and gathering. */
+	/* Register the state and choose random adjustments to the search and gathering times. The default limits of
+	   60000 ms become -5536 as signed shorts, so with them both adjustments shorten the time or leave it alone. */
 	void session_state_matchmaking_initialize(s_session_owner *owner);
 
 	/* Stop timing the attempt. Only successes add to the elapsed time totals. */
@@ -285,23 +287,28 @@ public:
 	};
 	long enter_time;
 	long search_epoch_time;         /* Seconds since the epoch. */
-	long extra_search_time;
+	long extra_search_time;         /* Added to the search time, can be negative. */
 	long transfer_start_time;
-	long extra_gather_time;
+	long extra_gather_time;         /* Added to the gathering time, can be negative. */
 	long status;                    /* an e_matchmaking_status */
 	/* The search runs from here to selected_session (s_session_search, src/online_session_search.cpp). */
 	byte is_search_active;
 	byte unknown97d[3];
 	dword search_start_tick;
 	long search_state;              /* an e_session_search_state */
-	byte unknown988[0x9ec - 0x988];
+	/* The number of results so far, then what the party and its hopper ask for (total_result_count to language) */
+	byte search_criteria[0x9ec - 0x988];
 	long online_query_index; /* The query and both probe handles are NONE when idle. */
 	long quality_probe_index;
 	long initial_probe_index;
-	byte unknown9f8[0xa08 - 0x9f8];
+	long qos_counts[2]; /* Hosts that each probe asked. */
+	long result_count;
+	long result_buffer_size;
 	long search_results; /* Addresses of the current and previous result buffers. */
 	long previous_results;
-	byte unknowna10[0xa1c - 0xa10];
+	long seen_count;
+	long seen_capacity;
+	long seen_buffer_size;
 	long seen_session_ids; /* Address of the list of IDs already seen. */
 	byte selected_session[k_selected_session_size];    /* the s_search_session that the search has chosen */
 	byte is_timing_hosting;
@@ -309,7 +316,7 @@ public:
 	long hosting_start_time;
 	dword peak_player_count; /* Largest player count so far while gathering. */
 	long peak_player_time; /* Hosting began or the player count reached a new high. */
-	long unknowna74;                /* cleared when hosting begins */
+	long unused_hosting_value;      /* cleared when hosting begins and never read */
 	byte is_timing_search;
 	byte unknowna79[3];
 	long search_start_time;
@@ -448,6 +455,7 @@ bool network_session_host_settle_hosting(c_network_game_session *session, byte *
 bool network_session_build_game_roster(c_network_game_session *session);
 
 /* Queue an e_session_manager_state and copy data_size bytes from state_data for the next step.
+   The owner has room for sizeof(long) bytes and does not check the size. The game always passes none.
    A later request replaces this one. Requesting the current state skips entry and exit. */
 void session_owner_request_state(s_session_owner *owner, long manager_state, long data_size, long state_data);
 
@@ -552,8 +560,8 @@ void __fastcall matchmaking_assign_teams(
 	c_session_state_matchmaking *state, long hopper_index, const s_matchmaking_ratings *list,
 	const long *team_indices);
 
-/* Returns 2 for distributed simulation in game types 1 through 4 and 7 through 9.
-   Returns 1 for synchronous simulation in all other game types. */
+/* Returns an e_session_simulation_kind: distributed for the multiplayer game types of e_match_engine that the
+   function lists, synchronous for all others. */
 long __fastcall game_variant_get_simulation_kind(s_game_variant_type_view const *variant);
 
 #endif

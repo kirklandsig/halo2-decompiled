@@ -51,7 +51,7 @@ struct s_shader_input_state
 	/* The shader constants use both colors multiplied by this intensity. */
 	real intensity;
 	/* Each light clears this value and nothing reads it. */
-	real unknown_485960;
+	real unused_light_value;
 	/* Left, right, top and bottom in pixels, then the far and near limits in camera z. */
 	real light_screen_bounds[k_light_screen_bound_count];
 	/* Holds the light's origin, texture projection, falloff and colors as nine vertex shader constants */
@@ -87,9 +87,10 @@ struct s_shader_input_state
 		byte data[k_shader_reset_state_bytes];  /* s_render_reset_state in shader_pass_state.h */
 		struct
 		{
-			byte unknown_0[0x30];  /* material, shader pass and scale in s_render_reset_state */
+			byte pass_selection_and_scale[0x30];  /* index to scale_bias in s_render_reset_state */
 			dword input_masks[k_changed_input_mask_words];  /* changed scalars, vectors and switches */
-			byte unknown_44[0x1740 - 0x44];  /* inputs, textures, shader program and constants */
+			/* scalar_mask to changed_constants there, and eight bytes more */
+			byte inputs_and_program_state[0x1740 - 0x44];
 			/* Stipple patterns from empty to fully opaque. Each word holds one row of pixels. */
 			dword texture_masks[k_stipple_pattern_count][k_stipple_pattern_rows];
 		};
