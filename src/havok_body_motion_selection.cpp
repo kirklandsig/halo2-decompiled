@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Building a rigid body with the motion that its description asks for, and changing the kind of motion
 // later. Havok is a third-party physics library.
-#include "havok_boolean.h"
+#include "havok_components.h"
 #include <math.h>
 #include "havok_body_mass.h"
 #include <xmmintrin.h>
@@ -13,6 +13,8 @@
 
 #include "havok_motion_accessors.h"
 #include "havok_constraint_stack_storage.h"
+#include "havok_motion_deactivator.h"
+#include "havok_entity_reinsertion.h"
 
 enum
 {
@@ -145,26 +147,6 @@ static c_havok_body_motion *__cdecl havok_body_create_motion(int kind, void cons
 	return motion;
 }
 
-class hkRigidBody
-{
-public:
-	hkBool body_is_simulating(void) const;
-	void activate(void);
-};
-
-// The body selects a shared or per-body deactivator by kind.
-class c_havok_entity_deactivator_view
-{
-public:
-	void update(long value);
-};
-
-class c_havok_motion_radius_calculator
-{
-public:
-	void havok_motion_compute_bounding_radius();
-};
-
 inline void c_havok_rigid_body::havok_body_activate_if_inactive()
 {
 	if (!((hkRigidBody const *)this)->body_is_simulating().m_bool && group != 0)
@@ -207,24 +189,7 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 	restitution = description->restitution;
 }
 
-// When fixed status changes, a locked world queues detachment but reinserts the body immediately.
-class c_havok_indexed_island_entity;
-struct s_havok_removable_constraint_list;
-class c_havok_entity_remover
-{
-public:
-	void havok_entity_transfer_fixed_connections(c_havok_indexed_island_entity *entity);
-	void havok_entity_extract_world_constraints(c_havok_indexed_island_entity *entity, s_havok_removable_constraint_list *removed);
-};
 
-struct s_havok_world_entity;
-struct s_havok_entity_constraints;
-class c_havok_entity_inserter
-{
-public:
-	void havok_world_reinsert_entity(s_havok_world_entity *member);
-	void havok_world_reinsert_constrained_entity(s_havok_world_entity *member, s_havok_entity_constraints const *added);
-};
 
 // The old motion supplies the inertia matrix for the new motion.
 struct s_havok_saved_inertia
@@ -240,7 +205,8 @@ static inline bool havok_motion_is_dynamic(int kind)
 
 // Fixed and keyframed bodies can resume dynamic motion only if they saved a dynamic motion.
 // Any-dynamic motion accepts any current or saved dynamic kind. Other dynamic kinds reuse or convert that motion.
-// When fixed status changes, the world adjusts constraints and reinserts the body even if detachment is queued.
+// When fixed status changes, the world adjusts constraints and reinserts the body at once, even if it is locked
+// and has only queued the detachment.
 // @retail 0x311e40
 void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 {

@@ -4,39 +4,10 @@
 #include "havok_stack_arrays.h"
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
+#include "havok_overlap_dispatcher.h"
 
 // The dispatcher needs both the endpoints within each pair and the pairs themselves in key order.
 void __cdecl havok_broadphase_prepare_pair_list(s_havok_stack_pair_entry *pairs, long count);
-
-class c_havok_pair_filter_interface
-{
-public:
-	virtual void slot_0() {}
-};
-
-// The dispatcher uses the second base to filter new pairs.
-class c_havok_referenced_pair_filter : public c_havok_referenced_object, public c_havok_pair_filter_interface
-{
-};
-
-struct s_havok_pair_callback_interface
-{
-	void const *table;
-};
-
-class c_havok_overlap_dispatcher
-{
-public:
-	char unknown0[0x24];
-	s_havok_pair_callback_interface *handler;
-	char unknown28[0x100 - 0x28];
-	// The dispatcher resumes using its own handler after the island finishes collecting changes.
-	s_havok_pair_callback_interface own_handler;
-
-	void set_handler(s_havok_pair_callback_interface *value) { handler = value; }
-	void havok_broadphase_dispatch_pair_changes(s_havok_stack_pair_entry const *added, long added_count, s_havok_stack_pair_entry const *removed,
-		long removed_count, c_havok_pair_filter_interface *listener);
-};
 
 struct s_havok_broad_phase_tolerance
 {
@@ -108,11 +79,16 @@ public:
 	void havok_island_update_pairs(s_havok_stack_pair_entry *added, long added_count, s_havok_stack_pair_entry *removed, long removed_count);
 };
 
-class c_havok_island_collision_detection : public c_havok_island_pair_collector
+// This view of c_havok_island_collision_detection in havok_island_step.h has the pair collector as its base to match
+// the original's code.
+#define c_havok_island_broad_phase_view c_havok_island_collision_detection
+class c_havok_island_broad_phase_view : public c_havok_island_pair_collector
 {
 public:
 	void havok_broad_phase_sweep_island(void const *broadphase, void const *input);
 };
+CHECK_OFFSET(c_havok_island_broad_phase_view, entries, 0x68);
+#undef c_havok_island_broad_phase_view
 
 // The caller reserves enough space for all retained records before copying them back.
 inline void havok_island_replace_pair_records(s_havok_island_overlap_array &entries, s_havok_stack_vector_buffer const &from)

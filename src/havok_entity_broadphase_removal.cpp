@@ -14,12 +14,6 @@ struct s_havok_ended_collision_pair
 
 HAVOK_GROWABLE_ARRAY(s_havok_ended_pair_batch, s_havok_ended_collision_pair);
 
-class c_havok_island_pair_collector
-{
-public:
-	void havok_island_update_pairs(s_havok_stack_pair_entry *added, long added_count, s_havok_stack_pair_entry *removed, long removed_count);
-};
-
 // The removal queue follows the additions in s_havok_island_pair_queue.
 struct s_havok_island_pending_removals
 {
@@ -46,11 +40,14 @@ struct s_havok_departing_world_entity
 
 class c_havok_indexed_island_entity;
 
-class c_havok_entity_remover : public s_havok_volume_overlap_world
+// This view of c_havok_entity_remover in havok_entity_reinsertion.h has the world's broad phase as its base.
+#define c_havok_broadphase_removal_view c_havok_entity_remover
+class c_havok_broadphase_removal_view : public s_havok_volume_overlap_world
 {
 public:
 	void havok_broadphase_remove_entity(c_havok_indexed_island_entity *entity);
 };
+#undef c_havok_broadphase_removal_view
 
 // After callbacks run, the code reads the dispatcher again to restore its own handler.
 // @retail 0x30e140

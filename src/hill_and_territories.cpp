@@ -74,13 +74,6 @@ enum
 	k_preserved_influence_words = 2
 };
 
-enum e_player_bonus_type
-{
-	_player_bonus_camouflage = 1,
-	_player_bonus_damage = 2,
-	_player_bonus_damage_resistance = 3
-};
-
 enum e_results_statistic
 {
 	_statistic_king_kills_from_hill = 0x1b,
@@ -103,12 +96,6 @@ enum e_hill_marker_role
 enum e_scenario_marker_type
 {
 	_scenario_marker_territory = 10
-};
-
-enum e_hud_marker_style
-{
-	_hud_marker_style_default = 0,
-	_hud_marker_style_alternate = 1
 };
 
 enum e_marker_player_model
@@ -308,7 +295,7 @@ bool c_hill_game_engine::player_has_bonus(long player_index, long bonus_type)
 
 	if (player->ticks_in_hill > 0)
 	{
-		if (bonus_type == _player_bonus_damage)
+		if (bonus_type == _player_bonus_extra_damage)
 			result = g_current_game->hill_traits.extra_damage;
 		else if (bonus_type == _player_bonus_damage_resistance)
 			result = g_current_game->hill_traits.damage_resistance;

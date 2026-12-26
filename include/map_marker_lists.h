@@ -15,6 +15,13 @@ enum
 	k_hud_marker_style_limit = 2
 };
 
+/* The two sets of marker colors in g_hud_marker_style_colors. */
+enum e_hud_marker_style
+{
+	_hud_marker_style_default = 0,
+	_hud_marker_style_alternate = 1
+};
+
 #define k_marker_default_maximum_lift 0.1f
 
 /* The marker list copies the bits of the red, green and blue components together. */

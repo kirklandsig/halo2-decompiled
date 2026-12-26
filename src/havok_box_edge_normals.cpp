@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): finds the direction that separates an edge of one box from an edge of
 // another. havok_box_select_contact_feature uses its signs to pick which of the parallel edges to test.
-#include <xmmintrin.h>
+#include "havok_box_contact_candidate.h"
 
 // Flips the signs of a vector's components. Defined in src/havok_triangle_distance_queries.cpp.
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
@@ -15,19 +15,6 @@ struct s_havok_edge_axis_pair
 	char unknown20[0x18];
 	unsigned short own_axis;
 	unsigned short other_axis;
-};
-
-// The part of a box pair's query with the second box's transform in the first box's frame; direction is the
-// second box's centre in that frame.
-class c_havok_box_edge_normals
-{
-public:
-	char unknown0[0x70];
-	__m128 axes[3];
-	__m128 position;
-	__m128 direction;
-
-	void havok_box_orient_edge_normal(s_havok_edge_axis_pair *edge_pair) const;
 };
 
 // Takes the cross product of the two edges' axes, turns it toward the second box, and gives it in the frames

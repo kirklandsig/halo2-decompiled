@@ -1025,14 +1025,6 @@ bool session_party_transfer_leadership(long player_index)
 /* The lobby tracks its search, the last membership it saw, player presence and reasons for leaving. */
 s_peer_list_globals g_session_lobby_state;
 
-// The browser passes the UI allocator to the search as a c_data_allocator.
-class c_user_interface_allocator : public c_data_allocator
-{
-public:
-	virtual void *allocate(long size);
-	virtual void deallocate(void *block);
-};
-
 // The browser has room for 32 sessions, found online or on the system link.
 // @retail 0x199b33
 void session_search_menu_open(bool is_online)

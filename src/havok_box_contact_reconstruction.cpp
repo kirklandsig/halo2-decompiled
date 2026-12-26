@@ -2,8 +2,9 @@
 // Havok (third-party physics library): works out the contacts of a pair of boxes from the short keys that
 // name them. A key gives a corner of one box and a face of the other, or two edges. The manifold keeps the
 // keys and not the points, so its contacts are built again each time it is brought up to date.
-#include "havok_box_manifold_entry.h"
+#include "havok_box_manifold.h"
 #include "havok_box_contact_candidate.h"
+#include "havok_box_pair_query.h"
 #include "havok_box_corners.h"
 #include <xmmintrin.h>
 
@@ -55,18 +56,6 @@ struct s_havok_box_vector
 	}
 };
 
-// The second box axes and centre are expressed in the first box frame.
-class c_havok_edge_axis_projection
-{
-public:
-	char unknown0[0x70];
-	__m128 axes[3];
-	__m128 position;
-	float first_frame_center_offset[4];
-
-	void havok_box_project_center_offset(__m128 *out, long other_axis_0, long other_axis_1) const;
-};
-
 // Projects the centre offset onto the cross products of one first-box axis with all three second-box
 // axes. The other two axes of the first box are other_axis_0 and other_axis_1. The results are absolute and unnormalized.
 // @retail 0x305b30
@@ -111,28 +100,6 @@ struct s_havok_second_box_corner
 	unsigned short kind;
 };
 
-class c_havok_second_corner_decoder
-{
-public:
-	char unknown0[0x30];
-	__m128 half_extents;
-	char unknown40[0x30];
-	__m128 axes[3];
-	__m128 position;
-
-	void havok_box_decode_second_corner(s_havok_second_box_corner *out, s_havok_second_corner_key const *key) const;
-
-	// Takes a point from the second box's frame to the first's.
-	void place(__m128 *out, __m128 const *point) const
-	{
-		__m128 const local_point = _mm_load_ps((float const *)point);
-		*out = _mm_add_ps(_mm_add_ps(
-			_mm_mul_ps(axes[0], _mm_shuffle_ps(local_point, local_point, 0x00)),
-			_mm_mul_ps(axes[1], _mm_shuffle_ps(local_point, local_point, 0x55))),
-			_mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), position));
-	}
-};
-
 // Finds the corner of the second box that a key names, in the frames of both boxes. The face's side is made
 // by moving the key's sign bit into the sign bit of 1.0.
 // @retail 0x305bf0
@@ -170,25 +137,6 @@ struct s_havok_first_face_feature
 	char pad_20[0x10];
 	float face_sign;
 	long separation;
-};
-
-struct s_havok_first_face_contact
-{
-	__m128 point;
-	__m128 normal;
-	unsigned short id;
-};
-
-// The part of a box pair's query with the transforms of the two boxes; directions are the first box's axes in
-// the world.
-class c_havok_first_face_contact
-{
-public:
-	char pad_0[0x14];
-	__m128 *directions;
-	s_havok_second_box_transform *transform;
-
-	void havok_box_first_face_contact(s_havok_first_face_contact *out, s_havok_first_face_key const *key, s_havok_first_face_feature const *feature) const;
 };
 
 // Builds a world contact from a corner of the second box and a signed face normal of the first. The normal
@@ -236,18 +184,6 @@ struct s_havok_first_box_corner
 	float face_sign;
 	long separation;
 	unsigned short kind;
-};
-
-class c_havok_first_corner_decoder
-{
-public:
-	char unknown0[0x20];
-	__m128 half_extents;
-	char unknown30[0x40];
-	__m128 axes[3];
-	__m128 position;
-
-	void havok_box_decode_first_corner(s_havok_first_box_corner *out, s_havok_first_corner_key const *key) const;
 };
 
 // Finds the corner of the first box that a key names, in the frames of both boxes. The query holds the
@@ -304,18 +240,6 @@ struct s_havok_second_face_contact
 	unsigned short id;
 };
 
-// The part of a box pair's query with the transforms of the two boxes; directions are the second box's axes
-// in the world.
-class c_havok_second_face_contact
-{
-public:
-	char pad_0[0x14];
-	s_havok_first_box_transform *transform;
-	__m128 *directions;
-
-	void havok_box_second_face_contact(s_havok_second_face_contact *out, s_havok_second_face_key const *key, s_havok_second_face_feature const *feature) const;
-};
-
 // Builds a world contact from a corner of the first box and a signed face normal of the second. The normal
 // again points from the second box toward the first.
 // @retail 0x305e10
@@ -340,51 +264,6 @@ void c_havok_second_face_contact::havok_box_second_face_contact(s_havok_second_f
 
 static __declspec(align(16)) const unsigned long havok_vector_absolute_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
-// A manifold of up to eight contacts. face_contact_count is the number of them that are a corner on a face.
-class c_havok_box_contact_manifold
-{
-public:
-	char cached_normals[0x20];
-	s_havok_box_manifold_entry entries[k_havok_box_manifold_capacity];
-	long face_contact_count;
-	int count;
-	bool is_full;
-	bool has_second_normal;
-
-	void remove(int index, long first_body, long second_body);
-};
-
-struct s_havok_box_feature_result
-{
-	bool value;
-};
-
-struct s_havok_second_box_corner;
-struct s_havok_second_corner_key;
-struct s_havok_first_box_corner;
-struct s_havok_first_corner_key;
-struct s_havok_first_face_contact;
-struct s_havok_first_face_key;
-struct s_havok_first_face_feature;
-struct s_havok_second_face_contact;
-struct s_havok_second_face_key;
-struct s_havok_second_face_feature;
-struct s_havok_world_edge_contact;
-struct s_havok_edge_contact_key;
-struct s_havok_local_edge_contact;
-
-class c_havok_edge_contact_builder
-{
-public:
-	void havok_box_transform_edge_contact(s_havok_world_edge_contact *out, s_havok_edge_contact_key const *key, s_havok_local_edge_contact const *feature) const;
-};
-
-class c_havok_box_contact_generator
-{
-public:
-	s_havok_box_feature_result havok_box_find_edge_contact(s_havok_box_contact_candidate *feature);
-};
-
 struct s_havok_refreshed_box_contact
 {
 	char unknown0[0x30];
@@ -404,25 +283,6 @@ public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
 	virtual void release_id(unsigned short id) {}
-};
-
-// The query of a pair of boxes: their half extents, and the bounds a corner must stay within to be kept (the
-// half extents with the contact distance added).
-class c_havok_box_contact_validator
-{
-public:
-	long first_body;
-	long second_body;
-	long field_8;
-	c_havok_box_contact_owner *owner;
-	s_havok_box_contact_output *results;
-	char unknown14[0x20 - 0x14];
-	__m128 first_extents;
-	__m128 second_extents;
-	__m128 first_bounds;
-	__m128 second_bounds;
-
-	void havok_box_refresh_saved_contacts(c_havok_box_contact_manifold *manifold);
 };
 
 // Builds each contact of the manifold again and adds it to the output while it is still in range. Otherwise

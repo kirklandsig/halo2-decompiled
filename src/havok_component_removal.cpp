@@ -8,27 +8,14 @@
 #include "unit_record.h"
 #include "physics_model_blocks.h"
 #include "havok_components.h"
+#include "havok_world_object_dispatch.h"
 #include "globals.h"
+#include "havok_constraint_manager.h"
+#include "havok_constraint_entities.h"
 
 #define k_component_tracks_contacts_flag 1
 #define k_phantom_biped_carrier_flag 0x1000000
 
-class c_havok_world_constraint_removal_view
-{
-public:
-	hkBool havok_world_remove_constraint(void *constraint);
-};
-class c_havok_body_activation_listeners
-{
-public:
-	void havok_body_remove_activation_listener(void *listener);
-};
-class c_contact_query_world
-{
-public:
-	void *add(void *volume);
-	void remove(void *volume);
-};
 struct s_havok_overlap_object_header
 {
 	short identifier;

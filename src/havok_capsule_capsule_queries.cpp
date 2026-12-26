@@ -9,17 +9,12 @@
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_capsule_capsule_queries.h"
+#include "havok_query_transform.h"
 
 // Use the cross product as the normal only when its squared length exceeds 2^-23.
 #define k_minimum_cross_length_squared 1.192092896e-07f
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
-
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
 
 // Transforms a point from body space to world space as c_transformed_point::transform does.
 inline __m128 havok_capsule_capsule_place_point(c_query_transform const *transform, __m128 const *point)
@@ -252,12 +247,6 @@ normalize:
 	}
 	havok_timer_try_append("Et");
 }
-
-class c_havok_capsule_capsule_closest_view
-{
-public:
-	void havok_capsule_capsule_agent_closest(void const *first_body, void const *second_body, void const *input, void *collector);
-};
 
 // The closest points query of the agent for two capsules. The agent's own state is not used.
 // @retail 0x2f3920

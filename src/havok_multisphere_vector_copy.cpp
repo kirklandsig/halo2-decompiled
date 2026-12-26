@@ -3,7 +3,7 @@
 
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
-#include "shape_user_value.h"
+#include "havok_multisphere_description_export.h"
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_sphere_vector_array, __m128);
 
@@ -12,15 +12,6 @@ struct s_havok_multisphere_description
 {
 	long user_value;
 	s_havok_sphere_vector_array vectors;
-};
-
-class c_havok_multisphere_source : public c_havok_shape_user_value
-{
-public:
-	long vector_count;
-	__m128 vectors[1];
-
-	void havok_multisphere_export_description(s_havok_multisphere_description *out) const;
 };
 
 // The user value replaces the old one, but the sphere vectors follow any already in the array.

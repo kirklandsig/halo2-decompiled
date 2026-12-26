@@ -3,6 +3,7 @@
 // survives a merge and takes over the second island's bodies.
 
 #include "havok_collision_listeners.h"
+#include "havok_island_membership.h"
 
 struct s_havok_merge_entity
 {
@@ -14,17 +15,6 @@ struct s_havok_queued_entity_pair
 {
 	s_havok_merge_entity *a;
 	s_havok_merge_entity *b;
-};
-
-class c_havok_island_merger
-{
-public:
-	char unknown0[0x20];
-	s_havok_queued_entity_pair *pending;
-	int pending_count;
-
-	void *havok_world_merge_islands(void *island, void *other);
-	void havok_world_flush_island_merges();
 };
 
 // An earlier merge may already have joined the pair. If a merge changes the amount of overflow

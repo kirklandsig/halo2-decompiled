@@ -7,12 +7,6 @@
 #include "havok_buffered_reader.h"
 #include "havok_memory_copy.h"
 
-enum e_havok_stream_result
-{
-	_havok_stream_result_ok = 0,
-	_havok_stream_result_failure = 1
-};
-
 #define k_havok_reader_block_size 512
 
 // status reports whether the source is readable. The read method returns the number of bytes read.

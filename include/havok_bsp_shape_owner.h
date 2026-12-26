@@ -9,6 +9,13 @@
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
+/* The physics allocator takes a tag that says what a block of the level holds. */
+enum e_havok_memory_tag
+{
+	_havok_memory_tag_shape = 0x22,
+	_havok_memory_tag_entity = 0x28
+};
+
 struct s_surface_key_array;
 struct c_query_transform;
 struct s_query_bounds;

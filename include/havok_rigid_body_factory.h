@@ -4,8 +4,26 @@
 #define HAVOK_RIGID_BODY_FACTORY_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
-class c_havok_rigid_body;
+struct s_havok_body_description;
+
+/* This view of c_havok_rigid_body exposes the block size, which the game writes before it constructs
+   the body in place, to match the original's code. */
+#define c_havok_rigid_body_storage_view c_havok_rigid_body
+class c_havok_rigid_body_storage_view
+{
+public:
+	c_havok_rigid_body_storage_view(s_havok_body_description const *description);
+
+	long unknown00;
+	word allocation_size;
+	byte unknown06[0x9a];
+};
+CHECK_OFFSET(c_havok_rigid_body_storage_view, allocation_size, 0x4);
+CHECK_SIZE(c_havok_rigid_body_storage_view, 0xa0);
+#undef c_havok_rigid_body_storage_view
+
 struct s_havok_component;
 struct s_havok_shape_wrapper;
 struct hkVector4;

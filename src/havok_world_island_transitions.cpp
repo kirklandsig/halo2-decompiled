@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // The physics world moves simulation islands between active and inactive lists as bodies wake
 // and sleep. Its queues hold references to bodies and constraints until it can process requests.
-#include "havok_boolean.h"
+#include "havok_components.h"
 #include "havok_growable_array.h"
 #include "havok_world_island_transitions.h"
 #include "world_pair_filter.h"
@@ -35,47 +35,12 @@ static __forceinline void havok_world_release_queued_reference(void *pointer)
 	}
 }
 
-class c_havok_body_group
-{
-public:
-	char unknown0[0x24];
-	long index;
-	char unknown28;
-	bool active;
-	char unknown2a[0x30 - 0x2a];
-	bool can_add_pairs_directly;
-	char unknown31[0x34 - 0x31];
-	// Waking clears the float bits of both timers in c_havok_simulation_island.
-	long short_deactivation_time;
-	long long_deactivation_time;
-};
-
-HAVOK_GROWABLE_ARRAY(s_havok_simulation_island_list, c_havok_body_group *);
-HAVOK_GROWABLE_ARRAY(s_havok_pending_world_objects, void *);
-
 struct s_havok_deactivation_request_body
 {
 	unsigned short unknown0[3];
 	unsigned short reference_count;
 	char unknown8[0x44 - 8];
 	c_havok_body_group *island;
-};
-
-class hkWorld
-{
-public:
-	char unknown0[8];
-	s_havok_simulation_island_list active_islands;
-	s_havok_simulation_island_list inactive_islands;
-	char unknown20[0x108 - 0x20];
-	s_havok_pending_world_objects pending_deactivations;
-	s_havok_pending_world_objects pending_compactions;
-
-	void havok_world_queue_body_deactivation(void *pending);
-	void havok_world_deactivate_island(c_havok_body_group *island);
-	void havok_world_activate_island(c_havok_body_group *island);
-	void havok_world_queue_entity_compaction(void *pending);
-	void havok_world_flush_deactivation_requests();
 };
 
 // The queue retains the body so the request follows it if its island changes before integration.
@@ -142,8 +107,9 @@ struct s_havok_queued_constraint
 	s_havok_queued_constraint_body *owner;
 };
 
-// Flushing needs only the queue. The removal view in havok_world_listener_registration.cpp also tests the lock.
-class c_havok_world_constraint_removal_view
+// This view of c_havok_world_constraint_removal_view in havok_constraint_manager.h has the typed list alone.
+#define c_havok_constraint_removal_queue_view c_havok_world_constraint_removal_view
+class c_havok_constraint_removal_queue_view
 {
 public:
 	char unknown0[0xfc];
@@ -152,6 +118,7 @@ public:
 	hkBool havok_world_remove_constraint(void *constraint);
 	void havok_world_flush_constraint_removals();
 };
+#undef c_havok_constraint_removal_queue_view
 
 // The world processes entity removals first. It must be unlocked or removals keep rejoining the queue.
 // If the first body has left its island, the queue only releases its reference to the constraint.
@@ -188,18 +155,6 @@ void hkWorld::havok_world_flush_deactivation_requests()
 }
 
 // @retail 0x30cea0 deleting c_havok_world_pair_filter
-
-struct s_havok_pair_filter_result
-{
-	unsigned char value;
-	s_havok_pair_filter_result(unsigned char v) : value(v) {}
-};
-
-class c_havok_pair_motion_filter
-{
-public:
-	s_havok_pair_filter_result havok_pair_has_immovable_body(s_havok_pair_filter_collidable const *a, s_havok_pair_filter_collidable const *b) const;
-};
 
 // The filter returns true if either body is fixed or has keyframed motion.
 s_havok_pair_filter_result c_havok_world_pair_filter::query_pair(

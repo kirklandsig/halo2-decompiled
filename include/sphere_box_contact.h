@@ -4,6 +4,8 @@
 #ifndef SPHERE_BOX_CONTACT_H
 #define SPHERE_BOX_CONTACT_H
 
+#include "havok_query_transform.h"
+
 #include <xmmintrin.h>
 
 #define k_havok_float_sign_mask 0x80000000
@@ -15,22 +17,6 @@ enum
 	k_havok_box_axis_count = 3,
 	k_havok_box_query_lanes = 4,
 	k_havok_model_shape_size = 0xc
-};
-
-/* The query uses the body's three orthonormal axes and world position. */
-struct c_query_transform
-{
-	__m128 axes[k_havok_box_axis_count];
-	__m128 position;
-};
-
-/* The query stores the sphere centre in box coordinates here. */
-struct c_query_point
-{
-	__m128 value;
-
-	/* Subtract the translation, then project the world point onto the three box axes. */
-	void inverse_transform(const c_query_transform *matrix, const __m128 *point);
 };
 
 /* The sphere shape supplies the radius. Its body supplies the centre. */

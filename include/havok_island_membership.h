@@ -1,0 +1,75 @@
+/* The world tracks which bodies belong to each island. Constraints, actions and contacts
+   can queue a pair of bodies whose islands must merge. */
+
+#ifndef HAVOK_ISLAND_MEMBERSHIP_H
+#define HAVOK_ISLAND_MEMBERSHIP_H
+
+#include "havok_growable_array.h"
+#include "layout_checks.h"
+
+class c_havok_entity_island;
+class c_havok_indexed_island_entity;
+class c_havok_world_action;
+
+HAVOK_GROWABLE_ARRAY(s_havok_indexed_island_array, c_havok_entity_island *);
+HAVOK_GROWABLE_ARRAY(s_havok_pending_entity_cleanup, void *);
+
+/* Removing the last body also removes its island unless the island is fixed. */
+class c_havok_island_entity_remover
+{
+public:
+	char unknown0[8];
+	s_havok_indexed_island_array active_islands;
+	s_havok_indexed_island_array inactive_islands;
+	char unknown20[0x114 - 0x20];
+	s_havok_pending_entity_cleanup pending_compactions;
+
+	void havok_entity_detach_from_island(c_havok_indexed_island_entity *entity);
+	c_havok_world_action *havok_world_add_action(c_havok_world_action *action);
+};
+CHECK_OFFSET(c_havok_island_entity_remover, active_islands, 8);
+CHECK_OFFSET(c_havok_island_entity_remover, inactive_islands, 0x14);
+CHECK_OFFSET(c_havok_island_entity_remover, pending_compactions, 0x114);
+
+/* Each request records the two body addresses. Their islands may change before the merge. */
+struct s_havok_island_merge_pair
+{
+	long first;
+	long second;
+};
+
+HAVOK_GROWABLE_ARRAY(s_havok_island_merge_requests, s_havok_island_merge_pair);
+
+class c_havok_island_merge_queue
+{
+public:
+	char unknown0[0x20];
+	s_havok_island_merge_requests pairs;
+
+	void havok_world_queue_island_merge(long first, long second);
+};
+CHECK_OFFSET(c_havok_island_merge_queue, pairs, 0x20);
+
+class c_havok_body_group_merge_view;
+struct s_havok_queued_entity_pair;
+
+HAVOK_GROWABLE_ARRAY(s_havok_active_island_list, c_havok_body_group_merge_view *);
+
+/* The first island takes the bodies of the second. The world removes the second from the active list. */
+class c_havok_island_merger
+{
+public:
+	char unknown0[8];
+	s_havok_active_island_list active_islands;
+	char unknown14[0x20 - 0x14];
+	s_havok_queued_entity_pair *pending;
+	int pending_count;
+
+	void *havok_world_merge_islands(void *island, void *other);
+	void havok_world_flush_island_merges();
+};
+CHECK_OFFSET(c_havok_island_merger, active_islands, 8);
+CHECK_OFFSET(c_havok_island_merger, pending, 0x20);
+CHECK_OFFSET(c_havok_island_merger, pending_count, 0x24);
+
+#endif

@@ -90,5 +90,7 @@ CHECK_SIZE(s_havok_solver_velocity_accumulator, k_havok_solver_body_size);
 CHECK_OFFSET(s_havok_solver_step, substep_time, 0x10);
 CHECK_SIZE(s_havok_solver_step, 0x24);
 CHECK_SIZE(s_havok_constraint_operation_header, k_havok_operation_header_size);
+CHECK_SIZE(s_havok_solver_angular_term, 32);
+CHECK_SIZE(s_havok_solver_linear_term, 48);
 
 #endif

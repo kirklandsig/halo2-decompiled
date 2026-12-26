@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // The local bounding box gives an upper bound on how far a shape reaches in a given direction.
 
-#include <xmmintrin.h>
+#include "shape_bounds_projection.h"
 
 static __declspec(align(16)) const unsigned long reach_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
@@ -34,21 +34,6 @@ struct s_havok_local_bounds
 {
 	__m128 lower;
 	__m128 upper;
-};
-
-class c_havok_bounded_shape
-{
-public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	// The tolerance expands the box around the transformed shape.
-	virtual void slot_6(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &out) const {}
-
-	float havok_shape_reach_from_bounds(__m128 const &direction) const;
 };
 
 // The signs of the direction components select the farthest corner of the local box.

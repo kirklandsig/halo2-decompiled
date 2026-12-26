@@ -2,6 +2,7 @@
 // An island runs its actions before advancing its bodies. If the constraint list is empty,
 // the island skips the solver and integrates each body's motion directly.
 #include "havok_timer_marks.h"
+#include "havok_island_step.h"
 
 struct s_havok_island_step_input
 {
@@ -44,34 +45,8 @@ struct s_havok_integration_world
 	char gravity[0x10];
 };
 
-struct s_havok_integrated_actions
-{
-	c_havok_integrated_action **data;
-	long size;
-	long capacity_and_flags;
-
-	c_havok_integrated_action **begin() { return data; }
-	c_havok_integrated_action **end() { return data + size; }
-};
-
 void __cdecl havok_island_solve_constraints(void *step_timing, void *solver_parameters, void *constraint_input, void *gravity,
 	void *island, void *bodies, long body_count, long constraints, long constraint_count);
-
-class c_havok_island_integrator
-{
-public:
-	char unknown0[0x20];
-	s_havok_integration_world *world;
-	char unknown24[0x3c - 0x24];
-	s_havok_integrated_entity **bodies;
-	long body_count;
-	char unknown44[0x4c - 0x44];
-	s_havok_integrated_actions actions;
-	long constraints;
-	long constraint_count;
-
-	void havok_island_integrate(s_havok_island_step_input *step);
-};
 
 // The direct path visits bodies in reverse order between timing marks. Dynamic motions apply
 // gravity and accumulated forces and torque before integrating their poses.

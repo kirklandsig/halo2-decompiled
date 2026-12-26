@@ -2,19 +2,7 @@
 // The horizon separates faces to replace from those that stay on the penetration hull.
 // Each boundary vertex records its outgoing edge so the new triangles can follow the loop.
 
-#include <xmmintrin.h>
-
-enum
-{
-	k_havok_hull_face_edge_count = 3
-};
-
-enum
-{
-	_havok_hull_face_mark_above_low = 1,
-	_havok_hull_face_mark_not_above_low = 2,
-	_havok_hull_face_mark_empty_interval = 4
-};
+#include "havok_penetration_hull.h"
 
 enum
 {
@@ -23,55 +11,6 @@ enum
 };
 
 #define k_havok_hull_max_distance 3.40282347e+38f
-
-struct s_havok_penetration_hull_face;
-
-struct s_havok_hull_half_edge
-{
-	__m128 const *vertex;
-	s_havok_hull_half_edge const *next;
-	s_havok_hull_half_edge const *twin;
-	s_havok_penetration_hull_face *face;
-};
-
-// A zero mark means the face is unvisited. The search saves the plane test result on each visit.
-struct s_havok_penetration_hull_face
-{
-	__m128 normal;
-	float distance;
-	s_havok_hull_half_edge edges[k_havok_hull_face_edge_count];
-	char mark;
-};
-
-struct s_havok_hull_boundary_vertex
-{
-	__m128 position;
-	s_havok_hull_half_edge const *horizon_edge;
-};
-
-class c_havok_hull_clipping_plane
-{
-public:
-	int havok_hull_clip_projection_interval(__m128 const *point, float *low, float *high) const;
-};
-
-class c_havok_penetration_hull
-{
-public:
-	float low;
-	float high;
-	s_havok_penetration_hull_face **free_records;
-	int free_count;
-	char unknown10[0x1b0 - 0x10];
-	s_havok_penetration_hull_face *faces;
-	int face_count;
-	char unknown1b8[0x2100 - 0x1b8];
-	s_havok_hull_boundary_vertex *vertices;
-	int vertex_count;
-
-	void clear_marks();
-	int havok_hull_collect_horizon_edges(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point);
-};
 
 // Reset both the face marks and the outgoing horizon edges before another walk.
 // @retail 0x30a810
@@ -120,7 +59,7 @@ int c_havok_penetration_hull::havok_hull_collect_horizon_edges(int *count, s_hav
 		// A surviving face can contribute several edges. Record each twin even on a repeat visit.
 		if (next->mark == _havok_hull_face_mark_not_above_low)
 		{
-			((s_havok_hull_boundary_vertex *)twin->vertex)->horizon_edge = twin;
+			((s_havok_hull_fan_vertex *)twin->vertex)->horizon_edge = (s_havok_hull_half_edge *)twin;
 			(*count)++;
 			*found = twin;
 		}

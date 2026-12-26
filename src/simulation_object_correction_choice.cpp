@@ -72,7 +72,7 @@ struct s_biped_shapes_definition_view
 // @retail 0xa9f70
 long __stdcall simulation_object_choose_correction(long object_index, long mode, point3f const *position)
 {
-	s_object_view *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_object_view *object = ((s_simulation_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	bool above_large_limit = false;
 	bool above_small_limit = false;
 	point3f current;
@@ -176,7 +176,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 		if (((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].type == _object_kind_biped &&
 			selection == _correction_move_at_once)
 		{
-			s_object_view *biped = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+			s_object_view *biped = ((s_simulation_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 			s_biped_shapes_definition_view *definition =
 				(s_biped_shapes_definition_view *)g_tag_instances[biped->definition_index & 0xffff].bytes;
 			c_shape_query_base *shape = (c_shape_query_base *)definition->part_table.get_shape(0);

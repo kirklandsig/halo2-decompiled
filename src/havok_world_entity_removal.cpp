@@ -7,31 +7,13 @@
 #include "havok_entity_lifetime_events.h"
 #include "havok_reference.h"
 #include "havok_world_membership_events.h"
-
-class c_havok_indexed_island_entity;
+#include "havok_island_membership.h"
+#include "havok_entity_reinsertion.h"
 
 class c_havok_entity_disposer
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
-};
-
-class c_havok_island_merger
-{
-public:
-	void havok_world_flush_island_merges();
-};
-
-class c_havok_entity_remover
-{
-public:
-	void havok_broadphase_remove_entity(c_havok_indexed_island_entity *entity);
-};
-
-class c_havok_island_entity_remover
-{
-public:
-	void havok_entity_detach_from_island(c_havok_indexed_island_entity *entity);
 };
 
 HAVOK_GROWABLE_ARRAY(s_havok_entity_removal_queue, hkEntity *);

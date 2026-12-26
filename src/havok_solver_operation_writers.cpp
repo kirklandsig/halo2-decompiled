@@ -3,22 +3,8 @@
 // The term cursors let the solver revisit rows independently of the operation stream.
 // An opcode packs the class above bit 15, the byte size in bits 8 through 15 and the kind in the low byte.
 #include "havok_solver_operation_writers.h"
-#include "layout_checks.h"
-#include "havok_solver_rows.h"
+#include "havok_solver_dispatch.h"
 
-struct s_havok_solver_linear_term
-{
-	__m128 linear, angular_a, angular_b;
-	s_havok_solver_linear_term *offset(long index);
-};
-struct s_havok_solver_angular_term
-{
-	__m128 a, b;
-};
-struct s_havok_angular_term_cursor : s_havok_solver_angular_term
-{
-	s_havok_angular_term_cursor *offset(long index);
-};
 struct s_havok_joint_operation_header
 {
 	unsigned long opcode;
@@ -28,8 +14,6 @@ struct s_havok_joint_operation_header
 	long body_b;
 	long result_stride;
 };
-CHECK_SIZE(s_havok_solver_angular_term, 32);
-CHECK_SIZE(s_havok_solver_linear_term, 48);
 CHECK_SIZE(s_havok_joint_operation_header, 24);
 
 // @retail 0x31c520

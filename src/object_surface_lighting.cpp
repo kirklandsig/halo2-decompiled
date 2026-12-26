@@ -143,7 +143,7 @@ long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f cons
 
 /* Views of an object and of its definition that serve every kind of object, as this file has functions for units,
    for weapons and for all of them. */
-struct s_object_tag
+struct s_lit_object_tag
 {
 	short type;
 	word : 1;
@@ -167,7 +167,7 @@ struct s_object_magazine
 };
 
 // This view extends s_object_common_datum with the unit and weapon fields used below.
-struct s_object
+struct s_lit_object
 {
 	long definition_index;
 	dword unknown04 : 13;
@@ -221,8 +221,8 @@ struct s_object
 	short animation_control_offset;
 };
 
-CHECK_OFFSET(s_object, weapon_object_indices, 0x218);
-CHECK_OFFSET(s_object, reserve_round_count, 0x22a);
+CHECK_OFFSET(s_lit_object, weapon_object_indices, 0x218);
+CHECK_OFFSET(s_lit_object, reserve_round_count, 0x22a);
 
 struct s_unit_sound_trigger_view
 {
@@ -230,17 +230,17 @@ struct s_unit_sound_trigger_view
 	long sound_tag_index;
 };
 
-struct s_object_header
+struct s_lit_object_header
 {
 	short identifier;
 	byte flags;
 	byte type;
 	byte unknown04[4];
-	s_object *object;
+	s_lit_object *object;
 };
 
-#define OBJECT_FROM_INDEX(index) (((s_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-#define TAG_FROM_OBJECT(object) ((s_object_tag *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
+#define OBJECT_FROM_INDEX(index) (((s_lit_object_header *)g_object_headers->data)[(index) & 0xffff].object)
+#define TAG_FROM_OBJECT(object) ((s_lit_object_tag *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
 
 /* Moves to the next biped or vehicle attached to the root unit, and after those to the ones
    attached to each unit that the root's model variant created. Returns false at the end. */
@@ -254,7 +254,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 		while (iterator->next != NONE)
 		{
 			long index = iterator->next;
-			s_object *child = OBJECT_FROM_INDEX(index);
+			s_lit_object *child = OBJECT_FROM_INDEX(index);
 			iterator->next = child->next_sibling_index;
 			if ((1 << child->type) & k_object_unit_mask)
 			{
@@ -270,7 +270,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 			long index = OBJECT_FROM_INDEX(iterator->root)->first_child_index;
 			while (index != NONE)
 			{
-				s_object *child = OBJECT_FROM_INDEX(index);
+				s_lit_object *child = OBJECT_FROM_INDEX(index);
 				if ((1 << child->type) & k_object_unit_mask)
 				{
 					if (TEST_FIELD_BIT(child->is_variant_child))
@@ -291,7 +291,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 			while (iterator->next != NONE)
 			{
 				long index = iterator->next;
-				s_object *child = OBJECT_FROM_INDEX(index);
+				s_lit_object *child = OBJECT_FROM_INDEX(index);
 				iterator->next = child->next_sibling_index;
 				if ((1 << child->type) & k_object_unit_mask)
 				{
@@ -307,7 +307,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 			long index = OBJECT_FROM_INDEX(iterator->current)->next_sibling_index;
 			while (index != NONE)
 			{
-				s_object *child = OBJECT_FROM_INDEX(index);
+				s_lit_object *child = OBJECT_FROM_INDEX(index);
 				if ((1 << child->type) & k_object_unit_mask)
 				{
 					if (TEST_FIELD_BIT(child->is_variant_child))
@@ -328,7 +328,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 // @retail 0xd0930
 void unit_set_aim_and_look(long object_index, vector3f *direction)
 {
-	s_object *object = OBJECT_FROM_INDEX(object_index);
+	s_lit_object *object = OBJECT_FROM_INDEX(object_index);
 
 	object->desired_aim_direction = *direction;
 	object->desired_look_direction = *direction;
@@ -338,7 +338,7 @@ void unit_set_aim_and_look(long object_index, vector3f *direction)
 // @retail 0xd0980
 void __stdcall unit_clear_replicated_assignments(long object_index)
 {
-	s_object *object = OBJECT_FROM_INDEX(object_index);
+	s_lit_object *object = OBJECT_FROM_INDEX(object_index);
 
 	object->replicated_parent_index = NONE;
 	object->replicated_seat_index = NONE;
@@ -351,13 +351,13 @@ void __stdcall unit_clear_replicated_assignments(long object_index)
 // @retail 0xd0b70
 void unit_update_weapon_ammunition(long object_index, long loaded_rounds, long reserve_rounds, real battery_used, long slot)
 {
-	s_object *object = OBJECT_FROM_INDEX(object_index);
+	s_lit_object *object = OBJECT_FROM_INDEX(object_index);
 	long weapon_index = object->weapon_object_indices[slot];
 
 	if (weapon_index != NONE)
 	{
-		s_object *weapon = OBJECT_FROM_INDEX(weapon_index);
-		s_object_tag *tag = TAG_FROM_OBJECT(weapon);
+		s_lit_object *weapon = OBJECT_FROM_INDEX(weapon_index);
+		s_lit_object_tag *tag = TAG_FROM_OBJECT(weapon);
 
 		weapon->battery_used_fraction = battery_used;
 		if (tag->magazine_count > 0)
@@ -376,7 +376,7 @@ void unit_update_weapon_ammunition(long object_index, long loaded_rounds, long r
 // @retail 0xd0dc0
 void unit_animation_clear_sound_trigger(long object_index, long sound_tag_index)
 {
-	s_object *object = OBJECT_FROM_INDEX(object_index);
+	s_lit_object *object = OBJECT_FROM_INDEX(object_index);
 	// The periodic layer starts at 0x30 in the animation control. Its sound tag is at 0x38.
 	s_unit_sound_trigger_view *entry = (s_unit_sound_trigger_view *)((byte *)object + object->animation_control_offset + 0x30);
 
@@ -389,11 +389,11 @@ void unit_animation_clear_sound_trigger(long object_index, long sound_tag_index)
 // @retail 0xd1210
 real unit_get_boost_fraction(long object_index)
 {
-	s_object *object = OBJECT_FROM_INDEX(object_index);
+	s_lit_object *object = OBJECT_FROM_INDEX(object_index);
 
 	if (object->boost_time > 0.0f)
 	{
-		s_object_tag *tag = TAG_FROM_OBJECT(object);
+		s_lit_object_tag *tag = TAG_FROM_OBJECT(object);
 
 		if (object->boost_cooldown_time == 0.0f)
 		{
@@ -417,7 +417,7 @@ real unit_weapon_get_barrel_blend(long object_index, long weapon_index)
 
 	if (object_index != NONE && weapon_index != NONE)
 	{
-		s_object *object = OBJECT_FROM_INDEX(object_index);
+		s_lit_object *object = OBJECT_FROM_INDEX(object_index);
 		short slot = object->current_weapon_index;
 		long current = NONE;
 		byte counter;
@@ -824,7 +824,7 @@ bool lightmap_interpolate_vertex_color(s_geometry_stream *block, long triangle_i
 // @retail 0xd0620
 void unit_rider_iterator_begin(s_object_child_iterator *iterator, long object_index)
 {
-	s_object *object = OBJECT_FROM_INDEX(object_index);
+	s_lit_object *object = OBJECT_FROM_INDEX(object_index);
 	bool done = false;
 
 	while (!done)
@@ -943,8 +943,8 @@ long object_lighting_sample_environment(long object_index, bool hits_objects, s_
 		s_level_lightmap *lightmap = g_level_baked_lighting->lighting;
 		if (lightmap->bitmap_tag_index != NONE && lightmap->checksum == g_loaded_level_section->checksum)
 		{
-			s_object *object = OBJECT_FROM_INDEX(object_index);
-			s_object_tag *definition = TAG_FROM_OBJECT(object);
+			s_lit_object *object = OBJECT_FROM_INDEX(object_index);
+			s_lit_object_tag *definition = TAG_FROM_OBJECT(object);
 			long flags = 0;
 			if (TEST_FIELD_BIT(object->takes_several_light_samples))
 				flags |= k_light_sample_several_rays_flag;
@@ -1407,12 +1407,6 @@ bool surface_sample_base_texture(long tag, long flags, real u, real v, color3f *
 	return result;
 }
 
-struct s_default_color_view
-{
-	dword unknown0;
-	vector3f vector;
-};
-
 // Samples the lightmap color at a point on a structure triangle, limited to 0 to 1. Returns false for an
 // object's triangle or without a full-size bitmap.
 // @retail 0xd16d0
@@ -1484,14 +1478,6 @@ bool __stdcall lightmap_get_collision_color(s_collision_test_result const *hit, 
 	}
 	return false;
 }
-
-/* How the light worked out for an object falls on one of its vertices: the number of a block of 16 reals, kept as a
-   real, and four weights in it */
-struct s_sample_point
-{
-	real index;
-	real weight[4];
-};
 
 PRIVATE __forceinline void surface_pin_color(color3f *color)
 {

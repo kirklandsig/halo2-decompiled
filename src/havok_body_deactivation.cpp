@@ -32,13 +32,6 @@ void __cdecl havok_deactivator_free(void *block)
 		((s_havok_deactivator_allocation *)block)->allocation_size, k_havok_deactivator_tag);
 }
 
-struct s_havok_body_deactivator_slot
-{
-	byte field_0[0x54];
-	c_havok_reference_counted *deactivator;
-	void havok_body_set_deactivator(c_havok_reference_counted *new_deactivator);
-};
-
 // Retains the new deactivator, releases the previous one and stores the new reference on the body.
 // @retail 0x1d8df0
 void s_havok_body_deactivator_slot::havok_body_set_deactivator(c_havok_reference_counted *new_deactivator)
@@ -49,23 +42,6 @@ void s_havok_body_deactivator_slot::havok_body_set_deactivator(c_havok_reference
 		havok_reference_remove(deactivator);
 	deactivator = new_deactivator;
 }
-
-// The deactivator of a rigid body that belongs to a game object. rigid_body_index is the body's place among
-// the rigid bodies of the object's component.
-class c_havok_object_deactivator : public c_havok_motion_deactivator
-{
-public:
-	long object_index;
-	long rigid_body_index;
-	c_havok_object_deactivator(hkEntity *entity, long owner_object_index);
-	virtual s_havok_sleep_test_result havok_body_can_sleep_strict(void *body);
-	virtual s_havok_sleep_test_result havok_body_can_sleep_relaxed(void *body);
-	static void operator delete(void *block)
-	{
-		g_havok_memory_allocator->release_block((long)block,
-			((c_havok_object_deactivator *)block)->size_and_flags, k_havok_deactivator_tag);
-	}
-};
 
 // @retail 0x1d19d0 deleting c_havok_object_deactivator
 

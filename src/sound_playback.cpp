@@ -2042,12 +2042,6 @@ struct s_sound_location_byte_flags
 /* Written this way to match the original's code. */
 #define SOUND_FLAG(flags, bit) ((bool)(((dword)(flags) >> (bit)) & 1))
 
-class c_synchronized_sound_group
-{
-public:
-	void add_unstarted_sounds(long count);
-};
-
 /* a sound's location, with its spatialization as an unsigned number */
 struct s_sound_location_type_view
 {
@@ -2592,9 +2586,10 @@ bool __stdcall sound_voice_ensure_channel(short voice_index)
 	return result;
 }
 
-/* The rates limit this frame's changes. Playback adds portal loss to the class reverb gain
-   as a real. The view in sound_driver_voices_and_fades.cpp passes it on as s_decibels. */
-struct s_sound_driver_voice_parameters
+// The rates limit this frame's changes. This view of s_sound_driver_voice_parameters in
+// sound_driver_voices_and_fades.cpp has the reverb gain as a real, to which playback adds the portal loss.
+#define s_sound_voice_update_view s_sound_driver_voice_parameters
+struct s_sound_voice_update_view
 {
 	byte flags;
 	byte unknown01[3];
@@ -2605,6 +2600,7 @@ struct s_sound_driver_voice_parameters
 	real occlusion_rate;
 	real obstruction_rate;
 };
+#undef s_sound_voice_update_view
 
 /* Makes the next update of a voice buffer apply everything at once, without the limits on its changes. */
 static __forceinline void sound_driver_voice_force_update(s_sound_driver_voice *voice)

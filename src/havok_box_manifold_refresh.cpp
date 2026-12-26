@@ -1,41 +1,10 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): keeps the contacts of two boxes in line with their shared normal after
 // that normal has been found again.
-#include "havok_box_manifold_entry.h"
+#include "havok_box_manifold.h"
 #include <xmmintrin.h>
 
 #define k_havok_box_normal_alignment_cosine 0.95f
-
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
-struct s_havok_turned_direction
-{
-	__m128 value;
-	void rotate(const c_query_transform *matrix, const __m128 *direction);
-	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
-};
-
-// The manifold keeps up to eight contacts and a shared normal in the first box's frame.
-// If has_second_normal is set, local_normal holds that normal in the second box's frame too.
-// Values 0 to 5 in the first word name face axes and count toward face_contact_count.
-// The others pair two edges. The is_full flag marks the manifold as complete.
-class c_havok_box_contact_manifold
-{
-public:
-	__m128 normal;
-	s_havok_turned_direction local_normal;
-	s_havok_box_manifold_entry entries[k_havok_box_manifold_capacity];
-	long face_contact_count;
-	int count;
-	bool is_full;
-	bool has_second_normal;
-
-	void remove(int index, long first_body, long second_body);
-};
 
 struct s_havok_contact_vector
 {
@@ -73,23 +42,6 @@ public:
 	virtual void point_removed(unsigned short point_id) {}
 };
 
-// The query of a pair of boxes. transform places the first box in the world, and second_transform places the
-// second box in the first box's frame.
-class c_havok_box_manifold_refresher
-{
-public:
-	long pair_first;
-	long pair_second;
-	char unknown8[4];
-	c_havok_box_contact_listener *listener;
-	s_havok_box_contact_buffer **points;
-	c_query_transform const *transform;
-	char unknown18[0x58];
-	c_query_transform second_transform;
-
-	void havok_box_prune_misaligned_contacts(c_havok_box_contact_manifold *contacts);
-};
-
 // Drops each contact whose normal is more than about 18 degrees (0.95 is the cosine) from the manifold's
 // normal. The last contact takes the place of a dropped one, both in the list and in the manifold. If two
 // contacts or more are left, the manifold's normal is then saved in the second box's frame.
@@ -97,7 +49,7 @@ public:
 void c_havok_box_manifold_refresher::havok_box_prune_misaligned_contacts(c_havok_box_contact_manifold *contacts)
 {
 	s_havok_turned_direction manifold_normal;
-	manifold_normal.rotate(transform, &contacts->normal);
+	manifold_normal.rotate(transform, (__m128 const *)&contacts->normal);
 	int const first_point = (*points)->size - contacts->count;
 	int point_index = first_point;
 	float alignment;
@@ -127,7 +79,7 @@ void c_havok_box_manifold_refresher::havok_box_prune_misaligned_contacts(c_havok
 	}
 	else
 	{
-		contacts->local_normal.inverse_rotate(&second_transform, &contacts->normal);
+		((s_havok_turned_direction *)&contacts->local_normal)->inverse_rotate(&second_transform, (__m128 const *)&contacts->normal);
 		contacts->has_second_normal = true;
 	}
 }

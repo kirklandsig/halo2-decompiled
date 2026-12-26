@@ -28,8 +28,7 @@
 #include "reset_storage.h"
 #include "shader_pass_state.h"
 #include "material_records_storage.h"
-#include "material_shader_storage.h"
-#include "material_constants_storage.h"
+#include "object_drawing_state.h"
 #include "shader_storage.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
@@ -62,6 +61,36 @@
 #include "render_lights_shadows_sky.h"
 #include "render_sky_reflection.h"
 #include "texture_creation.h"
+
+enum
+{
+	k_water_transform_rows = 3,
+	k_water_transform_columns = 4
+};
+
+// The water renderer uses the same transform to place the mesh corners in the world and to position the
+// vertices when it draws the water. Each row is one world coordinate. The last column holds the translation.
+struct s_material_constants_storage
+{
+	real matrix[k_water_transform_rows][k_water_transform_columns];
+};
+
+CHECK_OFFSET(s_material_constants_storage, matrix, 0x0);
+CHECK_SIZE(s_material_constants_storage, 0x30);
+
+extern s_material_constants_storage g_material_constants_storage;
+
+// The water renderer clears this block and uses it as the shader input context when it sets up the water
+// material.
+struct s_material_shader_storage
+{
+	byte data[sizeof(s_shader_input_context)];
+};
+
+CHECK_OFFSET(s_material_shader_storage, data, 0x0);
+CHECK_SIZE(s_material_shader_storage, 0x78);
+
+extern s_material_shader_storage g_material_shader_storage;
 
 // Sets the ripple matrices and the vertex constants of the water plane.
 // @retail 0x3bf00

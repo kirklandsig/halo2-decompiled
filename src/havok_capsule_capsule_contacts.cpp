@@ -522,24 +522,8 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 // The entries of the virtual table that the class above declares for the PC version. Each passes the call on
 // to the function that the original's table has in that place. is_swapped gives its answer itself.
 #include "pair_agent_base.h"
-
-class c_havok_capsule_capsule_overlap_view
-{
-public:
-	void havok_capsule_capsule_agent_penetrations(void const *a, void const *b, void const *input, void *collector);
-};
-
-class c_havok_capsule_capsule_closest_view
-{
-public:
-	void havok_capsule_capsule_agent_closest(void const *a, void const *b, void const *input, void *collector);
-};
-
-class c_havok_three_contact_view
-{
-public:
-	void havok_three_contact_agent_cleanup();
-};
+#include "havok_capsule_capsule_queries.h"
+#include "havok_capsule_triangle.h"
 
 void c_havok_capsule_capsule_agent::get_penetrations(void const *a, void const *b, void const *input, void *collector)
 {

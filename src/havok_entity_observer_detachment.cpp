@@ -1,8 +1,7 @@
 // @flags /O2 /GL-
 // These routines detach a contact observer and copy the current entity settings into a description.
 #include "havok_world_object_descriptions.h"
-
-class c_havok_entity_observer;
+#include "havok_components.h"
 
 struct s_havok_entity_observer_array
 {
@@ -27,12 +26,6 @@ struct s_havok_entity_observer_view
 {
 	char unknown0[0x60];
 	s_havok_entity_observer_array listeners;
-};
-
-class c_physics_body_island_view
-{
-public:
-	void entity_observer_detach(c_havok_entity_observer *listener);
 };
 
 // Detachment clears the slot in place. The caller must supply a registered observer.

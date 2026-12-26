@@ -4,14 +4,6 @@
 
 #include "havok_multisphere_description_export.h"
 
-struct s_havok_multisphere_description;
-
-class c_havok_multisphere_source
-{
-public:
-	void havok_multisphere_export_description(s_havok_multisphere_description *out) const;
-};
-
 // @retail 0x2fc530
 void __cdecl havok_multisphere_type_get_description(c_havok_multisphere_source const *object, s_havok_multisphere_description *out)
 {

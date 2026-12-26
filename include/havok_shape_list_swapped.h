@@ -1,0 +1,51 @@
+/* With the shape list as the second body, the agent swaps the pair, queries the list first and turns
+   the results back into the caller's order. */
+
+#ifndef HAVOK_SHAPE_LIST_SWAPPED_H
+#define HAVOK_SHAPE_LIST_SWAPPED_H
+
+#include "havok_query_flags.h"
+
+struct s_havok_shape_list_side;
+struct s_havok_shape_list_other_shape;
+struct s_havok_shape_list_query_input;
+struct s_havok_shape_list_cast_query;
+struct s_havok_shape_list_contact_array;
+
+/* This view of c_havok_shape_list_agent has no virtual methods and no base to match the original's code. */
+#define c_havok_shape_list_swapped_view c_havok_shape_list_agent
+class c_havok_shape_list_swapped_view
+{
+public:
+	/* List-first implementations used by both orders. The description supplies the list and placement. */
+	void havok_shape_list_agent_penetrations(s_havok_shape_list_side const *description, long other_body,
+		long input, c_havok_shape_list_stop_collector *collector);
+	void havok_shape_list_agent_closest_points(s_havok_shape_list_side const *description, long other_body,
+		long input, long output_collector);
+	void havok_shape_list_agent_linear_cast(s_havok_shape_list_side const *description, long other, long query,
+		long collector, long start_collector);
+	void havok_shape_list_agent_collect_contacts(s_havok_shape_list_side const *description, long other_body,
+		long input, long hits);
+	void havok_shape_list_agent_update_filter(s_havok_shape_list_side const *description,
+		s_havok_shape_list_other_shape **other, s_havok_shape_list_query_input const *context);
+
+	/* With the list second, the pair is swapped for the child query and the hits return in the original order.
+	   A cast reverses the displacement and converts both moving and initial hits back. */
+	void havok_shape_list_agent_penetrations_swapped(long other_body, s_havok_shape_list_side const *description,
+		long input, long output_collector);
+	void havok_shape_list_agent_closest_points_swapped(long other_body,
+		s_havok_shape_list_side const *description, long input, long output_collector);
+	void havok_shape_list_agent_linear_cast_swapped(long other, s_havok_shape_list_side const *description,
+		s_havok_shape_list_cast_query const *query, long collector, long start_collector);
+
+	/* Reverses only the normals appended by this call. */
+	void havok_shape_list_agent_collect_contacts_swapped(long other_body,
+		s_havok_shape_list_side const *description, long input, s_havok_shape_list_contact_array **hits);
+
+	/* Puts the list first, then checks its children against the other body. */
+	void havok_shape_list_agent_update_filter_swapped(s_havok_shape_list_other_shape **other,
+		s_havok_shape_list_side const *description, s_havok_shape_list_query_input const *context);
+};
+#undef c_havok_shape_list_swapped_view
+
+#endif

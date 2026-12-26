@@ -13,21 +13,6 @@ c_havok_simulation_island::~c_havok_simulation_island()
 // The deleting destructor also accepts calls through the pair listener at offset 0x1c.
 // @retail 0x317270 adjustor c_havok_simulation_island 0x1c
 
-struct s_havok_overlap_key_pair;
-struct s_havok_cached_pair_key;
-
-class c_havok_overlap_pair_merger
-{
-public:
-	void havok_island_add_pair(s_havok_overlap_key_pair const *pair);
-};
-
-class c_havok_island_pair_cache
-{
-public:
-	void havok_island_remove_pair(s_havok_cached_pair_key const *pair);
-};
-
 // Both handlers receive the listener at offset 0x1c. The first merges new pairs into the sorted list.
 // If the bodies belong to different islands, the selected island can defer insertion by queuing the pair.
 void c_havok_simulation_island::slot_1(void const *pair)

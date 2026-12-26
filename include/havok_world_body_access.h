@@ -4,6 +4,23 @@
 #ifndef HAVOK_WORLD_BODY_ACCESS_H
 #define HAVOK_WORLD_BODY_ACCESS_H
 
+class c_havok_body_pair_filter;
+struct s_havok_agent_dispatcher;
+struct s_havok_pair_filter_view;
+
+/* Islands use the dispatcher and collision filter to restore pairs when they wake.
+   The separate body pair filter selects pairs for a search for the time of first contact. */
+class c_havok_collision_world_view
+{
+public:
+	c_havok_body_pair_filter *filter();
+	char unknown00[0xcc];
+	s_havok_agent_dispatcher *dispatch;
+	s_havok_pair_filter_view *filter_object;
+	char unknown_d4[0x250 - 0xd4];
+	c_havok_body_pair_filter *body_pair_filter;
+};
+
 /* Fixed and keyframed motions keep a saved motion here. The post-simulation callback
    uses the same accessor for the world's final listener at 0xc0. */
 struct s_havok_saved_motion_slot

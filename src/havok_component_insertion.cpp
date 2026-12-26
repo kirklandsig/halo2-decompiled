@@ -7,6 +7,7 @@
 #include "physics_model_blocks.h"
 #include "globals.h"
 #include "havok_components.h"
+#include "physics_allocator.h"
 #include "havok_object_base.h"
 #include "havok_reference.h"
 #include "havok_motion_deactivator.h"
@@ -15,47 +16,7 @@
 #include "game_havok_world.h"
 #include "havok_entity_insertion.h"
 #include "havok_constraint_entities.h"
-
-// The deactivator tests whether this body of the object can sleep.
-class c_havok_object_deactivator : public c_havok_motion_deactivator
-{
-public:
-	long object_index;
-	long rigid_body_index;
-	c_havok_object_deactivator(hkEntity *entity, long owner_object_index);
-	virtual s_havok_sleep_test_result havok_body_can_sleep_strict(void *body);
-	virtual s_havok_sleep_test_result havok_body_can_sleep_relaxed(void *body);
-	static void operator delete(void *block)
-	{
-		g_havok_memory_allocator->release_block((long)block, ((c_havok_object_deactivator *)block)->size_and_flags, k_havok_deactivator_tag);
-	}
-};
-
-// The physics memory allocator. Its last function here allocates a block of a size with a tag.
-class c_havok_block_allocator
-{
-public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
-	virtual void slot3() = 0;
-	virtual void *allocate_block(long size, long tag) = 0;
-};
-
-struct c_contact_query_world
-{
-	void *add(void *volume);
-};
-
-struct s_havok_body_activation_listeners
-{
-	void havok_body_add_activation_listener(void *listener);
-};
-
-struct s_havok_world_constraint_view
-{
-	void *havok_world_add_constraint(void *constraint);
-};
+#include "havok_world_object_dispatch.h"
 
 // All object bodies share this c_havok_component_listener.
 byte *g_havok_component_listener;
@@ -90,7 +51,7 @@ void havok_component_add_to_world(s_havok_component *component)
 
   // Give each body its own sleep tests, scaled by the physics model when present.
   c_havok_object_deactivator *deactivator =
-   (c_havok_object_deactivator *)((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x70, k_havok_deactivator_tag);
+   (c_havok_object_deactivator *)((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(0x70, k_havok_deactivator_tag);
   deactivator->size_and_flags = 0x70;
   long object_index = component->object_index;
   deactivator = ::new(deactivator) c_havok_object_deactivator((hkEntity *)body, object_index);

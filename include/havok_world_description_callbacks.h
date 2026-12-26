@@ -44,7 +44,42 @@ public:
 
 CHECK_OFFSET(c_havok_world_settings_reader, collision_input, 0xcc);
 
-class c_havok_world_settings_writer;
+/* Applying a description updates fields in the first 0x1b0 bytes of the world. */
+class c_havok_world_settings_writer
+{
+public:
+	char unknown0[0x30];
+	long strict_sleep_test_time;
+	long relaxed_sleep_test_time;
+	char unknown38[0xa8];
+	__m128 gravity;
+	char unknownf0[0x74];
+	float solver_error_scale;
+	long solver_velocity_scale;
+	float solver_friction_scale;
+	char unknown170[8];
+	float solver_coupling_scale;
+	long solver_iteration_count;
+	float iteration_time_fraction;
+	char unknown184[0x24];
+	float contact_coupling_scale;
+	float contact_iteration_fraction;
+
+	void havok_world_apply_description(void const *record);
+};
+
+CHECK_OFFSET(c_havok_world_settings_writer, strict_sleep_test_time, 0x30);
+CHECK_OFFSET(c_havok_world_settings_writer, relaxed_sleep_test_time, 0x34);
+CHECK_OFFSET(c_havok_world_settings_writer, gravity, 0xe0);
+CHECK_OFFSET(c_havok_world_settings_writer, solver_error_scale, 0x164);
+CHECK_OFFSET(c_havok_world_settings_writer, solver_velocity_scale, 0x168);
+CHECK_OFFSET(c_havok_world_settings_writer, solver_friction_scale, 0x16c);
+CHECK_OFFSET(c_havok_world_settings_writer, solver_coupling_scale, 0x178);
+CHECK_OFFSET(c_havok_world_settings_writer, solver_iteration_count, 0x17c);
+CHECK_OFFSET(c_havok_world_settings_writer, iteration_time_fraction, 0x180);
+CHECK_OFFSET(c_havok_world_settings_writer, contact_coupling_scale, 0x1a8);
+CHECK_OFFSET(c_havok_world_settings_writer, contact_iteration_fraction, 0x1ac);
+CHECK_SIZE(c_havok_world_settings_writer, 0x1b0);
 
 /* The snapshot includes gravity, broad phase bounds, solver settings and collision options. It expresses
    the penetration increment as a fraction of the penetration limit, which must be nonzero.

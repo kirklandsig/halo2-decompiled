@@ -61,8 +61,9 @@ struct s_holder_weapon_slots
 	long weapon_object_indices[k_unit_weapon_slot_count];
 };
 
-// Object lookups return either a weapon or the unit holding it.
-struct s_object
+// This view of s_object_common_datum serves object_try_get, which returns either a weapon or the unit holding it.
+#define s_weapon_or_holder_view s_object
+struct s_weapon_or_holder_view
 {
 	dword tag_index;
 	byte visibility_flags;
@@ -91,9 +92,10 @@ struct s_object
 	byte unknown228[0x24];
 	long gunner_index;
 };
+#undef s_weapon_or_holder_view
 
 // This view of s_object_header_datum points to s_object so the same lookup serves weapons and holders.
-struct s_object_header
+struct s_weapon_or_holder_header
 {
 	short identifier;
 	byte flags;
@@ -119,7 +121,7 @@ struct s_barrel_definition_view
 CHECK_SIZE(s_barrel_definition_view, 0xec);
 
 // The holder supplies the control flag. Only weapon tags supply firing settings.
-struct s_object_tag
+struct s_weapon_or_holder_tag
 {
 	byte unknown00[0x38];
 	long model_tag_index;
@@ -135,12 +137,12 @@ struct s_object_tag
 	long barrel_count;
 	s_barrel_definition_view *barrels;
 };
-CHECK_OFFSET(s_object_tag, battery_delay_scale, 0x258);
-CHECK_OFFSET(s_object_tag, triggers, 0x2cc);
-CHECK_OFFSET(s_object_tag, barrels, 0x2d4);
+CHECK_OFFSET(s_weapon_or_holder_tag, battery_delay_scale, 0x258);
+CHECK_OFFSET(s_weapon_or_holder_tag, triggers, 0x2cc);
+CHECK_OFFSET(s_weapon_or_holder_tag, barrels, 0x2d4);
 
-#define OBJECT_HEADER(index) (&((s_object_header *)g_object_headers->data)[(index) & 0xffff])
-#define OBJECT_TAG(object) ((s_object_tag *)g_tag_instances[(object)->tag_index & 0xffff].data)
+#define OBJECT_HEADER(index) (&((s_weapon_or_holder_header *)g_object_headers->data)[(index) & 0xffff])
+#define OBJECT_TAG(object) ((s_weapon_or_holder_tag *)g_tag_instances[(object)->tag_index & 0xffff].data)
 
 // Tells whether the weapon is in the idle state with both triggers idle.
 // @retail 0x101e80
@@ -158,12 +160,12 @@ long weapon_is_idle(long object_index)
 // @retail 0x101ec0
 long weapon_get_visible_object(long object_index)
 {
-	s_object_header *header = OBJECT_HEADER(object_index);
+	s_weapon_or_holder_header *header = OBJECT_HEADER(object_index);
 	byte flags = header->flags;
 	s_object *object = header->object;
-	s_object_tag *tag = OBJECT_TAG(object);
+	s_weapon_or_holder_tag *tag = OBJECT_TAG(object);
 	// The reference separates the weapon tag lookup from the model check to match the original's code.
-	s_object_tag *const &selected = tag;
+	s_weapon_or_holder_tag *const &selected = tag;
 
 	if ((flags & k_object_header_pending_deletion) || (object->visibility_flags & (1 << _object_hidden_bit)) ||
 		selected->model_tag_index == NONE)
@@ -230,7 +232,7 @@ long weapon_find_operating_unit(long object_index)
 		s_object *parent = object_try_get(parent_index, k_object_unit_mask);
 		if (parent)
 		{
-			s_object_tag *tag = OBJECT_TAG(parent);
+			s_weapon_or_holder_tag *tag = OBJECT_TAG(parent);
 			if (!(TEST_FIELD_BIT(tag->inherits_weapon_control) && parent->parent_index != NONE
 				&& ((1 << OBJECT_HEADER(parent->parent_index)->type) & k_object_unit_mask)))
 			{
@@ -255,10 +257,10 @@ long weapon_find_operating_unit(long object_index)
 // The object lookup also computes the unused header address to match the original's code.
 PRIVATE inline s_object *weapon_holder_get_object(long object_index)
 {
-	s_object *object = ((s_object_header *)
-		((object_index & 0xffff) * sizeof(s_object_header) + (byte *)g_object_headers->data))->object;
-	s_object_header *local_header = (s_object_header *)
-		((object_index & 0xffff) * sizeof(s_object_header) + (byte *)g_object_headers->data);
+	s_object *object = ((s_weapon_or_holder_header *)
+		((object_index & 0xffff) * sizeof(s_weapon_or_holder_header) + (byte *)g_object_headers->data))->object;
+	s_weapon_or_holder_header *local_header = (s_weapon_or_holder_header *)
+		((object_index & 0xffff) * sizeof(s_weapon_or_holder_header) + (byte *)g_object_headers->data);
 
 	return object;
 }
@@ -382,7 +384,7 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 real weapon_trigger_get_charge_fraction(long object_index, short trigger_index)
 {
 	s_object *object = OBJECT_HEADER(object_index)->object;
-	s_object_tag *tag = OBJECT_TAG(object);
+	s_weapon_or_holder_tag *tag = OBJECT_TAG(object);
 	real result = 0.0f;
 
 	if (tag->trigger_count > trigger_index)

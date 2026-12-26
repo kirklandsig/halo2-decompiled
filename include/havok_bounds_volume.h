@@ -88,4 +88,7 @@ public:
 	}
 };
 
+CHECK_OFFSET(c_contact_query_bounds_volume, overlapping_bodies, 0x80);
+CHECK_SIZE(c_contact_query_bounds_volume, 0x90);
+
 #endif

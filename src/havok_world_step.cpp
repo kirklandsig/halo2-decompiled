@@ -2,7 +2,6 @@
 /* The game advances the physics world for one tick, then requests late updates for objects
    whose bodies may have moved. Cleanup can request deletion of objects in crowded islands. */
 #include "havok_floating_point.h"
-#include "havok_step_timing.h"
 #include "base_definitions.h"
 #include "havok_tree_agent_reuse.h"
 #include "globals.h"
@@ -12,6 +11,7 @@
 #include <float.h>
 #include "havok_world_step.h"
 #include "havok_timing_buffer.h"
+#include "havok_timing_label_store.h"
 #include "havok_timing_buffer_rewind.h"
 #include "havok_memory_pools.h"
 #include "havok_island_recovery.h"
@@ -19,41 +19,6 @@
 #include "havok_collision_listeners.h"
 #include "havok_component_insertion.h"
 
-class c_havok_timing_recorder
-{
-public:
- void havok_timing_save_marks();
-};
-class c_havok_world_stepper
-{
-public:
- void havok_world_simulate_step(s_havok_step_timing const *timing);
-};
-struct s_havok_island_entities
-{
- byte unknown00[0x3c];
- hkEntity **entities;
- long count;
-};
-struct s_havok_world_islands
-{
- byte unknown00[8];
- s_havok_island_entities **active_islands;
- long active_island_count;
- long unknown10;
- s_havok_island_entities **inactive_islands;
- long inactive_island_count;
-};
-struct s_havok_island_entity_iterator
-{
- byte unknown00;
- bool visiting_inactive_islands;
- byte unknown02[2];
- long group;
- long index;
- s_havok_world_islands *groups;
- long mode;
-};
 struct s_havok_step_body_queue
 {
  byte field_0[8];

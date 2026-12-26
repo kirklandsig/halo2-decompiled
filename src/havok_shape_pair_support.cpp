@@ -3,6 +3,7 @@
 // directions. The search direction is given in the first shape's frame.
 
 #include <xmmintrin.h>
+#include "havok_simplex_support_vertex.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 #define havok_support_direction_sign_mask g_havok_vector_sign_mask
@@ -25,25 +26,6 @@ public:
 
 	// The support point lies furthest along the given direction.
 	virtual void support(__m128 const *direction, __m128 *out) const {}
-};
-
-// Each point is in its own local frame. The second point is also stored in the first frame.
-struct s_havok_shape_pair_support
-{
-	__m128 first;
-	__m128 second;
-	__m128 second_placed;
-};
-
-class c_havok_pair_support_query
-{
-public:
-	__m128 axes[3];
-	__m128 position;
-	c_havok_support_shape *first;
-	c_havok_support_shape *second;
-
-	void havok_pair_get_support_points(__m128 const *direction, s_havok_shape_pair_support *out) const;
 };
 
 // The inverse rotation takes the opposite direction into the second frame.

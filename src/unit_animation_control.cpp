@@ -199,7 +199,7 @@ struct s_unit_animation_object_header
 	s_unit_animation_object *object;
 };
 
-/* The same block as s_unit_animation_control in unit_animation_access.h. This view stores the delay
+/* This view of s_unit_animation_control in unit_animation_access.h stores the delay
    as an unsigned byte and the angle limits as longs. The stance lookup decrements a signed delay.
    Aiming screens write the limits as reals.
    flags, besides the named ones: bit 2 the unit keeps its death pose, bit 3 the death reaction is for a hit
@@ -209,7 +209,8 @@ struct s_unit_animation_object_header
    that, and the type of the second one.
    action_channel plays the overlays of the unit's actions, secondary_action_channel those of the weapon in its other hand,
    and flinch_channel flinches or else the default overlay. raised_aim_animation is the first aiming pose. */
-struct s_unit_animation_control
+#define s_unit_animation_control_state_view s_unit_animation_control
+struct s_unit_animation_control_state_view
 {
 	union
 	{
@@ -251,6 +252,7 @@ struct s_unit_animation_control
 	c_animation_in_graph look_animation;
 	c_animation_in_graph overlays[k_ride_overlay_count];
 };
+#undef s_unit_animation_control_state_view
 
 CHECK_OFFSET(s_unit_animation_control, next_mode, 0x2c);
 CHECK_OFFSET(s_unit_animation_control, periodic_animation, 0x34);

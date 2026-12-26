@@ -146,21 +146,6 @@ void visibility_find_clusters_in_sphere(s_bit_vector_pool *query)
 
 // frustum_project_onto_view writes the clipped bounds. This search leaves
 // the optional hull empty but reserves its space in every overlap.
-enum { k_projected_frustum_maximum_hull_points = 12 };
-
-struct s_bounds3d
-{
-	real x0, x1, y0, y1, z0, z1;
-};
-
-struct s_projected_frustum
-{
-	s_bounds3d bounds;
-	s_bounds3d unknown18;
-	point2f hull[k_projected_frustum_maximum_hull_points];
-	short hull_count;
-};
-CHECK_SIZE(s_projected_frustum, 0x94);
 
 /* The projected bounds of a filter volume, clipped to the query volume's rectangle, and the indices of
    the query volume and its camera. */
@@ -1152,7 +1137,7 @@ bool visibility_volumes_clip_in_cluster(s_visible_cluster_collection const *filt
 				return false;
 			s_volume_overlap *overlap = TABLE_ENTRY(s_volume_overlap, overlaps->records, overlaps->record_count);
 			if (frustum_project_onto_view((s_view_frustum const *)filter_volume,
-				(s_view *)TABLE_ENTRY(s_planar_camera const, query_context->cameras, query_volume->camera_index),
+				(s_planar_camera_view *)TABLE_ENTRY(s_planar_camera const, query_context->cameras, query_volume->camera_index),
 				(s_projection_clip_bounds const *)query_volume, &overlap->projected_frustum, false))
 			{
 				long record_index = overlaps->record_count++;

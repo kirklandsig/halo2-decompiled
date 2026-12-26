@@ -6,22 +6,12 @@
 
 #include "havok_constraint_entities.h"
 
-HAVOK_GROWABLE_ARRAY(s_havok_body_activation_listener_array, void *);
-
 // Store the constraint itself. Removal and destruction callbacks use its second base interface.
 // @retail 0x30bdc0
 void c_havok_entity_listener_list::havok_entity_add_constraint_listener(long listener)
 {
 	words.append(listener);
 }
-
-struct s_havok_body_activation_listeners
-{
-	char unknown0[0x70];
-	s_havok_body_activation_listener_array pointers;
-
-	void havok_body_add_activation_listener(void *listener);
-};
 
 // @retail 0x30be00
 void s_havok_body_activation_listeners::havok_body_add_activation_listener(void *listener)

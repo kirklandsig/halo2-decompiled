@@ -33,4 +33,17 @@ struct c_contact_query_bounds_info : s_havok_query_volume_description
 CHECK_OFFSET(c_contact_query_bounds_info, bounds, 0x20);
 CHECK_SIZE(c_contact_query_bounds_info, 0x40);
 
+/* A box volume exports its world settings and both corners. */
+class c_havok_bounds_volume_snapshot : public c_havok_object_property_view
+{
+public:
+	char unknown3c[0x60 - 0x3c];
+	__m128 minimum;
+	__m128 maximum;
+
+	void havok_bounds_volume_get_description(c_contact_query_bounds_info *description) const;
+};
+CHECK_OFFSET(c_havok_bounds_volume_snapshot, minimum, 0x60);
+CHECK_OFFSET(c_havok_bounds_volume_snapshot, maximum, 0x70);
+
 #endif

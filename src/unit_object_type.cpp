@@ -469,9 +469,10 @@ bool vehicle_seat_accepts_approach(long vehicle_index, long unit_index, short se
 	vector3f const *forward);
 void unit_camouflage_switch(long unit_index, bool start);
 
-// The event in damage.cpp constructs material_index at NONE. This view uses a plain short
-// so declaring an event here leaves that field untouched.
-struct s_damage_event
+// This view of s_damage_event in damage_event.h has a plain material index, which a new event
+// leaves alone, to match the original's code.
+#define s_unit_damage_event_view s_damage_event
+struct s_unit_damage_event_view
 {
 	long definition_index;
 	union
@@ -508,6 +509,7 @@ struct s_damage_event
 #endif
 	byte unknown85[3];
 };
+#undef s_unit_damage_event_view
 
 void __stdcall unit_on_death(long unit_index, long hit_node_index, point3f const *hit_direction, bool knocked, bool drop_immediately);
 bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, short variant, point2f const *direction);

@@ -2505,8 +2505,10 @@ struct s_teleport_effect_settings
 };
 CHECK_OFFSET(s_teleport_effect_settings, teleport_effect_index, 0xb4);
 
-// The teleporter sets material_index itself where damage.cpp uses a material constructor.
-struct s_damage_event
+// This view of s_damage_event in damage_event.h has a plain material index, which the
+// teleporter sets itself, to match the original's code.
+#define s_teleporter_damage_event_view s_damage_event
+struct s_teleporter_damage_event_view
 {
 	long definition_index;
 	union
@@ -2544,6 +2546,7 @@ struct s_damage_event
 #endif
 	byte unknown85[3];
 };
+#undef s_teleporter_damage_event_view
 CHECK_SIZE(s_damage_event, 0x88);
 CHECK_OFFSET(s_damage_event, material_index, 0x7c);
 CHECK_OFFSET(s_damage_event, attack_category, 0x84);

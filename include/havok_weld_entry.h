@@ -4,11 +4,12 @@
 #ifndef HAVOK_WELD_ENTRY_H
 #define HAVOK_WELD_ENTRY_H
 
-#include <xmmintrin.h>
+#include "havok_query_transform.h"
+#include "layout_checks.h"
 
 /* The welder keeps one entry per convex pair it tests. Even a miss needs an entry so the welder
    can refresh the part's old contacts. The copy stores the floats and pointers of
-   s_havok_weld_candidate as words. Check has_contact before using the surface. */
+   s_havok_weld_candidate as words. Only entries with has_contact set have a surface. */
 struct s_havok_weld_entry_block
 {
 	__m128 local_normal;
@@ -33,6 +34,93 @@ struct s_havok_weld_entry_block
 
 	/* Copy the geometry and flags without acquiring new references. */
 	s_havok_weld_entry_block(s_havok_weld_entry_block const &other);
+};
+
+// This view of s_havok_turned_direction copies all four lanes explicitly to match the original's code.
+struct s_havok_turned_direction_view
+{
+	__m128 value;
+
+	s_havok_turned_direction_view() {}
+	s_havok_turned_direction_view(s_havok_turned_direction_view const &other) : value(other.value) {}
+	void operator=(s_havok_turned_direction_view const &other)
+	{
+		value = other.value;
+	}
+	float &operator()(int index)
+	{
+		return value.m128_f32[index];
+	}
+};
+
+/* A part supplies the contact in the two local frames and the normal in world space. */
+struct s_havok_convex_part_contact
+{
+	s_havok_turned_direction_view local_normal;
+	s_havok_turned_direction_view local_point_a;
+	float distance;
+	float weight;
+	s_havok_turned_direction_view local_point_b;
+	s_havok_turned_direction_view world_normal;
+};
+
+/* The surface lies in the container's frame. The fourth component of point holds the separation. */
+struct s_havok_weld_surface
+{
+	s_havok_turned_direction_view point;
+	s_havok_turned_direction_view direction;
+};
+
+class c_havok_weld_part_agent;
+class c_havok_weld_shape;
+
+/* Only a vertex or edge contact on the child part can be culled. Other contacts can still hide it. */
+struct s_havok_weld_candidate
+{
+	s_havok_convex_part_contact contact;
+	s_havok_weld_surface surface;
+	c_havok_weld_part_agent *agent;
+	c_havok_weld_shape const *child_geometry;
+	long shape_key;
+	char is_weldable;
+	char has_contact;
+};
+
+CHECK_OFFSET(s_havok_weld_candidate, surface, 0x50);
+CHECK_OFFSET(s_havok_weld_candidate, agent, 0x70);
+CHECK_SIZE(s_havok_weld_candidate, 0x80);
+
+/* Culling swaps hidden candidates to the end of the welder's array. */
+struct s_havok_weld_range
+{
+	s_havok_weld_candidate *data;
+};
+
+/* One contact's surface point and normal form the ray that tests the other contacts. */
+struct s_havok_welding_surface_ray
+{
+	__m128 start;
+	__m128 direction;
+};
+
+struct s_havok_welded_contact_answer
+{
+	char value;
+
+	s_havok_welded_contact_answer(bool value_) : value((char)value_) {}
+};
+
+struct s_havok_weld_limits;
+
+class c_havok_contact_welding_test
+{
+public:
+	s_havok_welded_contact_answer havok_weld_contact_is_visible(s_havok_welding_surface_ray const *ray,
+		s_havok_weld_surface const *surface, s_havok_weld_limits const *limits);
+
+	/* Moves hidden contacts to the end of the range and returns the new end index. */
+	int havok_weld_cull_hidden_contacts(s_havok_welding_surface_ray const *ray, s_havok_weld_range *entries,
+		int first, int end, s_havok_weld_limits const *limits);
 };
 
 #endif

@@ -134,15 +134,6 @@ enum
 #define k_sway_positive_pitch_frame 7.0f
 #define k_sway_recoil_frame 8.0f
 
-// The blend routines take signed tick counts. The slot stores the same bytes unsigned.
-struct s_blend_counter
-{
-	char progress_ticks;
-	char duration_ticks;
-	byte curve_type;
-	byte blend_flags;
-};
-
 static inline void first_person_overlay_id_reset(c_animation_in_graph *pair)
 {
 	pair->graph_index = NONE;

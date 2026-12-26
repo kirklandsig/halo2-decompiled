@@ -2,23 +2,13 @@
 // Shape list queries expect the list first. When it comes second, these wrappers
 // reverse the inputs and report the results in the caller's body order.
 
+#include "havok_shape_list_swapped.h"
 #include <xmmintrin.h>
 #if GAME_BUILD
 #include "havok_flip_collectors.h"
 #endif
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
-
-struct s_havok_shape_list_side;
-
-struct c_havok_shape_list_stop_collector
-{
-	virtual ~c_havok_shape_list_stop_collector() {}
-
-	bool done;
-
-	c_havok_shape_list_stop_collector() : done(false) {}
-};
 
 class c_havok_shape_list_pair_swapper : public c_havok_shape_list_stop_collector
 {
@@ -76,21 +66,6 @@ struct s_havok_shape_list_contact_array
 {
 	s_havok_shape_list_contact *data;
 	long count;
-};
-
-class c_havok_shape_list_agent
-{
-public:
-	char unknown0[0xc];
-	void *children;
-	long count;
-
-	void havok_shape_list_agent_collect_contacts(s_havok_shape_list_side const *description, long other_body, long input, long hits);
-	void havok_shape_list_agent_closest_points(s_havok_shape_list_side const *description, long other_body, long input, long output_collector);
-	void havok_shape_list_agent_penetrations(s_havok_shape_list_side const *description, long other_body, long input, c_havok_shape_list_stop_collector *collector);
-	void havok_shape_list_agent_penetrations_swapped(long other_body, s_havok_shape_list_side const *description, long input, long output_collector);
-	void havok_shape_list_agent_closest_points_swapped(long other_body, s_havok_shape_list_side const *description, long input, long output_collector);
-	void havok_shape_list_agent_collect_contacts_swapped(long other_body, s_havok_shape_list_side const *description, long input, s_havok_shape_list_contact_array **hits);
 };
 
 // The collector swaps each overlapping pair back before forwarding it.

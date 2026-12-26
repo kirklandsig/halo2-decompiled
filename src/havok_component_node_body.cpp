@@ -6,17 +6,17 @@
 
 // Selects a simulated body for a hit on a model node. manager_index is the object's
 // Havok component index. Each simulated body can represent several model bodies.
-struct s_object
+struct s_component_object
 {
 	long definition_index;
 	byte unknown04[0xb0];
 	long manager_index;
 };
 
-struct s_object_header
+struct s_component_object_header
 {
 	byte unknown00[8];
-	s_object *object;
+	s_component_object *object;
 };
 
 struct s_object_definition_data
@@ -75,7 +75,7 @@ long havok_component_find_node_body(
 
 	if (maximum_node_index != NONE)
 	{
-		s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xFFFF].object;
+		s_component_object *object = ((s_component_object_header *)g_object_headers->data)[object_index & 0xFFFF].object;
 		s_object_definition_data *definition = (s_object_definition_data *)g_tag_instances[object->definition_index & 0xFFFF].data;
 		s_model_data *model = (s_model_data *)g_tag_instances[definition->model_index & 0xFFFF].data;
 		s_surface_physics_model_view *physics_model =

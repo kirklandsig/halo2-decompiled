@@ -2,6 +2,7 @@
 // Havok builds triangle collision shapes at run time from a description that holds three corners,
 // a collision radius and a user value.
 #include <new>
+#include "havok_sweep_settings.h"
 #include "havok_shape_base.h"
 #include "havok_triangle_creation.h"
 #include "layout_checks.h"
@@ -9,25 +10,6 @@
 #if GAME_BUILD
 #include "triangle_shape.h"
 #endif
-
-struct s_havok_shape_description
-{
-	long user_value;
-
-	s_havok_shape_description();
-};
-
-struct s_havok_convex_description : s_havok_shape_description
-{
-	s_havok_convex_description();
-};
-
-struct s_havok_radius_description : s_havok_convex_description
-{
-	float radius;
-
-	s_havok_radius_description();
-};
 
 // Initialization calls the radius constructor. Export copies the same fields as words
 // in s_havok_triangle_description, with corners starting at byte 16.

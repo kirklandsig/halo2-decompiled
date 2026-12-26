@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): turns a contact between an edge of one box and an edge of another into
 // a contact in the world.
-#include <xmmintrin.h>
+#include "havok_box_contact_candidate.h"
 
 struct s_havok_edge_contact_transform
 {
@@ -32,16 +32,6 @@ struct s_havok_world_edge_contact
 	__m128 point;
 	__m128 normal;
 	unsigned short id;
-};
-
-// The part of a box pair's query with the first box's transform.
-class c_havok_edge_contact_builder
-{
-public:
-	char unknown0[0x14];
-	s_havok_edge_contact_transform *transform;
-
-	void havok_box_transform_edge_contact(s_havok_world_edge_contact *out, s_havok_edge_contact_key const *key, s_havok_local_edge_contact const *feature) const;
 };
 
 // Takes the point and the normal from the first box's frame into the world and copies the contact's id. The

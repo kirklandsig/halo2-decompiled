@@ -37,6 +37,7 @@ typedef c_havok_default_collision_filter c_havok_world_default_filter;
 class c_havok_world_pair_filter;
 typedef c_havok_world_pair_filter c_havok_immovable_body_filter;
 class c_havok_collision_group_filter;
+class c_havok_island_listener;
 struct s_havok_world_option;
 struct s_havok_world_settings;
 struct s_havok_collision_step_settings;
@@ -322,6 +323,12 @@ public:
 	/* Create the listener that flags new contacts below the separation threshold for rejection.
 	   Registration is optional. Ignore calls while enabled. */
 	void havok_world_enable_contact_threshold(s_havok_world_option registration);
+	/* Disabling removes a registered listener and frees it even if it was never registered. */
+	void havok_world_disable_contact_threshold();
+
+	void havok_world_add_island_listener(c_havok_island_listener *island_listener);
+	/* Selects which pairs need a search for the time of first contact. */
+	void havok_world_set_pair_filter(unsigned char *filter);
 };
 
 #endif

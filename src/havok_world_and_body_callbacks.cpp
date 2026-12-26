@@ -4,13 +4,9 @@
 #include <new>
 #include "havok_motion_description.h"
 #include "havok_world_and_body_callbacks.h"
+#include "havok_world_settings.h"
 
-struct s_havok_world_settings
-{
-	s_havok_world_settings();
-};
-
-// The world descriptor reserves 0x90 bytes for the settings defined in havok_world_defaults.cpp.
+// The world descriptor reserves 0x90 bytes for the settings.
 // @retail 0x3112a0
 void __cdecl havok_world_settings_initialize(void *block)
 {

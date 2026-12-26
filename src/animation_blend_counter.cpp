@@ -10,15 +10,6 @@
 #include "x87_round.h"
 #include "unit_animation_layers.h"
 
-/* The same counter as s_animation_blend_counter (animation_state.h) with signed fields. Each tick moves
-   progress_ticks by one toward duration_ticks or zero. A duration of zero disables blending. */
-struct s_blend_counter
-{
-	char progress_ticks;
-	char duration_ticks;
-	char curve_type;
-	byte blend_flags;
-};
 CHECK_SIZE(s_blend_counter, sizeof(s_animation_blend_counter));
 
 enum

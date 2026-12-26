@@ -3,18 +3,6 @@
 // The first three columns rotate both kinds of vector. The fourth translates only points.
 #include "havok_query_transform.h"
 
-struct c_transformed_point
-{
-	__m128 value;
-	void transform(const void *matrix, const __m128 *point);
-};
-
-struct c_query_point
-{
-	__m128 value;
-	void inverse_transform(const c_query_transform *matrix, const __m128 *point);
-};
-
 // @retail 0x2da610
 void c_transformed_point::transform(const void *matrix, const __m128 *point)
 {

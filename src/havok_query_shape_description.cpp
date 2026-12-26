@@ -20,15 +20,18 @@ void c_havok_placed_query_shape::havok_query_shape_apply_description(s_havok_pla
 #include "observed_query_volume.h"
 
 // The disposer calls the destructor generated for the base in havok_transform_query_volume.h.
-class c_havok_transform_volume_base : public c_havok_observed_query_volume
+// This view of c_havok_transform_volume_base declares the destructor explicitly to match the original's code.
+#define c_havok_transform_volume_base_view c_havok_transform_volume_base
+class c_havok_transform_volume_base_view : public c_havok_observed_query_volume
 {
 public:
-	virtual ~c_havok_transform_volume_base();
+	virtual ~c_havok_transform_volume_base_view();
 };
 
-class c_havok_transform_volume_disposer : public c_havok_transform_volume_base
+class c_havok_transform_volume_disposer : public c_havok_transform_volume_base_view
 {
 };
+#undef c_havok_transform_volume_base_view
 
 // @retail 0x3127d0 deleting c_havok_transform_volume_disposer
 

@@ -40,15 +40,6 @@ void c_shape_array_members::collect_hit(void const *query, s_havok_hit_body_view
 	((c_convex_shape const *)this)->c_convex_shape::collect_hit(query, body, collector);
 }
 
-class c_havok_hull_first_vertex
-{
-public:
-	char unknown0[0x30];
-	s_havok_hull_coordinate_rows *source;
-
-	void get(s_havok_first_shape_vertex *out) const;
-};
-
 void c_shape_array_members::get_first_vertex(s_havok_first_shape_vertex *out) const
 {
 	((c_havok_hull_first_vertex const *)this)->get(out);

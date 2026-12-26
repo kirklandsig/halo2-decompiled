@@ -3,12 +3,12 @@
 // collision response types of two bodies what their contacts do.
 #include "havok_contact_response.h"
 #include "havok_contact_factories.h"
+#include "havok_dispatcher_views.h"
 #include "havok_null_contacts.h"
 #include "havok_reference.h"
 
 enum
 {
-	k_contact_response_type_count = 8,
 	k_deleting_destructor_free_flag = 1
 };
 
@@ -16,16 +16,6 @@ class c_havok_releasable_contact_factory
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
-};
-
-// One factory for each pair of collision response types.
-class c_havok_contact_factory_table
-{
-public:
-	char dispatcher_base[0xc];
-	c_havok_referenced_object *entry[k_contact_response_type_count][k_contact_response_type_count];
-
-	void set_contact_factory_for_response_type(c_havok_referenced_object *factory, long response_type);
 };
 
 typedef c_havok_null_contact_factory c_havok_null_response_factory;
@@ -48,15 +38,6 @@ inline void havok_contact_factory_release(c_havok_referenced_object *object)
 		}
 	}
 }
-
-class c_havok_pair_factory_setup
-{
-public:
-	char unknown0[0xc8];
-	c_havok_contact_factory_table *table;
-
-	void havok_world_register_contact_factories();
-};
 
 // Type 1 pushes bodies apart, type 2 only reports contacts, and type 3 ignores them.
 // Each factory fills its row and column, so the last type registered for a pair wins.

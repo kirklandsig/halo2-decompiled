@@ -6,11 +6,14 @@
 #include "havok_vehicle_query_bounds.h"
 #include "havok_box_bounds.h"
 
-class c_havok_query_bounds_volume
+// This view of c_havok_query_bounds_volume omits the base's virtual methods to match the original's code.
+#define c_havok_query_bounds_volume_view c_havok_query_bounds_volume
+class c_havok_query_bounds_volume_view
 {
 public:
- void havok_bounds_volume_set_corners(__m128 const *replacement_bounds);
+	void havok_bounds_volume_set_corners(__m128 const *replacement_bounds);
 };
+#undef c_havok_query_bounds_volume_view
 
 struct s_havok_query_box_transform
 {

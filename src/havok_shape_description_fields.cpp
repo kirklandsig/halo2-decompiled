@@ -1,22 +1,9 @@
 // @flags /O2 /GL-
 // These descriptions pair a shape's user value with the field at offset 0xc in the shape.
 
+#include "havok_sweep_settings.h"
 #include "havok_shape_export.h"
-
-struct s_havok_shape_description
-{
-	long user_value;
-
-	s_havok_shape_description();
-};
-
-struct c_havok_shape_user_value
-{
-	char reference_header[8];
-	long user_value;
-
-	void havok_shape_get_user_value(long *value) const;
-};
+#include "shape_user_value.h"
 
 // The second field can hold a radius or a child pointer. The copy preserves its bits.
 // @retail 0x2fc4e0
@@ -25,13 +12,6 @@ void c_havok_shape_export_view::havok_shape_export_common_fields(s_havok_shape_e
 	((c_havok_shape_user_value const *)this)->havok_shape_get_user_value(&out->user_value);
 	out->radius_or_child = radius_or_child;
 }
-
-struct s_havok_empty_shape_pair : s_havok_shape_description
-{
-	long child;
-
-	s_havok_empty_shape_pair();
-};
 
 // A new wrapper description starts with a zero user value and no child shape.
 // @retail 0x2fc500

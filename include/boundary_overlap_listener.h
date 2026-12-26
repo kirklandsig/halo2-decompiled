@@ -7,6 +7,7 @@
 
 #include "globals.h"
 #include "havok_reference.h"
+#include "layout_checks.h"
 
 class hkEntity;
 
@@ -86,5 +87,6 @@ public:
 			((c_havok_overlap_listener *)block)->allocation_size, k_havok_boundary_memory_class);
 	}
 };
+CHECK_SIZE(c_havok_overlap_listener, 0x14);
 
 #endif

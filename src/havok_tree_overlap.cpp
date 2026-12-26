@@ -16,15 +16,6 @@
 
 typedef unsigned char byte;
 
-// The collector returns a pointer to a copy of its stop flag.
-struct c_havok_collector_stop_flag
-{
-	byte unknown00[4];
-	byte value;
-
-	byte *copy_value(byte *output) const;
-};
-
 // The timing buffer check uses a temporary flag to match the original's code.
 struct s_havok_timer_has_room : s_flag_byte
 {

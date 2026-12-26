@@ -123,7 +123,7 @@ enum
 
 /* Records of the game, with only the fields that this file uses. */
 
-struct s_object_view
+struct s_aim_object
 {
 	long definition_index;
 	dword visibility_flags;
@@ -131,16 +131,16 @@ struct s_object_view
 	real camouflage_strength;
 };
 
-struct s_object_header
+struct s_aim_object_header
 {
 	short identifier;
 	byte flags;
 	byte type;
 	byte unknown04[4];
-	s_object_view *object;
+	s_aim_object *object;
 };
 
-struct s_player_view
+struct s_aim_player
 {
 	byte unknown00[0x2c];
 	long unit_index;
@@ -192,7 +192,7 @@ struct s_sort_element
 	byte tracking_flags;
 };
 
-#define OBJECT_HEADER(index) (&((s_object_header *)g_object_headers->data)[(index) & 0xffff])
+#define OBJECT_HEADER(index) (&((s_aim_object_header *)g_object_headers->data)[(index) & 0xffff])
 
 /* The behaviors requested for each group in this decision step: up to three rows with one entry for each
    group, how many of them a group has, and one bit for each group that has any. */
@@ -220,8 +220,8 @@ PRIVATE __forceinline bool action_type_bit_set(short behavior_type)
 // @retail 0x1a58b0
 bool aim_assist_object_can_be_target(long object_index)
 {
-	s_object_header *header = (s_object_header *)(g_object_headers->data + (object_index & 0xffff) * sizeof(s_object_header));
-	s_object_view *object = header->object;
+	s_aim_object_header *header = (s_aim_object_header *)(g_object_headers->data + (object_index & 0xffff) * sizeof(s_aim_object_header));
+	s_aim_object *object = header->object;
 
 	if (((1 << header->type) & (k_object_unit_mask | k_object_machine_flag)) && !(header->flags & k_object_header_pending_deletion_flag) && !(object->visibility_flags & k_object_visibility_hidden_flag))
 	{
@@ -395,7 +395,7 @@ int __cdecl aim_assist_candidate_compare(s_sort_element const *a, s_sort_element
 bool __fastcall player_is_seated(long player_index)
 {
 	bool result = true;
-	long unit_index = ((s_player_view *)g_player_records->data)[player_index & 0xffff].unit_index;
+	long unit_index = ((s_aim_player *)g_player_records->data)[player_index & 0xffff].unit_index;
 
 	if (unit_index != NONE)
 	{
@@ -906,7 +906,7 @@ void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 
 	if (owner->vehicle_index != NONE && !owner->is_in_boarding_seat)
 	{
-		s_object_view *object = OBJECT_HEADER(owner->vehicle_index)->object;
+		s_aim_object *object = OBJECT_HEADER(owner->vehicle_index)->object;
 		s_tag_element *element = actor_get_character_vehicle_entry(owner_index, object->definition_index);
 
 		if (element && element->tag_index != NONE)
@@ -1290,7 +1290,7 @@ PRIVATE __forceinline void vector3f_multiply_scalar(vector3f const *vector, real
 // @retail 0x1a68a0
 void aim_assist_get_object_velocity(long object_index, vector3f *velocity)
 {
-	s_object_header *header = OBJECT_HEADER(object_index);
+	s_aim_object_header *header = OBJECT_HEADER(object_index);
 	if (((1 << header->type) & k_object_biped_flag))
 	{
 		s_surface_unit_view *unit = (s_surface_unit_view *)header->object;
@@ -1452,7 +1452,7 @@ struct s_aim_assist_weapon_definition
 #define WEIGHT_MAX(a, b) ((a) > (b) ? (a) : (b))
 
 /* Reads the pool's data pointer again at each lookup. Written this way to match the original's code. */
-#define WEIGHT_OBJECT_HEADER(index) (&((s_object_header *)((s_record_pool volatile *)g_object_headers)->data)[(index) & 0xffff])
+#define WEIGHT_OBJECT_HEADER(index) (&((s_aim_object_header *)((s_record_pool volatile *)g_object_headers)->data)[(index) & 0xffff])
 
 // Zoom narrows the primary weapon's aim angles and extends its ranges. The secondary fields keep the
 // second weapon's unzoomed limits. Returns false without a primary weapon or when that weapon requires
@@ -1600,7 +1600,7 @@ bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index
 		result = false;
 	if (result)
 	{
-		s_object_header *header = OBJECT_HEADER(object_index);
+		s_aim_object_header *header = OBJECT_HEADER(object_index);
 		if ((1 << header->type) & k_object_unit_mask)
 		{
 			s_target_link_view *object = (s_target_link_view *)header->object;
@@ -1656,11 +1656,11 @@ bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short t
 
 /* The optimization is off here to match the original's code. */
 #pragma optimize("g", off)
-PRIVATE __forceinline s_object_header *object_table_get_entry(long object_index)
+PRIVATE __forceinline s_aim_object_header *object_table_get_entry(long object_index)
 {
 	long table_index = object_index & 0xffff;
 	byte *headers = (byte *)g_object_headers->data;
-	return (s_object_header *)(headers + table_index * sizeof(s_object_header));
+	return (s_aim_object_header *)(headers + table_index * sizeof(s_aim_object_header));
 }
 #pragma optimize("", on)
 
@@ -1668,7 +1668,7 @@ PRIVATE __forceinline s_object_header *object_table_get_entry(long object_index)
 // @retail 0x1a5b00
 bool vehicle_check_riders_allegiance(long object_index, short team, bool *is_nonhostile)
 {
-	long object_offset = (object_index & 0xffff) * sizeof(s_object_header);
+	long object_offset = (object_index & 0xffff) * sizeof(s_aim_object_header);
 	s_target_seats_definition *definition = (s_target_seats_definition *)g_tag_instances[object_table_get_entry(object_index)->object->definition_index & 0xffff].bytes;
 	bool result = false;
 	s_unit_child_iterator iterator;
@@ -2003,8 +2003,8 @@ long __stdcall aim_assist_collect_candidates(s_aim_assist_weapon_limits const *w
 		player_iterator.data = g_player_records;
 		player_iterator.datum_index = NONE;
 		player_iterator.index = NONE;
-		s_player_view *player;
-		while ((player = (s_player_view *)data_iterator_next_calling(&player_iterator)) != 0)
+		s_aim_player *player;
+		while ((player = (s_aim_player *)data_iterator_next_calling(&player_iterator)) != 0)
 		{
 			long ancestor_index = player->unit_index;
 			if (ancestor_index != NONE)
@@ -2196,7 +2196,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 		if (user_index != NONE)
 			player_handle = g_local_player_assignments->entries[user_index];
 
-		s_player_view *player = &((s_player_view *)g_player_records->data)[player_handle & 0xffff];
+		s_aim_player *player = &((s_aim_player *)g_player_records->data)[player_handle & 0xffff];
 		long aiming_object_index = unit_get_aiming_object(player->unit_index);
 		short zoom_level = NONE;
 
@@ -2220,7 +2220,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 
 			s_view_angles const *view_angles = &g_player_control_globals->entries[user_index].angles;
 			real pitch_cosine = (real)cos(view_angles->pitch);
-			s_player_view *view_player = &((s_player_view *)g_player_records->data)[view_player_handle & 0xffff];
+			s_aim_player *view_player = &((s_aim_player *)g_player_records->data)[view_player_handle & 0xffff];
 			vector3f aim_direction;
 
 			aim_direction.i = (real)cos(view_angles->yaw) * pitch_cosine;
@@ -2276,7 +2276,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 				}
 				if (aim_target->object_index != NONE)
 				{
-					s_object_header *target_header = OBJECT_HEADER(aim_target->object_index);
+					s_aim_object_header *target_header = OBJECT_HEADER(aim_target->object_index);
 
 					if ((1 << target_header->type) & k_object_unit_mask)
 						aim_target->player_index = ((s_target_player_view *)target_header->object)->player_index;
@@ -2321,7 +2321,7 @@ bool player_adjust_shot_direction(long player_index, s_unit_state_tail const *ma
 {
 	bool result = false;
 	s_unit_state_tail const *target = marker_target;
-	s_player_view *player = &((s_player_view *)g_player_records->data)[player_index & 0xffff];
+	s_aim_player *player = &((s_aim_player *)g_player_records->data)[player_index & 0xffff];
 	long unit_index = unit_get_aiming_object(player->unit_index);
 	long mode = g_current_game->simulation_mode;
 

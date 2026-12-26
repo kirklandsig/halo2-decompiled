@@ -20,7 +20,8 @@ struct s_cluster_marks_storage
 	long current_cluster_stamp;
 	long cluster_visit_stamps[k_maximum_clusters];
 
-	/* the same for geometry instances */
+	/* the same for geometry instances. The visibility query sets the flag around
+	   visibility_gather_clusters_and_instances. */
 	bool is_instance_walk_active;
 	byte unknown_809[0x3];
 	long current_instance_stamp;

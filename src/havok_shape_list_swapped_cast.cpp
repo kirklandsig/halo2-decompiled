@@ -1,11 +1,10 @@
 // @flags /O2 /GL- /GX
 // When the list is the second shape, the agent reverses the cast so it can test the list first.
 #include "havok_flip_collectors.h"
+#include "havok_shape_list_swapped.h"
 #include <xmmintrin.h>
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
-
-struct s_havok_shape_list_side;
 
 struct s_havok_shape_list_cast_header
 {
@@ -24,13 +23,6 @@ struct s_havok_shape_list_cast_query
 };
 
 typedef c_havok_flip_cast_collector c_havok_shape_list_cast_flipper;
-
-class c_havok_shape_list_agent
-{
-public:
-	void havok_shape_list_agent_linear_cast(s_havok_shape_list_side const *description, long other, long query, long collector, long start_collector);
-	void havok_shape_list_agent_linear_cast_swapped(long other, s_havok_shape_list_side const *description, s_havok_shape_list_cast_query const *query, long collector, long start_collector);
-};
 
 // Both collectors shift hits along the original displacement. The optional start collector
 // scales it by the contact's signed separation instead of a cast fraction.

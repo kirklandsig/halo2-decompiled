@@ -3,7 +3,7 @@
 // of mass lies away from the centre of the box.
 #include <xmmintrin.h>
 #include "sphere_motion.h"
-
+#include "havok_body_motion_entity.h"
 
 extern __declspec(align(16)) const float g_havok_identity_transform[16] = {
 	1.0f, 0.0f, 0.0f, 0.0f,
@@ -39,17 +39,6 @@ struct s_havok_motion_sphere
 	float radius;
 	char unknown10[0x10];
 	__m128 centre;
-};
-
-class c_havok_motion_radius_calculator
-{
-public:
-	char unknown0[0xc];
-	c_havok_shape_bounds_source *shape;
-	char unknown10[0x2c];
-	s_havok_motion_sphere *bound;
-
-	void havok_motion_compute_bounding_radius();
 };
 
 inline __m128 havok_vector_broadcast_scalar(float value)

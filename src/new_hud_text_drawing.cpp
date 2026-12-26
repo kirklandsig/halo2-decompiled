@@ -23,12 +23,6 @@
 /* The size of the space in which a text is measured, before it is placed. */
 enum { k_text_measure_size = 1000 };
 
-class c_text_string
-{
-public:
-	void text_draw_string_keep_states(short_rectangle2d const *, real) const;
-};
-
 // Draws a text widget at its anchor, moved by the offset for the layout size and by the widget's functions.
 // Leaves the widget's font set even when characters are loading.
 // @retail 0x22aa16 standard

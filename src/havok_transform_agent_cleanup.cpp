@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // Slot 5 cleans up the child agent. Slot 0 with flag 1 then destroys and frees the transform agent.
 
+#include "havok_transform_agent.h"
+
 class c_havok_releasable_child
 {
 public:
@@ -10,18 +12,6 @@ public:
 	virtual void slot3() = 0;
 	virtual void slot4() = 0;
 	virtual void slot5() = 0;
-};
-
-class c_havok_single_child_owner
-{
-public:
-	virtual void slot0(int flags) = 0;
-
-	long field_4;
-	long field_8;
-	c_havok_releasable_child *object;
-
-	void havok_transform_agent_cleanup();
 };
 
 // @retail 0x2ecc60

@@ -160,15 +160,6 @@ public:
 	virtual c_havok_nearest_part_container const *part(long key, char *buffer) const { return 0; }
 };
 
-// Slot 2 runs the closest point query for a single child.
-class c_havok_part_agent
-{
-public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2(void const *a, void const *b, void const *input, void *collector) {}
-};
-
 struct s_havok_nearest_part_side
 {
 	c_havok_nearest_part_container const *shape;

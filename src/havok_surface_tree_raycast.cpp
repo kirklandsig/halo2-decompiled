@@ -8,10 +8,6 @@
 #include "havok_text_stream.h"
 #include "havok_output_streams.h"
 
-struct s_havok_shape_ray;
-struct s_havok_ray_body;
-class c_query_callback;
-
 static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 // Ray casts read the origin and scale of c_havok_counted_tree as a single vector.
@@ -22,23 +18,6 @@ struct s_havok_raycast_tree
 	long reference_count;
 	char unknown28[0x30 - 0x28];
 	char nodes[1];
-};
-
-// The tree reads the ends of s_havok_shape_ray as SIMD vectors and calls the filter when present.
-struct s_havok_filtered_ray
-{
-	__m128 from;
-	__m128 to;
-	long filter_key;
-	class c_havok_ray_leaf_filter *filter;
-
-	void copy_from(s_havok_filtered_ray const *other)
-	{
-		from = other->from;
-		to = other->to;
-		filter_key = other->filter_key;
-		filter = other->filter;
-	}
 };
 
 // The filter and the closest-hit test both return their results by value.
@@ -167,30 +146,6 @@ struct s_havok_grid_ray
 {
 	s_havok_ray_vector from;
 	s_havok_ray_vector to;
-};
-
-struct c_havok_tree_ray_cast
-{
-	char unknown0[0x10];
-	s_havok_raycast_tree const *tree;
-	float inverse_scale;
-	char unknown18[8];
-	s_havok_filtered_ray ray;
-	bool hit;
-	// The union copies the cutoff bits without converting the fraction, as in the original.
-	union
-	{
-		long cutoff_fraction;
-		float fraction;
-	};
-	s_havok_closest_ray_hit *closest;
-	c_query_callback *callback;
-	s_havok_ray_body *body;
-	c_havok_raycast_collection const *shape;
-
-	s_havok_tree_cast_answer havok_tree_cast_ray(void const *shape, void const *tree, void const *ray, void *output);
-	void havok_tree_collect_ray_hits(void const *shape, void const *tree, s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback);
-	void havok_tree_walk_ray_cells(s_havok_ray_walk_state *pending, void const *root, s_havok_grid_ray *const ray);
 };
 
 // The command stream stores multibyte operands in big-endian order.

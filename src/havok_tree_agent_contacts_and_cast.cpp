@@ -42,17 +42,6 @@ struct s_havok_part_container_side
 	s_havok_part_container_side const *parent;
 };
 
-// Slot 2 finds closest points, slot 3 casts along a path and slot 4 processes contacts.
-class c_havok_part_agent
-{
-public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2(void const *a, void const *b, void const *input, void *collector) {}
-	virtual void slot_3(void const *a, void const *b, void const *input, void *collector, void *second_collector) {}
-	virtual void slot_4(void const *a, void const *b, void const *input, void *collector) {}
-};
-
 struct s_havok_part_shape_and_key
 {
 	c_havok_part_container const *shape;

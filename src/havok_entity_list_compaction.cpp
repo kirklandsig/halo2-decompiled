@@ -1,9 +1,7 @@
 // @flags /O2 /GL-
 // Detaching a listener, constraint or action can leave a null entry in its list.
 // Compaction closes these gaps without changing the order of later callbacks.
-#include "havok_growable_array.h"
-
-HAVOK_GROWABLE_ARRAY(s_havok_entity_reference_list, void *);
+#include "havok_constraint_entities.h"
 
 // Only entries after the first gap need to move.
 static __forceinline void havok_entity_compact_references(s_havok_entity_reference_list *list)
@@ -28,19 +26,6 @@ static __forceinline void havok_entity_compact_references(s_havok_entity_referen
 	}
 	list->resize(kept);
 }
-
-class c_havok_entity_list_compactor
-{
-public:
-	char unknown0[0x7c];
-	s_havok_entity_reference_list entity_listeners;
-	s_havok_entity_reference_list constraints;
-	s_havok_entity_reference_list actions;
-
-	void havok_entity_compact_constraints();
-	void havok_entity_compact_actions();
-	void havok_entity_compact_reference_lists();
-};
 
 // @retail 0x30d320
 void c_havok_entity_list_compactor::havok_entity_compact_constraints()

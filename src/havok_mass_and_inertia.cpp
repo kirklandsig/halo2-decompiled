@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Havok combines the volume, mass, centre of mass and inertia of parts in a common frame.
 #include <xmmintrin.h>
+#include "havok_constraint_builders.h"
 #include "havok_matrix_add.h"
 #include "havok_mass_and_inertia.h"
 
@@ -24,19 +25,6 @@ void __cdecl havok_inertia_add_point_mass(float const *point, float mass, float 
 	inertia[8] -= mass * point[0] * point[2];
 	inertia[2] = inertia[8];
 }
-
-struct c_transformed_point
-{
-	__m128 value;
-	void transform(const void *matrix, const __m128 *point);
-};
-
-struct s_havok_rotation_matrix
-{
-	__m128 columns[3];
-	// Express the tensor in the new frame by computing R * M * R^T.
-	void havok_tensor_turn_by_rotation(hkRotation const *rotation);
-};
 
 static inline __m128 havok_vector_repeat_mass(float value)
 {
@@ -77,9 +65,9 @@ long __cdecl havok_parts_sum_mass_and_inertia(s_physics_mass_array const *array,
 	for (int part = 0; part < array->size; part++)
 	{
 		s_havok_rotation_matrix inertia;
-		inertia.columns[0] = array->data[part].mass.inertia.m_col0.m_quad;
-		inertia.columns[1] = array->data[part].mass.inertia.m_col1.m_quad;
-		inertia.columns[2] = array->data[part].mass.inertia.m_col2.m_quad;
+		inertia.columns.m_col0.m_quad = array->data[part].mass.inertia.m_col0.m_quad;
+		inertia.columns.m_col1.m_quad = array->data[part].mass.inertia.m_col1.m_quad;
+		inertia.columns.m_col2.m_quad = array->data[part].mass.inertia.m_col2.m_quad;
 		inertia.havok_tensor_turn_by_rotation((hkRotation const *)&array->data[part].transform.m_rotation);
 
 		// Shift the rotated tensor from this part's centre to the combined centre of mass.

@@ -9,6 +9,7 @@
 #include "real_math_types.h"
 #include "havok_components.h"
 #include "havok_contact_queries.h"
+#include "havok_query_collector.h"
 #include "matrix_transform.h"
 #include "contact_shape.h"
 #include "dot_product_jki.h"
@@ -22,7 +23,6 @@
 #include "havok_contact_properties.h"
 #include "structure_surface_velocity.h"
 
-#define k_query_contact_entry_size 0x30
 #define k_distance_query_inline_contact_count 8
 #define k_sse_exception_status_mask 0x3f
 #define k_sphere_set_result_group_size 8
@@ -38,60 +38,7 @@ enum
 	k_shape_user_data_maximum_number = 16
 };
 
-/* The collector base releases eight bytes. The array collector separately releases
-   its 48-byte contact entries unless the capacity's high bit marks borrowed storage. */
-struct s_batch_contact;
-
-class c_query_collector
-{
-public:
-	virtual ~c_query_collector() {}
-	virtual void collect(s_batch_contact const *) = 0;
-	static void operator delete(void *block)
-	{
-		g_havok_memory_allocator->release_block((long)block, sizeof(c_query_collector), 0x1a);
-	}
-	real maximum;
-};
-
 // @retail 0x1827d0 deleting c_query_collector
-
-struct s_query_collector_entries
-{
-	void *data;
-	long count;
-	dword capacity_and_flags;
-	~s_query_collector_entries()
-	{
-		if (!(capacity_and_flags & k_havok_array_unowned_flag))
-		{
-			g_havok_memory_allocator->release_block((long)data,
-				(capacity_and_flags & k_havok_array_capacity_mask) * k_query_contact_entry_size,
-				k_havok_array_block_tag);
-		}
-	}
-};
-
-struct s_havok_found_contact;
-class c_havok_contact_array_writer
-{
-public:
-	void havok_contact_array_append(s_havok_found_contact const *source);
-};
-
-class c_query_array_collector : public c_query_collector
-{
-public:
-	virtual ~c_query_array_collector();
-	/* Appends each contact to the entry array.
-	   Explosion damage uses the closest point from these contacts to calculate falloff. */
-	virtual void collect(s_batch_contact const *contact)
-	{
-		((c_havok_contact_array_writer *)this)->havok_contact_array_append((s_havok_found_contact const *)contact);
-	}
-	byte unknown08[8];
-	s_query_collector_entries entries;
-};
 
 // Releases the collector's contact entries if the array owns its storage.
 // @retail 0x181a10 deleting
@@ -256,16 +203,6 @@ void __stdcall havok_component_query_ground_contacts(long component_index, real 
 		_control87(k_fpu_default_control, k_fpu_all_control_mask);
 	}
 }
-
-class c_havok_bounds_volume_ray_query
-{
-public:
-	void cast_ray(s_bounded_ray const *ray, c_query_callback *callback);
-	bool havok_bounded_ray_find_nearest(struct s_vehicle_ray *ray_data, long excluded_component);
-	byte unknown00[0x60];
-	__m128 lower;
-	__m128 upper;
-};
 
 static inline real query_coordinate_pin(real value, real lower, real upper)
 {

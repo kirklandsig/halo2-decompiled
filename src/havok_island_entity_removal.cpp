@@ -21,7 +21,8 @@ public:
 	virtual long slot_5() { return 0; }
 };
 
-class c_havok_indexed_island_entity : public c_havok_referenced_object
+// This view of c_havok_indexed_island_entity uses the reference-counted base to match the original's code.
+class c_havok_indexed_island_entity_view : public c_havok_referenced_object
 {
 public:
 	virtual void slot_1() {}
@@ -69,28 +70,9 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-class c_havok_entity_island
-{
-public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3(c_havok_indexed_island_entity *entity, s_havok_constraint_info *amount) {}
-	virtual void slot_4(long change) {}
-
-	char unknown4[0x24];
-	bool dirty;
-	char unknown29[0x13];
-	c_havok_indexed_island_entity **entities;
-	int entity_count;
-	char unknown44[0x14];
-
-	void havok_island_remove_entity(c_havok_indexed_island_entity *entity);
-};
-
 // The last entity takes the vacant slot and its index, so removal can change the order of entities.
 // @retail 0x316000
-void c_havok_entity_island::havok_island_remove_entity(c_havok_indexed_island_entity *entity)
+void c_havok_entity_island::havok_island_remove_entity(c_havok_indexed_island_entity_view *entity)
 {
 	entities[entity->index] = entities[entity_count - 1];
 	entities[entity->index]->index = entity->index;

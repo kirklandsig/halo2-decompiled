@@ -1060,11 +1060,6 @@ bool weather_particles_set_shader(bool alternate)
 	return true;
 }
 
-struct s_screen_point
-{
-	short x, y;
-};
-
 // Draws a line strip of one color through a list of screen points. The device takes the color with red and
 // blue exchanged.
 // @retail 0x1ed70

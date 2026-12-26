@@ -4,46 +4,13 @@
 // with its own bodies, actions, constraints and collision pairs.
 #include "havok_growable_array.h"
 #include "havok_stack_arrays.h"
+#include "havok_sweep_search.h"
 #include "havok_island_groups.h"
 #include "havok_simulation_island.h"
+#include "havok_world_step.h"
 
 #define k_action_inline_body_capacity 16
 #define k_initial_pairs_per_action 4
-
-struct s_havok_long_array
-{
-	long *data;
-	long size;
-	unsigned long capacity_and_flags;
-
-	s_havok_long_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
-	~s_havok_long_array()
-	{
-		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
-		{
-			g_havok_block_allocator->release_block(data,
-				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), k_havok_array_block_tag);
-		}
-	}
-};
-
-// The allocator's stack supplies four-byte entries. havok_axis_sweep.cpp manages the stack block.
-struct s_havok_stack_long_array : s_havok_long_array
-{
-	long *stack_block;
-	long stack_capacity;
-
-	s_havok_stack_long_array(long capacity);
-	~s_havok_stack_long_array();
-};
-
-struct s_havok_body_connection_list;
-
-class c_havok_island_connectivity
-{
-public:
-	void havok_island_list_connected_bodies(s_havok_body_connection_list *pairs) const;
-};
 
 class c_havok_split_island;
 
@@ -201,18 +168,6 @@ public:
 		bool const taken = index == NONE;
 		return taken;
 	}
-};
-
-HAVOK_GROWABLE_ARRAY(s_havok_island_pointer_array, c_havok_split_island *);
-
-class c_havok_world_stepper
-{
-public:
-	char unknown0[8];
-	s_havok_island_pointer_array islands;
-
-	void havok_world_split_disconnected_islands();
-	void havok_world_split_island(c_havok_split_island *island);
 };
 
 // The initial buffer allows four pairs per action and one per constraint or collision link.

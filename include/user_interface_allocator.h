@@ -3,7 +3,15 @@
 #ifndef USER_INTERFACE_ALLOCATOR_H
 #define USER_INTERFACE_ALLOCATOR_H
 
-class c_user_interface_allocator;
+#include "data_array.h"
+
+/* The browser passes this allocator to a search as a c_data_allocator. */
+class c_user_interface_allocator : public c_data_allocator
+{
+public:
+	virtual void *allocate(long size);
+	virtual void deallocate(void *block);
+};
 
 extern c_user_interface_allocator g_ui_pool_allocator;
 

@@ -4,18 +4,13 @@
 #include "havok_reference_base.h"
 #include "havok_buffered_writer.h"
 
-enum e_havok_allocation_tag
-{
-	_havok_allocation_tag_stream = 0x15
-};
-
 extern "C" void __stdcall OutputDebugStringA(char const *text);
 
 // @retail 0x2d7860
 void __cdecl havok_stream_free_block(void *object)
 {
 	g_havok_block_allocator->release_block(object,
-		((c_havok_reference_base *)object)->size_and_flags, _havok_allocation_tag_stream);
+		((c_havok_reference_base *)object)->size_and_flags, k_havok_stream_memory_class);
 }
 
 // The seven slots at 0x411d3c follow the stream writer interface. Writes go straight
@@ -26,14 +21,14 @@ public:
 	static void *operator new(unsigned int size)
 	{
 		c_havok_debug_writer *object = (c_havok_debug_writer *)g_havok_block_allocator->allocate_block(
-			size, _havok_allocation_tag_stream);
+			size, k_havok_stream_memory_class);
 		object->size_and_flags = (unsigned short)size;
 		return object;
 	}
 	static void operator delete(void *object)
 	{
 		g_havok_block_allocator->release_block(object,
-			((c_havok_debug_writer *)object)->size_and_flags, _havok_allocation_tag_stream);
+			((c_havok_debug_writer *)object)->size_and_flags, k_havok_stream_memory_class);
 	}
 	virtual s_havok_stream_status status() { return true; }
 	virtual int write(void const *bytes, int count);

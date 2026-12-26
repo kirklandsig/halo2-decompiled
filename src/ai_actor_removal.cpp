@@ -10,13 +10,16 @@
 #include "ai_actor_removal.h"
 #include "ai.h"
 
-/* The this pointer is the index of the actor: it is a member function to match the original's calling
-   convention (actor_lifecycle.cpp). */
-class c_actor_removal
+// The this pointer is the index of the actor: it is a member function to match the original's calling convention.
+// This view of c_actor_removal in actor_lifecycle.cpp declares the method without noinline to match the original's
+// code.
+#define c_actor_removal_call_view c_actor_removal
+class c_actor_removal_call_view
 {
 public:
 	void actor_remove_with_objects(bool free_immediately);
 };
+#undef c_actor_removal_call_view
 
 /* Save the next link before the caller removes the current actor from the squad. */
 PRIVATE inline s_actor_datum *ai_squad_actor_next(s_squad_actor_iterator *iterator)

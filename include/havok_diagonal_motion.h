@@ -116,4 +116,34 @@ CHECK_OFFSET(c_havok_diagonal_inertia_motion, saved_linear, 0xc0);
 CHECK_OFFSET(c_havok_diagonal_inertia_motion, diagonal, 0xe0);
 CHECK_SIZE(c_havok_mean_velocity_motion, 0x110);
 
+/* Both diagonal motions share the pose step and the saved velocities it uses for interpolation. */
+class c_havok_diagonal_motion_step : public c_havok_motion_dispatch_base
+{
+public:
+	__m128 saved_linear;
+	__m128 saved_angular;
+
+	void havok_diagonal_motion_integrate_pose(float const *step);
+
+	HAVOK_MOTION_STEP
+};
+
+CHECK_SIZE(c_havok_motion_dispatch_base, 0xc0);
+CHECK_OFFSET(c_havok_diagonal_motion_step, sweep_radius, 0xc);
+CHECK_OFFSET(c_havok_diagonal_motion_step, local_centre_inverse_mass, 0x20);
+CHECK_OFFSET(c_havok_diagonal_motion_step, rotation, 0x30);
+CHECK_OFFSET(c_havok_diagonal_motion_step, world_linear_velocity, 0x40);
+CHECK_OFFSET(c_havok_diagonal_motion_step, world_angular_velocity, 0x50);
+CHECK_OFFSET(c_havok_diagonal_motion_step, previous_centre_and_sweep, 0x60);
+CHECK_OFFSET(c_havok_diagonal_motion_step, world_centre_and_fraction, 0x70);
+CHECK_OFFSET(c_havok_diagonal_motion_step, transform_rotation, 0x80);
+CHECK_OFFSET(c_havok_diagonal_motion_step, transform_translation, 0xb0);
+CHECK_OFFSET(c_havok_diagonal_motion_step, saved_linear, 0xc0);
+CHECK_OFFSET(c_havok_diagonal_motion_step, saved_angular, 0xd0);
+CHECK_SIZE(c_havok_diagonal_motion_step, 0xe0);
+
+CHECK_LAYOUT(offsetof(c_havok_diagonal_inertia_motion, saved_linear) == offsetof(c_havok_diagonal_motion_step, saved_linear) &&
+	offsetof(c_havok_diagonal_inertia_motion, saved_angular) == offsetof(c_havok_diagonal_motion_step, saved_angular) &&
+	offsetof(c_havok_diagonal_inertia_motion, diagonal) == sizeof(c_havok_diagonal_motion_step));
+
 #endif

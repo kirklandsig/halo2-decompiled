@@ -3,42 +3,14 @@
 // Replacing it updates both the query settings and the copy used during a step.
 #include "havok_default_filter.h"
 #include "havok_reference.h"
-
-class c_havok_collision_group_filter;
-
-struct s_havok_world_option
-{
-	byte is_enabled;
-};
+#include "havok_world_view.h"
+#include "havok_world_option.h"
+#include "havok_world_refresh_pairs.h"
 
 class c_havok_filter_disposer
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
-};
-
-struct s_havok_collision_filter_slot
-{
-	long field_0;
-	c_havok_collection_collision_filter *filter;
-};
-
-class c_havok_world_pair_refresher
-{
-public:
-	void havok_world_refresh_collision_pairs();
-};
-
-class c_havok_world
-{
-public:
-	char unknown0[0xcc];
-	s_havok_collision_filter_slot *collision_input;
-	c_havok_default_collision_filter *collision_filter;
-	char unknownd4[0x144 - 0xd4];
-	c_havok_collection_collision_filter *step_collision_filter;
-
-	void havok_world_set_collision_filter(c_havok_collision_group_filter *filter, s_havok_world_option refresh);
 };
 
 // A null filter restores the default, which accepts all pairs and ray tests. The refresh

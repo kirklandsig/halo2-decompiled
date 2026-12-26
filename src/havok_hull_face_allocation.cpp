@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // The penetration hull grows by joining a new vertex to each edge along the horizon.
 
-#include <xmmintrin.h>
+#include "havok_penetration_hull.h"
 #include "havok_referenced_objects.h"
 
 #define k_havok_hull_inline_face_capacity 100
@@ -63,37 +63,6 @@ void c_havok_hull_face_pool::havok_hull_allocate_faces(s_havok_hull_face_batch *
 		count--;
 	}
 }
-
-
-struct s_havok_hull_half_edge;
-struct s_havok_penetration_hull_face;
-
-struct s_havok_hull_fan_vertex
-{
-	__m128 position;
-	s_havok_hull_half_edge *horizon_edge;
-	char unknown14[0xc];
-};
-
-struct s_havok_hull_fan_faces
-{
-	s_havok_penetration_hull_face **faces;
-	int count;
-};
-
-class c_havok_penetration_hull
-{
-public:
-	char unknown0[0x1b0];
-	s_havok_penetration_hull_face *faces;
-	int face_count;
-	char unknown1b8[0x2100 - 0x1b8];
-	s_havok_hull_fan_vertex *vertices;
-	int vertex_count;
-
-	int havok_hull_link_horizon_fan(s_havok_hull_fan_faces const *new_faces, void const *unused, s_havok_hull_half_edge *horizon, s_havok_hull_fan_vertex const *const *apex);
-	int havok_hull_expand_with_vertex(long horizon_edge_count, s_havok_hull_half_edge *horizon, __m128 const *position);
-};
 
 // The temporary list holds up to 100 face pointers inline.
 struct s_havok_hull_expansion_faces

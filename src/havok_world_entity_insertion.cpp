@@ -3,11 +3,14 @@
 // If the entity has a shape, the broad phase finds the overlaps it creates.
 
 #include "havok_world_membership_events.h"
+#include "havok_components.h"
+#include "havok_entity_reinsertion.h"
 
-class hkEntity;
 struct s_havok_event_listener_groups;
 
-struct s_havok_world_entity
+// The entity as it enters the world: with its count of references and its ID.
+#define s_havok_entering_entity_view s_havok_world_entity
+struct s_havok_entering_entity_view
 {
 	char unknown0[6];
 	unsigned short reference_count;
@@ -16,13 +19,7 @@ struct s_havok_world_entity
 	char unknown24[0x40 - 0x24];
 	bool fixed;
 };
-
-class c_havok_entity_inserter
-{
-public:
-	void havok_world_assign_entity_island(s_havok_world_entity *member);
-	void havok_broadphase_insert_entity(s_havok_world_entity *member);
-};
+#undef s_havok_entering_entity_view
 
 // Fixed entity IDs count down from 0x0fffffff. Other entities and query volumes share
 // the counter that starts at 1 and counts up.
@@ -33,12 +30,6 @@ struct s_havok_world_id_counters
 	char unknown12d[0x130 - 0x12d];
 	long next_id;
 	long next_fixed_id;
-};
-
-class hkWorld
-{
-public:
-	hkEntity *entity_world_insert(hkEntity *entity);
 };
 
 // The world stays locked while it updates the island and the broad phase. It restores the

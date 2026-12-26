@@ -37,12 +37,15 @@ inline int havok_world_find_volume(s_havok_volumes const &objects, c_havok_overl
 	return NONE;
 }
 
-class c_contact_query_world : public s_havok_volume_overlap_world
+// This view of c_contact_query_world has the world's broad phase and its list of volumes.
+#define c_contact_query_world_volumes_view c_contact_query_world
+class c_contact_query_world_volumes_view : public s_havok_volume_overlap_world
 {
 public:
 	void *add(void *volume);
 	void remove(void *volume);
 };
+#undef c_contact_query_world_volumes_view
 
 // A placed shape needs the world's collision tolerance to compute its bounds. Both object IDs
 // determine pair order. The world takes a reference after overlap callbacks and before insertion listeners run.

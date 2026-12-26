@@ -3,6 +3,7 @@
 // The alternative pass in havok_contact_time_search.cpp also delivers empty results.
 #include "havok_contact_stack_storage.h"
 #include "havok_timer_marks.h"
+#include "havok_island_step.h"
 #include "havok_collision_listeners.h"
 
 #define k_collidable_endpoint_offset 0x10
@@ -67,21 +68,6 @@ struct s_havok_narrow_phase_settings
 {
 	char unknown0[0x23e];
 	bool uses_contact_time_search;
-};
-
-class c_havok_island_collision_detection
-{
-public:
-	char unknown0[0x20];
-	s_havok_narrow_phase_settings *world;
-	char unknown24[0x68 - 0x24];
-	s_havok_narrow_phase_pair *pairs;
-	long pair_count;
-
-	void havok_broad_phase_sweep_island(void const *broadphase, void const *input);
-	void havok_narrow_phase_search_pairs(void const *input);
-	void havok_narrow_phase_collide_pairs(void const *input);
-	void havok_island_detect_collisions(void const *broadphase, void const *input);
 };
 
 // This pass skips pairs without agents and tests the others at their current poses.

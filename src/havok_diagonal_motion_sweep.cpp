@@ -2,9 +2,26 @@
 // A force produces torque when its line of action misses the centre of mass. During a sweep, the body uses
 // its saved velocities to reconstruct the pose at a requested fraction of the step.
 #include "havok_diagonal_motion.h"
-#include "havok_motion_force_view.h"
 #include "layout_checks.h"
+#include "havok_motion_integration.h"
 
+// This view of c_havok_diagonal_inertia_motion has the force and the torque that wait for the next update. Its
+// diagonal is one vector here.
+class c_havok_motion_force_view : public c_motion_fields
+{
+public:
+	__m128 saved_linear;
+	__m128 saved_angular;
+	__m128 diagonal; /* Three inverse moments in body axes and the inverse mass. */
+	__m128 force;
+	__m128 torque; /* The fourth lane flags pending torque. */
+
+	/* Accumulates the force and the torque from its world point of application about the center of mass. */
+	void add_force_at(__m128 const &added_force, __m128 const &point);
+
+	/* Rewinds the stored fraction and advances by fraction times delta_time in seconds, without clamping. */
+	void interpolate_sweep(float fraction, float delta_time);
+};
 CHECK_SIZE(c_havok_motion_force_view, 0x110);
 CHECK_OFFSET(c_havok_motion_force_view, force, 0xf0);
 CHECK_OFFSET(c_havok_motion_force_view, torque, 0x100);

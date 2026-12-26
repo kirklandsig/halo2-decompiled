@@ -2,22 +2,7 @@
 // The convex welder checks candidates against nearer contacts and points already in each
 // part's contact manifold. Hidden candidates move to the end of the array so the welder
 // can still refresh every part's manifold.
-#include <xmmintrin.h>
-
-struct s_havok_welded_contact_answer
-{
-	char value;
-
-	s_havok_welded_contact_answer(bool value_) : value((char)value_) {}
-};
-
-struct s_havok_welding_surface_ray
-{
-	__m128 start;
-	__m128 direction;
-};
-
-struct s_havok_weld_limits;
+#include "havok_weld_entry.h"
 
 // A swap copies all four components together, including the separation stored in a surface point.
 struct s_havok_weld_vector
@@ -33,17 +18,17 @@ struct s_havok_weld_vector
 	}
 };
 
-struct s_havok_weld_surface
+// This view of s_havok_weld_surface uses the swap's vector constructors to match the original's code.
+struct s_havok_weld_surface_view
 {
 	s_havok_weld_vector point;
 	s_havok_weld_vector direction;
 
-	s_havok_weld_surface() {}
+	s_havok_weld_surface_view() {}
 };
 
-// Culling swaps whole candidates using vector copies. The convex welder groups the first
-// four vectors and two floats as a contact and reads the agent and child geometry as pointers.
-struct s_havok_weld_candidate
+// This view of s_havok_weld_candidate copies the vectors separately and the pointers as words to match the original's code.
+struct s_havok_weld_candidate_view
 {
 	s_havok_weld_vector local_normal;
 	s_havok_weld_vector local_point_a;
@@ -51,7 +36,7 @@ struct s_havok_weld_candidate
 	float weight;
 	s_havok_weld_vector local_point_b;
 	s_havok_weld_vector world_normal;
-	s_havok_weld_surface surface;
+	s_havok_weld_surface_view surface;
 	long agent;
 	long child_geometry;
 	long shape_key;
@@ -61,17 +46,9 @@ struct s_havok_weld_candidate
 	char has_contact;
 };
 
-struct s_havok_weld_range
-{
-	s_havok_weld_candidate *data;
-};
-
-class c_havok_contact_welding_test
-{
-public:
-	s_havok_welded_contact_answer havok_weld_contact_is_visible(s_havok_welding_surface_ray const *ray, s_havok_weld_surface const *surface, s_havok_weld_limits const *limits);
-	int havok_weld_cull_hidden_contacts(s_havok_welding_surface_ray const *ray, s_havok_weld_range *entries, int first, int end, s_havok_weld_limits const *limits);
-};
+CHECK_SIZE(s_havok_weld_surface_view, sizeof(s_havok_weld_surface));
+CHECK_OFFSET(s_havok_weld_candidate_view, surface, 0x50);
+CHECK_SIZE(s_havok_weld_candidate_view, sizeof(s_havok_weld_candidate));
 
 // The range starts at first and excludes end. The return value is the new end index.
 // After a swap the loop rechecks the current slot if it is still in range.
@@ -80,12 +57,12 @@ int c_havok_contact_welding_test::havok_weld_cull_hidden_contacts(s_havok_weldin
 {
 	for (int i = first; i < end;)
 	{
-		s_havok_weld_candidate *data = entries->data;
-		if (data[i].is_weldable == 1 && !havok_weld_contact_is_visible(ray, &data[i].surface, limits).value)
+		s_havok_weld_candidate_view *data = (s_havok_weld_candidate_view *)entries->data;
+		if (data[i].is_weldable == 1 && !havok_weld_contact_is_visible(ray, (s_havok_weld_surface const *)&data[i].surface, limits).value)
 		{
-			s_havok_weld_candidate &last = data[end - 1];
-			s_havok_weld_candidate &current = data[i];
-			s_havok_weld_candidate hidden(current);
+			s_havok_weld_candidate_view &last = data[end - 1];
+			s_havok_weld_candidate_view &current = data[i];
+			s_havok_weld_candidate_view hidden(current);
 			current = last;
 			last = hidden;
 			end--;

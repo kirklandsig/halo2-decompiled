@@ -113,6 +113,34 @@ public:
 	c_havok_transform_child_agent *child_agent;
 };
 
+struct s_havok_transform_query_side;
+struct s_havok_transform_contact_array;
+struct s_havok_swapped_cast_query;
+class c_havok_typed_shape_view;
+
+/* The child agent handles both body orders. Reversing the pair flips only new contact normals. */
+class c_havok_transform_agent_view : public c_havok_transform_child_view
+{
+public:
+	void havok_transform_agent_collect_contacts(s_havok_transform_query_side const *description,
+		long other, long input, long hits);
+	void havok_transform_agent_linear_cast(s_havok_transform_query_side const *description,
+		long other, long input, long cast_collector, long start);
+	void havok_transform_agent_collect_contacts_swapped(long other, s_havok_transform_query_side const *description,
+		long input, s_havok_transform_contact_array **hits);
+};
+
+CHECK_OFFSET(c_havok_transform_agent_view, child_agent, 0xc);
+
+/* With the wrapper second, the cast reverses direction before querying the child. */
+class c_havok_transform_agent_swapped_view : public c_havok_transform_agent_view
+{
+public:
+	void havok_transform_agent_linear_cast_swapped(c_havok_typed_shape_view **other,
+		s_havok_transform_query_side const *description, s_havok_swapped_cast_query const *query,
+		void *collector, void *start_collector);
+};
+
 /* Compose the child transform with its parent before testing the child for overlap. */
 class c_havok_transform_overlap_view : public c_havok_transform_child_view
 {
@@ -313,5 +341,17 @@ public:
 /* Returns the agent chosen by the input dispatcher for this ordered pair of shapes. */
 c_havok_part_agent *__cdecl havok_create_pair_agent(
 	void const *first_body, void const *second_body, void const *input, void *contact_manager);
+
+/* The agent of one child of a tree. Slot 2 finds closest points, slot 3 casts along a path and slot 4
+   processes contacts. */
+class c_havok_part_agent
+{
+public:
+	virtual void slot_0() {}
+	virtual void slot_1() {}
+	virtual void slot_2(void const *a, void const *b, void const *input, void *collector) {}
+	virtual void slot_3(void const *a, void const *b, void const *input, void *collector, void *second_collector) {}
+	virtual void slot_4(void const *a, void const *b, void const *input, void *collector) {}
+};
 
 #endif

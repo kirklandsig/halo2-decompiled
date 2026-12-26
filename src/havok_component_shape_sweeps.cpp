@@ -5,6 +5,7 @@
 #include "havok_shape_type_names.h"
 #include "havok_shape_extents.h"
 #include "havok_components.h"
+#include "physics_allocator.h"
 #include "havok_reference.h"
 #include "child_transform_placement.h"
 #include <new>
@@ -28,48 +29,6 @@ enum
 	k_child_shape_buffer_quads = 16
 };
 
-struct s_extent_bounds
-{
-	__m128 lower;
-	__m128 upper;
-};
-
-class c_extent_shape
-{
-public:
-	virtual void slot0() {}
-	virtual void slot1() {}
-	virtual void slot2() {}
-	virtual void slot3() {}
-	virtual void slot4() {}
-	virtual long shape_kind() { return 0; }
-	virtual void bounds(s_extent_transform const *transform, real tolerance, s_extent_bounds *result) {}
-	virtual void slot7() {}
-	virtual void slot8() {}
-	virtual void slot9() {}
-	virtual void slot10() {}
-	virtual long first_key() { return NONE; }
-	virtual long next_key(long key) { return NONE; }
-	virtual c_extent_shape *child(long key, void *buffer) { return 0; }
-	virtual void slot14() {}
-	virtual long vertex_count() { return 0; }
-};
-
-class c_havok_block_allocator
-{
-public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
-	virtual void slot3() = 0;
-	virtual void *allocate_block(long size, long category) = 0;
-};
-
-class c_physics_shape_list
-{
-public:
-	c_physics_shape_list(c_havok_reference_counted **shapes, long count);
-};
 class hkShape;
 
 // Sweeps query the child as an extent shape before wrapping it in another c_child_transform.
@@ -121,7 +80,7 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
 						(c_havok_reference_counted *)havok_shape_create_swept_child(
 							(long)((s_havok_transformed_child *)child_shape)->child, owner_body, speed_threshold);
 					void *convex_wrapper_block =
-						((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(
+						((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(
 							sizeof(c_child_transform), k_child_transform_allocation_tag);
 					c_child_transform *convex_wrapper = convex_wrapper_block ?
 						new (convex_wrapper_block) c_child_transform(swept_convex_child) : NULL;
@@ -136,7 +95,7 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
 					c_havok_reference_counted *swept_nested_child =
 						(c_havok_reference_counted *)havok_shape_build_swept_tree(nested_shape, owner_body, width_fraction);
 					void *nested_wrapper_block =
-						((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(
+						((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(
 							sizeof(c_child_transform), k_child_transform_allocation_tag);
 					c_child_transform *nested_wrapper = nested_wrapper_block ?
 						new (nested_wrapper_block) c_child_transform(swept_nested_child) : NULL;
@@ -158,7 +117,7 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
 			}
 			child_count++;
 		}
-		void *list_block = ((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(k_physics_shape_list_size, 0x22);
+		void *list_block = ((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(k_physics_shape_list_size, 0x22);
 		((c_havok_reference_counted *)list_block)->allocation_size = k_physics_shape_list_size;
 		result = (c_extent_shape *)new (list_block) c_physics_shape_list((c_havok_reference_counted **)children, child_count);
 		// The list holds its own references. Bounding volumes were not made here, so there is none to drop.
@@ -174,7 +133,7 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
 		c_havok_reference_counted *swept_child = (c_havok_reference_counted *)havok_shape_create_swept_child(
 			(long)((s_havok_transformed_child *)shape)->child, owner_body, speed_threshold);
 		void *wrapper_block =
-			((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(
+			((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(
 				sizeof(c_child_transform), k_child_transform_allocation_tag);
 		c_child_transform *wrapper = wrapper_block ? new (wrapper_block) c_child_transform(swept_child) : NULL;
 		wrapper->transform = ((s_havok_transformed_child *)shape)->transform;

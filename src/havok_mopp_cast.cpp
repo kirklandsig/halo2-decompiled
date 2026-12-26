@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // MOPP queries use the tree as the second body. Closest-point queries can reverse the pair,
 // while linear casts sweep the moving body's bounding box through the tree's grid.
+#include "havok_query_transform.h"
 #include "havok_timer_marks.h"
 #include "havok_grid_sweep.h"
 #include "havok_flip_collectors.h"
@@ -35,19 +36,6 @@ void __cdecl havok_mopp_query_closest_points_swapped(s_havok_child_query_body co
 	c_havok_flip_point_collector collector((c_havok_collision_point_collector *)point_collector);
 	havok_tree_query_closest_points(other_body, mopp_body, input, &collector);
 }
-
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-	void inverse_product(const c_query_transform *a, const c_query_transform *b);
-};
-
-struct s_havok_turned_direction
-{
-	__m128 value;
-	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
-};
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 

@@ -205,6 +205,7 @@ public:
 
 CHECK_SIZE(s_havok_swept_shape_description, 0x14);
 CHECK_OFFSET(s_havok_swept_shape_description, child, 8);
+CHECK_OFFSET(c_havok_swept_shape, size_and_flags, 4);
 CHECK_OFFSET(c_havok_swept_shape, sweep_offset, 0x10);
 CHECK_OFFSET(c_havok_swept_shape, child, 0x30);
 CHECK_OFFSET(c_havok_swept_shape, owner_body, 0x34);

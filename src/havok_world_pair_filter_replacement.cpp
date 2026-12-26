@@ -3,6 +3,7 @@
 // It consults this filter when adding a pair or rebuilding its collision agent on waking.
 
 #include "havok_reference.h"
+#include "havok_world_view.h"
 
 class c_havok_counted_world_filter
 {
@@ -14,15 +15,6 @@ public:
 	unsigned short reference_count;
 };
 
-class c_havok_world
-{
-public:
-	char field_0[0x250];
-	c_havok_counted_world_filter *held;
-
-	void havok_world_set_pair_filter(unsigned char *filter);
-};
-
 // The caller supplies a nonnull filter. Taking its reference first keeps the filter alive
 // if the caller installs the same one again.
 // @retail 0x30c1a0
@@ -30,7 +22,7 @@ void c_havok_world::havok_world_set_pair_filter(unsigned char *filter)
 {
 	c_havok_counted_world_filter *replacement = (c_havok_counted_world_filter *)filter;
 	replacement->reference_count++;
-	c_havok_counted_world_filter *old = held;
+	c_havok_counted_world_filter *old = held_pair_filter;
 	old->reference_count--;
 	if (old->reference_count == 0)
 	{
@@ -43,5 +35,5 @@ void c_havok_world::havok_world_set_pair_filter(unsigned char *filter)
 			old->destroy(1);
 		}
 	}
-	held = replacement;
+	held_pair_filter = replacement;
 }

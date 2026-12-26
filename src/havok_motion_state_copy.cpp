@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // A rigid body can copy its motion state to another body or update it from a new transform.
 #include "motion_dispatch.h"
+#include "havok_query_transform.h"
+#include "havok_quaternions.h"
 
 // The nine vectors at offsets 0x30 through 0xb0 leave the destination's mass and damping unchanged.
 // @retail 0x319950
@@ -16,28 +18,6 @@ void c_motion_dispatch::snapshot_into(c_motion_dispatch *destination) const
 	destination->state.vectors[7] = state.vectors[7];
 	destination->state.vectors[8] = state.vectors[8];
 }
-
-struct hkRotation;
-
-// The four components hold the quaternion derived from the rotation matrix.
-class c_component_rotation
-{
-public:
-	__m128 value;
-	void set(hkRotation const &rotation);
-};
-
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
-struct c_transformed_point
-{
-	__m128 value;
-	void transform(const void *matrix, const __m128 *point);
-};
 
 inline void c_motion_orientation::set(hkRotation const &matrix)
 {

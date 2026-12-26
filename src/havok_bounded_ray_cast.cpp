@@ -62,19 +62,6 @@ struct s_havok_ray_filter_owner
 	char *filter;
 };
 
-// a box-shaped query volume with its list of bodies
-class c_havok_bounds_volume_ray_query
-{
-public:
-	char unknown0[8];
-	s_havok_ray_filter_owner *filter_owner;
-	char unknown0c[0x74];
-	s_havok_bounded_ray_body **bodies;
-	long body_count;
-
-	void cast_ray(s_bounded_ray const *ray, c_query_callback *callback);
-};
-
 // Takes a point into the transform's frame: subtracts the position, then applies the transposed axes.
 static __forceinline __m128 havok_ray_endpoint_to_local(s_havok_ray_body_transform const &transform, __m128 const &point)
 {

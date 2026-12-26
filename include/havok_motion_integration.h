@@ -4,6 +4,7 @@
 #ifndef HAVOK_MOTION_INTEGRATION_H
 #define HAVOK_MOTION_INTEGRATION_H
 #include "havok_motion_base.h"
+#include "havok_quaternions.h"
 
 #define k_havok_motion_keep_lane 0xffffffff
 #define k_havok_motion_half_step 0.5f
@@ -15,40 +16,6 @@
 #else
 #define MOTION_UNROUNDED
 #endif
-
-/* The integrator normalizes the four components of the new orientation in place. */
-struct s_havok_rotation_quaternion
-{
-	__m128 components;
-	void havok_quaternion_normalize();
-};
-
-/* The integrator multiplies the angular velocity quaternion by the current orientation. */
-class c_havok_rotation_quaternion
-{
-public:
-	__m128 vector;
-
-	/* Apply right first, then left. The destination must be separate from both inputs. */
-	void havok_quaternion_multiply(
-		c_havok_rotation_quaternion const &left, c_havok_rotation_quaternion const &right);
-};
-
-/* The rotation of the body, with its scalar component last. */
-struct s_havok_quaternion
-{
-	__m128 v;
-};
-
-/* The quaternion step uses this vector for the rotated offset of the centre of mass. */
-struct s_havok_quaternion_rotated_vector
-{
-	__m128 v;
-
-	/* Rotate the input vector by the unit quaternion and store the result here. */
-	void havok_quaternion_rotate_vector(
-		s_havok_quaternion const &rotation, s_havok_quaternion_rotated_vector const &vector);
-};
 
 /* The integrator uses the same four lanes for arithmetic on velocities, centres and rotations. */
 struct s_havok_motion_vector

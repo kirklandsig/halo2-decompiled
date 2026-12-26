@@ -128,7 +128,7 @@ CHECK_OFFSET(s_replicated_weapon, loaded_round_count, 0x22c);
 
 c_turret_entity_definition g_simulation_entity_turret;
 
-#define OBJECT_HEADER(index) (&((s_object_header *)g_object_headers->data)[(index) & 0xFFFF])
+#define OBJECT_HEADER(index) (&((s_simulation_object_header *)g_object_headers->data)[(index) & 0xFFFF])
 #define OBJECT(index) (OBJECT_HEADER(index)->object)
 
 __declspec(noinline) void object_detach_simulation_entity(long object_index);
@@ -383,7 +383,7 @@ bool c_object_type_definition::v22(s_simulation_entity *entity, long data_size, 
 	if (entity->object_index != NONE)
 	{
 		// Reload the header after creation. A pending deletion prevents attachment.
-		if (!(((s_object_header *)((s_record_pool volatile *)g_object_headers)->data)
+		if (!(((s_simulation_object_header *)((s_record_pool volatile *)g_object_headers)->data)
 			[entity->object_index & 0xFFFF].flags & k_object_pending_deletion_flag))
 		{
 			object_attach_simulation_entity(entity->object_index, entity->identifier);
@@ -893,9 +893,9 @@ bool c_projectile_impact_effect_event::v11(long entity_count, long const *entiti
 long c_weapon_type::v27(long object_index, long requested_flags, long state_size, long state)
 {
 	s_simulation_weapon_state *update = (s_simulation_weapon_state *)state;
-	long object_offset = (object_index & 0xffff) * (int)sizeof(s_object_header);
+	long object_offset = (object_index & 0xffff) * (int)sizeof(s_simulation_object_header);
 	s_replicated_weapon *object = *(s_replicated_weapon **)(object_offset + g_object_headers->data +
-		offsetof(s_object_header, object));
+		offsetof(s_simulation_object_header, object));
 	long result = ((c_item_type *)this)->c_item_type::v27(object_index, requested_flags & k_item_update_mask,
 		sizeof(s_simulation_item_state), state);
 	dword requested_fields = requested_flags;
@@ -1559,12 +1559,12 @@ long c_projectile_type::v29(long data_size, s_entity_info *info, long *flags, lo
 		projectile_index = object_new_from_placement(creation);
 	if (projectile_index != NONE)
 	{
-		long offset = (projectile_index & 0xffff) * (int)sizeof(s_object_header);
-		byte *object = *(byte **)(g_object_headers->data + offset + offsetof(s_object_header, object));
+		long offset = (projectile_index & 0xffff) * (int)sizeof(s_simulation_object_header);
+		byte *object = *(byte **)(g_object_headers->data + offset + offsetof(s_simulation_object_header, object));
 		object[offsetof(s_object_view, map_item_index)] = info->map_item_index;
 		if (fields->projectile.has_speed_override)
 		{
-			object = *(byte **)(g_object_headers->data + offset + offsetof(s_object_header, object));
+			object = *(byte **)(g_object_headers->data + offset + offsetof(s_simulation_object_header, object));
 			dword_flag_set(&((s_projectile *)object)->projectile.flags, _projectile_speed_override_bit, true);
 		}
 		// Resolve the target entity locally. projectile_get_target_point uses the marker index
@@ -1585,7 +1585,7 @@ long c_projectile_type::v29(long data_size, s_entity_info *info, long *flags, lo
 		// Creation can set the tracer bit, so clear it if the sender did not.
 		if (!fields->projectile.is_tracer)
 		{
-			object = *(byte **)(g_object_headers->data + offset + offsetof(s_object_header, object));
+			object = *(byte **)(g_object_headers->data + offset + offsetof(s_simulation_object_header, object));
 			dword_flag_set(&((s_projectile *)object)->projectile.flags, _projectile_tracer_bit, false);
 		}
 	}

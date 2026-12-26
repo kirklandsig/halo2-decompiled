@@ -62,7 +62,6 @@
 
 #pragma intrinsic(memset, memcpy, memcmp)
 
-#include "session_lobby_screen_forward.h"
 #include "screen_ids.h"
 
 // Only the leader sees Start and Settings. They regain focus when the party is in the lobby,

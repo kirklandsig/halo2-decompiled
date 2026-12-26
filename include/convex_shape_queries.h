@@ -94,4 +94,30 @@ struct __declspec(novtable) c_convex_shape : c_model_shape
 CHECK_OFFSET(c_convex_shape, radius, 0xc);
 CHECK_SIZE(c_convex_shape, k_convex_shape_header_size);
 
+/* The reach query calls slot 12 for a support vertex. */
+class c_havok_convex_reach_view
+{
+public:
+	virtual void slot_0() {}
+	virtual void slot_1() {}
+	virtual void slot_2() {}
+	virtual void slot_3() {}
+	virtual void slot_4() {}
+	virtual void slot_5() {}
+	virtual void slot_6() {}
+	virtual void slot_7() {}
+	virtual void slot_8() {}
+	virtual void slot_9() {}
+	virtual void slot_10() {}
+	virtual void slot_11() {}
+	virtual void support(__m128 const *direction, __m128 *out) const {}
+
+	char unknown4[8];
+	float radius;
+
+	float reach(__m128 const *direction) const;
+};
+
+CHECK_LAYOUT(offsetof(c_havok_convex_reach_view, radius) == offsetof(c_convex_shape, radius));
+
 #endif

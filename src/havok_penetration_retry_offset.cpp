@@ -1,11 +1,7 @@
 // @flags /O2 /GL-
 // A penetration search shifts the second shape by a repeatable offset before trying again.
 
-class c_havok_random_vector_generator
-{
-public:
-	void havok_penetration_generate_retry_offset(long seed, float low, float high, float *out);
-};
+#include "havok_shape_penetration_test.h"
 
 // Only x, y and z are written, using successive values in a linear congruential sequence.
 // After the first retry, the caller seeds each retry with its attempt number. The lower offset

@@ -9,6 +9,16 @@ struct s_collision_surface_list;
 
 extern s_collision_surface_list *g_structure_collision_bsp;
 
+/* A collision surface of the level. Bit 3 of flags marks a breakable one, and bit is its place in the mask of
+   intact surfaces. */
+struct s_surface_flags
+{
+	byte unknown00[4];
+	byte flags;
+	byte bit;
+	byte unknown06[2];
+};
+
 /* Deletes the entities of the groups, except on a client, and forgets them. */
 void __fastcall breakable_surface_release_groups(void);
 

@@ -2,13 +2,8 @@
 // Havok scales all four components of a rotation quaternion to give it unit length.
 
 #include "base_definitions.h"
+#include "havok_quaternions.h"
 #include <xmmintrin.h>
-
-struct s_havok_rotation_quaternion
-{
-	__m128 components;
-	void havok_quaternion_normalize();
-};
 
 // One Newton step refines the reciprocal length estimate before it scales all four components.
 // @retail 0x1d8d60

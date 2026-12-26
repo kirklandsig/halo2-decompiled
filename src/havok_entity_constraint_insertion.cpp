@@ -3,6 +3,7 @@
 // constraints or actions may require their simulation islands to merge.
 
 #include "havok_growable_array.h"
+#include "havok_simulation_island.h"
 #include "havok_constraint_info.h"
 #include "havok_stack_arrays.h"
 
@@ -74,7 +75,9 @@ public:
 	c_havok_constraint_owner *owner;
 };
 
-struct s_havok_world_entity
+// The entity as reinsertion sees it: with its island, its constraints and its actions.
+#define s_havok_connected_entity_view s_havok_world_entity
+struct s_havok_connected_entity_view
 {
 	char unknown0[0x40];
 	bool fixed;
@@ -86,21 +89,7 @@ struct s_havok_world_entity
 	c_havok_entity_action **actions;
 	long action_count;
 };
-
-struct s_havok_owned_island_action;
-struct s_havok_detachable_island_action;
-
-class c_havok_island_membership
-{
-public:
-	void havok_island_add_action(s_havok_owned_island_action *member);
-};
-
-class c_havok_island_action_remover
-{
-public:
-	void havok_island_remove_action(s_havok_detachable_island_action *entry);
-};
+#undef s_havok_connected_entity_view
 
 struct s_havok_entity_connection
 {
@@ -110,7 +99,10 @@ struct s_havok_entity_connection
 
 HAVOK_GROWABLE_ARRAY(s_havok_island_merge_queue, s_havok_entity_connection);
 
-class c_havok_entity_inserter
+// This view of c_havok_entity_inserter in havok_entity_reinsertion.h has the fixed island and the queue of island
+// merges.
+#define c_havok_entity_reinsertion_view c_havok_entity_inserter
+class c_havok_entity_reinsertion_view
 {
 public:
 	char unknown0[0x20];
@@ -133,6 +125,7 @@ public:
 		pairs.data[second_count - 1].second = second;
 	}
 };
+#undef c_havok_entity_reinsertion_view
 
 // The world stays locked through island assignment and broad phase insertion.
 // Reinsertion keeps the entity's ID and the world's reference and skips the insertion event.

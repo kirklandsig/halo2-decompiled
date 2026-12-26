@@ -5,6 +5,7 @@
 #define LOOPING_SOUNDS_H
 
 #include "real_math_types.h"
+#include "sound_playback.h"
 #include "sound_speaker_gains.h"
 #include "layout_checks.h"
 #include "base_definitions.h"
@@ -208,5 +209,30 @@ void __fastcall looping_sound_feed_voice(
 bool __fastcall looping_sound_start_or_continue(
 	long definition_index, dword sound_flags, long identifier, long controller_owner_key,
 	s_sound_source_location *source, long state, dword flags, real fade_duration);
+
+struct s_sound_source_location;
+
+/* Loops with the same owner share a controller, which lets their sounds start together. */
+class c_synchronized_sound_group
+{
+public:
+	short salt;
+	byte reference_count : 7;
+	byte source_updated : 1;
+	byte synch_count : 7;
+	byte synch_playback : 1;
+	long owner_handle;
+	dword generator_state;
+	real doppler_pitches[k_sound_listener_count];	/* cents */
+
+	void initialize(long owner_handle, dword seed, bool source_updated);
+	void add_unstarted_sounds(long count);
+	void update_listener_doppler(s_sound_source_location const *source, bool source_updated);
+	inline char controller_add_reference(void)
+	{
+		return ++reference_count;
+	}
+};
+CHECK_SIZE(c_synchronized_sound_group, 0x1c);
 
 #endif

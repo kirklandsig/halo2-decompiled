@@ -5,8 +5,16 @@
 #define HAVOK_SHAPE_PENETRATION_TEST_H
 
 #include <xmmintrin.h>
+#include "havok_simplex_support_vertex.h"
 
-struct s_havok_penetration_transform;
+#include "layout_checks.h"
+
+class c_havok_support_shape;
+
+struct s_havok_penetration_transform
+{
+	__m128 rows[4];
+};
 
 #define k_simplex_max_vertex_count 4
 enum { k_simplex_support_point_count = 2 * k_simplex_max_vertex_count };
@@ -42,5 +50,103 @@ struct s_havok_penetration_result
 long __cdecl havok_shapes_compute_penetration(
 	long first_shape, long second_shape, s_havok_penetration_transform const *transform,
 	long initial_simplex, long point_differences, long penetration);
+
+struct s_havok_simplex_vector
+{
+	__m128 value;
+
+	s_havok_simplex_vector() {}
+	s_havok_simplex_vector(__m128 initial) : value(initial) {}
+	s_havok_simplex_vector(s_havok_simplex_vector const &other) : value(other.value) {}
+	s_havok_simplex_vector &operator=(s_havok_simplex_vector const &other)
+	{
+		value = other.value;
+		return *this;
+	}
+	operator __m128() const { return value; }
+};
+
+// This view of s_havok_shape_pair_support uses vector constructors and assignment to match the original's code.
+struct s_havok_shape_pair_support_view
+{
+	s_havok_simplex_vector first;
+	s_havok_simplex_vector second;
+	s_havok_simplex_vector second_placed;
+};
+
+// The search tests both directions and keeps the larger projection of first - second_placed - origin.
+// The distance scales with the length of the direction.
+struct s_havok_projected_support_point
+{
+	s_havok_shape_pair_support_view support;
+	float distance;
+};
+
+CHECK_SIZE(s_havok_shape_pair_support_view, sizeof(s_havok_shape_pair_support));
+CHECK_OFFSET(s_havok_projected_support_point, distance, 0x30);
+
+// The caller supplies storage for the one-byte result through a hidden pointer.
+class c_havok_simplex_test_result
+{
+public:
+	c_havok_simplex_test_result() {}
+	c_havok_simplex_test_result(bool value_) : value((char)value_) {}
+
+	char value;
+};
+
+class c_havok_simplex_support_search
+{
+public:
+	__m128 axes[3];
+	__m128 position;
+	c_havok_support_shape *first;
+	c_havok_support_shape *second;
+	s_havok_support_simplex *simplex;
+	long field_4c;
+	__m128 *differences;
+
+	void havok_simplex_choose_farther_support(__m128 const *direction, __m128 const *origin, s_havok_projected_support_point *out);
+	c_havok_simplex_test_result havok_simplex_add_first_vertex(s_havok_penetration_result *out);
+	void havok_simplex_add_second_vertex();
+	void havok_simplex_add_third_vertex();
+};
+
+// Each retry component multiplies the sum of a pseudorandom fraction and low by (high - low).
+class c_havok_random_vector_generator
+{
+public:
+	void havok_penetration_generate_retry_offset(long seed, float low, float high, float *out);
+};
+
+/* The first three vectors rotate the second shape into the first shape's frame.
+   Retries shift the fourth vector, the position of the second shape. */
+class c_havok_convex_penetration_query
+{
+public:
+	union
+	{
+		s_havok_penetration_transform transform;
+		struct
+		{
+			__m128 axes[3];
+			__m128 position;
+		};
+	};
+	c_havok_support_shape *first;
+	c_havok_support_shape *second;
+	s_havok_support_simplex *simplex;
+	long attempts;
+	__m128 *differences;
+
+	long havok_convex_query_penetration(long result_address);
+};
+
+CHECK_SIZE(c_havok_convex_penetration_query, 0x60);
+CHECK_OFFSET(c_havok_convex_penetration_query, position, 0x30);
+CHECK_OFFSET(c_havok_convex_penetration_query, first, 0x40);
+CHECK_OFFSET(c_havok_convex_penetration_query, simplex, 0x48);
+CHECK_OFFSET(c_havok_convex_penetration_query, attempts, 0x4c);
+CHECK_OFFSET(c_havok_convex_penetration_query, differences, 0x50);
 
 #endif

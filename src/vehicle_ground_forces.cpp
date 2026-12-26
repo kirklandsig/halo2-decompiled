@@ -28,6 +28,7 @@
 #include "vehicles.h"
 #include "vehicle_contact_impacts.h"
 #include "layout_checks.h"
+#include "havok_bounded_ray.h"
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -52,13 +53,6 @@ enum
 #define k_maximum_body_mass_ratio 16.0f
 #define k_minimum_push_limit 8.0f
 #define k_ground_friction_scale 0.9f
-
-/* The component casts its rays within this part of the physics world. */
-class c_havok_bounds_volume_ray_query
-{
-public:
-	bool havok_bounded_ray_find_nearest(s_vehicle_ray *ray, long ignore_index);
-};
 
 inline s_impact *impact_get(long impact_index)
 {

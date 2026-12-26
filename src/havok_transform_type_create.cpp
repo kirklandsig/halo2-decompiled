@@ -2,6 +2,7 @@
 // The type callbacks create transform shapes and initialize descriptions in caller-supplied storage.
 
 #include <new>
+#include "havok_sweep_settings.h"
 #include "havok_transform_shape.h"
 #include "havok_transform_type_create.h"
 
@@ -10,13 +11,6 @@ c_havok_transform_shape *__cdecl havok_transform_type_create(s_havok_transform_s
 {
 	return new c_havok_transform_shape(info);
 }
-
-struct s_havok_shape_description
-{
-	long user_value;
-
-	s_havok_shape_description();
-};
 
 struct s_havok_rotation_columns
 {

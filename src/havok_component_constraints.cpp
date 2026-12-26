@@ -16,6 +16,7 @@
 #include "physics_model_body_groups.h"
 #include "havok_world_body_access.h"
 #include "game_havok_world.h"
+#include "havok_constraint_builders.h"
 
 enum e_physics_joint_kind
 {
@@ -29,63 +30,12 @@ enum e_physics_joint_kind
 
 #define k_havok_component_constrained_to_world_flag 0x400
 
-/* Each frame locates the joint in its node's coordinates. A world joint has node_b set to NONE. */
-struct s_component_frame_pair
-{
-	long unknown00;
-	short node_a;
-	short node_b;
-	transform4x3f frame_a;
-	transform4x3f frame_b;
-};
-
-struct s_component_node_body_model;
-
-struct s_component_frame_owner
-{
-	byte unknown00[0x48];
-	s_component_node_body_model *physics;
-};
-
 /* The joint's link lists overrides by kind and index. A nonzero strength replaces the friction
    of a limited hinge or ragdoll joint. Sliders always use their own friction. */
 struct s_component_joint
 {
 	s_component_frame_pair frames;
 	short override_index;
-};
-
-struct s_component_joint_override
-{
-	short type;
-	short index;
-	long unknown04;
-	real strength;
-};
-
-struct s_component_joint_override_group
-{
-	byte unknown00[8];
-	long count;
-	s_component_joint_override *entries;
-	byte unknown10[8];
-};
-
-/* Angles are in degrees, and strength is the friction of the joint. */
-struct s_component_joint_hinge
-{
-	byte unknown00[0x78];
-	real strength;
-	real minimum, maximum;
-};
-
-struct s_component_joint_angles
-{
-	byte unknown00[0x78];
-	real twist_minimum, twist_maximum;
-	real cone_minimum, cone_maximum;
-	real plane_minimum, plane_maximum;
-	real strength;
 };
 
 /* A spring specifies the distance between its anchors at rest. */
@@ -128,47 +78,16 @@ struct s_component_joint_model_link
 	long physics_model_index;
 };
 
-/* Joint tables in s_physics_node_matrices::physics_model_data. Body assembly uses the same
-   pointer at 0x48 to read the body and link tables. */
-struct s_physics_model_owner
+// Joint tables in s_physics_node_matrices::physics_model_data. s_physics_model_owner in
+// physics_model_body_assembly.cpp reads the body and link tables through the same pointer at 0x48.
+#define s_physics_model_joint_owner_view s_physics_model_owner
+struct s_physics_model_joint_owner_view
 {
 	byte unknown00[0x44];
 	s_component_joint_model_link *model;
 	s_component_joint_physics *physics_model_data;
 };
-
-/* These functions fill the description of a constraint from the two bodies and the joint's frames in them. */
-struct s_havok_hinge_frames
-{
-	void havok_hinge_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
-		__m128 const *pivot_a, __m128 const *pivot_b, __m128 const *axle_a, __m128 const *axle_b);
-};
-
-struct s_havok_limited_hinge_frames
-{
-	void havok_limited_hinge_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
-		__m128 const *pivot_a, __m128 const *pivot_b, __m128 const *axle_a,
-		__m128 const *axle_b, __m128 const *reference_a, __m128 const *reference_b);
-};
-
-struct s_havok_ragdoll_frames
-{
-	void havok_ragdoll_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
-		__m128 const *pivot_a, __m128 const *pivot_b, __m128 const *plane_axis_a,
-		__m128 const *plane_axis_b, __m128 const *twist_axis_a, __m128 const *twist_axis_b);
-};
-
-struct s_havok_spring_anchors
-{
-	void havok_spring_anchors_initialize(hkRigidBody *first_body, hkRigidBody *second_body, const __m128 *anchor_a, const __m128 *anchor_b);
-};
-
-struct s_havok_prismatic_frames
-{
-	void havok_prismatic_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
-		__m128 const *pivot_a, __m128 const *pivot_b, __m128 const *axis_a,
-		__m128 const *axis_b, __m128 const *perpendicular_a, __m128 const *perpendicular_b);
-};
+#undef s_physics_model_joint_owner_view
 
 typedef c_havok_spring c_component_joint_3;
 typedef c_havok_ball_socket c_component_joint_4;

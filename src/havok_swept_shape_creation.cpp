@@ -2,30 +2,26 @@
 // The game wraps a child shape to account for its owning body's motion in collision queries.
 #include "base_definitions.h"
 #include "globals.h"
+#include "physics_allocator.h"
 #include <new>
 #include "havok_swept_shape_creation.h"
 #include "havok_sweep_settings.h"
 #include "counted_reference_objects.h"
 
-class c_havok_block_allocator
+// This view of c_havok_swept_shape is a plain block, whose size the game writes before it constructs the shape
+// in place, to match the original's code.
+#define c_havok_swept_shape_block_view c_havok_swept_shape
+class c_havok_swept_shape_block_view
 {
 public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
-	virtual void slot3() = 0;
-	virtual void *allocate_block(long size, long tag) = 0;
-};
-
-class c_havok_swept_shape
-{
-public:
-	byte field_0[4];
+	byte unknown00[4];
 	word size_and_flags;
-	byte field_6[0x3a];
-	c_havok_swept_shape(long wrapped_shape, void *owner, real speed_threshold);
+	byte unknown06[0x3a];
+
+	c_havok_swept_shape_block_view(long wrapped_shape, void *owner, real speed_threshold);
 	void havok_swept_shape_set_settings(s_havok_sweep_settings const *settings);
 };
+#undef c_havok_swept_shape_block_view
 
 // The settings replace the initial threshold of 10 with the requested speed threshold
 // and set the reduction to one quarter of that speed.
@@ -36,7 +32,7 @@ c_havok_swept_shape *havok_shape_create_swept_child(long wrapped_shape, void *ow
 	(void)&owner;
 	(void)&requested_threshold;
 	c_havok_swept_shape *swept_shape = (c_havok_swept_shape *)
-		((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x40, k_havok_shape_memory_tag);
+		((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(0x40, k_havok_shape_memory_tag);
 	swept_shape->size_and_flags = 0x40;
 	swept_shape = new (swept_shape) c_havok_swept_shape(wrapped_shape, owner, 10.0f);
 

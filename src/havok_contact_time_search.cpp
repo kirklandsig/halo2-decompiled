@@ -297,7 +297,10 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 	}
 }
 
-class c_havok_island_collision_detection : public c_havok_contact_time_search
+// This view of c_havok_island_collision_detection in havok_island_step.h has the time search as its base to match
+// the original's code.
+#define c_havok_island_contact_search_view c_havok_island_collision_detection
+class c_havok_island_contact_search_view : public c_havok_contact_time_search
 {
 public:
 	char unknown24[0x68 - 0x24];
@@ -306,6 +309,8 @@ public:
 
 	void havok_narrow_phase_search_pairs(void const *input);
 };
+CHECK_OFFSET(c_havok_island_contact_search_view, pairs, 0x68);
+#undef c_havok_island_contact_search_view
 
 // search_step counts increments of the separation tolerance. A sample below tolerance advances it by one.
 // A passing sample strictly above the previous tolerance moves a positive step back one. Negative values bypass

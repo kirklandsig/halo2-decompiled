@@ -1,24 +1,9 @@
 // A stiff spring description starts at zero rest length. Setting the anchors measures their distance.
 #include "base_definitions.h"
 #include "havok_components.h"
+#include "havok_query_transform.h"
+#include "havok_constraint_builders.h"
 // @flags /O2 /arch:SSE /Gr
-
-struct c_transformed_point
-{
- __m128 value;
- void transform(const void *matrix, const __m128 *point);
-};
-
-// This view of s_havok_spring_description uses the rigid bodies to transform the pivots.
-struct s_havok_spring_anchors
-{
- hkRigidBody *body_a;
- hkRigidBody *body_b;
- __m128 pivot_a;
- __m128 pivot_b;
- real rest_length;
- void havok_spring_anchors_initialize(hkRigidBody *first_body, hkRigidBody *second_body, const __m128 *first_pivot, const __m128 *second_pivot);
-};
 
 // Store the pivots in body coordinates and measure their initial distance in world space.
 // The component joint builder replaces that distance with the physics model's rest length.

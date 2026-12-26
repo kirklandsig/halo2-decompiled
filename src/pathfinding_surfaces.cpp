@@ -211,16 +211,6 @@ inline void pathfinding_get_sector_up(vector3f *vector, long flags)
 	}
 }
 
-/* a collision surface of the structure: flag 8 marks one that can break, and bit is its place in the mask of
-   intact surfaces */
-struct s_surface_flags
-{
-	byte unknown0[4];
-	byte flags;
-	byte bit;
-	byte unknown6[2];
-};
-
 struct s_structure_view
 {
 	byte unknown00[0x2c];

@@ -53,4 +53,10 @@ CHECK_OFFSET(s_collision_test_result, region_index, 0x44);
 CHECK_OFFSET(s_collision_test_result, node_index, 0x46);
 CHECK_OFFSET(s_collision_test_result, bsp_key, 0x48);
 
+/* These searches keep the result inside a record of its own to match the original's code. */
+struct s_collision_trace_buffer
+{
+	s_collision_test_result result;
+};
+
 #endif

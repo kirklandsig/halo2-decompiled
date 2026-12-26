@@ -4,26 +4,12 @@
 // havok_sphere_get_vertices carries the radius in its fourth component.
 #include <xmmintrin.h>
 #include "havok_shape_vertex_layout.h"
+#include "havok_tag_shape_queries.h"
 
 struct s_havok_sphere_placement
 {
 	char unknown0[0x30];
 	__m128 centre;
-};
-
-class c_havok_centered_sphere
-{
-public:
-	long field_0;
-	long field_4;
-	long field_8;
-	float radius;
-
-	s_havok_shape_vertex_layout get_descriptor() const;
-	void havok_sphere_get_support_vertex(long a, __m128 *out) const;
-	void havok_sphere_gather_vertices(long a, int count, __m128 *out) const;
-	void havok_sphere_get_first_vertex(__m128 *out) const;
-	void get_bounds(const s_havok_sphere_placement *body, float tolerance, __m128 *out) const;
 };
 
 // @retail 0x2decd0

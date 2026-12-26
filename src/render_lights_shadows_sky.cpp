@@ -1371,9 +1371,6 @@ bool sky_object_transform_nodes(long object_index, long count, transform4x3f con
 
 struct c_entry_list;
 
-struct s_view;
-struct s_bounds3d { real x0, x1, y0, y1, z0, z1; };
-
 struct s_oriented_box
 {
 	transform4x3f matrix;
@@ -1435,8 +1432,9 @@ bool render_box_is_on_screen(s_oriented_box const *box)
 		}
 	}
 	s_bounds3d projected;
-	bool visible = view_clip_and_project_segments((s_view *)context->cameras, CAMERA_QUERY_FIELD(real, context, near_distance), transformed,
-		k_box3f_edge_count * 2, NULL, NULL, &projected, true, false);
+	bool visible = view_clip_and_project_segments((s_planar_camera_view *)context->cameras,
+		CAMERA_QUERY_FIELD(real, context, near_distance), transformed, k_box3f_edge_count * 2,
+		NULL, NULL, &projected, true, false);
 	visible &= projected.x1 >= context->cameras[0].volume.rectangle.x0 && context->cameras[0].volume.rectangle.x1 >= projected.x0 &&
 		projected.y1 >= context->cameras[0].volume.rectangle.y0 && context->cameras[0].volume.rectangle.y1 >= projected.y0;
 	return visible;
@@ -3124,7 +3122,7 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
 	short_rectangle2d const *screen = &g_render_display_setup.screen_rectangles.display;
 	if (light)
 	{
-		if (view_project_sphere((s_view const *)&context->cameras[0],
+		if (view_project_sphere((s_planar_camera_view const *)&context->cameras[0],
 				&light->fade_centre, &bounds, light->fade_radius)
 			&& context->cameras[0].volume.rectangle.x1 != context->cameras[0].volume.rectangle.x0 && context->cameras[0].volume.rectangle.y1 != context->cameras[0].volume.rectangle.y0
 			&& context->cameras[0].volume.rectangle.x1 >= bounds.x0 && bounds.x1 >= context->cameras[0].volume.rectangle.x0
@@ -3530,7 +3528,7 @@ void light_render_marked_object_shadows()
 		if (object_find_markers(object_index, marker_name, &marker, 1, false) <= 0)
 			continue;
 		s_bounds3d bounds3d;
-		if (!view_project_sphere((s_view *)camera, &marker.matrix.position, &bounds3d, entry->radius))
+		if (!view_project_sphere((s_planar_camera_view *)camera, &marker.matrix.position, &bounds3d, entry->radius))
 			continue;
 		s_record_sources &group = g_render_source_storage.groups[_render_queue_lit];
 		group.saved_flags = group.flags;

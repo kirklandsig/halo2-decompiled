@@ -1073,8 +1073,9 @@ bool projectile_solve_launch_trajectory(long definition_index, real const *speed
 }
 
 // The hit lies a fraction t along the trace. A hit on an object also identifies the node and region.
-// This view of collision_result.h overlays the normal and the full plane for impact calculations.
-struct s_collision_test_result
+// This view of s_collision_test_result in collision_result.h overlays the normal and the full plane for impacts.
+#define s_projectile_hit_view s_collision_test_result
+struct s_projectile_hit_view
 {
 	long type;
 	real t;
@@ -1104,6 +1105,7 @@ struct s_collision_test_result
 	byte breakable_index;
 	short bsp_material_index;
 };
+#undef s_projectile_hit_view
 
 /* Tests the center line first. If it misses and a player fired the projectile with a radius of at least
    0.0001, tests only objects along parallel lines one radius to either side, stopping at the first hit. */
@@ -1610,8 +1612,10 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 	*aim_point = aim_position;
 }
 
-// Impacts and detonations write the category as a byte even where damage.cpp declares a bool.
-struct s_damage_event
+// This view of s_damage_event in damage_event.h has the category as a byte to match the
+// original's code. Impacts and detonations write it so.
+#define s_projectile_damage_event_view s_damage_event
+struct s_projectile_damage_event_view
 {
 	long definition_index;
 	dword flags;
@@ -1632,6 +1636,7 @@ struct s_damage_event
 	byte attack_category;
 	byte unknown85[3];
 };
+#undef s_projectile_damage_event_view
 
 CHECK_SIZE(s_damage_event, 0x88);
 CHECK_OFFSET(s_damage_event, ignored_object_index, 0x18);

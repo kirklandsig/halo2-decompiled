@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Quaternion multiplication combines two rotations into one.
 
-#include <xmmintrin.h>
+#include "havok_motion_integration.h"
 
 inline __m128 havok_quaternion_vector_cross(__m128 const &a, __m128 const &b)
 {
@@ -18,14 +18,6 @@ inline __m128 havok_quaternion_broadcast_scalar(float value)
 	__m128 single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
-
-class c_havok_rotation_quaternion
-{
-public:
-	__m128 vector;
-
-	void havok_quaternion_multiply(c_havok_rotation_quaternion const &left, c_havok_rotation_quaternion const &right);
-};
 
 // The product a * b applies b first. The destination must be separate from both inputs
 // because the vector part is written before the scalar part is calculated.

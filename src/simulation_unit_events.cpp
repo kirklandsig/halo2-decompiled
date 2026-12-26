@@ -197,7 +197,7 @@ c_unit_grenade_release_event_definition g_simulation_event_unit_grenade_release;
 c_unit_melee_initiate_event_definition g_simulation_event_unit_melee_initiate;
 c_unit_pickup_event_definition g_simulation_event_unit_pickup;
 
-#define OBJECT_HEADER(index) (&((s_object_header *)g_object_headers->data)[(index) & 0xFFFF])
+#define OBJECT_HEADER(index) (&((s_simulation_object_header *)g_object_headers->data)[(index) & 0xFFFF])
 #define OBJECT(index) (OBJECT_HEADER(index)->object)
 #define UNIT_OBJECT(index) ((s_unit_record *)OBJECT(index))
 
@@ -1929,8 +1929,8 @@ static __forceinline long unit_get_weapon_in_slot(long unit_index, short slot_in
 long c_unit_type::v27(long object_index, long requested_flags, long state_size, long state)
 {
 	s_unit_entity_update *record = (s_unit_entity_update *)state;
-	long header_offset = (object_index & 0xffff) * (long)sizeof(s_object_header);
-	s_unit_record *unit = (s_unit_record *)((s_object_header *)(header_offset + (long)g_object_headers->data))->object;
+	long header_offset = (object_index & 0xffff) * (long)sizeof(s_simulation_object_header);
+	s_unit_record *unit = (s_unit_record *)((s_simulation_object_header *)(header_offset + (long)g_object_headers->data))->object;
 	dword flags = (dword)requested_flags;
 	long changed_flags = simulation_object_collect_changes(object_index, flags & k_object_update_mask, state, this);
 
@@ -2013,7 +2013,7 @@ long c_unit_type::v27(long object_index, long requested_flags, long state_size, 
 			real battery_used_fraction = 0.0f;
 			if (weapon_index != NONE)
 			{
-				s_weapon_firing_view *weapon = (s_weapon_firing_view *)((s_object_header *)g_object_headers->data)[weapon_index & 0xffff].object;
+				s_weapon_firing_view *weapon = (s_weapon_firing_view *)((s_simulation_object_header *)g_object_headers->data)[weapon_index & 0xffff].object;
 				definition_index = weapon->definition_index;
 				objective_index = weapon->objective_index;
 				battery_used_fraction = weapon->battery_used_fraction;

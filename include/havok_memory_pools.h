@@ -216,6 +216,13 @@ public:
 	virtual void get_statistics(long statistics_out) {}
 };
 
+enum e_havok_memory_phase
+{
+	_havok_memory_phase_inactive = 0,
+	_havok_memory_phase_startup = 1,
+	_havok_memory_phase_runtime = 2
+};
+
 /* Pool initialization sets startup (1), structure simulation sets runtime (2) and disposal sets inactive (0). */
 extern long g_havok_memory_phase;
 extern c_havok_abstract_allocator *g_havok_startup_pool;

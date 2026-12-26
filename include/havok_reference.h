@@ -36,4 +36,11 @@ __forceinline void havok_reference_remove(c_havok_reference_counted *object)
 	}
 }
 
+/* Readers and writers release a stream through its first virtual slot. Passing 1 also frees its memory. */
+class c_havok_stream_deletion_view
+{
+public:
+	virtual void destroy(unsigned int flags) = 0;
+};
+
 #endif

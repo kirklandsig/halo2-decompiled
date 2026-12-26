@@ -3,31 +3,12 @@
 // queues a merge if the bodies belong to different islands and neither is fixed.
 
 #include "havok_world_membership_events.h"
+#include "havok_world_object_dispatch.h"
+#include "havok_island_membership.h"
+#include "havok_components.h"
+#include "havok_simulation_island.h"
 
-class c_havok_owned_island_constraint;
-class c_havok_body_group;
 struct s_havok_event_listener_groups;
-
-class c_havok_island_membership
-{
-public:
-	char unknown0[0x29];
-	bool active;
-
-	void havok_island_add_constraint(c_havok_owned_island_constraint *member);
-};
-
-class hkWorld
-{
-public:
-	void havok_world_activate_island(c_havok_body_group *island);
-};
-
-class c_havok_island_merge_queue
-{
-public:
-	void havok_world_queue_island_merge(long first, long second);
-};
 
 struct s_havok_constraint_body_island
 {
@@ -40,11 +21,6 @@ struct s_havok_world_constraint_link
 	char unknown0[0xc];
 	s_havok_constraint_body_island *first;
 	s_havok_constraint_body_island *second;
-};
-
-struct s_havok_world_constraint_view
-{
-	void *havok_world_add_constraint(void *constraint);
 };
 
 struct s_havok_constraint_world_islands

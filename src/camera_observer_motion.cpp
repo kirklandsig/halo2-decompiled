@@ -1068,11 +1068,6 @@ struct s_portal_projection_cache
 
 /* The empty bounds: readers of g_real_math_empty_bounds2d take the first four values, readers of
    g_real_math_empty_bounds3d (frustum_projection.cpp) all six. */
-struct s_bounds3d
-{
-	real x0, x1, y0, y1, z0, z1;
-};
-
 s_bounds3d g_math_empty_bounds;
 box2f *g_real_math_empty_bounds2d = (box2f *)&g_math_empty_bounds;
 #if GAME_BUILD

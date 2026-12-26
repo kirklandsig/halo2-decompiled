@@ -211,9 +211,23 @@ struct s_havok_convex_contact
 class c_havok_convex_contact_builder
 {
 public:
+	long first_vertex_count;
+	long second_vertex_count;
+	char pad_8[0x18];
+	__m128 first_point;
+	char pad_30[0x70];
+	__m128 second_origin;
+	char pad_b0[0x80];
+	__m128 third_point;
+
 	void havok_convex_extract_contact(void *unused, s_havok_separating_plane *plane,
 		s_havok_convex_contact *out) const;
 };
+
+CHECK_OFFSET(c_havok_convex_contact_builder, first_point, 0x20);
+CHECK_OFFSET(c_havok_convex_contact_builder, second_origin, 0xa0);
+CHECK_OFFSET(c_havok_convex_contact_builder, third_point, 0x130);
+CHECK_SIZE(c_havok_convex_contact_builder, 0x140);
 
 /* The collector receives the world point with the surface separation in its fourth lane. */
 struct s_havok_convex_closest_contact

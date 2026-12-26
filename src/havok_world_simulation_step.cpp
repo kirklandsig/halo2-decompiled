@@ -1,46 +1,23 @@
 // @flags /O2 /GL-
 // A physics step finds contacts and advances the bodies in active islands. The world defers
 // removals while it visits the islands and records timing marks for both passes and their callbacks.
-#include "havok_boolean.h"
-#include "havok_step_timing.h"
-#include "havok_growable_array.h"
+#include "havok_components.h"
+#include "havok_world_step.h"
+#include "havok_island_step.h"
+#include "havok_constraint_entities.h"
+#include "havok_island_membership.h"
 #include "havok_timer_marks.h"
 #include "havok_reference.h"
 #include "havok_world_post_collision.h"
 #include "havok_island_step_events.h"
 #include "havok_world_post_simulation.h"
 #include "game_subsystem_callbacks.h"
-#include "layout_checks.h"
+#include "havok_constraint_manager.h"
 
 class c_havok_queued_entity_disposer
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
-};
-
-class hkEntity
-{
-public:
-	unsigned short unknown0[3];
-	unsigned short reference_count;
-	char unknown8[0x44 - 8];
-	void *island;
-};
-
-HAVOK_GROWABLE_ARRAY(s_havok_pending_entity_removals, hkEntity *);
-
-class c_havok_body_group;
-
-class hkWorld
-{
-public:
-	char unknown0[0xf0];
-	s_havok_pending_entity_removals pending_removals;
-
-	hkBool entity_world_remove(hkEntity *entity);
-	void havok_world_flush_entity_removals();
-	void havok_world_deactivate_island(c_havok_body_group *island);
-	void havok_world_flush_deactivation_requests();
 };
 
 // An entity may already have left its island by the time the world processes its removal.
@@ -74,83 +51,6 @@ void hkWorld::havok_world_flush_entity_removals()
 	pending_removals.size = 0;
 }
 
-class c_havok_world_constraint_removal_view
-{
-public:
-	void havok_world_flush_constraint_removals();
-};
-
-class c_havok_island_merger
-{
-public:
-	void havok_world_flush_island_merges();
-};
-
-class c_havok_island_collision_detection
-{
-public:
-	void havok_island_detect_collisions(void const *broadphase, void const *input);
-};
-
-struct s_havok_post_collision_world;
-
-// Each iteration advances an equal fraction of the step. The world keeps these times at offset 0x170.
-struct s_havok_solver_timing
-{
-	float scaled_delta;
-	float inverse_substep_time;
-	char unknown8[0xc - 8];
-	long solver_iteration_count;
-	float iteration_time_fraction;
-	char unknown14[0x28 - 0x14];
-	s_havok_solver_step_times products;
-
-	void scale_by(s_havok_step_timing const *description)
-	{
-		scaled_delta = description->delta_time * iteration_time_fraction;
-		inverse_substep_time = solver_iteration_count * description->inverse_delta_time;
-		products.set_from(this);
-	}
-};
-
-// Recover the full step times from the substep times. Reading each term through the pointer after the preceding store
-// matches the original's code.
-inline void s_havok_solver_step_times::set_from(s_havok_solver_timing const *terms)
-{
-	scaled_delta = terms->scaled_delta;
-	inverse_substep_time = terms->inverse_substep_time;
-	full_step_time = terms->solver_iteration_count * terms->scaled_delta;
-	inverse_full_step_time = terms->iteration_time_fraction * terms->inverse_substep_time;
-}
-
-struct s_havok_step_collision_input
-{
-	void *field_0;
-	void *field_4;
-	float field_8;
-	void *field_c;
-};
-
-struct s_havok_collision_step_times
-{
-	char unknown0[0x18];
-	float scaled_delta;
-	float inverse_substep_time;
-	char unknown20[4];
-	long solver_iteration_count;
-	float iteration_time_fraction;
-	char unknown2c[0x14];
-	s_havok_solver_step_times products;
-};
-
-struct s_havok_collision_step_state : s_havok_step_collision_input
-{
-	s_havok_step_timing description;
-	s_havok_collision_step_times terms;
-};
-
-CHECK_SIZE(s_havok_collision_step_state, 0x68);
-
 // The world retains each entity whose lists need compaction until the end of the step.
 class c_havok_step_reference
 {
@@ -165,84 +65,6 @@ struct s_havok_island_integration_state
 {
 	char unknown0[0x30];
 	bool can_add_pairs_directly;
-};
-
-struct s_havok_deactivation_vote
-{
-	char value;
-
-	s_havok_deactivation_vote() {}
-	s_havok_deactivation_vote(bool value_) : value((char)value_) {}
-};
-
-class c_havok_island_deactivation_timers
-{
-public:
-	s_havok_deactivation_vote havok_island_can_deactivate(float const *step);
-};
-
-struct s_havok_island_step_input;
-class c_havok_island_integrator
-{
-public:
-	void havok_island_integrate(s_havok_island_step_input *step);
-};
-
-class c_havok_entity_list_compactor
-{
-public:
-	void havok_entity_compact_reference_lists();
-};
-
-class c_havok_world_stepper
-{
-public:
-	char unknown0[8];
-	c_havok_island_collision_detection **islands;
-	long island_count;
-	char unknown10[0x24 - 0x10];
-	long pending_merge_count;
-	char unknown28[0xa0 - 0x28];
-	// These two fields hold the sizes of the post-integration and post-collision island listener lists.
-	int post_integration_listener_count;
-	char unknowna4[0xac - 0xa4];
-	int post_collision_listener_count;
-	char unknownb0[0xc4 - 0xb0];
-	void const *broadphase;
-	char unknownc8[0xcc - 0xc8];
-	s_havok_step_collision_input const *info;
-	char unknownd0[0xf4 - 0xd0];
-	long pending_removal_count;
-	char unknownf8[0x100 - 0xf8];
-	long pending_constraint_removal_count;
-	char unknown104[0x10c - 0x104];
-	long pending_deactivation_count;
-	char unknown110[0x114 - 0x110];
-	c_havok_step_reference **pending_compactions;
-	long pending_compaction_count;
-	char unknown11c[0x12c - 0x11c];
-	bool stepping;
-	bool collision_pass_running;
-	char unknown12e[0x140 - 0x12e];
-	// The two passes share one step record through this union to match the original's code.
-	union
-	{
-		s_havok_collision_step_state state;
-		struct
-		{
-			s_havok_step_collision_input input;
-			s_havok_step_timing description;
-			char unknown158[0x170 - 0x158];
-			s_havok_solver_timing terms;
-		};
-	};
-	char unknown1a8[0x23c - 0x1a8];
-	bool uses_separate_islands;
-	bool can_deactivate_islands;
-
-	void havok_world_detect_collisions(s_havok_step_timing const *description);
-	void havok_world_integrate_islands(s_havok_step_timing const *description);
-	void havok_world_split_disconnected_islands();
 };
 
 // The world's island listeners receive each active island and its step timing after collision detection.
@@ -273,13 +95,13 @@ void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing co
 	collision_pass_running = true;
 	for (int i = 0; i < island_count; i++)
 	{
-		islands[i]->havok_island_detect_collisions(broadphase, &input);
+		active_islands[i]->havok_island_detect_collisions(broadphase, &input);
 		if (post_collision_listener_count != 0)
 		{
 			havok_timer_try_append("TtIslandPostCollideCb");
 			// The callback runs with collision detection paused, but the world stays locked.
 			collision_pass_running = false;
-			havok_island_notify_post_collision((s_havok_island_event_world *)this, islands[i], (void *)description_);
+			havok_island_notify_post_collision((s_havok_island_event_world *)this, active_islands[i], (void *)description_);
 			collision_pass_running = true;
 			havok_timer_try_append("Et");
 		}
@@ -331,7 +153,7 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 	// When an island sleeps, the last active island takes its slot. In reverse order it has already run.
 	for (int i = island_count - 1; i >= 0; i--)
 	{
-		c_havok_island_collision_detection *island = islands[i];
+		c_havok_island_collision_detection *island = active_islands[i];
 		if (!(can_deactivate_islands &&
 			((c_havok_island_deactivation_timers *)island)->havok_island_can_deactivate(&description_->delta_time).value))
 		{

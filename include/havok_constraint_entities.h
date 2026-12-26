@@ -42,7 +42,42 @@ struct s_havok_body_observer_list
 };
 CHECK_OFFSET(s_havok_body_observer_list, contact_listeners, 0x60);
 
-/* Registration appends the constraint address to the same list. */
+HAVOK_GROWABLE_ARRAY(s_havok_body_activation_listener_array, void *);
+
+/* These listeners receive wake and sleep events for the body. */
+struct s_havok_body_activation_listeners
+{
+	char unknown0[0x70];
+	s_havok_body_activation_listener_array pointers;
+
+	void havok_body_add_activation_listener(void *listener);
+};
+CHECK_OFFSET(s_havok_body_activation_listeners, pointers, 0x70);
+
+/* Removal clears a listener's slot in the same list. */
+class c_havok_body_activation_listeners
+{
+public:
+	char unknown0[0x70];
+	void **entries;
+	int entry_count;
+
+	int find(void *entry) const
+	{
+		for (int i = 0; i < entry_count; i++)
+		{
+			if (entries[i] == entry)
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	void havok_body_remove_activation_listener(void *listener);
+};
+
+/* Registration appends the constraint address to the body's constraint list. */
 class c_havok_entity_listener_list
 {
 public:
@@ -50,5 +85,24 @@ public:
 	entity_listener_array words;
 	void havok_entity_add_constraint_listener(long listener);
 };
+
+HAVOK_GROWABLE_ARRAY(s_havok_entity_reference_list, void *);
+
+/* Compaction closes gaps left by removal without changing the order of callbacks. */
+class c_havok_entity_list_compactor
+{
+public:
+	char unknown0[0x7c];
+	s_havok_entity_reference_list entity_listeners;
+	s_havok_entity_reference_list constraints;
+	s_havok_entity_reference_list actions;
+
+	void havok_entity_compact_constraints();
+	void havok_entity_compact_actions();
+	void havok_entity_compact_reference_lists();
+};
+CHECK_OFFSET(c_havok_entity_list_compactor, entity_listeners, 0x7c);
+CHECK_OFFSET(c_havok_entity_list_compactor, constraints, 0x88);
+CHECK_OFFSET(c_havok_entity_list_compactor, actions, 0x94);
 
 #endif

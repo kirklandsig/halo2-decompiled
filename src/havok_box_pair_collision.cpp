@@ -2,7 +2,7 @@
 // Havok (third-party physics library): the collision query of two boxes. It finds how the boxes lie to each
 // other, tests whether any of fifteen axes separates them, and then either finds one contact or keeps the
 // manifold of the pair's contacts up to date.
-#include "havok_box_manifold_entry.h"
+#include "havok_box_manifold.h"
 #include "havok_box_contact_candidate.h"
 #include "havok_box_pair_query.h"
 #include <xmmintrin.h>
@@ -11,16 +11,7 @@
 
 enum
 {
-	k_havok_box_axis_count = 3,
-	k_havok_box_pose_column_count = 4,
 	k_havok_vector_lane_count = 4
-};
-
-enum e_havok_box_axis
-{
-	_havok_box_axis_x = 0,
-	_havok_box_axis_y = 1,
-	_havok_box_axis_z = 2
 };
 
 enum e_havok_box_feature_result
@@ -38,12 +29,6 @@ void __cdecl havok_vector_threshold_mask(const __m128 *vector, const float *thre
 	limit = _mm_shuffle_ps(limit, limit, 0);
 	*mask = _mm_movemask_ps(_mm_cmpgt_ps(*vector, limit)) & k_havok_vector_xyz_mask;
 }
-
-// The first three columns give the box's axes and the fourth gives its world position.
-struct s_havok_box_pose
-{
-	__m128 columns[k_havok_box_pose_column_count];
-};
 
 // Turns the vectors into the transform's frame. The position of the transform is not used.
 __forceinline void __cdecl havok_box_inverse_rotate_vectors(s_havok_box_pose const *transform, __m128 const *input, __m128 *output, int count)
@@ -65,45 +50,6 @@ __forceinline void __cdecl havok_box_inverse_rotate_vectors(s_havok_box_pose con
 	}
 }
 
-struct s_havok_box_frame_vector
-{
-	__m128 value;
-	__forceinline void subtract(s_havok_box_frame_vector const &other)
-	{
-		value = _mm_sub_ps(value, other.value);
-	}
-	__forceinline void set_inverse_rotated(s_havok_box_pose const *transform, __m128 const *direction)
-	{
-		__m128 c0 = transform->columns[0];
-		__m128 c1 = transform->columns[1];
-		__m128 c2 = transform->columns[2];
-		__m128 c3 = c2;
-		_MM_TRANSPOSE4_PS(c0, c1, c2, c3);
-		__m128 const source = *direction;
-		__m128 const x = _mm_mul_ps(c0, _mm_shuffle_ps(source, source, 0x00));
-		__m128 const y = _mm_mul_ps(c1, _mm_shuffle_ps(source, source, 0x55));
-		__m128 const z = _mm_mul_ps(c2, _mm_shuffle_ps(source, source, 0xaa));
-		value = _mm_add_ps(_mm_add_ps(x, y), z);
-	}
-};
-
-// The part of the query with the transforms. relative places the second box in the first box's frame. The
-// offset from the first box's centre to the second's is first_frame_center_offset in the first box's frame and
-// second_frame_center_offset in the second's.
-class c_havok_box_pair_transform
-{
-public:
-	char unknown0[0x14];
-	s_havok_box_pose const *first_transform;
-	s_havok_box_pose const *second_transform;
-	char unknown1c[0x54];
-	s_havok_box_frame_vector relative[k_havok_box_pose_column_count];
-	s_havok_box_frame_vector first_frame_center_offset;
-	s_havok_box_frame_vector second_frame_center_offset;
-
-	void havok_box_compute_relative_transform();
-};
-
 // Finds the second box's transform in the first box's frame, and the offset between the two centres in the
 // frame of each box. The tests and the contact search of the pair need this first.
 // @retail 0x306400
@@ -121,17 +67,6 @@ void c_havok_box_pair_transform::havok_box_compute_relative_transform()
 }
 
 static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[k_havok_vector_lane_count] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
-
-// Whether two boxes overlap. It is a class to match the original's code, which returns it
-// through a hidden pointer.
-class c_havok_box_overlap_result
-{
-public:
-	c_havok_box_overlap_result() {}
-	c_havok_box_overlap_result(bool value_) : value(value_) {}
-
-	char value;
-};
 
 // A vector set from three floats, with its fourth component cleared. set takes the components in reverse order, to
 // match the original's code. The vector stores x, y, z, 0.
@@ -154,47 +89,12 @@ void __cdecl havok_vector_inverse_sqrt_xyz(float *vector);
 // Uses the first replacement value wherever a component of compare exceeds the first value of limit.
 void __cdecl havok_vector_replace_above_limit(__m128 *vector, const __m128 *replacement, const __m128 *compare, const __m128 *limit);
 
-// Projects the offset between the centres on the cross products of one axis of the first box with each axis
-// of the second, as absolute values. i and j are the other two axes of the first box.
-class c_havok_edge_axis_projection
-{
-public:
-	void havok_box_project_center_offset(__m128 *out, long i, long j) const;
-};
-
 __forceinline void havok_box_overlap_store_xyz(__m128 const *vector, float *out)
 {
 	out[0] = vector->m128_f32[0];
 	out[1] = vector->m128_f32[1];
 	out[2] = vector->m128_f32[2];
 }
-
-// The part of the query that tests for overlap: the half extents of both boxes, the distance within which
-// they still count as touching (contact_tolerance), and how far apart they are along each of the fifteen axes that
-// can separate them. A negative separation is the depth by which they overlap along the axis.
-class c_havok_box_box_overlap_view
-{
-public:
-	char unknown0[0x20];
-	__m128 first_extents;
-	__m128 second_extents;
-	char unknown40[0x20];
-	float contact_tolerance;
-	float minimum_length;
-	char unknown68[8];
-	// These axes describe the second box in the first box's frame.
-	__m128 axes[k_havok_box_axis_count];
-	__m128 unknowna0;
-	// Both offsets point from the first centre to the second, one in each box's frame.
-	__m128 first_frame_center_offset;
-	__m128 second_frame_center_offset;
-	float first_faces[k_havok_box_axis_count];
-	float second_faces[k_havok_box_axis_count];
-	// The second box's axis selects the row and the first box's axis selects the column.
-	float edges[k_havok_box_axis_count][k_havok_box_axis_count];
-
-	c_havok_box_overlap_result havok_box_pair_is_overlapping();
-};
 
 // This view starts at second_extents in the same query. Its first_faces receives the separations
 // along the first box's axes, and its second_frame_center_offset is used for the next three tests.
@@ -204,7 +104,7 @@ struct s_havok_box_face_projections
 	__m128 second_extents;
 	char unknown10[0x80];
 	__m128 second_frame_center_offset;
-	float first_faces[k_havok_box_axis_count];
+	float first_faces[k_havok_box_pair_axis_count];
 };
 
 // Returns true when no axis separates the boxes by more than the tolerance, and stores the separation along
@@ -220,7 +120,7 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 	int separated;
 	// Take the absolute values of the second box's axes in the first box's frame.
 	__m128 const mask = *(__m128 const *)g_havok_vector_absolute_value_mask;
-	__m128 absolute_axes[k_havok_box_axis_count];
+	__m128 absolute_axes[k_havok_box_pair_axis_count];
 	absolute_axes[0] = _mm_and_ps(axes[0], mask);
 	absolute_axes[1] = _mm_and_ps(axes[1], mask);
 	absolute_axes[2] = _mm_and_ps(axes[2], mask);
@@ -395,132 +295,6 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 	}
 	return c_havok_box_overlap_result(true);
 }
-
-// The contacts kept for a pair of boxes. is_full says that the manifold needs no more contacts, and has_second_normal
-// that its normal is also saved in the second box's frame, which takes two contacts or more.
-class c_havok_box_contact_manifold
-{
-public:
-	char unknown0[0x58];
-	bool is_full;
-	bool has_second_normal;
-
-	c_havok_box_contact_manifold();
-};
-
-// An index from 0 to 2 pairs a face of the first box with a corner of the second.
-// Indices 3 to 5 reverse those roles. Higher values identify pairs of edges.
-struct s_havok_box_feature_key
-{
-	unsigned short index;
-	unsigned short field_2;
-	unsigned short id;
-};
-
-class c_havok_box_feature_table;
-
-// The part of the query that finds contacts. havok_box_select_contact_feature returns 2 for a new contact, 1
-// when the manifold has it already and 0 when there is none.
-class c_havok_box_contact_generator
-{
-public:
-	int havok_box_select_contact_feature(c_havok_box_feature_table *table, s_havok_box_feature_key *key, s_havok_box_contact_candidate *feature);
-	void havok_box_add_manifold_contact(c_havok_box_feature_table *table, s_havok_box_contact_candidate const *feature, s_havok_box_feature_key *key);
-	void havok_box_expand_contact_manifold(c_havok_box_feature_table *table, s_havok_box_feature_key key);
-};
-
-struct s_havok_box_normal_cache;
-
-// havok_box_normal_drift.cpp returns one byte. The caller reserves four to match the original's code.
-struct s_havok_normal_refresh_result
-{
-	bool value;
-	char unknown1[3];
-};
-
-class c_havok_box_normal_test
-{
-public:
-	s_havok_normal_refresh_result havok_box_is_normal_stale(s_havok_box_normal_cache *entry);
-};
-
-class c_havok_box_contact_validator
-{
-public:
-	void havok_box_refresh_saved_contacts(c_havok_box_contact_manifold *manifold);
-};
-
-class c_havok_box_manifold_refresher
-{
-public:
-	void havok_box_prune_misaligned_contacts(c_havok_box_contact_manifold *contacts);
-};
-
-// Whether a contact is new. havok_box_set_manifold_normal takes it and does not use it.
-struct s_havok_new_contact_flag
-{
-	s_havok_new_contact_flag(bool value_) : value(value_) {}
-	s_havok_new_contact_flag(s_havok_new_contact_flag const &other) : value(other.value) {}
-
-	bool value;
-};
-
-class c_havok_box_normal_builder
-{
-public:
-	void havok_box_set_manifold_normal(__m128 *out, unsigned short const *index, s_havok_box_contact_candidate const *feature, s_havok_new_contact_flag unused) const;
-};
-
-struct s_havok_first_face_contact
-{
-	__m128 point;
-	__m128 normal;
-	unsigned short id;
-};
-
-struct s_havok_first_face_key;
-struct s_havok_first_face_feature;
-
-class c_havok_first_face_contact
-{
-public:
-	void havok_box_first_face_contact(s_havok_first_face_contact *out, s_havok_first_face_key const *key, s_havok_first_face_feature const *feature) const;
-};
-
-struct s_havok_second_face_contact;
-struct s_havok_second_face_key;
-struct s_havok_second_face_feature;
-
-class c_havok_second_face_contact
-{
-public:
-	void havok_box_second_face_contact(s_havok_second_face_contact *out, s_havok_second_face_key const *key, s_havok_second_face_feature const *feature) const;
-};
-
-struct s_havok_world_edge_contact;
-struct s_havok_edge_contact_key;
-struct s_havok_local_edge_contact;
-
-class c_havok_edge_contact_builder
-{
-public:
-	void havok_box_transform_edge_contact(s_havok_world_edge_contact *out, s_havok_edge_contact_key const *key, s_havok_local_edge_contact const *feature) const;
-};
-
-// The fourth component of the world point holds the signed separation at the contact.
-struct s_havok_box_box_contact
-{
-	__m128 point;
-	__m128 normal;
-};
-
-class c_havok_box_contact_found
-{
-public:
-	c_havok_box_contact_found() {}
-
-	char value;
-};
 
 // Starts with an empty manifold and tries up to eight axes in order of decreasing separation.
 // For a face of the second box or a pair of edges, subtracts the signed separation times the normal

@@ -3,6 +3,7 @@
 #ifndef HAVOK_BODY_MOTION_ENTITY_H
 #define HAVOK_BODY_MOTION_ENTITY_H
 
+#include "layout_checks.h"
 #include "havok_tagged_objects.h"
 #include "havok_world_object_descriptions.h"
 #include "havok_entity_lifetime_events.h"
@@ -69,5 +70,22 @@ CHECK_OFFSET(c_havok_rigid_body, material_kind, 0x48);
 CHECK_OFFSET(c_havok_rigid_body, contact_report_delay, 0x5c);
 CHECK_OFFSET(c_havok_rigid_body, entity_listeners, 0x7c);
 CHECK_SIZE(c_havok_rigid_body, 0xa0);
+
+class c_havok_shape_bounds_source;
+struct s_havok_motion_sphere;
+
+/* The sweep radius encloses the shape about the body's centre of mass. */
+class c_havok_motion_radius_calculator
+{
+public:
+	char unknown0[0xc];
+	c_havok_shape_bounds_source *shape;
+	char unknown10[0x2c];
+	s_havok_motion_sphere *bound;
+
+	void havok_motion_compute_bounding_radius();
+};
+CHECK_OFFSET(c_havok_motion_radius_calculator, shape, 0xc);
+CHECK_OFFSET(c_havok_motion_radius_calculator, bound, 0x3c);
 
 #endif

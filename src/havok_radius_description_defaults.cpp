@@ -1,26 +1,8 @@
 // @flags /O2 /GL-
 // Convex shape descriptions that have a radius share an initial value of 0.05.
-
-struct s_havok_shape_description
-{
-	long user_value;
-
-	s_havok_shape_description();
-};
-
-struct s_havok_convex_description : s_havok_shape_description
-{
-	s_havok_convex_description();
-};
+#include "havok_sweep_settings.h"
 
 float g_havok_default_convex_radius = 0.05f;
-
-struct s_havok_radius_description : s_havok_convex_description
-{
-	float radius;
-
-	s_havok_radius_description();
-};
 
 // @retail 0x2df1a0
 s_havok_radius_description::s_havok_radius_description()

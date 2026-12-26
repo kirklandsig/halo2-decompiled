@@ -9,14 +9,6 @@
 #include "havok_closest_hit_collector.h"
 #include "havok_pair_linear_cast.h"
 
-// The cast copies all six vectors one at a time and changes only the translation in the last row.
-struct s_havok_placement_vectors
-{
-	__m128 rows[6];
-
-	s_havok_placement_vectors(const s_havok_placement_vectors &other);
-};
-
 class c_havok_cast_shape
 {
 public:

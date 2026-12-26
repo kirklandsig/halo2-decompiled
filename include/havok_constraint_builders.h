@@ -11,19 +11,17 @@
 
 #include "havok_query_transform.h"
 
-/* A joint builder uses this point to move a local pivot into world space. */
-struct c_transformed_point
-{
-	__m128 value;
-	void transform(void const *matrix, __m128 const *point);
-};
-
-/* Stores the product of the two rotations, left times right. The destination must be separate from left. */
+/* Three columns hold a rotation or an inertia tensor. */
 struct s_havok_rotation_matrix
 {
 	hkRotation columns;
+	/* The destination for left times right must be separate from left. */
 	void havok_rotation_multiply(hkRotation const *left, hkRotation const *right);
+	void havok_rotation_multiply_by_transpose(hkRotation const *left, hkRotation const *right);
+	/* Expresses the tensor in the new frame by computing R * M * R^T. */
+	void havok_tensor_turn_by_rotation(hkRotation const *rotation);
 };
+CHECK_SIZE(s_havok_rotation_matrix, 0x30);
 
 /* The builder uses c_query_transform at motion offset 0x80. s_havok_joint_body_view
    in havok_joint_solver.h reads the same transform as vector columns. */
@@ -56,5 +54,82 @@ static __forceinline c_query_transform const *havok_constraint_get_body_transfor
 {
 	return ((s_havok_constraint_body_view const *)body)->transform();
 }
+
+/* Each description of a joint takes the two bodies and the joint's frame in each of them. */
+struct s_havok_hinge_frames
+{
+	hkRigidBody *body_a;
+	hkRigidBody *body_b;
+	__m128 pivot_a;
+	__m128 pivot_b;
+	__m128 axle_b;
+	__m128 first_perpendicular_a;
+	__m128 second_perpendicular_a;
+
+	void havok_hinge_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
+		__m128 const *pivot_a, __m128 const *pivot_b, __m128 const *axle_a, __m128 const *axle_b);
+};
+
+struct s_havok_limited_hinge_frames
+{
+	hkRigidBody *body_a;
+	hkRigidBody *body_b;
+	__m128 pivot_a;
+	__m128 pivot_b;
+	__m128 axle_a;
+	__m128 axle_b;
+	__m128 perpendicular_a;
+	__m128 reference_a;
+	__m128 reference_b;
+
+	void havok_limited_hinge_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
+		__m128 const *pivot_a, __m128 const *pivot_b, __m128 const *axle_a,
+		__m128 const *axle_b, __m128 const *reference_a, __m128 const *reference_b);
+};
+
+struct s_havok_ragdoll_frames
+{
+	hkRigidBody *body_a;
+	hkRigidBody *body_b;
+	__m128 pivot_a;
+	__m128 pivot_b;
+	__m128 plane_axis_a;
+	__m128 plane_axis_b;
+	__m128 twist_axis_a;
+	__m128 twist_axis_b;
+
+	void havok_ragdoll_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
+		__m128 const *pivot_a, __m128 const *pivot_b, __m128 const *plane_axis_a,
+		__m128 const *plane_axis_b, __m128 const *twist_axis_a, __m128 const *twist_axis_b);
+};
+
+struct s_havok_prismatic_frames
+{
+	hkRigidBody *body_a;
+	hkRigidBody *body_b;
+	__m128 pivot_a;
+	__m128 pivot_b;
+	__m128 axis_a;
+	__m128 axis_b;
+	__m128 perpendicular_b;
+	s_havok_rotation_matrix relative_rotation;
+
+	void havok_prismatic_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
+		__m128 const *pivot_a, __m128 const *pivot_b, __m128 const *axis_a,
+		__m128 const *axis_b, __m128 const *perpendicular_a, __m128 const *perpendicular_b);
+};
+
+/* This view of s_havok_spring_description uses the rigid bodies to transform the pivots. */
+struct s_havok_spring_anchors
+{
+	hkRigidBody *body_a;
+	hkRigidBody *body_b;
+	__m128 pivot_a;
+	__m128 pivot_b;
+	real rest_length;
+
+	void havok_spring_anchors_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
+		__m128 const *anchor_a, __m128 const *anchor_b);
+};
 
 #endif

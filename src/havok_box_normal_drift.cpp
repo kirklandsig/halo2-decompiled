@@ -1,35 +1,12 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): tells when two boxes have turned so far against each other that the
 // shared normal of their contacts must be found again.
-#include "havok_box_manifold_entry.h"
+#include "havok_box_manifold.h"
 #include <xmmintrin.h>
 
 #define k_havok_box_normal_drift_cosine 0.98f
 
-// The caller in havok_box_pair_collision.cpp reserves four bytes and reads only this byte.
-struct s_havok_normal_refresh_result
-{
-	bool value;
-
-	s_havok_normal_refresh_result(bool value_)
-	{
-		value = value_;
-	}
-};
-
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
-struct s_havok_turned_direction
-{
-	__m128 value;
-	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
-};
-
-// The refresh view also names the entries between the two cached normals and the contact count.
+// The normal test reads the two cached normals of c_havok_box_contact_manifold as vectors.
 struct s_havok_box_normal_cache
 {
 	__m128 normal;
@@ -38,16 +15,6 @@ struct s_havok_box_normal_cache
 	long count;
 	char is_full;
 	bool has_second_normal;
-};
-
-// The query of a pair of boxes. transform places the second box in the first box's frame.
-class c_havok_box_normal_test
-{
-public:
-	char unknown0[0x70];
-	c_query_transform transform;
-
-	s_havok_normal_refresh_result havok_box_is_normal_stale(s_havok_box_normal_cache *normal_cache);
 };
 
 // With fewer than two contacts, invalidates the saved normal and returns true. Otherwise saves

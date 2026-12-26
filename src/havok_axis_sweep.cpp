@@ -8,7 +8,7 @@
 #include <new>
 #include "havok_axis_sweep.h"
 #include "havok_sweep_batches.h"
-#include "havok_sweep_quantization.h"
+#include "havok_sweep_search.h"
 #include "havok_motion_integration.h"
 
 enum
@@ -113,9 +113,6 @@ s_havok_stack_vector_array::~s_havok_stack_vector_array()
 	g_havok_block_allocator->release_stack(stack_block,
 		(stack_capacity * sizeof(__m128) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
 }
-
-HAVOK_SWEEP_ARRAY(s_havok_long_array, long)
-HAVOK_SWEEP_STACK_ARRAY(s_havok_stack_long_array, s_havok_long_array, long)
 
 // @retail 0x2e1ab0
 s_havok_stack_long_array::s_havok_stack_long_array(long capacity)

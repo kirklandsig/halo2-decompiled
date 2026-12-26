@@ -3,20 +3,10 @@
 // so it can restore them on the body's new island.
 
 #include "havok_growable_array.h"
+#include "havok_simulation_island.h"
 #include "havok_constraint_info.h"
 
 class c_havok_indexed_island_entity;
-
-// The result indicates whether the world detached the entity immediately.
-struct s_havok_entity_removal_result
-{
-	bool value;
-
-	s_havok_entity_removal_result(bool value_)
-	{
-		value = value_;
-	}
-};
 
 class c_havok_removable_constraint
 {
@@ -53,7 +43,9 @@ public:
 	s_havok_removable_constraint_list constraints;
 };
 
-class c_havok_entity_remover
+// This view of c_havok_entity_remover in havok_entity_reinsertion.h has the fixed island.
+#define c_havok_entity_extraction_view c_havok_entity_remover
+class c_havok_entity_extraction_view
 {
 public:
 	char unknown0[0x2c];
@@ -62,6 +54,7 @@ public:
 	s_havok_entity_removal_result havok_world_detach_entity(c_havok_indexed_island_entity *entity);
 	void havok_entity_extract_world_constraints(c_havok_indexed_island_entity *entity, s_havok_removable_constraint_list *removed);
 };
+#undef c_havok_entity_extraction_view
 
 // The output list replaces its previous contents and preserves the order of matching constraints.
 // The constraints still name the fixed island as owner until reinsertion.

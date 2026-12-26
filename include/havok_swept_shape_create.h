@@ -3,10 +3,30 @@
 #ifndef HAVOK_SWEPT_SHAPE_CREATE_H
 #define HAVOK_SWEPT_SHAPE_CREATE_H
 
+#include "havok_shape_export.h"
+#include "layout_checks.h"
+
 class c_havok_swept_shape;
 struct s_havok_swept_shape_description;
-class c_havok_swept_shape_values_view;
 struct s_havok_swept_shape_values;
+
+/* This view of c_havok_swept_shape copies the speeds as words to match the original's code. */
+class c_havok_swept_shape_values_view : public c_havok_shape_export_view
+{
+public:
+	char unknown10[0x14];
+	long speed_threshold;
+	long speed_reduction;
+	char reduced_speed_threshold_squared[4];
+	long child;
+
+	void havok_swept_shape_get_settings(s_havok_swept_shape_values *out) const;
+};
+
+CHECK_OFFSET(c_havok_swept_shape_values_view, speed_threshold, 0x24);
+CHECK_OFFSET(c_havok_swept_shape_values_view, speed_reduction, 0x28);
+CHECK_OFFSET(c_havok_swept_shape_values_view, child, 0x30);
+CHECK_SIZE(c_havok_swept_shape_values_view, 0x34);
 
 /* Requires a non-null info.child. Returns a new wrapper that retains the child, uses its radius
    and starts without an owner or displacement. */

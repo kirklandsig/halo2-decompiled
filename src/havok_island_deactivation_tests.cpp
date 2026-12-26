@@ -1,21 +1,12 @@
 // @flags /O2 /GL-
 // Strict and relaxed timers poll the island's entities to decide when the island can sleep. Every
 // entity must have a deactivator and vote in favor. If both tests are due, only the strict timer consumes a period.
+#include "havok_island_step.h"
 
 enum
 {
 	k_havok_strict_sleep_prior_rounds = 5
 };
-
-struct s_havok_deactivation_vote
-{
-	char value;
-
-	s_havok_deactivation_vote() {}
-	s_havok_deactivation_vote(bool value_) : value((char)value_) {}
-};
-
-struct s_havok_deactivation_entity;
 
 class c_havok_entity_deactivation_tests
 {
@@ -41,22 +32,6 @@ struct s_havok_deactivation_periods
 	char unknown0[0x30];
 	float strict_sleep_test_time;
 	float relaxed_sleep_test_time;
-};
-
-class c_havok_island_deactivation_timers
-{
-public:
-	char unknown0[0x20];
-	s_havok_deactivation_periods const *settings;
-	char unknown24[8];
-	char successful_check_count;
-	char unknown2d[7];
-	float short_deactivation_time;
-	float long_deactivation_time;
-	s_havok_deactivation_entity **entries;
-	long count;
-
-	s_havok_deactivation_vote havok_island_can_deactivate(float const *step_seconds);
 };
 
 // Starting at zero, the strict timer counts five unanimous votes and allows sleep on the sixth. A

@@ -5,6 +5,7 @@
 #define HAVOK_SHAPE_LIST_AGENT_H
 
 #include "havok_agent_table.h"
+#include "havok_query_flags.h"
 #include "pair_agent_allocation.h"
 #include "havok_growable_array.h"
 #include "havok_sized_reference.h"
@@ -154,7 +155,6 @@ public:
 struct s_havok_shape_list_side;
 struct s_havok_shape_list_contact_array;
 struct s_havok_shape_list_cast_query;
-struct c_havok_shape_list_stop_collector;
 struct s_havok_shape_list_other_shape;
 struct s_havok_shape_list_query_input;
 

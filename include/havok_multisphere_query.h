@@ -12,15 +12,19 @@
 #include "physics_allocator.h"
 #include "havok_matrix_compare.h"
 
-/* Each query reuses a temporary sphere, setting its radius before testing each child. */
-class c_havok_sphere_shape : public c_havok_object_base
+/* Each query reuses a temporary sphere, setting its radius before testing each child. This view of
+   c_havok_sphere_shape in havok_sphere_shape.cpp has only its kind, its fields and the constructor to match the
+   original's code. */
+#define c_havok_child_sphere_view c_havok_sphere_shape
+class c_havok_child_sphere_view : public c_havok_object_base
 {
 public:
-	c_havok_sphere_shape(real sphere_radius);
+	c_havok_child_sphere_view(real sphere_radius);
 	virtual long type();
 	long user_value;
 	real radius;
 };
+#undef c_havok_child_sphere_view
 
 /* The parent shape stores each local centre in xyz and its radius in w. */
 struct s_havok_multisphere : c_havok_object_base

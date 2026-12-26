@@ -3,19 +3,12 @@
 #include "base_definitions.h"
 #include "object_datum.h"
 #include "havok_components.h"
+#include "physics_allocator.h"
 #include "havok_shape_extents.h"
 #include <new>
 #include "havok_rigid_body_factory.h"
-
-class c_havok_block_allocator
-{
-public:
- virtual void slot0() = 0;
- virtual void slot1() = 0;
- virtual void slot2() = 0;
- virtual void slot3() = 0;
- virtual void *allocate_block(long size, long memory_class) = 0;
-};
+#include "havok_query_transform.h"
+#include "havok_quaternions.h"
 
 class c_havok_shape_type
 {
@@ -35,25 +28,10 @@ struct s_havok_shape_wrapper : c_havok_shape_type
  hkTransform local_transform;
 };
 
-class c_component_rotation
-{
-public:
- hkVector4 value;
- void set(hkRotation const &rotation);
-};
-struct s_havok_rotation_quaternion
-{
- __m128 components;
- void havok_quaternion_normalize();
-};
-struct c_transformed_point
-{
- __m128 value;
- void transform(const void *matrix, const __m128 *point);
-};
-// This view of havok_motion_description.h uses game vectors and float coefficients and frees its own
-// property list. The destructor frees eight bytes per allocated slot in an owned list.
-struct s_havok_body_description
+// This view of s_havok_body_description in havok_motion_description.h has game vectors and float
+// coefficients and frees its own property list to match the original's code. It frees eight bytes for each slot.
+#define s_havok_component_body_description_view s_havok_body_description
+struct s_havok_component_body_description_view
 {
  long collision_filter;
  s_havok_shape_wrapper *collision_shape;
@@ -70,21 +48,14 @@ struct s_havok_body_description
  hkVector4 local_center_of_mass;
  real inertial_mass, linear_damping, angular_damping, friction, restitution;
  byte dynamics_kind;
- s_havok_body_description();
- ~s_havok_body_description()
+ s_havok_component_body_description_view();
+ ~s_havok_component_body_description_view()
  {
   if (!(property_capacity_and_flags & 0x80000000))
    g_havok_memory_allocator->release_block((long)properties, (property_capacity_and_flags & 0x7fffffff) * 8, 0x12);
  }
 };
-class c_havok_rigid_body
-{
-public:
- long field_0;
- word allocation_size;
- byte field_6[0x9a];
- c_havok_rigid_body(const s_havok_body_description *description);
-};
+#undef s_havok_component_body_description_view
 
 struct s_havok_object_motion_flags
 {
@@ -151,7 +122,7 @@ c_havok_rigid_body *havok_component_create_rigid_body(
  }
 
  c_havok_rigid_body *storage = (c_havok_rigid_body *)
-  ((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0xa0, 0x28);
+  ((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(0xa0, 0x28);
  storage->allocation_size = 0xa0;
  return new (storage) c_havok_rigid_body(&description);
 }

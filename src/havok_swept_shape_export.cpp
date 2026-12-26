@@ -2,25 +2,13 @@
 // The swept shape description includes the user value and radius from the base shape,
 // the child shape, the speed threshold and the speed reduction.
 // This view of s_havok_sweep_settings copies the radius and both speeds bit for bit.
-#include "havok_shape_export.h"
+#include "havok_swept_shape_create.h"
 
 struct s_havok_swept_shape_values : s_havok_shape_export_values
 {
 	long child;
 	long speed_threshold;
 	long speed_reduction;
-};
-
-class c_havok_swept_shape_values_view : public c_havok_shape_export_view
-{
-public:
-	char field_10[0x14];
-	long speed_threshold;
-	long speed_reduction;
-	char reduced_speed_threshold_squared[4];
-	long child;
-
-	void havok_swept_shape_get_settings(s_havok_swept_shape_values *out) const;
 };
 
 // @retail 0x2dbcc0

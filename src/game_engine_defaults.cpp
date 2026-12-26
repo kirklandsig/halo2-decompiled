@@ -49,9 +49,6 @@ enum
 
 enum
 {
-	_player_bonus_camouflage = 1,
-	_player_bonus_extra_damage = 2,
-	_player_bonus_damage_resistance = 3,
 	k_slayer_bonus_points_flag = 1,
 	k_slayer_suicide_penalty_flag = 2,
 	k_slayer_death_penalty_flag = 4,

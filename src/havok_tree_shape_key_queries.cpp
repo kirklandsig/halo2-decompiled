@@ -4,47 +4,41 @@
 // Each query keeps its search state on the stack.
 // The key array needs a capacity word after the count.
 #include "havok_tree_shape_key_queries.h"
+#include "havok_query_transform.h"
 
-struct s_surface_key_array
-{
-	unsigned long *keys;
-	long count;
-};
-
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
-struct s_query_bounds
-{
-	__m128 minimum, maximum;
-};
-
-class c_havok_tree_sphere_query
+// This view of c_havok_tree_sphere_query in havok_surface_tree_queries.cpp is aligned storage to match the
+// original's code.
+#define c_havok_tree_sphere_query_storage c_havok_tree_sphere_query
+class c_havok_tree_sphere_query_storage
 {
 public:
 	__m128 storage[2];
 
 	void havok_tree_query_sphere(void const *tree, const __m128 *sphere, s_surface_key_array *keys);
 };
+#undef c_havok_tree_sphere_query_storage
 
-class c_havok_tree_box_query
+// This view of c_havok_tree_box_query is aligned storage in the same way.
+#define c_havok_tree_box_query_storage c_havok_tree_box_query
+class c_havok_tree_box_query_storage
 {
 public:
 	__m128 storage[4];
 
 	void havok_tree_query_transformed_box(void const *tree, const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys);
 };
+#undef c_havok_tree_box_query_storage
 
-class c_havok_tree_bounds_query
+// This view of c_havok_tree_bounds_query is aligned storage in the same way.
+#define c_havok_tree_bounds_query_storage c_havok_tree_bounds_query
+class c_havok_tree_bounds_query_storage
 {
 public:
 	__m128 storage[4];
 
 	void havok_tree_query_bounds(void const *tree, const s_query_bounds *bounds, s_surface_key_array *keys);
 };
+#undef c_havok_tree_bounds_query_storage
 
 // The first three components give the sphere's centre and the fourth gives its radius.
 // @retail 0x2df5e0

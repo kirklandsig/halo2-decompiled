@@ -5,6 +5,7 @@
 #include "havok_motion_kinds.h"
 #include "havok_motion_description.h"
 #include "havok_components.h"
+#include "havok_motion_deactivator.h"
 
 // These motion slots let the body apply the settings in its description.
 class c_havok_motion_settings_target
@@ -41,12 +42,6 @@ public:
 	char unknown4[0x14 - 0x4];
 	long linear_damping;
 	long angular_damping;
-};
-
-class c_havok_entity_deactivator_view
-{
-public:
-	void update(long value);
 };
 
 // A fixed or keyframed body without a saved dynamic motion can refuse a change to dynamic motion.

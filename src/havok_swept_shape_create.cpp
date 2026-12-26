@@ -17,29 +17,24 @@ s_havok_sweep_settings::s_havok_sweep_settings()
 
 struct s_havok_swept_shape_description;
 
-class c_havok_swept_shape : public c_havok_referenced_object
+// This view of c_havok_swept_shape has only the factory's allocation base to match the original's code.
+#define c_havok_swept_shape_allocation_view c_havok_swept_shape
+class c_havok_swept_shape_allocation_view : public c_havok_referenced_object
 {
 public:
 	HAVOK_REFERENCED_NEW(k_havok_shape_memory_tag)
 
 	char unknown8[0x38];
 
-	c_havok_swept_shape(s_havok_swept_shape_description const &info);
+	c_havok_swept_shape_allocation_view(s_havok_swept_shape_description const &info);
 };
+#undef c_havok_swept_shape_allocation_view
 
 // @retail 0x2dc060
 c_havok_swept_shape *__cdecl havok_swept_shape_create_from_settings(s_havok_swept_shape_description const &info)
 {
 	return new c_havok_swept_shape(info);
 }
-
-struct s_havok_swept_shape_values;
-
-class c_havok_swept_shape_values_view
-{
-public:
-	void havok_swept_shape_get_settings(s_havok_swept_shape_values *out) const;
-};
 
 // @retail 0x2dc0c0
 void __cdecl havok_swept_shape_export_settings(c_havok_swept_shape_values_view const *object, s_havok_swept_shape_values *out)

@@ -1,22 +1,7 @@
 // @flags /O2 /GL-
 // The penetration hull selects the face with the smallest signed plane distance from the origin.
 
-struct s_havok_hull_face_distance
-{
-	char unknown0[0x10];
-	float value;
-	char unknown14[0x3c];
-};
-
-class c_havok_hull_face_list
-{
-public:
-	char unknown0[0x1b0];
-	s_havok_hull_face_distance *entries;
-	long count;
-
-	s_havok_hull_face_distance *havok_hull_find_nearest_face() const;
-};
+#include "havok_penetration_hull.h"
 
 // The list must contain at least one face. The first face wins a tie.
 // Discarded faces stay in the array with their distance set to the largest finite float.

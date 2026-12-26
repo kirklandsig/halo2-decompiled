@@ -82,6 +82,7 @@
 #include "vehicle_trick_start.h"
 #include "game_engine_defaults.h"
 #include "object_base_type.h"
+#include "havok_bounded_ray.h"
 
 #ifndef MIN
 #define MIN(a,b) ((a)>(b)?(b):(a))
@@ -1179,13 +1180,17 @@ void vehicle_apply_contact_result(
 	}
 }
 
-struct s_damage_event
+// This view of s_damage_event in damage_event.h has a plain material index, which a new event
+// leaves alone, to match the original's code.
+#define s_vehicle_damage_event_view s_damage_event
+struct s_vehicle_damage_event_view
 {
 	long definition_index;
 	byte unknown04[0x7c - 0x4];
 	short material_index;
 	byte unknown7e[0x88 - 0x7e];
 };
+#undef s_vehicle_damage_event_view
 
 CHECK_SIZE(s_damage_event, 0x88);
 CHECK_OFFSET(s_damage_event, material_index, 0x7c);
@@ -3425,13 +3430,6 @@ void __stdcall vehicle_emit_ground_spray(long vehicle_index)
 		}
 	}
 }
-
-/* the part of the physics world around a vehicle, in which its rays look for the ground */
-class c_havok_bounds_volume_ray_query
-{
-public:
-	bool havok_bounded_ray_find_nearest(s_vehicle_ray *ray, long ignore_index);
-};
 
 /* Samples suspension travel along the vehicle's down axis at markers on node zero. During updates,
    each ray runs every fourth tick and compression moves halfway to the latest sample each tick.

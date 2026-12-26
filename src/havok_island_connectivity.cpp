@@ -2,6 +2,7 @@
 // Actions, constraints and overlapping pairs link movable bodies in a simulation island. Fixed
 // bodies never contribute links.
 #include "havok_growable_array.h"
+#include "havok_island_groups.h"
 
 #define k_havok_action_body_inline_capacity 10
 
@@ -86,23 +87,6 @@ struct s_havok_island_overlap_link
 	s_havok_overlap_link_endpoint *first;
 	s_havok_overlap_link_endpoint *second;
 	char unknown8[8];
-};
-
-class c_havok_island_connectivity
-{
-public:
-	char unknown0[0x4c];
-	c_havok_action_body_source **actions;
-	long action_count;
-	char unknown54[4];
-	s_havok_connectivity_constraint **constraints;
-	long constraints_used;
-	char unknown60[8];
-	s_havok_island_overlap_link *links;
-	long link_count;
-
-	long actions_used() const { return action_count; }
-	void havok_island_list_connected_bodies(s_havok_body_connection_list *pairs) const;
 };
 
 // Each action links its first movable body to every other movable body it lists. This connects the

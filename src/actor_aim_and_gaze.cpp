@@ -48,6 +48,7 @@
 #include "unit_animation_layers.h"
 #include "simulation_entity_create.h"
 #include "unit_actions.h"
+#include "collision_result.h"
 
 enum
 {
@@ -561,11 +562,6 @@ static inline real actor_looking_normalize3d(vector3f *vector)
 	}
 	return 0.f;
 }
-
-struct s_collision_trace_buffer
-{
-	s_collision_test_result result;
-};
 
 // Tries up to ten random directions within the yaw and pitch bounds. Takes the first clear 3-unit ray
 // or the one with the longest positive clear stretch. If none advances, or collision testing is off,

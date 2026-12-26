@@ -4,19 +4,12 @@
 #include "havok_capsule_description.h"
 #include "havok_vertex_id.h"
 #include "physics_part_tables.h"
+#include "shape_user_value.h"
 
 enum
 {
 	k_capsule_first_end_offset = 0,
 	k_capsule_second_end_offset = (long)sizeof(__m128)
-};
-
-struct c_havok_shape_user_value
-{
-	char reference_header[8];
-	long user_value;
-
-	void havok_shape_set_user_value(long const *value);
 };
 
 // Sets the user value and both end points, with the radius as the fourth term of each. The shape's own radius

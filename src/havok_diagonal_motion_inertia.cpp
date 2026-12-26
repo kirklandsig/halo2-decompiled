@@ -2,33 +2,13 @@
 // A body's diagonal stores the three inverse principal moments of inertia and the inverse mass.
 // Rotating a diagonal tensor D into world space gives R * D * R^T, where R is the body's rotation.
 #include "havok_diagonal_motion.h"
-#include <xmmintrin.h>
+#include "havok_constraint_builders.h"
 
 static inline __m128 havok_inertia_broadcast_diagonal(float value)
 {
 	__m128 single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
-
-struct hkVector4
-{
-	__m128 value;
-};
-
-struct hkRotation
-{
-	hkVector4 m_col0;
-	hkVector4 m_col1;
-	hkVector4 m_col2;
-};
-
-struct s_havok_rotation_matrix
-{
-	hkRotation columns;
-
-	void havok_rotation_multiply_by_transpose(hkRotation const *left, hkRotation const *right);
-	void havok_tensor_turn_by_rotation(hkRotation const *rotation);
-};
 
 struct s_havok_principal_inverse_inertia
 {
@@ -65,9 +45,9 @@ public:
 void c_havok_world_inertia_view::havok_motion_get_world_inverse_inertia(s_havok_rotation_matrix *out) const
 {
 	hkRotation scaled;
-	scaled.m_col0.value = _mm_mul_ps(havok_inertia_broadcast_diagonal(diagonal[0]), rotation.m_col0.value);
-	scaled.m_col1.value = _mm_mul_ps(havok_inertia_broadcast_diagonal(diagonal[1]), rotation.m_col1.value);
-	scaled.m_col2.value = _mm_mul_ps(havok_inertia_broadcast_diagonal(diagonal[2]), rotation.m_col2.value);
+	scaled.m_col0.m_quad = _mm_mul_ps(havok_inertia_broadcast_diagonal(diagonal[0]), rotation.m_col0.m_quad);
+	scaled.m_col1.m_quad = _mm_mul_ps(havok_inertia_broadcast_diagonal(diagonal[1]), rotation.m_col1.m_quad);
+	scaled.m_col2.m_quad = _mm_mul_ps(havok_inertia_broadcast_diagonal(diagonal[2]), rotation.m_col2.m_quad);
 	out->havok_rotation_multiply_by_transpose(&scaled, &rotation);
 }
 
@@ -79,13 +59,13 @@ void c_havok_world_inertia_view::havok_motion_get_world_inertia(s_havok_rotation
 	float x = 1.0f / diagonal[0];
 	float y = 1.0f / diagonal[1];
 	float z = 1.0f / diagonal[2];
-	columns->m_col0.value = _mm_setzero_ps();
-	columns->m_col1.value = _mm_setzero_ps();
-	columns->m_col2.value = _mm_setzero_ps();
+	columns->m_col0.m_quad = _mm_setzero_ps();
+	columns->m_col1.m_quad = _mm_setzero_ps();
+	columns->m_col2.m_quad = _mm_setzero_ps();
 	// The float pointers keep the last two stores in the same order as the original's code.
-	float *first_column = (float *)&columns->m_col0.value;
-	float *second_column = (float *)&columns->m_col1.value;
-	float *third_column = (float *)&columns->m_col2.value;
+	float *first_column = (float *)&columns->m_col0.m_quad;
+	float *second_column = (float *)&columns->m_col1.m_quad;
+	float *third_column = (float *)&columns->m_col2.m_quad;
 	first_column[0] = x;
 	second_column[1] = y;
 	third_column[2] = z;
@@ -119,9 +99,9 @@ void c_havok_diagonal_inertia_motion::add_torque(__m128 const &added_torque)
 // @retail 0x31adf0
 void c_havok_diagonal_inertia_motion::set_inertia_diagonal(hkRotation const &inertia_tensor)
 {
-	float inverse_x = 1.0f / inertia_tensor.m_col0.value.m128_f32[0];
-	float inverse_y = 1.0f / inertia_tensor.m_col1.value.m128_f32[1];
-	float inverse_z = 1.0f / inertia_tensor.m_col2.value.m128_f32[2];
+	float inverse_x = 1.0f / inertia_tensor.m_col0.m_quad.m128_f32[0];
+	float inverse_y = 1.0f / inertia_tensor.m_col1.m_quad.m128_f32[1];
+	float inverse_z = 1.0f / inertia_tensor.m_col2.m_quad.m128_f32[2];
 	float saved_inverse_mass = diagonal[3];
 	diagonal[0] = inverse_x;
 	diagonal[1] = inverse_y;
@@ -133,9 +113,9 @@ void c_havok_diagonal_inertia_motion::set_inertia_diagonal(hkRotation const &ine
 void c_havok_diagonal_inertia_motion::set_inverse_diagonal(hkRotation const &inverse_inertia_tensor)
 {
 	float saved_inverse_mass = diagonal[3];
-	float inverse_z = inverse_inertia_tensor.m_col2.value.m128_f32[2];
-	float inverse_y = inverse_inertia_tensor.m_col1.value.m128_f32[1];
-	float inverse_x = inverse_inertia_tensor.m_col0.value.m128_f32[0];
+	float inverse_z = inverse_inertia_tensor.m_col2.m_quad.m128_f32[2];
+	float inverse_y = inverse_inertia_tensor.m_col1.m_quad.m128_f32[1];
+	float inverse_x = inverse_inertia_tensor.m_col0.m_quad.m128_f32[0];
 	diagonal[0] = inverse_x;
 	diagonal[1] = inverse_y;
 	diagonal[2] = inverse_z;

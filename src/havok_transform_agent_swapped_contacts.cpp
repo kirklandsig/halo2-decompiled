@@ -2,10 +2,9 @@
 // When the transform shape comes second, Havok collects contacts with the child first.
 // Only contacts added by this call need their normals reversed.
 #include <xmmintrin.h>
+#include "havok_agent_queries.h"
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
-
-struct s_havok_transform_query_side;
 
 struct s_havok_transform_contact
 {
@@ -18,13 +17,6 @@ struct s_havok_transform_contact_array
 {
 	s_havok_transform_contact *data;
 	long size;
-};
-
-class c_havok_transform_agent_view
-{
-public:
-	void havok_transform_agent_collect_contacts(s_havok_transform_query_side const *description, long b, long input, long hits);
-	void havok_transform_agent_collect_contacts_swapped(long other, s_havok_transform_query_side const *description, long input, s_havok_transform_contact_array **hits);
 };
 
 // @retail 0x2ed460

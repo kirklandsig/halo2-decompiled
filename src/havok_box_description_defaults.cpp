@@ -3,26 +3,8 @@
 // g_havok_box_shape_callback_table.
 #include <new>
 #include <xmmintrin.h>
+#include "havok_sweep_settings.h"
 #include "havok_box_description_defaults.h"
-
-struct s_havok_shape_description
-{
-	long user_value;
-
-	s_havok_shape_description();
-};
-
-struct s_havok_convex_description : s_havok_shape_description
-{
-	s_havok_convex_description();
-};
-
-struct s_havok_radius_description : s_havok_convex_description
-{
-	float radius;
-
-	s_havok_radius_description();
-};
 
 // Defaults use a float radius. s_havok_box_description copies its bits as a word.
 struct s_havok_default_box_description : s_havok_radius_description

@@ -1211,7 +1211,7 @@ public:
 	virtual void search(s_world_bounds_query const *query, c_world_contact_filter *filter) = 0;
 };
 
-struct s_world_bounds_view
+struct s_world_bounds_search_view
 {
 	byte unknown00[0xc4];
 	c_world_bounds_search *search;
@@ -1229,7 +1229,7 @@ void havok_wake_objects_in_bounds(real const *bounds)
 	__m128 half = _mm_set_ss(0.5f);
 	query.half_extent.m_quad = _mm_mul_ps(_mm_shuffle_ps(half, half, 0), _mm_sub_ps(query.upper.m_quad, query.lower.m_quad));
 	c_world_contact_update filter;
-	((s_world_bounds_view *)g_physics_simulation_world)->search->search(&query, &filter);
+	((s_world_bounds_search_view *)g_physics_simulation_world)->search->search(&query, &filter);
 }
 
 class c_contact_shape_container
@@ -1451,12 +1451,6 @@ selected:
  return result;
 }
 
-class c_world_callback_registration
-{
-public:
-    void remove(void *callback);
-};
-
 c_havok_reference_counted *g_havok_island_listener;
 c_havok_reference_counted *g_havok_overlap_listener;
 
@@ -1479,45 +1473,13 @@ void havok_world_dispose(void)
 
 #include <float.h>
 
-class c_contact_query_allocator
-{
-public:
-    virtual void slot0() = 0;
-    virtual void slot1() = 0;
-    virtual void slot2() = 0;
-    virtual void slot3() = 0;
-    virtual void *allocate_block(long size, long kind) = 0;
-};
+#include "havok_query_volume_access.h"
+#include "havok_world_query_bounds.h"
 
-PRIVATE __forceinline void *contact_query_allocate(long size)
-{
-    void *block = ((c_contact_query_allocator *)g_havok_memory_allocator)->allocate_block(size, 0x2c);
-    ((c_havok_reference_counted *)block)->allocation_size = (word)size;
-    return block;
-}
-
-// Game view of havok_bounds_description.h with hkVector4 corners and game property storage. Unlike in
-// havok_component_query_volumes.h, the transform description leaves the choice of inlining its
-// destructor to the compiler.
-struct c_contact_query_bounds_info
-{
-    long collision_filter;
-    void *collision_shape;
-    byte broadphase_type;
-    byte pad09[3];
-    s_havok_array pairs;
-    byte unknown18[8];
-    hkVector4 minimum, maximum;
-    c_contact_query_bounds_info();
-    __forceinline ~c_contact_query_bounds_info()
-    {
-        if (!(pairs.capacity_and_flags & 0x80000000))
-            g_havok_memory_allocator->release_block((long)pairs.data, (pairs.capacity_and_flags & 0x7fffffff) * 8, 0x12);
-    }
-};
-
-// As in havok_component_query_volumes.h, the game fills the placed shape settings with an hkTransform.
-struct c_contact_query_transform_info
+// This view of c_contact_query_transform_info leaves inlining of the destructor to the compiler to match
+// the original's code.
+#define c_contact_query_world_transform_info_view c_contact_query_transform_info
+struct c_contact_query_world_transform_info_view
 {
     long collision_filter;
     void *collision_shape;
@@ -1526,64 +1488,26 @@ struct c_contact_query_transform_info
     s_havok_array pairs;
     byte unknown18[8];
     hkTransform transform;
-    c_contact_query_transform_info();
-    ~c_contact_query_transform_info()
+    c_contact_query_world_transform_info_view();
+    ~c_contact_query_world_transform_info_view()
     {
         if (!(pairs.capacity_and_flags & 0x80000000))
             g_havok_memory_allocator->release_block((long)pairs.data, (pairs.capacity_and_flags & 0x7fffffff) * 8, 0x12);
     }
 };
+#undef c_contact_query_world_transform_info_view
 
-class c_contact_query_bounds_volume
+// This view of c_contact_query_transform_volume omits the base and the list of bodies to match the original's code.
+#define c_contact_query_transform_volume_storage_view c_contact_query_transform_volume
+class c_contact_query_transform_volume_storage_view
 {
 public:
-    c_contact_query_bounds_volume(c_contact_query_bounds_info const *info);
-    byte unknown00[0x60];
-    real lower[4];
-    real upper[4];
-    struct
-    {
-        s_contact_body_view **data;
-        long size;
-        dword capacity_and_flags;
-    } overlapping_bodies;
-    byte pad8c[4];
-    static void *operator new(size_t size) { return contact_query_allocate(size); }
-};
-
-class c_contact_query_transform_volume
-{
-public:
-    c_contact_query_transform_volume(c_contact_query_transform_info const *info);
-    virtual ~c_contact_query_transform_volume();
+    c_contact_query_transform_volume_storage_view(c_contact_query_transform_info const *info);
+    virtual ~c_contact_query_transform_volume_storage_view();
     byte unknown04[0xd0 - 4];
     static void *operator new(size_t size) { return contact_query_allocate(size); }
 };
-
-class c_contact_query_dispatch
-{
-public:
-    virtual void slot00() = 0;
-    virtual void slot01() = 0;
-    virtual void slot02() = 0;
-    virtual void slot03() = 0;
-    virtual void slot04() = 0;
-    virtual void slot05() = 0;
-    virtual void slot06() = 0;
-    virtual void slot07() = 0;
-    virtual void slot08() = 0;
-    virtual void slot09() = 0;
-    virtual void slot0a() = 0;
-    virtual void slot0b() = 0;
-    virtual void query(c_contact_callback *callback) = 0;
-};
-
-class c_contact_query_world
-{
-public:
-    void *add(void *volume);
-    void remove(void *volume);
-};
+#undef c_contact_query_transform_volume_storage_view
 
 struct s_contact_query_object
 {
@@ -1669,18 +1593,6 @@ bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excl
 
 short g_havok_entity_iteration_depth;
 
-struct s_havok_world_islands;
-struct s_havok_island_entity_iterator
-{
-    byte unknown00;
-    bool second;
-    byte unknown02[2];
-    long group;
-    long index;
-    s_havok_world_islands *groups;
-    long mode;
-};
-
 class c_physics_statistics_allocator
 {
 public:
@@ -1719,7 +1631,7 @@ void __stdcall havok_report_statistics(long flags)
     s_havok_island_entity_iterator iterator;
     iterator.groups = (s_havok_world_islands *)g_physics_simulation_world;
     iterator.mode = _havok_island_walk_active;
-    iterator.second = false;
+    iterator.visiting_inactive_islands = false;
     iterator.group = NONE;
     iterator.index = NONE;
     iterator.unknown00 = 1;
@@ -1728,7 +1640,7 @@ void __stdcall havok_report_statistics(long flags)
         ++active_entities;
     iterator.groups = (s_havok_world_islands *)g_physics_simulation_world;
     iterator.mode = _havok_island_walk_inactive;
-    iterator.second = false;
+    iterator.visiting_inactive_islands = false;
     iterator.group = NONE;
     iterator.index = NONE;
     iterator.unknown00 = 1;

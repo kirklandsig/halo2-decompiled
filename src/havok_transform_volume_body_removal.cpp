@@ -2,53 +2,19 @@
 // The transform query volume reports departing bodies to its listeners and removes them from its list.
 
 #include "havok_transform_query_volume.h"
-
-class c_havok_volume_overlap_list;
-
-struct s_havok_overlap_membership_flag
-{
-	bool value;
-
-	s_havok_overlap_membership_flag(bool value_)
-	{
-		value = value_;
-	}
-	s_havok_overlap_membership_flag(s_havok_overlap_membership_flag const &other)
-	{
-		value = other.value;
-	}
-};
-
-struct s_havok_volume_removal_event
-{
-	c_havok_volume_overlap_list *source;
-	long value;
-	bool flag;
-};
-
-class c_havok_overlap_removal_listener
-{
-public:
-	virtual void slot0() = 0;
-	virtual void notify(s_havok_volume_removal_event *event) = 0;
-};
+#include "havok_overlap_listeners.h"
 
 struct s_havok_departing_volume_body
 {
 	long geometry;
 };
 
-class c_havok_volume_overlap_list
+class c_havok_transform_volume_overlap_list : public c_havok_volume_overlap_list
 {
 public:
-	char unknown0[0x3c];
-	c_havok_overlap_removal_listener **listeners;
-	int listener_count;
-	char unknown44[0x7c];
+	char unknown44[0xc0 - 0x44];
 	s_havok_departing_volume_body **entries;
 	int entry_count;
-
-	void havok_volume_notify_body_removal(long value, s_havok_overlap_membership_flag flag);
 
 	void tell_listeners(long value, bool flag)
 	{
@@ -68,11 +34,12 @@ public:
 
 	void havok_transform_volume_remove_body(s_havok_departing_volume_body *entry);
 };
+CHECK_OFFSET(c_havok_transform_volume_overlap_list, entries, 0xc0);
 
-// Ignore bodies without a shape. Notify listeners even when the body is absent.
-// For a match, report it as present before replacing its last occurrence with the last entry.
+// Ignores bodies without a shape. Listeners hear about other bodies even on a miss.
+// On a match, the last entry replaces the body's last occurrence after notification.
 // @retail 0x30ba20
-void c_havok_volume_overlap_list::havok_transform_volume_remove_body(s_havok_departing_volume_body *entry)
+void c_havok_transform_volume_overlap_list::havok_transform_volume_remove_body(s_havok_departing_volume_body *entry)
 {
 	if (entry->geometry == 0)
 	{
@@ -93,5 +60,5 @@ void c_havok_volume_overlap_list::havok_transform_volume_remove_body(s_havok_dep
 
 void c_contact_query_transform_volume::remove_body(void *entry)
 {
-	((c_havok_volume_overlap_list *)this)->havok_transform_volume_remove_body((s_havok_departing_volume_body *)entry);
+	((c_havok_transform_volume_overlap_list *)this)->havok_transform_volume_remove_body((s_havok_departing_volume_body *)entry);
 }

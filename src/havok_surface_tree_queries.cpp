@@ -7,24 +7,12 @@
 #include "havok_growable_array.h"
 #include "havok_text_stream.h"
 #include "havok_output_streams.h"
-
-struct s_surface_key_array;
-
-// The box transform uses the same three axes and position as c_query_transform::inverse_product.
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
+#include "havok_query_transform.h"
+#include "havok_tree_shape_key_queries.h"
 
 // The masks clear or isolate the sign bit in each component.
 static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
-
-struct s_query_bounds
-{
-	__m128 minimum, maximum;
-};
 
 // The floating-point unit rounds to the nearest integer in its default mode.
 __forceinline int havok_tree_round_bounds_coordinate(float value)

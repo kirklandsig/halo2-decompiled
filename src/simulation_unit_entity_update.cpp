@@ -178,7 +178,7 @@ long c_unit_type::v29(long data_size, s_entity_info *info, long *flags, long sta
 		unit_index = object_new_from_placement(&placement);
 	if (unit_index != NONE)
 	{
-		s_object_view *unit = ((s_object_header *)g_object_headers->data)[unit_index & k_object_pool_index_mask].object;
+		s_object_view *unit = ((s_simulation_object_header *)g_object_headers->data)[unit_index & k_object_pool_index_mask].object;
 		unit->map_item_index = info->map_item_index;
 		unit_strip_weapons(unit_index);
 	}

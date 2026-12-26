@@ -7,35 +7,8 @@
 #include "havok_rigid_body_descriptor.h"
 #include "havok_object_base.h"
 #include "havok_class_descriptors.h"
+#include "havok_island_membership.h"
 
-struct s_havok_type_check_result
-{
-	bool value;
-
-	s_havok_type_check_result(bool value_)
-	{
-		value = value_;
-	}
-};
-
-class c_havok_type_chain_entry
-{
-public:
-	long field_0;
-	long field_4;
-	long field_8;
-	c_havok_type_chain_entry *next;
-};
-
-class c_havok_typed_object;
-
-class c_havok_type_check : public c_havok_type_chain_entry
-{
-public:
-	s_havok_type_check_result is_in(c_havok_typed_object *owner) const;
-};
-
-// is_in starts at the object's own descriptor and follows next to each parent.
 struct s_havok_rigid_body_class;
 struct s_havok_object_class_descriptor;
 
@@ -69,36 +42,19 @@ s_havok_action_class g_havok_action_type = {
 s_havok_filter_class g_havok_filter_type = {
 	c_havok_type_descriptor(0, (long)&g_havok_base_type_descriptor, 0, 1, 0, 0, 0, 0) };
 
-class c_contact_query_world
-{
-public:
-	void *add(void *volume);
-	void *add(dword address) { return add((void *)address); }
-};
-
-struct s_havok_world_constraint_view
-{
-	void *havok_world_add_constraint(void *constraint);
-	void *havok_world_add_constraint(dword address) { return havok_world_add_constraint((void *)address); }
-};
-
-class c_havok_world_action;
-
-class c_havok_island_entity_remover
-{
-public:
-	c_havok_world_action *havok_world_add_action(c_havok_world_action *action);
-};
-
 class c_havok_collision_group_filter;
 
-struct s_havok_world_option
+// This view of s_havok_world_option has the constructor from a byte and the copy constructor to match the
+// original's code.
+#define s_havok_world_option_byte_view s_havok_world_option
+struct s_havok_world_option_byte_view
 {
 	byte is_enabled;
 
-	s_havok_world_option(byte value) : is_enabled(value) {}
-	s_havok_world_option(s_havok_world_option const &other) : is_enabled(other.is_enabled) {}
+	s_havok_world_option_byte_view(byte value) : is_enabled(value) {}
+	s_havok_world_option_byte_view(s_havok_world_option_byte_view const &other) : is_enabled(other.is_enabled) {}
 };
+#undef s_havok_world_option_byte_view
 
 // The world uses the first matching type and ignores objects with no match. Installing a filter
 // here also triggers a check of existing collision pairs and volume overlaps.

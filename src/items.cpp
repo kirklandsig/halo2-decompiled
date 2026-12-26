@@ -356,8 +356,10 @@ void item_update_spin(long item_index)
 	}
 }
 
-/* This view of collision_result.h reads only the low halves of the instance and surface indices. */
-struct s_collision_test_result
+// This view of s_collision_test_result in collision_result.h reads only the low halves of the instance and surface
+// indices to match the original's code.
+#define s_item_ground_hit_view s_collision_test_result
+struct s_item_ground_hit_view
 {
 	long type;
 	byte unknown04[0x24 - 4];
@@ -371,6 +373,7 @@ struct s_collision_test_result
 	byte breakable_index;
 	byte unknown5a[2];
 };
+#undef s_item_ground_hit_view
 CHECK_SIZE(s_collision_test_result, 0x5c);
 CHECK_OFFSET(s_collision_test_result, geometry_instance_index, 0x3c);
 CHECK_OFFSET(s_collision_test_result, surface_index, 0x50);

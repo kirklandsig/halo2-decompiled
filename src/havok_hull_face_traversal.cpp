@@ -2,18 +2,7 @@
 // The penetration hull uses face planes to locate the projection of the origin and to
 // start the search for the edges around the faces to replace.
 
-#include <xmmintrin.h>
-
-enum
-{
-	k_havok_hull_face_edge_count = 3
-};
-
-enum
-{
-	_havok_hull_face_mark_above_low = 1,
-	_havok_hull_face_mark_visited = 3
-};
+#include "havok_penetration_hull.h"
 
 enum
 {
@@ -45,52 +34,14 @@ struct s_havok_face_walk_stop
 	}
 };
 
-struct s_havok_penetration_hull_face;
-
-struct s_havok_hull_half_edge
-{
-	__m128 const *vertex;
-	s_havok_hull_half_edge const *next;
-	s_havok_hull_half_edge const *twin;
-	s_havok_penetration_hull_face *face;
-};
-
-struct s_havok_penetration_hull_face
-{
-	__m128 normal;
-	float distance;
-	s_havok_hull_half_edge edges[k_havok_hull_face_edge_count];
-	char mark;
-
-	void havok_hull_compute_face_plane();
-};
-
-class c_havok_hull_clipping_plane
-{
-public:
-	int havok_hull_clip_projection_interval(__m128 const *point, float *low, float *high) const;
-};
-
-class c_havok_penetration_hull
-{
-public:
-	float low;
-	float high;
-
-	void clear_marks();
-	int havok_hull_collect_horizon_edges(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point);
-	s_havok_penetration_hull_face *havok_hull_walk_to_projection(s_havok_penetration_hull_face *start);
-	int havok_hull_find_horizon(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point);
-};
-
 // The cross product of two edges gives the plane normal after normalization.
 // Projecting the first vertex onto that normal gives the signed distance from the origin.
 // @retail 0x30a9d0
 void s_havok_penetration_hull_face::havok_hull_compute_face_plane()
 {
-	__m128 const second_vertex = *edges[1].vertex;
-	__m128 const first_edge = _mm_sub_ps(*edges[0].vertex, second_vertex);
-	__m128 const second_edge = _mm_sub_ps(second_vertex, *edges[2].vertex);
+	__m128 const second_vertex = edges[1].vertex->position;
+	__m128 const first_edge = _mm_sub_ps(edges[0].vertex->position, second_vertex);
+	__m128 const second_edge = _mm_sub_ps(second_vertex, edges[2].vertex->position);
 	normal = _mm_sub_ps(
 		_mm_mul_ps(_mm_shuffle_ps(first_edge, first_edge, k_shuffle_yzxw), _mm_shuffle_ps(second_edge, second_edge, k_shuffle_zxyw)),
 		_mm_mul_ps(_mm_shuffle_ps(first_edge, first_edge, k_shuffle_zxyw), _mm_shuffle_ps(second_edge, second_edge, k_shuffle_yzxw)));
@@ -106,7 +57,7 @@ void s_havok_penetration_hull_face::havok_hull_compute_face_plane()
 		_mm_mul_ss(_mm_mul_ss(length_squared, inverse_length), inverse_length));
 	__m128 const scale = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse_length), correction);
 	normal = _mm_mul_ps(_mm_shuffle_ps(scale, scale, k_shuffle_xxxx), normal);
-	__m128 const product = _mm_mul_ps(normal, *edges[0].vertex);
+	__m128 const product = _mm_mul_ps(normal, edges[0].vertex->position);
 	float plane_distance;
 	_mm_store_ss(&plane_distance, _mm_add_ss(
 		_mm_shuffle_ps(product, product, k_shuffle_zzzz),
@@ -136,8 +87,8 @@ s_havok_penetration_hull_face *c_havok_penetration_hull::havok_hull_walk_to_proj
 			{
 				continue;
 			}
-			__m128 const &edge_start = *edge->vertex;
-			__m128 const edge_vector = _mm_sub_ps(*edge->next->vertex, edge_start);
+			__m128 const &edge_start = edge->vertex->position;
+			__m128 const edge_vector = _mm_sub_ps(edge->next->vertex->position, edge_start);
 			__m128 const face_normal = face->normal;
 			__m128 const outward_edge_normal = _mm_sub_ps(
 				_mm_mul_ps(_mm_shuffle_ps(edge_vector, edge_vector, k_shuffle_yzxw),
