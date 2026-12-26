@@ -38,11 +38,6 @@ int (__cdecl *g_havok_library_startup_callback)() = havok_library_start_up;
 int (__cdecl *g_havok_library_shutdown_callback)() = havok_library_shut_down;
 byte g_havok_memory_mode_locked;
 extern long g_havok_save_load_depth;
-struct s_impact_component_iterator
-{
-	s_havok_component *component;
-	s_record_pool_iterator iterator;
-};
 
 // Creates the listeners, clears the impact and component pools, creates the world and adds the level and objects.
 // Allocation starts in the startup buffer and switches to the runtime pools after world creation unless

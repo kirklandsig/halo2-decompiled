@@ -34,12 +34,8 @@
 #include "havok_scenery_map.h"
 #include "havok_transform.h"
 #include "layout_checks.h"
-
-struct c_transformed_point
-{
-	__m128 value;
-	void transform(const void *matrix, const __m128 *point);
-};
+#include "havok_query_transform.h"
+#include "havok_rounded_shape_types.h"
 
 /* A collision BSP (s_shape_source) with its surfaces, edges and vertices. A surface knows the first of its
    edges. An edge lies between two surfaces, and each of its arrays has one element for either side. */
@@ -442,30 +438,6 @@ c_vertex_shape *c_count_interface::make_transformed_shape(long index, long user_
 	return new (storage) c_vertex_shape((s_shape_source *)owner, 0, shape_value, index, user_data, matrix);
 }
 
-struct s_surface_key_array
-{
- dword *keys;
- long count;
-};
-
-struct c_query_transform
-{
- __m128 axes[3];
- __m128 position;
- void inverse_product(const c_query_transform *a, const c_query_transform *b);
-};
-
-struct c_query_point
-{
- __m128 value;
- void inverse_transform(const c_query_transform *matrix, const __m128 *point);
-};
-
-struct s_query_bounds
-{
- __m128 minimum, maximum;
-};
-
 #include "havok_bsp_shape_owner.h"
 
 c_havok_level_tree_shape *g_havok_bsp_shape_owner;
@@ -750,17 +722,20 @@ void c_havok_level_tree_shape::query_sphere(const __m128 *sphere, s_surface_key_
  havok_bsp_query_sphere(this, sphere, true, true, keys);
 }
 
-/* Scenery uses c_query_transform to copy the axes of the placement in child_transform.h. */
-struct c_child_transform : c_havok_reference_counted
+// This view of c_child_transform in child_transform.h copies the axes of scenery through c_query_transform to match
+// the original's code.
+#define c_child_transform_axes_view c_child_transform
+struct c_child_transform_axes_view : c_havok_reference_counted
 {
  dword user_value;
  c_havok_reference_counted *child;
  c_query_transform transform;
- c_child_transform(c_havok_reference_counted *child_shape);
+ c_child_transform_axes_view(c_havok_reference_counted *child_shape);
  float havok_transform_shape_get_reach(__m128 const &direction) const;
  c_havok_child_ray_result havok_transform_shape_cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const;
  void havok_transform_shape_collect_hits(s_havok_child_ray const *ray, s_havok_child_collidable const *description, void *collector) const;
 };
+#undef c_child_transform_axes_view
 
 // Builds a scenery shape in the supplied storage and immediately drops the extra child reference.
 // Kind 4 places the permutation's first collision BSP at the object's first node. Kind 3 places the first
@@ -898,10 +873,6 @@ void c_physics_transform_shape::collect_hit(s_havok_child_ray const *ray, s_havo
 }
 
 struct s_havok_rounded_shape_type;
-struct c_havok_shape_descriptor_provider
-{
-	s_havok_rounded_shape_type *havok_radius_shape_get_type();
-};
 
 CHECK_OFFSET(c_vertex_shape, radius, 0xc);
 CHECK_OFFSET(c_vertex_shape, vertices_raw, 0x20);

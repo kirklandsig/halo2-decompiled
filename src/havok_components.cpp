@@ -56,6 +56,10 @@
 #include "structure_location.h"
 #include "object_tag_definitions.h"
 #include "creature_datum.h"
+#include "havok_quaternions.h"
+#include "havok_component_constraints.h"
+#include "havok_phantom_forces.h"
+#include "havok_bounded_ray.h"
 
 enum
 {
@@ -294,16 +298,6 @@ void havok_component_contact_initialize(s_component_contact_view *entry, short c
 	entry->rigid_body_index_a = (char)havok_entity_property_get(entity_a, HAVOK_PROPERTY_RIGID_BODY_INDEX);
 	entry->rigid_body_index_b = (char)havok_entity_property_get(entity_b, HAVOK_PROPERTY_RIGID_BODY_INDEX);
 }
-
-struct s_component_property_view
-{
-	byte unknown00[4];
-	dword flags;
-	byte unknown08[0x1a - 8];
-	byte phantom_activity;
-	byte phantom_speed_ratio;
-	bool havok_component_query_phantom_activity(long key, bool *positive, real *value) const;
-};
 
 // Gives a value of the component's phantoms by its key: whether they are switched on, or the speed ratio
 // or the activity, both from 0 to 1. Returns false for any other key. positive tells if the value is above 0.
@@ -1416,13 +1410,6 @@ void havok_component_rigid_body_add(hkRigidBody *body, s_havok_component *compon
 		component->flags |= k_havok_component_has_movable_body_flag;
 }
 
-class c_component_rotation
-{
-public:
-	hkVector4 value;
-	void set(hkRotation const &rotation);
-};
-
 // Sets linear and angular velocities to reach the target body transform in one tick.
 // @retail 0x1d0ee0
 void havok_component_keyframe_body(long rigid_body_index, s_havok_component *component, transform4x3f const *matrix)
@@ -1838,42 +1825,6 @@ real s_havok_component::havok_component_body_radius_get(long rigid_body_index)
 	hkRigidBody *body = rigid_bodies[rigid_body_index].rigid_body;
 	return havok_shape_get_dimensions(*(c_extent_shape **)((byte *)body + 0xc), &minimum, &maximum);
 }
-
-struct s_component_joint_override
-{
-	short type;
-	short index;
-	long unknown04;
-	real strength;
-};
-
-struct s_component_joint_override_group
-{
-	byte unknown00[8];
-	long count;
-	s_component_joint_override *entries;
-	byte unknown10[8];
-};
-
-struct s_component_joint_angles
-{
-	byte unknown00[0x78];
-	real twist_minimum;
-	real twist_maximum;
-	real cone_minimum;
-	real cone_maximum;
-	real plane_minimum;
-	real plane_maximum;
-	real strength;
-};
-
-struct s_component_joint_hinge
-{
-	byte unknown00[0x78];
-	real strength;
-	real minimum;
-	real maximum;
-};
 
 struct s_component_joint_model
 {
@@ -2713,21 +2664,6 @@ void havok_component_step_velocities(s_havok_component *component)
 	}
 }
 
-struct s_component_frame_pair
-{
-	long unknown00;
-	short node_a;
-	short node_b;
-	transform4x3f frame_a;
-	transform4x3f frame_b;
-};
-
-struct s_component_frame_owner
-{
-	byte unknown00[0x48];
-	s_component_node_body_model *physics;
-};
-
 // Finds the two bodies of a joint and its frame in each. The frame of a node that is not the first of its
 // body is moved into the frame of the body. Without a body for the second node the joint holds to the fixed
 // body of the world, in the place where the first frame is now. The two searches for a child have no effect.
@@ -3032,14 +2968,9 @@ void havok_component_build_creature_body(s_havok_component *component)
 #include "object_queries.h"
 #include "vector_magnitudes.h"
 
-class c_havok_bounds_volume_ray_query
-{
-public:
-	bool havok_bounded_ray_find_nearest(s_vehicle_ray *ray, long excluded_component);
-};
 void havok_component_body_to_object(s_havok_component *component, transform4x3f const *matrix, transform4x3f *result);
 
-class c_contact_shape_view
+class c_shape_metadata_view
 {
 public:
 	virtual void slot0() = 0;
@@ -3120,10 +3051,10 @@ bool s_havok_component::havok_component_find_clear_position(point3f *clear_posit
 	{
 		c_contact_query_transform_info shape_info;
 		hkRigidBody *rigid_body = havok_component_rigid_body_get(rigid_body_index, this);
-		c_contact_shape_view *body_shape = *(c_contact_shape_view **)((byte *)rigid_body + 0xc);
+		c_shape_metadata_view *body_shape = *(c_shape_metadata_view **)((byte *)rigid_body + 0xc);
 		// A swept shape gives way to the shape inside it.
 		if (body_shape->type() == _havok_shape_type_convex_sweep)
-			body_shape = *(c_contact_shape_view **)((byte *)body_shape + 0x30);
+			body_shape = *(c_shape_metadata_view **)((byte *)body_shape + 0x30);
 		body_transform.set(rigid_body->m_motion->m_transform);
 		shape_info.collision_shape = body_shape;
 		shape_info.transform.set(body_transform);

@@ -2,9 +2,7 @@
 // Shape list queries expect the list first. When it comes second, these wrappers
 // reverse the inputs and report the results in the caller's body order.
 
-#define HAVOK_SHAPE_LIST_SWAPPED
-#include "havok_shape_list_agent.h"
-#undef HAVOK_SHAPE_LIST_SWAPPED
+#include "havok_shape_list_swapped.h"
 #include <xmmintrin.h>
 #if GAME_BUILD
 #include "havok_flip_collectors.h"

@@ -164,7 +164,7 @@ CHECK_OFFSET(s_attachment_object_view, node_matrices_offset, 0x116);
 CHECK_OFFSET(s_attachment_object_view, item_flags_low, 0x12c);
 CHECK_OFFSET(s_attachment_object_view, carrier_unit_index, 0x154);
 
-struct s_object_header_view
+struct s_attachment_object_header
 {
 	short identifier;
 	byte flags;
@@ -174,10 +174,10 @@ struct s_object_header_view
 	s_attachment_object_view *object;
 };
 
-CHECK_SIZE(s_object_header_view, 0xc);
-CHECK_OFFSET(s_object_header_view, object, 8);
+CHECK_SIZE(s_attachment_object_header, 0xc);
+CHECK_OFFSET(s_attachment_object_header, object, 8);
 
-#define OBJECT_HEADER_GET(index) (&((s_object_header_view *)g_object_headers->data)[(index) & 0xffff])
+#define OBJECT_HEADER_GET(index) (&((s_attachment_object_header *)g_object_headers->data)[(index) & 0xffff])
 #define OBJECT_GET(index) (OBJECT_HEADER_GET(index)->object)
 #define TAG_DATA(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
@@ -187,7 +187,7 @@ __declspec(noinline) void object_unlink_from_parent(long object_index);
 // @retail 0xb9890
 void object_unlink_from_parent(long object_index)
 {
-	s_object_header_view *header = OBJECT_HEADER_GET(object_index);
+	s_attachment_object_header *header = OBJECT_HEADER_GET(object_index);
 	s_attachment_object_view *object = header->object;
 	s_attachment_object_view *parent = OBJECT_GET(object->parent_index);
 	object_sibling_list_unlink(&((s_object_common_datum *)parent)->first_child_index, object_index);
@@ -428,7 +428,7 @@ void object_hide_or_show(long object_index, bool hide)
 // @retail 0xb7290
 void object_make_active(long object_index)
 {
-	s_object_header_view *header = OBJECT_HEADER_GET(object_index);
+	s_attachment_object_header *header = OBJECT_HEADER_GET(object_index);
 
 	if (!(header->flags & k_object_header_active) && header->cluster_index != NONE)
 	{
@@ -450,7 +450,7 @@ __declspec(noinline) void object_make_inactive(long object_index);
 // @retail 0xb7300
 void object_make_inactive(long object_index)
 {
-	s_object_header_view *header = OBJECT_HEADER_GET(object_index);
+	s_attachment_object_header *header = OBJECT_HEADER_GET(object_index);
 	if (header->flags & k_object_header_active)
 	{
 		s_attachment_object_view *object = header->object;
@@ -657,7 +657,7 @@ bool object_is_seen_by_player(long object_index)
 			root = index;
 			index = OBJECT_GET(index)->parent_index;
 		}
-		s_object_header_view *header = OBJECT_HEADER_GET(root);
+		s_attachment_object_header *header = OBJECT_HEADER_GET(root);
 		s_object_common_datum *root_object = (s_object_common_datum *)header->object;
 		if (!(header->flags & k_object_header_active) || !(bool)((root_object->object_flags >> _object_in_clusters_bit) & 1) ||
 			(bool)((root_object->object_flags >> _object_outside_structure_bit) & 1))
@@ -880,7 +880,7 @@ void object_reset_after_teleport(long object_index)
 // @retail 0xb87b0
 void __stdcall object_remove_from_clusters(long object_index)
 {
-	s_object_header_view *header = OBJECT_HEADER_GET(object_index);
+	s_attachment_object_header *header = OBJECT_HEADER_GET(object_index);
 	s_attachment_object_view *object = header->object;
 	object_relink_attached_lights(object_index, k_remove_attached_lights, 0, 0, false);
 	s_cluster_partition *partition = TEST_FIELD_BIT(object->uses_colliding_partition)
@@ -1014,7 +1014,7 @@ void objects_leave_structure_bsp()
 	while (iteration.object)
 	{
 		long index = iteration.iterator.object_index;
-		s_object_header_view *header = OBJECT_HEADER_GET(index);
+		s_attachment_object_header *header = OBJECT_HEADER_GET(index);
 		byte flags = OBJECT_HEADER_GET(index)->flags;
 		if (flags & k_object_header_active)
 		{
@@ -1045,7 +1045,7 @@ void objects_leave_structure_bsp()
 // @retail 0xb8600
 void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 {
-	s_object_header_view *header = OBJECT_HEADER_GET(object_index);
+	s_attachment_object_header *header = OBJECT_HEADER_GET(object_index);
 	s_object_common_datum *object = (s_object_common_datum *)header->object;
 	struct s_object_delete_inactive_flag
 	{
@@ -1284,7 +1284,7 @@ long __stdcall object_create_by_scenario_name(short name_index, bool force)
 	long result = NONE;
 	if (force && existing != NONE)
 	{
-		s_object_header_view *header = OBJECT_HEADER_GET(existing);
+		s_attachment_object_header *header = OBJECT_HEADER_GET(existing);
 		s_object_common_datum *object = (s_object_common_datum *)header->object;
 		long type = header->type;
 		object_release_scenario_name(existing);
@@ -1481,7 +1481,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 			return;
 	if (allowed)
 	{
-		s_object_header_view *header = (s_object_header_view *)(pool->data + offset);
+		s_attachment_object_header *header = (s_attachment_object_header *)(pool->data + offset);
 		s_object_common_datum *parent = ((s_object_header_datum *)pool->data)[parent_index & 0xffff].object;
 		bool needs_late_update = (bool)((header->flags >> _object_header_late_update_bit) & 1);
 		// Restore a stowed or BSP-hidden child before it takes its parent's cluster links.
@@ -1531,7 +1531,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 
 		// An active root takes over any pending late update from the child.
 		long root = object_get_root(child_index);
-		s_object_header_view *root_header = OBJECT_HEADER_GET(root);
+		s_attachment_object_header *root_header = OBJECT_HEADER_GET(root);
 		if (!(root_header->flags & k_object_header_active) && root_header->cluster_index != NONE &&
 			bit_vector_test(g_current_game->active_clusters, OBJECT_HEADER_GET(root)->cluster_index))
 			object_make_active(root);

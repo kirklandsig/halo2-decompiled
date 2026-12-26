@@ -24,6 +24,7 @@
 #include "ai.h"
 #include "ai_path_locations.h"
 #include "layout_checks.h"
+#include "collision_result.h"
 
 enum
 {
@@ -75,11 +76,6 @@ struct s_recovery_slot
 	s_recovery_state recovery;
 };
 CHECK_SIZE(s_recovery_slot, sizeof(s_slot));
-
-struct s_collision_trace_buffer
-{
-	s_collision_test_result result;
-};
 
 short g_actor_path_recovery_priority = k_actor_priority_high;
 

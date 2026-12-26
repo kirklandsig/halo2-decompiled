@@ -8,6 +8,7 @@
 #include "data_array.h"
 #include "impacts.h"
 #include "layout_checks.h"
+#include "record_pool.h"
 
 #define MAXIMUM_IMPACTS_PER_COMPONENT 15
 
@@ -44,5 +45,12 @@ void __fastcall havok_component_impact_add(s_havok_component *component, long im
 /* Releases one reference to each impact of this friction point with a positive count.
    The shared sound pass sets preserve to skip the scan. */
 void __fastcall vehicle_release_contact_impacts(long const *object_index, long friction_point_index, bool preserve);
+
+/* A walk over the components that have impacts. */
+struct s_impact_component_iterator
+{
+	s_havok_component *component;
+	s_record_pool_iterator iterator;
+};
 
 #endif

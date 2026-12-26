@@ -2,14 +2,7 @@
 // Applying sweep settings updates the user value and speed limits while keeping the child and its radius.
 
 #include "havok_swept_shape.h"
-
-struct c_havok_shape_user_value
-{
-	char reference_header[8];
-	long user_value;
-
-	void havok_shape_set_user_value(long const *value);
-};
+#include "shape_user_value.h"
 
 // The swept pair agent compares squared speed with the full threshold squared.
 // The shape also stores the square of the threshold minus the reduction.

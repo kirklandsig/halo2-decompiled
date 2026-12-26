@@ -6,13 +6,13 @@
 #include "havok_simple_contact_manager.h"
 #include "havok_contact_constraint_sizes.h"
 #include "havok_contact_constraints.h"
-#include "havok_contact_storage.h"
 #include "havok_contact_factories.h"
 #include "havok_boolean.h"
 #include "havok_contact_response.h"
+#include "havok_growable_array.h"
 
-/* The manager saves the lock byte while removing its constraint. havok_world_listener_registration.cpp
-   tests it as a bool and appends to the typed list at the same offset as in hkWorld. */
+/* The manager saves the lock byte while removing its constraint. The two files that
+   define its methods have views with a typed list at the same offset. */
 class c_havok_world_constraint_removal_view
 {
 public:
@@ -22,6 +22,23 @@ public:
 	char is_locked;
 	/* Returns false if the locked world queues the removal. Otherwise notifies listeners and removes it. */
 	hkBool havok_world_remove_constraint(void *constraint);
+	/* Removes the constraints that were queued while the world was locked. */
+	void havok_world_flush_constraint_removals();
+};
+
+/* The manager and its embedded constraint as seen by a point lookup. Geometry and material properties are stored
+   apart, and the ID map follows each point as the solver slots change. */
+struct s_havok_contact_storage_view
+{
+	unsigned char unknown0[8];
+	s_havok_contact_event_world *world;
+	long remaining; // Updates until the next listener notification
+	unsigned char unknown10[0x20];
+	s_havok_contact_id_array ids;
+	unsigned char inline_ids[k_havok_contact_id_slots];
+	s_havok_solver_contact_point *points;
+	unsigned char unknown48[0x58];
+	s_havok_contact_property *properties;
 };
 
 /* Each pair owns one constraint. Its first point adds it to the world and its last removal takes it out. */

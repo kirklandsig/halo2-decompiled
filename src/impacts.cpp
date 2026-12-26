@@ -2179,12 +2179,6 @@ struct s_impact_iterator
 	s_record_pool_iterator iterator;
 };
 
-struct s_impact_component_iterator
-{
-	s_havok_component *component;
-	s_record_pool_iterator iterator;
-};
-
 s_impact_component_iterator g_impact_component_iterator;
 
 /* The iterator keeps the current component and clears it when the scan reaches the end.

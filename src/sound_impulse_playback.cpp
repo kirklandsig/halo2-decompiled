@@ -15,20 +15,6 @@
 #include "sound_play_requests.h"
 #include "sound_playback_lookup.h"
 
-// sound_marker_initialize writes this layout. Playback reads it as an s_sound_marker.
-struct s_sound_source_description
-{
-	char node_index;
-	byte flags;	/* e_sound_marker_flag */
-	byte unknown02[2];
-	point3f position;
-	vector3f direction;
-	long left_gain;
-	long right_gain;
-	long holder_index;
-};
-CHECK_SIZE(s_sound_source_description, sizeof(s_sound_marker));
-
 /* Plays the slot's permutation with scale limited to 0 through 1. Fades out a previous impulse of the same tag.
    An object supplies its head marker or first node. A placement angle requests listener-relative playback.
    label selects platform playback or is NONE. A nonzero duration_address receives seconds or 0 on failure. */

@@ -40,27 +40,6 @@
 #include "matrix_products.h"
 #include "render_light_setup.h"
 
-class c_synchronized_sound_group
-{
-public:
-	short salt;
-	byte reference_count : 7;
-	byte source_updated : 1;
-	byte synch_count : 7;
-	byte synch_playback : 1;
-	long owner_handle;
-	dword generator_state;
-	real doppler_pitches[k_sound_listener_count];	/* cents */
-
-	void initialize(long owner_handle, dword seed, bool source_updated);
-	void add_unstarted_sounds(long count);
-	void update_listener_doppler(s_sound_source_location const *source, bool source_updated);
-	inline char controller_add_reference(void)
-	{
-		return ++reference_count;
-	}
-};
-CHECK_SIZE(c_synchronized_sound_group, 0x1c);
 
 enum
 {
@@ -1589,9 +1568,11 @@ struct s_looping_channel_effects
 	s_looping_impulse_parameters impulse_parameters;
 };
 
-/* The loop clears settings and effects with separate initializers. For one-shot sounds
-   s_sound_channel_settings in sound_playback.cpp clears the same ranges by offset. */
-struct s_looping_channel_properties
+// This view of s_looping_channel_properties in sound_driver_channel_properties.cpp has the settings apart from the
+// effects, as the loop clears the two one after the other. For one-shot sounds s_sound_channel_settings in
+// sound_playback.cpp clears the same ranges by offset.
+#define s_looping_channel_settings_view s_looping_channel_properties
+struct s_looping_channel_settings_view
 {
 	struct
 	{
@@ -1612,6 +1593,7 @@ struct s_looping_channel_properties
 	};
 	s_looping_channel_effects effects;
 };
+#undef s_looping_channel_settings_view
 
 CHECK_SIZE(s_looping_voice_view, 0x24);
 CHECK_OFFSET(s_looping_voice_view, buffer_index, 0xe);

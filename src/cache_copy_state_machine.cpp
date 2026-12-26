@@ -16,13 +16,15 @@
 #include "cache_copy_requests.h"
 #include "cache_file_slots.h"
 
-/* Worker view of the slots in cache_file_record.h. The handle wrapper and the typed header stand here
-   to match the original's code: a union with the loader's raw bytes changes cache_copy_advance. */
-struct s_cache_file
+// This view of s_cache_file in cache_file_record.h has the handle's wrapper and the typed header to match the
+// original's code: a union with the loader's raw bytes changes cache_copy_advance.
+#define s_cache_file_copy_view s_cache_file
+struct s_cache_file_copy_view
 {
 	s_file_handle handle;
 	s_copy_header_view header;
 };
+#undef s_cache_file_copy_view
 
 #include "cache_file_table.h"
 

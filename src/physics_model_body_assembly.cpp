@@ -52,7 +52,7 @@ struct s_physics_model_owner
 	s_shape_block_table *physics_model_data;
 };
 
-struct s_physics_object_header
+struct s_assembled_object_header
 {
 	short identifier;
 	byte flags;
@@ -109,7 +109,7 @@ void __stdcall physics_model_build_link_mask(s_havok_component *component, s_phy
 long havok_component_select_collision_layer(s_havok_component *component, long motion_kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
 	long object_index = component->object_index;
-	long type = ((s_physics_object_header *)g_object_headers->data)[object_index & 0xffff].type;
+	long type = ((s_assembled_object_header *)g_object_headers->data)[object_index & 0xffff].type;
 	s_physics_rigid_body *rigid_body = &owner->physics_model_data->rigid_bodies[rigid_body_index];
 	long result;
 
@@ -312,12 +312,6 @@ public:
 	virtual void slot3() {}
 	virtual void slot4() {}
 	virtual long type() { return 0; }
-};
-
-class c_physics_shape_list
-{
-public:
-	c_physics_shape_list(c_havok_reference_counted **shapes, long count);
 };
 
 /* Converts a matrix to the physics library's transform; the scale is dropped. */

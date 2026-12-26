@@ -52,13 +52,16 @@ struct s_query_collector_entries_view
 CHECK_SIZE(s_havok_distance_contact, k_query_contact_entry_size);
 CHECK_SIZE(s_query_collector_entries_view, sizeof(s_query_collector_entries));
 
-class c_havok_sphere_shape : public c_havok_object_base
+// This view of c_havok_sphere_shape in havok_sphere_shape.cpp has only the constructor to match the original's code.
+#define c_havok_query_point_sphere_view c_havok_sphere_shape
+class c_havok_query_point_sphere_view : public c_havok_object_base
 {
 public:
-	c_havok_sphere_shape(real radius);
+	c_havok_query_point_sphere_view(real radius);
 	long field_8;
 	real field_c;
 };
+#undef c_havok_query_point_sphere_view
 
 class c_havok_query_shape_view
 {

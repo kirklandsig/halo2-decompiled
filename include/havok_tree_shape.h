@@ -173,24 +173,16 @@ extern s_havok_tree_shape_type g_havok_tree_shape_type;
    The dispatcher calls this shape a MOPP (kind 19) and treats it as a tree (kind 3).
    The destructor releases the tree before the base releases the collection.
    The factory in havok_tree_shape_creation.cpp uses an allocation base with the same child and handle. */
-struct c_havok_tree_shape :
-#ifdef HAVOK_TREE_SHAPE_CREATION_VIEW
-	HAVOK_TREE_SHAPE_CREATION_VIEW
-#else
-	c_shape_reference
-#endif
+struct c_havok_tree_shape : c_shape_reference
 {
-#ifndef HAVOK_TREE_SHAPE_CREATION_VIEW
 	c_havok_tree_shape() {} // Leaves both references untouched. Destruction requires both.
 
 	/* Retains both the collection and the tree code. Starts with a zero user value. */
 	c_havok_tree_shape(c_havok_reference_counted *collection, long tree_code);
-#endif
 
 	/* Also restores the user value from the description. */
 	c_havok_tree_shape(s_havok_tree_shape_description const &info);
 	virtual ~c_havok_tree_shape();
-#ifndef HAVOK_TREE_SHAPE_CREATION_VIEW
 	virtual void *get_type_descriptor() { return &g_havok_tree_shape_type; }
 	virtual void add_referenced_object(dword) {}
 	virtual long shape_kind() { return k_havok_command_tree_kind; }
@@ -231,7 +223,6 @@ struct c_havok_tree_shape :
 		g_havok_memory_allocator->release_block((long)block,
 			((c_havok_object_base *)block)->size_and_flags, k_havok_tree_shape_tag);
 	}
-#endif
 };
 
 CHECK_OFFSET(c_havok_tree_shape, child, 0xc);

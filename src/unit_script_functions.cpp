@@ -40,10 +40,8 @@
 #include "matrix_products.h"
 #include "unit_dual_wielding.h"
 #include "unit_animation_access.h"
+#include "object_regions.h"
 #include <string.h>
-
-// object_regions.h and simulation_objects.h declare different views of s_object_header.
-void __fastcall object_cancel_pose_blend(long object_index);
 
 #define WEAPON_LOWERING_COUNTER(unit) ((s_blend_counter *)&((s_unit_animation_control *) \
 	((byte *)(unit) + (unit)->animation_control_offset))->slots[_fade_weapon_lowering])

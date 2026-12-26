@@ -6,6 +6,7 @@
 #include <math.h>
 #include "havok_components.h"
 #include "havok_body_drive_to_pose.h"
+#include "havok_quaternions.h"
 
 #define k_pi 3.14159274f
 #define k_minimum_turn_angle_radians 0.001f
@@ -16,36 +17,6 @@ inline __m128 havok_vector_from_one_number(float value)
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
-
-struct s_havok_quaternion
-{
-	__m128 v;
-
-	void havok_quaternion_get_difference(s_havok_quaternion const &a, s_havok_quaternion const &b);
-	void havok_quaternion_get_axis(s_havok_quaternion &out) const;
-};
-
-struct s_havok_quaternion_rotated_vector
-{
-	__m128 v;
-
-	void havok_quaternion_rotate_vector(s_havok_quaternion const &rotation, s_havok_quaternion_rotated_vector const &vector);
-};
-
-// The set method converts a rotation matrix to a quaternion with the scalar part last.
-class c_component_rotation
-{
-public:
-	s_havok_quaternion quaternion;
-	void set(hkRotation const &rotation);
-};
-
-// havok_quaternion_normalize normalizes the quaternion in place.
-struct s_havok_rotation_quaternion
-{
-	__m128 components;
-	void havok_quaternion_normalize();
-};
 
 class c_havok_motion_velocity_control
 {
@@ -108,7 +79,7 @@ void __cdecl havok_body_set_velocities_to_reach(hkVector4 const *position, c_com
 	c_havok_motion_velocity_control *motion = (c_havok_motion_velocity_control *)body->m_motion;
 	{
 		s_havok_quaternion_rotated_vector target_center_of_mass;
-		target_center_of_mass.havok_quaternion_rotate_vector(rotation->quaternion, motion->local_center_of_mass);
+		target_center_of_mass.havok_quaternion_rotate_vector((s_havok_quaternion const &)rotation->value, motion->local_center_of_mass);
 		// Rotation can move the centre of mass even when the body's origin stays put.
 		target_center_of_mass.v = _mm_add_ps(target_center_of_mass.v, position->m_quad);
 		linear_velocity = _mm_sub_ps(target_center_of_mass.v, motion->world_center_of_mass);
@@ -123,7 +94,7 @@ void __cdecl havok_body_set_velocities_to_reach(hkVector4 const *position, c_com
 	{
 		s_havok_quaternion rotation_change;
 		// Target times the conjugate of the current rotation gives the turn in world coordinates.
-		rotation_change.havok_quaternion_get_difference(rotation->quaternion,
+		rotation_change.havok_quaternion_get_difference((s_havok_quaternion const &)rotation->value,
 			((c_havok_motion_velocity_control *)body->m_motion)->rotation);
 		((s_havok_rotation_quaternion *)&rotation_change)->havok_quaternion_normalize();
 		// The scalar part is the cosine of half the angle. Its magnitude gives the shorter way round.

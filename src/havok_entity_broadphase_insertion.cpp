@@ -32,12 +32,6 @@ struct s_havok_new_collision_pair
 
 HAVOK_GROWABLE_ARRAY(s_havok_added_pair_array, s_havok_new_collision_pair);
 
-class c_havok_island_pair_collector
-{
-public:
-	void havok_island_update_pairs(s_havok_stack_pair_entry *added, long added_count, s_havok_stack_pair_entry *removed, long removed_count);
-};
-
 // The insertion pass reads the links in s_havok_island_pair_queue as pairs of longs.
 struct s_havok_island_pending_additions
 {
@@ -58,7 +52,9 @@ struct s_havok_broadphase_insertion_body
 	c_havok_broadphase_insertion_shape *get_shape() const { return shape; }
 };
 
-struct s_havok_world_entity
+// The entity as the broad phase sees it: with its shape, its motion and its island.
+#define s_havok_collidable_entity_view s_havok_world_entity
+struct s_havok_collidable_entity_view
 {
 	char unknown0[0xc];
 	s_havok_broadphase_insertion_body collidable;
@@ -71,12 +67,16 @@ struct s_havok_world_entity
 	bool immovable() const { return fixed; }
 	c_havok_island_pair_collector *owner_collector() const { return group; }
 };
+#undef s_havok_collidable_entity_view
 
-class c_havok_entity_inserter : public s_havok_volume_overlap_world
+// This view of c_havok_entity_inserter in havok_entity_reinsertion.h has the world's broad phase as its base.
+#define c_havok_broadphase_insertion_view c_havok_entity_inserter
+class c_havok_broadphase_insertion_view : public s_havok_volume_overlap_world
 {
 public:
 	void havok_broadphase_insert_entity(s_havok_world_entity *member);
 };
+#undef c_havok_broadphase_insertion_view
 
 static inline void havok_broadphase_set_pair_callback(c_havok_overlap_dispatcher *dispatcher, s_havok_pair_callback_interface *handler)
 {

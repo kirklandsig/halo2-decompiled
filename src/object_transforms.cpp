@@ -24,8 +24,8 @@
 
 #include "object_masks_storage.h"
 #include "slot_handler.h"
-#include "sample_mask_storage.h"
-#include "matrices_storage.h"
+#include "animation_sampling.h"
+#include "animation_graph_lookups.h"
 #include "orientations_storage.h"
 #include "partition_colliding_storage.h"
 #include "partition_noncolliding_storage.h"
@@ -60,6 +60,31 @@
 #include "havok_components.h"
 #include "object_base_type.h"
 #include "simulation_object_state.h"
+
+// The renderer applies the animation overlays of one unit at a time to this copy of its node transforms. The
+// unit's stored pose stays unchanged.
+struct s_matrices_storage
+{
+	transform4x3f matrices[k_animation_node_limit];
+};
+
+CHECK_OFFSET(s_matrices_storage, matrices, 0x0);
+CHECK_SIZE(s_matrices_storage, 0x33cc);
+
+extern s_matrices_storage g_matrices_storage;
+
+// For an object that stores its node orientations, this mask selects the nodes to animate now. It is the model's
+// deferred node mask, inverted, without the bits past the last node. The renderer can have the remaining nodes
+// sampled when it needs them.
+struct s_sample_mask_storage
+{
+	dword mask[k_animation_node_mask_words];
+};
+
+CHECK_OFFSET(s_sample_mask_storage, mask, 0x0);
+CHECK_SIZE(s_sample_mask_storage, 0x20);
+
+extern s_sample_mask_storage g_sample_mask_storage;
 
 /* The object ends in blocks of varying size, such as its node matrices, which are reached through offsets from its
    start. An offset is NONE when the object has no such block. */
@@ -944,14 +969,17 @@ real biped_ragdoll_get_node_offset(long object_index);
 void render_model_get_default_orientations(s_render_model_tag_view const *definition, rigid_transform_scaled *orientations);
 bool object_has_animation_state(long object_index);
 
-// The pose mask from object_baked_lighting.cpp. Only the definitions there need the noinline declarations.
-struct s_bit_vector
+// This view of s_bit_vector in object_baked_lighting.cpp declares its methods without noinline, which only their
+// definitions need to match the original's code.
+#define s_pose_bit_vector_view s_bit_vector
+struct s_pose_bit_vector_view
 {
 	dword bits[k_animation_node_mask_words];
 	void invert_all_bits();
 	void clear_bits_from(long count);
 	bool is_empty() const;
 };
+#undef s_pose_bit_vector_view
 
 struct s_index_triple;
 bool animation_state_has_animation(s_index_triple const *triple);

@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Havok uses quaternions to find the rotation between two orientations, extract its axis
 // and rotate vectors.
+#include "havok_quaternions.h"
 
 #include <xmmintrin.h>
 
@@ -12,21 +13,6 @@ inline __m128 havok_vector_from_one_number(float value)
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
-
-struct s_havok_quaternion
-{
-	__m128 v;
-
-	void havok_quaternion_get_difference(s_havok_quaternion const &a, s_havok_quaternion const &b);
-	void havok_quaternion_get_axis(s_havok_quaternion &out) const;
-};
-
-struct s_havok_quaternion_rotated_vector
-{
-	__m128 v;
-
-	void havok_quaternion_rotate_vector(s_havok_quaternion const &rotation, s_havok_quaternion_rotated_vector const &vector);
-};
 
 // For unit quaternions, a times the conjugate of b rotates from b to a.
 // Its scalar part is the four-component dot product of a and b.

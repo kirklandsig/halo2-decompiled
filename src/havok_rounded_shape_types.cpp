@@ -17,11 +17,6 @@ s_havok_rounded_shape_type g_havok_rounded_shape_type = {
 struct s_havok_shape_base_type;
 c_havok_type_descriptor g_havok_rounded_shape_parent_type(0, (long)&g_havok_shape_base_type, 0, 4, 0, 0, 0, 0);
 
-struct c_havok_shape_descriptor_provider
-{
-    s_havok_rounded_shape_type *havok_radius_shape_get_type();
-};
-
 // @retail 0x2df1c0
 s_havok_rounded_shape_type *c_havok_shape_descriptor_provider::havok_radius_shape_get_type()
 {

@@ -2,14 +2,7 @@
 // A shape list can take new collision filters from a description without replacing its children.
 
 #include "havok_shape_list_import.h"
-
-struct c_havok_shape_user_value
-{
-	char reference_header[8];
-	long user_value;
-
-	void havok_shape_set_user_value(long const *value);
-};
+#include "shape_user_value.h"
 
 // The list always takes the supplied user value. A mismatched filter count leaves all filters intact.
 // @retail 0x2fc0e0

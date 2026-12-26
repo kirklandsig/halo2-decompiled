@@ -11,12 +11,6 @@
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
-struct c_transformed_point
-{
-	__m128 value;
-	void transform(const void *matrix, const __m128 *point);
-};
-
 struct s_havok_multiray_update_cast_input
 {
 	__m128 from;

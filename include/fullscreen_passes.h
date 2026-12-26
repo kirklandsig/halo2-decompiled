@@ -13,11 +13,17 @@ union point3f;
 union vector3f;
 struct s_light_transfer_definition;
 struct s_surface_size;
-struct s_sample_point;
 struct point2f;
 struct color3f;
 struct s_coefficient_layout;
 struct s_render_model_matrix_set;
+
+/* The light on one corner of a triangle: the index of a block of 16 reals, kept as a real, and four weights in it. */
+struct s_sample_point
+{
+	real index;
+	real weight[4];
+};
 
 /* Each player view keeps its current and smoothed brightness and its exposure curve. */
 struct s_exposure_range

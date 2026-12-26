@@ -8,6 +8,7 @@
 #include "globals.h"
 #include "havok_components.h"
 #include "havok_reference.h"
+#include "physics_allocator.h"
 #include <new>
 #include "havok_world_creation.h"
 #include "havok_collision_dispatch.h"
@@ -17,24 +18,11 @@
 #include "havok_collision_listeners.h"
 #include "havok_growable_array.h"
 #include "havok_contact_speed_limiter.h"
-#define HAVOK_BOUNDARY_LISTENER_STORAGE
-#include "boundary_overlap_listener.h"
-#undef HAVOK_BOUNDARY_LISTENER_STORAGE
-
-class c_havok_world_allocator
-{
-public:
- virtual void allocate() = 0;
- virtual void release() = 0;
- virtual void allocate_aligned() = 0;
- virtual void release_aligned() = 0;
- virtual void *allocate_block(long size, long tag) = 0;
-};
 
 // Reference-counted objects keep the block size in their header for the final release.
 PRIVATE __forceinline void *havok_allocate_sized_block(long size, long tag)
 {
- void *block = ((c_havok_world_allocator *)g_havok_memory_allocator)->allocate_block(size, tag);
+ void *block = ((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(size, tag);
  ((c_havok_reference_counted *)block)->allocation_size = (word)size;
  return block;
 }
@@ -47,6 +35,7 @@ inline void *c_havok_bsp_collision_filter::operator new(size_t size)
 }
 
 // This view of s_havok_world_settings uses game vectors for the padded level bounds to match the original's code.
+#define s_havok_world_creation_settings_view s_havok_world_settings
 struct s_havok_world_creation_settings_view
 {
 	hkVector4 gravity_vector;
@@ -67,18 +56,33 @@ struct s_havok_world_creation_settings_view
 	long weld_plane_tolerance;
 	real weld_alignment_limit;
 	byte unknown78[0x18];
+
+	s_havok_world_creation_settings_view();
 };
+#undef s_havok_world_creation_settings_view
 
-#define HAVOK_WORLD_SETTINGS_VIEW s_havok_world_creation_settings_view
-#include "havok_world_settings.h"
-#undef HAVOK_WORLD_SETTINGS_VIEW
+// This view of s_havok_world_option has the constructor from a bool and the copy constructor to match the
+// original's code.
+#define s_havok_world_option_bool_view s_havok_world_option
+struct s_havok_world_option_bool_view
+{
+	byte is_enabled;
 
-// The game constructs s_havok_world_option from a bool and copies it by value to match the original's code.
-#define HAVOK_WORLD_OPTION_CONSTRUCTORS \
-	s_havok_world_option(bool enabled) : is_enabled(enabled) {} \
-	s_havok_world_option(s_havok_world_option const &other) : is_enabled(other.is_enabled) {}
-#include "havok_world_option.h"
-#undef HAVOK_WORLD_OPTION_CONSTRUCTORS
+	s_havok_world_option_bool_view(bool enabled) : is_enabled(enabled) {}
+	s_havok_world_option_bool_view(s_havok_world_option_bool_view const &other) : is_enabled(other.is_enabled) {}
+};
+#undef s_havok_world_option_bool_view
+
+// This view of c_havok_overlap_listener is plain storage for construction in place, to match the original's code.
+#define c_havok_overlap_listener_storage_view c_havok_overlap_listener
+class c_havok_overlap_listener_storage_view
+{
+public:
+	c_havok_overlap_listener_storage_view(c_havok_boundary_world_view *owner_world);
+
+	byte unknown00[0x14];
+};
+#undef c_havok_overlap_listener_storage_view
 
 struct s_havok_axis_sweep_arrays
 {

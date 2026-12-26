@@ -19,21 +19,6 @@ PRIVATE __forceinline void havok_vector_normalize(__m128 *vector)
 	*vector = _mm_mul_ps(_mm_shuffle_ps(inverse_length, inverse_length, 0), value);
 }
 
-struct s_havok_ragdoll_frames
-{
-	hkRigidBody *body_a;
-	hkRigidBody *body_b;
-	__m128 pivot_a;
-	__m128 pivot_b;
-	__m128 plane_axis_a;
-	__m128 plane_axis_b;
-	__m128 twist_axis_a;
-	__m128 twist_axis_b;
-	void havok_ragdoll_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
-		__m128 const *anchor_a, __m128 const *anchor_b, __m128 const *plane_a,
-		__m128 const *plane_b, __m128 const *twist_a, __m128 const *twist_b);
-};
-
 // Each body supplies its own plane and twist axes. Only their directions matter.
 // @retail 0x1ce700
 void s_havok_ragdoll_frames::havok_ragdoll_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
@@ -54,22 +39,6 @@ void s_havok_ragdoll_frames::havok_ragdoll_frames_initialize(hkRigidBody *first_
 	twist_axis_b = *twist_b;
 	havok_vector_normalize(&twist_axis_b);
 }
-
-struct s_havok_limited_hinge_frames
-{
-	hkRigidBody *body_a;
-	hkRigidBody *body_b;
-	__m128 pivot_a;
-	__m128 pivot_b;
-	__m128 axle_a;
-	__m128 axle_b;
-	__m128 perpendicular_a;
-	__m128 reference_a;
-	__m128 reference_b;
-	void havok_limited_hinge_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
-		__m128 const *anchor_a, __m128 const *anchor_b, __m128 const *axis_a,
-		__m128 const *axis_b, __m128 const *ref_a, __m128 const *ref_b);
-};
 
 PRIVATE __forceinline __m128 havok_vector_cross_product(__m128 left, __m128 right)
 {
@@ -100,19 +69,6 @@ void s_havok_limited_hinge_frames::havok_limited_hinge_frames_initialize(hkRigid
 	havok_vector_normalize(&reference_b);
 	perpendicular_a = havok_vector_cross_product(reference_a, axle_a);
 }
-
-struct s_havok_hinge_frames
-{
-	hkRigidBody *body_a;
-	hkRigidBody *body_b;
-	__m128 pivot_a;
-	__m128 pivot_b;
-	__m128 axle_b;
-	__m128 first_perpendicular_a;
-	__m128 second_perpendicular_a;
-	void havok_hinge_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
-		__m128 const *anchor_a, __m128 const *anchor_b, __m128 const *axis_a, __m128 const *axis_b);
-};
 
 // The first body needs two directions perpendicular to its axle to constrain bending.
 // @retail 0x1ce4f0
@@ -154,21 +110,6 @@ void s_havok_hinge_frames::havok_hinge_frames_initialize(hkRigidBody *first_body
 	havok_vector_normalize(&first_perpendicular_a);
 	second_perpendicular_a = havok_vector_cross_product(axle_a, first_perpendicular_a);
 }
-
-struct s_havok_prismatic_frames
-{
-	hkRigidBody *body_a;
-	hkRigidBody *body_b;
-	__m128 pivot_a;
-	__m128 pivot_b;
-	__m128 axis_a;
-	__m128 axis_b;
-	__m128 perpendicular_b;
-	s_havok_rotation_matrix relative_rotation;
-	void havok_prismatic_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,
-		__m128 const *anchor_a, __m128 const *anchor_b, __m128 const *slide_a,
-		__m128 const *slide_b, __m128 const *normal_a, __m128 const *normal_b);
-};
 
 // Multiplying frame A by the transpose of frame B gives the slider's relative rotation.
 // @retail 0x1ce970

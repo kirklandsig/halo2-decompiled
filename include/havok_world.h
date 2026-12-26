@@ -147,15 +147,9 @@ struct s_havok_solver_iteration_factors
 void __cdecl havok_world_free_storage(s_havok_world_allocation *object);
 
 /* The world owns the collision system, the fixed island and the lists of active and sleeping islands. */
-class c_havok_world :
-#ifdef HAVOK_WORLD_LISTENERS_AND_FILTERS
-	public c_havok_world_view
-#else
-	public c_havok_object_base
-#endif
+class c_havok_world : public c_havok_object_base
 {
 public:
-#ifndef HAVOK_WORLD_LISTENERS_AND_FILTERS
 	s_havok_groups active_islands;
 	s_havok_groups inactive_islands;
 	s_havok_merges pending;
@@ -308,12 +302,10 @@ public:
 	};
 
 	REFERENCED_NEW_WITH_RELEASE(k_havok_world_allocation_tag, s_havok_world_allocation, havok_world_free_storage)
-#endif
 
 	/* Report a version other than 0x4f4c and continue building the world from the settings. */
 	c_havok_world(s_havok_world_settings const &description, long version);
 
-#ifndef HAVOK_WORLD_LISTENERS_AND_FILTERS
 	/* Finish pending merges and remove volumes and bodies before notifying destruction listeners. */
 	virtual ~c_havok_world();
 
@@ -323,7 +315,6 @@ public:
 	/* Insert a body, volume, constraint or action. A filter replaces the current one and refreshes pairs.
 	   Ignore other types. */
 	virtual void add_referenced_object(dword object);
-#endif
 
 	/* A null filter restores the default that accepts all pairs and rays. Request a refresh to recheck
 	   existing pairs and volume overlaps. */

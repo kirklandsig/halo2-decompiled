@@ -114,12 +114,6 @@ inline __m128 havok_vector_add_components(__m128 const &v)
 	return _mm_add_ss(_mm_shuffle_ps(v, v, 0xaa), _mm_add_ss(_mm_shuffle_ps(v, v, 0x55), v));
 }
 
-struct s_havok_tree_node_box
-{
-	__m128 lower;
-	__m128 upper;
-};
-
 // four planes, each vector holding one term of all four
 struct s_havok_four_planes
 {

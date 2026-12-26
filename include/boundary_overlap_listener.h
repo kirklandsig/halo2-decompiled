@@ -56,31 +56,17 @@ public:
 	c_havok_overlap_listener_base() { reference_count = 1; }
 };
 
-#ifdef HAVOK_BOUNDARY_LISTENER_STORAGE
-/* This view of c_havok_overlap_listener omits the callback bases during placement construction to match the original's code. */
-class c_havok_overlap_listener_view
-{
-public:
-	byte storage[0x14];
-};
-#endif
-
 /* The world holds an extra reference until destruction. The six volumes share this listener. */
 class c_havok_overlap_listener :
-#ifdef HAVOK_BOUNDARY_LISTENER_STORAGE
-	public c_havok_overlap_listener_view
-#else
 	public c_havok_overlap_listener_base,
 	public c_havok_world_removal_listener,
 	public c_havok_overlap_callbacks
-#endif
 {
 public:
 	enum { k_havok_boundary_memory_class = 0x10 };
 
 	c_havok_overlap_listener(c_havok_boundary_world_view *owner_world);
 
-#ifndef HAVOK_BOUNDARY_LISTENER_STORAGE
 	/* Ignores context. Removes this listener from the dying world and drops the world's reference to it. */
 	virtual void slot4(void *context);
 
@@ -100,7 +86,6 @@ public:
 		g_havok_memory_allocator->release_block((long)block,
 			((c_havok_overlap_listener *)block)->allocation_size, k_havok_boundary_memory_class);
 	}
-#endif
 };
 CHECK_SIZE(c_havok_overlap_listener, 0x14);
 

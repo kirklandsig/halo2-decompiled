@@ -13,6 +13,14 @@ struct s_engine_settings;
 struct s_player_update;
 struct s_replicated_player_state;
 
+/* What a player who carries an objective, or who is it, can have. */
+enum e_player_bonus
+{
+	_player_bonus_camouflage = 1,
+	_player_bonus_extra_damage = 2,
+	_player_bonus_damage_resistance = 3
+};
+
 /* The match selects one entry by engine_index. Each game type handles its own objectives and scoring. */
 class c_game_engine_interface
 {

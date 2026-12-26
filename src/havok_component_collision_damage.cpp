@@ -27,7 +27,7 @@
 #define k_contact_surface_breakable_flag 8
 #define k_minimum_collision_impulse 0.001f
 
-struct s_collision_object
+struct s_struck_object
 {
 	long definition_index;
 	byte unknown04[0xc2 - 0x4];
@@ -41,13 +41,13 @@ struct s_collision_object
 	word : 13;
 };
 
-struct s_collision_object_header
+struct s_struck_object_header
 {
 	short identifier;
 	byte flags;
 	byte type;
 	byte unknown04[4];
-	s_collision_object *object;
+	s_struck_object *object;
 };
 
 struct s_model_materials_view
@@ -70,9 +70,9 @@ struct s_world_collision
 
 struct s_damage_event;
 
-inline s_collision_object *collision_object_get(long object_index)
+inline s_struck_object *collision_object_get(long object_index)
 {
-	return ((s_collision_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
+	return ((s_struck_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 }
 
 PRIVATE inline real havok_rigid_body_clamped_mass(hkRigidBody *body)
@@ -119,7 +119,7 @@ void havok_component_apply_collision_damage(long component_index)
 		return;
 	}
 
-	s_collision_object_header *headers = (s_collision_object_header *)g_object_headers->data;
+	s_struck_object_header *headers = (s_struck_object_header *)g_object_headers->data;
 
 	if (component->object_index == NONE ||
 		!((1 << headers[component->object_index & k_record_pool_index_mask].type) & k_object_biped_flag) ||
@@ -132,9 +132,9 @@ void havok_component_apply_collision_damage(long component_index)
 		vector_constructor_iterator(surface_damage_entries, sizeof(s_collision_damage_entry),
 			MAXIMUM_COLLISIONS, collision_damage_entry_initialize);
 
-		s_collision_object_header *object_entry =
-			&((s_collision_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask];
-		s_collision_object *object = object_entry->object;
+		s_struck_object_header *object_entry =
+			&((s_struck_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask];
+		s_struck_object *object = object_entry->object;
 		long surface_damage_count = 0;
 		long world_collision_count = 0;
 		long definition_index = collision_object_get(object_index)->definition_index;

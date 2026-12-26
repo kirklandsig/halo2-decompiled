@@ -8,7 +8,7 @@
 #include "gamepad_buttons.h"
 #include "data_array.h"
 #include "real_math_types.h"
-#include "game_variant_edit.h"
+#include "game_variant_validation.h"
 #include "player_profile_storage.h"
 #include "tag_links.h"
 #include "user_interface_allocator.h"

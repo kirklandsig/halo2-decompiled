@@ -33,7 +33,11 @@ struct s_light_sample_source;
 union vector3f;
 union point3f;
 struct color4f;
-struct s_screen_point;
+struct s_screen_point
+{
+	short x;
+	short y;
+};
 struct hash_table;
 
 extern hash_table *g_transparent_plane_table;

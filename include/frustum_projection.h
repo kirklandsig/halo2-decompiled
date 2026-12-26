@@ -9,14 +9,31 @@
 #include "layout_checks.h"
 
 struct s_text_widget_a;
-struct s_bounds3d;
 struct s_frustum_camera_view;
 struct box2f;
 struct s_view_frustum;
 struct s_projection_clip_bounds;
-struct s_projected_frustum;
 struct s_text_widget_c;
 struct color4f;
+
+/* The first four values are the bounds on the screen, x before y. The empty bounds hold the largest number in
+   each minimum and the lowest in each maximum. */
+struct s_bounds3d
+{
+	real x0, x1, y0, y1, z0, z1;
+};
+
+enum { k_projected_frustum_maximum_hull_points = 12 };
+
+/* The optional hull uses the projected points before the rectangle limits the bounds. */
+struct s_projected_frustum
+{
+	s_bounds3d bounds;
+	s_bounds3d unknown18;
+	point2f hull[k_projected_frustum_maximum_hull_points];
+	short hull_count;
+};
+CHECK_SIZE(s_projected_frustum, 0x94);
 
 /* A view of s_planar_camera in visible_clusters.h. Here matrix is the camera's inverse, from world to
    camera space. The camera looks down its negative z axis. The two origins are the first far corner

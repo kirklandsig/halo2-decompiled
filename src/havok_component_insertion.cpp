@@ -7,6 +7,7 @@
 #include "physics_model_blocks.h"
 #include "globals.h"
 #include "havok_components.h"
+#include "physics_allocator.h"
 #include "havok_object_base.h"
 #include "havok_reference.h"
 #include "havok_motion_deactivator.h"
@@ -16,22 +17,6 @@
 #include "havok_entity_insertion.h"
 #include "havok_constraint_entities.h"
 #include "havok_world_object_dispatch.h"
-
-// The physics memory allocator. Its last function here allocates a block of a size with a tag.
-class c_havok_block_allocator
-{
-public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
-	virtual void slot3() = 0;
-	virtual void *allocate_block(long size, long tag) = 0;
-};
-
-struct c_contact_query_world
-{
-	void *add(void *volume);
-};
 
 // All object bodies share this c_havok_component_listener.
 byte *g_havok_component_listener;
@@ -66,7 +51,7 @@ void havok_component_add_to_world(s_havok_component *component)
 
   // Give each body its own sleep tests, scaled by the physics model when present.
   c_havok_object_deactivator *deactivator =
-   (c_havok_object_deactivator *)((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x70, k_havok_deactivator_tag);
+   (c_havok_object_deactivator *)((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(0x70, k_havok_deactivator_tag);
   deactivator->size_and_flags = 0x70;
   long object_index = component->object_index;
   deactivator = ::new(deactivator) c_havok_object_deactivator((hkEntity *)body, object_index);

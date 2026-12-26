@@ -5,7 +5,6 @@
 #include "havok_contact_stack_storage.h"
 #include "contact_threshold_listener.h"
 #include "havok_timer_marks.h"
-#include "havok_island_step.h"
 
 #define k_havok_pair_member_offset 0x10
 
@@ -298,17 +297,20 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 	}
 }
 
-// This view of c_havok_island_collision_detection uses the time search base to match the original's code.
+// This view of c_havok_island_collision_detection in havok_island_step.h has the time search as its base to match
+// the original's code.
+#define c_havok_island_contact_search_view c_havok_island_collision_detection
 class c_havok_island_contact_search_view : public c_havok_contact_time_search
 {
 public:
 	char unknown24[0x68 - 0x24];
 	s_havok_timed_collision_pair *pairs;
 	long pair_count;
+
+	void havok_narrow_phase_search_pairs(void const *input);
 };
 CHECK_OFFSET(c_havok_island_contact_search_view, pairs, 0x68);
-
-#define SEARCH_ISLAND ((c_havok_island_contact_search_view *)this)
+#undef c_havok_island_contact_search_view
 
 // search_step counts increments of the separation tolerance. A sample below tolerance advances it by one.
 // A passing sample strictly above the previous tolerance moves a positive step back one. Negative values bypass
@@ -335,8 +337,8 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 		s_havok_contact_search_output output;
 		s_havok_stack_contact_array results(k_initial_contact_buffer_capacity);
 		// The count and pair list are read after allocation to match the original's code.
-		int const count = SEARCH_ISLAND->pair_count;
-		s_havok_timed_collision_pair *pair = SEARCH_ISLAND->pairs;
+		int const count = pair_count;
+		s_havok_timed_collision_pair *pair = pairs;
 		output.contacts = (s_havok_contact_sample_list *)&results;
 		// Test each active pair, running a contact time search when contacts fall below tolerance.
 		for (int index = count - 1; index >= 0; index--, pair++)
@@ -347,10 +349,9 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 				long tolerance_step = pair->search_step;
 				if (tolerance_step >= 0)
 				{
-					float separation_tolerance = tolerance_step * SEARCH_ISLAND->world->tolerance_increment
-						+ SEARCH_ISLAND->world->base_separation_tolerance;
-					SEARCH_ISLAND->world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
-					SEARCH_ISLAND->world->contact_threshold_listener->threshold = separation_tolerance;
+					float separation_tolerance = tolerance_step * world->tolerance_increment + world->base_separation_tolerance;
+					world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
+					world->contact_threshold_listener->threshold = separation_tolerance;
 					{
 						// The second body is read first to match the original's code.
 						void *body_b = (char *)pair->second - k_havok_pair_member_offset;
@@ -359,13 +360,12 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 						s_havok_contact_search_output *out = &output;
 						pair->agent->collect(body_a, body_b, query, out);
 					}
-					if (SEARCH_ISLAND->classify(&output, separation_tolerance) != _contact_search_result_below_tolerance)
+					if (classify(&output, separation_tolerance) != _contact_search_result_below_tolerance)
 					{
 						if (pair->search_step > 0)
 						{
 							long earlier = pair->search_step - 1;
-							float previous_tolerance = earlier * SEARCH_ISLAND->world->tolerance_increment
-								+ SEARCH_ISLAND->world->base_separation_tolerance;
+							float previous_tolerance = earlier * world->tolerance_increment + world->base_separation_tolerance;
 							if (havok_contacts_minimum_distance(&output) > previous_tolerance)
 							{
 								pair->search_step = earlier;
@@ -375,16 +375,15 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 					else
 					{
 						pair->search_step++;
-						separation_tolerance += SEARCH_ISLAND->world->tolerance_increment;
-						SEARCH_ISLAND->havok_pair_search_contact_time((s_havok_contact_search_input *)input,
-							pair, &output, separation_tolerance);
+						separation_tolerance += world->tolerance_increment;
+						havok_pair_search_contact_time((s_havok_contact_search_input *)input, pair, &output, separation_tolerance);
 					}
 				}
 				else
 				{
 					// Negative steps collect one sample at the fallback threshold.
-					SEARCH_ISLAND->world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
-					SEARCH_ISLAND->world->contact_threshold_listener->threshold = k_contact_search_fallback_tolerance;
+					world->contact_threshold_listener->rejection_state = _contact_threshold_state_reset;
+					world->contact_threshold_listener->threshold = k_contact_search_fallback_tolerance;
 					{
 						void *body_b = (char *)pair->second - k_havok_pair_member_offset;
 						void *body_a = (char *)pair->first - k_havok_pair_member_offset;
@@ -393,8 +392,7 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 						pair->agent->collect(body_a, body_b, query, out);
 					}
 					// A pair marked for retry returns to the base tolerance once the zero tolerance test passes.
-					if (pair->search_step == _contact_search_step_retry &&
-						SEARCH_ISLAND->classify(&output, 0.0f) != _contact_search_result_below_tolerance)
+					if (pair->search_step == _contact_search_step_retry && classify(&output, 0.0f) != _contact_search_result_below_tolerance)
 					{
 						pair->search_step = 0;
 					}
@@ -413,5 +411,3 @@ void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void co
 	}
 	havok_timer_try_append("Et");
 }
-
-#undef SEARCH_ISLAND

@@ -3,8 +3,64 @@
 #ifndef HAVOK_COMPONENT_CONSTRAINTS_H
 #define HAVOK_COMPONENT_CONSTRAINTS_H
 
+#include "base_definitions.h"
+#include "real_math_types.h"
+
 struct s_havok_component;
 struct s_physics_model_owner;
+
+/* Each frame locates the joint in its node's coordinates. A world joint has node_b set to NONE. */
+struct s_component_frame_pair
+{
+	long unknown00;
+	short node_a;
+	short node_b;
+	transform4x3f frame_a;
+	transform4x3f frame_b;
+};
+
+struct s_component_node_body_model;
+
+struct s_component_frame_owner
+{
+	byte unknown00[0x48];
+	s_component_node_body_model *physics;
+};
+
+/* A nonzero strength replaces the friction of the joint with this type and index. */
+struct s_component_joint_override
+{
+	short type;
+	short index;
+	long unknown04;
+	real strength;
+};
+
+struct s_component_joint_override_group
+{
+	byte unknown00[8];
+	long count;
+	s_component_joint_override *entries;
+	byte unknown10[8];
+};
+
+/* Angles are in degrees, and strength is the friction of the joint. */
+struct s_component_joint_hinge
+{
+	byte unknown00[0x78];
+	real strength;
+	real minimum, maximum;
+};
+
+/* Angles are in degrees. */
+struct s_component_joint_angles
+{
+	byte unknown00[0x78];
+	real twist_minimum, twist_maximum;
+	real cone_minimum, cone_maximum;
+	real plane_minimum, plane_maximum;
+	real strength;
+};
 
 /* An intact joint needs a first node mapped to a nonfixed body. The second node must map to a
    different body, or both the second node and its mapping must be NONE for a world joint.

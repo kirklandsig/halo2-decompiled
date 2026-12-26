@@ -74,12 +74,15 @@ bool havok_component_sample_point_motion(long component_index, vector3f *previou
 	return result;
 }
 
-class c_material_shape : public c_contact_shape_view
+// This view of c_material_shape in physics_model_shapes.cpp has the contact shape as its base.
+#define c_material_contact_shape_view c_material_shape
+class c_material_contact_shape_view : public c_contact_shape_view
 {
 public:
 	byte unknown10[0x30 - 0x10];
-	c_material_shape *child;
+	c_material_contact_shape_view *child;
 };
+#undef c_material_contact_shape_view
 
 struct s_material_globals_view
 {

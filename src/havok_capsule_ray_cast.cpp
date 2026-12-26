@@ -3,6 +3,7 @@
 // the closest points of two infinite lines, and the point of a segment closest to a given point.
 
 #include "havok_capsule_endpoints.h"
+#include "havok_tag_shape_queries.h"
 #include <math.h>
 #include <xmmintrin.h>
 
@@ -113,15 +114,18 @@ void c_havok_segment_point_query::havok_segment_closest_point(__m128 const &poin
 
 static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
-// the sphere an end cap is cast as (src/havok_sphere_shape.cpp)
-class c_havok_sphere_shape : public c_reference_object
+// The ray meets each end cap as a sphere. This view of c_havok_sphere_shape in havok_sphere_shape.cpp has only the
+// radius and the constructor to match the original's code.
+#define c_havok_end_cap_sphere_view c_havok_sphere_shape
+class c_havok_end_cap_sphere_view : public c_reference_object
 {
 public:
-	c_havok_sphere_shape(real sphere_radius);
+	c_havok_end_cap_sphere_view(real sphere_radius);
 
 	long user_value;
 	float radius;
 };
+#undef c_havok_end_cap_sphere_view
 
 #include "havok_sphere_cast.h"
 
@@ -176,16 +180,6 @@ __forceinline __m128 havok_capsule_interpolate_point(__m128 const &start, __m128
 	__m128 const second = _mm_mul_ps(scale, end);
 	return _mm_add_ps(first, second);
 }
-
-class c_havok_capsule_cast_view
-{
-public:
-	char unknown0[0xc];
-	float radius;
-	__m128 vertices[k_capsule_endpoint_count];
-
-	s_havok_sphere_cast_answer havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit);
-};
 
 // Returns whether the segment hits the capsule and writes the fraction and outward normal on a hit.
 // A start inside the capsule misses. Entry into the infinite cylinder selects the side or an end cap.

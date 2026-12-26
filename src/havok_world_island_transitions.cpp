@@ -107,8 +107,9 @@ struct s_havok_queued_constraint
 	s_havok_queued_constraint_body *owner;
 };
 
-// Flushing needs only the queue. The removal view in havok_world_listener_registration.cpp also tests the lock.
-class c_havok_world_constraint_removal_view
+// This view of c_havok_world_constraint_removal_view in havok_constraint_manager.h has the typed list alone.
+#define c_havok_constraint_removal_queue_view c_havok_world_constraint_removal_view
+class c_havok_constraint_removal_queue_view
 {
 public:
 	char unknown0[0xfc];
@@ -117,6 +118,7 @@ public:
 	hkBool havok_world_remove_constraint(void *constraint);
 	void havok_world_flush_constraint_removals();
 };
+#undef c_havok_constraint_removal_queue_view
 
 // The world processes entity removals first. It must be unlocked or removals keep rejoining the queue.
 // If the first body has left its island, the queue only releases its reference to the constraint.

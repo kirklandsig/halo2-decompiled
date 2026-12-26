@@ -91,7 +91,7 @@ struct s_object_view
 };
 
 /* The first byte of type_and_cluster gives the object type in this object table entry. */
-struct s_object_header
+struct s_simulation_object_header
 {
 	byte identifier[sizeof(short)]; /* salt of the object datum */
 	byte flags;

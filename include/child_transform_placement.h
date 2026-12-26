@@ -1,4 +1,4 @@
-/* Body assembly and sweeps copy the placement of c_child_transform (child_transform.h) as an hkTransform. */
+/* Body assembly and sweeps construct these shapes in blocks that they allocate themselves. */
 
 #ifndef CHILD_TRANSFORM_PLACEMENT_H
 #define CHILD_TRANSFORM_PLACEMENT_H
@@ -8,14 +8,27 @@
 #include "child_transform_sizes.h"
 #include "layout_checks.h"
 
-struct c_child_transform : c_havok_reference_counted
+/* This view of c_child_transform in child_transform.h has the placement as an hkTransform to match the original's
+   code. */
+#define c_child_transform_placement_view c_child_transform
+struct c_child_transform_placement_view : c_havok_reference_counted
 {
 	dword user_value;
 	c_havok_reference_counted *child;
 	hkTransform transform;
-	c_child_transform(c_havok_reference_counted *child_shape);
+	c_child_transform_placement_view(c_havok_reference_counted *child_shape);
 };
+#undef c_child_transform_placement_view
 CHECK_OFFSET(c_child_transform, child, 0xc);
 CHECK_SIZE(c_child_transform, k_child_transform_block_size);
+
+/* This view of c_physics_shape_list in physics_shape_list.h has only the constructor to match the original's code. */
+#define c_physics_shape_list_placement_view c_physics_shape_list
+class c_physics_shape_list_placement_view
+{
+public:
+	c_physics_shape_list_placement_view(c_havok_reference_counted **shapes, long count);
+};
+#undef c_physics_shape_list_placement_view
 
 #endif

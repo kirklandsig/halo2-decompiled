@@ -35,22 +35,6 @@ enum
 #define k_seconds_per_millisecond 0.001f
 #define k_listener_center_tolerance 0.01f
 
-/* A sound marker (s_sound_marker) as it is built here. The gains are in decibels, as the bits of a real. */
-struct s_sound_source_description
-{
-	char node_index;
-	byte flags;	/* e_sound_marker_flag */
-	byte unknown02[2];
-	point3f position;
-	vector3f direction;
-	long left_gain;
-	long right_gain;
-	long holder_index;
-};
-
-CHECK_SIZE(s_sound_source_description, sizeof(s_sound_marker));
-CHECK_OFFSET(s_sound_source_description, holder_index, 0x24);
-
 static inline s_object_header_datum *source_object_header(long object_index)
 {
 	return (s_object_header_datum *)g_object_headers->data + (object_index & 0xffff);

@@ -38,18 +38,19 @@ struct s_havok_fixed_body_description : s_havok_body_description
 	}
 };
 
-// This view of c_havok_rigid_body uses the fixed body's hkEntity base and allocator to match the original's code.
+// This view of c_havok_rigid_body gives the fixed body the hkEntity base and its allocator to match the
+// original's code.
+#define c_havok_fixed_body_view c_havok_rigid_body
 class c_havok_fixed_body_view : public hkEntity
 {
 public:
 	REFERENCED_NEW_WITH_RELEASE(0x28, s_havok_entity_allocation_header, havok_entity_free_block)
 
-	char unknown3c[0xa0 - sizeof(hkEntity)];
-};
+	char unknown48[0xa0 - sizeof(hkEntity)];
 
-#define HAVOK_RIGID_BODY_ALLOCATION_VIEW c_havok_fixed_body_view
-#include "havok_body_motion_entity.h"
-#undef HAVOK_RIGID_BODY_ALLOCATION_VIEW
+	c_havok_fixed_body_view(s_havok_body_description const *description);
+};
+#undef c_havok_fixed_body_view
 
 // These blocks use a pool tag and take their size from the delete call.
 #define HAVOK_BLOCK_NEW(tag) \
@@ -91,6 +92,8 @@ struct s_havok_collision_step_settings
 };
 
 // This view of s_havok_world_settings copies contact distances and sleep times as words to match the original's code.
+// Their defaults are in havok_world_defaults.cpp.
+#define s_havok_world_construction_settings_view s_havok_world_settings
 struct s_havok_world_construction_settings_view
 {
 	__m128 gravity_vector;
@@ -126,10 +129,7 @@ struct s_havok_world_construction_settings_view
 	long strict_sleep_test_time;
 	long relaxed_sleep_test_time;
 };
-
-#define HAVOK_WORLD_SETTINGS_VIEW s_havok_world_construction_settings_view
-#include "havok_world_settings.h"
-#undef HAVOK_WORLD_SETTINGS_VIEW
+#undef s_havok_world_construction_settings_view
 
 // The version identifies the Havok build used by the caller. A mismatch triggers a report
 // before the world sets up collision detection and creates its fixed island.

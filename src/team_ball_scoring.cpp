@@ -30,12 +30,10 @@
 #include "weapon_definition.h"
 #include "game_loop.h"
 #include "game_variant_validation.h"
+#include "game_engine_interface.h"
 
 enum
 {
-	_player_bonus_camouflage = 1,
-	_player_bonus_extra_damage = 2,
-	_player_bonus_damage_resistance = 3,
 	_notice_ball_carrier = 0xe,
 	_spawn_ball_5 = 5,
 	_spawn_ball_6 = 6,

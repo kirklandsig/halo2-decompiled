@@ -25,7 +25,32 @@ static __forceinline bool shape_kind_is_list(long kind)
 		(kind > _havok_shape_type_list - 1 && kind <= _havok_shape_type_triangle_collection);
 }
 
-class c_extent_shape;
+struct s_extent_bounds
+{
+	__m128 lower;
+	__m128 upper;
+};
+
+class c_extent_shape
+{
+public:
+	virtual void slot0() {}
+	virtual void slot1() {}
+	virtual void slot2() {}
+	virtual void slot3() {}
+	virtual void slot4() {}
+	virtual long shape_kind() { return 0; }
+	virtual void bounds(s_extent_transform const *transform, real tolerance, s_extent_bounds *result) {}
+	virtual void slot7() {}
+	virtual void slot8() {}
+	virtual void slot9() {}
+	virtual void slot10() {}
+	virtual long first_key() { return NONE; }
+	virtual long next_key(long key) { return NONE; }
+	virtual c_extent_shape *child(long key, void *buffer) { return 0; }
+	virtual void slot14() {}
+	virtual long vertex_count() { return 0; }
+};
 
 /* Start from the identity transform. Write the smallest and largest width estimates across all children
    and return the estimated radius. A list passes each child's radius to the next, so the result can be

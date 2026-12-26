@@ -102,8 +102,9 @@ CHECK_OFFSET(c_havok_hull_face_list, count, 0x1b4);
 
 class c_havok_simplex_test_result;
 
-// This view of the hull storage omits the array destructors to match the original's code.
-class c_havok_penetration_hull_storage_view
+/* The search keeps the hull's arrays in a block on its stack. havok_hull_storage_release.cpp has the view whose
+   arrays free their storage. */
+class c_havok_penetration_hull_storage
 {
 public:
 	// Face tests narrow the interval shared by the whole horizon search.
@@ -127,24 +128,6 @@ public:
 	{
 		return faces + face_count;
 	}
-};
-
-// Only the storage destructor needs all three array destructors.
-class c_havok_penetration_hull_storage
-#ifndef HAVOK_HULL_RELEASE
-	: public c_havok_penetration_hull_storage_view
-#endif
-{
-public:
-#ifdef HAVOK_HULL_RELEASE
-	float low;
-	float high;
-	s_havok_hull_pointer_storage free_records;
-	char unknown14[0x19c];
-	s_havok_hull_face_allocation faces;
-	char unknown1bc[0x1f44];
-	s_havok_hull_vertex_allocation vertices;
-#endif
 
 	__forceinline c_havok_simplex_test_result has_vertex_room() const;
 	~c_havok_penetration_hull_storage();
@@ -157,28 +140,13 @@ CHECK_OFFSET(c_havok_penetration_hull_storage, vertices, 0x2100);
 
 enum { k_penetration_hull_inline_vector_count = 0x6e };
 
-// This view of the penetration hull omits the array constructors to match the original's code.
-class c_havok_penetration_hull_view : public c_havok_penetration_hull_storage
+/* The four simplex vertices form the initial tetrahedron. havok_hull_tetrahedron_initialization.cpp has the view
+   whose arrays start with their embedded storage. */
+class c_havok_penetration_hull : public c_havok_penetration_hull_storage
 {
 public:
 	char unknown210c[4];
 	__m128 embedded_vertices[k_penetration_hull_inline_vector_count];
-};
-
-// The constructor sets up all three arrays before building the tetrahedron from the four simplex vertices.
-class c_havok_penetration_hull
-#ifndef HAVOK_HULL_CONSTRUCTION
-	: public c_havok_penetration_hull_view
-#endif
-{
-public:
-#ifdef HAVOK_HULL_CONSTRUCTION
-	float low;
-	float high;
-	s_havok_hull_face_pointers free_records;
-	s_havok_hull_face_array faces;
-	s_havok_hull_builder_vertices vertices;
-#endif
 
 	c_havok_penetration_hull(__m128 const *corner_0, __m128 const *corner_1,
 		__m128 const *corner_2, __m128 const *corner_3);

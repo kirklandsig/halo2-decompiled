@@ -724,16 +724,6 @@ PRIVATE void machine_release_rigid_bodies(long machine_index)
 	}
 }
 
-struct s_component_property_view
-{
-	byte unknown00[4];
-	dword flags;
-	byte unknown08[0x1a - 8];
-	byte phantom_activity;
-	byte phantom_speed_ratio;
-	bool havok_component_query_phantom_activity(long key, bool *positive, real *value) const;
-};
-
 // A named machine function can report a phantom flag, speed ratio or activity level.
 // The last two arguments are addresses for the result and whether it exceeds zero.
 // @retail 0x11bd60

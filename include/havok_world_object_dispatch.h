@@ -41,6 +41,19 @@ struct s_havok_filter_class;
 extern s_havok_volume_class g_havok_query_volume_type;
 extern s_havok_filter_class g_havok_filter_type;
 
+/* The world keeps a reference to each query volume while it tracks overlaps. */
+class c_contact_query_world
+{
+public:
+	/* Registers overlaps, notifies listeners and returns the volume. */
+	void *add(void *volume);
+	void *add(dword address) { return add((void *)address); }
+
+	/* Requires a volume in this world. Reports lost overlaps and notifies listeners before
+	   dropping the world's reference. The last volume takes the vacated slot. */
+	void remove(void *volume);
+};
+
 /* A constraint between different nonfixed islands queues a merge. */
 struct s_havok_world_constraint_view
 {

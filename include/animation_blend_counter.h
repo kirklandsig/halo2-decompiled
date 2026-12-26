@@ -6,8 +6,16 @@
 
 #include "base_definitions.h"
 
-/* The signed tick view of s_animation_blend_counter and s_unit_animation_slot. */
-struct s_blend_counter;
+/* The signed tick view of s_animation_blend_counter and s_unit_animation_slot. Each tick moves progress_ticks
+   by one toward duration_ticks or zero. A duration of zero disables blending. */
+struct s_blend_counter
+{
+	char progress_ticks;
+	char duration_ticks;
+	char curve_type;
+	byte blend_flags;
+};
+
 /* The blend reads the translation of s_animation_node_orientation as three reals. */
 struct s_blend_orientation;
 

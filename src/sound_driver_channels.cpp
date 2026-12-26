@@ -460,12 +460,14 @@ void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *
 	}
 }
 
-/* the WMA codec (sound_stream_codecs.cpp), with the one method used here */
-class c_wma_codec
+// This view of c_wma_codec in sound_stream_codecs.cpp has only the method that the channels call.
+#define c_wma_codec_release_view c_wma_codec
+class c_wma_codec_release_view
 {
 public:
 	void release_decoder();
 };
+#undef c_wma_codec_release_view
 
 // Stop playback before releasing the streams, voices, device and decoder.
 // @retail 0x21eae0

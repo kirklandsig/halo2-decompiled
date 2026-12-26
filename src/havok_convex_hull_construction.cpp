@@ -3,6 +3,7 @@
 // in a separate vector. The centre and half extents describe the box around the vertices.
 #include "allocated_hull_shape.h"
 #include "havok_point_array_bounds.h"
+#include "havok_rounded_shape_types.h"
 
 #define k_hull_vertices_per_block 4
 
@@ -61,10 +62,6 @@ c_shape_arrays::c_shape_arrays(void const *description) :
 }
 
 struct s_havok_rounded_shape_type;
-struct c_havok_shape_descriptor_provider
-{
-	s_havok_rounded_shape_type *havok_radius_shape_get_type();
-};
 
 void *c_allocated_convex_shape::get_type_descriptor()
 {

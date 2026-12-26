@@ -90,7 +90,9 @@ public:
 
 HAVOK_GROWABLE_ARRAY(s_havok_pending_detachments, c_havok_indexed_island_entity *);
 
-class c_havok_entity_remover
+// This view of c_havok_entity_remover in havok_entity_reinsertion.h has the fixed island and the queue of removals.
+#define c_havok_entity_transfer_view c_havok_entity_remover
+class c_havok_entity_transfer_view
 {
 public:
 	char unknown0[0x24];
@@ -106,6 +108,7 @@ public:
 	s_havok_entity_removal_result havok_world_detach_entity(c_havok_indexed_island_entity *entity);
 	void havok_entity_transfer_fixed_connections(c_havok_indexed_island_entity *entity);
 };
+#undef c_havok_entity_transfer_view
 
 // A queued removal returns false and uses normal world removal with notifications and reference release.
 // Immediate detachment finishes pending island merges, then removes the entity from the broad phase

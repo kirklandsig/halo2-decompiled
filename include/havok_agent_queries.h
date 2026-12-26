@@ -342,4 +342,16 @@ public:
 c_havok_part_agent *__cdecl havok_create_pair_agent(
 	void const *first_body, void const *second_body, void const *input, void *contact_manager);
 
+/* The agent of one child of a tree. Slot 2 finds closest points, slot 3 casts along a path and slot 4
+   processes contacts. */
+class c_havok_part_agent
+{
+public:
+	virtual void slot_0() {}
+	virtual void slot_1() {}
+	virtual void slot_2(void const *a, void const *b, void const *input, void *collector) {}
+	virtual void slot_3(void const *a, void const *b, void const *input, void *collector, void *second_collector) {}
+	virtual void slot_4(void const *a, void const *b, void const *input, void *collector) {}
+};
+
 #endif

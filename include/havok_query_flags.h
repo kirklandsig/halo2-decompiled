@@ -4,6 +4,7 @@
 #define HAVOK_QUERY_FLAGS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 /* The query treats any nonzero byte as true. */
 struct s_flag_byte
@@ -23,5 +24,17 @@ struct c_havok_collector_stop_flag
 
 	byte *copy_value(byte *output) const;
 };
+
+/* An overlap query over a shape list stops when a child sets done. */
+struct c_havok_shape_list_stop_collector
+{
+	virtual ~c_havok_shape_list_stop_collector() {}
+
+	bool done;
+
+	c_havok_shape_list_stop_collector() : done(false) {}
+};
+
+CHECK_OFFSET(c_havok_shape_list_stop_collector, done, 4);
 
 #endif

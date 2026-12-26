@@ -8,15 +8,20 @@ HAVOK_GROWABLE_ARRAY(s_havok_active_island_array, c_havok_simulation_island *);
 
 class c_havok_entity_inserter;
 
-struct s_havok_world_entity
+// The entity as the assignment sees it: with its world.
+#define s_havok_assigned_entity_view s_havok_world_entity
+struct s_havok_assigned_entity_view
 {
 	char unknown0[8];
 	c_havok_entity_inserter *owner;
 	char unknown0c[0x40 - 0xc];
 	bool fixed;
 };
+#undef s_havok_assigned_entity_view
 
-class c_havok_entity_inserter
+// This view of c_havok_entity_inserter in havok_entity_reinsertion.h has the active islands and the fixed one.
+#define c_havok_island_assignment_view c_havok_entity_inserter
+class c_havok_island_assignment_view
 {
 public:
 	char unknown0[8];
@@ -28,6 +33,7 @@ public:
 
 	void havok_world_assign_entity_island(s_havok_world_entity *member);
 };
+#undef c_havok_island_assignment_view
 
 // The world creates the shared active island when the first movable entity arrives in shared mode.
 // @retail 0x30c8e0

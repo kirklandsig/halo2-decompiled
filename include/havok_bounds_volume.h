@@ -35,18 +35,12 @@ struct c_query_body_list : public s_havok_overlaps
 };
 
 /* The world tracks this volume by its corners and reports bodies as they enter and leave. */
-class c_contact_query_bounds_volume
-#ifdef HAVOK_BOX_VOLUME_VIEW
-	: public HAVOK_BOX_VOLUME_VIEW
-#else
-	: public c_havok_observed_query_volume
-#endif
+class c_contact_query_bounds_volume : public c_havok_observed_query_volume
 {
 public:
 	enum { _havok_memory_tag_volume = 0x2c, _havok_query_volume_box = 0, k_havok_bounds_corner_count = 2 };
 
 	c_contact_query_bounds_volume(c_contact_query_bounds_info const *info);
-#ifndef HAVOK_BOX_VOLUME_VIEW
 	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_volume, s_havok_volume_allocation_header,
 		havok_query_volume_free_block)
 	virtual ~c_contact_query_bounds_volume();
@@ -92,7 +86,6 @@ public:
 		return ((c_havok_overlap_admission_query *)this)->havok_volume_is_overlap_rejected(body,
 			already_present);
 	}
-#endif
 };
 
 CHECK_OFFSET(c_contact_query_bounds_volume, overlapping_bodies, 0x80);

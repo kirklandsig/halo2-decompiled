@@ -5,7 +5,6 @@
 
 #include "layout_checks.h"
 
-#ifndef HAVOK_WORLD_SETTINGS_VIEW
 struct s_havok_world_vector
 {
 	float x;
@@ -32,16 +31,11 @@ struct s_havok_world_setting_flag
 	s_havok_world_setting_flag() {}
 	s_havok_world_setting_flag(bool value_) : value((char)value_) {}
 };
-#endif
 
-/* The defaults use floats. The game fills in vectors for the level and the world copies several
-   floats as words. All three views share the constructor name. */
+/* The defaults set distances and times as floats. havok_world_creation.cpp fills in the level's bounds
+   as game vectors and havok_world_construction.cpp copies several of the floats as words. */
 struct s_havok_world_settings
-#ifdef HAVOK_WORLD_SETTINGS_VIEW
-	: HAVOK_WORLD_SETTINGS_VIEW
-#endif
 {
-#ifndef HAVOK_WORLD_SETTINGS_VIEW
 	s_havok_world_vector gravity_vector;
 	s_havok_world_setting_flag uses_separate_islands;
 	char unknown11[3];
@@ -75,16 +69,13 @@ struct s_havok_world_settings
 	char unknown85[3];
 	float strict_sleep_test_time;
 	float relaxed_sleep_test_time;
-#endif
 
 	s_havok_world_settings();
 };
 
 CHECK_OFFSET(s_havok_world_settings, bounds_minimum, 0x20);
-#ifndef HAVOK_WORLD_SETTINGS_VIEW
 CHECK_OFFSET(s_havok_world_settings, uses_threshold_listener, 0x51);
 CHECK_OFFSET(s_havok_world_settings, strict_sleep_test_time, 0x88);
-#endif
 CHECK_SIZE(s_havok_world_settings, 0x90);
 
 #endif

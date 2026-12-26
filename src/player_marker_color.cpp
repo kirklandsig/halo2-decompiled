@@ -5,12 +5,6 @@
 #include "map_marker_lists.h"
 #include "new_hud_player_style.h"
 
-enum e_hud_marker_style
-{
-	_hud_marker_style_default = 0,
-	_hud_marker_style_alternate = 1
-};
-
 // The HUD needs the RGB words only. Skip the alpha that precedes red.
 // @retail 0x13927e
 s_color_bits *player_get_marker_color(long local_player_index)

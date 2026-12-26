@@ -2,33 +2,10 @@
 // The multiray agent casts each ray in the convex shape's local frame and reports hits in world space.
 #include "havok_timer_marks.h"
 #include "havok_multiray_shape.h"
+#include "havok_query_transform.h"
 #include <xmmintrin.h>
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-
-	void inverse_product(const c_query_transform *a, const c_query_transform *b);
-
-	__m128 apply(__m128 const &point) const
-	{
-		__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(point, point, _MM_SHUFFLE(2, 2, 2, 2))), position);
-		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(point, point, _MM_SHUFFLE(1, 1, 1, 1)));
-		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(point, point, _MM_SHUFFLE(0, 0, 0, 0)));
-		return _mm_add_ps(_mm_add_ps(x, y), z);
-	}
-
-	__m128 rotate(__m128 const &direction) const
-	{
-		__m128 z = _mm_mul_ps(axes[2], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(2, 2, 2, 2)));
-		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(1, 1, 1, 1)));
-		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(0, 0, 0, 0)));
-		return _mm_add_ps(_mm_add_ps(x, y), z);
-	}
-};
 
 struct s_havok_multiray_agent_cast_input
 {

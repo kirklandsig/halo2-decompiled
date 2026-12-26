@@ -7,6 +7,7 @@
 #include "single_contact_pair.h"
 #include "havok_convex_pair.h"
 #include "havok_contact_manifold_insertion.h"
+#include "havok_query_transform.h"
 
 #define k_contact_normal_match_tolerance 0.1f
 #define k_finite_float_id_high_bits 0x3f000000
@@ -140,13 +141,6 @@ int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **point
 	}
 	return count;
 }
-
-// The transform uses three rotation columns and a translation.
-struct c_transformed_point
-{
-	__m128 value;
-	void transform(const void *matrix, const __m128 *point);
-};
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 

@@ -1473,12 +1473,13 @@ void havok_world_dispose(void)
 
 #include <float.h>
 
-#define HAVOK_WORLD_QUERIES
-#include "havok_component_query_volumes.h"
-#undef HAVOK_WORLD_QUERIES
+#include "havok_query_volume_access.h"
+#include "havok_world_query_bounds.h"
 
-// The transform description leaves inlining of its destructor to the compiler to match the original's code.
-struct c_contact_query_transform_info
+// This view of c_contact_query_transform_info leaves inlining of the destructor to the compiler to match
+// the original's code.
+#define c_contact_query_world_transform_info_view c_contact_query_transform_info
+struct c_contact_query_world_transform_info_view
 {
     long collision_filter;
     void *collision_shape;
@@ -1487,22 +1488,26 @@ struct c_contact_query_transform_info
     s_havok_array pairs;
     byte unknown18[8];
     hkTransform transform;
-    c_contact_query_transform_info();
-    ~c_contact_query_transform_info()
+    c_contact_query_world_transform_info_view();
+    ~c_contact_query_world_transform_info_view()
     {
         if (!(pairs.capacity_and_flags & 0x80000000))
             g_havok_memory_allocator->release_block((long)pairs.data, (pairs.capacity_and_flags & 0x7fffffff) * 8, 0x12);
     }
 };
+#undef c_contact_query_world_transform_info_view
 
-class c_contact_query_transform_volume
+// This view of c_contact_query_transform_volume omits the base and the list of bodies to match the original's code.
+#define c_contact_query_transform_volume_storage_view c_contact_query_transform_volume
+class c_contact_query_transform_volume_storage_view
 {
 public:
-    c_contact_query_transform_volume(c_contact_query_transform_info const *info);
-    virtual ~c_contact_query_transform_volume();
+    c_contact_query_transform_volume_storage_view(c_contact_query_transform_info const *info);
+    virtual ~c_contact_query_transform_volume_storage_view();
     byte unknown04[0xd0 - 4];
     static void *operator new(size_t size) { return contact_query_allocate(size); }
 };
+#undef c_contact_query_transform_volume_storage_view
 
 struct s_contact_query_object
 {

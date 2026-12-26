@@ -3,6 +3,7 @@
 // derives from, the callbacks for capsule descriptions, and the size of such a description, 0x30 bytes.
 #include "havok_type_descriptor.h"
 #include "havok_rounded_shape_types.h"
+#include "havok_tag_shape_queries.h"
 
 enum
 {
@@ -20,11 +21,6 @@ struct s_havok_capsule_type
 s_havok_capsule_type g_havok_capsule_type = {
 	c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_type, g_havok_capsule_callback_table,
 		k_capsule_description_size, 0, 0, 0, 0)
-};
-
-struct c_havok_capsule_type_source
-{
-	s_havok_capsule_type *havok_capsule_get_type();
 };
 
 // c_physics_capsule_shape::get_type_descriptor, the capsule's own query for its type, passes this on.

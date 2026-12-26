@@ -15,6 +15,23 @@ struct c_query_transform
 
 	/* Express the source placement in the reference frame. The result must be separate from reference. */
 	void inverse_product(const c_query_transform *reference, const c_query_transform *source);
+
+	/* A point takes the rotation and the translation, a direction only the rotation. */
+	__m128 apply(__m128 const &point) const
+	{
+		__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(point, point, _MM_SHUFFLE(2, 2, 2, 2))), position);
+		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(point, point, _MM_SHUFFLE(1, 1, 1, 1)));
+		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(point, point, _MM_SHUFFLE(0, 0, 0, 0)));
+		return _mm_add_ps(_mm_add_ps(x, y), z);
+	}
+
+	__m128 rotate(__m128 const &direction) const
+	{
+		__m128 z = _mm_mul_ps(axes[2], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(2, 2, 2, 2)));
+		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(1, 1, 1, 1)));
+		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(0, 0, 0, 0)));
+		return _mm_add_ps(_mm_add_ps(x, y), z);
+	}
 };
 
 /* The query keeps the rotated direction here. Only the rotation columns contribute. */
@@ -24,6 +41,22 @@ struct s_havok_turned_direction
 	void rotate(const c_query_transform *matrix, const __m128 *direction);
 	/* The inverse uses the transpose, so the axes must be orthonormal. */
 	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
+};
+
+/* A point moves from local space to world space. */
+struct c_transformed_point
+{
+	__m128 value;
+	void transform(void const *matrix, __m128 const *point);
+};
+
+/* A point moves from world space to local space. */
+struct c_query_point
+{
+	__m128 value;
+
+	/* Subtracts the translation, then projects the world point onto the three axes. */
+	void inverse_transform(const c_query_transform *matrix, const __m128 *point);
 };
 
 #endif

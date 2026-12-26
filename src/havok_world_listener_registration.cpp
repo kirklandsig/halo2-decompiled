@@ -34,7 +34,10 @@ struct s_havok_removable_constraint
 	s_havok_constrained_body *second_body;
 };
 
-class c_havok_world_constraint_removal_view
+// This view of c_havok_world_constraint_removal_view in havok_constraint_manager.h tests the lock as a bool and
+// appends to a typed list to match the original's code.
+#define c_havok_constraint_removal_lock_view c_havok_world_constraint_removal_view
+class c_havok_constraint_removal_lock_view
 {
 public:
 	char unknown0[0xfc];
@@ -45,6 +48,7 @@ public:
 
 	hkBool havok_world_remove_constraint(void *constraint);
 };
+#undef c_havok_constraint_removal_lock_view
 
 // A locked world retains the constraint for later removal and returns false. Otherwise listeners
 // run before the owning island removes the constraint and possibly destroys it. The second body's

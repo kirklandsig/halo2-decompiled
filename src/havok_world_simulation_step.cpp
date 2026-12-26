@@ -12,6 +12,7 @@
 #include "havok_island_step_events.h"
 #include "havok_world_post_simulation.h"
 #include "game_subsystem_callbacks.h"
+#include "havok_constraint_manager.h"
 
 class c_havok_queued_entity_disposer
 {
@@ -49,12 +50,6 @@ void hkWorld::havok_world_flush_entity_removals()
 	}
 	pending_removals.size = 0;
 }
-
-class c_havok_world_constraint_removal_view
-{
-public:
-	void havok_world_flush_constraint_removals();
-};
 
 // The world retains each entity whose lists need compaction until the end of the step.
 class c_havok_step_reference

@@ -419,7 +419,8 @@ public:
 	long edited_variant_file_index;
 	union
 	{
-		/* The settings and name editors share this working copy. */
+		/* The settings and name editors share this working copy. Saving or cancelling clears it and sets
+		   edited_variant_file_index to NONE. Built-in files are never overwritten. */
 		s_game_variant edited_variant;
 		byte variant_edit_buffer[k_game_variant_size];
 	};

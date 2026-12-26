@@ -25,6 +25,7 @@
 #include "havok_contact_mass_scaling.h"
 #include "havok_contact_creation.h"
 #include "havok_motion_deactivator.h"
+#include "havok_query_transform.h"
 
 enum
 {
@@ -395,12 +396,6 @@ public:
 	virtual void slot3() {}
 	virtual void slot4() {}
 	virtual long type() { return 0; }
-};
-
-struct c_transformed_point
-{
-	__m128 value;
-	void transform(const void *matrix, const __m128 *point);
 };
 
 struct s_havok_contact_shape

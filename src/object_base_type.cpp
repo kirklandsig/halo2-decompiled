@@ -92,7 +92,8 @@ enum
 #define k_tint_blend_index 0.7121099829673767f
 
 // This view of s_object_common_datum exposes the cleanup and replication flags for the base callbacks.
-struct s_object
+#define s_base_object_view s_object
+struct s_base_object_view
 {
 	byte unknown00[4];
 	union
@@ -116,6 +117,7 @@ struct s_object
 	long replication_entity_index;
 	byte smoothing_flags;
 };
+#undef s_base_object_view
 
 CHECK_OFFSET(s_object, next_garbage_index, 0x1c);
 CHECK_OFFSET(s_object, garbage_time, 0x20);
@@ -123,7 +125,7 @@ CHECK_OFFSET(s_object, emblem_foreground, 0x24);
 CHECK_OFFSET(s_object, replication_entity_index, 0xd4);
 CHECK_OFFSET(s_object, smoothing_flags, 0xd8);
 
-struct s_object_header
+struct s_base_object_header
 {
 	short identifier;
 	byte active : 1;
@@ -133,7 +135,7 @@ struct s_object_header
 	s_object *object;
 };
 
-CHECK_SIZE(s_object_header, 0xc);
+CHECK_SIZE(s_base_object_header, 0xc);
 
 long *g_object_indices_by_name;
 s_object_globals *g_object_globals;
@@ -148,7 +150,7 @@ bool object_value_from(long object_index, long name, real *value_out)
 	bool result = false;
 	if (object_index != NONE)
 	{
-		s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+		s_object *object = ((s_base_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 		s_loaded_scenario *scenario = g_scenario;
 		if ((object->export_flags & k_emblem_export_in_campaign) || !scenario || scenario->type != _map_type_campaign)
 		{
@@ -282,7 +284,7 @@ long object_from_scenario_name(short name_index)
 // @retail 0xbb780
 void object_attach_simulation_entity(long object_index, long entity_index)
 {
-	((s_object_header *)g_object_headers->data)[object_index & 0xffff].object->replication_entity_index = entity_index;
+	((s_base_object_header *)g_object_headers->data)[object_index & 0xffff].object->replication_entity_index = entity_index;
 	object_dispatch_attach_simulation_entity(object_index);
 }
 
@@ -292,7 +294,7 @@ __declspec(noinline) void object_detach_simulation_entity(long object_index);
 // @retail 0xbb7b0
 void object_detach_simulation_entity(long object_index)
 {
-	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_object *object = ((s_base_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	object_dispatch_detach_simulation_entity(object_index);
 	object->replication_entity_index = NONE;
 	object->smoothing_flags = 0;
@@ -301,7 +303,7 @@ void object_detach_simulation_entity(long object_index)
 // The same as object_detach_simulation_entity, repeated to match the original's code.
 PRIVATE __forceinline void object_detach_simulation_entity_inline(long object_index)
 {
-	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_object *object = ((s_base_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	object_dispatch_detach_simulation_entity(object_index);
 	object->replication_entity_index = NONE;
 	object->smoothing_flags = 0;
@@ -362,7 +364,7 @@ void objects_notify_player_removed(long player_index)
 // @retail 0xbb950
 void object_garbage_update(long object_index, bool add, long delay_ticks)
 {
-	s_object_header *header = &((s_object_header *)g_object_headers->data)[object_index & 0xffff];
+	s_base_object_header *header = &((s_base_object_header *)g_object_headers->data)[object_index & 0xffff];
 	s_object *object = header->object;
 
 	if (add)
@@ -384,7 +386,7 @@ void object_garbage_update(long object_index, bool add, long delay_ticks)
 		s_object_globals *list = g_object_globals;
 		long *link = &list->first_garbage_index;
 		while (*link != object_index)
-			link = &((s_object_header *)g_object_headers->data)[*link & 0xffff].object->next_garbage_index;
+			link = &((s_base_object_header *)g_object_headers->data)[*link & 0xffff].object->next_garbage_index;
 		long &next = object->next_garbage_index;
 		*link = next;
 		next = NONE;
@@ -398,7 +400,7 @@ void object_garbage_update(long object_index, bool add, long delay_ticks)
 // @retail 0xbcc20
 bool __stdcall object_query_function_value(long object_index, long name, real *out, bool *active)
 {
-	s_unit_record *object = (s_unit_record *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_unit_record *object = (s_unit_record *)((s_base_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	bool forced_active = false;
 	bool recognized = true;
 	real value = 0.0f;

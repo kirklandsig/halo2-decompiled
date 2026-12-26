@@ -9,10 +9,27 @@
 #include "boundary_overlap_listener.h"
 #include "havok_world_contact_events.h"
 
-#define HAVOK_BOUNDARY_QUERIES
-#include "havok_component_query_volumes.h"
-#undef HAVOK_BOUNDARY_QUERIES
+#include "havok_reference.h"
 #include "havok_volume_overlap_listeners.h"
+#include "havok_world_object_dispatch.h"
+#include "havok_world_query_bounds.h"
+#include "physics_allocator.h"
+
+// This view of c_contact_query_bounds_volume allocates its block directly to match the original's code.
+#define c_contact_query_boundary_volume_view c_contact_query_bounds_volume
+class c_contact_query_boundary_volume_view
+{
+public:
+    c_contact_query_boundary_volume_view(c_contact_query_bounds_info const *info);
+    byte unknown00[0x90];
+    static void *operator new(size_t size)
+    {
+        void *block = ((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(size, 0x2c);
+        ((c_havok_reference_counted *)block)->allocation_size = (word)size;
+        return block;
+    }
+};
+#undef c_contact_query_boundary_volume_view
 
 // Adding a volume can report overlaps immediately, so the listener must be in place first.
 // The world keeps its own reference to the volume.

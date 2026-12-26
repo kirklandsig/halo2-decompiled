@@ -3456,8 +3456,10 @@ bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *reque
 	return true;
 }
 
-// The smash writes the full melee category byte. The console view in damage.cpp declares it as bool.
-struct s_damage_event
+// This view of s_damage_event in damage_event.h has a plain material index and the category as
+// a byte to match the original's code. The smash writes the full melee category.
+#define s_smash_damage_event_view s_damage_event
+struct s_smash_damage_event_view
 {
 	long definition_index;
 	dword flags;
@@ -3484,6 +3486,7 @@ struct s_damage_event
 	byte attack_category;
 	byte unknown85[3];
 };
+#undef s_smash_damage_event_view
 CHECK_SIZE(s_damage_event, 0x88);
 CHECK_OFFSET(s_damage_event, location, 0x1c);
 CHECK_OFFSET(s_damage_event, attack_category, 0x84);

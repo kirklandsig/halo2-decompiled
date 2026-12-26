@@ -6,6 +6,7 @@
 #include "havok_shape_collection.h"
 #include "havok_tree_shape.h"
 #include "havok_reference.h"
+#include "physics_allocator.h"
 #include <new>
 #include "havok_memory_pools.h"
 #include "havok_collision_cleanup.h"
@@ -32,18 +33,6 @@ public:
   g_havok_memory_allocator->release_block((long)collection, ((c_havok_bsp_surface_collection *)collection)->size_and_flags, 0x22);
  }
 };
-class c_havok_block_allocator
-{
-public:
- virtual void slot0() = 0;
- virtual void slot1() = 0;
- virtual void slot2() = 0;
- virtual void slot3() = 0;
-
- // This allocator slot takes a block size in bytes and a tag.
- virtual void *allocate_block(long size, long tag) = 0;
-};
-
 PRIVATE __forceinline long havok_bsp_get_surface_tree()
 {
  return g_loaded_level_section->surface_tree_handle;
@@ -62,8 +51,8 @@ void havok_bsp_create_structure_shapes()
  if (g_loaded_level_section->field_204 > 0)
  {
   c_havok_bsp_surface_collection *surface_collection =
-   (c_havok_bsp_surface_collection *)((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0xc, 0x22);
-  c_havok_block_allocator *allocator = (c_havok_block_allocator *)g_havok_memory_allocator;
+   (c_havok_bsp_surface_collection *)((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(0xc, 0x22);
+  c_havok_allocator *allocator = (c_havok_allocator *)g_havok_memory_allocator;
   surface_collection->size_and_flags = 0xc;
   surface_collection = new (surface_collection) c_havok_bsp_surface_collection;
   c_havok_tree_shape *tree_shape = (c_havok_tree_shape *)allocator->allocate_block(0x14, 0x22);

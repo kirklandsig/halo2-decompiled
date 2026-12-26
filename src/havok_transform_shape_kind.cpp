@@ -2,11 +2,7 @@
 // The collision dispatcher identifies a transform shape by kind 21.
 
 #include "havok_shape_type_names.h"
-
-struct c_havok_transform_shape_kind
-{
-    long havok_transform_shape_get_kind();
-};
+#include "havok_tag_shape_queries.h"
 
 // @retail 0x2de7a0
 long c_havok_transform_shape_kind::havok_transform_shape_get_kind()

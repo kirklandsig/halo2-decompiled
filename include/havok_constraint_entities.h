@@ -54,6 +54,29 @@ struct s_havok_body_activation_listeners
 };
 CHECK_OFFSET(s_havok_body_activation_listeners, pointers, 0x70);
 
+/* Removal clears a listener's slot in the same list. */
+class c_havok_body_activation_listeners
+{
+public:
+	char unknown0[0x70];
+	void **entries;
+	int entry_count;
+
+	int find(void *entry) const
+	{
+		for (int i = 0; i < entry_count; i++)
+		{
+			if (entries[i] == entry)
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	void havok_body_remove_activation_listener(void *listener);
+};
+
 /* Registration appends the constraint address to the body's constraint list. */
 class c_havok_entity_listener_list
 {

@@ -7,6 +7,7 @@
 #include "havok_referenced_objects.h"
 #include "havok_pair_recorder.h"
 #include "layout_checks.h"
+#include "havok_stack_arrays.h"
 
 enum
 {
@@ -81,5 +82,16 @@ public:
 	virtual void slot_1(void const *pair_input);
 	virtual void slot_2(void const *pair_input);
 };
+
+/* This view of c_havok_island_pair_collector in havok_island_broad_phase.cpp has only the update of the island's
+   pairs to match the original's code. */
+#define c_havok_island_pair_update_view c_havok_island_pair_collector
+class c_havok_island_pair_update_view
+{
+public:
+	void havok_island_update_pairs(s_havok_stack_pair_entry *added, long added_count,
+		s_havok_stack_pair_entry *removed, long removed_count);
+};
+#undef c_havok_island_pair_update_view
 
 #endif

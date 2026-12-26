@@ -46,13 +46,6 @@ enum e_juggernaut_speed
 	_juggernaut_speed_fast = 2
 };
 
-enum e_player_bonus
-{
-	_player_bonus_camouflage = 1,
-	_player_bonus_extra_damage = 2,
-	_player_bonus_damage_resistance = 3
-};
-
 /* The first mask has one bit for each player who is a juggernaut. The second marks their teams. */
 struct s_juggernaut_globals
 {

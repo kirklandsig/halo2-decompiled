@@ -63,6 +63,7 @@
 #include "game_loop.h"
 #include "hud_status.h"
 #include "game_variant_validation.h"
+#include "effects.h"
 
 enum
 {
@@ -123,13 +124,6 @@ enum e_carrier_speed_setting
 {
 	_carrier_speed_normal = 1,
 	_carrier_speed_fast = 2
-};
-
-enum e_player_bonus
-{
-	_player_bonus_camouflage = 1,
-	_player_bonus_damage_boost = 2,
-	_player_bonus_damage_resistance = 3
 };
 
 enum e_objective_marker_mode
@@ -809,7 +803,7 @@ void collision_add_vertical_capsule(real height, real radius, s_collision_shape_
 
 /* Like s_player_iterator in player_queries.h, but the flag and bomb rules use s_player_view.
    Matches the layout expected by player_iterator_next and player_iterator_next_with_unit. */
-struct s_player_iterator
+struct s_ctf_player_iterator
 {
 	s_player_view *player;
 	s_record_pool *data;
@@ -1348,7 +1342,7 @@ bool c_game_engine_markers::player_has_bonus(long player_index, long bonus_type)
 
 	if (player_find_unit_item_of_type(player_index, _weapon_objective_flag_or_bomb) != NONE)
 	{
-		if (bonus_type == _player_bonus_damage_boost)
+		if (bonus_type == _player_bonus_extra_damage)
 			result = ctf_options()->carrier_damage_mode == _variant_carrier_extra_damage;
 		else if (bonus_type == _player_bonus_damage_resistance)
 			result = ctf_options()->objective_flags.bits.carrier_resists_damage;
@@ -1541,15 +1535,10 @@ long assault_get_bomb_target_team(long object_index)
 
 struct s_effect_owner;
 
-struct s_effect_marker
-{
-	point3f position;
-	vector3f forward;
-	dword name;
-};
-
-// The bomb sets a full category byte. The console view in damage.cpp declares it as bool.
-struct s_damage_event
+// This view of s_damage_event in damage_event.h has a plain material index and the category as
+// a byte to match the original's code.
+#define s_bomb_damage_event_view s_damage_event
+struct s_bomb_damage_event_view
 {
 	long definition_index;
 	dword flags;
@@ -1576,6 +1565,7 @@ struct s_damage_event
 	byte attack_category;
 	byte unknown85[3];
 };
+#undef s_bomb_damage_event_view
 CHECK_SIZE(s_damage_event, 0x88);
 CHECK_OFFSET(s_damage_event, attack_category, 0x84);
 
@@ -1950,7 +1940,7 @@ bool ctf_has_eligible_player_nearby(long object_index, long *player_index)
 	object_get_world_position(object_index, &position);
 	if (slot != NONE)
 	{
-		s_player_iterator iterator;
+		s_ctf_player_iterator iterator;
 
 		iterator.data = g_player_records;
 		iterator.index = NONE;
@@ -2125,7 +2115,7 @@ void ctf_slot_select_top_scorer(long object_index)
 	long slot = slot_object_get(object_index)->slot;
 	long best_player_index = NONE;
 	long most_kills = 0x80000000;
-	s_player_iterator iterator;
+	s_ctf_player_iterator iterator;
 
 	iterator.data = g_player_records;
 	iterator.index = NONE;
@@ -2386,7 +2376,7 @@ bool ctf_is_riding_with_carrier(long player_index)
 
 		if (vehicle_index != unit_index)
 		{
-			s_player_iterator iterator;
+			s_ctf_player_iterator iterator;
 
 			iterator.data = g_player_records;
 			iterator.index = NONE;
@@ -2933,7 +2923,7 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 
 		if (player->unit_index != NONE)
 		{
-			s_player_iterator iterator;
+			s_ctf_player_iterator iterator;
 			iterator.data = g_player_records;
 			iterator.index = NONE;
 			iterator.datum_index = NONE;

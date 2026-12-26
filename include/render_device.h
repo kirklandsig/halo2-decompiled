@@ -502,4 +502,11 @@ void __fastcall text_draw_string_in_bounds(short_rectangle2d *bounds, word const
    Returns false if the session is inactive. On success writes the session to out if supplied. */
 bool __fastcall network_session_manager_get_active(s_network_session_state_view **out);
 
+/* The text itself is the object to match the original's calling convention. */
+class c_text_string
+{
+public:
+	void text_draw_string_keep_states(short_rectangle2d const *bounds, real scale) const;
+};
+
 #endif

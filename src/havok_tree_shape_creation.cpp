@@ -24,17 +24,18 @@ public:
 	}
 };
 
-// This view of c_havok_tree_shape uses the factory's allocation base to match the original's code.
+// This view of c_havok_tree_shape has the factory's allocation base to match the original's code.
+#define c_havok_tree_shape_allocation_view c_havok_tree_shape
 struct c_havok_tree_shape_allocation_view : c_havok_tree_child_owner
 {
 	long handle;
 
 	HAVOK_REFERENCED_NEW(0x22)
-};
 
-#define HAVOK_TREE_SHAPE_CREATION_VIEW c_havok_tree_shape_allocation_view
-#include "havok_tree_shape.h"
-#undef HAVOK_TREE_SHAPE_CREATION_VIEW
+	c_havok_tree_shape_allocation_view(s_havok_tree_shape_description const &info);
+	virtual ~c_havok_tree_shape_allocation_view();
+};
+#undef c_havok_tree_shape_allocation_view
 
 // The new shape retains both the child collection and the tree used to query it.
 // @retail 0x2fdff0

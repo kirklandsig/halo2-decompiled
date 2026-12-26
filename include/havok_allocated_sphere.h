@@ -3,27 +3,31 @@
 #ifndef HAVOK_ALLOCATED_SPHERE_H
 #define HAVOK_ALLOCATED_SPHERE_H
 
-#if GAME_BUILD
 #include "havok_shape_base.h"
+#if GAME_BUILD
 #include "physics_part_tables.h"
 #include "havok_sphere_cast.h"
+#endif
 
 /* The factory and constructor share this virtual table. The sphere uses the same layout and
    collision queries as a sphere stored in tag data. */
 class c_havok_allocated_sphere : public c_havok_rounded_shape_base
 {
 public:
+#if GAME_BUILD
 	enum
 	{
 		k_havok_object_has_name_flag = 0x8000,
 		k_havok_object_size_mask = 0x7fff
 	};
+#endif
 
 	HAVOK_REFERENCED_NEW(k_havok_shape_memory_tag)
 
 	c_havok_allocated_sphere(s_havok_rounded_primitive_settings const &info);
 
-	/* Remove any registered name and restore the allocation size before freeing the shape. */
+#if GAME_BUILD
+	/* The PC version removes any registered name and restores the allocation size before freeing the shape. */
 	virtual ~c_havok_allocated_sphere()
 	{
 		if (size_and_flags & k_havok_object_has_name_flag)
@@ -34,7 +38,7 @@ public:
 	}
 
 	/* Returns the full length. A name of size bytes or more leaves no terminator.
-	   An unnamed sphere returns zero and leaves the buffer untouched. Pass null to set_name to remove a name. */
+	   An unnamed sphere returns zero and leaves the buffer untouched. A null name removes it. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size)
 	{
 		return part()->c_part_registry::copy_name(buffer, size);
@@ -97,8 +101,7 @@ private:
 			sizeof(c_havok_allocated_sphere) == sizeof(c_physics_sphere_shape));
 		return (c_physics_sphere_shape *)(void *)this;
 	}
-};
-
 #endif
+};
 
 #endif

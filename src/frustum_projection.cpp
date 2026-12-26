@@ -59,7 +59,6 @@ enum
 	k_frustum_box_edge_count = 12,
 	k_frustum_maximum_segment_points = 24,
 	k_frustum_minimum_projected_points = 4,
-	k_projected_frustum_maximum_hull_points = 12,
 	k_maximum_clip_segments = 16,
 	k_maximum_clip_points = 32
 };
@@ -248,11 +247,6 @@ void c_entry_list::swap(short index0, short index1)
 	cluster_mask_indices[index0] = cluster_mask_indices[index1];
 	cluster_mask_indices[index1] = cluster_mask_index;
 }
-
-struct s_bounds3d
-{
-	real x0, x1, y0, y1, z0, z1;
-};
 
 /* The visibility search expands these initially empty bounds to include each point. */
 extern s_bounds3d g_math_empty_bounds;
@@ -544,15 +538,6 @@ struct s_projection_clip_bounds
 	byte unknown00[0x10];
 	real x0, x1, y0, y1;
 	real margin;
-};
-
-/* The optional hull uses the projected points before the rectangle limits the bounds. */
-struct s_projected_frustum
-{
-	s_bounds3d bounds;
-	s_bounds3d unknown18;
-	point2f hull[k_projected_frustum_maximum_hull_points];
-	short hull_count;
 };
 
 struct s_structure_plane_block_view

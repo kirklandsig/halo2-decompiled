@@ -193,11 +193,6 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
 	long frame_mode, long local_user_index, long controller_index, byte kind, long sky_index,
 	byte const *fog_state, bool unknown1, long unknown2, byte const *exposure,
 	long unknown3, s_screen_fade_result const *screen_fade);
-struct s_default_color_view
-{
-	dword unknown0;
-	vector3f vector;
-};
 extern long g_render_cache_view_index, g_render_last_cluster_indices[4], g_render_last_leaf_indices[4];
 
 // Finds the cluster, sky and fog for a player view and evaluates the local player's screen fade.
@@ -969,13 +964,6 @@ void light_transfer_set_shader_constants(
 	D3DDevice_SetVertexShaderConstant(-27, constants, 1);
 	D3DDevice_SetVertexShaderConstant(-26, data, vectors);
 }
-
-/* The lighting data of a corner: the index of a block of 16 reals, kept as a real, and four weights. */
-struct s_sample_point
-{
-	real index;
-	real weight[4];
-};
 
 // Works out the light color at a point in a triangle of a lit object, each part from 0 to 1. direction_out gets
 // the stored light direction multiplied by 0.8. Animated and fallback lighting can leave an old direction.

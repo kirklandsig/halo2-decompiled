@@ -80,6 +80,21 @@ struct s_sound_marker
 };
 CHECK_SIZE(s_sound_marker, 0x28);
 
+/* sound_marker_initialize writes a marker through this layout, with the flags as one byte. */
+struct s_sound_source_description
+{
+	char node_index;
+	byte flags;	/* e_sound_marker_flag */
+	byte unknown02[2];
+	point3f position;
+	vector3f direction;
+	long left_gain;
+	long right_gain;
+	long holder_index;
+};
+CHECK_SIZE(s_sound_source_description, sizeof(s_sound_marker));
+CHECK_OFFSET(s_sound_source_description, holder_index, 0x24);
+
 /* The part of the marker that sound_source_on_spatialization reads for stereo playback.
    The left and right gains have the same representation as in s_sound_marker. */
 struct s_sound_source_view

@@ -1,4 +1,5 @@
-/* Listener registration and collision filter replacement take a single byte by value. */
+/* Listener registration and collision filter replacement take a single byte by value.
+   The callers in havok_world_creation.cpp and havok_world_object_dispatch.cpp construct it. */
 
 #ifndef HAVOK_WORLD_OPTION_H
 #define HAVOK_WORLD_OPTION_H
@@ -8,11 +9,6 @@
 struct s_havok_world_option
 {
 	byte is_enabled;
-
-	/* Only callers supply constructors. The receiving functions read a plain byte. */
-#ifdef HAVOK_WORLD_OPTION_CONSTRUCTORS
-	HAVOK_WORLD_OPTION_CONSTRUCTORS
-#endif
 };
 
 #endif

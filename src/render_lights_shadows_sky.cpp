@@ -1371,8 +1371,6 @@ bool sky_object_transform_nodes(long object_index, long count, transform4x3f con
 
 struct c_entry_list;
 
-struct s_bounds3d { real x0, x1, y0, y1, z0, z1; };
-
 struct s_oriented_box
 {
 	transform4x3f matrix;

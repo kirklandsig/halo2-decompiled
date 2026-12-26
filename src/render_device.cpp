@@ -6036,12 +6036,6 @@ void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 0);
 }
 
-class c_text_string
-{
-public:
-	void text_draw_string_keep_states(short_rectangle2d const *bounds, real scale) const;
-};
-
 /* The most characters of a text that is drawn, with the zero at its end */
 enum { k_drawn_text_limit = 2048 };
 

@@ -6,33 +6,6 @@
 #include "havok_swept_shape.h"
 #include "character_physics_walking.h"
 
-struct s_extent_bounds
-{
-	__m128 lower;
-	__m128 upper;
-};
-
-class c_extent_shape
-{
-public:
-	virtual void slot0() {}
-	virtual void slot1() {}
-	virtual void slot2() {}
-	virtual void slot3() {}
-	virtual void slot4() {}
-	virtual long shape_kind() { return 0; }
-	virtual void bounds(s_extent_transform const *transform, real tolerance, s_extent_bounds *result) {}
-	virtual void slot7() {}
-	virtual void slot8() {}
-	virtual void slot9() {}
-	virtual void slot10() {}
-	virtual long first_key() { return NONE; }
-	virtual long next_key(long key) { return NONE; }
-	virtual c_extent_shape *child(long key, void *buffer) { return 0; }
-	virtual void slot14() {}
-	virtual long vertex_count() { return 0; }
-};
-
 struct s_extent_shape_data
 {
 	void *vtable;

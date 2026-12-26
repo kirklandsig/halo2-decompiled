@@ -4,6 +4,7 @@
 #include "layout_checks.h"
 #include "triangle_shape.h"
 #include "havok_triangle_export.h"
+#include "havok_query_transform.h"
 
 // Export copies the radius as a word. Creation reads it as a float and takes the first
 // two corners from the base of s_havok_triangle_creation_info.
@@ -15,12 +16,6 @@ struct s_havok_triangle_description : s_havok_shape_export_values
 
 CHECK_OFFSET(s_havok_triangle_description, corners, 0x10);
 CHECK_SIZE(s_havok_triangle_description, 0x40);
-
-struct c_transformed_point
-{
-	__m128 value;
-	void transform(const void *matrix, const __m128 *point);
-};
 
 struct s_havok_triangle_bound_vector
 {

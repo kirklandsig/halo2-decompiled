@@ -3,6 +3,7 @@
 #ifndef HAVOK_TREE_VISIBILITY_H
 #define HAVOK_TREE_VISIBILITY_H
 
+#include <xmmintrin.h>
 #include "real_math_types.h"
 #include "havok_growable_array.h"
 
@@ -48,6 +49,12 @@ public:
 
 	void havok_tree_append_last_leaf(s_havok_tree_position const *position, unsigned char const *commands);
 	void havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands);
+};
+
+struct s_havok_tree_node_box
+{
+	__m128 lower;
+	__m128 upper;
 };
 
 #endif

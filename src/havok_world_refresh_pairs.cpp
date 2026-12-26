@@ -4,8 +4,7 @@
 #include "havok_growable_array.h"
 #include "havok_volume_notifications.h"
 #include "havok_world_refresh_pairs.h"
-
-class c_havok_indexed_island_entity;
+#include "havok_entity_reinsertion.h"
 
 struct s_havok_refiltered_entity
 {
@@ -21,20 +20,6 @@ struct s_havok_refiltered_island
 	bool changed;
 	char unknown29[0x3c - 0x29];
 	s_havok_refiltered_entities members;
-};
-
-class c_havok_entity_remover
-{
-public:
-	void havok_broadphase_remove_entity(c_havok_indexed_island_entity *entity);
-};
-
-struct s_havok_world_entity;
-
-class c_havok_entity_inserter
-{
-public:
-	void havok_broadphase_insert_entity(s_havok_world_entity *member);
 };
 
 // The world removes and reinserts bodies from active and inactive islands in the broad phase to

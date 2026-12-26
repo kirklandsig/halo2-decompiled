@@ -50,12 +50,6 @@ enum e_shader_external_vector
 	_shader_vector_fog_sheet_direction = 41
 };
 
-struct s_default_color_view
-{
-	dword alpha_bits;
-	vector3f vector;
-};
-
 s_shader_input_context *g_shader_input_context;
 s_default_color_view *g_color_argb_black = (s_default_color_view *)&g_color_opaque_black;
 

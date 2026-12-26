@@ -52,10 +52,10 @@ bool __stdcall collision_trace_line(long, point3f const *, vector3f const *, lon
 
 static void port_test(void)
 {
-	static s_player_view player;
+	static s_aim_player player;
 	static s_record_pool players, objects;
-	static s_object_header headers[3];
-	static s_object_view units[3];
+	static s_aim_object_header headers[3];
+	static s_aim_object units[3];
 	static s_tag_instance tag;
 	static byte definition[0x500];
 	static s_current_game game;

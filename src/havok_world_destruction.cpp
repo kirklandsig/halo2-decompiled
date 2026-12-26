@@ -8,13 +8,7 @@
 #include "havok_growable_array.h"
 #include "havok_reference.h"
 #include "havok_world_contact_events.h"
-
-class c_contact_query_world
-{
-public:
-	void *add(void *volume);
-	void remove(void *volume);
-};
+#include "havok_world_object_dispatch.h"
 
 // Objects in the map's tag data keep one reference when their last owner releases them.
 inline void havok_world_release_reference(c_havok_referenced_object *counted)

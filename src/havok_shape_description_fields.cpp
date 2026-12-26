@@ -3,14 +3,7 @@
 
 #include "havok_sweep_settings.h"
 #include "havok_shape_export.h"
-
-struct c_havok_shape_user_value
-{
-	char reference_header[8];
-	long user_value;
-
-	void havok_shape_get_user_value(long *value) const;
-};
+#include "shape_user_value.h"
 
 // The second field can hold a radius or a child pointer. The copy preserves its bits.
 // @retail 0x2fc4e0

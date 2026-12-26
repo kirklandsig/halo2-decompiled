@@ -7,11 +7,14 @@
 
 #define k_havok_tree_root_span 16777216.0f
 
-// visible_geometry_parts.cpp fills a point and radius separately. The tree reads them as one vector.
-struct s_visibility_sphere_query
+// This view of s_visibility_sphere_query in visible_geometry_parts.cpp reads its point and radius as one vector to
+// match the original's code.
+#define s_visibility_sphere_vector_view s_visibility_sphere_query
+struct s_visibility_sphere_vector_view
 {
 	__m128 center;
 };
+#undef s_visibility_sphere_vector_view
 
 // The fourth component of the origin gives the number of fixed-point units per world unit.
 // The tree's commands start at offset 0x30.
@@ -24,8 +27,9 @@ struct s_havok_tree_header
 
 // Each branch has a base leaf index and a grid corner. At the root, the walk shifts each
 // coordinate byte left by 16 bits to place it on the fixed-point grid.
-// havok_bounds_tree_volume_queries.cpp indexes the corner as an array and copies the state without resetting it.
-struct s_havok_tree_walk_state
+// This view of s_havok_tree_walk_state in havok_bounds_tree_volume_queries.cpp starts at the root.
+#define s_havok_tree_root_state_view s_havok_tree_walk_state
+struct s_havok_tree_root_state_view
 {
 	long offset;
 	long command_value;
@@ -34,7 +38,7 @@ struct s_havok_tree_walk_state
 	long corner_z;
 	long shift;
 
-	s_havok_tree_walk_state()
+	s_havok_tree_root_state_view()
 	{
 		corner_x = 0;
 		corner_y = 0;
@@ -44,6 +48,7 @@ struct s_havok_tree_walk_state
 		command_value = 0;
 	}
 };
+#undef s_havok_tree_root_state_view
 
 struct s_havok_sphere_walk_center
 {
@@ -52,7 +57,10 @@ struct s_havok_sphere_walk_center
 	float z;
 };
 
-class c_havok_tree_sphere_collector
+// This view of c_havok_tree_sphere_collector in havok_bounds_tree_volume_queries.cpp has the parts of
+// its test as fields of its own.
+#define c_havok_tree_sphere_setup_view c_havok_tree_sphere_collector
+class c_havok_tree_sphere_setup_view
 {
 public:
 	s_visibility_query_list *leaf_indices;
@@ -68,6 +76,7 @@ public:
 
 	void havok_tree_collect_touching_sphere(s_havok_tree_walk_state *pending, void const *root, __m128 const *root_box);
 };
+#undef c_havok_tree_sphere_setup_view
 
 static inline void havok_tree_pack_plane_terms(__m128 &vector, float a, float b, float c, float e)
 {
@@ -96,13 +105,10 @@ struct s_havok_plane_quad
 
 static __declspec(align(16)) const unsigned long normal_magnitude_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 
-struct s_havok_tree_node_box
-{
-	__m128 lower;
-	__m128 upper;
-};
-
-class c_havok_tree_plane_query
+// This view of c_havok_tree_plane_query in havok_bounds_tree_volume_queries.cpp has the parts of
+// its test as fields of its own.
+#define c_havok_tree_plane_setup_view c_havok_tree_plane_query
+class c_havok_tree_plane_setup_view
 {
 public:
 	s_visibility_query_list *leaf_indices;
@@ -141,6 +147,7 @@ public:
 	}
 	void havok_tree_collect_within_planes(s_havok_tree_walk_state *pending, void const *root, s_havok_tree_node_box const *root_box);
 };
+#undef c_havok_tree_plane_setup_view
 
 // The walk tests node boxes against up to 32 planes, four at a time. A view frustum supplies six.
 // @retail 0x2dd930

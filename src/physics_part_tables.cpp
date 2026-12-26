@@ -10,6 +10,7 @@
 #include <new>
 #include "layout_checks.h"
 #include "object_tag_definitions.h"
+#include "havok_tag_shape_queries.h"
 
 /* The destructors never run, because the shapes lie in tag data. */
 
@@ -72,39 +73,6 @@ c_part *s_part_table::get_shape(long index)
 	return &spheres[index].placement;
 }
 
-// These views let the library query a sphere directly in the tag.
-struct s_havok_sphere_placement;
-struct s_havok_sphere_type;
-struct c_havok_sphere_type_source
-{
-	s_havok_sphere_type *havok_sphere_get_type();
-};
-
-class c_havok_centered_sphere
-{
-public:
-	long vtable;
-	long size_flags_and_reference_count;
-	long user_value;
-	float radius;
-
-	s_havok_shape_vertex_layout get_descriptor() const;
-	void havok_sphere_get_support_vertex(long direction_address, __m128 *out) const;
-	void havok_sphere_gather_vertices(long indices_address, int count, __m128 *out) const;
-	void havok_sphere_get_first_vertex(__m128 *out) const;
-	void get_bounds(const s_havok_sphere_placement *transform, float tolerance, __m128 *out) const;
-};
-
-class c_havok_sphere_vertex_source
-{
-public:
-	long vtable;
-	long size_flags_and_reference_count;
-	long user_value;
-	float radius;
-
-	__m128 *havok_sphere_get_vertices(__m128 *out) const;
-};
 
 CHECK_LAYOUT(offsetof(c_physics_sphere_shape, radius) == offsetof(c_havok_sphere_cast_view, radius));
 CHECK_SIZE(c_physics_sphere_shape, sizeof(c_havok_sphere_cast_view));
@@ -176,22 +144,6 @@ void c_physics_sphere_shape::get_first_vertex(__m128 *out) const
 	((c_havok_centered_sphere const *)this)->havok_sphere_get_first_vertex(out);
 }
 
-// The tag capsule as the library's capsule functions see it.
-struct s_havok_capsule_type;
-struct c_havok_capsule_type_source
-{
-	s_havok_capsule_type *havok_capsule_get_type();
-};
-
-class c_havok_capsule_cast_view
-{
-public:
-	char unknown00[sizeof(c_part)];
-	float radius;
-	__m128 vertices[k_capsule_endpoint_count];
-
-	s_havok_sphere_cast_answer havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit);
-};
 
 CHECK_LAYOUT(offsetof(c_physics_capsule_shape, endpoint_a) == offsetof(c_havok_capsule_cast_view, vertices));
 CHECK_OFFSET(c_physics_capsule_shape, endpoint_b, 0x20);
@@ -218,17 +170,6 @@ void c_physics_capsule_shape::gather(unsigned short const *offsets, int count, _
 	((c_convex_shape const *)this)->c_convex_shape::gather(offsets, count, out);
 }
 
-// The shape that places another one, as the library's transform shape functions see it.
-struct s_havok_transform_shape_type;
-struct c_havok_transform_type_source
-{
-	s_havok_transform_shape_type *havok_transform_shape_get_type();
-};
-
-struct c_havok_transform_shape_kind
-{
-	long havok_transform_shape_get_kind();
-};
 
 CHECK_LAYOUT(offsetof(c_havok_transform_shape_view, child) == offsetof(c_physics_transform_shape, child));
 CHECK_LAYOUT(offsetof(c_havok_transform_shape_view, rotation_x) == offsetof(c_physics_transform_shape, transform));

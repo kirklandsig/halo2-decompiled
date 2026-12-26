@@ -4,6 +4,7 @@
 #include "havok_timer_marks.h"
 #include "sphere_box_contact.h"
 #include "havok_sphere_box_queries.h"
+#include "havok_agent_queries.h"
 
 struct s_havok_sphere_box_world_point
 {
@@ -55,12 +56,6 @@ __forceinline void havok_sphere_box_report_contact(void const *a, void const *b,
 	}
 	havok_timer_try_append("Et");
 }
-
-class c_havok_sphere_box_closest_view
-{
-public:
-	void havok_sphere_box_agent_closest(void const *a, void const *b, void const *input, void *collector);
-};
 
 // @retail 0x2f1ea0
 void c_havok_sphere_box_closest_view::havok_sphere_box_agent_closest(

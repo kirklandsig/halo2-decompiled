@@ -1198,7 +1198,10 @@ bool __stdcall biped_tick_movement_and_animation(long biped_object_index)
 	return changed;
 }
 
-struct s_damage_event
+// This view of s_damage_event in damage_event.h has a plain material index, which a new event
+// leaves alone, to match the original's code.
+#define s_biped_damage_event_view s_damage_event
+struct s_biped_damage_event_view
 {
 	long definition_index;
 	dword flags;
@@ -1213,6 +1216,7 @@ struct s_damage_event
 #endif
 	byte unknown85[0x88 - 0x85];
 };
+#undef s_biped_damage_event_view
 
 CHECK_SIZE(s_damage_event, 0x88);
 CHECK_OFFSET(s_damage_event, owner, 8);

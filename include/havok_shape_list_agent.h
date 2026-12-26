@@ -5,6 +5,7 @@
 #define HAVOK_SHAPE_LIST_AGENT_H
 
 #include "havok_agent_table.h"
+#include "havok_query_flags.h"
 #include "pair_agent_allocation.h"
 #include "havok_growable_array.h"
 #include "havok_sized_reference.h"
@@ -156,60 +157,12 @@ struct s_havok_shape_list_contact_array;
 struct s_havok_shape_list_cast_query;
 struct s_havok_shape_list_other_shape;
 struct s_havok_shape_list_query_input;
-struct s_havok_shape_list_child_side;
-
-/* An overlap query stops when a child sets done. */
-struct c_havok_shape_list_stop_collector
-{
-	virtual ~c_havok_shape_list_stop_collector() {}
-
-	bool done;
-
-	c_havok_shape_list_stop_collector() : done(false) {}
-};
-
-CHECK_OFFSET(c_havok_shape_list_stop_collector, done, 4);
-
-// Slots 1 through 4 test penetrations, find closest points, cast the pair and collect contacts.
-// Slot 5 cleans up the agent and slot 7 updates its filter.
-class c_havok_list_child_agent
-{
-public:
-	virtual void slot_0() {}
-	virtual void query_1(s_havok_shape_list_child_side const *child, long b, long input,
-		c_havok_shape_list_stop_collector *collector) {}
-	virtual void query_2(s_havok_shape_list_child_side const *child, long b, long input, long collector) {}
-	virtual void query_3(s_havok_shape_list_child_side const *child, long b, long input,
-		long collector, long start) {}
-	virtual void query_4(s_havok_shape_list_child_side const *child, long b, long input, long hits) {}
-	virtual void release() {}
-	virtual void slot_6() {}
-	virtual void update(s_havok_shape_list_child_side const *child, s_havok_shape_list_other_shape **other,
-		s_havok_shape_list_query_input const *context) {}
-};
-
-/* Swapped queries use this view of c_havok_shape_list_agent without its virtual base methods to match the original's code. */
-struct c_havok_shape_list_swapped_view
-{
-	char unknown0[0xc];
-	void *children;
-	long count;
-};
-
-CHECK_OFFSET(c_havok_shape_list_swapped_view, children, 0xc);
-CHECK_OFFSET(c_havok_shape_list_swapped_view, count, 0x10);
 
 /* The list agent owns a slot per child. In the base methods description is the list body and other is
    its partner. The virtual signatures also serve the derived agent, which receives the list second. */
-class c_havok_shape_list_agent : public
-#ifdef HAVOK_SHAPE_LIST_SWAPPED
-	c_havok_shape_list_swapped_view
-#else
-	c_havok_collection_agent_base
-#endif
+class c_havok_shape_list_agent : public c_havok_collection_agent_base
 {
 public:
-#ifndef HAVOK_SHAPE_LIST_SWAPPED
 	s_havok_list_child_agents children;
 
 	/* Test children in order and check the collector's stop flag after each child.
@@ -239,7 +192,6 @@ public:
 	   Release newly rejected agents and put the shared empty agent in their slots. */
 	virtual void update_filter(s_havok_shape_list_other_shape **description, s_havok_shape_list_side const *other,
 		s_havok_shape_list_query_input const *context);
-#endif
 
 	/* List-first implementations used by both orders. The description supplies the list and placement. */
 	void havok_shape_list_agent_penetrations(s_havok_shape_list_side const *description, long other_body,

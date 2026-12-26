@@ -28,6 +28,8 @@
 #include "object_datum.h"
 #include "havok_bsp_shape_owner.h"
 #include "physics_model_body_assembly.h"
+#include "havok_tree_shape_key_queries.h"
+#include "physics_allocator.h"
 
 #define k_collision_bsp_key_field_bits 8
 #define k_collision_bsp_key_bsp_shift 8
@@ -39,11 +41,6 @@
 #define k_collision_surface_excluded_flag 0x10
 #define k_breakable_surface_structure_dwords 8
 #define k_object_header_pending_deletion_flag 0x10
-
-enum e_havok_memory_tag
-{
-	_havok_memory_tag_shape = 0x22
-};
 
 enum
 {
@@ -107,14 +104,14 @@ struct s_tag_ref_data
 	long model_index;
 };
 
-struct s_tag_instance_view
+struct s_tag_data_instance
 {
 	byte unknown00[8];
 	s_tag_ref_data *data;
 	byte unknown0c[4];
 };
 
-struct s_object_view
+struct s_model_object
 {
 	long tag_index;
 	byte unknown04[0x116 - 4];
@@ -123,10 +120,10 @@ struct s_object_view
 	short region_permutations_offset;
 };
 
-struct s_object_header_view
+struct s_model_object_header
 {
 	byte unknown00[8];
-	s_object_view *object;
+	s_model_object *object;
 };
 
 // Finds the object's model, collision model, selected region permutations and node transforms. Leaves the lookup
@@ -134,9 +131,9 @@ struct s_object_header_view
 // @retail 0x1efb40
 bool s_collision_model_lookup::initialize(long object_handle)
 {
-	s_object_header_view *headers = (s_object_header_view *)g_object_headers->data;
-	s_tag_instance_view *tags = (s_tag_instance_view *)g_tag_instances;
-	s_object_view *object = headers[object_handle & k_record_pool_index_mask].object;
+	s_model_object_header *headers = (s_model_object_header *)g_object_headers->data;
+	s_tag_data_instance *tags = (s_tag_data_instance *)g_tag_instances;
+	s_model_object *object = headers[object_handle & k_record_pool_index_mask].object;
 	s_tag_ref_data *definition = tags[object->tag_index & k_tag_index_mask].data;
 	bool result = false;
 
@@ -349,15 +346,6 @@ void collision_model_bsp_iterator_initialize(dword collision_model, s_mix_output
    kind 5  one surface of an instance of the geometry; the 13 bits are the surface
    For scenery the 13 bits are the region of its model (5 bits) and above them the permutation (8 bits). */
 
-/* A collision surface. Bit 3 of flags marks a breakable surface, and bit is its number. */
-struct s_surface_flags
-{
-	byte field_0[4];
-	byte flags;
-	byte bit;
-	byte field_6[2];
-};
-
 /* The structure's collision BSP supplies the list of surfaces. */
 struct s_surface_list
 {
@@ -396,7 +384,7 @@ struct s_surface_object_header
 	byte flags;
 	byte type;
 	byte field_4[4];
-	s_object_view *object;
+	s_model_object *object;
 };
 
 /* Whole instances always count. Breakable surfaces must be intact. Scenery needs a mapped object
@@ -458,7 +446,7 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 				{
 					long region = key_part & k_scenery_key_region_mask;
 					__assume(region < k_scenery_key_region_limit);
-					s_object_view *object = header->object;
+					s_model_object *object = header->object;
 					signed char *region_permutations = (signed char *)object + object->region_permutations_offset;
 					__assume(region_permutations != NULL);
 					if (region_permutations[region] != ((key_part >> k_scenery_key_permutation_shift) & k_scenery_key_permutation_mask))
@@ -474,12 +462,6 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 	}
 	return result;
 }
-
-struct s_surface_key_array
-{
-	dword *keys;
-	long count;
-};
 
 // Removes inactive surface and scenery keys in place, preserving the order of the remaining keys.
 // @retail 0x1eece0
@@ -565,7 +547,7 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
 	}
 	else
 	{
-		s_object_view *object = ((s_object_header_view *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
+		s_model_object *object = ((s_model_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
 		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 		for (; result == NONE && region_index < model->region_count; ++region_index)
@@ -596,7 +578,7 @@ long havok_scenery_count_collision_permutations(long object_index)
 	long count = 0;
 	if (scenery_has_collision_surfaces(object_index))
 	{
-		s_object_view *object = ((s_object_header_view *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
+		s_model_object *object = ((s_model_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
 		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 		if (model->region_count > 0)

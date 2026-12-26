@@ -14,13 +14,6 @@
 /* UI record pools require no extra record alignment (1 << 0 = 1 byte). */
 enum { k_ui_pool_alignment_bits = 0 };
 
-class c_user_interface_allocator : public c_data_allocator
-{
-public:
-	virtual void *allocate(long size);
-	virtual void deallocate(void *block);
-};
-
 c_user_interface_allocator g_ui_pool_allocator;
 
 // @retail 0x1a4742

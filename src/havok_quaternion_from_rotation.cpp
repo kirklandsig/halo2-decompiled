@@ -3,14 +3,8 @@
 // The first three components hold the vector part and the last holds the scalar.
 
 #include "havok_components.h"
+#include "havok_quaternions.h"
 #include <math.h>
-
-class c_component_rotation
-{
-public:
-	hkVector4 value;
-	void set(hkRotation const &rotation);
-};
 
 // A positive trace gives the scalar part first. Otherwise the largest diagonal entry gives
 // the vector component with the largest magnitude, which keeps the divisor away from zero.

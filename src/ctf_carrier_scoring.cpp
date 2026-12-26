@@ -32,7 +32,6 @@
 enum
 {
 	_weapon_special_kind_flag_or_bomb = 1,
-	_player_bonus_camouflage = 1,
 	_event_type_assault = 10,
 	_assault_event_arming_started = 14,
 	_assault_event_bomb_armed = 15,

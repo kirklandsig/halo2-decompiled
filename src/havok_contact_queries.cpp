@@ -204,16 +204,6 @@ void __stdcall havok_component_query_ground_contacts(long component_index, real 
 	}
 }
 
-class c_havok_bounds_volume_ray_query
-{
-public:
-	void cast_ray(s_bounded_ray const *ray, c_query_callback *callback);
-	bool havok_bounded_ray_find_nearest(struct s_vehicle_ray *ray_data, long excluded_component);
-	byte unknown00[0x60];
-	__m128 lower;
-	__m128 upper;
-};
-
 static inline real query_coordinate_pin(real value, real lower, real upper)
 {
 	return lower > value ? lower : (value > upper ? upper : value);

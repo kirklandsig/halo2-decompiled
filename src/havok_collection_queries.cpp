@@ -103,7 +103,9 @@ struct s_havok_early_out_collector
 	bool early_out;
 };
 
-// This view of c_havok_list_child_agent uses the collection's virtual query signatures to match the original's code.
+// This view of c_havok_list_child_agent in havok_shape_list_agent_queries.cpp has the collection's signatures for the
+// same slots to match the original's code.
+#define c_havok_collection_child_agent_view c_havok_list_child_agent
 class c_havok_collection_child_agent_view
 {
 public:
@@ -118,6 +120,7 @@ public:
 		void const *input, void *contact_output) = 0;
 	virtual void release() = 0;
 };
+#undef c_havok_collection_child_agent_view
 
 // Releases every child agent and then destroys the agent itself through slot0, its deleting destructor.
 // @retail 0x2ebc50
@@ -125,7 +128,7 @@ void c_havok_keyed_agent_owner::havok_collection_agent_cleanup()
 {
 	for (int i = 0; i < count; i++)
 	{
-		((c_havok_collection_child_agent_view *)entries[i].child)->release();
+		entries[i].child->release();
 	}
 	slot0(k_deleting_destructor_free_flag);
 }
@@ -146,7 +149,7 @@ void c_havok_collection_agent::havok_collection_agent_collect_contacts(s_havok_c
 		long const key = entry->key;
 		part.shape = container->part(key, buffer);
 		part.key = key;
-		((c_havok_collection_child_agent_view *)entry->child)->process_contacts(&part, other, input, contact_output);
+		entry->child->process_contacts(&part, other, input, contact_output);
 		entry++;
 	}
 	havok_timer_try_append("Et");
@@ -168,7 +171,7 @@ void c_havok_collection_agent::havok_collection_agent_closest_points(s_havok_col
 		long const key = entry->key;
 		part.shape = container->part(key, buffer);
 		part.key = key;
-		((c_havok_collection_child_agent_view *)entry->child)->get_closest_points(&part, other, input, collector);
+		entry->child->get_closest_points(&part, other, input, collector);
 		entry++;
 	}
 	havok_timer_try_append("Et");
@@ -214,7 +217,7 @@ void c_havok_collection_agent::havok_collection_agent_linear_cast(s_havok_collec
 		long const key = entry->key;
 		part.shape = container->part(key, buffer);
 		part.key = key;
-		((c_havok_collection_child_agent_view *)entry->child)->cast_pair(&part, other, query, collector, start_collector);
+		entry->child->cast_pair(&part, other, query, collector, start_collector);
 	}
 	havok_timer_try_append("Et");
 }
@@ -259,7 +262,7 @@ void c_havok_collection_agent::havok_collection_agent_penetrations(s_havok_colle
 		long const key = entry->key;
 		part.shape = container->part(key, buffer);
 		part.key = key;
-		((c_havok_collection_child_agent_view *)entry->child)->get_penetrations(&part, other, input, collector);
+		entry->child->get_penetrations(&part, other, input, collector);
 		if (collector->early_out)
 		{
 			break;

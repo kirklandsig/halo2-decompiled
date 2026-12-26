@@ -8,7 +8,12 @@
 #include "real_math_types.h"
 #include "object_drawing_state.h"
 
-struct s_default_color_view;
+/* A color with its alpha first, read as a vector. */
+struct s_default_color_view
+{
+	dword alpha_bits;
+	vector3f vector;
+};
 
 /* shader_inputs_set_context selects the object. Black supplies a zero vector for missing lighting. */
 extern s_shader_input_context *g_shader_input_context;

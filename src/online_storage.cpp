@@ -6,7 +6,7 @@
 #include "upload_storage.h"
 #include "base_definitions.h"
 #include "globals.h"
-#include "voice_memory.h"
+#include "physical_memory_stages.h"
 #include "online_tasks.h"
 #include <xtl.h>
 #include <xonline.h>

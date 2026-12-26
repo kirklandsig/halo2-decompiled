@@ -96,7 +96,7 @@ enum
 };
 
 /* a sound's location, the same bytes as s_sound_source_location, with its distance limits */
-struct s_sound_location_overrides
+struct s_effect_sound_location
 {
 	word is_ambient : 1;
 	word has_no_position : 1;
@@ -505,7 +505,7 @@ void sound_effect_update_location(long effect_index, s_sound_source_location *lo
 				*location = *source_location;
 				if (location->flags & (1 << _sound_location_forces_audibility_bit))
 				{
-					s_sound_location_overrides *distances = (s_sound_location_overrides *)location;
+					s_effect_sound_location *distances = (s_effect_sound_location *)location;
 
 					distances->minimum_distance = sound_get_minimum_distance(
 						(s_sound_location_overrides *)source_location, sound->definition_index);

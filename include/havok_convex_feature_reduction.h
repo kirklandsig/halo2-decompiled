@@ -5,7 +5,6 @@
 
 #include <xmmintrin.h>
 #include "havok_shape_type_names.h"
-#include "havok_plane_priority.h"
 #include "layout_checks.h"
 
 enum { k_segment_endpoint_count = 2 };
@@ -15,6 +14,15 @@ enum e_segment_triangle_result
 	_segment_triangle_result_dropped_endpoint = 0,
 	_segment_triangle_result_crossing = 1,
 	_segment_triangle_result_dropped_corner = 2
+};
+
+/* The segment and triangle test computes the triangle's plane when value is true. Otherwise it reuses the saved
+   normal and the first endpoint's edge tests. Callers construct the wrapper in place to match the original's code. */
+struct s_havok_triangle_plane_priority
+{
+	s_havok_triangle_plane_priority(bool recompute_plane) : value(recompute_plane) {}
+	s_havok_triangle_plane_priority(s_havok_triangle_plane_priority const &other) : value(other.value) {}
+	bool value;
 };
 
 struct s_havok_oriented_triangle

@@ -5,19 +5,11 @@
 #include "havok_motion_accessors.h"
 #include "havok_components.h"
 #include "havok_motion_integration.h"
+#include "havok_query_transform.h"
+#include "havok_quaternions.h"
 #include <float.h>
 #include <string.h>
 
-struct c_transformed_point
-{
-	__m128 value;
-	void transform(const void *matrix, const __m128 *point);
-};
-struct c_component_rotation
-{
-	hkVector4 value;
-	void set(hkRotation const &);
-};
 inline __m128 havok_broadcast(float value)
 {
 	__m128 single = _mm_set_ss(value);

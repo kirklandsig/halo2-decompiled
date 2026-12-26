@@ -481,12 +481,6 @@ void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 	}
 }
 
-struct s_screen_point
-{
-	short x;
-	short y;
-};
-
 /* The four corners of a rectangle, and the first again. */
 enum { k_rectangle_outline_point_count = 5 };
 

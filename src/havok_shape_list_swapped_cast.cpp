@@ -1,9 +1,7 @@
 // @flags /O2 /GL- /GX
 // When the list is the second shape, the agent reverses the cast so it can test the list first.
 #include "havok_flip_collectors.h"
-#define HAVOK_SHAPE_LIST_SWAPPED
-#include "havok_shape_list_agent.h"
-#undef HAVOK_SHAPE_LIST_SWAPPED
+#include "havok_shape_list_swapped.h"
 #include <xmmintrin.h>
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];

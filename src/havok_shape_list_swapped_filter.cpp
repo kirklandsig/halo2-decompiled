@@ -2,9 +2,7 @@
 // When the shape list comes second, the agent swaps the bodies so the filter can
 // check each child against the other shape.
 
-#define HAVOK_SHAPE_LIST_SWAPPED
-#include "havok_shape_list_agent.h"
-#undef HAVOK_SHAPE_LIST_SWAPPED
+#include "havok_shape_list_swapped.h"
 
 // @retail 0x2edff0
 void c_havok_shape_list_agent::havok_shape_list_agent_update_filter_swapped(

@@ -429,8 +429,10 @@ void creature_get_head_position(long object_index, point3f *point)
 		*point = CREATURE_GET(object_index)->bounds_center;
 }
 
-// Strikes and bites leave the category to damage_event_initialize. This view keeps the bool from damage.cpp.
-struct s_damage_event
+// This view of s_damage_event in damage_event.h has a plain material index and the category as
+// a bool to match the original's code. Strikes and bites leave the category to damage_event_initialize.
+#define s_creature_damage_event_view s_damage_event
+struct s_creature_damage_event_view
 {
 	long definition_index;
 	dword flags;
@@ -457,6 +459,7 @@ struct s_damage_event
 	bool attack_category;
 	byte unknown85[3];
 };
+#undef s_creature_damage_event_view
 CHECK_SIZE(s_damage_event, 0x88);
 CHECK_OFFSET(s_damage_event, owner, 8);
 CHECK_OFFSET(s_damage_event, location, 0x1c);
