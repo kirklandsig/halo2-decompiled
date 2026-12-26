@@ -202,8 +202,16 @@ static int networks(const unsigned char *own, int *tunnel)
 
 #define MOST_RULES 20000 /* a PC has some hundreds */
 
+/* whether a rule counts on private networks: it names them, or no kind of network at all */
+static int is_for_private(const char *rule)
+{
+	return strstr(rule, "|Profile=Private|") || !strstr(rule, "|Profile=");
+}
+
 /* the rules for what comes in to the game's program. After a "no" to the
-   firewall's question there is one that refuses, and it does not ask again */
+   firewall's question there is one that refuses, and it does not ask again.
+   A "yes" for private networks alone leaves two: one that allows there, and
+   one that refuses on public networks, which is as it should be */
 static void look_at_firewall(void)
 {
 	static const char *const key = "SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules";
@@ -211,7 +219,7 @@ static void look_at_firewall(void)
 	char image[PATH_ROOM + 300], word[PATH_ROOM + 310];
 	port_wide wide[PATH_ROOM + 300];
 	unsigned long i, rules = 0;
-	int allowed = 0, refused = 0;
+	int allowed = 0, allowed_private = 0, refused = 0, refused_private = 0;
 	if (find_image(image, sizeof(image)) <= 0 || !MultiByteToWideChar(0, 0, image, -1, wide, PATH_ROOM + 300))
 		return;
 	/* with its letters as the rules' text has them (value_text) */
@@ -222,12 +230,22 @@ static void look_at_firewall(void)
 		rules++;
 		if (!holds(rule, word) || !strstr(rule, "|Active=TRUE|") || !strstr(rule, "|Dir=In|"))
 			continue;
-		allowed |= strstr(rule, "|Action=Allow|") != NULL;
-		refused |= strstr(rule, "|Action=Block|") != NULL;
+		if (strstr(rule, "|Action=Allow|"))
+		{
+			allowed = 1;
+			allowed_private |= is_for_private(rule);
+		}
+		if (strstr(rule, "|Action=Block|"))
+		{
+			refused = 1;
+			refused_private |= is_for_private(rule);
+		}
 	}
-	if (refused)
+	if (refused_private || (refused && !allowed_private))
 		result(FAILED, "Windows's firewall keeps other PCs and consoles from the game, as after a \"no\" to its question, and does not "
 			"ask again. In the firewall's settings, allow the game's program on private networks.");
+	else if (refused)
+		result(PASSED, "Windows's firewall lets the game's program take part in network games on private networks.");
 	else if (allowed)
 		result(PASSED, "Windows's firewall lets the game's program take part in network games.");
 	else if (rules)

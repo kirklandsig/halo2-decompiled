@@ -231,13 +231,12 @@ void part_music(void)
 
 #define MICROPHONE_KEY "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone"
 
-/* Windows's switches for the microphone: for all of the PC, for the user's programs that did not come from its store, and
-   for the user. The one key's two rows must not follow each other: setting_at takes a key that it was asked for last for the
-   same one, the PC's or the user's */
+/* Windows's switches for the microphone: for all of the PC, for the user, and for the user's programs that did not come
+   from its store */
 static void look_at_microphone_switches(void)
 {
 	static const struct { int of_pc; const char *key; } switches[] = {{1, MICROPHONE_KEY},
-		{0, MICROPHONE_KEY "\\NonPackaged"}, {0, MICROPHONE_KEY}};
+		{0, MICROPHONE_KEY}, {0, MICROPHONE_KEY "\\NonPackaged"}};
 	char text[64];
 	int known = 0, off = 0;
 	size_t i;

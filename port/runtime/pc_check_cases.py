@@ -56,6 +56,8 @@ PROTECTED = "HKLM|SOFTWARE\\Microsoft\\Windows Defender\\Windows Defender Exploi
             "EnableControlledFolderAccess|%d"
 FIREWALL = "HKLM|SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules|{%d}|v2.31|" \
            "Action=%s|Active=%s|Dir=%s|Protocol=17|Profile=Private|App=%s|Name=a rule|"
+# what a yes to the firewall's question for private networks alone leaves beside the rule that allows
+FIREWALL_PUBLIC = (FIREWALL % (6, "Block", "TRUE", "In", "@IMAGE@")).replace("Private", "Public")
 OTHER_RULES = [FIREWALL % (1, "Block", "TRUE", "In", "C:\\other\\halo2-port.exe"),
                FIREWALL % (2, "Block", "FALSE", "In", "@IMAGE@"), FIREWALL % (3, "Block", "TRUE", "Out", "@IMAGE@")]
 IN_ORDER = ["HKLM|%s|Value|Allow" % MICROPHONE, "HKCU|%s|Value|Allow" % MICROPHONE,
@@ -104,10 +106,13 @@ CASES = [
       "to know:Windows's firewall has no rule for the game's program yet. It asks when you start the game for the first time",
       "to know:A keyboard layout of this PC writes in a window of its own", "1 of them did not take a speed for the motors",
       "Ctrl+C did not end a program of the port as it should (status 4c)", "spared:21"], ["keys", "break"]),
-    ("an older build's program, and a last game that stopped at a fault", {"build": ("test build 4", "test build 5"), "log": LOG_START + LOG_CARD + LOG_FAULT, "folder": "names left"},
+    ("an older build's program, and a last game that stopped at a fault", {
+        "build": ("test build 4", "test build 5"), "log": LOG_START + LOG_CARD + LOG_FAULT, "folder": "names left",
+        "settings": [FIREWALL % (4, "Allow", "TRUE", "In", "@IMAGE@"), FIREWALL_PUBLIC]},
      ["The game's program is not the one of test build 5, which play.cmd here belongs to: it is of test build 4. One of the two",
       "The last game ended before its window opened", "The last game stopped at a fault.",
-      "2 files with a name that begins with port~ are left", "passed:The last game was drawn through the graphics driver."], ["left"]),
+      "2 files with a name that begins with port~ are left", "passed:The last game was drawn through the graphics driver.",
+      "passed:Windows's firewall lets the game's program take part in network games on private networks."], ["left"]),
     ("a last game on a full disk, in a folder it may not write in, with its stick pulled out", {
         "window": "open: 640 x 480\n", "log": LOG_START + LOG_CARD + "".join("port runtime: drives: " + line + "\n" for line in (
             "the disk of D:\\@USER@\\n is full: the game could not write its copy of a map",

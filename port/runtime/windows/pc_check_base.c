@@ -363,6 +363,7 @@ int setting_at(int of_pc, const char *key, const char *name, unsigned long index
 {
 	static unsigned char data[SETTING_ROOM * 2];
 	static const char *opened_name;
+	static int opened_of_pc;
 	static void *opened;
 	const char *file_name = port_setting("PORT_PC_CHECK_REGISTRY");
 	const struct settings_calls *calls;
@@ -401,13 +402,14 @@ int setting_at(int of_pc, const char *key, const char *name, unsigned long index
 	calls = settings();
 	if (!calls)
 		return 0;
-	/* the same key stays open from one value to the next */
-	if (opened_name != key)
+	/* the same key stays open from one value to the next. The PC and the user can have one of the same name */
+	if (opened_name != key || opened_of_pc != of_pc)
 	{
 		if (opened)
 			calls->close(opened);
 		opened = open_key(calls, of_pc, key);
 		opened_name = key;
+		opened_of_pc = of_pc;
 	}
 	if (!opened)
 		return 0;
