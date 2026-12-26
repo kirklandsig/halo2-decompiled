@@ -16,8 +16,8 @@ unit the difficulty changes that strength (`object_shield_capacity`, `object_bod
 1. A hit starts a wait. `damage_apply_to_shield` puts the ticks into `shield_stun_ticks`. The time is
    `shield_stun_time` of the model, or of the character if the game controls it.
 2. Not every hit does so. It has to take more than `shield_stun_damage_threshold` points from the
-   shield, or reach the body through an empty shield, or be of a kind that drains shields. The next
-   such hit starts the full time again. The times do not add up.
+   shield, or reach the body through an empty shield, or be a draining blast close by (inside
+   `shield_bypass_radius`). The next such hit starts the full time again. The times do not add up.
 3. Each tick takes one off the wait. At zero the shield begins to fill, and its sound and effect start
    (`shield_recharge_effect`).
 4. Each tick then adds `shield_recharge_rate` times the length of a tick. The rate is the part of a
@@ -32,12 +32,12 @@ The times and rates are part of each level's data. The source has their names, i
 Three things change this:
 
 - An overshield (`object_start_shield_overcharge`) adds one full shield per second until there are
-  three. No hit gets through while it charges. In multiplayer what is above the limit drains
+  three. While it charges it lets nothing through. In multiplayer what is above the limit drains
   away again, two full shields in 90 seconds (`k_overcharge_drain_seconds`).
 - A script can hold a shield back for a time or for good (`object_delay_shield_recharge` and
   `hs_object_suspend_shield_recharge` in [hs_game_evaluators.cpp](../../src/hs_game_evaluators.cpp)).
-- Under one campaign modifier the shields of players never fill by themselves. A kill with an ordinary
-  blow gives a full shield instead (`_campaign_modifier_shields_by_melee`).
+- Under one campaign modifier the shields of players never fill by themselves. Each kill with an
+  ordinary blow adds a full shield instead, up to three (`_campaign_modifier_shields_by_melee`).
 
 The body recovers in the same way with values of its own, but only up to `body_recharge_limit`.
 
@@ -68,7 +68,8 @@ is behind it, the place, the direction and the scale. It goes to one of two func
 2. The scale of the hit moves it toward `minimum_damage`. The scale falls with the distance from a
    blast, and for some shots with the way they have flown.
 3. A blast with a cone hits less outside its inner angle.
-4. A character controlled by the game can have a factor for all that it deals.
+4. A character controlled by the game can have a factor for its shots. Its blows and the blasts of its
+   grenades do not get it.
 5. In multiplayer comes the factor between two players
    ([`game_engine_damage_scale_between_players`](../../src/game_engine_shared_rules.cpp)): the attacker's
    handicap, 1.5 for a damage bonus, 0.5 for resistance, 0.1 against somebody who has just come back,
@@ -85,13 +86,14 @@ against shields and poor against bodies: the two factors differ.
 `damage_apply_to_object` takes the object apart in this order.
 
 1. A direct hit on a rider first visits what carries the rider, from the outside in. A vehicle that
-   covers its riders takes its part, and the rest goes on. A blast does not take this way. It finds
-   each object by itself.
-2. Some hits kill at once: those that are marked so, and a blow from behind if the definition has that
-   side effect (`_damage_side_effect_kill_from_behind`).
+   covers its riders takes its part, and the rest goes on. A blast or a blow does not take this way. It
+   hits each object by itself.
+2. Some hits kill at once: those that are marked so, and a blow from behind at an enemy on foot if the
+   definition has that side effect (`_damage_side_effect_kill_from_behind`).
 3. The shield takes the hit, times the factor for its material. If it runs empty, the part that it
    could not hold is counted back to what it was before that factor and goes on to the body.
-4. A vehicle passes a share to everybody in it, by the seat (`damage_propagate_to_riders`).
+4. If the vehicle itself was hit, everybody in it is hurt too, by the seat and the distance
+   (`damage_propagate_to_riders`). The vehicle takes no less for it.
 5. The body takes the rest, times the factor for the material that was hit.
 
 The shield is left out if the definition says so (`k_hit_rule_skip_shield`) or if the part of the
@@ -126,8 +128,9 @@ The word stands for three things.
 ## The end
 
 When nothing is left, `object_mark_body_depleted` sets `body_depleted`, once. An occupied vehicle waits
-for that until its last rider is gone or dead. A definition or a script can forbid death. The body
-then stops just above zero.
+for that until its last rider dies. If the riders get out alive, it lives on with at least a quarter of
+its body (`damage_on_vehicle_exit`). The model or a script can forbid death. The body then stops just
+above zero.
 
 The outcome goes into a `s_damage_report`. The unit picks a flinch or a death from it, and
 `damage_apply_aftermath` does the rest: the push, the score and `unit_on_damaged`. For a dead unit
@@ -135,12 +138,16 @@ The outcome goes into a `s_damage_report`. The unit picks a flinch or a death fr
 A creature has [a countdown of its own](creature_death.md).
 
 `game_engine_score_unit_death` decides whose kill it is. If the last hit came from an enemy player, it
-is that player's. If not, for example when a place of the level killed, it goes to the enemy who did
-the most damage among those who hit within the last 6 seconds. An assist takes more than 40 percent of
-the killer's damage.
+is that player's. If not, for example when a place of the level killed, the most damage decides among
+those who hit within the last 6 seconds: the enemies, and the player behind the last hit. An assist
+takes more than 40 percent of the killer's damage. A driver gets one for the kill of a passenger.
 
 ## What goes over the network
 
+- In every type of multiplayer game the host decides (`_session_simulation_distributed`). The code has
+  a second kind, in which every machine works out every hit itself (`_session_simulation_synchronous`).
+  It is meant for a campaign, but a campaign starts on one machine only
+  ([`network_session_start_game`](../../src/network_session_start_game.cpp)).
 - A guest's machine shows its own shots, but they do no damage there. The host has the shot too and
   works out the hit.
 - A blow is different. The machine of the player who strikes says whom it hit
@@ -151,8 +158,7 @@ the killer's damage.
   runs the filling by itself until the next message.
 - A second message tells how the hit looked: the definition, the attacker, the direction, the amounts
   and the flinch
-  ([`simulation_event_send_damage_aftermath`](../../src/simulation_event_senders.cpp)). It does not say
-  that somebody died. Death comes with the state of the object, and `damage_force_object_death` plays
-  it out.
+  ([`simulation_event_send_damage_aftermath`](../../src/simulation_event_senders.cpp)). It kills nobody.
+  Death comes with the state of the object, and `damage_force_object_death` plays it out.
 
 [Damage that goes wrong](original_faults.md#weapons-and-damage) has the cases where the numbers are off.

@@ -11,7 +11,7 @@ Click on the file and search it for the name of the function.
 
 | Looking for | Note | In the source |
 | --- | --- | --- |
-| Active camouflage | | `unit_camouflage_switch`, `unit_camouflage_update` in [unit_object_type.cpp](../src/unit_object_type.cpp) |
+| Active camouflage | | `player_activate_powerup` in [player_interaction.cpp](../src/player_interaction.cpp); `unit_camouflage_switch`, `unit_camouflage_update` in [unit_object_type.cpp](../src/unit_object_type.cpp) |
 | Aim assist, shots that bend to the target | | `player_find_aim_target`, `player_adjust_shot_direction` in [aim_assist_and_behavior_choice.cpp](../src/aim_assist_and_behavior_choice.cpp) |
 | AI: what an enemy does next | [How a character decides](notes/behaviors.md) | `actor_behavior_run_decision_step` in [aim_assist_and_behavior_choice.cpp](../src/aim_assist_and_behavior_choice.cpp) |
 | AI: what it sees and hears | [What an actor remembers](notes/actor_memory.md) | `prop_rate_visibility`, `prop_rate_audibility` in [actor_props.cpp](../src/actor_props.cpp) |
@@ -23,21 +23,21 @@ Click on the file and search it for the name of the function.
 | Charged shot | | `weapon_trigger_begin_charging`, `weapon_trigger_fire_charged_shot` in [weapons.cpp](../src/weapons.cpp) |
 | Checkpoint, saving | [Saving and checkpoints](notes/saving_and_checkpoints.md) | `checkpoint_sequence_update` in [checkpoint_sequence.cpp](../src/checkpoint_sequence.cpp) |
 | Controller, look speed | | `player_control_read_gamepad` in [player_control_gamepad_input.cpp](../src/player_control_gamepad_input.cpp) |
-| Cutscene, subtitles | | `cutscene_update` in [cutscene_state.cpp](../src/cutscene_state.cpp). Leaving one early: [What a death does](notes/saving_and_checkpoints.md#what-a-death-does) |
+| Cutscene: camera, titles, subtitles | | `camera_scripting_on_director_update` in [cutscene_camera_motion.cpp](../src/cutscene_camera_motion.cpp); `cutscene_update` in [cutscene_state.cpp](../src/cutscene_state.cpp). Leaving one early: [What a death does](notes/saving_and_checkpoints.md#what-a-death-does) |
 | Death, limp bodies | [The end](notes/damage_and_shields.md#the-end) | `unit_on_death` in [unit_object_type.cpp](../src/unit_object_type.cpp); `biped_activate_ragdoll` in [bipeds.cpp](../src/bipeds.cpp) |
 | Difficulty | | `game_lookup_difficulty_modifier` in [game_difficulty_table.cpp](../src/game_difficulty_table.cpp). What it changes: search `src/` for `game_get_campaign_modifier` and `game_get_allegiance_modifier` |
 | Doors, lifts, switches | [Switches and light fixtures](notes/devices.md) | `device_motion_start` in [devices.cpp](../src/devices.cpp) |
 | Driving, turning a vehicle over | [Wheels and hover points](notes/wheels_and_hover_points.md) | `vehicle_on_simulation_tick` in [vehicles.cpp](../src/vehicles.cpp); `unit_action_vehicle_flip` in [unit_actions.cpp](../src/unit_actions.cpp) |
 | Fall damage | [Damage and shields](notes/damage_and_shields.md) | `biped_check_fatal_descent` in [bipeds.cpp](../src/bipeds.cpp) |
 | Flag, bomb | [Flags and bombs](notes/flags_and_bombs.md) | `ctf_objective_update` in [ctf_assault.cpp](../src/ctf_assault.cpp) |
-| Friendly fire, handicap | | `game_engine_damage_scale_between_players` in [game_engine_shared_rules.cpp](../src/game_engine_shared_rules.cpp) |
+| Friendly fire, handicap | | `game_engine_damage_scale_between_players`, `game_engine_get_maximum_shield` in [game_engine_shared_rules.cpp](../src/game_engine_shared_rules.cpp) |
 | Grenade: a character throws one | [Throwing a grenade](notes/behaviors.md#an-example-throwing-a-grenade) | `actor_behavior_infantry_grenade_trigger` in [actor_behavior_rally.cpp](../src/actor_behavior_rally.cpp) |
 | Grenade: a player throws one | | `unit_action_create_held_grenade`, `unit_action_release_grenade` in [unit_actions.cpp](../src/unit_actions.cpp) |
 | Grenade: it bounces, sticks, explodes | | `projectile_resolve_collision`, `projectile_attach_at_impact`, `projectile_trigger_explosion` in [projectiles.cpp](../src/projectiles.cpp) |
 | Headshot | [Headshots and parts of the body](notes/damage_and_shields.md#headshots-and-parts-of-the-body) | `damage_apply_to_body` in [damage.cpp](../src/damage.cpp) |
-| Health | [Damage and shields](notes/damage_and_shields.md) | `object_advance_timers` in [damage.cpp](../src/damage.cpp) |
-| Hijacking a vehicle | | `unit_action_vehicle_board` in [unit_actions.cpp](../src/unit_actions.cpp); `vehicle_choose_boarding_seat` in [vehicle_boarding_seats.cpp](../src/vehicle_boarding_seats.cpp) |
-| Host: who it is, who follows if it leaves | [Host election](notes/joining_games.md#host-election) | `network_session_member_is_better_host` in [network_session_host_choice.cpp](../src/network_session_host_choice.cpp) |
+| Health | [Damage and shields](notes/damage_and_shields.md) | `damage_apply_to_body`, `object_advance_timers` in [damage.cpp](../src/damage.cpp) |
+| Hijacking a vehicle | | `player_evaluate_vehicle_interaction` in [player_interaction.cpp](../src/player_interaction.cpp); `unit_action_vehicle_board` in [unit_actions.cpp](../src/unit_actions.cpp). A character: `take_vehicle` in [How a character decides](notes/behaviors.md#which-file-holds-what) |
+| Host: who it is, who follows if it leaves | [Host election](notes/joining_games.md#host-election) | `network_session_update_host_handoff`, `network_session_handle_election` in [network_session_host_and_peers.cpp](../src/network_session_host_and_peers.cpp); `network_session_member_is_better_host` in [network_session_host_choice.cpp](../src/network_session_host_choice.cpp) |
 | HUD: what the player sees on the display | | `new_hud_render_current_view` in [new_hud_frame.cpp](../src/new_hud_frame.cpp); `new_hud_update` in [new_hud_state_and_layouts.cpp](../src/new_hud_state_and_layouts.cpp) |
 | Jumping | | `biped_update_jump_control` in [bipeds.cpp](../src/bipeds.cpp) |
 | Kill: who gets it, assists | [The end](notes/damage_and_shields.md#the-end) | `game_engine_score_unit_death` in [multiplayer_score_tracking.cpp](../src/multiplayer_score_tracking.cpp) |
@@ -47,7 +47,7 @@ Click on the file and search it for the name of the function.
 | Melee, lunge, a blow from behind | [Shield before body](notes/damage_and_shields.md#shield-before-body) | `unit_strike_melee` in [unit_object_type.cpp](../src/unit_object_type.cpp); `biped_melee_target_is_reachable` in [bipeds.cpp](../src/bipeds.cpp); `biped_lunge_step` in [biped_lunge_and_ragdoll.cpp](../src/biped_lunge_and_ragdoll.cpp) |
 | Music | [Looping sound tracks](notes/sound_tracks.md) | |
 | Network: what is sent each tick | [Channel bandwidth](notes/bandwidth.md) | `simulation_distribute_tick_update` in [simulation_world_and_updates.cpp](../src/simulation_world_and_updates.cpp) |
-| Pause menu | | `pause_game_list_choose_revert` in [pause_game.cpp](../src/pause_game.cpp) |
+| Pause menu | | `c_pause_game_list::handle_item` in [pause_game.cpp](../src/pause_game.cpp) for the campaign; `c_mp_pause_game_list::handle_item` in [mp_pause_game.cpp](../src/mp_pause_game.cpp) |
 | Picking up a weapon, a second one for the other hand | [Player input and unit actions](notes/actions.md) | `player_interaction_pick_up_weapon` in [player_interaction.cpp](../src/player_interaction.cpp); `weapon_can_dual_wield` in [weapons.cpp](../src/weapons.cpp) |
 | Profile, game type of your own | [Profiles and game variants](notes/saving_and_checkpoints.md#profiles-and-game-variants) | `player_profile_store` in [player_profile_storage.cpp](../src/player_profile_storage.cpp); `game_variant_validate_or_reset` in [game_variant_validation.cpp](../src/game_variant_validation.cpp) |
 | Radar (motion sensor) | | `motion_sensor_object_visible`, `motion_sensor_object_moving`, `motion_sensor_render` in [radar_blips.cpp](../src/radar_blips.cpp) |
@@ -67,7 +67,7 @@ Click on the file and search it for the name of the function.
 | Sword | | `player_apply_unit_action` in [player_lifecycle.cpp](../src/player_lifecycle.cpp); `weapon_drain_battery_on_hit` in [weapons.cpp](../src/weapons.cpp) |
 | Teleporter | | `teleporter_update` in [teleporters.cpp](../src/teleporters.cpp) |
 | Tick: the order of everything | [The object tick](notes/object_tick.md) | `game_loop_tick` in [game_loop.cpp](../src/game_loop.cpp) |
-| Voice chat | | `voice_do_work` in [network_voice.cpp](../src/network_voice.cpp) |
+| Voice chat: who hears whom | | `voice_player_settings_choose_route`, `voice_player_settings_update_proximity` in [network_voice.cpp](../src/network_voice.cpp) |
 | Weapon that locks on, shot that follows | | `weapon_trigger_begin_lock_on` in [weapons.cpp](../src/weapons.cpp); `projectile_compute_guidance_point` in [projectiles.cpp](../src/projectiles.cpp) |
 | Zoom | | `unit_can_zoom` in [unit_object_type.cpp](../src/unit_object_type.cpp); `weapon_get_next_zoom_level` in [weapons.cpp](../src/weapons.cpp) |
 
