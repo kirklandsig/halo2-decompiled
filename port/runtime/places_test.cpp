@@ -39,6 +39,7 @@ static DWORD sits_at(const char *setting, const char *again)
 #ifdef __ELF__
 extern "C" void *__cdecl mmap(void *address, unsigned long length, int protection, int flags, int fd, long offset);
 extern "C" int __cdecl open(const char *path, int flags, ...);
+extern "C" int __cdecl mkdir(const char *path, unsigned int mode);
 
 /* Map 64 KB of the executable privately so the mapping has a name.
    NULL lets the system choose the address. Return NULL on failure. */
@@ -80,6 +81,12 @@ extern "C" int __cdecl __real_personality(unsigned long persona);
 extern "C" int __cdecl __wrap_personality(unsigned long persona)
 {
 	return persona != 0xffffffff && getenv("PORT_TEST_NO_PERSONALITY") ? -1 : __real_personality(persona);
+}
+/* and one that refuses the program a new start */
+extern "C" int __cdecl __real_execve(const char *path, char *const *words, char *const *settings);
+extern "C" int __cdecl __wrap_execve(const char *path, char *const *words, char *const *settings)
+{
+	return getenv("PORT_TEST_NO_START") ? -1 : __real_execve(path, words, settings);
 }
 extern "C" int __cdecl prctl(int option, ...);
 static bool randomised() { return !(__real_personality(0xffffffff) & 0x0040000); }
@@ -189,7 +196,7 @@ static bool says_who(const char *text)
 static BYTE *const g_first_view = (BYTE *)0x83145000, *const g_second_view = (BYTE *)0xf3145000;
 static const DWORD g_view_length = 0x4000000 - 0x3145000;
 
-/* In "lacking" mode the second graphics view is still occupied after the last restart. */
+/* In the modes "lacking" and "no-start" the second graphics view is still occupied after the last start. */
 static void check_list(bool lacking)
 {
 	int places_count, held = 0;
@@ -234,7 +241,7 @@ static void check_starts(int again, const char *there, int count, char **words)
 
 #ifdef __ELF__
 /* by which kind of start: with a fixed layout first, and laid out anew where that did not help */
-static void check_layout(int again, const char *mode, bool lacking)
+static void check_layout(int again, const char *mode)
 {
 	char name[16] = "";
 	prctl(16 /* PR_GET_NAME */, name);
@@ -244,9 +251,13 @@ static void check_layout(int again, const char *mode, bool lacking)
 	if (test_same(mode, "stack"))
 		TEST_CHECK("port_host_places_again", "with the stack's size lowered, not by a layout of another kind",
 			!randomised());
-	else if (lacking)
-		TEST_CHECK("port_host_places_again", "after the last start no other part of the program makes one",
-			!randomised());
+	else if (test_same(mode, "no-start"))
+	{
+		host_limit stack[2] = {0, 0};
+		getrlimit(3 /* the stack's room */, stack);
+		TEST_CHECK("port_host_places_again", "a new start that is refused leaves the stack's size as it was",
+			stack[0] == 200 << 20 /* output_checks.py, PLACES_STACK */);
+	}
 	else if (again == 1 && !getenv("PORT_TEST_NO_PERSONALITY"))
 		TEST_CHECK("port_host_places_again", "first by a start with a fixed layout", !randomised());
 	else if (again > 1)
@@ -289,6 +300,29 @@ static void check_holder()
 	port_host_place_holder(own, 0x10000, words, sizeof(words));
 	TEST_CHECK("port_host_place_holder", "says what sits in a place", own && test_same(words, OWN_MEMORY " sits there"));
 }
+
+#ifdef __ELF__
+/* the same for a file in folders with long names, whose line in the system's list of mappings has over 600 letters */
+static void check_long_holder()
+{
+	char path[1200], words[96];
+	const char *root = getenv("HALO2_PORT_ROOT");
+	test_copy(path, root);
+	for (int folder = 0; folder < 3; folder++)
+	{
+		char *end = path + test_length(path);
+		*end = '/';
+		test_fill(end + 1, 'f', 200);
+		end[201] = 0;
+		mkdir(path, 0755);
+	}
+	test_copy(path + test_length(path), "/a library.so");
+	void *there = mmap(NULL, 0x10000, 1, 0x02, open(path, 0x42 /* made, to read and write */, 0644), 0);
+	port_host_place_holder(there, 0x10000, words, sizeof(words));
+	TEST_CHECK("port_host_place_holder", "names the file, however long its folders' names are",
+		there != (void *)-1 && test_same(words, "a library.so sits there"));
+}
+#endif
 
 /* ---- the ends a run is asked for ---- */
 
@@ -341,7 +375,7 @@ int main(int count, char **words)
 	test_own_root();
 	const char *mode = getenv("HALO2_PORT_TEST_MODE"), *there = NULL;
 	mode = mode ? mode : "";
-	const bool lacking = test_same(mode, "lacking");
+	const bool lacking = test_same(mode, "lacking") || test_same(mode, "no-start");
 	const int again = port_host_places_again(&there);
 #ifdef __ELF__
 	printf("on Linux, %d more starts\n", again);
@@ -351,7 +385,7 @@ int main(int count, char **words)
 	check_list(lacking);
 	check_starts(again, there, count, words);
 #ifdef __ELF__
-	check_layout(again, mode, lacking);
+	check_layout(again, mode);
 #else
 	if (again && !lacking)
 		TEST_CHECK("port_host_places", "what is put into the program in a start of its own finds them held", !g_sits);
@@ -361,6 +395,9 @@ int main(int count, char **words)
 	else
 		check_both_places();
 	check_holder();
+#ifdef __ELF__
+	check_long_holder();
+#endif
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	fflush(NULL);
 #ifndef __ELF__

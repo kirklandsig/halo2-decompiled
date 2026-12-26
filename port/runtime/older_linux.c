@@ -1,23 +1,19 @@
-/* port/runtime/older_linux.c: the game's program on a Linux system older
-   than the one it was made on.
+/* port/runtime/older_linux.c: lets the game's program start on a Linux system
+   older than the one it was made on.
 
-   A program asks the C library for each name with the version the name is
-   from, and does not start where the library is older than the newest of
-   them. On a system whose library is 2.38 or newer, the headers turn the
-   plain calls that read numbers (strtol and its like, sscanf, fscanf and
-   theirs) into names of 2.38. All the new names add is the binary numbers of
-   the newest C standard ("0b101", where the base is 0 or 2), which nothing in
-   the port reads or writes. For one such call alone the program would not
-   start on Ubuntu 22.04, whose library is 2.35, nor on Debian 12, with 2.36.
+   A program does not start where the C library is older than the newest name
+   it asks for. The headers of glibc 2.38 and later turn the calls that read
+   numbers (strtol, sscanf and their like) into names of 2.38, so one such call
+   would keep the program from Ubuntu 22.04, which has 2.35, and Debian 12,
+   with 2.36. So those names are defined here, over the ones that every version
+   has. All that is lost is the reading of binary numbers ("0b101"), which
+   nothing in the port needs. What is left asks for 2.34 at most (README.md,
+   "Older Linux systems"; linux/test.py checks it).
 
-   So they are defined here over the names every version has, and every part
-   of the program that calls one gets these at the link: each of the family
-   but those for wide text, whether the port calls it today or not, since
-   nothing at the call shows that its name is a new one. What is left asks
-   for 2.34 at most (README.md, "Older Linux systems"; linux/test.py checks
-   it). They are the program's alone: a library it loads (the window's, the
-   sound's, a driver) looks in the program first, and keeps the C library's
-   own this way. */
+   The whole family is here, used today or not, since nothing at a call shows
+   that its name is a new one; only the calls for wide text and those that are
+   given a locale (strtol_l) are left out. The names are hidden: a library that
+   the program loads keeps the C library's own. */
 #ifdef __linux__
 #include <stdarg.h>
 #include <stdint.h>

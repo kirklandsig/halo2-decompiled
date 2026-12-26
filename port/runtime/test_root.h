@@ -1,8 +1,7 @@
 /* port/runtime/test_root.h: a test writes in its own folders and nowhere
    else. The runtime's tests make, cut and delete files on the console's
    drives, and a drive is wherever HALO2_PORT_ROOT or a HALO2_PORT_DRIVE_X
-   setting says: with the disc's drive set to a real copy of the game, the
-   file test once left three small files in it.
+   setting says: it could be the player's own copy of the game.
 
    test.py puts a file named TEST_ROOT_MARK into each folder it makes for a
    test. test_own_root(), the first call of every test program, looks for

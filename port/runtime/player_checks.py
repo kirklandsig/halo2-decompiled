@@ -228,6 +228,11 @@ class Ways:
         run = self.new("again").start("play", before=lambda: tools.stack_limit(output_checks.PLACES_STACK["stack"])).end()
         yield said("port_player_start", "a program that starts itself again keeps its lines", run.status == 0 and
                    "again 0\n" not in run.output and "again " in run.output and run.lines() == lines_of_play(), run)
+        run = self.new("again-journal").start(
+            "play", "journal", before=lambda: tools.stack_limit(output_checks.PLACES_STACK["stack"])).end()
+        yield said("port_player_start", "and still tells the system's own log where they go", run.status == 0 and
+                   "again 0\n" not in run.output and run.lines() == lines_of_play() and
+                   run.written.decode() == "port runtime: the game's lines go to %s/log.txt\n" % run.root, run)
 
     def programs(self):
         whole = MESSAGE[0].upper() + MESSAGE[1:]
@@ -316,6 +321,14 @@ class Ways:
         yield said("port_host_player_say", "no place for a log: the message comes, and names none", run.status == 0 and
                    run.logs() == [] and text.endswith("The game's log: ") is False and "log.txt" not in text and text != "", run)
 
+    def no_older_log(self):
+        # (a folder of that name stands for one that a server or its owner keeps: nothing can take its place)
+        run = self.new("no-older-log").start("play", word="first").end()
+        (run.root / "log-before.txt" / "kept").mkdir(parents=True)
+        run.start("note", word="second").end()
+        yield said("port_player_keep", "where the last game's log cannot be put away, the new one has none of its lines",
+                   run.status == 0 and run.lines() == ["second: a line before the game", MESSAGE], run)
+
     def two_copies(self):
         first = self.new("two", desktop=["zenity"]).start("hold", word="first")
         first.process.stdout.readline()
@@ -391,7 +404,7 @@ def checks(exe, data, env):
     ways = Ways(exe, data, env)
     calls = [ways.root, ways.null_device, ways.closed, ways.early, ways.journal, ways.desktop_file,
              ways.readers, ways.broken_pipe, ways.again, ways.programs, ways.quiet, ways.notes,
-             ways.no_window, ways.turned_off, ways.no_place, ways.two_copies, ways.named, ways.reported,
+             ways.no_window, ways.turned_off, ways.no_place, ways.no_older_log, ways.two_copies, ways.named, ways.reported,
              ways.stopped]
     calls += [lambda mode=mode: ways.crash(mode) for mode in CRASHES]
     with concurrent.futures.ThreadPoolExecutor(8) as pool:

@@ -60,6 +60,7 @@ ends only when nobody reads standard error.
 ## Older Linux systems
 
 The headers of glibc 2.38 and later give the calls that read numbers (`strtol`, `sscanf` and
-their like) names of 2.38. `older_linux.c` supplies all but those for wide text. `linux/older_linux_checks.py`
+their like) names of 2.38. `older_linux.c` supplies all but those for wide text
+and those given a locale. `linux/older_linux_checks.py`
 checks that a test program linked with the runtime needs at most glibc 2.34. `port/link/player_folder.py`
 checks the game it packages against glibc 2.35.

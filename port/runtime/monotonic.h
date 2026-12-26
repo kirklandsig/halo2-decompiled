@@ -1,5 +1,6 @@
-/* Elapsed time for the runtime and sound outputs. Convert the fractional
-   second separately so a 32-bit host can use a 32-bit division. */
+/* The steady clock for the runtime, the graphics and the sound outputs, in the
+   units they count in. The seconds are multiplied and the rest of a second is
+   divided on its own, so a 32-bit host can divide in 32 bits. */
 #ifndef PORT_MONOTONIC_H
 #define PORT_MONOTONIC_H
 
@@ -35,7 +36,6 @@ static inline uint64_t port_monotonic_ns(void)
 	return (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec;
 }
 
-/* (the seconds multiplied and the rest divided in 32 bits) */
 static inline uint64_t port_monotonic_us(void)
 {
 	struct timespec now = port_monotonic_time();

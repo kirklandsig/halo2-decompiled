@@ -1,59 +1,19 @@
-/* port/runtime/sse_fixup_test.cpp: the test of the runtime's fix-up of
-   SSE instructions at unaligned addresses (sse_fixup.c, host_faults.h), built as a game object
-   is (port/runtime/test.py), on Linux and as a Windows program under Wine.
+/* port/runtime/sse_fixup_test.cpp: the test of the runtime's handling of
+   faults (host_faults.h): the fix-up of SSE instructions at unaligned
+   addresses (sse_fixup.c), and on Linux also the report of a stack overflow
+   and the program's own interrupt. It is built as a game object is and runs
+   on Linux and as a Windows program under Wine.
 
-   Each move the fix-up makes is run at an address that is not on a 16-byte
-   boundary, by an instruction written here (inline assembly, so each form
-   of the memory operand is the one named): the loads and stores of
-   movaps, movapd, movdqa, movntps, movntpd and movntdq, with a base, a
-   displacement of 8 and 32 bits, an index with each scale, an address
-   alone, an index with no base, the stack pointer and the frame pointer
-   as base. The test checks the 16 bytes moved, the bytes around them, the
-   other registers, the flags, and the count. Then the game's own shape of
-   the fault: an object built in a char buffer at an address 4 past a
-   16-byte boundary and read at -O0, as havok_tree_walk_ray_cells's leaf buffer is
-   (port/online/README.md, "What can stop a game or a player"): through the compiler layer's __m128, which
-   since -fmax-type-align (port/probe.py) is read with moves that take any
-   address and needs no fix-up, and through a structure whose declaration
-   states its alignment, as the game's own aligned types do, which keeps
-   the aligned moves the fix-up makes. Then
-   what the fix-up must leave alone, with a catcher of the test's own as
-   the next handler: a computation on memory that is not there, a move to
-   or from a page that is not there or not writable, the 16 bytes of a
-   store whose end is on a page that refuses it (nothing written), and the
-   switch (HALO2_PORT_SSE_FIXUP=0). And a handler set after the fix-up,
-   which takes its place until port_sse_fixup_install puts the fix-up in
-   front again; a move on another thread; and how a fault the fix-up
-   leaves ends a program with nothing else to handle it: on Linux a child
-   process ends by SIGSEGV, as without the fix-up; on Windows (the "crash"
-   way, HALO2_PORT_TEST_MODE) the start-up's crash report ends it with 3,
-   and so it does after a call to address 0 (the "nowhere" way), where the
-   fix-up has no instruction to look at.
-   On Linux also the program's own interrupt (port_host_interrupt, the
-   other call of host_faults.h; the start-up's test covers Windows's), in
-   child processes: with the default action the child ends by the
-   interrupt signal, also when the signal was ignored or blocked on the
-   calling thread, and a handler the child has set runs as at Ctrl+C.
-   And on Linux a stack overflow, in child processes too: the
-   alternate signal stack each thread is given (port_host_fault_stack: the
-   main thread's at the start, a game thread's from CreateThread, a host
-   thread's from its own call; HALO2_PORT_FAULT_STACK=0 gives none), and a
-   function that calls itself until its thread's stack is gone, on each of
-   those threads: the runtime's report of it (one line each, which test.py
-   reads), then the process ends as before, by SIGSEGV with the default
-   action next, or in a next handler of the test's own that asks for no
-   alternate stack (as the run image's report does) and finds itself on
-   one; with no alternate stack no handler runs at all. On both hosts the
-   call's result on the main thread.
+   The instructions are written here in inline assembly, so each form of the
+   memory operand is the one named. A fault that the fix-up must leave alone
+   goes on to a handler of the test's own, the catcher. What ends a program is
+   tried in child processes on Linux; on Windows two runs of their own, the
+   modes "crash" and "nowhere" (HALO2_PORT_TEST_MODE), end in the start-up's
+   crash report, with status 3.
 
-   Last, the packed instructions that compute on memory: each is run on an
-   aligned operand, by the processor alone, and on a copy of it at an odd
-   address, by the fix-up, on numbers of every kind (none, infinite, tiny,
-   negative, whole) and with the ways of rounding a thread can ask for. The
-   register and the marks must be the same to the bit.
-
-   The checks print as test.h's do; the standard error has the fix-up's
-   own report of each place, which test.py reads (sse_fixup.c). */
+   The checks print as test.h's do. The runtime's own lines on the standard
+   error, one for each place and each stack overflow, are read by
+   output_checks.py. */
 
 #include "test.h"
 #include "test_root.h"
@@ -166,7 +126,11 @@ static void __cdecl interrupt_kept(int signal_number)
 	(void)signal_number;
 }
 
-/* ---- a stack overflow (Linux) ---- */
+/* ---- a stack overflow (Linux) ----
+
+   A handler can run then only on a signal stack of the thread's own. The
+   runtime gives one to the main thread and to the game's threads, and
+   port_host_fault_stack to a thread of the host's. */
 
 /* the C library's alternate signal stack (stack_t: the stack, the flags,
    the size), and its threads (pthread_t is a word) */
@@ -754,7 +718,14 @@ static void multiply_unaligned(const void *at, unsigned char *xmm0)
 		: "xmm0", "memory");
 }
 
-/* ---- the game's shape of the fault ---- */
+/* ---- the game's shape of the fault ----
+
+   The game reads objects that it built in a char buffer with moves that need
+   a 16-byte boundary, as havok_tree_walk_ray_cells does with a leaf
+   (port/online/README.md, "What can stop a game or a player", stop 10). The
+   build reads a plain __m128 with moves that take any address
+   (-fmax-type-align, port/probe.py), so only a type that states its alignment
+   still needs the fix-up. */
 
 /* two 16-byte columns of a transform, as the leaf's code reads them */
 struct test_columns
@@ -796,7 +767,11 @@ __attribute__((noinline, optnone)) static float test_declared_shape(const float 
 	TEST_SHAPE_BODY(test_declared_columns)
 }
 
-/* ---- the packed instructions that compute on memory ---- */
+/* ---- the packed instructions that compute on memory ----
+
+   Each is run on an aligned operand, by the processor alone, and on a copy of
+   it at an unaligned address, by the fix-up. The register and the marks the
+   processor keeps must be the same to the bit. */
 
 typedef void test_packed_call(const unsigned char *to, const unsigned char *operand, unsigned char *result, unsigned long *state);
 
@@ -1073,7 +1048,6 @@ static void test_game_shapes()
 	static const float values[8] = {1, 2, 3, 4, 10, 20, 30, 40};
 	const float expected = 11 + 22 * 10 + 33 * 100 + 44 * 1000;
 	unsigned long moves = test_moves();
-	unsigned long places = test_places();
 	float plain = test_game_shape(values);
 	unsigned long plain_moved = test_moves() - moves;
 	TEST_CHECK("port_sse_fixup_install", "an object in a char buffer read through __m128 at -O0 (stop 10's shape)",
@@ -1081,7 +1055,7 @@ static void test_game_shapes()
 	TEST_CHECK("port_sse_fixup_moves", "read through __m128, which states no alignment, it needs no move made "
 		"(-fmax-type-align)", plain_moved == 0);
 	moves = test_moves();
-	places = test_places();
+	unsigned long places = test_places();
 	float first = test_declared_shape(values);
 	unsigned long moved = test_moves() - moves, placed = test_places() - places;
 	float second = test_declared_shape(values);

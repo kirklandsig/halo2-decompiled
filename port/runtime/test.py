@@ -179,7 +179,7 @@ LINUX_TEST_RUNS = {
 LINUX_TEST_STATUS = {**output_checks.DRIVES_STATUS, **output_checks.PLACES_STATUS, **output_checks.FINISH_STATUS,
                      "window": -2, "crash": -11}
 # the system's calls that a test puts its own in place of, by the linker's --wrap
-LINUX_TEST_WRAPS = {"places_test.cpp": ["personality"], "player_test.cpp": ["getpeername", "getpwuid_r"],
+LINUX_TEST_WRAPS = {"places_test.cpp": ["personality", "execve"], "player_test.cpp": ["getpeername", "getpwuid_r"],
                     "log_test.cpp": ["ftruncate64"],
                     "drives_test.cpp": ["unlink", "port_player_say_end"],
                     "settings_file_test.cpp": ["fsync", "close", "ftruncate64"],

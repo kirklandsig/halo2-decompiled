@@ -20,7 +20,7 @@
      counter runs at 1 GHz (Windows's count from the machine's start, at
      its own rate), the last error is the runtime's, the socket start-up
      is the offline port's (Windows's would start the network). The 5
-     socket calls come from port/online/online_offline.cpp (linked as a game object; read, not changed).
+     socket calls are those of port/online/online_offline.cpp.
 
    Each check prints "PASS <call> <what>" or "FAIL <call> <what>". */
 

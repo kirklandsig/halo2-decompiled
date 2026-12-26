@@ -636,6 +636,7 @@ PLACES_RUNS_LINUX = [
     ("a stack of 200 MB allowed and the layout not random", {"HALO2_PORT_TEST_MODE": "stack", "PORT_TEST_AGAIN": "1"}),
     ("the program's own status", {"HALO2_PORT_TEST_MODE": "status", "PORT_TEST_SITS": "f3800000 1", "PORT_TEST_AGAIN": "1"}),
     ("taken in every start", {"HALO2_PORT_TEST_MODE": "lacking", "PORT_TEST_SITS": "f3800000 1000", "PORT_TEST_AGAIN": "20"}),
+    ("no leave to start again", {"HALO2_PORT_TEST_MODE": "no-start", "PORT_TEST_AGAIN": "0", "PORT_TEST_NO_START": "1"}),
 ]
 PLACES_RUNS_WINDOWS = [
     (None, {"PORT_TEST_AGAIN": "0"}),
@@ -665,8 +666,8 @@ PLACES_RUNS_WINDOWS = [
 # the stack's room a run is given (its soft limit, in bytes), by mode, with
 # the host's address randomisation off: the libraries then lie in the second
 # view's place every time, until the runtime lowers the limit
-PLACES_STACK = {"stack": 200 << 20}
-PLACES_STATUS = {"status": 37, "lacking": 2, "ended": 41, "closed": 42}
+PLACES_STACK = {"stack": 200 << 20, "no-start": 200 << 20}
+PLACES_STATUS = {"status": 37, "lacking": 2, "no-start": 2, "ended": 41, "closed": 42}
 # the runs whose standard error is read this many seconds after their end:
 # a second process that is still there says so on it
 PLACES_LATE = {"ended": 4, "closed": 4}
@@ -676,7 +677,7 @@ PLACES_HOLDER = r"\S.* sits there"
 PLACES_AGAIN_RE = re.compile(r"^port runtime: a fixed place of the program was taken as it started \((%s)\), so it started "
                              r"again by itself and has it now \((\d+) more starts?\)$" % PLACES_HOLDER, re.M)
 PLACES_TAKEN_RE = re.compile(r"^port runtime: the graphics memory's fixed place \(0xf314[05]000 to 0xf4000000\) is taken: "
-                             r"%s, after 20 more starts; the game cannot run without it\. \S.*\.$" % PLACES_HOLDER, re.M)
+                             r"%s(|, after 20 more starts); the game cannot run without it\. \S.*\.$" % PLACES_HOLDER, re.M)
 
 
 def places_line_checks(output, errors, mode):
@@ -687,12 +688,13 @@ def places_line_checks(output, errors, mode):
     errors = errors.replace("\r", "")
     said = [line for line in errors.splitlines() if line.startswith("port runtime: ")]
     host = re.search(r"^on (Linux|Windows), (\d+) more starts$", output, re.M)
-    lacking = mode == "lacking"
+    lacking = mode in ("lacking", "no-start")
+    taken = {"lacking": [", after 20 more starts"], "no-start": [""]}.get(mode, [])
     new = 1 if host and host.group(1) == "Windows" and host.group(2) != "0" and not lacking else 0
     lines = PLACES_AGAIN_RE.findall(errors)
     checks = [("PASS" if host and len(lines) == new and (not new or lines[0][1] == host.group(2)) else "FAIL",
                "port_host_places_again", "the standard error says so once on Windows, and not on Linux"),
-              ("PASS" if len(PLACES_TAKEN_RE.findall(errors)) == (1 if lacking else 0) else "FAIL", "port_host_map_twin",
+              ("PASS" if PLACES_TAKEN_RE.findall(errors) == taken else "FAIL", "port_host_map_twin",
                "says once what sits in the place when no start helped, else nothing"),
               ("PASS" if len(said) == new + (1 if lacking else 0) else "FAIL", "port_host_places", "and nothing else is said")]
     if mode == "interrupt":
@@ -800,7 +802,10 @@ LOG_RUNS = [
         "HALO2_PORT_TEST_MODE": "whole", "HALO2_PORT_LOG_MB": "0", "HALO2_PORT_RASTER_HALF": "1", "HALO2_PORT_DRAW_FRAMES": "10s",
         "HALO2_PORT_WIDESCREEN": "1", "HALO2_PORT_SOUND_OUTPUT": "auto", "HALO2_PORT_VULKAN_PIPELINES": "1024,2.5",
         "HALO2_PORT_VULKAN_DEVICE": "someone", "HALO2_PORT_LANGUAGE": "", "HALO2_PORT_SHAPES": "folder/of/somebody",
-        "PORT_ONLINE_ADDRESS": "192.0.2.7"}),
+        "PORT_ONLINE_ADDRESS": "192.0.2.7",
+        # (files too, each by a name that could be a plain word)
+        "PORT_ONLINE_MENU_PAD": "somebody", "HALO2_PORT_RASTER_CENSUS": "somebody", "HALO2_PORT_VISIBILITY_LOG": "somebody",
+        "HALO2_PORT_PASSED_OVER": "somebody"}),
 ]
 LOG_SETTINGS = "port runtime: this game's settings: "
 LOG_RUNS_WINDOWS = LOG_RUNS + [
@@ -848,7 +853,7 @@ def log_file_checks(root, output, mode):
                     "its numbers and plain words are there"),
                    ({"HALO2_PORT_VULKAN_DEVICE (given)", "HALO2_PORT_SHAPES (given)", "PORT_ONLINE_ADDRESS (given)"} <= given and
                     not re.search(r"someone|somebody|192\.0", text) and "HALO2_PORT_LANGUAGE" not in text,
-                    "a name, a folder and an address are not, nor a setting that is empty")]
+                    "a name, a folder, a file and an address are not, nor a setting that is empty")]
     if mode in ("whole", "wrong"):
         checks.append((("HALO2_PORT_LOG_MB is no whole number" in text) == (mode == "wrong"),
                        "a setting that is no number is said" if mode == "wrong" else "nothing is said of the setting"))

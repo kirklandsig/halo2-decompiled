@@ -163,60 +163,63 @@ static unsigned long __stdcall reader(void *parameter)
 	}
 }
 
-static void check_readers(void)
+/* ---- the game's own readings, one at a time ---- */
+
+static void check_registers(void)
 {
 	TEST_CHECK("port_time_stamp_in_place", "changes no register but EDX and EAX", keeps_registers());
-
-	/* the game's timing counter around a sleep */
-	{
-		timing_counter counter;
-		__int64 const outside = now_ns();
-		timing_counter_start(&counter);
-		__int64 const inside = now_ns();
-		Sleep(200);
-		__int64 const inside_end = now_ns();
-		__int64 const ticks = timing_counter_stop(&counter);
-		__int64 const outside_end = now_ns();
-		double const seconds = timing_ticks_to_seconds(ticks);
-		TEST_CHECK("port_time_stamp_in_place", "the game's timer gives a sleep its length in seconds",
-			seconds >= (double)(inside_end - inside) * 1e-9 - 0.0001 && seconds <= (double)(outside_end - outside) * 1e-9 + 0.0001);
-	}
-
 #ifdef __i386__
-	{
-		__int64 const before = now_ns();
-		__int64 const count = count_after_sleep();
-		TEST_CHECK("port_time_stamp_in_place", "a counter that began again at 0 changes nothing",
-			counts_with_clock(before, count, now_ns()));
-	}
+	__int64 const before = now_ns();
+	__int64 const count = count_after_sleep();
+	TEST_CHECK("port_time_stamp_in_place", "a counter that began again at 0 changes nothing",
+		counts_with_clock(before, count, now_ns()));
 #endif
+}
 
-	/* the wait for memory: it gives up when its time has passed, not before */
-	{
-		static s_page_cache_allocator cache;
-		cache.page_count = 1;
-		g_texture_cache_physical_memory = &cache;
-		g_pumps = g_kicks = g_tries = 0;
-		__int64 const start = now_ns();
-		long const result = texture_cache_borrow_with_timeout(0x1000, 0, 0, 0, 30, 0.1f);
-		__int64 const waited = now_ns() - start;
-		TEST_CHECK("port_time_stamp_in_place", "the wait for memory lasts the tenth of a second it asks for",
-			result == 0 && g_pumps == 30 && g_kicks > 0 && waited >= 99900000);
-	}
+/* the game's timing counter around a sleep */
+static void check_timing_counter(void)
+{
+	timing_counter counter;
+	__int64 const outside = now_ns();
+	timing_counter_start(&counter);
+	__int64 const inside = now_ns();
+	Sleep(200);
+	__int64 const inside_end = now_ns();
+	__int64 const ticks = timing_counter_stop(&counter);
+	__int64 const outside_end = now_ns();
+	double const seconds = timing_ticks_to_seconds(ticks);
+	TEST_CHECK("port_time_stamp_in_place", "the game's timer gives a sleep its length in seconds",
+		seconds >= (double)(inside_end - inside) * 1e-9 - 0.0001 && seconds <= (double)(outside_end - outside) * 1e-9 + 0.0001);
+}
 
-	/* the physics library's own measurement of the rate: of ten short tries it
-	   takes the lowest, which a thread that is held up makes too low */
+/* the wait for memory: it gives up when its time has passed, not before */
+static void check_wait_for_memory(void)
+{
+	static s_page_cache_allocator cache;
+	cache.page_count = 1;
+	g_texture_cache_physical_memory = &cache;
+	g_pumps = g_kicks = g_tries = 0;
+	__int64 const start = now_ns();
+	long const result = texture_cache_borrow_with_timeout(0x1000, 0, 0, 0, 30, 0.1f);
+	__int64 const waited = now_ns() - start;
+	TEST_CHECK("port_time_stamp_in_place", "the wait for memory lasts the tenth of a second it asks for",
+		result == 0 && g_pumps == 30 && g_kicks > 0 && waited >= 99900000);
+}
+
+/* the physics library's own measurement of the rate: of ten short tries it
+   takes the lowest, which a thread that is held up makes too low */
+static void check_physics_rate(void)
+{
+	unsigned __int64 most = 0;
+	for (long i = 0; i < 200 && most < 726000000; i++)
 	{
-		unsigned __int64 most = 0;
-		for (long i = 0; i < 200 && most < 726000000; i++)
-		{
-			g_havok_clock_ticks_per_second = 0;
-			unsigned __int64 const rate = ((c_havok_processor_clock *)&g_clock)->c_havok_processor_clock::havok_clock_get_ticks_per_second();
-			most = rate > most ? rate : most;
-		}
-		TEST_CHECK("port_time_stamp_in_place", "the physics library finds the console's rate",
-			most >= 726000000 && most <= 741000000);
+		g_havok_clock_ticks_per_second = 0;
+		unsigned __int64 const rate = ((c_havok_processor_clock *)&g_clock)->c_havok_processor_clock::havok_clock_get_ticks_per_second();
+		most = rate > most ? rate : most;
 	}
+	/* the console's 733 MHz, to about one part in a hundred */
+	TEST_CHECK("port_time_stamp_in_place", "the physics library finds the console's rate",
+		most >= 726000000 && most <= 741000000);
 }
 
 static void check_threads(void)
@@ -245,7 +248,10 @@ int main()
 {
 	test_own_root();
 	check_threads();
-	check_readers();
+	check_registers();
+	check_timing_counter();
+	check_wait_for_memory();
+	check_physics_rate();
 	__int64 const before = now_ns();
 	__int64 const count = (__int64)port_time_stamp();
 	TEST_CHECK("port_time_stamp", "gives C code the same count", counts_with_clock(before, count, now_ns()));
