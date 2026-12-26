@@ -1,8 +1,12 @@
-/* Read PCM frames and the game's independently decodable four-bit blocks. */
+/* Reads a sound's frames out of its bytes: whole samples of 8 or 16 bits, or
+   the game's packed form, blocks of 64 frames that each can be read alone
+   (docs/mixing.md, "Samples and pitch"). A frame comes out as a left and a
+   right sample of 16 bits, twice the same one for a sound of one channel. */
 #include "state.h"
 #include "bytes.h"
 
-/* Quantizer steps and index adjustments from the public IMA recommendation. */
+/* The sizes of the steps, and how a code moves the index into them, from the
+   public recommendation for this packed form. */
 static const int steps[89] = {
     7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31,
     34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143,
@@ -14,6 +18,7 @@ static const int steps[89] = {
 };
 static const int adjust[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
 
+/* A packed block has 36 bytes for each channel: 4 of header and 32 of codes. */
 int sound_format_supported(const struct sound_format *format)
 {
     const WAVEFORMATEX *w = &format->wave;
@@ -23,9 +28,12 @@ int sound_format_supported(const struct sound_format *format)
         return (w->wBitsPerSample == 8 || w->wBitsPerSample == 16) &&
                w->nBlockAlign >= w->nChannels * (w->wBitsPerSample / 8);
     return w->wFormatTag == WAVE_FORMAT_XBOX_ADPCM && w->wBitsPerSample == 4 &&
-           format->samples_per_block == 64 && w->nBlockAlign == 36 * w->nChannels;
+           format->samples_per_block == sound_packed_frames && w->nBlockAlign == 36 * w->nChannels;
 }
 
+/* DATA with the number of its frames, which is 0 for a format that is not
+   supported. A packed block that is cut short counts with the frames whose
+   codes are there for every channel. */
 struct sound_span sound_span(const struct sound_format *format, const BYTE *data, DWORD bytes)
 {
     struct sound_span span = {data, bytes, 0};
@@ -40,7 +48,8 @@ struct sound_span sound_span(const struct sound_format *format, const BYTE *data
     unsigned tail = bytes % align;
     span.frames = (uint64_t)(bytes / align) * format->samples_per_block;
     if (tail >= group) {
-        /* Each channel needs its header and its share of each four-byte word. */
+        /* The channels take turns by words of four bytes, so in the last group the last channel has the
+           fewest. Each byte has two codes, and the header has the first frame. */
         unsigned payload = tail - group;
         unsigned last = payload % group;
         unsigned common = last > group - 4 ? last - (group - 4) : 0;
@@ -50,8 +59,8 @@ struct sound_span sound_span(const struct sound_format *format, const BYTE *data
     return span;
 }
 
-/* One code: the predictor and step index after it, as the public
-   recommendation gives them. */
+/* One code of four bits: moves VALUE, the sample, by a part of the present
+   step, and INDEX to the next step. */
 #define DECODE_CODE(value, index, code) do { \
     int step_ = steps[index]; /* positive: a shift is its division */ \
     int delta_ = (step_ >> 3) + ((code) & 4 ? step_ : 0) + ((code) & 2 ? step_ >> 1 : 0) + \
@@ -64,9 +73,10 @@ struct sound_span sound_span(const struct sound_format *format, const BYTE *data
     if (index < 0) index = 0; \
 } while (0)
 
-/* Channels alternate four-byte words, with the low nibble first in each
-   byte. Read whole words except at the end of a partial block, where the
-   last word may have fewer than four bytes. */
+/* Unpacks the first COUNT frames of the block at DATA. A channel's header has
+   its first sample and the index of its first step. Then the channels take
+   turns by words of four bytes, eight codes each, the low half of a byte
+   first. */
 static void decode_block(const BYTE *data, unsigned channels, unsigned count, struct sound_block *block)
 {
     unsigned whole = (count - 1) / 8;
@@ -86,12 +96,12 @@ static void decode_block(const BYTE *data, unsigned channels, unsigned count, st
             DECODE_CODE(value, index, codes & 15);
             block->sample[i][ch] = value;
         }
-        /* the codes left (seven of a whole block's last word): a whole
-           block's word is read at once, a partial block's only as far as
-           its codes go */
-        codes = count == 64 ? sound_le32(word) : 0;
+        /* The codes of the last word: seven in a whole block. In one that is cut short the word may have fewer
+           than four bytes, and only those that hold a code are read. */
+        codes = count == sound_packed_frames ? sound_le32(word) : 0;
         for (unsigned n = 0; i < count; ++n, ++i) {
-            unsigned code = count == 64 ? (codes >> (4 * n)) & 15 : (word[n / 2] >> (4 * (n % 2))) & 15;
+            unsigned code = count == sound_packed_frames ? (codes >> (4 * n)) & 15
+                                                         : (word[n / 2] >> (4 * (n % 2))) & 15;
             DECODE_CODE(value, index, code);
             block->sample[i][ch] = value;
         }
@@ -100,10 +110,11 @@ static void decode_block(const BYTE *data, unsigned channels, unsigned count, st
     block->count = count;
 }
 
-/* Read within one compressed block. Interpolation often needs only the
-   next block's predictor. Take it from the header to keep the current
-   block in the cache. Inline the cache check so only a miss calls the
-   decoder and the single-frame path needs no copy loop. */
+/* COUNT frames from OFFSET on out of one packed block, which has REMAINING
+   frames of the sound from OFFSET on. BLOCK keeps the block that was unpacked
+   last. The mixer often needs only the first frame of the next one, for the
+   line between two samples. That one is in the header, so the block that
+   plays stays unpacked. Inline, so that a frame which is there costs no call. */
 static inline __attribute__((always_inline))
 void read_block(const BYTE *data, unsigned channels, unsigned per_block, uint64_t remaining,
                 unsigned offset, unsigned count, struct sound_block *block, int16_t (*out)[2])
@@ -124,6 +135,7 @@ void read_block(const BYTE *data, unsigned channels, unsigned per_block, uint64_
     }
 }
 
+/* Whole samples. Those of 8 bits are unsigned. */
 static inline void read_pcm(const struct sound_format *format, const BYTE *data, unsigned count, int16_t (*out)[2])
 {
     unsigned align = format->wave.nBlockAlign, last = format->wave.nChannels - 1;
@@ -140,6 +152,7 @@ static inline void read_pcm(const struct sound_format *format, const BYTE *data,
     }
 }
 
+/* One frame, silent past the span's end. */
 void sound_sample(const struct sound_format *format, const struct sound_span *span,
                   uint64_t frame, struct sound_block *block, int16_t out[2])
 {
@@ -149,8 +162,8 @@ void sound_sample(const struct sound_format *format, const struct sound_span *sp
         return;
     }
     if (format->samples_per_block) {
-        /* 32-bit arithmetic where the frame fits (every span a 32-bit
-           process holds): a 64-bit division is a library call there. */
+        /* in 32 bits where the frame fits, as it does for all that a 32-bit program can hold: it calls a
+           library for a division of 64 bits */
         unsigned per_block = format->samples_per_block, offset;
         uint64_t index;
         if (frame >> 32) {
@@ -170,7 +183,7 @@ void sound_sample(const struct sound_format *format, const struct sound_span *sp
     }
 }
 
-/* The mixer asks for a run wholly inside the span. */
+/* COUNT frames from FIRST on, all of them inside the span. */
 void sound_samples(const struct sound_format *format, const struct sound_span *span, uint64_t first,
                    unsigned count, struct sound_block *block, int16_t (*out)[2])
 {

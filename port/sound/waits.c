@@ -1,15 +1,14 @@
-/* What waits.h describes: whether the game's thread is in a long call of
-   the graphics driver, and the game's own routine for its waits called
-   meanwhile.
+/* What waits.h describes: whether the game's thread is in a long call of the
+   graphics driver, and the game's own routine for its waits called meanwhile.
 
-   The clock's thread, which mixes, can make that call: the routine asks
-   for the next piece of a sound and never waits until it is read. 1,000
-   calls in a row, a map being loaded among them, took 5 ms at most. */
+   The thread that mixes can make that call, for it is a short one: the routine
+   asks for the next piece of a sound and does not wait until it is read. The
+   longest of 1,000 calls took 5 ms, also while a map was loaded. */
 #define _GNU_SOURCE
 #include "waits.h"
 #include <pthread.h>
 
-/* waits_game.cpp, in a program that holds the game */
+/* waits_game.cpp. Only a program that holds the game has it. */
 extern void sound_game_update_waiting(void) __attribute__((weak));
 
 /* The game's thread plays, or it waits, or it waits and the clock thread is
@@ -17,16 +16,16 @@ extern void sound_game_update_waiting(void) __attribute__((weak));
    only the clock thread the last. */
 enum { game_plays, game_waits, game_kept };
 static int state;
-static unsigned entered;  /* how often it went into a wait: tells one long wait from many short ones */
-static unsigned depth;    /* the pairs it is in (its own) */
-static unsigned long game; /* the thread of the last work call */
+static unsigned entered;    /* how often the game's thread went into a wait: tells one long wait from many short ones */
+static unsigned depth;      /* how many pairs it is in, one in another; no other thread touches this */
+static unsigned long game;  /* that thread: the one of the last work call */
 static int game_known;
-static unsigned long kept;
+static unsigned long kept;  /* how often the routine was called */
 static pthread_mutex_t keeping = PTHREAD_MUTEX_INITIALIZER; /* held while the routine runs */
 
-/* A wait this long is no picture's usual one. The game has at least the
-   piece that plays and mostly one more in hand then, so nothing is lost by
-   the delay, and a game that runs well never comes here. */
+/* A wait this long is no picture's usual one, so a game that runs well never
+   has its routine called. The delay loses nothing: the game has at least the
+   piece that plays in hand then, and mostly one more. */
 enum { long_wait_ms = 60 };
 
 static unsigned long this_thread(void)
@@ -45,7 +44,7 @@ static int on_game_thread(void)
 
 void sound_waits_here(void)
 {
-    /* (the routine makes the work call too, on the clock's thread) */
+    /* the routine makes the work call as well, and that does not make the clock's thread the game's */
     if (__atomic_load_n(&state, __ATOMIC_ACQUIRE) == game_kept || on_game_thread())
         return;
     __atomic_store_n(&game, this_thread(), __ATOMIC_RELAXED);
@@ -68,7 +67,8 @@ void sound_game_back(void)
         int waits = game_waits;
         if (__atomic_compare_exchange_n(&state, &waits, game_plays, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
             return;
-        pthread_mutex_lock(&keeping); /* the routine is at work: until it is done */
+        /* the clock's thread is in the routine: until it is done */
+        pthread_mutex_lock(&keeping);
         pthread_mutex_unlock(&keeping);
     }
 }
@@ -92,7 +92,7 @@ void sound_waits_tick(unsigned ms)
     pthread_mutex_lock(&keeping);
     int waits = game_waits;
     if (__atomic_compare_exchange_n(&state, &waits, game_kept, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-        sound_game_update_waiting(); /* at most once a tick of the game's, by its own clock */
+        sound_game_update_waiting(); /* it leaves at once when its last turn is less than a tick of the game ago */
         ++kept;
         __atomic_store_n(&state, game_waits, __ATOMIC_RELEASE);
     }

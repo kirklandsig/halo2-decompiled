@@ -1,14 +1,19 @@
 /* The game's thread in long and in short waits for the graphics driver
-   (waits.c), with a stand-in for the game's routine and the ticks made
-   here, so nothing depends on the machine's load. Prints CHECK lines for
-   test.py, then DONE. */
+   (waits.c), for test_threads.py. The game's routine has a stand-in and the
+   ticks of the device's clock are made here, so nothing depends on the
+   machine's load. Prints CHECK lines, then DONE. */
 #define _GNU_SOURCE
 #include "waits.h"
+#include "../runtime/monotonic.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <time.h>
 
+enum { patience_ms = 10000 }; /* how long the test waits for a routine that is not called */
+
+/* The routine was called so often, is at work now, and was at work once while the game played. */
 static int calls, inside, together, playing = 1;
+/* It takes its time, the game has come back meanwhile, and it makes the work call too. */
 static int slow, came_back, work_call_inside;
 
 void sound_game_update_waiting(void)
@@ -31,6 +36,7 @@ static void check(const char *name, int good)
     printf("CHECK %s %s (%d calls)\n", good ? "ok" : "FAIL", name, calls);
 }
 
+/* COUNT ticks of 10 ms. Gives how often the routine was called in them. */
 static int ticks(int count)
 {
     int before = calls;
@@ -39,8 +45,17 @@ static int ticks(int count)
     return calls - before;
 }
 
-static void wait_for_driver(void) { __atomic_store_n(&playing, 0, __ATOMIC_SEQ_CST); sound_game_waits(); }
-static void back(void) { sound_game_back(); __atomic_store_n(&playing, 1, __ATOMIC_SEQ_CST); }
+static void wait_for_driver(void)
+{
+    __atomic_store_n(&playing, 0, __ATOMIC_SEQ_CST);
+    sound_game_waits();
+}
+
+static void back(void)
+{
+    sound_game_back();
+    __atomic_store_n(&playing, 1, __ATOMIC_SEQ_CST);
+}
 
 static void *other_thread(void *made)
 {
@@ -104,14 +119,16 @@ int main(void)
     ticks(10);
     slow = 1;
     pthread_create(&thread, NULL, other_thread, &one);
-    while (!__atomic_load_n(&inside, __ATOMIC_SEQ_CST))
+    int64_t late = port_monotonic_ms() + patience_ms;
+    int began;
+    while (!(began = __atomic_load_n(&inside, __ATOMIC_SEQ_CST)) && port_monotonic_ms() < late)
         ;
     sound_game_back();
     __atomic_store_n(&came_back, 1, __ATOMIC_SEQ_CST);
     int waited = !__atomic_load_n(&inside, __ATOMIC_SEQ_CST);
     __atomic_store_n(&playing, 1, __ATOMIC_SEQ_CST);
     pthread_join(thread, NULL);
-    check("the game's thread waits for the routine's end, the two never run together", waited && !together);
+    check("the game's thread waits for the routine's end, the two never run together", began && waited && !together);
     check("each call is counted", sound_waits_kept() == (unsigned long)calls);
     printf("DONE\n");
     return 0;

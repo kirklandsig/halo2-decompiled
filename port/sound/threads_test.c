@@ -1,20 +1,18 @@
-/* The sound folder's two threads and a stack overflow, for test.py: each
-   takes the runtime's alternate signal stack first thing, so an overflow
-   on it is reported before the run ends. "clock MODE" makes the device on
-   the real clock with the host output the environment names, so the
-   mixer's clock thread starts and renders; the test stands in front of
-   the mixer's call to the speakers' voice (the link wraps it), which the
-   thread that renders a block makes. "feed MODE" starts the host outputs'
-   queue with an output of the test's own and writes one block, so the
-   queue's thread plays it. MODE "stack" notes, on that thread, whether it
-   has an alternate signal stack and its size, and prints CLOCK_THREAD or
-   FEED_THREAD with "stack BYTES" (0 for none), then DONE. MODE "overflow"
-   uses up that thread's stack there: the run then ends by the fault, and
-   what the runtime said is on the standard error. On Windows the host layer
-   keeps each thread's room itself. There MODE is "priority", and CLOCK_THREAD
-   or FEED_THREAD come with "priority N", the thread's own (urgent.h); the
-   program is linked without voice_source.c, so the mixer's call to the
-   speakers' voice comes here. */
+/* What the sound's two threads have, for test_threads.py. "clock" makes a
+   device on the real clock with the output that the settings name, and its
+   clock's thread mixes (mixer.c). "feed" starts the queue of the host outputs
+   (host_output.c) with an output of the test's own, and the queue's thread
+   plays a block. Each thread comes by at visit(), which looks, on that thread:
+
+     stack      for its alternate signal stack, which the runtime needs to
+                report a stack overflow, and gives its bytes or 0 (Linux)
+     priority   for its priority (urgent.h; Windows)
+     overflow   for nothing: it uses up the thread's stack, and the program
+                ends by the fault, with the runtime's report on the standard
+                error (Linux)
+
+   The first two print CLOCK_THREAD or FEED_THREAD with the word and what was
+   found, then DONE. */
 #include "checks.h"
 #include "host_output.h"
 #include "voice_source.h"
@@ -55,7 +53,7 @@ static int deep(int level)
     return deep(level + 1) + frame[0];
 }
 
-/* On a thread that is not the test's own, once. */
+/* What the two threads come by at. It works once, and not on the test's own thread. */
 static void visit(void)
 {
     if (this_thread() == main_thread || __sync_lock_test_and_set(&entered, 1))
@@ -74,6 +72,9 @@ static void visit(void)
         deep(0);
 }
 
+/* The clock's thread: the mixer's call to the speakers' voice for each block.
+   On Linux the link puts this in front of it (test_threads.py wraps the name).
+   The Windows program is linked without voice_source.c, and this is it. */
 #ifdef _WIN32
 void SOUND_VOICE_CALL sound_voice_mix(struct sound_mix *mix, unsigned frames)
 {
@@ -90,6 +91,7 @@ void SOUND_VOICE_CALL __wrap_sound_voice_mix(struct sound_mix *mix, unsigned fra
 }
 #endif
 
+/* The queue's thread: the output that it plays to. */
 static int play(const int16_t *samples, unsigned frames)
 {
     (void)samples;
@@ -103,9 +105,9 @@ static void finish(int played)
     (void)played;
 }
 
-/* Until the other thread has been by, or wait_ms. With an overflow asked
-   for the run ends there, on that thread; if it has not after wait_ms
-   more, 0. */
+/* Waits until the other thread has come by, WAIT_MS at most, and gives whether
+   it has. With an overflow the program should end meanwhile. If it still runs
+   after WAIT_MS more, that is a failure. */
 static int waited(void)
 {
     for (unsigned ms = 0; ms < wait_ms && !__atomic_load_n(&seen, __ATOMIC_ACQUIRE); ++ms)

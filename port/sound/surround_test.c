@@ -1,16 +1,11 @@
-/* The device with six speakers, for test.py: "speakers" makes the device
-   on the real clock with the output and the channels the environment
-   names (HALO2_PORT_SOUND_CHANNELS=6 for six), prints the device's
-   speaker answer (SPEAKERS, the word sound_driver_query_surround reads),
-   plays six known mono sounds of 0.5 s at once, each routed to one
-   speaker bin at full level (front left 0, front right 1, centre 2, low
-   frequency 3, rear left 4, rear right 5), gives the device the game's
-   work call every 50 ms for 0.8 s, releases it and prints DONE. Every
-   sample of each sound is known (test.py computes them the same way) and
-   none is zero, so each of the output's channels can be checked sample
-   for sample against its bin's sound, and the stereo pair against the
-   fold of all six. It builds for Linux and, with the port's Windows
-   command, for Windows. */
+/* Six sounds at once, each on a speaker of its own, for test_speakers.py.
+   "speakers" makes the device on the real clock with the output and the
+   speakers that the settings name and prints its answer to the game's
+   question for the speakers (SPEAKERS). Then it plays six sounds of one
+   channel and half a second, each on one speaker's bin at full level: front
+   left 0, front right 1, centre 2, low frequency 3, rear left 4, rear right 5.
+   It ends with DONE. No sample is zero, and test_speakers.py makes the same
+   ones, so it can hold each channel of the output against its own sound. */
 #include "checks.h"
 #include <stdio.h>
 #include <string.h>
@@ -36,7 +31,7 @@ static int16_t sample(unsigned c, unsigned i)
 
 static int16_t sound[sounds][frames];
 
-/* A buffer playing sound C from its start on bin C alone, or NULL. */
+/* A buffer that plays sound C from its start on bin C alone, or NULL. */
 static LPDIRECTSOUNDBUFFER play(unsigned c)
 {
     static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
@@ -71,6 +66,7 @@ static int speakers(void)
             printf("FAIL no buffer %u\n", c);
             return 1;
         }
+    /* the game's work call every 50 ms, until the sounds are over */
     for (unsigned spent = 0; spent < 800; spent += 50) {
         test_pause_ms(50);
         DirectSoundDoWork();

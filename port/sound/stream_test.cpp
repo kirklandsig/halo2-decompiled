@@ -1,5 +1,10 @@
-/* Game-side packet queue, callback reentry, clock rate, flush and setting checks. */
+/* The streams' calls as the game makes them: the queue of two packets, a
+   function that hands on the next packet, the pitch, both kinds of flush, the
+   settings, and a stream that plays into a buffer. */
 #include "checks.h"
+
+/* The state's bit for a stream that has not played out (stream.c). */
+static const DWORD stream_playing = 1ul << 16;
 
 struct completions {
     LPDIRECTSOUNDSTREAM stream;
@@ -10,6 +15,8 @@ struct completions {
     bool refill_ok;
 };
 
+/* The game's function for a packet that is over. At the second packet's end it
+   hands on another. */
 static void WINAPI complete(void *context, void *token, DWORD result)
 {
     completions *log = (completions *)context;
@@ -39,6 +46,7 @@ static void work_after(DWORD ms)
     DirectSoundDoWork();
 }
 
+/* A stream with no room for a packet is refused. The queue's own is made. */
 static bool open_queue(LPDIRECTSOUND sound, queue *q)
 {
     WAVEFORMATEX wave = {WAVE_FORMAT_PCM, 2, 1000, 4000, 4, 16, 0};
@@ -74,7 +82,7 @@ static void fill(queue *q)
     s->Discontinuity();
     CHECK(stream.Discontinuity, state[0] == XMEDIAPACKET_STATUS_PENDING &&
           state[1] == XMEDIAPACKET_STATUS_PENDING && !q->log.count);
-    CHECK(stream.GetStatus, stream_status(s) == (1ul << 16));
+    CHECK(stream.GetStatus, stream_status(s) == stream_playing);
     CHECK(stream.Process, FAILED(s->Process(&q->log.refill, NULL)) && done[2] == 999 && state[2] == 33);
     memset(&q->packet, 0, sizeof(q->packet));   /* the queue has copies of its own */
     work_after(99);
@@ -82,7 +90,7 @@ static void fill(queue *q)
     work_after(1);
     CHECK(stream.Process, done[0] == 400 && state[0] == XMEDIAPACKET_STATUS_SUCCESS && q->log.count == 1 &&
           q->log.tokens[0] == (HANDLE)1 && q->log.results[0] == XMEDIAPACKET_STATUS_SUCCESS);
-    CHECK(stream.GetStatus, stream_status(s) == (DSSTREAMSTATUS_READY | (1ul << 16)));
+    CHECK(stream.GetStatus, stream_status(s) == (DSSTREAMSTATUS_READY | stream_playing));
 }
 
 /* A pause of four seconds in the second packet. The callback at its end
@@ -173,7 +181,7 @@ static void change_pitch(LPDIRECTSOUNDSTREAM s)
     work_after(1);
     CHECK(IDirectSoundStream_SetPitch, size == 3600 && state == 0);
 
-    CHECK(stream.GetStatus, stream_status(s) == (DSSTREAMSTATUS_READY | (1ul << 16)));
+    CHECK(stream.GetStatus, stream_status(s) == (DSSTREAMSTATUS_READY | stream_playing));
     s->Discontinuity();
     CHECK(stream.Discontinuity, stream_status(s) == DSSTREAMSTATUS_READY);
 }
@@ -256,7 +264,8 @@ static void voice_checks(LPDIRECTSOUND sound)
 int main()
 {
     LPDIRECTSOUND sound = open_device();
-    if (!sound) return finish();
+    if (!sound)
+        return finish();
     queue_checks(sound);
     voice_checks(sound);
     IDirectSound_Release(sound);

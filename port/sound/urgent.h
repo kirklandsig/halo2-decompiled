@@ -15,12 +15,13 @@
 #ifndef PORT_SOUND_URGENT_H
 #define PORT_SOUND_URGENT_H
 
-enum { sound_mixer_priority = 2, sound_card_priority = 15 };
+enum { sound_mixer_priority = 2, sound_card_priority = 15 }; /* Windows' own numbers, 0 being the ordinary one */
 
 #ifdef _WIN32
 #include <dlfcn.h>
-/* Looked up by name: the game has a call of the same name, which is the
-   runtime's (port/runtime/host_windows.h). */
+/* For the calling thread. The system's call is looked up by name, since the
+   game calls one of the same name, which the runtime answers
+   (port/runtime/host_windows.h). */
 static void sound_thread_first(int priority)
 {
     void *system = dlopen("kernel32.dll", RTLD_NOW | RTLD_LOCAL);
