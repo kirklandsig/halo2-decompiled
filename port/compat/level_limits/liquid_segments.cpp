@@ -1,0 +1,64 @@
+// A liquid such as the beam of a weapon: arcs that waver, each a line of segments. The level says how often the first four
+// segments are halved, and there is room for 256 of them.
+
+#include "../../../src/liquid_draw.cpp"
+#include "../../../src/random_real_between.cpp"
+#include "../network_limits/limits.h"
+
+enum { POINTS = k_liquid_maximum_arc_points, LEVELS = k_liquid_noise_level_count };
+
+static long told;
+extern "C" void __cdecl port_game_note(char const *) { told++; }
+long __fastcall liquid_get_arc_count(s_liquid_definition const *definition) { return definition->arc_count; }
+real __fastcall tag_function_evaluate(s_tag_data const *, real, real) { return 1.0f; }
+
+static s_liquid_arc arc;
+static s_random_draw noise;
+
+/* The number of points of an arc whose segments are halved so often. */
+static long points_of(short exponent, bool reduced)
+{
+	static s_noise_basis ends[2];
+	s_noise_point *points = (s_noise_point *)memory_before_a_wall(POINTS * sizeof(s_noise_point));
+
+	ends[1].origin[0] = 8.0f;
+	arc.exponent = exponent;
+	((s_noise_draw_definition *)&arc)->active_levels = 0xffff;
+	((s_noise_draw_definition *)&arc)->vertical_bias = 1.0f;
+	long count = liquid_build_noise_arc(reduced, 0, (s_noise_draw_definition const *)&arc, &noise, ends, 0.0f, points);
+	return points[0].position[0] == 0.0f && fabs(points[count - 1].position[0] - 8.0f) < 0.001f ? count : NONE;
+}
+
+/* The number of noises that go on with time for such an arc, NONE when what stands behind them is changed. */
+static long noises_of(short exponent)
+{
+	struct { s_random_draw noise; real behind[32]; } record;
+	struct { s_liquid_arc arc; real behind[32]; } definition;
+	long count = 0;
+
+	memset(&record, 0, sizeof(record));
+	memset(&definition, 0, sizeof(definition));
+	definition.arc.exponent = exponent;
+	for (long i = 0; i < LEVELS + 16; i++)
+		((s_random_draw_definition *)&definition)->rates[i] = 0.5f;
+	liquid_noise_advance(&record.noise, (s_random_draw_definition const *)&definition, 1.0f);
+	for (long i = 0; i < 32; i++)
+	{
+		if (record.behind[i] != 0.0f)
+			return NONE;
+	}
+	for (long i = 0; i < LEVELS; i++)
+		count += record.noise.phases[i] == 0.5f;
+	return count;
+}
+
+static void port_test(void)
+{
+	limit_check(points_of(2, false) == 17 && points_of(5, false) == 129, "an arc has its points");
+	limit_check(points_of(6, false) == POINTS && points_of(6, true) == 65, "the finest one has 257, and 65 where less is drawn");
+	limit_check(noises_of(2) == 4 && noises_of(6) == 8, "each level of its noise goes on with time");
+	limit_check(told == 0, "nothing is said");
+	limit_check(noises_of(20) == 8, "with too many levels the first eight go on");
+	limit_check(told > 0, "the limit is told");
+	limit_check(points_of(7, false) == POINTS && points_of(12, false) == POINTS, "an arc with too many segments has 257 points");
+}
