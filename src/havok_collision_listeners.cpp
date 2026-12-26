@@ -2,8 +2,9 @@
 // Havok listeners update game objects as contacts change and bodies wake or fall asleep.
 // on_contact_added handles a new contact. When a body sleeps, on_entity_deactivated saves
 // the positions and velocities of the bodies its game object still has in the world.
-// An island is a group of bodies that wake and sleep together. on_island_deactivated releases
-// agents for pairs involving fixed bodies. on_island_activated tries to rebuild missing agents.
+// An island is a group of bodies that wake and sleep together. A collision agent finds contacts
+// for one pair. on_island_deactivated releases agents for pairs involving fixed bodies.
+// on_island_activated tries to rebuild missing agents.
 // Other callbacks handle boundary removals and track overflow memory during collision detection
 // and island merges. The game also tests contact alignment and whether a body may use a velocity
 // sweep here. It can walk the bodies of active islands, inactive islands or both.
@@ -11,6 +12,9 @@
 #include "havok_shape_type_names.h"
 #include "havok_motion_kinds.h"
 #include "object_kinds.h"
+#include "object_datum.h"
+#include "havok_matrix_compare.h"
+#include "havok_shuffle_orders.h"
 #include "base_definitions.h"
 #include "havok_body_mass.h"
 #include "globals.h"
@@ -36,7 +40,6 @@
 #include "havok_dispatcher_views.h"
 #include "havok_shared_deactivator.h"
 
-#define k_havok_component_cleared_on_wake_flag 8
 #define k_havok_overlap_body_pair_offset 0x10
 #define k_havok_face_on_min_normal_dot 0.577
 
@@ -137,7 +140,7 @@ c_havok_component_listener::c_havok_component_listener()
 }
 
 // Wakes the object with its parents and links the component's joints to impacts again.
-// As on insertion into the world, this clears flag3. Its other uses are unknown.
+// Both waking and insertion clear bit 3. What sets it is unknown.
 // @retail 0x277990
 void c_havok_component_listener::on_entity_activated(hkEntity *entity)
 {
@@ -188,24 +191,6 @@ void c_havok_component_listener::on_entity_deactivated(hkEntity *entity)
 	}
 }
 
-// The fields of an object that say which moving platform carries it.
-struct s_havok_platform_rider
-{
-	byte unknown00[0xb8];
-	long platform_index;
-	long last_active_time;
-	word flag0 : 1;
-	word was_carried_by_platform : 1;
-	word is_carried_by_platform : 1;
-	word others : 13;
-};
-
-struct s_havok_platform_rider_header
-{
-	byte unknown00[8];
-	s_havok_platform_rider *object;
-};
-
 // Returns true if the shape may test the space the body crosses in one physics step.
 // A platform still in g_object_carrier_list blocks this test if it carries the object or carried it last.
 // @retail 0x279670
@@ -216,9 +201,8 @@ bool __cdecl havok_can_apply_shape_velocity(hkEntity *entity)
 	if (component_index != NONE)
 	{
 		long object_index = havok_component_get(component_index)->object_index;
-		s_havok_platform_rider *object = ((s_havok_platform_rider_header *)g_object_headers->data)
-			[object_index & k_record_pool_index_mask].object;
-		if ((bool)object->was_carried_by_platform || (bool)object->is_carried_by_platform)
+		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
+		if ((bool)object->was_carried_by_platform || (bool)object->carried_by_platform)
 		{
 			long platform_index = object->platform_index;
 			bool found = false;
@@ -461,24 +445,24 @@ bool havok_contact_is_face_on(s_havok_contact_alignment_test *context)
 		s_havok_triangle_vertices *vertices = (s_havok_triangle_vertices *)contact->shape;
 		__m128 edge0 = _mm_sub_ps(vertices->points[1], vertices->points[0]);
 		__m128 edge1 = _mm_sub_ps(vertices->points[2], vertices->points[0]);
-		__m128 right = _mm_mul_ps(_mm_shuffle_ps(edge0, edge0, _MM_SHUFFLE(3, 1, 0, 2)),
-			_mm_shuffle_ps(edge1, edge1, _MM_SHUFFLE(3, 0, 2, 1)));
-		__m128 left = _mm_mul_ps(_mm_shuffle_ps(edge0, edge0, _MM_SHUFFLE(3, 0, 2, 1)),
-			_mm_shuffle_ps(edge1, edge1, _MM_SHUFFLE(3, 1, 0, 2)));
+		__m128 right = _mm_mul_ps(_mm_shuffle_ps(edge0, edge0, k_shuffle_zxy),
+			_mm_shuffle_ps(edge1, edge1, k_shuffle_yzx));
+		__m128 left = _mm_mul_ps(_mm_shuffle_ps(edge0, edge0, k_shuffle_yzx),
+			_mm_shuffle_ps(edge1, edge1, k_shuffle_zxy));
 		c_transformed_point normal;
 		normal.value = _mm_sub_ps(left, right);
 		normal.transform(&contact->placement->transform, &normal.value);
 		__m128 squares = _mm_mul_ps(normal.value, normal.value);
-		__m128 length_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, _MM_SHUFFLE(2, 2, 2, 2)),
-			_mm_add_ss(_mm_shuffle_ps(squares, squares, _MM_SHUFFLE(1, 1, 1, 1)), squares));
+		__m128 length_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_z),
+			_mm_add_ss(_mm_shuffle_ps(squares, squares, k_havok_splat_y), squares));
 		__m128 inverse_length_estimate = _mm_rsqrt_ss(length_squared);
 		__m128 correction = _mm_sub_ss(_mm_set_ss(3.0f),
 			_mm_mul_ss(_mm_mul_ss(length_squared, inverse_length_estimate), inverse_length_estimate));
 		__m128 inverse_length = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse_length_estimate), correction);
-		normal.value = _mm_mul_ps(_mm_shuffle_ps(inverse_length, inverse_length, 0), normal.value);
+		normal.value = _mm_mul_ps(_mm_shuffle_ps(inverse_length, inverse_length, k_havok_splat_x), normal.value);
 		__m128 product = _mm_mul_ps(normal.value, context->position_and_normal[1]);
-		__m128 dot = _mm_add_ss(_mm_shuffle_ps(product, product, _MM_SHUFFLE(2, 2, 2, 2)),
-			_mm_add_ss(_mm_shuffle_ps(product, product, _MM_SHUFFLE(1, 1, 1, 1)), product));
+		__m128 dot = _mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_z),
+			_mm_add_ss(_mm_shuffle_ps(product, product, k_havok_splat_y), product));
 		real normal_dot;
 		_mm_store_ss(&normal_dot, dot);
 		if (k_havok_face_on_min_normal_dot > fabs(normal_dot))
@@ -491,7 +475,7 @@ bool havok_contact_is_face_on(s_havok_contact_alignment_test *context)
 
 // Tries to rebuild missing collision agents for allowed pairs when the island wakes.
 // Replaces shared deactivators with individual ones. The pair filter can enable a search for the
-// time of first contact only if at least one body is neither fixed nor keyframed.
+// time of first contact only if at least one body is neither fixed nor keyframed (driven by a prescribed motion).
 // @retail 0x278b60
 void c_havok_island_listener::on_island_activated(s_havok_island_collision_view *island)
 {
@@ -521,16 +505,16 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 				*(char *)&((c_havok_rigid_body *)second_body)->material_kind]->create(first, second, dispatch);
 			dispatch = island->context->dispatch;
 			s_havok_collision_dispatch_table *table = dispatch->table;
-			// Each overlap body starts with the shape pointer used to select the pair's agent.
-			long first_shape = (*(c_havok_shape_type_query **)first)->type();
-			long second_shape = (*(c_havok_shape_type_query **)second)->type();
+			// The overlap view leaves the shape pointer unnamed. It comes first on each contact side.
+			long first_shape = ((s_havok_contact_shape *)first)->shape->type();
+			long second_shape = ((s_havok_contact_shape *)second)->shape->type();
 			t_havok_collision_agent_factory create = table->callbacks[first_shape * k_dispatch_shape_count + second_shape];
 			s_havok_collision_pair_entry *destination = &island->entries[i];
 			destination->agent = create(first, second, dispatch, owner);
-			c_havok_pair_agent **resource = &island->entries[i].agent;
+			c_havok_pair_agent **agent_slot = &island->entries[i].agent;
 
 			// Only an agent with a contact manager can start the first-contact time search.
-			if (*resource && (*resource)->owner)
+			if (*agent_slot && (*agent_slot)->owner)
 			{
 				// The original looks up both bodies again after creating the agent.
 				hkRigidBody *active_first = first->type == _havok_collidable_kind_rigid_body ? (hkRigidBody *)first->entity : NULL;
@@ -548,7 +532,7 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 			}
 			else
 			{
-				*resource = NULL;
+				*agent_slot = NULL;
 				owner->finish();
 			}
 		}
@@ -668,19 +652,6 @@ bool havok_island_entity_iterator_next(s_havok_island_entity_iterator *iterator)
 	return result;
 }
 
-// The motion kind follows the five stepping and solver operations in c_motion_dispatch.
-class c_havok_motion_type_query
-{
-public:
-	virtual void unused_destructor_slot() {}
-	virtual void unused_integrate_slot() {}
-	virtual void unused_apply_accumulated_slot() {}
-	virtual void unused_write_state_slot() {}
-	virtual void unused_read_state_slot() {}
-	virtual void unused_output_size_slot() {}
-	virtual long type() { return 0; }
-};
-
 // Allows a first-contact time search for two rigid bodies if either is fixed or keyframed.
 // Otherwise both need components, and only the first object's type matters. A vehicle
 // in that position rules out the search.
@@ -693,8 +664,8 @@ bool c_havok_component_listener::test(s_havok_overlap_body *first, s_havok_overl
 	if (first_body && second_body)
 	{
 		if (first_body->m_fixed || second_body->m_fixed ||
-			((c_havok_motion_type_query *)first_body->m_motion)->type() == _havok_motion_kind_keyframed ||
-			((c_havok_motion_type_query *)second_body->m_motion)->type() == _havok_motion_kind_keyframed)
+			first_body->m_motion->kind_code() == _havok_motion_kind_keyframed ||
+			second_body->m_motion->kind_code() == _havok_motion_kind_keyframed)
 			result = true;
 		else
 		{
@@ -728,7 +699,7 @@ bool c_havok_component_listener::test(s_havok_overlap_body *first, s_havok_overl
 // One side of a contact. A shape inside another one has a parent; the outermost one knows the entity.
 struct s_havok_contact_body_link
 {
-	void *shape;
+	c_havok_impact_shape_view *shape;
 	long key;
 	s_havok_query_placement *placement;
 	s_havok_contact_body_link *parent;
@@ -800,11 +771,11 @@ void c_havok_component_listener::on_contact_added(void *event)
 			if (added->receiving_entity == first_body)
 				havok_component_record_contact_and_impact(this, false, first_scale, added->contact_manager, added->contact_id,
 					(s_havok_material_body *)added->body_a, (s_havok_material_body *)added->second_body,
-					first_body, other_body, (c_havok_impact_shape_view **)added->second_body);
+					first_body, other_body, &added->second_body->shape);
 			else
 				havok_component_record_contact_and_impact(this, true, other_scale, added->contact_manager, added->contact_id,
 					(s_havok_material_body *)added->second_body, (s_havok_material_body *)added->body_a,
-					other_body, first_body, (c_havok_impact_shape_view **)added->body_a);
+					other_body, first_body, &added->body_a->shape);
 		}
 	}
 }

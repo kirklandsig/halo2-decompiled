@@ -2,10 +2,13 @@
 // Havok (third-party physics library): the closest points and the overlap test of two capsules.
 // Both compare the distance between the two finite segments with the sum of their radii. The closest points
 // query includes gaps up to the tolerance. The overlap query excludes even exact tangency.
+// A capsule is a line segment thickened by its radius, with round ends.
 // Start with havok_capsule_capsule_report_contact for the closest points or
 // havok_capsule_capsule_penetrations for overlap.
 // Each query records start and end times when the timing buffer has room.
 
+#include "havok_shuffle_orders.h"
+#include "havok_collection_queries.h"
 #include "havok_segment_closest_points.h"
 #include "havok_shape_type_names.h"
 #include "havok_timer_marks.h"
@@ -17,16 +20,20 @@
 // Use the cross product as the normal only when its squared length exceeds 2^-23.
 #define k_minimum_cross_length_squared 1.192092896e-07f
 
-static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] =
+{
+	k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask,
+	k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask
+};
 
 // Transforms a point from body space to world space as c_transformed_point::transform does.
 // Throughout this file, shuffle masks 0, 0x55 and 0xaa repeat x, y and z respectively in all four lanes.
 inline __m128 havok_capsule_capsule_place_point(c_query_transform const *transform, __m128 const *point)
 {
 	__m128 local_point = *point;
-	__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), transform->position);
-	__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(local_point, local_point, 0x55));
-	__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(local_point, local_point, 0x00));
+	__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(local_point, local_point, k_shuffle_splat_z)), transform->position);
+	__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(local_point, local_point, k_shuffle_splat_y));
+	__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(local_point, local_point, k_shuffle_splat_x));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
@@ -76,10 +83,10 @@ public:
 // in y, z, x order and z, x, y order respectively. Both leave the fourth component in place.
 inline __m128 havok_capsule_capsule_cross(__m128 a, __m128 b)
 {
-	__m128 b_yzx = _mm_shuffle_ps(b, b, 0xc9);
-	__m128 b_zxy = _mm_shuffle_ps(b, b, 0xd2);
-	__m128 a_zxy = _mm_shuffle_ps(a, a, 0xd2);
-	__m128 a_yzx = _mm_shuffle_ps(a, a, 0xc9);
+	__m128 b_yzx = _mm_shuffle_ps(b, b, k_shuffle_yzx);
+	__m128 b_zxy = _mm_shuffle_ps(b, b, k_shuffle_zxy);
+	__m128 a_zxy = _mm_shuffle_ps(a, a, k_shuffle_zxy);
+	__m128 a_yzx = _mm_shuffle_ps(a, a, k_shuffle_yzx);
 	__m128 second = _mm_mul_ps(a_zxy, b_yzx);
 	return _mm_sub_ps(_mm_mul_ps(a_yzx, b_zxy), second);
 }
@@ -87,7 +94,7 @@ inline __m128 havok_capsule_capsule_cross(__m128 a, __m128 b)
 // The first component receives the sum of x, y and z.
 inline __m128 havok_capsule_capsule_sum_xyz(__m128 const &vector)
 {
-	return _mm_add_ss(_mm_shuffle_ps(vector, vector, 0xaa), _mm_add_ss(_mm_shuffle_ps(vector, vector, 0x55), vector));
+	return _mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_splat_z), _mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_splat_y), vector));
 }
 
 // The dot product ignores the fourth component.
@@ -98,10 +105,11 @@ inline float havok_capsule_capsule_dot(__m128 const &a, __m128 const &b)
 	return result;
 }
 
+// Copies the scalar into all four lanes for vector multiplication.
 inline __m128 havok_capsule_capsule_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, k_shuffle_splat_x);
 }
 
 // Reports a contact within tolerance on the second capsule, normally pointing toward the first.
@@ -229,7 +237,7 @@ normalize:
 			__m128 const inverse = _mm_rsqrt_ss(sum);
 			__m128 const correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(sum, inverse), inverse));
 			__m128 const scale = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse), correction);
-			head.contact.normal = _mm_mul_ps(_mm_shuffle_ps(scale, scale, 0), normal);
+			head.contact.normal = _mm_mul_ps(_mm_shuffle_ps(scale, scale, k_shuffle_splat_x), normal);
 		}
 		head.contact.point = _mm_add_ps(closest.first_point,
 			_mm_mul_ps(havok_capsule_capsule_splat(capsule_b->radius - distance), head.contact.normal));

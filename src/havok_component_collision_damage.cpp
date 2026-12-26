@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Applies collision damage to the object itself, the fixed or keyframed objects it hits and breakable
    surfaces of the level. Start with havok_component_apply_collision_damage. It also decides when the
-   object takes the damage owner of a faster object that hits it. */
+   object takes the damage owner of a faster object that hits it. Keyframed objects follow
+   prescribed motion. The damage owner identifies who gets credit for the damage. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -10,6 +11,7 @@
 #include "havok_components.h"
 #include "collision_damage_entry.h"
 #include "object_tag_definitions.h"
+#include "model_tag.h"
 #include <float.h>
 #include "havok_component_collision_damage.h"
 #include "damage.h"
@@ -48,12 +50,6 @@ struct s_struck_object_header
 	byte type;
 	byte unknown04[4];
 	s_struck_object *object;
-};
-
-struct s_model_damage_info_view
-{
-	byte unknown00[0x60];
-	long damage_info_count;
 };
 
 /* A fixed or keyframed hit keeps the impulse of this contact and the strongest world impulse seen so far. */
@@ -297,7 +293,7 @@ void havok_component_apply_collision_damage(long component_index)
 		   As in the original, even the initial zero object_impulse passes the impulse test. */
 		if ((world_impulse >= k_minimum_collision_impulse || object_impulse >= 0.0f) && !TEST_FIELD_BIT(object->body_depleted) &&
 			definition->model_tag_index != NONE &&
-			((s_model_damage_info_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes)->damage_info_count > 0)
+			((s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes)->damage_info_count > 0)
 		{
 			long object_contact_index = NONE;
 			long contact_index = NONE;

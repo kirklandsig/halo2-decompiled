@@ -2,9 +2,11 @@
 // Havok casts a segment against a capsule. Start with havok_capsule_cast_segment.
 // Its two searches find the closest points of two infinite lines and the point on a segment
 // closest to a given point.
+// The capsule has a cylindrical side and a hemisphere at each end.
 // The shuffle masks 0, 0x55 and 0xaa repeat the first, second and third components respectively
 // in all four lanes.
 
+#include "havok_shuffle_orders.h"
 #include "havok_shape_type_names.h"
 #include "havok_tag_shape_queries.h"
 #include "havok_dot_products.h"
@@ -51,10 +53,10 @@ void c_havok_line_pair_query::havok_lines_closest_points(__m128 const *first_poi
 	*second_fraction = second;
 	__m128 const first_scale = _mm_set_ss(*first_fraction);
 	__m128 const first_on_line = _mm_add_ps(*first_point,
-		_mm_mul_ps(_mm_shuffle_ps(first_scale, first_scale, 0), *first_direction));
+		_mm_mul_ps(_mm_shuffle_ps(first_scale, first_scale, k_shuffle_splat_x), *first_direction));
 	__m128 const second_scale = _mm_set_ss(second);
 	__m128 const second_on_line = _mm_add_ps(*second_point,
-		_mm_mul_ps(_mm_shuffle_ps(second_scale, second_scale, 0), *second_direction));
+		_mm_mul_ps(_mm_shuffle_ps(second_scale, second_scale, k_shuffle_splat_x), *second_direction));
 	__m128 const offset = _mm_sub_ps(first_on_line, second_on_line);
 	*first_closest = first_on_line;
 	*second_closest = second_on_line;
@@ -78,8 +80,8 @@ void c_havok_segment_point_query::havok_segment_closest_point(__m128 const &poin
 	__m128 const direction = _mm_sub_ps(segment_end, segment_start);
 	__m128 const product = _mm_mul_ps(direction, _mm_sub_ps(segment_start, point));
 	float along;
-	_mm_store_ss(&along, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&along, _mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_splat_y), product)));
 	float length_squared;
 	havok_vector_store_dot3(&length_squared, direction, direction);
 	if ((along = -along) <= 0.0f)
@@ -93,7 +95,7 @@ void c_havok_segment_point_query::havok_segment_closest_point(__m128 const &poin
 	else
 	{
 		__m128 const single = _mm_set_ss(along / length_squared);
-		out = _mm_add_ps(segment_start, _mm_mul_ps(_mm_shuffle_ps(single, single, 0), direction));
+		out = _mm_add_ps(segment_start, _mm_mul_ps(_mm_shuffle_ps(single, single, k_shuffle_splat_x), direction));
 	}
 }
 
@@ -130,7 +132,7 @@ struct s_havok_capsule_cap_ray
 __forceinline __m128 havok_capsule_ray_length_squared(__m128 const &value)
 {
 	__m128 const product = _mm_mul_ps(value, value);
-	return _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product));
+	return _mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_splat_z), _mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_splat_y), product));
 }
 
 // one over the square root of the first term, an estimate refined by one Newton step
@@ -152,6 +154,7 @@ __forceinline __m128 havok_capsule_direction_inverse_sqrt(__m128 const &value)
 	return _mm_mul_ss(_mm_mul_ss(half, estimate), _mm_sub_ss(three, _mm_mul_ss(_mm_mul_ss(value, estimate), estimate)));
 }
 
+// Gives the point at the supplied fraction of the way from start to end.
 __forceinline __m128 havok_capsule_interpolate_point(__m128 const &start, __m128 const &end, float fraction)
 {
 	__m128 const scale = _mm_set_ps1(fraction);
@@ -209,7 +212,7 @@ s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment
 	{
 		__m128 const sum = havok_capsule_ray_length_squared(axis);
 		__m128 scale = havok_capsule_direction_inverse_sqrt(sum);
-		scale = _mm_shuffle_ps(scale, scale, 0);
+		scale = _mm_shuffle_ps(scale, scale, k_shuffle_splat_x);
 		axis_direction = _mm_mul_ps(scale, axis);
 		float length;
 		_mm_store_ss(&length, _mm_mul_ss(sum, scale));
@@ -242,13 +245,13 @@ s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment
 	{
 		// The side is hit: the normal points from the axis to the entry point.
 		s_havok_simd_scalar const fraction(entry_along / axis_length);
-		__m128 const scale = _mm_shuffle_ps(fraction.scalar, fraction.scalar, 0);
+		__m128 const scale = _mm_shuffle_ps(fraction.scalar, fraction.scalar, k_shuffle_splat_x);
 		__m128 const second = _mm_mul_ps(scale, capsule_end);
 		__m128 const first = _mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, scale), capsule_start);
 		__m128 const on_axis = _mm_add_ps(first, second);
 		__m128 const outward = _mm_sub_ps(entry, on_axis);
 		__m128 const inverse = havok_capsule_normal_inverse_sqrt(havok_capsule_ray_length_squared(outward));
-		hit->normal = _mm_mul_ps(_mm_shuffle_ps(inverse, inverse, 0), outward);
+		hit->normal = _mm_mul_ps(_mm_shuffle_ps(inverse, inverse, k_shuffle_splat_x), outward);
 		hit->fraction = ray_fraction;
 		hit->part = NONE;
 		return s_havok_sphere_cast_answer(true);

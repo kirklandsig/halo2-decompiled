@@ -37,14 +37,19 @@ struct s_havok_rigid_constraint_description : s_havok_constraint_description
 	s_havok_rigid_constraint_description();
 };
 
+/* Each solver row handles one direction of force or torque. A contact normal starts a new
+   operation or joins the preceding normal in a two-row operation. */
+#define k_havok_contact_row_starts_operation 0
+#define k_havok_contact_row_pairs_with_previous 1
+
 /* Each row of a joint has a result that starts at zero. The stride is in bytes. */
 #define k_havok_solver_result_stride 8
 
 struct s_havok_solver_result
 {
 	float impulse;
-	float internal;
-	s_havok_solver_result() : impulse(0.0f), internal(0.0f) {}
+	float error; // Friction rows multiply this by the solver's error scale
+	s_havok_solver_result() : impulse(0.0f), error(0.0f) {}
 };
 
 class hkEntity;

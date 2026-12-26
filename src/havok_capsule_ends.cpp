@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): setting a capsule from its description, and finding the end of a
 // capsule's segment that lies furthest along a direction.
+// The capsule covers all points within its radius of that segment.
+#include "havok_shuffle_orders.h"
 #include "havok_capsule_description.h"
 #include "havok_shape_vertex_layout.h"
 #include "physics_part_tables.h"
@@ -19,6 +21,7 @@ void c_havok_capsule_description_view::havok_capsule_set_description(s_havok_cap
 {
 	((c_havok_shape_user_value *)this)->havok_shape_set_user_value(&description->user_value);
 	endpoint_a = description->endpoint_a;
+	// The description supplies the radius as its raw 32 bits.
 	((long *)&endpoint_a)[3] = description->radius_or_child;
 	endpoint_b = description->endpoint_b;
 	((long *)&endpoint_b)[3] = description->radius_or_child;
@@ -35,8 +38,8 @@ void c_physics_capsule_shape::get_support(__m128 const *direction, __m128 *out) 
 	__m128 const end = endpoint_b;
 	__m128 product = _mm_mul_ps(_mm_sub_ps(end, start), *direction);
 	float dot;
-	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_splat_y), product)));
 	long end_offset;
 	if (dot < 0.0f)
 	{

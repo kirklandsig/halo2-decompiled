@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Builds the rigid bodies of a physics component from the physics model of its object, and picks the main
-// one.
+// one. havok_component_build_from_model groups the bodies and havok_component_select_main_body
+// chooses the one that supplies the object pose and builds the joints.
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "havok_components.h"
@@ -22,6 +23,17 @@ enum
 {
 	k_maximum_assembled_bodies = 32,
 	k_maximum_signed_long = 0x7fffffff
+};
+
+// The tag numbers its motion modes separately from the motion kinds used by Havok.
+enum
+{
+	_model_body_simulation_sphere = 0,
+	_model_body_simulation_scaled_sphere = 1,
+	_model_body_simulation_diagonal_inertia = 2,
+	_model_body_simulation_mean_velocity = 3,
+	_model_body_simulation_keyframed = 4,
+	_model_body_simulation_fixed = 5
 };
 
 /* s_physics_model_node::flags. The bodies of such a node keep their own motion when the rest is keyframed. */
@@ -87,7 +99,7 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
  s_physics_body_groups body_groups;
  // The byte sum matches the original's code.
  s_object_header_datum *object_header = (s_object_header_datum *)(g_object_headers->data +
-  (component->object_index & 0xffff) * (long)sizeof(s_object_header_datum));
+  (component->object_index & k_record_pool_index_mask) * (long)sizeof(s_object_header_datum));
  // Outside the active set, only machines can keep nonfixed bodies.
  if (!(object_header->flags & k_object_header_active) && !((1 << object_header->type) & k_object_machine_flag))
   all_fixed = true;
@@ -110,16 +122,17 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
   {
    s_havok_model_body_definition *definition = &tables->rigid_bodies[definition_index];
    long motion_kind;
+   // Keyframed bodies follow prescribed motion.
    // The model's simulation mode gives the kind of motion. Modes 0 through 3 move freely. all_fixed takes
    // precedence. all_keyframed leaves fixed bodies unchanged and those whose node keeps its motion.
    switch (definition->simulation_mode)
    {
-   case 0: motion_kind = _havok_motion_kind_sphere; break;
-   case 1: motion_kind = _havok_motion_kind_scaled_sphere; break;
-   case 2: motion_kind = _havok_motion_kind_diagonal_inertia; break;
-   case 3: motion_kind = _havok_motion_kind_mean_velocity; break;
-   case 4: motion_kind = _havok_motion_kind_keyframed; break;
-   case 5: motion_kind = _havok_motion_kind_fixed; break;
+   case _model_body_simulation_sphere: motion_kind = _havok_motion_kind_sphere; break;
+   case _model_body_simulation_scaled_sphere: motion_kind = _havok_motion_kind_scaled_sphere; break;
+   case _model_body_simulation_diagonal_inertia: motion_kind = _havok_motion_kind_diagonal_inertia; break;
+   case _model_body_simulation_mean_velocity: motion_kind = _havok_motion_kind_mean_velocity; break;
+   case _model_body_simulation_keyframed: motion_kind = _havok_motion_kind_keyframed; break;
+   case _model_body_simulation_fixed: motion_kind = _havok_motion_kind_fixed; break;
    default: __assume(0);
    }
    if (all_fixed)
