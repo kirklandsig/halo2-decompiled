@@ -200,7 +200,9 @@ STRICT = ("windows/strict_system.h", "-DPORT_STRICT_SYSTEM", "windows/strict_sys
 STRICT_LINK = ["/IGNORE:4217"]
 # the calls a test puts its own in place of: log_test.cpp makes the one that cuts the log slow, files_test.cpp has Windows
 # name no folder for the user and a disk that has no room
-WRAPS = {"saves_test.cpp": ["/WRAP:" + call for call in saves_test.WINDOWS_WRAPS],
+CLOCK_WRAPS = ["/WRAP:port_host_clock_gettime", "/WRAP:port_host_nanosleep"]     # test_clock.h
+WRAPS = {"gamepad_script_test.cpp": CLOCK_WRAPS,
+         "saves_test.cpp": ["/WRAP:" + call for call in saves_test.WINDOWS_WRAPS],
          "log_test.cpp": ["/WRAP:port_host_ftruncate"],
          "times_test.cpp": ["/WRAP:port_host_localtime_r"],
          "drives_test.cpp": ["/WRAP:port_host_unlink", "/WRAP:port_player_say_end"],

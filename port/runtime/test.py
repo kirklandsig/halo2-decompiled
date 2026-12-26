@@ -180,7 +180,9 @@ LINUX_TEST_RUNS = {
 LINUX_TEST_STATUS = {**output_checks.DRIVES_STATUS, **output_checks.PLACES_STATUS, **output_checks.FINISH_STATUS,
                      "window": -2, "crash": -11}
 # the calls that a test puts its own in place of, by the linker's --wrap
-LINUX_TEST_WRAPS = {"places_test.cpp": ["personality", "execve", "memfd_create"], "player_test.cpp": ["getpeername", "getpwuid_r"],
+CLOCK_WRAPS = ["__clock_gettime64", "__nanosleep64"]     # test_clock.h
+LINUX_TEST_WRAPS = {"gamepad_script_test.cpp": CLOCK_WRAPS,
+                    "places_test.cpp": ["personality", "execve", "memfd_create"], "player_test.cpp": ["getpeername", "getpwuid_r"],
                     "log_test.cpp": ["ftruncate64"],
                     "drives_test.cpp": ["unlink", "port_player_say_end"],
                     "settings_file_test.cpp": ["fsync", "close", "ftruncate64"],
