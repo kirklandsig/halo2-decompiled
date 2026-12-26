@@ -1594,18 +1594,6 @@ bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excl
 
 short g_havok_entity_iteration_depth;
 
-struct s_havok_world_islands;
-struct s_havok_island_entity_iterator
-{
-    byte unknown00;
-    bool second;
-    byte unknown02[2];
-    long group;
-    long index;
-    s_havok_world_islands *groups;
-    long mode;
-};
-
 class c_physics_statistics_allocator
 {
 public:
@@ -1644,7 +1632,7 @@ void __stdcall havok_report_statistics(long flags)
     s_havok_island_entity_iterator iterator;
     iterator.groups = (s_havok_world_islands *)g_physics_simulation_world;
     iterator.mode = _havok_island_walk_active;
-    iterator.second = false;
+    iterator.visiting_inactive_islands = false;
     iterator.group = NONE;
     iterator.index = NONE;
     iterator.unknown00 = 1;
@@ -1653,7 +1641,7 @@ void __stdcall havok_report_statistics(long flags)
         ++active_entities;
     iterator.groups = (s_havok_world_islands *)g_physics_simulation_world;
     iterator.mode = _havok_island_walk_inactive;
-    iterator.second = false;
+    iterator.visiting_inactive_islands = false;
     iterator.group = NONE;
     iterator.index = NONE;
     iterator.unknown00 = 1;

@@ -10,6 +10,7 @@
 #include "havok_boolean.h"
 #include "havok_motion_kinds.h"
 #include "havok_referenced_objects.h"
+#include "havok_growable_array.h"
 #include "game_time_step.h"
 #include <xmmintrin.h>
 
@@ -65,7 +66,8 @@ struct s_havok_array
 	dword capacity_and_flags;
 };
 
-/* The property list that links a physics entity back to the game. */
+/* The world retains a queued entity even if it has left its island.
+   The property list links the entity back to the game. */
 class hkEntity
 {
 public:
@@ -74,11 +76,18 @@ public:
 	/* Appends only if the key is absent. Erase an existing key before replacing its value. */
 	void entity_property_put(dword key, s_havok_property_word value);
 
-	byte unknown00[0x30];
+	byte unknown00[6];
+	unsigned short reference_count;
+	byte unknown08[0x30 - 8];
 	s_havok_entity_property *m_properties;
 	long m_property_count;
 	dword m_property_capacity;
+	byte unknown3c[0x44 - 0x3c];
+	void *island;
 };
+CHECK_OFFSET(hkEntity, reference_count, 0x6);
+CHECK_OFFSET(hkEntity, m_properties, 0x30);
+CHECK_OFFSET(hkEntity, island, 0x44);
 
 /* Returns zero if the entity lacks the property. */
 inline long havok_entity_property_get(hkEntity const *entity, dword key)
@@ -121,6 +130,8 @@ struct hkRotation
 	hkVector4 m_col1;
 	hkVector4 m_col2;
 };
+CHECK_SIZE(hkVector4, 0x10);
+CHECK_SIZE(hkRotation, 0x30);
 
 /* A rigid pose combines the rotation with a translation in world units. */
 struct hkTransform
@@ -257,6 +268,8 @@ public:
 	long m_entity_count;
 };
 
+HAVOK_GROWABLE_ARRAY(s_havok_pending_entity_removals, hkEntity *);
+
 /* The game walks the active islands of the simulation world. */
 class hkWorld
 {
@@ -267,11 +280,16 @@ public:
 	hkEntity *entity_world_insert(hkEntity *entity);
 	/* Moves the island to the inactive list before notifying listeners. */
 	void havok_world_deactivate_island(c_havok_body_group *island);
+	void havok_world_flush_entity_removals();
+	void havok_world_flush_deactivation_requests();
 
 	byte unknown00[8];
 	c_havok_body_group **m_islands;
 	long m_island_count;
+	byte unknown10[0xf0 - 0x10];
+	s_havok_pending_entity_removals pending_removals;
 };
+CHECK_OFFSET(hkWorld, pending_removals, 0xf0);
 
 /* havok_flag marks objects counted in g_havok_object_count. */
 struct s_havok_object

@@ -1,6 +1,6 @@
 // World teardown detaches physics components from game objects and updates the count of attached objects.
 #include "havok_floating_point.h"
-#include "havok_step_timing.h"
+#include "havok_world_step.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -32,11 +32,6 @@ struct s_havok_object_iterator
 {
  s_object *current;
  s_object_table_cursor walk_state;
-};
-class c_havok_world_stepper
-{
-public:
- void havok_world_simulate_step(s_havok_step_timing const *timing);
 };
 
 PRIVATE __forceinline void havok_object_uncount(long object_index)

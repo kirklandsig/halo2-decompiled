@@ -4,6 +4,7 @@
 #ifndef HAVOK_ISLAND_GROUPS_H
 #define HAVOK_ISLAND_GROUPS_H
 #include "havok_growable_array.h"
+#include "layout_checks.h"
 
 /* During export, written counts the indices already filled out of the group's full size. */
 struct s_havok_island_group_members
@@ -71,5 +72,32 @@ private:
 	/* Return the root of the body at top and shorten the path to it. */
 	long root(long top);
 };
+
+class c_havok_action_body_source;
+struct s_havok_connectivity_constraint;
+struct s_havok_island_overlap_link;
+struct s_havok_body_connection_list;
+
+/* Actions, constraints and overlapping pairs link movable bodies in the same island. */
+class c_havok_island_connectivity
+{
+public:
+	char unknown0[0x4c];
+	c_havok_action_body_source **actions;
+	long action_count;
+	char unknown54[4];
+	s_havok_connectivity_constraint **constraints;
+	long constraints_used;
+	char unknown60[8];
+	s_havok_island_overlap_link *links;
+	long link_count;
+
+	long actions_used() const { return action_count; }
+	void havok_island_list_connected_bodies(s_havok_body_connection_list *pairs) const;
+};
+
+CHECK_OFFSET(c_havok_island_connectivity, actions, 0x4c);
+CHECK_OFFSET(c_havok_island_connectivity, constraints, 0x58);
+CHECK_OFFSET(c_havok_island_connectivity, links, 0x68);
 
 #endif

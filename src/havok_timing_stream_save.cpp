@@ -32,17 +32,6 @@ static char const *g_havok_timing_stream_open_label = "Ii";
 extern char const g_havok_timing_end_label[] = "Fd";
 char const *g_havok_timing_stream_close_label = g_havok_timing_end_label;
 
-class c_havok_timing_recorder : public c_havok_timing_label_store
-{
-public:
-	long field_18;
-	long field_1c;
-	char const *first_label;
-	char const *second_label;
-
-	void havok_timing_save_marks();
-};
-
 // The first character of each label determines the mark size. An unknown tag, less than 1 KiB free,
 // or too little space for the complete block stops the save. Labels already copied remain in the store.
 // @retail 0x2d8ab0

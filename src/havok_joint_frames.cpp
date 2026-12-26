@@ -2,6 +2,7 @@
 // Joint frames locate the pivot on each body and define the directions the joint can move.
 // The extra indirection through parameter addresses matches the original code.
 #include "base_definitions.h"
+#include "havok_constraint_builders.h"
 #include "havok_components.h"
 #include <math.h>
 
@@ -153,12 +154,6 @@ void s_havok_hinge_frames::havok_hinge_frames_initialize(hkRigidBody *first_body
 	havok_vector_normalize(&first_perpendicular_a);
 	second_perpendicular_a = havok_vector_cross_product(axle_a, first_perpendicular_a);
 }
-
-struct s_havok_rotation_matrix
-{
-	hkRotation field_0;
-	void havok_rotation_multiply(hkRotation const *left, hkRotation const *right);
-};
 
 struct s_havok_prismatic_frames
 {

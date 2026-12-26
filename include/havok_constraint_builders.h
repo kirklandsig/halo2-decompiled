@@ -18,12 +18,17 @@ struct c_transformed_point
 	void transform(void const *matrix, __m128 const *point);
 };
 
-/* Stores the product of the two rotations, left times right. The destination must be separate from left. */
+/* Three columns hold a rotation or an inertia tensor. */
 struct s_havok_rotation_matrix
 {
 	hkRotation columns;
+	/* The destination for left times right must be separate from left. */
 	void havok_rotation_multiply(hkRotation const *left, hkRotation const *right);
+	void havok_rotation_multiply_by_transpose(hkRotation const *left, hkRotation const *right);
+	/* Expresses the tensor in the new frame by computing R * M * R^T. */
+	void havok_tensor_turn_by_rotation(hkRotation const *rotation);
 };
+CHECK_SIZE(s_havok_rotation_matrix, 0x30);
 
 /* The builder uses c_query_transform at motion offset 0x80. s_havok_joint_body_view
    in havok_joint_solver.h reads the same transform as vector columns. */

@@ -2,8 +2,7 @@
 // Ray and box casts find possible collisions by crossing sorted endpoints in order of travel.
 // A collector can shorten a cast after each hit.
 #include <float.h>
-#include "havok_sweep_quantization.h"
-#include "havok_referenced_objects.h"
+#include "havok_sweep_search.h"
 #include <math.h>
 
 struct s_havok_byte_array
@@ -84,34 +83,6 @@ __forceinline int havok_sweep_cast_earliest_axis(float const *times)
 	}
 	return times[1] < times[2] ? 1 : 2;
 }
-
-struct s_havok_long_array
-{
-	long *data;
-	long size;
-	unsigned long capacity_and_flags;
-
-	s_havok_long_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
-	~s_havok_long_array()
-	{
-		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
-		{
-			g_havok_block_allocator->release_block(data,
-				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long),
-				k_havok_array_block_tag);
-		}
-	}
-};
-
-// The allocator supplies temporary storage from its stack area.
-struct s_havok_stack_long_array : s_havok_long_array
-{
-	long *stack_block;
-	long stack_capacity;
-
-	s_havok_stack_long_array(long capacity);
-	~s_havok_stack_long_array();
-};
 
 // The rays share a start point. The stride gives the byte distance between successive ends.
 // A null axes pointer selects the full sweep.

@@ -692,35 +692,6 @@ void __cdecl havok_island_merge_end_tracking(s_havok_island_overflow_state *isla
 	}
 }
 
-struct s_havok_island_entities
-{
-	byte unknown00[0x40];
-	long count;
-};
-
-struct s_havok_world_islands
-{
-	byte unknown00[8];
-	s_havok_island_entities **active_islands;
-	long active_island_count;
-	long unknown10;
-	s_havok_island_entities **inactive_islands;
-	long inactive_island_count;
-};
-
-// The place in a walk over all bodies. A walk starts with group and index NONE and visiting_inactive_islands false. mode is 0
-// for the active islands, 1 for the inactive ones and 2 for both; group is the island and index the body.
-struct s_havok_island_entity_iterator
-{
-	byte unknown00;
-	bool visiting_inactive_islands;
-	byte unknown02[2];
-	long group;
-	long index;
-	s_havok_world_islands *groups;
-	long mode;
-};
-
 // Goes on to the next body and skips empty islands. Returns false at the end of the walk.
 // @retail 0x2797a0
 bool havok_island_entity_iterator_next(s_havok_island_entity_iterator *iterator)
