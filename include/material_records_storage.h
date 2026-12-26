@@ -22,6 +22,13 @@ struct s_bit_vector_pool;
 /* The last index is k_no_depth_group, so only the preceding slots can hold groups. */
 enum { k_depth_group_limit = 1 << k_visible_entry_depth_group_bits };
 
+/* Submitting an object and its children can start a camouflage or overlay group. */
+enum e_depth_group_type
+{
+	_depth_group_camouflage = 1,  /* drawn over a copy of the screen, several groups at once */
+	_depth_group_overlay = 3,  /* with an overlay from a function of the object, one by one */
+};
+
 /* The material override supplies the depth, world position and screen rectangle.
    A camouflage draw can take unused groups of any type whose rectangles miss all those already chosen.
    The renderer sorts them together using their minimum depth and the center of their combined world bounds. */

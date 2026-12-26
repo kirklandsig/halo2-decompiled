@@ -5,6 +5,7 @@
 #define PHYSICS_SHAPE_LIST_H
 
 #include "havok_growable_array.h"
+#include "havok_shape_type_names.h"
 #include "shape_user_value.h"
 #include "allocated_shape_queries.h"
 #include "shape_child_list.h"
@@ -18,8 +19,7 @@ enum
 	k_shape_list_inline_child_count = 4,
 	k_shape_list_capacity_mask = 0x7fffffff,
 	k_shape_list_array_tag = 0x12,
-	k_shape_list_allocation_tag = 0x22,
-	_shape_list_kind = 10
+	k_shape_list_allocation_tag = 0x22
 };
 
 /* The list retains the child shape. It copies the optional collision filter key without
@@ -39,7 +39,8 @@ typedef s_havok_referenced_child s_havok_child_filter_pair;
 HAVOK_GROWABLE_ARRAY(havok_child_pairs, s_havok_child_filter_pair);
 HAVOK_GROWABLE_ARRAY(havok_shape_references, c_havok_referenced_object *);
 
-/* The description stores child shapes and their filters in parallel arrays. */
+/* The description stores child shapes and their filters in parallel arrays. The defaults
+   and cleanup callbacks handle the array storage. s_havok_shape_list_settings reads filter keys. */
 struct s_havok_shape_list_info
 {
 	union
@@ -111,7 +112,7 @@ public:
 	{
 		return ((c_havok_shape_list *)this)->c_havok_shape_list::get_type_descriptor();
 	}
-	virtual long shape_kind() const { return _shape_list_kind; }
+	virtual long shape_kind() const { return _havok_shape_type_list; }
 	/* Combines the child bounds, starting with the first child. The list must be nonempty. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 	{

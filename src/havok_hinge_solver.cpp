@@ -21,7 +21,7 @@ void c_havok_hinge::build(s_havok_solver_input const *input, s_havok_solver_outp
 {
 	// Each solver result occupies eight bytes, one float for the impulse and one for internal use.
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input,
-		(s_havok_joint_operation_cursors *)output, (long)results, 8);
+		(s_havok_joint_operation_cursors *)output, (long)results, k_havok_solver_result_stride);
 	s_havok_joint_body_view const *first_body = (s_havok_joint_body_view const *)body_a;
 	s_havok_joint_body_view const *second_body = (s_havok_joint_body_view const *)body_b;
 	__m128 world_a[k_hinge_body_a_vector_count];

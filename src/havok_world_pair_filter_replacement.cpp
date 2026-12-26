@@ -10,7 +10,7 @@ public:
 	// Slot 0 calls the deleting destructor.
 	virtual void destroy(unsigned int flags) = 0;
 
-	unsigned short memory_size;
+	unsigned short size_and_flags;
 	unsigned short reference_count;
 };
 

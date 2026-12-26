@@ -5,6 +5,7 @@
 
 #include "base_definitions.h"
 #include "main_globals.h"
+#include "main_requests.h"
 #include "party_and_match_sessions.h"
 #include "async.h"
 #include "globals.h"
@@ -204,7 +205,8 @@ void main_request_profile_save(void)
 }
 
 // The game alternates between two checkpoint slots. In a campaign the completion message
-// replaces the save notice for every active local player.
+// replaces the save notice for every active local player, whether or not the write was started
+// or succeeds.
 // @retail 0x12bb20
 void main_perform_checkpoint_save(void)
 {
@@ -240,7 +242,7 @@ extern dword g_input_gamepad_change_grace_start_time;
 #endif
 
 /* launch_data_check_demo appends "xdemo " with a trailing space for a demo disc launch. */
-char g_launch_argument_string[8];
+char g_launch_argument_string[k_launch_argument_capacity];
 
 static inline bool main_bink_playback_active(void)
 {

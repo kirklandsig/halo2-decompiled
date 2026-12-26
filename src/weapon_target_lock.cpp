@@ -17,9 +17,6 @@
 
 enum
 {
-	k_marker_allows_lock = 1,
-	k_marker_tracks_with_shield = 2,
-	k_marker_tracks_always = 0x10,
 	k_biped_tracks_with_shield = 2,
 	k_biped_tracks_always = 4,
 	k_no_target_marker = 0xff,

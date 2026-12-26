@@ -13,7 +13,7 @@
 
 #include "interface_draw_inputs.h"
 
-/* An s_marker_list as the pointer reads it. */
+/* The pointer reads the color bits of s_marker_list as RGB components and never_fades as a bool. */
 struct s_hud_marker_pointer_view
 {
 	bool never_fades;
@@ -28,26 +28,10 @@ struct s_hud_marker_pointer_view
 CHECK_OFFSET(s_hud_marker_pointer_view, primary_color, offsetof(s_marker_list, primary_color));
 CHECK_OFFSET(s_hud_marker_pointer_view, fill_fraction, offsetof(s_marker_list, fill_fraction));
 
-/* An s_hud_marker_icon_placement as the pointer reads it. */
-struct s_hud_marker_pointer_placement
-{
-	real forward_i;
-	real forward_j;
-	real x;
-	real y;
-	real size;
-	bool is_at_edge;
-	byte unknown15[3];
-	real fade;
-	real unknown1c;
-	real scale;
-};
-CHECK_OFFSET(s_hud_marker_pointer_placement, scale, offsetof(s_hud_marker_icon_placement, scale));
-
 /* Draws the pointer of a marker. The result is its scaled height in pixels, or zero if no bitmap is available.
    Even a fully transparent pointer reserves its height. */
 // @retail 0x24e9c7
-real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_marker_pointer_placement const *placement)
+real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_marker_icon_placement const *placement)
 {
 	real result = 0.0f;
 	if (g_hud_tag_settings && marker->label_index >= 0 && marker->label_index < g_hud_tag_settings->label_count)
@@ -94,35 +78,35 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 				long height = (long)((bounds.y1 - bounds.y0) * bitmap->height * scale);
 				long half_width = (long)((bounds.x1 - bounds.x0) * bitmap->width * scale) / 2;
 
-				/* Corners 2 and 3 straddle the marker point at the tip of the pointer.
-				   Corners 0 and 1 lie one pointer height back from them. */
-				point2f points[4];
+				/* The bottom corners straddle the marker point at the tip of the pointer.
+				   The top corners lie one pointer height back from them. */
+				point2f points[k_quad_corner_count];
 				result = (real)height;
 				real offset_x, offset_y;
-				points[0] = *(point2f const *)&placement->x;
+				points[_quad_top_left] = *(point2f const *)&placement->position.x;
 				offset_x = -(placement->forward_i * (real)height);
 				offset_y = -(placement->forward_j * (real)height);
-				points[0].x += offset_x;
-				points[0].y += offset_y;
+				points[_quad_top_left].x += offset_x;
+				points[_quad_top_left].y += offset_y;
 				offset_x = -((real)half_width * across.x);
 				offset_y = -((real)half_width * across.y);
-				points[0].x += offset_x;
-				points[0].y += offset_y;
-				points[1] = *(point2f const *)&placement->x;
+				points[_quad_top_left].x += offset_x;
+				points[_quad_top_left].y += offset_y;
+				points[_quad_top_right] = *(point2f const *)&placement->position.x;
 				offset_x = -(placement->forward_i * (real)height);
 				offset_y = -(placement->forward_j * (real)height);
-				points[1].x += offset_x;
-				points[1].y += offset_y;
-				points[1].x += (real)half_width * across.x;
-				points[1].y += (real)half_width * across.y;
-				points[2] = *(point2f const *)&placement->x;
-				points[2].x += (real)half_width * across.x;
-				points[2].y += (real)half_width * across.y;
-				points[3] = *(point2f const *)&placement->x;
+				points[_quad_top_right].x += offset_x;
+				points[_quad_top_right].y += offset_y;
+				points[_quad_top_right].x += (real)half_width * across.x;
+				points[_quad_top_right].y += (real)half_width * across.y;
+				points[_quad_bottom_right] = *(point2f const *)&placement->position.x;
+				points[_quad_bottom_right].x += (real)half_width * across.x;
+				points[_quad_bottom_right].y += (real)half_width * across.y;
+				points[_quad_bottom_left] = *(point2f const *)&placement->position.x;
 				offset_x = -((real)half_width * across.x);
 				offset_y = -((real)half_width * across.y);
-				points[3].x += offset_x;
-				points[3].y += offset_y;
+				points[_quad_bottom_left].x += offset_x;
+				points[_quad_bottom_left].y += offset_y;
 
 				g_interface_draw_inputs.marker_color = marker->primary_color;
 				g_interface_draw_inputs.secondary_marker_color = marker->secondary_color;

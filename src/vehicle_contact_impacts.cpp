@@ -11,11 +11,6 @@
 #include "game_state_module_callbacks.h"
 #include "havok_component_impacts.h"
 
-enum
-{
-	_impact_quiet = 1
-};
-
 // Reuse a matching impact or make room for one by camera distance.
 // The ground force update handles motion for sounds shared by a material pair.
 // @retail 0x2078f0
@@ -30,7 +25,7 @@ long vehicle_update_contact_impact(long const *object_index, s_impact_data const
 	(void)&braking_or_locked;
 	s_object_common_datum *object = OBJECT_DATUM_AT(*object_index);
 	s_havok_component *component = havok_component_get(object->havok_component_index);
-	long impact_index = havok_component_impact_find(component, (s_havok_impact_contact const *)contact, false);
+	long impact_index = havok_component_impact_find(component, contact, false);
 
 	if (impact_index == NONE)
 	{
@@ -40,14 +35,14 @@ long vehicle_update_contact_impact(long const *object_index, s_impact_data const
 		if (!havok_component_impact_make_room(NONE, component, camera_distance_squared))
 			goto done;
 		impact_index = impact_new(contact, _impact_quiet);
-		s_component_impact_view *impact = &((s_component_impact_view *)g_impacts->data)[impact_index & 0xffff];
+		s_impact *impact = &((s_impact *)g_impacts->data)[impact_index & 0xffff];
 		havok_component_impact_add(component, impact_index);
-		impact->count++;
+		impact->reference_count++;
 	}
 	if (impact_index != NONE && !contact->is_shared_sound)
 	{
-		s_component_impact_view *impact = &((s_component_impact_view *)g_impacts->data)[impact_index & 0xffff];
-		impact_set_contact((s_impact *)impact, contact, slip_direction, excess_slip_speed, braking_or_locked);
+		s_impact *impact = &((s_impact *)g_impacts->data)[impact_index & 0xffff];
+		impact_set_contact(impact, contact, slip_direction, excess_slip_speed, braking_or_locked);
 	}
 done:
 	return impact_index;

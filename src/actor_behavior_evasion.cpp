@@ -624,6 +624,7 @@ bool actor_try_dive_animation(long actor_index, point2f const *heading, short si
 				axis_values[1] = dive_direction.y;
 				break;
 			case _evade_back:
+				// This is the facing of a forward dive, so the backward animation moves away from dive_direction.
 				axis_values[0] = dive_direction.x;
 				axis_values[1] = dive_direction.y;
 				break;

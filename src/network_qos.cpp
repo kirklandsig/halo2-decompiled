@@ -21,13 +21,13 @@ PRIVATE s_record_pool **qos_handle_array(void)
 static __forceinline s_qos_handle *qos_handle_get(long handle)
 {
 	s_record_pool *pool = g_transport_and_bandwidth_globals.qos_attempts;
-	long index = handle & 0xffff;
+	long index = handle & k_record_pool_index_mask;
 
 	if (index < pool->high_water_index)
 	{
 		s_qos_handle *lookup = (s_qos_handle *)(pool->data + pool->size * index);
 
-		if (lookup->salt && lookup->salt == (handle >> 16))
+		if (lookup->salt && lookup->salt == (handle >> k_record_pool_salt_shift))
 		{
 			return lookup;
 		}
@@ -77,7 +77,7 @@ long qos_lookup(long kind, long target_count, long bits_per_second, s_qos_target
 			{
 				// The original reads the pool pointer again after record_pool_allocate assigns a handle.
 				s_qos_handle *lookup =
-					&((s_qos_handle *)g_transport_and_bandwidth_globals.qos_attempts->data)[handle & 0xffff];
+					&((s_qos_handle *)g_transport_and_bandwidth_globals.qos_attempts->data)[handle & k_record_pool_index_mask];
 
 				lookup->state = 1;
 				lookup->qos = qos;
@@ -109,7 +109,7 @@ long qos_service_lookup(void)
 			{
 				// The original reads the pool pointer again after record_pool_allocate assigns a handle.
 				s_qos_handle *lookup =
-					&((s_qos_handle *)g_transport_and_bandwidth_globals.qos_attempts->data)[handle & 0xffff];
+					&((s_qos_handle *)g_transport_and_bandwidth_globals.qos_attempts->data)[handle & k_record_pool_index_mask];
 
 				lookup->state = 1;
 				lookup->qos = qos;

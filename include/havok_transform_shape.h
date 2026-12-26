@@ -13,7 +13,8 @@
 
 enum { k_havok_transform_column_count = 4 };
 
-/* The type factory supplies the child and its placement relative to the parent. */
+/* The factory reads the child pointer and four columns initialized by s_havok_transform_shape_description.
+   The export view in havok_transform_type_get_description.h names each column separately. */
 struct s_havok_transform_shape_input : s_havok_shape_description_header
 {
 	c_havok_reference_counted *child;
@@ -47,8 +48,9 @@ public:
 		/* The PC build frees the fixed size used by the child transform because no size was stored. */
 		g_havok_block_allocator->release_block(object, k_transform_shape_size, block_category);
 #else
+		// This path reads size_and_flags without setting it during allocation or construction, as in the original.
 		g_havok_block_allocator->release_block(object,
-			((c_havok_referenced_object *)object)->memory_size, block_category);
+			((c_havok_referenced_object *)object)->size_and_flags, block_category);
 #endif
 	}
 
@@ -103,12 +105,12 @@ public:
 private:
 	c_physics_transform_shape *part() const
 	{
-		CHECK_LAYOUT(offsetof(c_havok_transform_shape, child) == offsetof(c_physics_transform_shape, owner) &&
+		CHECK_LAYOUT(offsetof(c_havok_transform_shape, child) == offsetof(c_physics_transform_shape, child) &&
 			offsetof(c_havok_transform_shape, transform) == offsetof(c_physics_transform_shape, transform));
 		return (c_physics_transform_shape *)(void *)this;
 	}
 #endif
 };
 
-CHECK_SIZE(c_havok_transform_shape, 0x50);
+CHECK_SIZE(c_havok_transform_shape, c_havok_transform_shape::k_transform_shape_size);
 #endif

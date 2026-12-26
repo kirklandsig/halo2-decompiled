@@ -404,7 +404,7 @@ void light_samples_update(void)
     }
     g_light_transfer_entry_count = 0;
     if (!structure_has_matching_samples()) return;
-    s_light_sample_structure const *source = (s_light_sample_structure const *)g_level_baked_lighting->bsp;
+    s_level_lightmap const *source = g_level_baked_lighting->lighting;
     long count = source->samples.count;
     if (count <= 0) return;
     for (long i = 0; i < count; ++i)
@@ -2654,7 +2654,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 							render_model_index, section_indices, bucket, object_index, 0);
 						if (position)
 						{
-							light_samples_evaluate_at_point((s_light_sample_source const *)(bsp + 0x38), red, green, blue,
+							light_samples_evaluate_at_point((s_light_sample_source const *)(bsp + (long)offsetof(s_level_lightmap, samples)), red, green, blue,
 								layout->order, &g_light_transfer_objects[g_light_transfer_entry_count].scale, position);
 						}
 					}
@@ -2677,7 +2677,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 								render_model_index, section_indices, bucket, object_index, 1);
 							if (position)
 							{
-								light_samples_evaluate_at_point((s_light_sample_source const *)(bsp + 0x38), red, green, blue,
+								light_samples_evaluate_at_point((s_light_sample_source const *)(bsp + (long)offsetof(s_level_lightmap, samples)), red, green, blue,
 									layout->order, &g_light_transfer_objects[g_light_transfer_entry_count].scale, position);
 							}
 						}

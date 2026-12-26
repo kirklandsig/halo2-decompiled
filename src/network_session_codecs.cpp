@@ -458,7 +458,7 @@ struct s_player_message_properties
 {
 	word name[k_session_player_name_length];
 	s_player_appearance appearance;
-	word clan_name[k_clan_name_length];
+	word group_title[k_clan_name_length];
 	s_message_identity clan_id;
 	char team;
 	byte handicap;
@@ -489,12 +489,12 @@ byte player_properties_decode(s_bitstream *stream, void *destination)
 	if (bitstream_read_flag(stream))
 	{
 		bitstream_read_buffer(stream, &properties->clan_id, k_user_id_bits);
-		bitstream_read_wide_string(stream, properties->clan_name, k_clan_name_length);
+		bitstream_read_wide_string(stream, properties->group_title, k_clan_name_length);
 	}
 	else
 	{
 		memset(&properties->clan_id, 0, sizeof(properties->clan_id));
-		memset(properties->clan_name, 0, sizeof(properties->clan_name));
+		memset(properties->group_title, 0, sizeof(properties->group_title));
 	}
 
 	if (bitstream_read_flag(stream))
@@ -574,7 +574,7 @@ bool matchmaking_session_is_valid(const s_session_description_payload *descripti
 bool matchmaking_session_decode(s_bitstream *stream, s_session_description_payload *description)
 {
 	description->version = (short)bitstream_read_number(stream, k_description_version_bits);
-	description->uses_local_transport = (short)bitstream_read_number(stream, k_description_unlisted_bits);
+	description->uses_local_transport = (short)bitstream_read_number(stream, k_description_local_key_bits);
 	description->protocol = bitstream_read_number(stream, k_description_protocol_bits);
 	description->build = bitstream_read_number(stream, k_description_build_bits) - 1;
 	description->compatible_build = bitstream_read_number(stream, k_description_build_bits) - 1;
@@ -629,36 +629,34 @@ bool matchmaking_session_decode_buffer(const byte *reply, long reply_size, s_ses
 	return result;
 }
 
-// The clan and host queries both receive a membership block starting at its version number.
-#define SESSION_MEMBERSHIP(block) ((const s_network_session_membership *)(block))
 #define ASSIGNED_CLAN_ID(block, index) \
-	(((const s_player_message_properties *)SESSION_MEMBERSHIP(block)->players[index].assigned_properties)->clan_id)
+	(((const s_player_message_properties *)(block)->players[index].assigned_properties)->clan_id)
 
 // A party shares a clan only if it has players and every player has the same nonzero clan ID.
 // The two optional flags report missing IDs and conflicting IDs independently.
 // @retail 0x7ed20
-bool session_players_share_group(const s_message_identities *message, s_message_identity *common,
+bool session_players_share_group(const s_network_session_membership *membership, s_message_identity *common,
 	bool *missing_out, bool *different_out)
 {
 	bool found = false;
 	bool missing = false;
 	bool different = false;
 	s_message_identity first_clan_id;
-	dword player_mask = SESSION_MEMBERSHIP(message)->player_mask;
+	dword player_mask = membership->player_mask;
 	for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 	{
 		if (player_mask & (1 << i))
 		{
-			if (memcmp(&ASSIGNED_CLAN_ID(message, i), g_network_empty_identifier, sizeof(first_clan_id)) != 0)
+			if (memcmp(&ASSIGNED_CLAN_ID(membership, i), g_network_empty_identifier, sizeof(first_clan_id)) != 0)
 			{
 				if (found)
 				{
-					if (memcmp(&first_clan_id, &ASSIGNED_CLAN_ID(message, i), sizeof(first_clan_id)) != 0)
+					if (memcmp(&first_clan_id, &ASSIGNED_CLAN_ID(membership, i), sizeof(first_clan_id)) != 0)
 						different = true;
 				}
 				else
 				{
-					first_clan_id = ASSIGNED_CLAN_ID(message, i);
+					first_clan_id = ASSIGNED_CLAN_ID(membership, i);
 					found = true;
 				}
 			}
@@ -709,7 +707,7 @@ bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *add
 // bandwidth minimums and improve on the best upload rate by the configured margin.
 // The upload estimate sets the player limit, subject to the configured minimum.
 // @retail 0x7e100
-void network_session_choose_best_host(long current_host, const s_member_quality_collection *collection,
+void network_session_choose_best_host(long current_host, const s_network_session_membership *membership,
 	long *host_out, long *download_out, long *upload_out, long *player_limit_out)
 {
 	long best_host = NONE;
@@ -718,14 +716,14 @@ void network_session_choose_best_host(long current_host, const s_member_quality_
 	if (current_host != NONE)
 	{
 		best_host = current_host;
-		best_download = SESSION_MEMBERSHIP(collection)->members[current_host].properties.downstream_bandwidth;
-		best_upload = SESSION_MEMBERSHIP(collection)->members[current_host].properties.estimated_bandwidth;
+		best_download = membership->members[current_host].properties.downstream_bandwidth;
+		best_upload = membership->members[current_host].properties.estimated_bandwidth;
 	}
 
-	long member_count = SESSION_MEMBERSHIP(collection)->member_count;
+	long member_count = membership->member_count;
 	for (long i = 0; i < member_count; i++)
 	{
-		const s_session_member *member = &SESSION_MEMBERSHIP(collection)->members[i];
+		const s_session_member *member = &membership->members[i];
 		if ((!g_network_configuration.is_strict_nat_restricted ||
 			member->properties.address_translation_mode != _online_nat_type_strict) &&
 			member->properties.downstream_bandwidth >= g_network_configuration.minimum_host_download &&
@@ -763,15 +761,13 @@ void network_session_choose_best_host(long current_host, const s_member_quality_
 		*player_limit_out = player_limit;
 }
 
-#undef SESSION_MEMBERSHIP
-
 // The host advertises the party and team sizes it can accept. Bit zero in either mask
 // represents one player. The session age is in seconds.
 // @retail 0x7db10
 void matchmaking_session_encode(s_bitstream *stream, const s_session_description_payload *message)
 {
 	stream_write_checked(stream, message->version, k_description_version_bits);
-	stream_write_checked(stream, message->uses_local_transport, k_description_unlisted_bits);
+	stream_write_checked(stream, message->uses_local_transport, k_description_local_key_bits);
 	stream_write_checked(stream, message->protocol, k_description_protocol_bits);
 	stream_write_checked(stream, message->build + 1, k_description_build_bits);
 	stream_write_checked(stream, message->compatible_build + 1, k_description_build_bits);
@@ -941,7 +937,7 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 		bitstream_write_buffer(stream, &properties->clan_id, k_user_id_bits);
 		for (long i = 0; i < k_clan_name_length; i++)
 		{
-			word character = properties->clan_name[i];
+			word character = properties->group_title[i];
 			bitstream_write_number(stream, character, k_wide_character_bits);
 			if (!character)
 				break;
@@ -1007,11 +1003,11 @@ static inline long adjusted_player_level(s_session_summary *summary, long player
 		s_matchmaking_hopper *hopper = matchmaking_hopper_at(hopper_index);
 		if (hopper_index)
 		{
-			long highest = session_summary_get_machine_highest_value(summary, ratings->machine_indices[player_index]);
+			long highest = session_summary_get_party_highest_level(summary, ratings->party_indices[player_index]);
 			if (highest != NONE)
 				// The repeated lookup matches the original code.
-				result = level > matchmaking_hopper_lowest_matched_rating(highest, hopper) ?
-					level : matchmaking_hopper_lowest_matched_rating(highest, hopper);
+				result = level > matchmaking_hopper_lowest_matched_level(highest, hopper) ?
+					level : matchmaking_hopper_lowest_matched_level(highest, hopper);
 		}
 	}
 	return result;
@@ -1049,10 +1045,10 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 		// Clan matches require a clan ID for every party.
 		if (hopper->type == _matchmaking_hopper_type_teams_party_of_team)
 		{
-			for (long i = 0; i < summary->machine_count; i++)
+			for (long i = 0; i < summary->party_count; i++)
 			{
-				if (memcmp(&summary->machine_group_ids[i], g_network_empty_identifier,
-					sizeof(summary->machine_group_ids[i])) == 0)
+				if (memcmp(&summary->party_clan_ids[i], g_network_empty_identifier,
+					sizeof(summary->party_clan_ids[i])) == 0)
 					result = false;
 			}
 		}
@@ -1067,13 +1063,13 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 			out->player_count = summary->player_count;
 			out->rated_count = 0;
 			out->maximum = 0;
-			out->minimum = k_matchmaking_hopper_maximum_rating;
+			out->minimum = k_matchmaking_hopper_maximum_level;
 			out->average = 0;
 			for (long i = 0; i < out->player_count; i++)
 			{
 				long level = summary->hopper_levels[i];
 				out->identities[i] = *(const s_message_identity *)&summary->player_users[i];
-				out->machine_indices[i] = summary->machine_indices[i];
+				out->party_indices[i] = summary->party_indices[i];
 				out->hopper_levels[i] = level;
 				out->hopper_ratings[i] = summary->hopper_ratings[i];
 				out->adjusted_levels[i] = adjusted_player_level((s_session_summary *)summary, i, hopper_index);
@@ -1091,17 +1087,17 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 				out->average /= out->rated_count;
 
 			// Each summary entry is one party. Include guests in its total count but not its level average.
-			s_session_id machine_ids[MAXIMUM_PLAYERS_PER_SESSION];
-			out->group_count = summary->machine_count;
+			s_session_id party_session_ids[MAXIMUM_PLAYERS_PER_SESSION];
+			out->group_count = summary->party_count;
 			for (long j = 0; j < out->group_count; j++)
 			{
-				// The original copies the machine IDs here even though the ratings omit them.
-				machine_ids[j] = summary->machine_ids[j];
+				// The original copies the party session IDs here even though the ratings omit them.
+				party_session_ids[j] = summary->party_session_ids[j];
 				out->averages[j] = out->rated_counts[j] = out->total_counts[j] = 0;
-				out->group_identities[j] = *(const s_message_identity *)&summary->machine_group_ids[j];
+				out->group_identities[j] = *(const s_message_identity *)&summary->party_clan_ids[j];
 				for (long k = 0; k < out->player_count; k++)
 				{
-					if (out->machine_indices[k] == j)
+					if (out->party_indices[k] == j)
 					{
 						long level = out->hopper_levels[k];
 						if (!(out->identities[k].words[k_user_flags_word] & k_user_guest_number_mask))
@@ -1189,7 +1185,7 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 				bool keep_parties_together = matchmaking_hopper_is_party_limited(hopper);
 				if (!balance_teams_by_count(team_count, team_size, matchmaking_hopper_has_party_teams(hopper),
 					matchmaking_hopper_minimum_party_team(hopper), matchmaking_hopper_maximum_party_team(hopper),
-					keep_parties_together, out->player_count, out->machine_indices, &out->imbalance))
+					keep_parties_together, out->player_count, out->party_indices, &out->imbalance))
 					result = false;
 			}
 			else
@@ -1223,7 +1219,7 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 							if (size <= open_slots && balance_teams_can_add(size, team_count, team_size,
 								matchmaking_hopper_has_party_teams(hopper), matchmaking_hopper_minimum_party_team(hopper),
 								matchmaking_hopper_maximum_party_team(hopper), true,
-								matchmaking_hopper_get_maximum_imbalance(hopper), out->player_count, out->machine_indices))
+								matchmaking_hopper_get_maximum_imbalance(hopper), out->player_count, out->party_indices))
 								out->add_mask |= 1 << (size - 1);
 						}
 					}

@@ -42,7 +42,7 @@ void __fastcall game_engine_swap_player_statistics(long first_slot, s_statborg_c
 void __fastcall game_engine_accumulate_round_scores(s_statborg_columns *table);
 
 /* mask_address points to a dword. Bits 0 through 15 select players and bits 16 through 23 select teams.
-   Compare the first nine columns of each selected row with the previous contents of packet_data.
+   Compare the first nine columns of each selected row with the previous s_score_update_packet in packet_data.
    Update the packet and leave only the changed rows in the mask. */
 void __stdcall game_engine_build_statistics_update(void *statistics_state, long mask_address, void *packet_data);
 

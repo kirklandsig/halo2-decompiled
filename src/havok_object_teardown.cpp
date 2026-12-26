@@ -1,4 +1,6 @@
 // World teardown detaches physics components from game objects and updates the count of attached objects.
+#include "havok_floating_point.h"
+#include "havok_step_timing.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -30,11 +32,6 @@ struct s_havok_object_iterator
 {
  s_object *current;
  s_object_table_cursor walk_state;
-};
-struct s_havok_step_timing
-{
- real delta_time;
- real inverse_delta_time;
 };
 class c_havok_world_stepper
 {
@@ -111,13 +108,13 @@ void havok_objects_detach_all()
  }
  {
   s_havok_step_timing timing;
-  _control87(0x9001f, 0x8001f);
-  _mm_setcsr(_mm_getcsr() | 0x1f80);
+  _control87(k_fpu_default_control, k_fpu_exception_mask);
+  _mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
   timing.delta_time = 0.01f;
   timing.inverse_delta_time = 100.0f;
   ((c_havok_world_stepper *)g_physics_simulation_world)->havok_world_simulate_step(&timing);
-  _mm_setcsr(_mm_getcsr() & 0xffffffc0);
+  _mm_setcsr(_mm_getcsr() & k_sse_clear_exception_flags_mask);
  }
  _clearfp();
- _control87(0x9001f, 0xfffff);
+ _control87(k_fpu_default_control, k_fpu_all_control_mask);
 }

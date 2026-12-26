@@ -10,12 +10,8 @@ CHECK_OFFSET(c_havok_default_contact_constraint, inline_properties, 0x9c);
 CHECK_OFFSET(c_havok_contact_constraint_manager, constraint, 0x10);
 CHECK_SIZE(c_havok_contact_constraint_manager, 0x120);
 
-#define k_havok_array_unowned_flag 0x80000000
-
 enum
 {
-	k_inline_contact_id_count = 8,
-	k_inline_contact_property_count = 4,
 	k_cleared_solver_data_word_count = 8,
 	k_initial_tangent_x_bits = 0x3e88d677,
 	k_initial_tangent_y_bits = 0x3f08d677,
@@ -41,7 +37,7 @@ c_havok_default_contact_constraint::c_havok_default_contact_constraint()
 	body_b = 0;
 	body_a = 0;
 	priority = 0;
-	initialize_contact_array((s_havok_growable_array *)&ids, inline_ids, k_inline_contact_id_count);
+	initialize_contact_array((s_havok_growable_array *)&ids, inline_ids, k_havok_contact_id_slots);
 	points.data = 0;
 	points.size = 0;
 	points.capacity_and_flags = k_havok_array_unowned_flag;
@@ -54,7 +50,7 @@ c_havok_default_contact_constraint::c_havok_default_contact_constraint()
 	state[9] = k_initial_tangent_y_bits;
 	state[10] = k_initial_tangent_z_bits;
 	state[11] = k_initial_tangent_w_bits;
-	initialize_contact_array((s_havok_growable_array *)&properties, inline_properties, k_inline_contact_property_count);
+	initialize_contact_array((s_havok_growable_array *)&properties, inline_properties, k_havok_contact_property_slots);
 	// Only impulse and bias are cleared in the four inline slots. Adding a point sets its pairing flag.
 	s_havok_contact_property *p = inline_properties;
 	p->impulse = 0;

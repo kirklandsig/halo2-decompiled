@@ -10,7 +10,7 @@ void c_havok_prismatic::build(s_havok_solver_input const *input, s_havok_solver_
 {
 	// The seven result slots are eight bytes apart. The last slot belongs to friction.
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input,
-		(s_havok_joint_operation_cursors *)output, (long)results, 8);
+		(s_havok_joint_operation_cursors *)output, (long)results, k_havok_solver_result_stride);
 	void *second = body_b;
 	void *first = body_a;
 	c_query_transform const *second_frame = havok_constraint_get_body_transform(second);
@@ -84,7 +84,7 @@ void c_havok_prismatic::build(s_havok_solver_input const *input, s_havok_solver_
 		friction_row.point = point_a.value;
 		friction_row.axis = axis.value;
 		friction_row.friction_limit = friction;
-		friction_row.result = &results[6].impulse;
+		friction_row.result = &results[k_havok_prismatic_results - 1].impulse;
 		havok_solver_add_linear_friction(&friction_row, (s_havok_constraint_row_input const *)input,
 			(s_havok_solver_output_cursors *)output);
 	}

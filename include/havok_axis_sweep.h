@@ -9,12 +9,19 @@
 #include "havok_growable_array.h"
 #include "havok_sized_reference.h"
 
-#ifndef k_havok_array_unowned_flag
-#define k_havok_array_unowned_flag 0x80000000
-#endif
-#ifndef k_havok_array_capacity_mask
-#define k_havok_array_capacity_mask 0x7fffffff
-#endif
+#define k_havok_sweep_coordinate_bits 16
+/* Largest even coordinate. The upper sentinel on the full axis is one step higher. */
+#define k_havok_sweep_max_coordinate 0xfffc
+
+enum
+{
+	_havok_sweep_slot_lower_y = 0,
+	_havok_sweep_slot_lower_z = 1,
+	_havok_sweep_slot_upper_y = 2,
+	_havok_sweep_slot_upper_z = 3,
+	_havok_sweep_slot_lower_x = 4,
+	_havok_sweep_slot_upper_x = 5
+};
 
 enum
 {
@@ -30,7 +37,7 @@ void __cdecl havok_axis_sweep_free(void *block);
 
 /* A sweep box stores endpoint slots in the order lower y, lower z, upper y, upper z, lower x, upper x.
    Its owner points to the box index. A set low bit marks a grid boundary and the other bits give the
-   byte offset into cells. */
+   byte offset into cells. s_havok_sweep_box_owner copies either kind of owner as a pointer. */
 struct s_havok_sweep_box
 {
 	unsigned short slots[k_havok_sweep_slot_count];

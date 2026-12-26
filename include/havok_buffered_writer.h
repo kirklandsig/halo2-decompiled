@@ -43,8 +43,7 @@ public:
 class c_havok_buffered_writer : public c_havok_stream_writer
 {
 public:
-	enum { _havok_memory_tag_stream = 0x15 };
-	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_stream, void, havok_stream_free_block)
+	REFERENCED_NEW_WITH_RELEASE(k_havok_stream_memory_class, void, havok_stream_free_block)
 	c_havok_stream_writer *stream;
 	char *buffer;
 	int size;  /* Buffered bytes. */

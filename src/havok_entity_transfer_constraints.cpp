@@ -2,6 +2,7 @@
 // The fixed island takes over eligible connections when a body becomes fixed.
 // A locked world queues the removal and keeps the entity alive until it can detach it.
 #include "havok_growable_array.h"
+#include "havok_constraint_info.h"
 #include "havok_stack_arrays.h"
 
 enum
@@ -13,14 +14,6 @@ enum
 class c_havok_indexed_island_entity;
 // Both the body's current island and the fixed island track solver storage for their constraints.
 class c_havok_constraint_transfer_owner;
-
-struct s_havok_constraint_transfer_info
-{
-	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
-};
 
 class c_havok_transferable_constraint
 {
@@ -35,7 +28,7 @@ public:
 	virtual void slot_7() {}
 	virtual long type() { return 0; }
 	virtual void slot_9() {}
-	virtual void get_info(s_havok_constraint_transfer_info *info) {}
+	virtual void get_info(s_havok_constraint_info *info) {}
 
 	char unknown4[8];
 	c_havok_indexed_island_entity *first;
@@ -55,8 +48,8 @@ class c_havok_constraint_transfer_owner
 public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
-	virtual void add_constraint(c_havok_transferable_constraint *constraint, s_havok_constraint_transfer_info const *info) {}
-	virtual void remove_constraint(c_havok_transferable_constraint *constraint, s_havok_constraint_transfer_info const *info) {}
+	virtual void add_constraint(c_havok_transferable_constraint *constraint, s_havok_constraint_info const *info) {}
+	virtual void remove_constraint(c_havok_transferable_constraint *constraint, s_havok_constraint_info const *info) {}
 
 	char unknown4[0x58 - 4];
 	s_havok_transferable_constraints constraints;
@@ -199,7 +192,7 @@ void c_havok_entity_remover::havok_entity_transfer_fixed_connections(c_havok_ind
 				}
 
 				// Transfer the constraint's solver storage totals along with its ownership.
-				s_havok_constraint_transfer_info info;
+				s_havok_constraint_info info;
 				moved->get_info(&info);
 				island->remove_constraint(moved, &info);
 				fixed_island->constraints.append(moved);

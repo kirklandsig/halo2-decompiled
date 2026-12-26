@@ -2,6 +2,7 @@
 // A single-contact agent returns its contact ID to the owner before deleting itself
 // through the first virtual slot.
 
+#include "havok_shape_type_names.h"
 #include "single_contact_pair.h"
 
 // An ID of 0xffff means the agent holds no contact.
@@ -9,7 +10,7 @@
 void c_havok_single_contact_view::havok_single_contact_agent_cleanup()
 {
 	unsigned short held = id;
-	if (held != 0xffff)
+	if (held != k_havok_contact_id_none)
 	{
 		owner->release_id(held);
 	}

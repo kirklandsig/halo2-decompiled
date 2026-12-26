@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // The dispatcher pairs a sphere (type 4) with a wrapped collection (type 20) in either order.
 // When the collection comes first, the agent reverses the queries and contact updates.
+#include "havok_shape_type_names.h"
 #include "bounded_pair_queries.h"
 #include "havok_agent_table.h"
 #include "havok_sphere_welder_registration.h"
@@ -48,14 +49,14 @@ c_havok_reversed_sphere_welder *__cdecl havok_reversed_sphere_welder_create(long
 void __cdecl havok_sphere_welder_register(s_havok_collision_dispatcher *table)
 {
 	s_havok_agent_callbacks handlers;
-	handlers.handler[0] = (s_havok_agent_callback)havok_sphere_welder_create;
-	handlers.handler[1] = (s_havok_agent_callback)havok_welder_query_penetrations;
-	handlers.handler[2] = (s_havok_agent_callback)havok_welder_query_closest_points;
-	handlers.handler[3] = (s_havok_agent_callback)havok_welder_linear_cast;
-	table->havok_agent_table_register_pair(&handlers, 4, 20);
-	handlers.handler[0] = (s_havok_agent_callback)havok_reversed_sphere_welder_create;
-	handlers.handler[1] = (s_havok_agent_callback)havok_sphere_welder_reverse_penetrations;
-	handlers.handler[2] = (s_havok_agent_callback)havok_sphere_welder_reverse_proximity;
-	handlers.handler[3] = (s_havok_agent_callback)havok_sphere_welder_reverse_cast;
-	table->havok_agent_table_register_pair(&handlers, 20, 4);
+	handlers.handler[_havok_agent_handler_create] = (s_havok_agent_callback)havok_sphere_welder_create;
+	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_welder_query_penetrations;
+	handlers.handler[_havok_agent_handler_closest_points] = (s_havok_agent_callback)havok_welder_query_closest_points;
+	handlers.handler[_havok_agent_handler_linear_cast] = (s_havok_agent_callback)havok_welder_linear_cast;
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_sphere, _havok_shape_type_child_wrapper);
+	handlers.handler[_havok_agent_handler_create] = (s_havok_agent_callback)havok_reversed_sphere_welder_create;
+	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_sphere_welder_reverse_penetrations;
+	handlers.handler[_havok_agent_handler_closest_points] = (s_havok_agent_callback)havok_sphere_welder_reverse_proximity;
+	handlers.handler[_havok_agent_handler_linear_cast] = (s_havok_agent_callback)havok_sphere_welder_reverse_cast;
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_child_wrapper, _havok_shape_type_sphere);
 }

@@ -36,7 +36,8 @@ struct s_marker_icon
 };
 
 /* player_marker_build and ctf_build_goal_marker fill this 0x90-byte list for hud_marker_draw_list.
-   ctf_marker_add_item_icon can add a flag or bomb with its return or fuse timer. */
+   ctf_marker_add_item_icon can add a flag or bomb with its return or fuse timer.
+   s_hud_marker_pointer_view reads the color bits as real components when drawing the pointer. */
 struct s_marker_list
 {
 	byte never_fades; /* Skip the pointer and border fade. HUD opacity and alpha still apply. */

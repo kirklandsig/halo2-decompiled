@@ -88,13 +88,6 @@ enum e_hud_warning_sound_flags
 	k_hud_sound_target_locked_flag = 1 << 9
 };
 
-/* Two bits of s_model_target::lock_on_flags that only the HUD reads. Each has a widget condition of its own. */
-enum
-{
-	k_model_target_first_hud_mark_flag = 1 << 2,
-	k_model_target_second_hud_mark_flag = 1 << 3
-};
-
 s_shader_player_values g_interface_draw_inputs;
 
 s_hud_player_status g_new_hud_drawn_statuses[k_hud_user_count];
@@ -391,7 +384,7 @@ void new_hud_build_condition_masks(byte const *status_data, long user_index, lon
 	/* The original does this twice. */
 	SET_CONDITION(unit_conditions, k_hud_unit_second_zoom_step_flag, status->magnification_step == 1);
 	SET_CONDITION(unit_conditions, k_hud_unit_seat_disallows_weapons_flag, status->seat_disallows_weapons);
-	SET_CONDITION(unit_conditions, k_hud_unit_zoom_without_weapon_flag, status->zoom_without_weapon);
+	SET_CONDITION(unit_conditions, k_hud_unit_zoomed_with_nonzooming_weapon_flag, status->zoomed_with_nonzooming_weapon);
 	SET_CONDITION(unit_conditions, k_hud_unit_has_motion_sensor_flag, status->has_motion_sensor);
 	SET_CONDITION(unit_conditions, k_hud_unit_has_shields_flag, status->has_shields);
 	SET_CONDITION(unit_conditions, k_hud_unit_alternate_style_flag, new_hud_is_alternate_style(user_index));
@@ -522,15 +515,10 @@ void new_hud_set_colored_player(long player_index)
 // @retail 0x139130
 void new_hud_allocate_state(void)
 {
-	g_new_hud_state = (s_new_hud_visibility_view *)game_state_reserve_block("new hud", NULL, sizeof(s_new_hud_globals));
+	g_new_hud_state = (s_new_hud_globals *)game_state_reserve_block("new hud", NULL, sizeof(s_new_hud_globals));
 	memset(&g_interface_draw_inputs, 0, sizeof(g_interface_draw_inputs));
 	new_hud_clear_all_drawn_statuses();
 }
-
-struct s_name_buffer
-{
-	wchar_t name[256];
-};
 
 // Reads the local or rival score, variant name or clock from the status being loaded or drawn. text_token is the
 // character that stands for it in a text. A missing status or any other character gives an empty string.
@@ -920,11 +908,11 @@ void new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_we
 	s_weapon_status status;
 	weapon_get_status(object_index, &status);
 	record->is_overheated = status.is_overheated;
-	record->loaded_round_count = status.magazines[0].loaded_round_count;
-	record->magazine_capacity = status.magazines[0].magazine_capacity;
-	record->reserve_round_count = status.magazines[0].reserve_round_count;
-	record->reserve_capacity = status.magazines[0].reserve_capacity;
-	record->is_magazine_busy = status.magazines[0].active;
+	record->loaded_round_count = status.magazines[(int)_first_magazine].loaded_round_count;
+	record->magazine_capacity = status.magazines[(int)_first_magazine].magazine_capacity;
+	record->reserve_round_count = status.magazines[(int)_first_magazine].reserve_round_count;
+	record->reserve_capacity = status.magazines[(int)_first_magazine].reserve_capacity;
+	record->is_magazine_busy = status.magazines[(int)_first_magazine].active;
 	record->is_trigger_pressed = status.is_trigger_pressed;
 	record->is_charged = status.is_charged;
 	record->can_lock_on = status.target_available;

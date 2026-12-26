@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Convex collision tests use the furthest corner along a direction to find a triangle's reach.
 // The reach calculation adds the triangle's radius to that corner's projection.
+#include "havok_vertex_id.h"
 #include "triangle_shape.h"
 
 // The corner with the largest dot product is the support vertex. Ties favour corner 1, then 2, then 0.
@@ -36,5 +37,5 @@ void c_triangle_shape::get_support(__m128 const *direction, __m128 *out) const
 		offset = 0;
 	}
 	*out = *(__m128 const *)((char const *)vertices + offset);
-	((long *)out)[3] = offset | 0x3f000000;
+	((long *)out)[3] = offset | k_havok_vertex_id_float_tag;
 }

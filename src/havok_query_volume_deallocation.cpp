@@ -3,6 +3,7 @@
 // recorded four bytes into the object.
 
 #include "physics_allocator.h"
+#include "observed_query_volume.h"
 
 struct s_havok_volume_allocation_header
 {
@@ -14,5 +15,5 @@ struct s_havok_volume_allocation_header
 // @retail 0x30b620
 void __cdecl havok_query_volume_free_block(s_havok_volume_allocation_header *object)
 {
-	havok_allocator()->release(object, object->allocation_size, 0x2c);
+	havok_allocator()->release(object, object->allocation_size, k_havok_volume_allocation_tag);
 }

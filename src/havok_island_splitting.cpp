@@ -9,8 +9,7 @@
 
 enum
 {
-	_havok_allocation_tag_array = 0x12,
-	k_constraint_move_info_word_count = 4
+	_havok_allocation_tag_array = 0x12
 };
 
 #define k_havok_array_unowned_flag 0x80000000
@@ -130,11 +129,6 @@ public:
 HAVOK_GROWABLE_ARRAY(s_havok_island_actions, c_havok_island_action *);
 
 // Both islands use the same storage requirements to adjust their totals when a constraint moves.
-struct s_havok_constraint_move_info
-{
-	long values[k_constraint_move_info_word_count];
-};
-
 class c_havok_island_constraint
 {
 public:
@@ -148,7 +142,7 @@ public:
 	virtual void slot_7() {}
 	virtual void slot_8() {}
 	virtual void slot_9() {}
-	virtual void fill_move_info(s_havok_constraint_move_info *info) {}
+	virtual void fill_move_info(s_havok_constraint_info *info) {}
 
 	char unknown4[8];
 	s_havok_island_member *first;
@@ -179,7 +173,7 @@ struct s_havok_island_link
 	s_havok_link_endpoint *first;
 	s_havok_link_endpoint *second;
 	long field_8;
-	long field_c;
+	long search_step;
 };
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_island_links, s_havok_island_link);
@@ -189,11 +183,11 @@ class c_havok_split_island
 public:
 	virtual ~c_havok_split_island() {}
 	virtual void slot_1() {}
-	virtual void join_added(c_havok_island_constraint *join, s_havok_constraint_move_info *info) {}
-	virtual void join_removed(c_havok_island_constraint *join, s_havok_constraint_move_info *info) {}
+	virtual void join_added(c_havok_island_constraint *join, s_havok_constraint_info *info) {}
+	virtual void join_removed(c_havok_island_constraint *join, s_havok_constraint_info *info) {}
 
 	char unknown4[0x10];
-	long weight;
+	long motion_state_bytes;
 	char unknown18[0x24 - 0x18];
 	long index;
 	bool needs_split;
@@ -358,8 +352,8 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 						body->island = created;
 						body->index = member_index;
 						long motion_state_bytes = body->motion->slot_5();
-						island->weight -= motion_state_bytes;
-						created->weight += motion_state_bytes;
+						island->motion_state_bytes -= motion_state_bytes;
+						created->motion_state_bytes += motion_state_bytes;
 						created->bodies.data[member_index] = body;
 					}
 				}
@@ -422,7 +416,7 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 					}
 					if (owner != island)
 					{
-						s_havok_constraint_move_info info;
+						s_havok_constraint_info info;
 						c_havok_island_constraint *join = island->joins[constraint_index];
 						island->joins.remove_at(constraint_index);
 						owner->joins.append(join);

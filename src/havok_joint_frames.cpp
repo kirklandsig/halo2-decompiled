@@ -107,7 +107,6 @@ struct s_havok_hinge_frames
 	__m128 pivot_a;
 	__m128 pivot_b;
 	__m128 axle_b;
-	// The plain hinge description calls this first perpendicular axle_a.
 	__m128 first_perpendicular_a;
 	__m128 second_perpendicular_a;
 	void havok_hinge_frames_initialize(hkRigidBody *first_body, hkRigidBody *second_body,

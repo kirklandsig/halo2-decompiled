@@ -3,6 +3,7 @@
    two bits select the sound itself (0), the globals (1), the scenario (2) or no settings (3).
    For the globals and scenario, the low 30 bits index the entry found by label. */
 
+#include "looping_sounds.h"
 #include "tag_groups.h"
 #include "base_definitions.h"
 #include "globals.h"
@@ -40,23 +41,6 @@ struct s_platform_playback_block
 {
 	long count;
 	s_platform_playback *playbacks;
-};
-
-/* A track of a looping sound and the sound tag it plays. */
-struct s_looping_sound_track_view
-{
-	byte unknown00[0x20];
-	long loop_sound_index;
-	byte unknown24[0x58 - 0x24];
-};
-CHECK_SIZE(s_looping_sound_track_view, 0x58);
-
-/* The tracks of a looping sound tag. */
-struct s_looping_sound_tracks_view
-{
-	byte unknown00[0x1c];
-	long count;
-	s_looping_sound_track_view *entries;
 };
 
 struct s_scenario_sounds
@@ -109,11 +93,11 @@ static __forceinline s_sound_platform_playback_settings *sound_lookup_default_pl
 bool looping_sound_has_detached_track(long tag_index)
 {
 	bool result = false;
-	s_looping_sound_tracks_view *tracks = (s_looping_sound_tracks_view *)tag_get_data(tag_index);
+	s_looping_sound_tag *definition = (s_looping_sound_tag *)tag_get_data(tag_index);
 
-	for (short i = 0; i < tracks->count; i++)
+	for (short i = 0; i < definition->track_count; i++)
 	{
-		s_looping_sound_track_view const *track = &tracks->entries[i];
+		s_looping_track_definition const *track = &definition->tracks[i];
 		__assume(track != NULL);
 		long loop_sound_index = track->loop_sound_index;
 		if (loop_sound_index != NONE)

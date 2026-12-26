@@ -25,8 +25,7 @@ enum
 	k_hs_actor_type_count = 20,
 	k_hs_hud_corner_count = 6,	/* Five named positions and a trailing null pointer. */
 	k_hs_model_state_count = 5,
-	k_hs_network_event_count = 6,
-	k_hs_run_immediately = 0
+	k_hs_network_event_count = 6
 };
 
 struct s_hs_enum_names
@@ -1134,18 +1133,18 @@ extern short const g_hs_type_size_table[k_hs_type_count];
 // @retail 0x209ae0
 void hs_thread_return_value(long thread_index, long value)
 {
-	long absolute_index = thread_index & 0xffff;
+	long absolute_index = thread_index & k_record_pool_index_mask;
 	s_hs_thread *thread = &((s_hs_thread *)g_hs_threads->data)[absolute_index];
 	short returned_type;
 	s_hs_expression_node *node =
-		&((s_hs_expression_node *)g_hs_expression_nodes->data)[thread->frame->expression_node_index & 0xffff];
+		&((s_hs_expression_node *)g_hs_expression_nodes->data)[thread->frame->expression_node_index & k_record_pool_index_mask];
 	short wanted_type;
 
 	// The callee declares the result type. The call site supplies the type it needs.
 	if (!(node->flags & _hs_expression_node_flag_script_call))
 		returned_type = g_hs_functions_table[node->function_index]->return_type;
 	else
-		returned_type = ((s_hs_scenario *)g_scenario)->scripts[node->script_index].return_type;
+		returned_type = g_scenario->scripts[node->script_index].return_type;
 	wanted_type = node->type;
 
 #if GAME_BUILD
@@ -1203,17 +1202,18 @@ void hs_thread_return_value(long thread_index, long value)
 // @retail 0x209c60
 void hs_thread_frame_pop(long thread_index)
 {
-	s_hs_thread *thread = &((s_hs_thread *)g_hs_threads->data)[thread_index & 0xffff];
+	s_hs_thread *thread = &((s_hs_thread *)g_hs_threads->data)[thread_index & k_record_pool_index_mask];
 	thread->frame = thread->frame->next;
 }
 
 /* Finished threads ignore wake requests. Waking a thread restores an overridden wait if one exists.
    Otherwise it clears the sleep timer and pops through the first condition wait in the top two frames.
+   The mark of an override stays when its sleep runs out, so a later wake can restore an old wait.
    The index test also matches a call to scenario script 21. */
 // @retail 0x209c80
 void __stdcall hs_thread_wake(long thread_index)
 {
-	s_hs_thread *thread = &((s_hs_thread *)g_hs_threads->data)[thread_index & 0xffff];
+	s_hs_thread *thread = &((s_hs_thread *)g_hs_threads->data)[thread_index & k_record_pool_index_mask];
 	if (thread->sleep_until != k_hs_thread_finished)
 	{
 		thread->sleep_until = k_hs_run_immediately;
@@ -1227,7 +1227,7 @@ void __stdcall hs_thread_wake(long thread_index)
 			s_hs_frame *frame = thread->frame;
 			if (frame->expression_node_index != NONE &&
 				((s_hs_expression_node *)g_hs_expression_nodes->data)[
-					frame->expression_node_index & 0xffff].function_index == k_hs_function_sleep_until_condition)
+					frame->expression_node_index & k_record_pool_index_mask].function_index == k_hs_function_sleep_until_condition)
 			{
 				hs_thread_frame_pop(thread_index);
 			}
@@ -1237,7 +1237,7 @@ void __stdcall hs_thread_wake(long thread_index)
 				frame = frame->next;
 				if (frame && frame->expression_node_index != NONE &&
 					((s_hs_expression_node *)g_hs_expression_nodes->data)[
-						frame->expression_node_index & 0xffff].function_index == k_hs_function_sleep_until_condition)
+						frame->expression_node_index & k_record_pool_index_mask].function_index == k_hs_function_sleep_until_condition)
 				{
 					hs_thread_frame_pop(thread_index);
 					hs_thread_frame_pop(thread_index);

@@ -89,9 +89,6 @@ enum
 #define k_device_definition_position_wraps_flag 1
 #define k_control_usable_from_both_sides_flag 1
 
-#define k_machine_not_automatic_flag 1
-#define k_machine_one_sided_flag 4
-#define k_machine_one_sided_for_player_flag 8
 #define k_machine_lock_flags (k_machine_not_automatic_flag | k_machine_one_sided_flag | k_machine_one_sided_for_player_flag)
 
 #define k_device_open_function_threshold 0.9f

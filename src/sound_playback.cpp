@@ -73,7 +73,6 @@ enum
 	k_sound_channel_words = (k_sound_driver_channel_count + 31) / 32,
 	k_sound_voice_words = (k_sound_driver_voice_count + 31) / 32,
 	k_sound_allocation_mask = 3,	/* four-byte alignment */
-	k_maximum_matching_voices = 16,
 	k_sound_mono_channels = 40,
 	k_sound_stereo_channels = 41,
 	k_sound_wma_channels = 1,
@@ -86,7 +85,6 @@ enum
 	k_keep_no_sounds = 0,
 	k_sound_mix_level_count = 2,
 	k_sound_mix_settings_prefix_size = 0x20,
-	k_sound_effect_word_count = 0x100,
 	_sound_speakers_from_sends = 0
 };
 
@@ -1732,22 +1730,6 @@ short sound_playback_choose_preempted_voice(long sound_index, short voice_count,
 	return best;
 }
 
-// The source group is a subset of the voices playing the same definition.
-struct s_sound_voice_group
-{
-	short count;
-	short voice_indices[k_maximum_matching_voices];
-	short limit;
-	bool started_this_tick;
-	byte unknown25;
-};
-
-struct s_looping_voice_counts
-{
-	s_sound_voice_group definition;
-	s_sound_voice_group source;
-};
-
 /* Counts the other voices that play a sound's definition, and those of them from the same source, and gets
    the limits of its class. started_this_tick is set if one from the same source has only just started. */
 // @retail 0x128500
@@ -3056,27 +3038,6 @@ void sound_playbacks_assign_voices(void)
 	}
 }
 
-struct s_sound_speaker_gains
-{
-	real gains[k_sound_corner_speaker_count];
-};
-
-/* How a voice is placed this frame. A source can change the first five fields. Shared loops can also
-   supply the four speaker gains. The gains are in decibels (real bits), position_gain is linear,
-   and the position is relative to the listener. */
-struct s_sound_channel_spatial_state
-{
-	dword output_flags;
-	long voice_gain;
-	long nonspatial_gain;
-	long left_gain;
-	long right_gain;
-	real doppler_scale;
-	real position_gain;
-	vector3f relative_position;
-	s_sound_speaker_gains speaker_gains;
-};
-
 #pragma inline_depth(0)
 // Computes distance and direction gain for plain and positional output. A positioned sound using only plain
 // output adds that gain to *gain. A location with adds_nonspatial_output adds plain output with the class's
@@ -3086,7 +3047,7 @@ void sound_voice_spatialize(short voice_index, long *gain, s_looping_channel_spa
 {
 	s_sound_voice *voice = &g_sound_voices[voice_index];
 	s_sound_playback *sound = SOUND_PLAYBACK_GET(voice->sound_index);
-	s_sound_channel_spatial_state *spatial_state = (s_sound_channel_spatial_state *)spatialization;
+	s_looping_channel_spatialization *spatial_state = spatialization;
 	voice->previous_output_flags = voice->output_flags;
 	voice->output_flags = 0;
 	switch (sound->location.spatialization)
@@ -3228,7 +3189,7 @@ void sound_voice_spatialize(short voice_index, long *gain, s_looping_channel_spa
 	// Keep the original mix if the source declines to override it.
 	if (!TEST_FIELD_BIT(sound->playback_flags.source_lost) && sound->source && sound->source->spatialize)
 	{
-		s_sound_channel_spatial_state adjusted_state = *spatial_state;
+		s_looping_channel_spatialization adjusted_state = *spatial_state;
 		if (sound->source->spatialize(sound->object_index, sound->definition_index,
 			(s_sound_source_view const *)&sound->marker, (s_sound_spatialization_view *)&adjusted_state))
 			*spatial_state = adjusted_state;
@@ -3314,29 +3275,14 @@ void sound_system_fade_out_and_stop_all(void)
 		SOUND_DRIVER_GLOBALS->impulse_ids[impulse] = NONE;
 }
 
-/* The driver reads the filter and oscillators separately from the effect data. */
-struct s_looping_effect_playback
-{
-	dword seed;
-	real scale;
-	byte unknown08[8];
-	void const *filter;
-	void const *pitch_lfo;
-	void const *combined_lfo;
-	dword effect_words[k_sound_effect_word_count];
-	dword effect_data_size;
-};
-CHECK_SIZE(s_looping_effect_playback, 0x420);
-CHECK_OFFSET(s_looping_effect_playback, effect_data_size, 0x41c);
-
-/* The properties of a channel for the sound driver, the same as s_looping_channel_properties: the settings,
-   then the routing, effects and impulse. */
+/* One-shot sounds clear the settings and effects by offset. The loop in looping_sounds.cpp
+   groups the same fields in s_looping_channel_properties for its two initializers. */
 struct s_sound_channel_settings
 {
-	dword unknown00;
+	dword flags;
 	long format;	/* e_sound_sample_rate */
 	real pitch;
-	long gain;
+	long gain_bits;
 	short sound_class;
 	short mixbin;
 	long level_offset;
@@ -3370,7 +3316,7 @@ void sound_voice_update_one_shot(short voice_index, s_decibels output_gain, s_lo
 	s_sound_definition *definition = sound_definition_get(sound->definition_index);
 	s_sound_channel_settings settings;
 	/* The two parts are cleared separately to match the original's code. */
-	settings.unknown00 = 0;
+	settings.flags = 0;
 	memset((byte *)&settings + offsetof(s_sound_channel_settings, format), 0,
 		offsetof(s_sound_channel_settings, routing_flags) - offsetof(s_sound_channel_settings, format));
 	settings.routing_flags = 0;
@@ -3412,7 +3358,7 @@ void sound_voice_update_one_shot(short voice_index, s_decibels output_gain, s_lo
 		}
 		else
 			doppler_pitch = sound_listener_get_doppler_pitch(sound->listener_index, &sound->location.spatial);
-		settings.pitch += sound_class->doppler_scale * ((s_sound_channel_spatial_state const *)spatialization)->doppler_scale * doppler_pitch;
+		settings.pitch += sound_class->doppler_scale * spatialization->doppler_scale * doppler_pitch;
 	}
 
 	// Start the channel and its impulse once. Later updates follow the playing permutation.
@@ -3421,7 +3367,7 @@ void sound_voice_update_one_shot(short voice_index, s_decibels output_gain, s_lo
 		s_decibels start_gain;
 		start_gain = s_decibels((real)current_permutation->gain);
 		start_gain = start_gain + total_gain;
-		settings.gain = decibels_pin(*(long *)&start_gain);
+		settings.gain_bits = decibels_pin(*(long *)&start_gain);
 		sound_driver_channel_prepare(g_sound_voices[voice_index].channel_index, (s_looping_channel_properties *)&settings,
 			&settings.playback_effects);
 		sound_driver_trigger_impulse(&settings.impulse_parameters);
@@ -3448,7 +3394,7 @@ void sound_voice_update_one_shot(short voice_index, s_decibels output_gain, s_lo
 		s_decibels update_gain;
 		update_gain = s_decibels((real)voice->permutation->gain);
 		update_gain = update_gain + total_gain;
-		settings.gain = decibels_pin(*(long *)&update_gain);
+		settings.gain_bits = decibels_pin(*(long *)&update_gain);
 		sound_driver_channel_update(g_sound_voices[voice_index].channel_index, (s_looping_channel_properties *)&settings,
 			&settings.playback_effects, true);
 	}
@@ -3517,14 +3463,14 @@ void sound_voices_update_output(void)
 			continue;
 
 		// Combine the fade with the listener mix and master volume.
-		s_sound_channel_spatial_state spatial_state;
-		sound_voice_spatialize((short)voice_index, &voice_gain, (s_looping_channel_spatialization *)&spatial_state);
+		s_looping_channel_spatialization spatial_state;
+		sound_voice_spatialize((short)voice_index, &voice_gain, &spatial_state);
 		*(real *)&voice_gain = *(real *)&voice_gain + *(real *)&master_gain;
 		if ((1 << SOUND_PLAYBACK_GET(voice->sound_index)->state) & k_sound_looping_state_mask)
-			looping_sound_feed_voice((short)voice_index, *(real *)&voice_gain, (s_looping_channel_spatialization *)&spatial_state);
+			looping_sound_feed_voice((short)voice_index, *(real *)&voice_gain, &spatial_state);
 		else
 			sound_voice_update_one_shot((short)voice_index, *(s_decibels *)&voice_gain,
-				(s_looping_channel_spatialization *)&spatial_state);
+				&spatial_state);
 
 		// A loop can end during the update. The callback check still reads the old record.
 		if (!TEST_FIELD_BIT(sound->playback_flags.source_lost) && sound->source && sound->source->on_voice_update)

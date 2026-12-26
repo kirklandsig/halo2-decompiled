@@ -45,6 +45,7 @@ public:
 	char unknown2a[0x30 - 0x2a];
 	bool can_add_pairs_directly;
 	char unknown31[0x34 - 0x31];
+	// Waking clears the float bits of both timers in c_havok_simulation_island.
 	long short_deactivation_time;
 	long long_deactivation_time;
 };
@@ -141,6 +142,7 @@ struct s_havok_queued_constraint
 	s_havok_queued_constraint_body *owner;
 };
 
+// Flushing needs only the queue. The removal view in havok_world_listener_registration.cpp also tests the lock.
 class c_havok_world_constraint_removal_view
 {
 public:

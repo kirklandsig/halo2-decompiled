@@ -5,6 +5,7 @@
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "havok_contact_manifold_refresh.h"
+#include "havok_contact_manifold.h"
 
 enum
 {
@@ -58,32 +59,10 @@ struct s_havok_manifold_refresh_input
 	s_havok_contact_slide_limit const *tolerance;
 };
 
-// The first local point carries a weight. The second carries an ID in the low half of its fourth component.
-union s_havok_contact_point
-{
-	__m128 point;
-	struct
-	{
-		float xyz[3];
-		union
-		{
-			float weight;
-			unsigned short id;
-		};
-	} lanes;
-};
-
-struct s_havok_manifold_contact
-{
-	s_havok_contact_point local_point_a;
-	s_havok_contact_point local_point_b;
-	__m128 normal_and_distance;
-};
-
 // The fourth component of the world point holds the signed separation.
 struct s_havok_world_contact
 {
-	s_havok_contact_point point;
+	__m128 point;
 	__m128 normal;
 	unsigned short id;
 };
@@ -117,7 +96,7 @@ inline __m128 havok_manifold_broadcast_distance(float value)
 // @retail 0x302eb0
 void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *body_a, s_havok_manifold_body const *body_b,
 	s_havok_manifold_refresh_input const *input, float minimum_distance,
-	s_havok_manifold_contact *contacts, int *count, s_havok_world_contact_list **out_list, c_havok_contact_id_owner *ids)
+	s_havok_contact_manifold_point *contacts, int *count, s_havok_world_contact_list **out_list, c_havok_contact_id_owner *ids)
 {
 	float const slide = input->tolerance->slide;
 	float const slide_squared = slide * slide;
@@ -127,13 +106,13 @@ void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *body_a,
 	// Reserve one output slot per saved point and give back one for each rejection below.
 	world_contacts->resize(*count + initial_world_count);
 	s_havok_world_contact *world_contact = world_contacts->data + initial_world_count;
-	s_havok_manifold_contact *contact = contacts;
+	s_havok_contact_manifold_point *contact = contacts;
 	for (; contact_index < *count;)
 	{
 		s_havok_contact_transform const &a_transform = body_a->placement->transform;
 		s_havok_contact_transform const &b_transform = body_b->placement->transform;
-		__m128 const world_point_a = a_transform.apply(contact->local_point_a.point);
-		__m128 const world_point_b = b_transform.apply(contact->local_point_b.point);
+		__m128 const world_point_a = a_transform.apply(contact->local_point_a);
+		__m128 const world_point_b = b_transform.apply(contact->local_point_b);
 		__m128 const normal = contact->normal_and_distance;
 		float const distance = havok_manifold_sum_xyz(_mm_mul_ps(_mm_sub_ps(world_point_a, world_point_b), normal));
 		__m128 const projected_point_a = _mm_add_ps(world_point_b, _mm_mul_ps(havok_manifold_broadcast_distance(distance), normal));
@@ -141,25 +120,25 @@ void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *body_a,
 		float const slide_distance_squared = havok_manifold_sum_xyz(_mm_mul_ps(tangential_offset, tangential_offset));
 		if (distance < input->distance && distance > minimum_distance && slide_distance_squared < slide_squared)
 		{
-			__m128 const weight = _mm_set_ps1(contact->local_point_a.lanes.weight);
-			world_contact->point.point = _mm_add_ps(
+			__m128 const weight = _mm_set_ps1(contact->local_point_a.m128_f32[3]);
+			world_contact->point = _mm_add_ps(
 				_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, weight), world_point_b),
 				_mm_mul_ps(weight, world_point_a));
 			world_contact->normal = contact->normal_and_distance;
 			// In the output point this lane carries the new separation instead of the blend weight.
-			world_contact->point.lanes.weight = distance;
-			world_contact->id = contact->local_point_b.lanes.id;
+			world_contact->point.m128_f32[3] = distance;
+			world_contact->id = contact->id;
 			contact_index++;
 			contact++;
 			world_contact++;
 		}
 		else
 		{
-			ids->release_id(contact->local_point_b.lanes.id);
+			ids->release_id(contact->id);
 			(*count)--;
-			s_havok_manifold_contact const &last_contact = contacts[*count];
-			contact->local_point_a.point = last_contact.local_point_a.point;
-			contact->local_point_b.point = last_contact.local_point_b.point;
+			s_havok_contact_manifold_point const &last_contact = contacts[*count];
+			contact->local_point_a = last_contact.local_point_a;
+			contact->local_point_b = last_contact.local_point_b;
 			contact->normal_and_distance = last_contact.normal_and_distance;
 			(*out_list)->size--;
 		}

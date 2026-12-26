@@ -1,9 +1,11 @@
 // @flags /O2 /GL-
 // These descriptions pair a shape's user value with the field at offset 0xc in the shape.
 
+#include "havok_shape_export.h"
+
 struct s_havok_shape_description
 {
-	long field_0;
+	long user_value;
 
 	s_havok_shape_description();
 };
@@ -16,32 +18,17 @@ struct c_havok_shape_user_value
 	void havok_shape_get_user_value(long *value) const;
 };
 
-struct s_havok_rounded_shape_values
-{
-	long user_value;
-	long radius;
-};
-
-class c_havok_rounded_shape_view
-{
-public:
-	char field_0[0xc];
-	long radius;
-
-	void havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const;
-};
-
 // The second field can hold a radius or a child pointer. The copy preserves its bits.
 // @retail 0x2fc4e0
-void c_havok_rounded_shape_view::havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const
+void c_havok_shape_export_view::havok_shape_export_common_fields(s_havok_shape_export_values *out) const
 {
 	((c_havok_shape_user_value const *)this)->havok_shape_get_user_value(&out->user_value);
-	out->radius = radius;
+	out->radius_or_child = radius_or_child;
 }
 
 struct s_havok_empty_shape_pair : s_havok_shape_description
 {
-	long wrapped_target;
+	long child;
 
 	s_havok_empty_shape_pair();
 };
@@ -50,5 +37,5 @@ struct s_havok_empty_shape_pair : s_havok_shape_description
 // @retail 0x2fc500
 s_havok_empty_shape_pair::s_havok_empty_shape_pair()
 {
-	wrapped_target = 0;
+	child = 0;
 }

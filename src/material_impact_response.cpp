@@ -37,9 +37,8 @@ enum e_material_effect_entry_type
 enum e_material_variant_slot
 {
 	_material_sound_variant_continuous = 3,
-	_material_effect_variant_sliding = 3,
-	_material_effect_variant_rolling = 4,
-	k_material_variant_count = 7
+	_material_effect_variant_rolling = 3,
+	_material_effect_variant_sliding = 4
 };
 
 enum e_material_effect_event
@@ -54,11 +53,6 @@ enum e_material_effect_event
 	_footstep_effect_for_event_10 = 7,
 	_material_effect_unknown_8 = 8,
 	_material_effect_unknown_9 = 9,
-	_material_effect_impact_size_0 = 10,
-	_material_effect_impact_size_1 = 11,
-	_material_effect_impact_size_2 = 12,
-	_material_effect_rolling = 13,
-	_material_effect_sliding = 14,
 	_material_effect_detonate = 15,
 	_material_effect_projectile_remove = 16,
 	_material_effect_penetrate = 17,
@@ -142,23 +136,6 @@ real player_control_get_look_pitch(void)
 	return result;
 }
 
-// Each global material has its own variants and can refer to a table of responses to other materials.
-struct s_globals_element
-{
-	long key;
-	byte unknown04[4];
-	short parent_index;
-	byte unknown0a[0x38 - 0xa]; /* s_breakable_surface_material_view names the armor pair and breakable surface tag. */
-	s_tag_reference sound_variants[k_material_variant_count];
-	s_tag_reference effect_variants[k_material_variant_count];
-	byte unknowna8[4];
-	s_tag_reference material_effects;
-};
-CHECK_SIZE(s_globals_element, 0xb4);
-CHECK_OFFSET(s_globals_element, sound_variants, 0x38);
-CHECK_OFFSET(s_globals_element, effect_variants, 0x70);
-CHECK_OFFSET(s_globals_element, material_effects, 0xac);
-
 /* The wrapper returns the block index through memory to match the original's code. */
 class c_block_index
 {
@@ -177,7 +154,7 @@ c_block_index global_material_find_index(s_tag_header_globals const *globals, lo
 	short result = NONE;
 	for (long index = 0; index < count; ++index)
 	{
-		if (key == ((s_globals_element *)globals->materials)[index].key)
+		if (key == ((s_global_material *)globals->materials)[index].key)
 		{
 			result = (short)index;
 			break;
@@ -188,23 +165,23 @@ c_block_index global_material_find_index(s_tag_header_globals const *globals, lo
 
 // The key lookup reuses the caller's globals pointer to match the original's code.
 // global_material_get_by_index reads it afresh.
-static inline s_globals_element *global_material_at(s_tag_header_globals const *globals, short index)
+static inline s_global_material *global_material_at(s_tag_header_globals const *globals, short index)
 {
-	s_globals_element *result = NULL;
+	s_global_material *result = NULL;
 
 	if (index != NONE && index >= 0 && index < globals->material_count)
 	{
-		result = &((s_globals_element *)globals->materials)[index];
+		result = &((s_global_material *)globals->materials)[index];
 	}
 	return result;
 }
 
 // This declaration keeps the original inlining of the key lookup.
-inline s_globals_element *global_material_get_by_key(long key);
+inline s_global_material *global_material_get_by_key(long key);
 
 // A missing key gives the same null result as an invalid material index.
 // @retail 0x188640
-s_globals_element *global_material_get_by_key(long key)
+s_global_material *global_material_get_by_key(long key)
 {
 	s_tag_header_globals *globals = g_globals_tag;
 
@@ -216,7 +193,7 @@ s_globals_element *global_material_get_by_key(long key)
 
 // The 32-bit read of the 16-bit index matches the original's code.
 // @retail 0x188690
-s_globals_element *global_material_get_by_index(c_surface_material_index index)
+s_global_material *global_material_get_by_index(c_surface_material_index index)
 {
 	short const *index_field = &index.m_index;
 	long raw_index = *(long const volatile *)index_field;
@@ -266,7 +243,7 @@ s_material_effect_entry *material_effects_find_inherited_entry(
 
 	while (global_material_at(g_globals_tag, material_index.m_index) != NULL)
 	{
-		s_globals_element *material = global_material_at(g_globals_tag, material_index.m_index);
+		s_global_material *material = global_material_at(g_globals_tag, material_index.m_index);
 
 		for (long entry_index = 0; entry_index < count; entry_index++)
 		{
@@ -326,7 +303,7 @@ try_fallback:
 				;
 			}
 
-			// Each pass tries one less specific event, such as sliding for a missing roll.
+			// Each pass tries one less specific event, such as rolling for a missing slide.
 			long fallback_event_index = NONE;
 			switch (event_index)
 			{
@@ -342,8 +319,8 @@ try_fallback:
 			case _material_effect_bounce_without_damage:
 				fallback_event_index = _material_effect_reflect;
 				break;
-			case _material_effect_rolling:
-				fallback_event_index = _material_effect_sliding;
+			case _material_effect_sliding:
+				fallback_event_index = _material_effect_rolling;
 				break;
 			}
 			event_index = fallback_event_index;
@@ -388,7 +365,7 @@ s_material_effect_entry *material_effects_find_source_response(
 
 	while (global_material_at(g_globals_tag, material_index.m_index) != NULL)
 	{
-		s_globals_element *material = global_material_at(g_globals_tag, material_index.m_index);
+		s_global_material *material = global_material_at(g_globals_tag, material_index.m_index);
 		long tag_index = material->material_effects.tag_index;
 		if (tag_index != NONE)
 		{
@@ -430,10 +407,10 @@ real material_effects_get_distance_limit(long event_index)
 	case _material_effect_impact_size_2:
 		result = k_large_impact_radius;
 		break;
-	case _material_effect_rolling:
+	case _material_effect_sliding:
 		result = k_continuous_contact_radius;
 		break;
-	case _material_effect_sliding:
+	case _material_effect_rolling:
 		result = k_continuous_contact_radius;
 		break;
 	case _material_effect_detonate:
@@ -468,10 +445,10 @@ void material_effects_select_tags(
 	long *material_sound_tag_index, long *material_effect_tag_index,
 	long *secondary_sound_tag_index, long *secondary_effect_tag_index)
 {
-	s_globals_element *hit_material = global_material_at(g_globals_tag, hit_material_index.m_index);
-	/* Rolling shares the sliding sound event, while keeping its own effect event.
+	s_global_material *hit_material = global_material_at(g_globals_tag, hit_material_index.m_index);
+	/* Sliding shares the rolling sound event, while keeping its own effect event.
 	   Both continuous events use fixed sound and effect variant slots on the hit material. */
-	long sound_event_index = event_index == _material_effect_rolling ? _material_effect_sliding : event_index;
+	long sound_event_index = event_index == _material_effect_sliding ? _material_effect_rolling : event_index;
 	long primary_sound = NONE;
 	long primary_effect = NONE;
 	long material_sound = NONE;
@@ -510,7 +487,7 @@ void material_effects_select_tags(
 		{
 			if (sound_entry->type == _material_effect_entry_adds_material_tag && variant != NONE)
 			{
-				if (event_index >= _material_effect_rolling && event_index <= _material_effect_sliding)
+				if (event_index >= _material_effect_sliding && event_index <= _material_effect_rolling)
 				{
 					material_sound = hit_material->sound_variants[_material_sound_variant_continuous].tag_index;
 				}
@@ -528,15 +505,15 @@ void material_effects_select_tags(
 		{
 			if (effect_entry->type == _material_effect_entry_adds_material_tag && variant != NONE)
 			{
-				if (event_index >= _material_effect_rolling && event_index <= _material_effect_sliding)
+				if (event_index >= _material_effect_sliding && event_index <= _material_effect_rolling)
 				{
 					switch (event_index)
 					{
-					case _material_effect_rolling:
-						material_effect = hit_material->effect_variants[_material_effect_variant_rolling].tag_index;
-						break;
 					case _material_effect_sliding:
 						material_effect = hit_material->effect_variants[_material_effect_variant_sliding].tag_index;
+						break;
+					case _material_effect_rolling:
+						material_effect = hit_material->effect_variants[_material_effect_variant_rolling].tag_index;
 						break;
 					}
 				}

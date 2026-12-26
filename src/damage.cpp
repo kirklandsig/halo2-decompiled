@@ -11,6 +11,8 @@
 #include "damage_report.h"
 #include "damage.h"
 #include "game_allegiances.h"
+#include "damage_event.h"
+#include "material_impact_response.h"
 #include "character_tag_accessors.h"
 #include "creature_datum.h"
 #include "player_datum.h"
@@ -148,18 +150,8 @@ enum
 	k_blast_ray_count
 };
 
-// The damage table needs only the armor pair in s_breakable_surface_material_view.
-struct s_damage_material
-{
-	byte unknown00[0x10];
-	long armor_a;
-	long armor_b;
-};
-CHECK_SIZE(s_damage_material, 0x18);
-CHECK_OFFSET(s_damage_material, armor_a, 0x10);
-CHECK_OFFSET(s_damage_material, armor_b, 0x14);
-
-// The last array from object_get_region_arrays is s_region_permutation_choice. Damage reads both state bytes as char.
+// The last array from object_get_region_arrays is s_region_permutation_choice, the displayed choices. Damage reads both
+// state bytes as char.
 struct s_damage_region_choice
 {
 	char permutation_index;
@@ -313,65 +305,10 @@ struct s_damage_object
 };
 CHECK_OFFSET(s_damage_object, ai_combat_flags, 0x19);
 
-/* A blast searches around position and measures distance from origin. The scale interpolates from the
-   minimum at 0 to the rolled amount at 1. damage_multiplier scales that result. feedback_scale controls
-   screen effects. Inside the bypass radius the body can take the full hit through a shield.
-   remaining_vitality holds the shield or body fraction left.
-   s_surface_shatter_event stops at scale. s_collision_damage_entry appends the surface to shatter. */
-// Effects supply this event in a larger s_effect_damage_data buffer and set the location as one s_location.
-struct s_damage_event
-{
-	long definition_index;
-	union
-	{
-		byte flag_bytes[4];
-		dword flags;
-	};
-	s_damage_owner owner;
-	long owner_object_index;
-	long ignored_object_index;
-	long leaf_index;
-	short cluster_index;
-	short bsp_index;
-	point3f position;
-	point3f origin;
-	vector3f direction;
-	vector3f node_direction;
-	real scale;
-	real feedback_scale;
-	real damage_multiplier;
-	real distance;
-	real distance_scale;
-	bool in_shield_bypass_radius;
-	byte unknown69[3];
-	vector3f cone_direction;
-	real remaining_vitality;
-	c_surface_material_index material_index; /* This type starts at NONE to match the original. */
-	short shot_identifier;
-	void const *material_response;
-#if GAME_BUILD
-	/* The PC version uses a byte so copies preserve all eight bits of the category and its flags. */
-	byte attack_category;
-#else
-	bool attack_category;
-#endif
-	byte unknown85[3];
-};
-CHECK_SIZE(s_damage_event, 0x88);
-CHECK_OFFSET(s_damage_event, ignored_object_index, 0x18);
-CHECK_OFFSET(s_damage_event, leaf_index, 0x1c);
-CHECK_OFFSET(s_damage_event, in_shield_bypass_radius, 0x68);
-CHECK_OFFSET(s_damage_event, material_index, 0x7c);
-CHECK_OFFSET(s_damage_event, shot_identifier, 0x7e);
-CHECK_OFFSET(s_damage_event, material_response, 0x80);
-CHECK_OFFSET(s_damage_event, attack_category, 0x84);
-
 extern short g_surface_material_none;
 
 extern s_damage_owner const g_damage_empty_owner = { NONE, NONE, NONE };
 s_damage_owner const *g_damage_owner_none = &g_damage_empty_owner;
-
-struct s_damage_info;
 
 /* Each carrier starts with the damage left by its parent. Body and shield damage are
    fractions of their respective capacities. Constraint changes wait until both are done. */
@@ -513,68 +450,9 @@ struct s_damage_node
 };
 CHECK_SIZE(s_damage_node, 0x10);
 
-// Model damage settings govern the object and which hits it takes for its children.
-// s_model_damage_materials_view continues past the constraints to the overcharge materials.
-// Damage needs typed region, seat and constraint arrays and a surface material index.
-struct s_damage_info
-{
-	union
-	{
-		dword flags;
-		byte flags_low;
-	};
-	byte unknown04[4];
-	short default_region_index;
-	byte unknown0a[7];
-	byte damage_source;
-	byte unknown12[0x28 - 0x12];
-	real maximum_body_vitality;
-	real body_stun_damage_threshold;
-	real body_stun_time;
-	byte unknown34[4];
-	real body_recharge_limit;
-	byte unknown3c[0x8c - 0x3c];
-	real maximum_shield_vitality;
-	byte unknown90[4];
-	real shield_stun_damage_threshold;
-	real shield_stun_time;
-	byte unknown9c[4];
-	real shield_damaged_threshold;
-	byte unknowna4[4];
-	long shield_damaged_effect;
-	byte unknownac[4];
-	long shield_depleted_effect;
-	byte unknownb4[4];
-	long shield_recharge_effect;
-	long region_count;
-	s_damage_info_region *regions;
-	long node_count;
-	byte *nodes;
-	c_surface_material_index shield_material_index;
-	short default_material_index;
-	real shield_recharge_rate;
-	real body_recharge_rate;
-	long seat_count;
-	s_damage_seat *seats;
-	long joint_count;
-	s_damage_constraint *constraints;
-};
 CHECK_SIZE(s_damage_info_region, 0x38);
 CHECK_OFFSET(s_damage_info_region, damage_level_decay_rate, 0x2c);
 CHECK_OFFSET(s_damage_info_permutation, constraint_name, 0x3c);
-CHECK_SIZE(s_damage_info, 0xe8);
-CHECK_OFFSET(s_damage_info, maximum_body_vitality, 0x28);
-CHECK_OFFSET(s_damage_info, body_recharge_limit, 0x38);
-CHECK_OFFSET(s_damage_info, maximum_shield_vitality, 0x8c);
-CHECK_OFFSET(s_damage_info, shield_depleted_effect, 0xb0);
-CHECK_OFFSET(s_damage_info, shield_recharge_effect, 0xb8);
-CHECK_OFFSET(s_damage_info, nodes, 0xc8);
-CHECK_OFFSET(s_damage_info, shield_recharge_rate, 0xd0);
-CHECK_OFFSET(s_damage_info, body_recharge_rate, 0xd4);
-CHECK_OFFSET(s_damage_info, seat_count, 0xd8);
-CHECK_OFFSET(s_damage_info, seats, 0xdc);
-CHECK_OFFSET(s_damage_info, joint_count, 0xe0);
-CHECK_OFFSET(s_damage_info, constraints, 0xe4);
 CHECK_SIZE(s_damage_info_permutation, 0x50);
 
 struct s_object;
@@ -1718,11 +1596,11 @@ real damage_apply_body_resistance(long object_index, s_damage_region_accumulator
 
 	if (global_material_get(event->material_index.m_index))
 	{
-		s_damage_material *material_a = (s_damage_material *)global_material_get(event->material_index.m_index);
-		s_damage_material *material_b = (s_damage_material *)global_material_get(event->material_index.m_index);
+		s_global_material *material_a = (s_global_material *)global_material_get(event->material_index.m_index);
+		s_global_material *material_b = (s_global_material *)global_material_get(event->material_index.m_index);
 
 		result = damage_get_armor_multiplier(definition->damage_group, definition->damage_group_b,
-			material_b->armor_a, material_a->armor_b) * result;
+			material_b->armor_group, material_a->armor_group_b) * result;
 	}
 	return result;
 }
@@ -1817,9 +1695,6 @@ bool damage_permutation_can_advance_state(long region_index, long permutation_in
 	return result;
 }
 
-struct s_globals_element;
-s_globals_element *global_material_get_by_index(c_surface_material_index index);
-
 /* Charging to triple strength blocks the hit. Otherwise a vulnerable shield passes overflow to the body.
    Inside the bypass radius the body keeps the full hit as well as any overflow. Strong hits, damage
    through an empty shield and a shield drain inside that radius can delay recharge. */
@@ -1847,7 +1722,7 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 		bool ignore_difficulty = definition->category == _damage_category_ignore_difficulty;
 		real maximum_shield = object_shield_capacity(object_index, ignore_difficulty);
 		real inverse_maximum_shield = maximum_shield > 0.0f ? 1.0f / maximum_shield : 0.0f;
-		s_damage_material *material = (s_damage_material *)global_material_get_by_index(accumulator->vitality_settings->shield_material_index);
+		s_global_material *material = (s_global_material *)global_material_get_by_index(accumulator->vitality_settings->shield_material_index);
 		real multiplier = 1.0f;
 
 		// Inside the bypass radius the body keeps its original damage.
@@ -1856,7 +1731,7 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 		if (shield_damage > 0.0f && material)
 		{
 			multiplier = damage_get_armor_multiplier(definition->damage_group, definition->damage_group_b,
-				material->armor_a, material->armor_b);
+				material->armor_group, material->armor_group_b);
 		}
 
 		shield_damage = multiplier * shield_damage;
@@ -2871,7 +2746,7 @@ void damage_build_object_report(s_damage_event const *event, s_damage_region_acc
 long unit_inventory_weapon_index(long unit_index, short equipped_slot_index);
 void weapon_drain_battery_on_hit(long weapon_index, long unit_index);
 void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point, vector3f const *impulse,
-	vector3f const *linear_velocity_change);
+	vector3f const *spin);
 void projectile_apply_impulse(long projectile_index, vector3f const *impulse);
 void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_effect);
 void __stdcall biped_apply_damage_impulse(long biped_object_index, vector3f const *impulse);
@@ -3133,8 +3008,8 @@ void __stdcall damage_distribute_across_markers(s_damage_event *event, real dama
 			if (global_material_get(event->material_index.m_index))
 			{
 				amount = damage_get_armor_multiplier(definition->damage_group, definition->damage_group_b,
-					((s_damage_material *)global_material_get_by_index(event->material_index))->armor_a,
-					((s_damage_material *)global_material_get_by_index(event->material_index))->armor_b) * amount;
+					((s_global_material *)global_material_get_by_index(event->material_index))->armor_group,
+					((s_global_material *)global_material_get_by_index(event->material_index))->armor_group_b) * amount;
 			}
 			if (amount > 0.0f)
 			{
@@ -4365,14 +4240,14 @@ dword damage_get_connected_regions(long object_index, long region_index)
 	return region_mask;
 }
 
-// The loop steps from the nodes member of one component body to the next.
+// The loop steps from model_body_indices of one component body to the next.
 struct s_damage_body_nodes
 {
 	char *indices;
 	long count;
 };
-CHECK_OFFSET(s_havok_component_rigid_body, nodes, 0x48);
-CHECK_OFFSET(s_havok_component_rigid_body, node_count, 0x4c);
+CHECK_OFFSET(s_havok_component_rigid_body, model_body_indices, 0x48);
+CHECK_OFFSET(s_havok_component_rigid_body, model_body_count, 0x4c);
 CHECK_OFFSET(s_damage_body_nodes, count, 4);
 
 /* Chooses the model region of the lowest numbered physics node among the component's rigid bodies.
@@ -4402,7 +4277,7 @@ long damage_find_physics_root_region(long object_index)
 			// Each component body can represent several bodies from the physics model.
 			if (rigid_body_count > 0)
 			{
-				byte *body_nodes = (byte *)&component->rigid_bodies.data->nodes;
+				byte *body_nodes = (byte *)&component->rigid_bodies.data->model_body_indices;
 
 				for (long i = rigid_body_count; i > 0; i--, body_nodes += (long)sizeof(s_havok_component_rigid_body))
 				{

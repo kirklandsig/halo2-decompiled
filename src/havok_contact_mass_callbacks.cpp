@@ -2,29 +2,7 @@
 // For one contact, the solver scales each body's three inverse inertia terms and inverse mass,
 // then restores them. These four values start at offset 0x30 in each accumulator.
 
-#include <xmmintrin.h>
-
-enum
-{
-	k_accumulator_prefix_float_count = 12,
-	k_inverse_mass_term_count = 4,
-	k_saved_inverse_mass_term_count = 8
-};
-
-struct s_havok_accumulator_prefix
-{
-	float state[k_accumulator_prefix_float_count];
-	float inverse_mass[k_inverse_mass_term_count];
-};
-
-struct s_havok_mass_restore
-{
-	float saved[k_saved_inverse_mass_term_count];
-	float scale_a;
-	float scale_b;
-	s_havok_accumulator_prefix *a;
-	s_havok_accumulator_prefix *b;
-};
+#include "havok_contact_modifiers.h"
 
 // Multiplies both bodies' inverse inertia and inverse mass by the contact's scale factors.
 // The volatile references preserve the order of the factor loads to match the original's code.

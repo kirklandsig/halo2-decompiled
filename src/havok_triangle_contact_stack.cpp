@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // The sphere contact welder gathers triangle contacts in a temporary array so it can discard
 // redundant contacts. Its overlap and distance queries pass through the wrapper to the child tree.
+#include "havok_triangle_contact_stack.h"
 #include "havok_referenced_objects.h"
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
@@ -21,56 +22,23 @@ inline void *havok_triangle_contact_stack_allocate(long size)
 	return block;
 }
 
-// The sphere welder reads each slot as s_havok_triangle_contact_candidate.
-struct s_havok_triangle_contact_slot
-{
-	char bytes[0x30];
-};
-
-// The high bit marks borrowed storage. The low 31 bits count slots, including unused ones.
-// The array releases any storage it owns under allocation tag 0x12.
-struct s_havok_triangle_contact_array
-{
-	s_havok_triangle_contact_slot *data;
-	long size;
-	unsigned long capacity_and_flags;
-
-	s_havok_triangle_contact_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~s_havok_triangle_contact_array()
-	{
-		if ((capacity_and_flags & 0x80000000) == 0)
-		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_triangle_contact_slot), 0x12);
-		}
-	}
-};
-
-struct s_havok_triangle_contact_stack : s_havok_triangle_contact_array
-{
-	s_havok_triangle_contact_slot *stack_block;
-	long stack_capacity;
-
-	s_havok_triangle_contact_stack(long capacity);
-	~s_havok_triangle_contact_stack();
-};
-
 // The welder requests one 48-byte slot per entry in the list of part agents.
 // The allocator takes the size in bytes, rounded up to a multiple of 16.
 // @retail 0x2faeb0
 s_havok_triangle_contact_stack::s_havok_triangle_contact_stack(long capacity)
 {
-	void *block = havok_triangle_contact_stack_allocate((capacity * sizeof(s_havok_triangle_contact_slot) + 15) & ~15);
-	capacity_and_flags = capacity | 0x80000000;
+	void *block = havok_triangle_contact_stack_allocate((capacity * sizeof(s_havok_triangle_contact_candidate) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
+	capacity_and_flags = capacity | k_havok_array_unowned_flag;
 	stack_capacity = capacity;
-	data = (s_havok_triangle_contact_slot *)block;
-	stack_block = (s_havok_triangle_contact_slot *)block;
+	data = (s_havok_triangle_contact_candidate *)block;
+	stack_block = (s_havok_triangle_contact_candidate *)block;
 }
 
 // The original stack block goes back to the allocator even if the array grew into a separate block.
 // @retail 0x2faf50
 s_havok_triangle_contact_stack::~s_havok_triangle_contact_stack()
 {
-	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(s_havok_triangle_contact_slot) + 15) & ~15);
+	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(s_havok_triangle_contact_candidate) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
 }
 
 // The child tree keeps the wrapper's placement and key. The query tests the sphere first,

@@ -7,60 +7,17 @@
 #include "havok_triangle_distance.h"
 #include "havok_multisphere_triangle_penetrations.h"
 #include "havok_triangle_distance_queries.h"
-
-enum
-{
-	k_triangle_corner_count = 3,
-	k_triangle_barycentric_term_count = 4,
-	k_multisphere_max_spheres = 8
-};
-
-struct s_havok_multisphere_overlap_triangle
-{
-	char unknown0[0xc];
-	float radius;
-	__m128 corners[k_triangle_corner_count];
-};
-
-// The fourth component of each centre vector holds the sphere's radius.
-struct s_havok_multisphere_overlap_shape
-{
-	char unknown0[0xc];
-	long count;
-	__m128 spheres[k_multisphere_max_spheres];
-};
-
-struct s_havok_multisphere_overlap_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
-struct s_havok_multisphere_overlap_placement
-{
-	__m128 field_0;
-	__m128 field_10;
-	s_havok_multisphere_overlap_transform transform;
-};
-
-// The key identifies the part of the parent body used in this query.
-struct s_havok_multisphere_overlap_body
-{
-	void const *shape;
-	long key;
-	s_havok_multisphere_overlap_placement const *placement;
-	s_havok_multisphere_overlap_body const *parent;
-};
+#include "havok_multisphere_triangle_geometry.h"
 
 class c_havok_multisphere_overlap_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1(s_havok_multisphere_overlap_body const *a, s_havok_multisphere_overlap_body const *b) {}
+	virtual void slot_1(s_havok_multisphere_query_body const *a, s_havok_multisphere_query_body const *b) {}
 };
 
 // The transform places a local corner or sphere centre in world space.
-inline void havok_multisphere_overlap_place_point(__m128 &out, s_havok_multisphere_overlap_transform const *frame, __m128 const &local_point)
+inline void havok_multisphere_overlap_place_point(__m128 &out, s_havok_multisphere_query_transform const *frame, __m128 const &local_point)
 {
 	out = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(frame->axes[0], _mm_shuffle_ps(local_point, local_point, 0x00)),
@@ -68,7 +25,7 @@ inline void havok_multisphere_overlap_place_point(__m128 &out, s_havok_multisphe
 		_mm_add_ps(_mm_mul_ps(frame->axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), frame->position));
 }
 
-__forceinline void havok_multisphere_overlap_place_points(__m128 *out, s_havok_multisphere_overlap_transform const *frame, __m128 const *in, int count)
+__forceinline void havok_multisphere_overlap_place_points(__m128 *out, s_havok_multisphere_query_transform const *frame, __m128 const *in, int count)
 {
 	for (int i = count - 1; i >= 0; i--)
 	{
@@ -82,19 +39,19 @@ __forceinline void havok_multisphere_overlap_place_points(__m128 *out, s_havok_m
 // @retail 0x2f8330
 void c_havok_multisphere_triangle_agent::get_penetrations(void const *multisphere_body, void const *triangle_body, void const *input, void *collector)
 {
-	s_havok_multisphere_overlap_body const *multisphere_side = (s_havok_multisphere_overlap_body const *)multisphere_body;
-	s_havok_multisphere_overlap_body const *triangle_side = (s_havok_multisphere_overlap_body const *)triangle_body;
-	s_havok_multisphere_overlap_shape const *spheres = (s_havok_multisphere_overlap_shape const *)multisphere_side->shape;
-	s_havok_multisphere_overlap_triangle const *triangle = (s_havok_multisphere_overlap_triangle const *)triangle_side->shape;
-	__m128 corners[k_triangle_corner_count];
+	s_havok_multisphere_query_body const *multisphere_side = (s_havok_multisphere_query_body const *)multisphere_body;
+	s_havok_multisphere_query_body const *triangle_side = (s_havok_multisphere_query_body const *)triangle_body;
+	s_havok_multisphere_query_shape const *spheres = (s_havok_multisphere_query_shape const *)multisphere_side->shape;
+	s_havok_multisphere_query_triangle const *triangle = (s_havok_multisphere_query_triangle const *)triangle_side->shape;
+	__m128 corners[k_havok_triangle_corner_count];
 	__m128 *placed_corners = corners;
 	__m128 const *corner = triangle->corners;
-	s_havok_multisphere_overlap_transform const *frame = &triangle_side->placement->transform;
-	for (int i = 0; i < k_triangle_corner_count; i++)
+	s_havok_multisphere_query_transform const *frame = &triangle_side->placement->transform;
+	for (int i = 0; i < k_havok_triangle_corner_count; i++)
 	{
 		havok_multisphere_overlap_place_point(placed_corners[i], frame, corner[i]);
 	}
-	__m128 centres[k_multisphere_max_spheres];
+	__m128 centres[k_havok_multisphere_capacity];
 	__m128 const *const sphere_values = spheres->spheres;
 	int const sphere_count = spheres->count;
 	havok_multisphere_overlap_place_points(centres, &multisphere_side->placement->transform, sphere_values, sphere_count);
@@ -116,23 +73,23 @@ void c_havok_multisphere_triangle_agent::get_penetrations(void const *multispher
 // @retail 0x2f84a0
 void __cdecl havok_multisphere_triangle_penetrations(void const *multisphere_body, void const *triangle_body, void const *input, void *collector)
 {
-	s_havok_multisphere_overlap_body const *multisphere_side = (s_havok_multisphere_overlap_body const *)multisphere_body;
-	s_havok_multisphere_overlap_body const *triangle_side = (s_havok_multisphere_overlap_body const *)triangle_body;
-	s_havok_multisphere_overlap_shape const *spheres = (s_havok_multisphere_overlap_shape const *)multisphere_side->shape;
-	s_havok_multisphere_overlap_triangle const *triangle = (s_havok_multisphere_overlap_triangle const *)triangle_side->shape;
-	__m128 corners[k_triangle_corner_count];
+	s_havok_multisphere_query_body const *multisphere_side = (s_havok_multisphere_query_body const *)multisphere_body;
+	s_havok_multisphere_query_body const *triangle_side = (s_havok_multisphere_query_body const *)triangle_body;
+	s_havok_multisphere_query_shape const *spheres = (s_havok_multisphere_query_shape const *)multisphere_side->shape;
+	s_havok_multisphere_query_triangle const *triangle = (s_havok_multisphere_query_triangle const *)triangle_side->shape;
+	__m128 corners[k_havok_triangle_corner_count];
 	__m128 *placed_corners = corners;
 	__m128 const *corner = triangle->corners;
-	s_havok_multisphere_overlap_transform const *frame = &triangle_side->placement->transform;
-	for (int i = 0; i < k_triangle_corner_count; i++)
+	s_havok_multisphere_query_transform const *frame = &triangle_side->placement->transform;
+	for (int i = 0; i < k_havok_triangle_corner_count; i++)
 	{
 		havok_multisphere_overlap_place_point(placed_corners[i], frame, corner[i]);
 	}
-	__m128 centres[k_multisphere_max_spheres];
+	__m128 centres[k_havok_multisphere_capacity];
 	__m128 const *const sphere_values = spheres->spheres;
 	int const sphere_count = spheres->count;
 	havok_multisphere_overlap_place_points(centres, &multisphere_side->placement->transform, sphere_values, sphere_count);
-	float terms[k_triangle_barycentric_term_count];
+	float terms[k_havok_triangle_term_count];
 	havok_triangle_prepare_barycentric_terms(triangle->corners, terms);
 	for (int i = 0; i < sphere_count; i++)
 	{

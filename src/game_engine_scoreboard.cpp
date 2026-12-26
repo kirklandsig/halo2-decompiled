@@ -1123,16 +1123,16 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 	}
 
 	// Center the board and clamp this local player's scroll position.
-	short width = (short)(g_render_view_storage.camera.inner_bounds.right - g_render_view_storage.camera.inner_bounds.left);
-	long screen_height = (short)(g_render_view_storage.camera.inner_bounds.bottom - g_render_view_storage.camera.inner_bounds.top);
+	short width = (short)(g_render_view_storage.camera.safe_area.right - g_render_view_storage.camera.safe_area.left);
+	long screen_height = (short)(g_render_view_storage.camera.safe_area.bottom - g_render_view_storage.camera.safe_area.top);
 	s_short_point2d origin;
-	origin.x = (short)(width / 2 - g_render_view_storage.camera.left + g_render_view_storage.camera.inner_bounds.left - k_scoreboard_half_width);
+	origin.x = (short)(width / 2 - g_render_view_storage.camera.left + g_render_view_storage.camera.safe_area.left - k_scoreboard_half_width);
 	if (height < screen_height)
 		g_game_engine_local_state.scoreboard_scroll[local_player->user_index] = 0.0f;
 	else
 		g_game_engine_local_state.scoreboard_scroll[local_player->user_index] =
 			PIN(g_game_engine_local_state.scoreboard_scroll[local_player->user_index], 0.0f, (real)(height - screen_height));
-	origin.y = (short)(g_render_view_storage.camera.inner_bounds.top -
+	origin.y = (short)(g_render_view_storage.camera.safe_area.top -
 		(long)g_game_engine_local_state.scoreboard_scroll[local_player->user_index] - g_render_view_storage.camera.top);
 	s_short_point2d row_position = origin;
 	long row_number = 0;

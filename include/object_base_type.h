@@ -16,7 +16,8 @@ enum
 	_placement_source_created_in_game = 2
 };
 
-/* Each cluster link stores the object kind as a short. Walks use s_object_cluster_reference below. */
+/* Each cluster link stores the object kind as a short, the collision flags and the world bounding sphere.
+   Cluster walks read the low byte of the kind through s_object_cluster_reference. */
 struct s_object_cluster_record
 {
 	short type;
@@ -26,22 +27,22 @@ struct s_object_cluster_record
 };
 CHECK_SIZE(s_object_cluster_record, 0x14);
 
-// Walks read only the low byte of the type stored in s_object_cluster_record.
+/* Collision tests use only the low byte of the type in s_object_cluster_record. */
 struct s_object_cluster_reference
 {
 	byte type;
-	byte unknown01;
+	byte type_high;
 	word flags;
 	point3f center;
 	real radius;
 };
 
+CHECK_SIZE(s_object_cluster_reference, sizeof(s_object_cluster_record));
+
 struct s_object_cluster_iterator
 {
 	long next;
 };
-
-CHECK_SIZE(s_object_cluster_reference, sizeof(s_object_cluster_record));
 
 /* The object system keeps these counters and script controls in game state.
    The garbage count includes only active list members. */
@@ -83,6 +84,7 @@ CHECK_OFFSET(s_object_globals, holds_final_pose, 0x80);
 CHECK_OFFSET(s_object_globals, filters_sound_curves, 0x81);
 CHECK_OFFSET(s_object_globals, weapon_output_disabled, 0x82);
 
+/* The base object supplies its callbacks as a pointer array in object_base_type.cpp. */
 struct s_object_base_type_definition;
 
 extern s_object_globals *g_object_globals;

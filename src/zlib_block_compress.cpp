@@ -40,7 +40,7 @@ bool zlib_block_compress(byte const *source, dword source_size, byte *destinatio
 			k_zlib_compression_pool_size, 0, 0, 0, k_zlib_cache_updates, k_zlib_borrow_timeout_seconds);
 		if (pool)
 		{
-			loop_allocator_initialize(pool, k_zlib_compression_pool_size - k_zlib_pool_overhead, "zlib pool", NULL);
+			loop_allocator_initialize(pool, k_zlib_compression_pool_size - k_loop_allocator_overhead, "zlib pool", NULL);
 			pool->disables_compaction = true;
 			pool->reuses_gaps = true;
 

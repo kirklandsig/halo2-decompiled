@@ -50,7 +50,7 @@ public:
 	long restitution;
 	c_havok_referenced_object *deactivator;
 	long island_index;
-	short contact_delay_ticks;
+	short contact_report_delay;
 	char unknown5e[2];
 	/* The entity constructor and destructor in havok_entity_lifetime.cpp manage these lists. */
 	s_havok_growable_array contact_listeners;
@@ -66,7 +66,7 @@ public:
 CHECK_OFFSET(c_havok_rigid_body, pairs, 0x30);
 CHECK_OFFSET(c_havok_rigid_body, motion, 0x3c);
 CHECK_OFFSET(c_havok_rigid_body, material_kind, 0x48);
-CHECK_OFFSET(c_havok_rigid_body, contact_delay_ticks, 0x5c);
+CHECK_OFFSET(c_havok_rigid_body, contact_report_delay, 0x5c);
 CHECK_OFFSET(c_havok_rigid_body, entity_listeners, 0x7c);
 CHECK_SIZE(c_havok_rigid_body, 0xa0);
 

@@ -102,7 +102,7 @@ enum
 	k_selected_session_size = 0x44
 };
 
-struct s_match_player_list;
+struct s_matchmaking_ratings;
 
 /* The session manager owns three sessions. A successful join swaps party_session and joining_session.
    s_session_owner_view in party_and_match_sessions.h also shows the state table and update flags. */
@@ -138,7 +138,9 @@ CHECK_SIZE(s_session_request, 0x1c8);
 CHECK_OFFSET(s_session_request, remote, 0x18);
 CHECK_OFFSET(s_session_request, score, 0x1c4);
 
-/* The match host keeps a queue of incoming requests and a roster of the parties it has admitted. */
+/* The match host keeps a queue of incoming requests and a roster of the parties it has admitted.
+   c_network_session_listener in network_session_host_and_peers.cpp calls the first four methods
+   with pointers for the sender and player ID. */
 class c_session_client
 {
 public:
@@ -325,13 +327,13 @@ struct s_matchmaking_setup
 	byte unknown00[0x18];
 	long hopper_index;
 	byte hopper_definition[sizeof(s_matchmaking_hopper)];
-	/* The roster summary (s_session_summary) starts with its machines. */
+	/* The roster summary (s_session_summary) starts with its parties. */
 	byte summary[offsetof(s_session_summary, player_count)];
 	long player_count;
 	XUID player_identities[MAXIMUM_PLAYERS_PER_SESSION];
 	long hopper_levels[MAXIMUM_PLAYERS_PER_SESSION];
 	long hopper_ratings[MAXIMUM_PLAYERS_PER_SESSION];
-	long machine_indices[MAXIMUM_PLAYERS_PER_SESSION];
+	long party_indices[MAXIMUM_PLAYERS_PER_SESSION];
 	long player_limit;              /* NONE if the party cannot host a match large enough */
 	bool has_common_group;
 	byte common_group_id[sizeof(XUID)]; /* Clan shared by the party when has_common_group is set. */
@@ -428,7 +430,7 @@ public:
 };
 
 /* Drop the party's reservations and roster entry. A host handing off or disbanding keeps its members. */
-void __stdcall session_client_remove_machine(c_session_client *client, const s_session_id *id);
+void __stdcall session_client_remove_party(c_session_client *client, const s_session_id *id);
 
 /* Answers every waiting request with this e_join_refusal, or judges each one if it is zero. */
 void __stdcall session_client_answer_all_requests(c_session_client *client, long reason);
@@ -510,7 +512,7 @@ void __fastcall matchmaking_update_round_registration(c_session_state_matchmakin
 void __fastcall matchmaking_setup_search(c_session_state_matchmaking *state);
 
 /* Returns an e_matchmaking_step for the menus. */
-long __fastcall matchmaking_get_stage(c_session_state_matchmaking *state);
+long __fastcall matchmaking_get_step(c_session_state_matchmaking *state);
 
 /* Follows a live match that has started or is already over. Either counts as successful matchmaking and
    returns true. */
@@ -544,7 +546,7 @@ bool __fastcall matchmaking_update_role_choice(c_session_state_matchmaking *stat
 /* The host matches players by identity because the team list and the session can use different slots. Each
    player gets the hopper index. Players absent from the list get NONE for the team, levels and rating. */
 void __fastcall matchmaking_assign_teams(
-	c_session_state_matchmaking *state, long hopper_index, const s_match_player_list *list,
+	c_session_state_matchmaking *state, long hopper_index, const s_matchmaking_ratings *list,
 	const long *team_indices);
 
 #endif

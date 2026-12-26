@@ -22,7 +22,6 @@ enum
 
 #define k_unit_state_crouching_bit 23
 #define _havok_collision_layer_biped_fallen 10
-#define k_havok_component_ignores_surface_velocity_flag 0x40000
 
 // A fallen biped uses its physics model if the ragdoll is active or definition bit 11 is set.
 // Bit 11 also prevents biped_update_ragdoll from starting an active ragdoll.

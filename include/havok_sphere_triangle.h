@@ -10,6 +10,42 @@
 #include <xmmintrin.h>
 #include "havok_triangle_distance_queries.h"
 
+// Both shapes supply a radius. Only the triangle supplies corners.
+struct s_havok_sphere_triangle_test_shape
+{
+	char unknown0[0xc];
+	float radius;
+	__m128 corners[k_havok_triangle_corner_count];
+};
+
+struct s_havok_sphere_triangle_test_transform
+{
+	__m128 axes[3];
+	__m128 position;
+};
+
+struct s_havok_sphere_triangle_test_placement
+{
+	__m128 field_0;
+	__m128 field_10;
+	s_havok_sphere_triangle_test_transform transform;
+};
+
+struct s_havok_sphere_triangle_test_body
+{
+	s_havok_sphere_triangle_test_shape const *shape;
+	long key;
+	s_havok_sphere_triangle_test_placement const *placement;
+	s_havok_sphere_triangle_test_body const *parent;
+};
+
+struct s_havok_sphere_triangle_test_input
+{
+	void *dispatcher;
+	void *filter;
+	float tolerance;
+};
+
 /* The sphere agent reads the corners in the triangle frame. */
 struct s_havok_sphere_query_triangle
 {
@@ -17,7 +53,8 @@ struct s_havok_sphere_query_triangle
 	__m128 corners[k_havok_triangle_corner_count];
 };
 
-/* The pair keeps its contact ID until the gap reaches the tolerance. */
+/* The pair keeps its contact ID until the gap reaches the tolerance.
+   The welder uses c_havok_triangle_part_agent to handle other part types too. */
 class c_havok_sphere_triangle_agent : public c_single_contact_pair
 {
 public:

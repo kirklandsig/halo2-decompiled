@@ -24,32 +24,6 @@ inline __m128 havok_sphere_pair_splat(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-struct s_havok_sphere_contact_shape
-{
-	char unknown0[0xc];
-	float radius;
-};
-
-struct s_havok_sphere_contact_motion
-{
-	char unknown0[0x50];
-	__m128 position;
-};
-
-struct s_havok_sphere_contact_body
-{
-	s_havok_sphere_contact_shape const *shape;
-	long key;
-	s_havok_sphere_contact_motion const *motion;
-};
-
-struct s_havok_sphere_contact_input
-{
-	long field_0;
-	long field_4;
-	float tolerance;
-};
-
 // The point's fourth component holds the signed gap. Negative values indicate overlap.
 struct s_havok_sphere_contact_point
 {

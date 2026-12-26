@@ -51,12 +51,6 @@ struct s_liquid_instance
 	byte entries[k_liquid_maximum_arcs * k_liquid_arc_noise_size];
 };
 
-struct s_liquid_kind_view
-{
-	byte unknown00[2];
-	short behavior_kind;
-};
-
 // @retail 0xc3a40
 void liquids_initialize()
 {
@@ -135,19 +129,6 @@ long liquid_get_object(long index)
 	return result;
 }
 
-struct s_liquid_object_tree
-{
-	byte unknown00[0xc];
-	long next_sibling;
-	long first_child;
-};
-
-struct s_liquid_object_header
-{
-	byte unknown00[8];
-	s_liquid_object_tree *object;
-};
-
 // The search visits the starting object and its descendants before moving to the next sibling.
 // It returns the target index on a match and NONE otherwise.
 // @retail 0xc4280
@@ -156,11 +137,11 @@ long __stdcall object_tree_find_object(long object_index, long target_index)
 	long result = NONE;
 	if (object_index == target_index)
 		return object_index;
-	s_liquid_object_tree *object = ((s_liquid_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-	if (object->first_child != NONE)
-		result = object_tree_find_object(object->first_child, target_index);
-	if (result == NONE && object->next_sibling != NONE)
-		result = object_tree_find_object(object->next_sibling, target_index);
+	s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].object;
+	if (object->first_child_index != NONE)
+		result = object_tree_find_object(object->first_child_index, target_index);
+	if (result == NONE && object->next_sibling_index != NONE)
+		result = object_tree_find_object(object->next_sibling_index, target_index);
 	return result;
 }
 
@@ -173,7 +154,7 @@ void liquid_set_opacity_on_object(long tag_index, long object_index, real opacit
 
 	if (array && array->valid && tag_index != NONE && object_index != NONE)
 	{
-		s_liquid_kind_view *definition = (s_liquid_kind_view *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_liquid_definition *definition = (s_liquid_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 		long datum = data_datum_index(array, record_pool_get_next_used_index(array, 0));
 
 		while (datum != NONE)
@@ -183,8 +164,8 @@ void liquid_set_opacity_on_object(long tag_index, long object_index, real opacit
 			// Both lookups refer to the same tag after the index comparison. The repeated kind check matches the
 			// original's code.
 			if (liquid->object_index == object_index && liquid->tag_index == tag_index &&
-				((s_liquid_kind_view *)g_tag_instances[liquid->tag_index & 0xffff].bytes)->behavior_kind == _liquid_kind_effect_driven &&
-				definition->behavior_kind == _liquid_kind_effect_driven)
+				((s_liquid_definition *)g_tag_instances[liquid->tag_index & 0xffff].bytes)->kind == _liquid_kind_effect_driven &&
+				definition->kind == _liquid_kind_effect_driven)
 			{
 				real clamped;
 
@@ -201,31 +182,6 @@ void liquid_set_opacity_on_object(long tag_index, long object_index, real opacit
 	}
 }
 
-
-struct s_liquid_element
-{
-	byte unknown00[0xec];
-};
-
-/* The marker gives the starting point of the arc. */
-struct s_liquid_definition
-{
-	byte unknown00[2];
-	short kind;
-	long marker_name;
-	byte unknown08[0x68 - 8];
-	long count;
-	s_liquid_element *elements;
-};
-
-struct s_liquid_creation_header
-{
-	short salt;
-	byte flags;
-	byte type;
-	byte unknown04[4];
-	byte *object;
-};
 
 static __forceinline long liquid_datum_get(s_record_pool *pool, long index)
 {
@@ -256,10 +212,10 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
 		s_liquid_definition *definition = (s_liquid_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 		if (definition->kind == _liquid_kind_retarget)
 		{
-			s_liquid_creation_header *header = &((s_liquid_creation_header *)g_object_headers->data)[object_index & 0xffff];
+			s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
 			if (header->type == _object_kind_projectile)
 			{
-				long owner = ((s_object_common_datum *)header->object)->owner_object_index;
+				long owner = header->object->owner_object_index;
 				// Reusing tag_index for the root object of the projectile owner's attachment tree matches the original's code.
 				tag_index = object_get_root(owner);
 				if (object_try_get(owner, k_object_all_bits_mask))
@@ -305,7 +261,7 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
 				}
 				liquid->value = opacity;
 				liquid->tag_index = tag_index;
-				for (long i = 0; i < definition->count; i++)
+				for (long i = 0; i < definition->arc_count; i++)
 					liquid_noise_randomize((s_random_draw *)(liquid->entries + i * k_liquid_arc_noise_size));
 			}
 		}
@@ -392,7 +348,7 @@ void liquids_submit_visible()
 				long object_index = liquid->object_index;
 				if (object_or_parent_hidden(object_index))
 				{
-					s_liquid_creation_header *header = &((s_liquid_creation_header *)g_object_headers->data)[object_index & 0xffff];
+					s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
 					if (!((1 << header->type) & k_object_item_mask) || !item_is_held_in_hand(object_index))
 						goto next;
 				}
@@ -427,9 +383,9 @@ void __stdcall liquids_update(real step)
 				liquid->time = time;
 			if ((liquid->flags & k_liquid_active_flag) && liquid->object_index != NONE)
 			{
-				for (long i = 0; i < definition->count; i++)
+				for (long i = 0; i < definition->arc_count; i++)
 					liquid_noise_advance((s_random_draw *)(liquid->entries + i * k_liquid_arc_noise_size),
-						(const s_random_draw_definition *)&definition->elements[i], *step_reference);
+						(const s_random_draw_definition *)&definition->arc_list[i], *step_reference);
 			}
 			index = liquid_datum_get(g_liquids, record_pool_get_next_used_index(g_liquids, index == NONE ? 0 : (index & 0xffff) + 1));
 		}

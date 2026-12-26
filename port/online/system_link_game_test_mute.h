@@ -3,6 +3,8 @@
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_MUTE_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_MUTE_H
 
+#include "online_mutelist.h"
+
 /* ---- muting (PORT_TEST_MUTE 1, with the voice) ----
 
    The game keeps no list of muted players of its own: it reads the one of the
@@ -25,15 +27,6 @@
 
 #include "network_voice_state.h"
 
-/* as online_mutelist.cpp has them, by controller */
-struct s_online_mutelist_globals
-{
-	long startup_task;
-	long tasks[4];
-	XONLINE_MUTELISTUSER users[4][MAX_MUTELISTUSERS];
-	long user_counts[4];
-};
-extern s_online_mutelist_globals g_online_mutelist_globals;
 bool voice_player_is_muted(long listener_player, long talker_player);
 dword voice_get_session_player_flags(long player_index);
 void voice_set_port_state(long controller_index, long output);

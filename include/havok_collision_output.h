@@ -10,13 +10,18 @@
    Negative values mean the shapes overlap. */
 struct s_havok_agent_contact_point
 {
-	__m128 position;
+	union
+	{
+		__m128 position;
+		float position_and_distance[4];
+	};
 	__m128 normal;
 	unsigned short id; // Assigned by the contact manager when it accepts the point
 	unsigned char pad22[0xe];
 };
 
-/* The count on entry tells the agent where its own contacts start. */
+/* Swapping a pair needs only the data and count of the growable array in havok_sphere_triangle_contacts.cpp.
+   The count on entry tells the agent where its own contacts start. */
 struct s_havok_agent_contact_points
 {
 	s_havok_agent_contact_point *data;

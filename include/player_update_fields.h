@@ -15,8 +15,8 @@ enum
 	k_player_betrayer_field,
 	k_player_respawn_seconds_field,
 	k_player_vehicle_ban_field,
-	k_player_active_field,
-	k_player_sitting_out_field,
+	k_player_connected_field,
+	k_player_respawn_hold_field,
 	k_player_update_field_count
 };
 
@@ -31,8 +31,8 @@ enum
 	k_player_update_betrayer_flag = 1 << k_player_betrayer_field,
 	k_player_update_respawn_seconds_flag = 1 << k_player_respawn_seconds_field,
 	k_player_update_vehicle_ban_flag = 1 << k_player_vehicle_ban_field,
-	k_player_update_active_flag = 1 << k_player_active_field,
-	k_player_update_sitting_out_flag = 1 << k_player_sitting_out_field,
+	k_player_update_connected_flag = 1 << k_player_connected_field,
+	k_player_update_respawn_hold_flag = 1 << k_player_respawn_hold_field,
 	k_all_player_updates = (1 << k_player_update_field_count) - 1
 };
 

@@ -23,18 +23,14 @@ enum
 {
 	k_ball_socket_operation_bytes = 0x24,
 	k_ball_socket_term_bytes = 0x90,
-	k_ball_socket_result_count = 3,
 	k_spring_operation_bytes = 0x1c,
 	k_spring_term_bytes = 0x30,
-	k_spring_result_count = 1,
 	k_prismatic_operation_bytes = 0x40,
 	k_prismatic_term_bytes = 0x120,
-	k_prismatic_result_count = 7,
 	k_havok_transform_float_count = 16
 };
 
 #define k_prismatic_axis_tolerance 1.0e-5f
-#define k_deactivator_radius_squared_unset -1.0f
 #define k_shuffle_splat_x 0
 #define k_shuffle_splat_y 0x55
 #define k_shuffle_splat_z 0xaa
@@ -90,7 +86,7 @@ void c_havok_ball_socket::info(s_havok_constraint_info *output) const
 	output->maximum_term_bytes = 0;
 	output->operation_bytes = k_ball_socket_operation_bytes;
 	output->term_bytes = k_ball_socket_term_bytes;
-	output->result_count = k_ball_socket_result_count;
+	output->result_count = k_havok_ball_socket_results;
 }
 
 // @retail 0x314980
@@ -99,7 +95,7 @@ void c_havok_spring::export_description(s_havok_spring_description *description)
 	export_base(description);
 	description->pivot_a = pivot_a;
 	description->pivot_b = pivot_b;
-	description->length = length;
+	description->rest_length = rest_length;
 }
 
 // @retail 0x314b50
@@ -108,7 +104,7 @@ void c_havok_spring::import_description(s_havok_spring_description const *descri
 	import_base(description);
 	pivot_a = description->pivot_a;
 	pivot_b = description->pivot_b;
-	length = description->length;
+	rest_length = description->rest_length;
 }
 
 // @retail 0x314950
@@ -121,7 +117,7 @@ s_havok_solver_result *c_havok_spring::runtime()
 // @retail 0x314960
 s_havok_bool_result c_havok_spring::valid() const
 {
-	if (length <= 0.0f)
+	if (rest_length <= 0.0f)
 		return false;
 	return true;
 }
@@ -132,7 +128,7 @@ void c_havok_spring::info(s_havok_constraint_info *output) const
 	output->maximum_term_bytes = 0;
 	output->operation_bytes = k_spring_operation_bytes;
 	output->term_bytes = k_spring_term_bytes;
-	output->result_count = k_spring_result_count;
+	output->result_count = k_havok_spring_results;
 }
 
 // The aligned stores preserve the original's copy order before validation.
@@ -190,7 +186,7 @@ void c_havok_prismatic::info(s_havok_constraint_info *output) const
 	output->maximum_term_bytes = 0;
 	output->operation_bytes = k_prismatic_operation_bytes;
 	output->term_bytes = k_prismatic_term_bytes;
-	output->result_count = k_prismatic_result_count;
+	output->result_count = k_havok_prismatic_results;
 }
 
 // @retail 0x314450

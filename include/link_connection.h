@@ -8,6 +8,7 @@
 #include "base_definitions.h"
 #include "network_configuration_records.h"
 #include "network_address_checks.h"
+#include "network_streams.h"
 #include "simulation_event_dispatch_and_controls.h"
 #include "layout_checks.h"
 
@@ -30,7 +31,7 @@ enum e_connection_client_flags
 	_connection_client_packets_flag = 0x1,
 	_connection_client_unused_flag = 0x2,     /* set by the view but never tested */
 	_connection_client_delivered_flag = 0x4, /* early delivery, while an earlier packet still waits */
-	_connection_client_lost_flag = 0x8,      /* both delivery and loss, in send order */
+	_connection_client_retired_flag = 0x8,   /* both delivery and loss, in send order */
 	_connection_client_can_close_flag = 0x10,
 	_connection_client_priority_flag = 0x20  /* request a priority packet when this client has data */
 };
@@ -102,25 +103,7 @@ enum e_link_connection_timer
 	k_link_connection_timer_count
 };
 
-/* The connection sees the link's s_link_route as a connection index and the rest of the route.
-   Removing an entry copies the whole last route into its place. */
-struct s_link_entry
-{
-	long id;
-	byte route_data[0x1c]; /* local sequence, unreachable flag and address */
-};
-
-/* The start of c_packet_link in network_lifecycle.h. The connection assigns sequence numbers
-   here and uses entry_count to walk the routes starting at entries[0]. */
-struct s_link
-{
-	byte initialized_and_padding[sizeof(long)];
-	long sequence; /* next local handshake number, skipping NONE */
-	byte endpoint_data[0x18]; /* open flag, endpoints and out-of-band consumer */
-	long entry_count;
-	s_link_entry entries[1];
-};
-
+class c_packet_link;
 class c_connection_client;
 
 /* The session observer schedules packets and tracks delivery. All sizes here are in bytes. */
@@ -169,8 +152,7 @@ struct s_connection_callback
 	long handler_count;
 	s_connection_handler handlers[k_connection_callback_handler_capacity];
 	bool active; /* The machine running the authoritative simulation sets this for the observer. */
-	/* The view sets is_established here, enabling even clients without the packet flag. */
-	bool include_all_clients;
+	bool is_established; /* Enables even clients without the packet flag. */
 };
 
 /* The display and the connection timers keep the two halves of a 64-bit vertical blank count. */
@@ -195,7 +177,7 @@ struct s_link_connection
 	/* Start free, with no streams, sequence numbers or clients. */
 	s_link_connection();
 
-	s_link *packet_link;
+	c_packet_link *packet_link;
 	void *out_of_band_gateway;
 	class c_session_message_dispatcher *handler;
 	s_connection_config const *config;
@@ -234,26 +216,18 @@ struct s_link_connection
 
 CHECK_SIZE(s_link_connection, 0xf8);
 
-/* The start of the message stream's outgoing s_sequence_window. The number of occupied
-   fragment slots is next minus end. */
-struct s_network_stream_window
-{
-	long valid_and_padding; /* the first byte is s_sequence_window::valid */
-	long capacity;          /* maximum sequence span */
-	long next;              /* newest sequence */
-	long end;               /* sequence just before the oldest fragment */
-};
-
-/* Both streams share the fields through owner. Only the message stream has the codec
-   table and outgoing window at the offsets shown here. */
+/* The connection allocates both kinds of c_network_stream through this common prefix.
+   Only c_network_message_stream has the codec table and outgoing window here. The number of occupied
+   fragment slots in the window is newest minus oldest. */
 struct s_network_stream_header
 {
 	byte vtable_bytes[sizeof(void *)];
-	bool active; /* true while a connection holds the slot */
-	byte error_and_padding[3]; /* first byte is the stream's has_error flag */
-	long owner; /* The connection passes zero for both streams. */
+	bool m_active; /* true while a connection holds the slot */
+	bool has_error;
+	byte pad_06[2];
+	long m_owner; /* The connection passes zero for both streams. */
 	void *codec_table;
-	s_network_stream_window window;
+	s_sequence_window m_message_window;
 };
 
 /* The memory stage gives each pool 15 slots for distributed play or one for a single connection. */
@@ -266,7 +240,7 @@ extern bool g_network_subsystems_running;
 extern s_connection_counter g_main_time_last_frame_vblank_count;
 
 /* Remove the first route for connection_index. Return false if there is none. */
-bool link_remove_entry(s_link *link, long connection_index);
+bool link_remove_entry(c_packet_link *link, long connection_index);
 
 /* Encode message_size bytes and queue the checksum, header and body in fragments.
    A full window or an allocation that still fails after compaction sets the stream error.

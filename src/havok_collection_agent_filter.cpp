@@ -3,8 +3,6 @@
 // with the collision filter.
 #include "havok_collection_agent.h"
 
-#define k_havok_array_capacity_mask 0x7fffffff
-
 // A child that still passes the filter receives the update through refresh.
 class c_havok_refreshable_child_agent
 {

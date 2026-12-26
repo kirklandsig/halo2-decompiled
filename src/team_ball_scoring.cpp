@@ -234,7 +234,7 @@ void __stdcall oddball_update_ball(long ball_index)
 		s_oddball_return_view *current = (s_oddball_return_view *)OBJECT_DATUM_AT(entry->object_index);
 		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[current->definition_index & 0xffff].bytes;
 
-		if (definition->objective_type == _weapon_objective_ball && !(object->item_flags & k_item_carried) &&
+		if (definition->objective_type == _weapon_objective_ball && !(object->item_flags & k_item_carried_flag) &&
 			((dword)g_oddball_game_state->ticks_away[ball_index] >= maximum_away_ticks ||
 				item_is_below_kill_plane(entry->object_index)) &&
 			object->parent_index == NONE && (bool)((object->flags >> (long)_object_in_clusters_bit) & 1))

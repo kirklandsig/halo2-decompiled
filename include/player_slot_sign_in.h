@@ -79,7 +79,7 @@ struct s_player_slot_sign_in_view
 	dword live : 1;
 	dword : 26;
 	byte unknown004[0x208 - 0x4];
-	s_player_slot_profile profile;
+	s_player_slot_profile sign_in_profile;
 	byte unknown46c[sizeof(s_player_slot) - 0x46c];
 };
 
@@ -94,7 +94,7 @@ struct s_player_slot_view_04
 /* Returns the pending choice for a controller index from 0 through 3. */
 inline s_player_slot_profile *player_slot_profile_get(long player)
 {
-	return &((s_player_slot_sign_in_view *)g_player_slots)[player].profile;
+	return &((s_player_slot_sign_in_view *)g_player_slots)[player].sign_in_profile;
 }
 
 /* Start at zero. Unlike player_slot_iterate_next, this returns NONE for NONE or the last controller. */

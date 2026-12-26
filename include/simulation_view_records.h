@@ -144,7 +144,7 @@ public:
 	long connection_index;  /* Link connection, or NONE when closed. */
 	long local_sequence;  /* Connection sequence when the channel opened. */
 	byte connection_callback[0x75 - 0x44];  /* Storage for the connection callback up to is_established. */
-	byte is_established;  /* Also include_all_clients in the connection callback. */
+	byte is_established;  /* Enables all clients in the connection callback. */
 	byte unknown76[2];
 	bool is_synchronized;
 	byte unknown79[3];
@@ -418,7 +418,8 @@ struct s_event_distribution
 };
 
 /* A distributed world tracks event senders and replicated entities. The entity table records
-   which machines know each entity (replication_entity_channel.h). */
+   which machines know each entity (replication_entity_channel.h). Initialization constructs the objects
+   in s_simulation_distribution_storage. Disposal uses just their tables in s_simulation_distribution_dispatchers. */
 struct s_simulation_distribution
 {
 	byte entities[0x2048];            /* an s_replication_entity_table */

@@ -4,6 +4,7 @@
    If the host disappears, the peers compare which machines they can reach to elect a replacement. */
 
 #include "network_membership_update.h"
+#include "network_session_messages.h"
 #include "session_parameters_update.h"
 #include "base_definitions.h"
 #include <xtl.h>
@@ -18,15 +19,12 @@
 #include "matchmaking_hopper.h"
 #include "matchmaking_hopper_list.h"
 
-/* The roster summary uses five bits for both counts and machine indices.
+/* The roster summary uses five bits for both counts and party indices.
    A separate presence bit leaves the full range of each level and rating available. */
 enum
 {
-	k_summary_count_bits = 5,
-	k_summary_level_bits = 7,
-	k_summary_rating_bits = 30,
-	k_summary_level_maximum = (1 << k_summary_level_bits) - 1,
-	k_summary_rating_maximum = (1 << k_summary_rating_bits) - 1
+	k_summary_level_maximum = (1 << k_hopper_level_bits) - 1,
+	k_summary_rating_maximum = (1 << k_hopper_rating_bits) - 1
 };
 
 static inline long network_clock_now(void)
@@ -307,56 +305,55 @@ long __stdcall session_summary_find_player(s_session_summary *summary, long user
 	return result;
 }
 
-// A machine entry in the summary can represent a whole party. Matchmaking uses its highest
-// player level to find the lowest compatible level for the other players in that entry.
+// Matchmaking uses the highest level in a party to find the lowest compatible level for its other players.
 // @retail 0x631f0
-long session_summary_get_machine_highest_value(s_session_summary *summary, long machine_index)
+long session_summary_get_party_highest_level(s_session_summary *summary, long party_index)
 {
 	long result = NONE;
 	for (long i = 0; i < summary->player_count; i++)
 	{
-		if (summary->machine_indices[i] == machine_index && result <= summary->hopper_levels[i])
+		if (summary->party_indices[i] == party_index && result <= summary->hopper_levels[i])
 			result = summary->hopper_levels[i];
 	}
 	return result;
 }
 
 // @retail 0x63280
-long session_summary_find_machine_group(s_session_summary *summary, const XUID *group_id)
+long session_summary_find_party_by_clan(s_session_summary *summary, const XUID *group_id)
 {
 	long result = NONE;
-	for (long i = 0; i < summary->machine_count && result == NONE; i++)
+	for (long i = 0; i < summary->party_count && result == NONE; i++)
 	{
-		if (!memcmp(&summary->machine_group_ids[i], group_id, sizeof(XUID)))
+		if (!memcmp(&summary->party_clan_ids[i], group_id, sizeof(XUID)))
 			result = i;
 	}
 	return result;
 }
 
-// Returns the machine's index in the summary, or NONE. The ID is that of the party that brought it.
+// Returns the party's index in the summary, or NONE.
 // @retail 0x632e0
-long __stdcall session_summary_find_machine(s_session_summary *summary, const s_session_id *id)
+long __stdcall session_summary_find_party(s_session_summary *summary, const s_session_id *id)
 {
 	long result = NONE;
-	for (long i = 0; i < summary->machine_count && result == NONE; i++)
+	for (long i = 0; i < summary->party_count && result == NONE; i++)
 	{
-		if (!memcmp(&summary->machine_ids[i], id, sizeof(s_session_id)))
+		if (!memcmp(&summary->party_session_ids[i], id, sizeof(s_session_id)))
 			result = i;
 	}
 	return result;
 }
 
-// Each player must belong to a listed machine. Levels fit in 7 bits and ratings in 30 bits.
+// Each player must belong to a listed party. Levels fit in 7 bits and ratings in 30 bits.
 // Either value can also be NONE, which the encoder represents with a clear presence bit.
 // @retail 0x63340
 bool session_summary_valid(const s_session_summary *summary)
 {
-	long machine_count = summary->machine_count;
-	bool valid = machine_count >= 0 && machine_count <= MAXIMUM_PLAYERS_PER_SESSION &&
+	long party_count = summary->party_count;
+	bool valid = party_count >= 0 && party_count <= MAXIMUM_PLAYERS_PER_SESSION &&
 		summary->player_count >= 0 && summary->player_count <= MAXIMUM_PLAYERS_PER_SESSION;
 	for (long i = 0; i < summary->player_count && valid; i++)
 	{
-		valid = summary->machine_indices[i] >= 0 && summary->machine_indices[i] < machine_count &&
+		valid = summary->party_indices[i] >= 0 && summary->party_indices[i] < party_count &&
 			(summary->hopper_levels[i] == NONE ||
 				summary->hopper_levels[i] >= 0 && summary->hopper_levels[i] <= k_summary_level_maximum) &&
 			(summary->hopper_ratings[i] == NONE ||
@@ -434,37 +431,37 @@ void network_session_enter_state_election(c_network_game_session *session)
 	session->state = _network_session_state_election;
 }
 
-// Removing a machine drops all its players and shifts later machine indices down by one.
+// Removing a party drops all its players and shifts later party indices down by one.
 // The rebuild preserves the remaining players' IDs, levels and ratings, but clears all clan IDs.
 // @retail 0x633c0
-bool s_session_summary::remove_machine(s_session_id *id)
+bool s_session_summary::remove_party(s_session_id *id)
 {
-	long machine_index = session_summary_find_machine(this, id);
-	if (machine_index != NONE)
+	long party_index = session_summary_find_party(this, id);
+	if (party_index != NONE)
 	{
 		s_session_summary old = *this;
 		memset(this, 0, sizeof(s_session_summary));
-		machine_count = 0;
-		for (long i = 0; i < old.machine_count; i++)
+		party_count = 0;
+		for (long i = 0; i < old.party_count; i++)
 		{
-			if (i != machine_index)
+			if (i != party_index)
 			{
-				machine_ids[machine_count] = old.machine_ids[i];
-				machine_times[machine_count] = old.machine_times[i];
-				machine_count++;
+				party_session_ids[party_count] = old.party_session_ids[i];
+				party_join_times[party_count] = old.party_join_times[i];
+				party_count++;
 			}
 		}
 		player_count = 0;
 		for (long j = 0; j < old.player_count; j++)
 		{
-			long machine = old.machine_indices[j];
-			if (machine != machine_index)
+			long party = old.party_indices[j];
+			if (party != party_index)
 			{
-				long new_machine = machine > machine_index ? machine - 1 : machine;
+				long new_party = party > party_index ? party - 1 : party;
 				player_users[player_count] = old.player_users[j];
 				hopper_levels[player_count] = old.hopper_levels[j];
 				hopper_ratings[player_count] = old.hopper_ratings[j];
-				machine_indices[player_count] = new_machine;
+				party_indices[player_count] = new_party;
 				player_count++;
 			}
 		}
@@ -473,15 +470,15 @@ bool s_session_summary::remove_machine(s_session_id *id)
 	return false;
 }
 
-// The machine and all its players must fit and be new to the summary.
+// The party and all its players must fit and be new to the summary.
 // @retail 0x63550
-bool session_summary_add_machine(s_session_summary *summary, s_session_id *id, const XUID *group_id, long player_count, XUID *players,
+bool session_summary_add_party(s_session_summary *summary, s_session_id *id, const XUID *group_id, long player_count, XUID *players,
 	const long *hopper_ratings, const long *hopper_levels)
 {
 	bool added = false;
-	if (summary->player_count + player_count > MAXIMUM_PLAYERS_PER_SESSION || summary->machine_count >= MAXIMUM_PLAYERS_PER_SESSION)
+	if (summary->player_count + player_count > MAXIMUM_PLAYERS_PER_SESSION || summary->party_count >= MAXIMUM_PLAYERS_PER_SESSION)
 		goto done;
-	if (session_summary_find_machine(summary, id) != NONE || session_summary_has_any_player(summary, players, player_count))
+	if (session_summary_find_party(summary, id) != NONE || session_summary_has_any_player(summary, players, player_count))
 		goto done;
 
 	for (long i = 0; i < player_count; i++)
@@ -489,13 +486,13 @@ bool session_summary_add_machine(s_session_summary *summary, s_session_id *id, c
 		summary->player_users[summary->player_count] = players[i];
 		summary->hopper_levels[summary->player_count] = hopper_levels[i];
 		summary->hopper_ratings[summary->player_count] = hopper_ratings[i];
-		summary->machine_indices[summary->player_count] = summary->machine_count;
+		summary->party_indices[summary->player_count] = summary->party_count;
 		summary->player_count++;
 	}
-	summary->machine_ids[summary->machine_count] = *id;
-	summary->machine_group_ids[summary->machine_count] = *group_id;
-	summary->machine_times[summary->machine_count] = network_clock_now();
-	summary->machine_count++;
+	summary->party_session_ids[summary->party_count] = *id;
+	summary->party_clan_ids[summary->party_count] = *group_id;
+	summary->party_join_times[summary->party_count] = network_clock_now();
+	summary->party_count++;
 	added = true;
 done:
 	return added;
@@ -621,32 +618,32 @@ void session_parameters_build_update(const s_session_parameters *parameters, con
 	}
 }
 
-// The stream gives each machine a group ID only if it has one. A level or rating of NONE is one clear bit.
+// The stream gives each party a clan ID only if it has one. A level or rating of NONE is one clear bit.
 // @retail 0x63690
 void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *stream)
 {
-	stream_write_checked(stream, summary->machine_count, k_summary_count_bits);
-	for (long i = 0; i < summary->machine_count; i++)
+	stream_write_checked(stream, summary->party_count, k_session_count_bits);
+	for (long i = 0; i < summary->party_count; i++)
 	{
-		bitstream_write_buffer(stream, &summary->machine_ids[i], sizeof(s_session_id) * k_stream_bits_per_byte);
-		bool has_group = memcmp(&summary->machine_group_ids[i], g_network_empty_identifier, sizeof(XUID)) != 0;
+		bitstream_write_buffer(stream, &summary->party_session_ids[i], sizeof(s_session_id) * k_stream_bits_per_byte);
+		bool has_group = memcmp(&summary->party_clan_ids[i], g_network_empty_identifier, sizeof(XUID)) != 0;
 		stream_write_bit(stream, has_group);
 		if (has_group)
-			bitstream_write_buffer(stream, &summary->machine_group_ids[i], sizeof(XUID) * k_stream_bits_per_byte);
-		bitstream_write_buffer(stream, &summary->machine_times[i], sizeof(long) * k_stream_bits_per_byte);
+			bitstream_write_buffer(stream, &summary->party_clan_ids[i], sizeof(XUID) * k_stream_bits_per_byte);
+		bitstream_write_buffer(stream, &summary->party_join_times[i], sizeof(long) * k_stream_bits_per_byte);
 	}
 
-	stream_write_checked(stream, summary->player_count, k_summary_count_bits);
+	stream_write_checked(stream, summary->player_count, k_session_count_bits);
 	for (long j = 0; j < summary->player_count; j++)
 	{
 		bitstream_write_buffer(stream, &summary->player_users[j], sizeof(XUID) * k_stream_bits_per_byte);
-		stream_write_checked(stream, summary->machine_indices[j], k_summary_count_bits);
+		stream_write_checked(stream, summary->party_indices[j], k_session_count_bits);
 		stream_write_bit(stream, summary->hopper_levels[j] != NONE);
 		if (summary->hopper_levels[j] != NONE)
-			stream_write_checked(stream, summary->hopper_levels[j], k_summary_level_bits);
+			stream_write_checked(stream, summary->hopper_levels[j], k_hopper_level_bits);
 		stream_write_bit(stream, summary->hopper_ratings[j] != NONE);
 		if (summary->hopper_ratings[j] != NONE)
-			stream_write_checked(stream, summary->hopper_ratings[j], k_summary_rating_bits);
+			stream_write_checked(stream, summary->hopper_ratings[j], k_hopper_rating_bits);
 	}
 }
 
@@ -655,28 +652,28 @@ void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *s
 // @retail 0x63980
 byte session_summary_decode(s_bitstream *stream, s_session_summary *summary)
 {
-	summary->machine_count = bitstream_read_number(stream, k_summary_count_bits);
-	for (long i = 0; i < summary->machine_count; i++)
+	summary->party_count = bitstream_read_number(stream, k_session_count_bits);
+	for (long i = 0; i < summary->party_count; i++)
 	{
-		bitstream_read_buffer(stream, &summary->machine_ids[i], sizeof(s_session_id) * k_stream_bits_per_byte);
+		bitstream_read_buffer(stream, &summary->party_session_ids[i], sizeof(s_session_id) * k_stream_bits_per_byte);
 		if (stream_read_bit(stream))
-			bitstream_read_buffer(stream, &summary->machine_group_ids[i], sizeof(XUID) * k_stream_bits_per_byte);
+			bitstream_read_buffer(stream, &summary->party_clan_ids[i], sizeof(XUID) * k_stream_bits_per_byte);
 		else
-			memset(&summary->machine_group_ids[i], 0, sizeof(XUID));
-		bitstream_read_buffer(stream, &summary->machine_times[i], sizeof(long) * k_stream_bits_per_byte);
+			memset(&summary->party_clan_ids[i], 0, sizeof(XUID));
+		bitstream_read_buffer(stream, &summary->party_join_times[i], sizeof(long) * k_stream_bits_per_byte);
 	}
 
-	summary->player_count = bitstream_read_number(stream, k_summary_count_bits);
+	summary->player_count = bitstream_read_number(stream, k_session_count_bits);
 	for (long j = 0; j < summary->player_count; j++)
 	{
 		bitstream_read_buffer(stream, &summary->player_users[j], sizeof(XUID) * k_stream_bits_per_byte);
-		summary->machine_indices[j] = bitstream_read_number(stream, k_summary_count_bits);
+		summary->party_indices[j] = bitstream_read_number(stream, k_session_count_bits);
 		if (stream_read_bit(stream))
-			summary->hopper_levels[j] = bitstream_read_number(stream, k_summary_level_bits);
+			summary->hopper_levels[j] = bitstream_read_number(stream, k_hopper_level_bits);
 		else
 			summary->hopper_levels[j] = NONE;
 		if (stream_read_bit(stream))
-			summary->hopper_ratings[j] = bitstream_read_number(stream, k_summary_rating_bits);
+			summary->hopper_ratings[j] = bitstream_read_number(stream, k_hopper_rating_bits);
 		else
 			summary->hopper_ratings[j] = NONE;
 	}
@@ -686,7 +683,7 @@ byte session_summary_decode(s_bitstream *stream, s_session_summary *summary)
 #define SUMMARY_MAX(a, b) ((a) > (b) ? (a) : (b))
 
 // Except in playlist zero, raise a known level to at least the lowest level that can match
-// the highest level in the player's machine entry. An unknown level stays NONE.
+// the highest level in the player's party. An unknown level stays NONE.
 // @retail 0x63220
 long session_summary_get_player_value(s_session_summary *summary, long player_index, long hopper_index)
 {
@@ -697,9 +694,9 @@ long session_summary_get_player_value(s_session_summary *summary, long player_in
 		s_matchmaking_hopper *hopper = matchmaking_hopper_get(hopper_index);
 		if (hopper_index)
 		{
-			long highest = session_summary_get_machine_highest_value(summary, summary->machine_indices[player_index]);
+			long highest = session_summary_get_party_highest_level(summary, summary->party_indices[player_index]);
 			if (highest != NONE)
-				result = SUMMARY_MAX(value, matchmaking_hopper_lowest_matched_rating(highest, hopper));
+				result = SUMMARY_MAX(value, matchmaking_hopper_lowest_matched_level(highest, hopper));
 		}
 	}
 	return result;

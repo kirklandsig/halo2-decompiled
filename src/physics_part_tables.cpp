@@ -2,6 +2,7 @@
 /* Biped and creature tags store collision shapes in three blocks. The game installs
    the library's shape operations in place when the map loads. */
 
+#include "havok_transform_type_get_description.h"
 #include "base_definitions.h"
 #include "physics_part_tables.h"
 #include "convex_shape_queries.h"
@@ -29,22 +30,6 @@ c_physics_capsule_shape::~c_physics_capsule_shape()
 {
 	__assume(0);
 }
-
-// The biped tag calls the first block dead_sphere_shapes. Each sphere element
-// holds the sphere and its placement. A capsule element holds just the capsule.
-struct s_part_table
-{
-	byte unknown00[0x20];
-	long dead_sphere_count;
-	s_physics_transformed_sphere *dead_spheres;
-	long capsule_count;
-	s_physics_capsule_element *capsules;
-	long sphere_count;
-	s_physics_transformed_sphere *spheres;
-
-	void construct_shapes();
-	c_part *get_shape(long index);
-};
 
 CHECK_OFFSET(s_part_table, dead_sphere_count, offsetof(s_biped_movement, dead_sphere_shapes));
 CHECK_OFFSET(s_part_table, capsule_count, offsetof(s_biped_movement, pill_shapes));
@@ -203,7 +188,7 @@ class c_havok_capsule_cast_view
 public:
 	char unknown00[sizeof(c_part)];
 	float radius;
-	__m128 vertices[k_physics_capsule_endpoint_count];
+	__m128 vertices[k_capsule_endpoint_count];
 
 	s_havok_sphere_cast_answer havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit);
 };
@@ -245,22 +230,7 @@ struct c_havok_transform_shape_kind
 	long havok_transform_shape_get_kind();
 };
 
-class c_havok_bounded_child;
-
-class c_havok_transform_shape_view
-{
-public:
-	char unknown00[sizeof(c_part)];
-	c_havok_bounded_child *target;
-	__m128 rotation_x;
-	__m128 rotation_y;
-	__m128 rotation_z;
-	__m128 translation;
-
-	void havok_transform_shape_get_bounds(s_extent_transform const *transform, long tolerance_bits, long bounds_address);
-};
-
-CHECK_LAYOUT(offsetof(c_havok_transform_shape_view, target) == offsetof(c_physics_transform_shape, owner));
+CHECK_LAYOUT(offsetof(c_havok_transform_shape_view, child) == offsetof(c_physics_transform_shape, child));
 CHECK_LAYOUT(offsetof(c_havok_transform_shape_view, rotation_x) == offsetof(c_physics_transform_shape, transform));
 
 void *c_physics_transform_shape::get_type_descriptor()

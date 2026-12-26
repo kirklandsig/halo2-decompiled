@@ -32,14 +32,6 @@ unsigned char *__fastcall havok_world_get_fixed_body(hkWorld *world)
     return ((s_havok_fixed_body_world *)world)->fixed_body;
 }
 
-struct s_havok_saved_motion_slot
-{
-    char unknown0[0xc0];
-    long saved_dynamic_motion;
-
-    long havok_get_saved_dynamic_motion() const;
-};
-
 // The world stores its final post-simulation listener at the same offset as a motion object's
 // saved dynamic motion. Both use this accessor.
 // @retail 0x30c180

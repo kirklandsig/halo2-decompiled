@@ -3,19 +3,6 @@
 // so it can return to an intermediate point in the step.
 #include "sphere_motion.h"
 
-// Each 0x80-byte result holds the end-of-step velocities at 0x10 and 0x20.
-// Scaling the vectors at 0x40 and 0x50 gives the mean velocities for the sweep.
-struct s_havok_sphere_solver_result
-{
-	char unknown0[0x10];
-	__m128 next_linear_velocity;
-	__m128 next_angular_velocity;
-	char unknown30[0x10];
-	__m128 linear_velocity;
-	__m128 angular_velocity;
-	char unknown60[0x20];
-};
-
 // The product of the two arguments is the signed time to replay. The rewind passes
 // the negated step duration first and the forward pass gives the fraction first.
 // The quaternion rotates the local centre of mass to recover the body's origin from its world centre.
@@ -48,10 +35,10 @@ __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(
 // The scaled velocities move the body for this step. The next pair then replaces them
 // with the fourth components cleared. The return value points to the next body's result.
 // @retail 0x31a0d0
-void const *c_havok_sphere_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
+void const *c_havok_sphere_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result)
 {
-	havok_motion_as_vector(world_linear_velocity).set_mul(havok_motion_broadcast_scalar(scale), result->linear_velocity);
-	havok_motion_as_vector(world_angular_velocity).set_mul(havok_motion_broadcast_scalar(scale), result->angular_velocity);
+	havok_motion_as_vector(world_linear_velocity).set_mul(havok_motion_broadcast_scalar(scale), result->accumulated_linear);
+	havok_motion_as_vector(world_angular_velocity).set_mul(havok_motion_broadcast_scalar(scale), result->accumulated_angular);
 	havok_motion_step_with_matrix(step);
 	world_linear_velocity = result->next_linear_velocity;
 	world_angular_velocity = result->next_angular_velocity;
@@ -73,10 +60,10 @@ void c_havok_sphere_motion::interpolate(float fraction, float step_length)
 // This motion keeps the scaled velocities and clears their fourth components before moving.
 // It uses the quaternion to place the body and returns the next body's result.
 // @retail 0x31a500
-void const *c_havok_scaled_sphere_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
+void const *c_havok_scaled_sphere_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result)
 {
-	havok_motion_as_vector(world_linear_velocity).set_mul(havok_motion_broadcast_scalar(scale), result->linear_velocity);
-	havok_motion_as_vector(world_angular_velocity).set_mul(havok_motion_broadcast_scalar(scale), result->angular_velocity);
+	havok_motion_as_vector(world_linear_velocity).set_mul(havok_motion_broadcast_scalar(scale), result->accumulated_linear);
+	havok_motion_as_vector(world_angular_velocity).set_mul(havok_motion_broadcast_scalar(scale), result->accumulated_angular);
 	havok_motion_as_vector(world_linear_velocity).set_and(*(__m128 const *)g_havok_motion_xyz_mask);
 	havok_motion_as_vector(world_angular_velocity).set_and(*(__m128 const *)g_havok_motion_xyz_mask);
 	havok_motion_step_with_quaternion(step);

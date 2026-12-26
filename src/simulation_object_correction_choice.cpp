@@ -4,6 +4,7 @@
    is needed here for a single test. */
 
 #include "object_kinds.h"
+#include "havok_shape_type_names.h"
 #include "base_definitions.h"
 #include "bit_vector.h"
 #include "globals.h"
@@ -17,14 +18,14 @@
 #include "unit_record.h"
 #include "shape_query_base.h"
 #include "physics_model_body_assembly.h"
+#include "physics_part_tables.h"
 
 enum
 {
 	k_registered_name_flag = 0x8000,
 	k_reference_size_mask = 0x7fff,
 	_unit_hit_lethal_region_bit = 27,
-	_motion_from_controlling_player = 2,
-	_havok_shape_kind_capsule = 7
+	_motion_from_controlling_player = 2
 };
 
 #define k_small_error 0.2f
@@ -59,23 +60,6 @@ c_havok_temporary_capsule::~c_havok_temporary_capsule()
 
 // The world transform used in the contact test is declared inline to match the original's code.
 inline transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);
-
-class c_part;
-struct s_physics_transformed_sphere;
-struct s_physics_capsule_element;
-/* The three blocks hold dead spheres, capsules and spheres. get_shape uses the capsules
-   if there are any, otherwise the last block of spheres. */
-struct s_part_table
-{
-	byte unknown00[0x20];
-	long pair_a_count;
-	s_physics_transformed_sphere *pairs_a;
-	long single_count;
-	s_physics_capsule_element *singles;
-	long pair_b_count;
-	s_physics_transformed_sphere *pairs_b;
-	c_part *get_shape(long index);
-};
 
 /* The biped definition supplies the shapes for the contact test. */
 struct s_biped_shapes_definition_view
@@ -196,7 +180,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 			s_biped_shapes_definition_view *definition =
 				(s_biped_shapes_definition_view *)g_tag_instances[biped->definition_index & 0xffff].bytes;
 			c_shape_query_base *shape = (c_shape_query_base *)definition->part_table.get_shape(0);
-			if (shape->shape_kind() == _havok_shape_kind_capsule)
+			if (shape->shape_kind() == _havok_shape_type_capsule)
 			{
 				c_havok_temporary_capsule const *capsule_shape = (c_havok_temporary_capsule const *)shape;
 				real margin = g_havok_contact_margin + k_capsule_clearance;

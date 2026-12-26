@@ -4,9 +4,9 @@
 #define HAVOK_SPHERE_EXPORT_H
 
 class c_havok_sphere_source_view;
-struct s_havok_rounded_shape_values;
+struct s_havok_shape_export_values;
 
 void __cdecl havok_sphere_type_get_description(
-	c_havok_sphere_source_view const *object, s_havok_rounded_shape_values *out);
+	c_havok_sphere_source_view const *object, s_havok_shape_export_values *out);
 
 #endif

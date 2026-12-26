@@ -9,11 +9,11 @@
 /* Each world object owns its property array. Collision callbacks follow owner back to that object. */
 struct s_havok_world_object_properties
 {
-	long filter_key; // Low five bits select the collision layer. Matching nonzero upper halves exclude a pair.
+	long collision_filter; // Low five bits select the collision layer. Matching nonzero upper halves exclude a pair.
 	void *owner;
 	c_havok_object_property_array elements;
 
-	s_havok_world_object_properties() : filter_key(0), owner(0) {}
+	s_havok_world_object_properties() : collision_filter(0), owner(0) {}
 	~s_havok_world_object_properties() { elements.release(); }
 };
 
@@ -25,22 +25,24 @@ struct s_havok_broadphase_type
 	s_havok_broadphase_type(long broadphase_type) : value(broadphase_type) {}
 };
 
-/* The broad phase indexes the box by this handle. The world assigns the object ID on insertion. */
+/* The world assigns the object ID on insertion. s_havok_broadphase_endpoint reads the
+   same handle as unsigned words for sorting. Here the type wrapper sets the construction order. */
 struct s_havok_broadphase_record
 {
-	long box_index;
+	long sweep_box_index;
 	long object_id;
 	s_havok_broadphase_type type; // 1 for an entity, 2 for a query volume.
 
 	s_havok_broadphase_record(long broadphase_type) : type(broadphase_type)
 	{
-		box_index = 0;
+		sweep_box_index = 0;
 		object_id = 0;
 	}
 };
 
 /* Entities and query volumes share this base. The world pointer is zero before insertion and after
-   removal. */
+   removal. Unlike c_havok_world_shape_owner, this view constructs the handle separately and
+   keeps the collision filter with the property list. */
 class c_havok_world_object : public c_reference_object
 {
 public:

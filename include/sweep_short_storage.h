@@ -5,9 +5,7 @@
 
 #include "physics_allocator.h"
 
-#ifndef k_havok_array_unowned_flag
-#define k_havok_array_unowned_flag 0x80000000
-#endif
+#include "havok_referenced_objects.h"
 
 /* Size and capacity count elements. The high bit of capacity marks borrowed storage. */
 struct s_havok_sweep_index_array

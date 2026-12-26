@@ -1,11 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): looks up a contact in the manifold of a pair of boxes by the pair of
 // box features that touch.
-
-enum
-{
-	k_havok_box_manifold_capacity = 8
-};
+#include "havok_box_manifold_entry.h"
 
 struct s_havok_box_feature_result
 {

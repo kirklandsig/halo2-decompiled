@@ -1,16 +1,12 @@
 // @flags /O2 /Gr /arch:SSE
 // Deciding whether a contact is hard enough to count as an impact on a moving body, by its speed. The contact
 // speed limiter asks this and slows the body down when the answer is yes.
+#include "havok_motion_kinds.h"
 #include "object_kinds.h"
 #include "havok_components.h"
 #include "havok_contact_impact.h"
 #include "havok_collision_listeners.h"
 #include "unit_record.h"
-
-enum
-{
-	_havok_motion_kind_fixed = 7
-};
 
 struct s_havok_contact_alignment_test;
 
@@ -19,9 +15,9 @@ static __forceinline void havok_entity_property_out(hkEntity const *entity, dwor
 {
 	for (long i = 0; i < entity->m_property_count; i++)
 	{
-		if (entity->m_properties[i].m_key == key)
+		if (entity->m_properties[i].key == key)
 		{
-			*out = entity->m_properties[i].m_value.m_data;
+			*out = entity->m_properties[i].stored_setting.m_data;
 			return;
 		}
 	}

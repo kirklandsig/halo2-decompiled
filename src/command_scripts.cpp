@@ -78,13 +78,9 @@ enum
 	_script_state_no_thread = 4
 };
 
-/* The first three values correspond to finished, yielded and sleeping in e_hs_command_result.
-   command_script_run_thread also reports when there is no thread to run. */
+/* command_script_run_thread adds one outcome to e_hs_command_result. */
 enum
 {
-	_script_thread_finished = 0,
-	_script_thread_new_order = 1,
-	_script_thread_waiting = 2,
 	_script_thread_no_thread = 3
 };
 
@@ -863,7 +859,7 @@ long g_ai_script_context_squad;
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 // Runs the script's thread in the actor's context and repeats after a role switch if this actor still leads.
-// Returns _script_thread_finished, _script_thread_new_order, _script_thread_waiting or _script_thread_no_thread.
+// A yield starts a new order. A joint follower waits as if its thread were asleep.
 // @retail 0x258880
 short command_script_run_thread(long actor_index, long cs_index)
 {
@@ -876,7 +872,7 @@ short command_script_run_thread(long actor_index, long cs_index)
 		if (cs->is_joint_follower)
 		{
 			cs->state = _script_state_thread_ready;
-			result = _script_thread_waiting;
+			result = _hs_command_sleeping;
 			goto finish;
 		}
 
@@ -907,7 +903,7 @@ short command_script_run_thread(long actor_index, long cs_index)
 		if (cs->is_joint_follower)
 		{
 			cs->state = _script_state_thread_ready;
-			result = _script_thread_waiting;
+			result = _hs_command_sleeping;
 			goto finish;
 		}
 		if (cs->type != _script_order_select_joint_role)
@@ -915,17 +911,17 @@ short command_script_run_thread(long actor_index, long cs_index)
 			if (cs->type == _script_order_end)
 			{
 				cs->state = _script_state_finished;
-				result = _script_thread_finished;
+				result = _hs_command_finished;
 			}
-			else if (result == _script_thread_waiting)
+			else if (result == _hs_command_sleeping)
 			{
 				cs->state = _script_state_thread_ready;
 			}
-			else if (result == _script_thread_finished)
+			else if (result == _hs_command_finished)
 			{
 				cs->state = _script_state_finished;
 			}
-			else if (result == _script_thread_new_order)
+			else if (result == _hs_command_yielded)
 			{
 				cs->state = _script_state_running_order;
 			}
@@ -1023,7 +1019,7 @@ void command_script_update_queue(long actor_index)
 			{
 				short thread_status = command_script_run_thread(actor_index, cs_index);
 
-				if (thread_status == _script_thread_new_order)
+				if (thread_status == _hs_command_yielded)
 				{
 					short order_status = command_script_visit_participants(actor_index, command_script_start_order, cs_index);
 
@@ -1043,7 +1039,7 @@ void command_script_update_queue(long actor_index)
 						cs->state = _script_state_finished;
 					}
 				}
-				else if (thread_status == _script_thread_finished || thread_status == _script_thread_no_thread)
+				else if (thread_status == _hs_command_finished || thread_status == _script_thread_no_thread)
 				{
 					should_continue = true;
 				}
@@ -1122,18 +1118,18 @@ short command_script_step_behavior(long actor_index, long behavior_parameters, l
 		else if (cs->state == _script_state_thread_ready)
 		{
 			status = command_script_run_thread(actor_index, cs_index);
-			if (status == _script_thread_waiting)
+			if (status == _hs_command_sleeping)
 			{
 				*behavior_type_out = _behavior_at_rest;
 				outcome = _script_step_continue;
 				goto finish;
 			}
-			if (status == _script_thread_finished)
+			if (status == _hs_command_finished)
 			{
 				outcome = _script_step_finished;
 				goto finish;
 			}
-			if (status == _script_thread_new_order)
+			if (status == _hs_command_yielded)
 			{
 				if (command_script_visit_participants(actor_index, command_script_start_order, cs_index) == _script_order_failed)
 				{

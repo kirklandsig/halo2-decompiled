@@ -8,7 +8,7 @@
 #include "layout_checks.h"
 #include "damage_report.h"
 
-/* The start of s_damage_event in damage.cpp. The host sends the origin and normally the direction.
+/* The start of s_damage_event in damage_event.h. The host sends the origin and normally the direction.
    A zero or straight-up direction is omitted. The client uses straight up for either. */
 struct s_surface_shatter_event
 {
@@ -28,23 +28,6 @@ CHECK_OFFSET(s_surface_shatter_event, location, 0x1c);
 CHECK_OFFSET(s_surface_shatter_event, origin, 0x30);
 CHECK_OFFSET(s_surface_shatter_event, direction, 0x3c);
 CHECK_OFFSET(s_surface_shatter_event, scale, 0x54);
-
-/* This prefix of s_globals_element ends at the effects tag. s_damage_material stops at the armor pair. */
-struct s_breakable_surface_material_view
-{
-	long key;
-	byte unknown04[4];
-	short parent_index;
-	byte unknown0a[0x10 - 0xa];
-	long armor_a;
-	long armor_b;
-	byte unknown18[0x34 - 0x18];
-	long breakable_surface_tag_index; /* NONE for a material without a breakable surface. */
-};
-CHECK_OFFSET(s_breakable_surface_material_view, parent_index, 8);
-CHECK_OFFSET(s_breakable_surface_material_view, armor_a, 0x10);
-CHECK_OFFSET(s_breakable_surface_material_view, armor_b, 0x14);
-CHECK_OFFSET(s_breakable_surface_material_view, breakable_surface_tag_index, 0x34);
 
 struct s_effect_particle_system_definition;
 

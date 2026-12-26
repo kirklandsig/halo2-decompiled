@@ -11,7 +11,7 @@ struct s_havok_blank_weld_entry
 {
 	__m128 unknown0[7];
 	long unknown70[3];
-	bool can_be_culled;
+	bool is_weldable;
 	bool has_contact;
 };
 
@@ -21,7 +21,7 @@ s_havok_weld_entry_block *c_havok_weld_entry_array::havok_weld_entry_append()
 {
 	s_havok_blank_weld_entry blank;
 	blank.has_contact = false;
-	blank.can_be_culled = false;
+	blank.is_weldable = false;
 #if GAME_BUILD
 	// The copy reads every field. A missed contact sorts with zero separation.
 	memset(&blank, 0, sizeof(blank));

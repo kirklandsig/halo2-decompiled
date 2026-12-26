@@ -4,22 +4,16 @@
 #ifndef HAVOK_MOTION_ACCESSORS_H
 #define HAVOK_MOTION_ACCESSORS_H
 #include "motion_dispatch.h"
+#include "havok_motion_kinds.h"
 
-/* These are the body's motion kinds. Both write kind 2 to the solver record. */
-enum
-{
-	k_havok_keyframed_motion_kind = 6,
-	k_havok_fixed_motion_kind = 7
-};
-
-/* A keyframed or fixed body can keep its previous dynamic motion in source to resume simulation later.
+/* A keyframed or fixed body can keep its previous dynamic motion to resume simulation later.
    Destroying the body also deletes that saved motion if it is still present. */
 class c_havok_keyframed_motion : public c_motion_dispatch
 {
 public:
 	c_havok_keyframed_motion(void const *position, void const *orientation);
 	HAVOK_REFERENCED_NEW(k_havok_motion_tag)
-	c_havok_keyframed_motion *source;
+	c_motion_dispatch *saved_dynamic_motion;
 
 	virtual void integrate(s_havok_motion_step const *step);
 	virtual void apply_accumulated(float const *step, __m128 const *gravity) {}
@@ -29,9 +23,9 @@ public:
 	/* Advance using the prescribed velocities. Ignore scale and the solver values.
 	   Return the address just past this body's 128-byte result. */
 	virtual void const *read_state(
-		s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
+		s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result);
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
-	virtual long kind() { return k_havok_keyframed_motion_kind; }
+	virtual long kind() { return _havok_motion_kind_keyframed; }
 	/* All four inertia queries clear three rows. Inertia setters have no effect. */
 	virtual void inertia(__m128 *rows) const;
 	virtual void inertia_in_world_space(__m128 *rows) const;
@@ -47,7 +41,7 @@ public:
 	virtual void add_torque(__m128 const &added_torque) {}
 	virtual void interpolate(float fraction, float step_length) {}
 	/* Copy the centres and sweep radius with zero inverse mass. A null source leaves the copies intact. */
-	virtual void set_source(c_havok_keyframed_motion *new_source);
+	virtual void set_source(c_motion_dispatch *new_source);
 
 	char *export_state(long step, long gravity, s_havok_motion_output *out)
 	{
@@ -55,7 +49,7 @@ public:
 	}
 	char *integrate_output(s_havok_motion_step const *step, float scale, s_havok_motion_output *out)
 	{
-		return (char *)read_state(step, scale, (s_havok_sphere_solver_result const *)out);
+		return (char *)read_state(step, scale, (s_havok_solver_motion_result const *)out);
 	}
 };
 
@@ -67,14 +61,14 @@ public:
 	virtual void integrate(s_havok_motion_step const *step) {}
 	virtual void *write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out);
 	virtual void const *read_state(
-		s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
+		s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result);
 
 	/* Copy the pose, sweep and transform with both velocities set to zero. */
 	virtual void snapshot_into(c_motion_dispatch *out) const;
 
 	/* Return the address one solver record past base. Ignore step and scale. */
 	char const *next_result(s_havok_motion_step const *step, float scale, char const *base);
-	virtual long kind() { return k_havok_fixed_motion_kind; }
+	virtual long kind() { return _havok_motion_kind_fixed; }
 };
 
 #endif

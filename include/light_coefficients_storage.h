@@ -11,7 +11,8 @@
 
 enum { k_light_sample_coefficient_count = 9 };
 
-/* Each sample gives nine coefficients per color and the axis and angle of rotation per frame. */
+/* The light at a position as nine coefficients per color, and the axis and angle that it turns by in
+   each frame. s_level_lightmap in lightmap_object_lookup.h keeps the list of them. */
 struct s_structure_light_sample
 {
 	point3f position;
@@ -35,14 +36,7 @@ struct s_light_sample_source
 	s_structure_light_sample *entries;
 };
 
-struct s_light_sample_structure
-{
-	byte unknown00[0x38];
-	s_light_sample_source samples;
-};
-
-CHECK_OFFSET(s_light_sample_structure, samples, 0x38);
-CHECK_OFFSET(s_light_sample_structure, samples.entries, 0x3c);
+CHECK_OFFSET(s_light_sample_source, entries, 4);
 CHECK_OFFSET(s_structure_light_sample, direction, 0xa4);
 
 /* The renderer keeps one animated lighting sample for the current structure, one array per color. */

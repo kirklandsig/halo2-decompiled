@@ -130,10 +130,6 @@ bool session_destination_decode(s_bitstream *stream, s_session_join_destination 
    Return zero if the session or its clock offset is unavailable. */
 long network_session_time_since_start(const s_session_id *session_id);
 
-/* Pack the browser listing. Reject truncated descriptions and invalid settings on receipt. */
-void __stdcall session_description_encode(s_bitstream *stream, void *session);
-bool __stdcall session_description_decode(s_bitstream *stream, void *session);
-
 /* Pack the roster of machines and players. The decoder checks counts, machine indices, levels and ratings. */
 void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *stream);
 byte session_summary_decode(s_bitstream *stream, s_session_summary *summary);

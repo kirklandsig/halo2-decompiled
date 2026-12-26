@@ -2,6 +2,9 @@
 // Havok (third-party physics library): the agent for two capsules, which keeps the ids of up to three
 // contacts between them, and the search for those contacts, which also serves a capsule and a segment.
 
+#include "havok_segment_closest_points.h"
+#include "havok_capsule_endpoints.h"
+#include "havok_shape_type_names.h"
 #include "havok_bounded_pair_agent.h"
 #include "array_construction.h"
 #include "havok_growable_array.h"
@@ -14,17 +17,11 @@
 enum
 {
 	_havok_memory_tag_pair_agent = 0x1a,
-	k_capsule_contact_slot_count = 3,
-	k_capsule_endpoint_count = 2,
-	k_invalid_contact_id = 0xffff
+	k_capsule_contact_slot_count = 3
 };
 
 // Flags marking which segment endpoints the closest point was clamped to (after any axis reversal).
 #define k_clamp_flag_none 0
-#define k_clamp_flag_capsule_end 1
-#define k_clamp_flag_capsule_start 2
-#define k_clamp_flag_segment_end 4
-#define k_clamp_flag_segment_start 8
 #define k_clamp_mask_starts 0xa
 #define k_clamp_mask_ends 5
 
@@ -45,14 +42,14 @@ class c_havok_capsule_capsule_agent : public c_havok_tree_agent_base
 public:
 	HAVOK_REFERENCED_NEW(_havok_memory_tag_pair_agent)
 
-	// Contact IDs assigned by the contact manager; unused slots hold k_invalid_contact_id.
+	// Contact IDs assigned by the contact manager; unused slots hold k_havok_contact_id_none.
 	unsigned short indices[k_capsule_contact_slot_count];
 
 	c_havok_capsule_capsule_agent(long contact_manager_) : c_havok_tree_agent_base(contact_manager_)
 	{
-		indices[0] = k_invalid_contact_id;
-		indices[1] = k_invalid_contact_id;
-		indices[2] = k_invalid_contact_id;
+		indices[0] = k_havok_contact_id_none;
+		indices[1] = k_havok_contact_id_none;
+		indices[2] = k_havok_contact_id_none;
 	}
 
 	void havok_capsule_capsule_agent_update(s_havok_capsule_segment_body const *first_body, s_havok_capsule_segment_body const *second_body, s_havok_capsule_capsule_update_input const *input, s_havok_capsule_capsule_results *results);
@@ -251,12 +248,12 @@ __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_b
 	if (numerator * determinant >= determinant * determinant)
 	{
 		fraction = 1.0f;
-		clamped = k_clamp_flag_capsule_end;
+		clamped = k_first_segment_end_flag;
 	}
 	else if (numerator <= 0.0f)
 	{
 		fraction = 0.0f;
-		clamped = k_clamp_flag_capsule_start;
+		clamped = k_first_segment_start_flag;
 	}
 	else if (determinant > ((float)fabs(product) + direction_dot_squared) * k_parallel_determinant_ratio)
 	{
@@ -266,18 +263,18 @@ __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_b
 	else
 	{
 		fraction = 1.0f;
-		clamped = k_clamp_flag_capsule_end;
+		clamped = k_first_segment_end_flag;
 	}
 	float other_fraction = direction_dot * fraction - offset_along_other;
 	if (other_fraction >= other_length_squared)
 	{
 		other_fraction = 1.0f;
-		clamped = k_clamp_flag_segment_end;
+		clamped = k_second_segment_end_flag;
 	}
 	else if (other_fraction <= 0.0f)
 	{
 		other_fraction = 0.0f;
-		clamped = k_clamp_flag_segment_start;
+		clamped = k_second_segment_start_flag;
 	}
 	else
 	{
@@ -290,12 +287,12 @@ __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_b
 	numerator = other_fraction * direction_dot + offset_along;
 	if (numerator <= 0.0f)
 	{
-		clamped |= k_clamp_flag_capsule_start;
+		clamped |= k_first_segment_start_flag;
 		fraction = 0.0f;
 	}
 	else if (numerator >= length_squared)
 	{
-		clamped |= k_clamp_flag_capsule_end;
+		clamped |= k_first_segment_end_flag;
 		fraction = 1.0f;
 	}
 	else
@@ -492,11 +489,11 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 	{
 		if (point->point.m128_f32[3] < input->tolerance)
 		{
-			if (*id == k_invalid_contact_id)
+			if (*id == k_havok_contact_id_none)
 			{
 				*id = ((c_havok_capsule_capsule_contact_owner *)contact_manager)->add_contact(
 					first_body, second_body, input, point);
-				if (*id == k_invalid_contact_id)
+				if (*id == k_havok_contact_id_none)
 				{
 					goto next;
 				}
@@ -508,10 +505,10 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 				kept.id = *id;
 			}
 		}
-		else if (*id != k_invalid_contact_id)
+		else if (*id != k_havok_contact_id_none)
 		{
 			((c_havok_capsule_capsule_contact_owner *)contact_manager)->release_id(*id);
-			*id = k_invalid_contact_id;
+			*id = k_havok_contact_id_none;
 		}
 	next:
 		id++;

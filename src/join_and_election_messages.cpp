@@ -353,12 +353,14 @@ bool __stdcall time_synchronize_decode(s_bitstream *stream, long size, s_network
 	return result;
 }
 
-// The comparison callback for clock messages clears all four timestamps to NONE.
+// The comparison callback for clock messages clears all four timestamps in the second message to NONE.
 // @retail 0xada90
-bool __stdcall time_synchronize_clear(s_bitstream *stream, long size, s_network_message_time_synchronize *message)
+bool __stdcall time_synchronize_clear(long message_size, void *first, void *second)
 {
-	memset(message->times, 0xff, sizeof(message->times) / 2);
-	memset(message->times + 2, 0xff, sizeof(message->times) / 2);
+	memset(((s_network_message_time_synchronize *)second)->times, 0xff,
+		sizeof(((s_network_message_time_synchronize *)second)->times) / 2);
+	memset(((s_network_message_time_synchronize *)second)->times + 2, 0xff,
+		sizeof(((s_network_message_time_synchronize *)second)->times) / 2);
 	return true;
 }
 
@@ -418,5 +420,5 @@ void network_message_join_and_host_messages(c_network_message_type_table *collec
 	collection->network_message_set_definition(_network_message_type_time_synchronize, "time-synchronize", 0,
 		sizeof(s_network_message_time_synchronize), sizeof(s_network_message_time_synchronize),
 		(t_message_encode)time_synchronize_encode, (t_message_decode)time_synchronize_decode,
-		(t_message_compare)time_synchronize_clear);
+		time_synchronize_clear);
 }

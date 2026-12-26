@@ -7,19 +7,19 @@
 // The sign bit combines the tests in both directions on both axes.
 __forceinline unsigned long havok_sweep_has_xz_gap(s_havok_sweep_box const &box, s_havok_sweep_box const &other)
 {
-	short const a = box.slots[5] - other.slots[4];
-	short const b = box.slots[3] - other.slots[1];
-	short const c = other.slots[5] - box.slots[4];
-	short const d = other.slots[3] - box.slots[1];
+	short const a = box.slots[_havok_sweep_slot_upper_x] - other.slots[_havok_sweep_slot_lower_x];
+	short const b = box.slots[_havok_sweep_slot_upper_z] - other.slots[_havok_sweep_slot_lower_z];
+	short const c = other.slots[_havok_sweep_slot_upper_x] - box.slots[_havok_sweep_slot_lower_x];
+	short const d = other.slots[_havok_sweep_slot_upper_z] - box.slots[_havok_sweep_slot_lower_z];
 	return ((a | b) | (c | d)) & 0x8000;
 }
 
 __forceinline unsigned long havok_sweep_has_xy_gap(s_havok_sweep_box const &box, s_havok_sweep_box const &other)
 {
-	short const a = box.slots[2] - other.slots[0];
-	short const b = box.slots[5] - other.slots[4];
-	short const c = other.slots[2] - box.slots[0];
-	short const d = other.slots[5] - box.slots[4];
+	short const a = box.slots[_havok_sweep_slot_upper_y] - other.slots[_havok_sweep_slot_lower_y];
+	short const b = box.slots[_havok_sweep_slot_upper_x] - other.slots[_havok_sweep_slot_lower_x];
+	short const c = other.slots[_havok_sweep_slot_upper_y] - box.slots[_havok_sweep_slot_lower_y];
+	short const d = other.slots[_havok_sweep_slot_upper_x] - box.slots[_havok_sweep_slot_lower_x];
 	return ((a | b) | (c | d)) & 0x8000;
 }
 
@@ -93,8 +93,8 @@ __forceinline void havok_sweep_end_overlap(s_havok_sweep_grid_cell *cells, s_hav
 __forceinline void havok_sweep_move_axis_interval(c_havok_axis_sweep *sweep, int axis, s_havok_sweep_box *data, s_havok_sweep_box &box,
 	unsigned long index, int new_low, int new_high, bool cell_mode, s_havok_sweep_pair_array *added, s_havok_sweep_pair_array *removed)
 {
-	int const low_slot = axis == 0 ? 4 : axis == 1 ? 0 : 1;
-	int const high_slot = axis == 0 ? 5 : axis == 1 ? 2 : 3;
+	int const low_slot = axis == 0 ? _havok_sweep_slot_lower_x : axis == 1 ? _havok_sweep_slot_lower_y : _havok_sweep_slot_lower_z;
+	int const high_slot = axis == 0 ? _havok_sweep_slot_upper_x : axis == 1 ? _havok_sweep_slot_upper_y : _havok_sweep_slot_upper_z;
 	s_havok_sweep_axis &endpoints = sweep->axes[axis];
 	// Move the ends outward before moving either inward so they never cross each other.
 	{
@@ -212,12 +212,12 @@ __forceinline void havok_sweep_quantize_moved_box(c_havok_axis_sweep const *swee
 		*(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_box_ceiling, lower);
 	havok_sweep_quantize_corner(box.upper, sweep->upper_offset, sweep->scale,
 		*(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_box_ceiling, upper);
-	out.low[0] = lower.words[0] & 0xfffe;
-	out.low[1] = lower.words[1] & 0xfffe;
-	out.low[2] = lower.words[2] & 0xfffe;
-	out.high[0] = upper.words[0] | 1;
-	out.high[1] = upper.words[1] | 1;
-	out.high[2] = upper.words[2] | 1;
+	out.low[0] = lower.words[0] & k_havok_sweep_lower_mask;
+	out.low[1] = lower.words[1] & k_havok_sweep_lower_mask;
+	out.low[2] = lower.words[2] & k_havok_sweep_lower_mask;
+	out.high[0] = upper.words[0] | k_havok_sweep_upper_flag;
+	out.high[1] = upper.words[1] | k_havok_sweep_upper_flag;
+	out.high[2] = upper.words[2] | k_havok_sweep_upper_flag;
 }
 
 // Only the x axis has grid cell endpoints.

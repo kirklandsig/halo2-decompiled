@@ -25,30 +25,6 @@ struct s_havok_inverse_mass_properties
 	}
 };
 
-/* Both read_state methods read the sphere solver record through this view.
-   Multiplying linear and angular by scale gives the sweep velocities. The next pair needs no scaling.
-   Linear velocities use world axes and angular velocities use body axes. */
-struct s_havok_solver_motion_result
-{
-	char unknown00[0x10];
-	__m128 next_linear;
-	__m128 next_angular;
-	char unknown30[0x10];
-	union
-	{
-		__m128 linear_velocity;
-		__m128 linear;
-	};
-	union
-	{
-		__m128 angular_velocity;
-		__m128 angular;
-	};
-	char unknown60[0x20];
-};
-
-CHECK_SIZE(s_havok_solver_motion_result, 0x80);
-
 /* This motion saves the scaled mean velocities for the sweep, then keeps the final solver velocities. */
 class c_havok_diagonal_inertia_motion : public c_havok_motion_dispatch_base
 {
@@ -57,7 +33,7 @@ public:
 	HAVOK_OPERATOR_NEW
 	__m128 saved_linear;
 	__m128 saved_angular;
-	s_havok_inverse_mass_properties diagonal;
+	s_havok_inverse_mass_properties diagonal; /* One vector in c_havok_motion_force_view. */
 	union
 	{
 		__m128 accumulated_force;
@@ -79,7 +55,7 @@ public:
 	/* Apply forces, gravity and damping before writing the solver record. Return the next free record. */
 	virtual void *write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out);
 	virtual void const *read_state(
-		s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
+		s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result);
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
 	virtual long kind() { return k_havok_diagonal_motion_kind; }
 	/* Store the reciprocal in both inverse mass fields. The mass must be nonzero. */
@@ -107,7 +83,7 @@ public:
 	virtual void interpolate(float fraction, float step_length);
 
 	/* Advance by *step seconds using the scaled sweep velocities, then take the final velocities.
-	   Use the starting rotation for angular and the final rotation for next_angular. Return result + 1. */
+	   Use the starting rotation for accumulated_angular and the final rotation for next_angular_velocity. Return result + 1. */
 	s_havok_solver_motion_result const *havok_diagonal_motion_apply_solution(
 		float const *step, float scale, s_havok_solver_motion_result const *result);
 	void set_inertia_diagonal(hkRotation const &inertia_tensor);
@@ -127,7 +103,7 @@ public:
 	using c_motion_dispatch::operator delete;
 
 	virtual void const *read_state(
-		s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
+		s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result);
 
 	/* Advance by the step duration in seconds and return the next solver result. */
 	s_havok_solver_motion_result const *havok_mean_velocity_motion_advance(

@@ -35,8 +35,6 @@ struct s_map_load_request
 	bool only_if_missing;                 /* leave a copy that is already asked for as it is */
 };
 
-enum { k_default_campaign_level = 1 };
-
 #if GAME_BUILD
 // The interval between progress pictures gives the disk thread time to copy map data.
 enum { k_loading_copy_milliseconds = 12 };
@@ -139,6 +137,7 @@ bool map_load_request_get(s_map_load_request *request)
 			{
 				level_path = player_slots_campaign_level_path();
 			}
+			// As in the original, even the empty string for a missing level counts as a path.
 			if (level_path)
 			{
 				result.map_name = level_path;

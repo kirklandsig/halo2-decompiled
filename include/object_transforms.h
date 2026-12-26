@@ -93,13 +93,13 @@ void __stdcall object_apply_function_animations(
    to the bits of the nodes to update. Does nothing without stored orientations, a model or a render model. */
 void __fastcall object_orientations_from_matrices(long object_index, long node_mask);
 
-/* Both vectors are velocity changes in world units per second. Either may be NULL. impulse acts at
+/* Either vector may be NULL. Spin times mass adds torque. The impulse acts at
    the world point, or through the center if point is NULL or rotation is locked. A rotation lock
-   also skips linear_velocity_change. A node on the root can select one body. Otherwise all movable
+   also skips spin. A node on the root can select one body. Otherwise all movable
    root bodies are tried. Only a main body hit wakes the owner here and stores both velocities. */
 void __stdcall object_apply_impulse(
 	long object_index, long node_index, point3f const *point, vector3f const *impulse,
-	vector3f const *linear_velocity_change);
+	vector3f const *spin);
 
 /* A null point keeps the position. A null forward keeps both axes, otherwise supply up too.
    A rejected move requests deletion except for replicated objects on a distributed client.

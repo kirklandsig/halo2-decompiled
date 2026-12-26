@@ -6,7 +6,11 @@
 class c_havok_counted_tree
 {
 public:
-	char unknown0[0x24];
+	/* The surface queries read the origin and scale separately. The ray reads them as one vector.
+	   s_havok_surface_tree continues past the reference count to the commands of both at 0x30. */
+	float origin[3];
+	float scale;
+	char unknown10[0x24 - 0x10];
 	long reference_count;
 
 	void havok_tree_add_reference();

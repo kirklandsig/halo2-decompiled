@@ -4,16 +4,38 @@
 #ifndef SPHERE_PAIR_AGENT_H
 #define SPHERE_PAIR_AGENT_H
 
+#include <xmmintrin.h>
 #include "pair_agent_base.h"
 #include "layout_checks.h"
 
-struct s_havok_sphere_overlap_body;
+struct s_havok_sphere_contact_shape
+{
+	char unknown0[0xc];
+	float radius;
+};
+
+struct s_havok_sphere_contact_motion
+{
+	char unknown0[0x50];
+	__m128 position;
+};
+
+struct s_havok_sphere_contact_body
+{
+	s_havok_sphere_contact_shape const *shape;
+	long key;
+	s_havok_sphere_contact_motion const *motion;
+};
+
+struct s_havok_sphere_contact_input
+{
+	void *dispatcher;
+	void *filter;
+	float tolerance;
+};
+
 class c_havok_sphere_overlap_collector;
-struct s_havok_sphere_contact_body;
-struct s_havok_sphere_contact_input;
 class c_havok_sphere_contact_collector;
-struct s_havok_sphere_update_body;
-struct s_havok_sphere_update_input;
 struct s_havok_sphere_kept_contact;
 struct s_havok_sphere_update_results;
 
@@ -22,8 +44,8 @@ class c_havok_sphere_contact_owner
 {
 public:
 	virtual void slot_0() {}
-	virtual unsigned short add_contact(s_havok_sphere_update_body const *first_body,
-		s_havok_sphere_update_body const *second_body, s_havok_sphere_update_input const *input,
+	virtual unsigned short add_contact(s_havok_sphere_contact_body const *first_body,
+		s_havok_sphere_contact_body const *second_body, s_havok_sphere_contact_input const *input,
 		s_havok_sphere_kept_contact *contact) { return 0; }
 	virtual void release_id(unsigned short id) {}
 };
@@ -55,8 +77,8 @@ public:
 	c_havok_sphere_pair_agent(long contact_manager) : c_havok_sphere_agent_base(contact_manager), index(-1) {}
 
 	/* Report overlapping spheres only. This test ignores tolerance. */
-	virtual void get_penetrations(s_havok_sphere_overlap_body const *first_body,
-		s_havok_sphere_overlap_body const *second_body, void const *input,
+	virtual void get_penetrations(s_havok_sphere_contact_body const *first_body,
+		s_havok_sphere_contact_body const *second_body, void const *input,
 		c_havok_sphere_overlap_collector *collector);
 
 	/* Report a point on the second sphere only when the gap is below tolerance. Its fourth component
@@ -74,8 +96,8 @@ public:
 	}
 
 	/* Discard a new contact if the owner refuses an ID. Release the ID when the gap reaches tolerance. */
-	virtual void process_contacts(s_havok_sphere_update_body const *first_body,
-		s_havok_sphere_update_body const *second_body, s_havok_sphere_update_input const *input,
+	virtual void process_contacts(s_havok_sphere_contact_body const *first_body,
+		s_havok_sphere_contact_body const *second_body, s_havok_sphere_contact_input const *input,
 		s_havok_sphere_update_results *results);
 
 	/* Return any held ID and free the agent. */

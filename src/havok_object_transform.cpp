@@ -18,10 +18,10 @@ struct s_havok_transform_flags
 		struct
 		{
 			dword field_400 : 1;
-			dword ignores_rotation : 1;
+			dword is_rotation_locked : 1;
 			dword field_402 : 5;
-			dword requires_forced_sync : 1;
-			dword blocks_placement_sync : 1;
+			dword is_machine : 1;
+			dword is_point_tracked : 1;
 			dword field_409 : 23;
 		};
 	};
@@ -39,10 +39,10 @@ void havok_object_sync_body_placement(long object_index, bool position_unchanged
 	{
 		s_havok_transform_flags *component =
 			&((s_havok_transform_flags *)g_havok_components->data)[component_index & k_datum_index_mask];
-		if (!(bool)component->ignores_rotation || !(byte)position_unchanged)
+		if (!(bool)component->is_rotation_locked || !(byte)position_unchanged)
 		{
-			bool blocked = (bool)component->blocks_placement_sync;
-			if (!blocked && !(bool)component->requires_forced_sync || (byte)force && !blocked)
+			bool blocked = (bool)component->is_point_tracked;
+			if (!blocked && !(bool)component->is_machine || (byte)force && !blocked)
 				havok_component_reposition_bodies(component_index, (s_havok_component *)component);
 		}
 	}

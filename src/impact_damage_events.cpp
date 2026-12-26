@@ -31,7 +31,6 @@ enum
 #define k_surface_key_part_mask 0x1fff
 #define k_surface_key_kind_shift 29
 #define k_breakable_surface_minimum_impulse 0.4f
-#define k_havok_recent_impact_seconds 0.35f
 #define k_speed_damage_minimum_speed 4.0f
 #define k_collision_damage_epsilon 0.001f
 #define k_transferred_damage_impulse_fraction 0.25f
@@ -137,6 +136,8 @@ bool havok_component_last_impact_is_recent(s_havok_component const *component)
 	return game_time - component->last_impact_time < ticks;
 }
 
+/* Immediate hits use the first 0x88 bytes of s_collision_damage_entry. This view of
+   s_damage_event initializes the material as a short and writes the whole category byte. */
 struct s_collision_damage_event
 {
 	long definition_index;
@@ -149,12 +150,12 @@ struct s_collision_damage_event
 	byte unknown3c[0x54 - 0x3c];
 	real scale;
 	byte unknown58[0x7c - 0x58];
-	short material;
+	short material_index;
 	byte unknown7e[6];
 	byte attack_category;
 	byte unknown85[3];
 
-	s_collision_damage_event() : material(NONE) {}
+	s_collision_damage_event() : material_index(NONE) {}
 };
 
 CHECK_SIZE(s_collision_damage_event, 0x88);

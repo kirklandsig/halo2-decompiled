@@ -5,9 +5,19 @@
 
 #include <xtl.h>
 #include <xonline.h>
+#include "network_player_limits.h"
 
 class c_network_game_session;
-struct s_online_mutelist_globals;
+
+/* the task that starts the mute list service, and for each controller the task that reads its list, the muted
+   users and their number (NONE until the list is read) */
+struct s_online_mutelist_globals
+{
+	long startup_task;
+	long tasks[MAXIMUM_PLAYERS_PER_MACHINE];
+	XONLINE_MUTELISTUSER users[MAXIMUM_PLAYERS_PER_MACHINE][MAX_MUTELISTUSERS];
+	long user_counts[MAXIMUM_PLAYERS_PER_MACHINE];
+};
 
 extern s_online_mutelist_globals g_online_mutelist_globals;
 

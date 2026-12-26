@@ -18,6 +18,10 @@ For a particular part of the game, choose a note below. Each links to the files 
 The [function inventory](../config/functions.csv) has each function's address, size, owner, source file and match status.
 The original [design](history/2026-10-01-project-setup-design.md) and [plan](history/2026-10-01-project-setup-plan.md) describe the first tools.
 
+## The whole game
+
+- [Faults of the original game](notes/original_faults.md) · What the shipped game does wrong, and which faults the port mends.
+
 ## Characters
 
 - [What an actor remembers](notes/actor_memory.md) · How reports from other actors affect a search.

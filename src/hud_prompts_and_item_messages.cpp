@@ -59,35 +59,14 @@ bool weapon_status_is_depleted(s_weapon_status const *status)
 	return depleted;
 }
 
-/* The texts of an item's tag. The first five are prompts for a weapon that lies in reach: to take it or to swap
-   for it with the main hand, the same when the other hand could take it too, and for the other hand alone. The
-   next three report a pickup, two of them for pickups that accumulate. switch_prompt offers a spare weapon, and
-   trade_prompt the weapon of an ally. */
-struct s_item_message_definition
-{
-	byte unknown00[0xcc];
-	long pickup_prompt;
-	long swap_prompt;
-	long pickup_or_second_hand_prompt;
-	long swap_or_second_hand_prompt;
-	long second_hand_prompt;
-	long message;
-	long singular_message;
-	long plural_message;
-	long switch_prompt;
-	long trade_prompt;
-};
-CHECK_OFFSET(s_item_message_definition, message, 0xe0);
-CHECK_OFFSET(s_item_message_definition, trade_prompt, 0xf0);
-
 /* A grenade pickup adds one to the total and can change the message to its plural form. */
 // @retail 0x191e51
 void __stdcall hud_message_item_announce_single(long definition_index, long local_player_index)
 {
 	if (local_player_index != NONE)
 	{
-		s_item_message_definition *definition =
-			(s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
+		s_item_definition *definition =
+			(s_item_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 		word text[k_hud_message_text_length];
 		word plural_text[k_hud_message_text_length];
 
@@ -105,8 +84,8 @@ void __stdcall hud_message_item_announce_quantity(long local_player_index, long 
 {
 	if (local_player_index != NONE)
 	{
-		s_item_message_definition *definition =
-			(s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
+		s_item_definition *definition =
+			(s_item_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 		word text[k_hud_message_text_length];
 		word plural_text[k_hud_message_text_length];
 
@@ -124,8 +103,8 @@ void __stdcall hud_message_expire_item_count(long local_player_index, long defin
 {
 	if (local_player_index != NONE)
 	{
-		s_item_message_definition *definition =
-			(s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
+		s_item_definition *definition =
+			(s_item_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 		word text[k_hud_message_text_length];
 		word plural_text[k_hud_message_text_length];
 
@@ -143,8 +122,8 @@ void __stdcall hud_message_show_item_pickup(long definition_index, long local_pl
 {
 	if (local_player_index != NONE)
 	{
-		s_item_message_definition *definition =
-			(s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
+		s_item_definition *definition =
+			(s_item_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 
 		hud_message_queue_string_id(local_player_index, definition->message);
 	}
@@ -322,7 +301,7 @@ void hud_update_action_prompt(long user_index)
 							if (!weapon_status_is_depleted((s_weapon_status *)status))
 							{
 								hud_prompt_set_from_string(user_index,
-									((s_item_message_definition *)hud_prompt_get_object_definition(weapon))->switch_prompt,
+									((s_item_definition *)hud_prompt_get_object_definition(weapon))->switch_prompt,
 									(weapon & 0xffff) + k_prompt_key_switch_weapon,
 										g_hud_tag_settings->alternate_prompt_sound);
 								return;
@@ -382,7 +361,7 @@ void hud_update_action_prompt(long user_index)
 				((s_unit_record *)hud_prompt_get_object(candidate->object_index))->current_weapon_index);
 			if (weapon != NONE)
 			{
-				long message = ((s_item_message_definition *)hud_prompt_get_object_definition(weapon))->trade_prompt;
+				long message = ((s_item_definition *)hud_prompt_get_object_definition(weapon))->trade_prompt;
 				if (message && message != NONE)
 					hud_prompt_set_from_string(user_index, message,
 						(candidate->object_index & 0xffff) + k_prompt_key_trade, g_hud_tag_settings->prompt_sound);
@@ -407,17 +386,17 @@ void hud_update_action_prompt(long user_index)
 				bool has_sound = true;
 				if (flags & k_interaction_pickup_flag)
 				{
-					message = *(long *)(definition + offsetof(s_item_message_definition, pickup_prompt));
+					message = *(long *)(definition + offsetof(s_item_definition, pickup_prompt));
 					prompt_key += k_prompt_key_pickup;
 				}
 				else if (flags & k_interaction_swap_flag)
 				{
-					message = *(long *)(definition + offsetof(s_item_message_definition, swap_prompt));
+					message = *(long *)(definition + offsetof(s_item_definition, swap_prompt));
 					prompt_key += k_prompt_key_swap;
 				}
 				else
 				{
-					message = *(long *)(definition + offsetof(s_item_message_definition, pickup_prompt));
+					message = *(long *)(definition + offsetof(s_item_definition, pickup_prompt));
 					has_sound = false;
 				}
 				if (has_sound)
@@ -427,19 +406,19 @@ void hud_update_action_prompt(long user_index)
 			{
 				if (flags & k_interaction_pickup_flag)
 				{
-					message = *(long *)(definition + offsetof(s_item_message_definition, pickup_or_second_hand_prompt));
+					message = *(long *)(definition + offsetof(s_item_definition, pickup_or_second_hand_prompt));
 					prompt_key += k_prompt_key_pickup_or_second_hand;
 					sound_tag_index = g_hud_tag_settings->alternate_prompt_sound;
 				}
 				else if (flags & k_interaction_swap_flag)
 				{
-					message = *(long *)(definition + offsetof(s_item_message_definition, swap_or_second_hand_prompt));
+					message = *(long *)(definition + offsetof(s_item_definition, swap_or_second_hand_prompt));
 					prompt_key += k_prompt_key_swap_or_second_hand;
 					sound_tag_index = g_hud_tag_settings->alternate_prompt_sound;
 				}
 				else
 				{
-					message = *(long *)(definition + offsetof(s_item_message_definition, second_hand_prompt));
+					message = *(long *)(definition + offsetof(s_item_definition, second_hand_prompt));
 					prompt_key += k_prompt_key_second_hand;
 					sound_tag_index = g_hud_tag_settings->alternate_prompt_sound;
 				}
@@ -451,12 +430,6 @@ void hud_update_action_prompt(long user_index)
 }
 
 void hud_draw_teammate_markers(long local_player_index);
-
-struct s_bitmap_screen_position
-{
-	short x;
-	short y;
-};
 
 /* The place of the teammate marker in the interface tag list of the globals tag. */
 enum { _interface_tag_teammate_marker = 9 };

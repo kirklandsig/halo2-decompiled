@@ -31,14 +31,6 @@
 
 real havok_component_rigid_body_mass_get(long body_index, s_havok_component *component);
 
-struct s_havok_phantom_body_pair
-{
- signed char material_index;
- signed char body_index;
- byte field_2;
- signed char phantom_body_index;
- long object_index;
-};
 struct s_havok_phantom_force_definition
 {
  dword flags;
@@ -98,10 +90,10 @@ PRIVATE __forceinline real havok_phantom_get_axis_distance(point3f const *axis_o
 // @retail 0x1d24a0
 void __stdcall havok_component_apply_phantom_forces(s_havok_component *component, float force_scale)
 {
- // Phantom shapes set 0x4000, replacement bodies set 0x100000 and active phantom forces set 0x2000 to suppress replacement.
- if (!(component->flags & 0x104000)) return;
+ // Active phantom forces suppress replacement bodies.
+ if (!(component->flags & k_havok_component_phantom_or_replacement_mask)) return;
  bool enabled = !(fabsf(force_scale) < 0.0001f);
- bool just_enabled = enabled && !(bool)((component->flags >> 13) & 1);
+ bool just_enabled = enabled && !(bool)((component->flags >> k_havok_component_phantoms_active_bit) & 1);
  bool has_response = false;
  real peak_ratio = 0.0f;
  if (component->phantom_overlaps && enabled)
@@ -112,7 +104,7 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
   byte *physics_model = g_tag_instances[model_data->physics_model_index & 0xffff].bytes;
   for (long overlap_index = 0; overlap_index < component->phantom_overlaps->size; ++overlap_index)
   {
-   s_havok_phantom_body_pair *pair = &((s_havok_phantom_body_pair *)component->phantom_overlaps->data)[overlap_index];
+   s_havok_component_phantom_overlap *pair = &component->phantom_overlaps->data[overlap_index];
    byte *material = *(byte **)(physics_model + 0x44) + pair->material_index * 12;
    s_havok_phantom_force_definition *rule = &(*(s_havok_phantom_force_definition **)(physics_model + 0x2c))[*(short *)(material + 8)];
    byte *other_object = pair->object_index != NONE ? (byte *)object_try_get(pair->object_index, (dword)-1) : NULL;
@@ -315,8 +307,8 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
  // Each level ranges from 0 to 255. Its step is the number of ticks in half a second.
  long activity_step = real_round_to_integer((real)g_game_time_globals->ticks_per_second * 0.5f);
  long ratio_step = real_round_to_integer((real)g_game_time_globals->ticks_per_second * 0.5f);
- long activity = ((byte *)component)[0x1a];
- long speed_ratio = ((byte *)component)[0x1b];
+ long activity = component->phantom_activity;
+ long speed_ratio = component->phantom_speed_ratio;
  if (has_response)
  {
   real limited_ratio = peak_ratio < 0.0f ? 0.0f : peak_ratio > 1.0f ? 1.0f : peak_ratio;
@@ -334,8 +326,8 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
   activity -= activity_step;
   speed_ratio -= ratio_step;
  }
- ((byte *)component)[0x1a] = (byte)(activity < 0 ? 0 : activity > 255 ? 255 : activity);
- ((byte *)component)[0x1b] = (byte)(speed_ratio < 0 ? 0 : speed_ratio > 255 ? 255 : speed_ratio);
- if (enabled) component->flags |= 0x2000;
- else component->flags &= ~0x2000;
+ component->phantom_activity = (byte)(activity < 0 ? 0 : activity > 255 ? 255 : activity);
+ component->phantom_speed_ratio = (byte)(speed_ratio < 0 ? 0 : speed_ratio > 255 ? 255 : speed_ratio);
+ if (enabled) component->flags |= k_havok_component_phantoms_active_flag;
+ else component->flags &= ~k_havok_component_phantoms_active_flag;
 }

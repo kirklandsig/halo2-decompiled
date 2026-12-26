@@ -16,8 +16,8 @@ c_havok_swept_shape::c_havok_swept_shape(long wrapped_shape, void *owner, float 
 	owner_body = (long)owner;
 	speed_threshold_squared = initial_speed_threshold * initial_speed_threshold;
 	speed_threshold = initial_speed_threshold;
-	speed_reduction = 5.0f;
-	float reduced_threshold = initial_speed_threshold - 5.0f;
+	speed_reduction = k_havok_default_sweep_speed_reduction;
+	float reduced_threshold = initial_speed_threshold - k_havok_default_sweep_speed_reduction;
 	reduced_speed_threshold_squared = reduced_threshold * reduced_threshold;
 	radius = child_->radius;
 }

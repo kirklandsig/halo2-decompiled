@@ -18,6 +18,7 @@
 #include "map_marker_lists.h"
 #include "screen_widgets.h"
 #include "interface_rectangle.h"
+#include "interface_bitmap_quad.h"
 
 #include "hud_message_display.h"
 #include "record_pool.h"
@@ -41,12 +42,6 @@
 /* The original uses the intrinsic form of pow. */
 #pragma intrinsic(pow)
 
-struct s_link
-{
-	long unknown00;
-	s_link *next;
-};
-
 /* The two kinds of delegate that a widget keeps in its lists. */
 class c_argument_handler
 {
@@ -54,7 +49,7 @@ public:
 	virtual void call(long argument) = 0;
 };
 
-class c_argument_delegate : public c_argument_handler, public s_link
+class c_argument_delegate : public c_argument_handler, public s_list_node
 {
 };
 
@@ -64,13 +59,8 @@ public:
 	virtual void call(s_widget_event **event, long *key) = 0;
 };
 
-class c_event_delegate : public c_event_handler, public s_link
+class c_event_delegate : public c_event_handler, public s_list_node
 {
-};
-
-struct s_item_list
-{
-	s_link *first;
 };
 
 /* A message of the map. Only one of type 1 can be shown for a time. */
@@ -130,9 +120,9 @@ s_hud_flags *g_hud_visibility_flags;
 
 // Calls each delegate in order with the same argument, such as a focused record or an input event.
 // @retail 0x24c7c1
-void delegate_broadcast_argument(s_item_list *list, long argument)
+void delegate_broadcast_argument(s_list_head *list, long argument)
 {
-	for (s_link *link = list->first; link; link = link->next)
+	for (s_list_node *link = list->first; link; link = link->next)
 	{
 		static_cast<c_argument_delegate *>(link)->call(argument);
 	}
@@ -142,8 +132,8 @@ void delegate_broadcast_argument(s_item_list *list, long argument)
 // @retail 0x24c7e4
 void delegate_broadcast_widget_activation(void *list_pointer, s_widget_event **event, long *key)
 {
-	s_item_list *list = (s_item_list *)list_pointer;
-	for (s_link *link = list->first; link; link = link->next)
+	s_list_head *list = (s_list_head *)list_pointer;
+	for (s_list_node *link = list->first; link; link = link->next)
 	{
 		static_cast<c_event_delegate *>(link)->call(event, key);
 	}
@@ -505,7 +495,7 @@ bool __stdcall hud_prompt_on_quad_draw(real *vertices, long flash_bits)
 		real center_x = (quad[0].position.x + quad[2].position.x) * 0.5f;
 		real center_y = (quad[0].position.y + quad[2].position.y) * 0.5f;
 
-		for (long i = 0; i < 4; i++) /* the corners */
+		for (long i = 0; i < (int)k_quad_corner_count; i++)
 		{
 			point2f delta;
 			delta.x = (quad[i].position.x - center_x) * flash * 0.5f;
@@ -631,7 +621,7 @@ void hud_draw_player_messages(long local_player_index)
 			}
 
 			bounds.left = position.x;
-			bounds.right = g_render_view_storage.camera.inner_bounds.right - g_render_view_storage.camera.left;
+			bounds.right = g_render_view_storage.camera.safe_area.right - g_render_view_storage.camera.left;
 			bounds.top = top;
 			bounds.bottom = top + line_height * k_message_box_line_count;
 			text_bounds = bounds;
@@ -742,10 +732,10 @@ void hud_draw_player_messages(long local_player_index)
 		shadow_color = *shadow;
 		long game_time = g_game_time_globals->game_time;
 		long status_top =
-			g_render_view_storage.camera.inner_bounds.bottom - g_render_view_storage.camera.top - k_event_line_bottom_offset;
+			g_render_view_storage.camera.safe_area.bottom - g_render_view_storage.camera.top - k_event_line_bottom_offset;
 		*(s_color_bits *)&color.red = *player_get_marker_color(local_player_index);
-		bounds.left = g_render_view_storage.camera.inner_bounds.left - g_render_view_storage.camera.left;
-		bounds.right = g_render_view_storage.camera.inner_bounds.right - g_render_view_storage.camera.left;
+		bounds.left = g_render_view_storage.camera.safe_area.left - g_render_view_storage.camera.left;
+		bounds.right = g_render_view_storage.camera.safe_area.right - g_render_view_storage.camera.left;
 		bounds.bottom = status_top + line_height * k_message_box_line_count;
 		bounds.top = status_top;
 

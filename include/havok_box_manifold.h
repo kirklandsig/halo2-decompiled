@@ -4,21 +4,9 @@
 #ifndef HAVOK_BOX_MANIFOLD_H
 #define HAVOK_BOX_MANIFOLD_H
 
+#include "havok_box_manifold_entry.h"
 #include "havok_transform_agent.h"
 #include "layout_checks.h"
-
-enum { k_havok_box_manifold_capacity = 8 };
-
-/* For a corner touching a face, first gives the face axis (0 to 2 on the first box, 3 to 5 on the
-   second). Bits 4 to 6 of second select the other box's corner. Bit 11 is set when the offset from
-   the first center to the second is negative along the face axis. For two edges, first has 0x4000
-   set. Each word gives its box's edge axis in bits 0 to 3 and a corner in bits 4 to 6. */
-struct s_havok_box_manifold_entry
-{
-	unsigned short first;
-	unsigned short second;
-	unsigned short contact_id;
-};
 
 /* The shared normal points from the second box toward the first. The agent saves it in the first
    box's frame and can also keep it in the second's while at least two contacts remain. */
@@ -30,6 +18,7 @@ public:
 	long face_contact_count;  /* Corners touching faces. */
 	int count;
 	bool is_full;  /* No more contacts needed. Four face contacts suffice. Removing one clears this. */
+	bool has_second_normal;  /* local_normal in the refresh view holds the normal in the second box. */
 
 	c_havok_box_contact_manifold();
 };
@@ -93,6 +82,7 @@ public:
 CHECK_OFFSET(c_havok_box_pair_agent, manifold, 0x10);
 CHECK_OFFSET(c_havok_box_pair_agent, manifold.entries, 0x30);
 CHECK_OFFSET(c_havok_box_pair_agent, manifold.count, 0x64);
+CHECK_OFFSET(c_havok_box_pair_agent, manifold.has_second_normal, 0x69);
 CHECK_SIZE(c_havok_box_pair_agent, 0x70);
 
 #endif

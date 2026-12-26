@@ -18,7 +18,7 @@ enum
 void c_havok_limited_hinge::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input,
-		(s_havok_joint_operation_cursors *)output, (long)results, 8);
+		(s_havok_joint_operation_cursors *)output, (long)results, k_havok_solver_result_stride);
 	s_havok_joint_body_view const *first_body = (s_havok_joint_body_view const *)body_a;
 	// The volatile reference preserves the original second read of body_b after rotation.
 	void * const volatile &second_body = body_b;

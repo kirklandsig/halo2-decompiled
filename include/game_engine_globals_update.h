@@ -74,14 +74,15 @@ enum
 	k_juggernaut_players_flag = 1 << _juggernaut_players_bit
 };
 
-/* The player mask follows the shared game state. Clients rebuild the team mask locally. */
-struct s_juggernaut_update
+/* The shared game state, followed by one bit for each player who is a juggernaut. Clients rebuild the
+   team mask locally. */
+struct s_juggernaut_globals_update
 {
 	s_game_engine_globals_update globals;
 	word unknown22;
-	word players;
+	word juggernaut_bitvector;
 };
-CHECK_SIZE(s_juggernaut_update, 0x26);
+CHECK_SIZE(s_juggernaut_globals_update, 0x26);
 
 /* Leaves reserve_bits free and adds the flags of the groups that fit to written.
    Returns false if there is no room even for the presence bits. */

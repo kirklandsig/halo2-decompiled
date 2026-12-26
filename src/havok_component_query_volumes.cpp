@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // The bodies and query volumes of a vehicle's physics component, and the search for the height at which a
 // body has room.
+#include "havok_floating_point.h"
 #include "base_definitions.h"
 #include "unit_record.h"
 #include "havok_component_query_volumes.h"
@@ -17,8 +18,6 @@
 #define k_vehicle_query_allow_when_disabled_bit 1
 #define k_collision_filter_group_shift 16
 #define _collision_layer_vehicle 0xc
-#define k_sse_exception_mask_bits 0x1f80
-#define k_sse_clear_status_flags_mask 0xffffffc0
 
 enum
 {
@@ -29,13 +28,6 @@ enum
 	_bounds_min_z,
 	_bounds_max_z,
 	k_query_bounds_count
-};
-
-enum
-{
-	k_fpu_default_control_word = 0x9001f,
-	k_fpu_exception_mask_bits = 0x8001f,
-	k_fpu_control_word_mask = 0xfffff
 };
 
 __declspec(noinline) void havok_component_object_matrix_get(s_havok_component *component, transform4x3f *result);
@@ -93,10 +85,10 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 						c_contact_query_transform_info info;
 						transform4x3f matrix;
 						havok_component_object_matrix_get(component, &matrix);
-						info.shape = shape;
-						info.filter = ((component->object_index + 1) << k_collision_filter_group_shift) | _collision_layer_vehicle;
+						info.collision_shape = shape;
+						info.collision_filter = ((component->object_index + 1) << k_collision_filter_group_shift) | _collision_layer_vehicle;
 						havok_transform_from_matrix((s_havok_transform *)&info.transform, &matrix);
-						component->query_shape_volume = (hkRigidBody *)::new (
+						component->query_shape_volume = (c_havok_placed_query_shape *)::new (
 							contact_query_allocate(sizeof(c_contact_query_transform_volume)))
 							c_contact_query_transform_volume(&info);
 					}
@@ -114,9 +106,9 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 				if (vehicle_get_contact_query_bounds(component, physics, bounds))
 				{
 					c_contact_query_bounds_info info;
-					info.lower.set(bounds[_bounds_min_x], bounds[_bounds_min_y], bounds[_bounds_min_z]);
-					info.upper.set(bounds[_bounds_max_x], bounds[_bounds_max_y], bounds[_bounds_max_z]);
-					info.filter = ((component->object_index + 1) << k_collision_filter_group_shift) | _collision_layer_vehicle;
+					info.minimum.set(bounds[_bounds_min_x], bounds[_bounds_min_y], bounds[_bounds_min_z]);
+					info.maximum.set(bounds[_bounds_max_x], bounds[_bounds_max_y], bounds[_bounds_max_z]);
+					info.collision_filter = ((component->object_index + 1) << k_collision_filter_group_shift) | _collision_layer_vehicle;
 					component->query_bounds_volume = (long)new c_contact_query_bounds_volume(&info);
 				}
 			}
@@ -133,18 +125,18 @@ bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index
 {
 	bool is_adjusted = false;
 	// Floating point exceptions are masked during the tests.
-	_control87(k_fpu_default_control_word, k_fpu_exception_mask_bits);
-	_mm_setcsr(_mm_getcsr() | k_sse_exception_mask_bits);
+	_control87(k_fpu_default_control, k_fpu_exception_mask);
+	_mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
 	hkTransform pose;
 	c_contact_query_transform_volume *volume;
 	{
 		c_contact_query_transform_info volume_info;
 		pose.set(havok_component_rigid_body_get(rigid_body_index, this)->m_motion->m_transform);
 		volume_info.transform.set(pose);
-		volume_info.shape = (void *)shape_address;
+		volume_info.collision_shape = (void *)shape_address;
 		// The volume starts at the body's current pose. Only the test pose moves to the far end.
 		((real *)&pose.m_translation.m_quad)[2] += (real)step_count * step_height;
-		volume_info.filter = ((object_index + 1) << k_collision_filter_group_shift) | collision_layer;
+		volume_info.collision_filter = ((object_index + 1) << k_collision_filter_group_shift) | collision_layer;
 		volume = new c_contact_query_transform_volume(&volume_info);
 	}
 	((c_contact_query_world *)g_physics_simulation_world)->add(volume);
@@ -155,7 +147,7 @@ bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index
 	while (goes_up ? remaining_steps >= 0 : remaining_steps <= 0)
 	{
 		presence.found = false;
-		((hkRigidBody *)volume)->query_shape_set_transform(pose);
+		((c_havok_placed_query_shape *)volume)->query_shape_set_transform(pose);
 		((c_contact_query_dispatch *)volume)->query(&presence);
 		if (!presence.found)
 		{
@@ -179,8 +171,8 @@ bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index
 	}
 	((c_contact_query_world *)g_physics_simulation_world)->remove(volume);
 	havok_reference_remove((c_havok_reference_counted *)volume);
-	_mm_setcsr(_mm_getcsr() & k_sse_clear_status_flags_mask);
+	_mm_setcsr(_mm_getcsr() & k_sse_clear_exception_flags_mask);
 	_clearfp();
-	_control87(k_fpu_default_control_word, k_fpu_control_word_mask);
+	_control87(k_fpu_default_control, k_fpu_all_control_mask);
 	return is_adjusted;
 }

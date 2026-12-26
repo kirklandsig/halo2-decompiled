@@ -4,17 +4,17 @@
 #ifndef HAVOK_SWEPT_SHAPE_H
 #define HAVOK_SWEPT_SHAPE_H
 
+#include "havok_sweep_settings.h"
+#include "havok_shape_type_names.h"
 #include "counted_reference_objects.h"
+#include "havok_shape_hit_report.h"
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
 enum
 {
-	k_havok_swept_shape_tag = 0x22,
-	k_havok_swept_shape_kind = 0x17,
 	k_havok_swept_ray_components = 4,
-	k_havok_swept_rotation_axes = 3,
 	k_havok_swept_repeat_x = 0,
 	k_havok_swept_repeat_y = 0x55,
 	k_havok_swept_repeat_z = 0xaa
@@ -29,7 +29,8 @@ struct s_havok_swept_bounds
 	__m128 maximum;
 };
 
-/* The wrapper returns the child ray result unchanged. */
+/* The wrapper forwards slot 8 as four floats. collect_hit calls that same slot through
+   c_havok_swept_cast_view for a Boolean answer and reads the hit from the output buffer. */
 struct s_havok_swept_ray_result
 {
 	float values[k_havok_swept_ray_components];
@@ -42,52 +43,15 @@ struct s_havok_body_key_placement
 	long placement; // Address of the body placement.
 };
 
-/* The child query keeps a link to this parent body. */
+/* The child query takes its key and placement from this parent.
+   The collector uses s_havok_hit_body_view to read the placement's rotation. */
 struct s_havok_swept_ray_body
 {
 	long shape; // Address of the collision shape.
 	s_havok_body_key_placement range;
 };
 
-/* The collector tests this answer before reading the hit. */
-struct s_havok_swept_cast_answer
-{
-	bool value;
-};
-
-/* The collector receives the body key and a world-space normal at this fraction of the ray. */
-struct s_havok_swept_ray_hit
-{
-	__m128 normal;
-	long shape_key;
-	long hit_fraction; // Fraction of the ray length, stored as float bits.
-};
-
-/* The body placement supplies the three axes used to rotate a hit normal. */
-struct s_havok_sweep_body_rotation
-{
-	char pad_0[0x20];
-	__m128 rotation[k_havok_swept_rotation_axes];
-};
-
-/* The collector reads the key and rotation from the body hit by the ray. */
-struct s_havok_sweep_ray_body
-{
-	long shape; // Address of the collision shape.
-	long key;
-	s_havok_sweep_body_rotation *motion;
-};
-
-/* The caller sets the initial fraction and receives hits through add. */
-class c_havok_sweep_hit_collector
-{
-public:
-	virtual void add(s_havok_sweep_ray_body const *body, s_havok_swept_ray_hit const *hit) {}
-
-	long early_out_fraction; // Initial hit fraction passed to the child, stored as float bits.
-};
-
-/* The collector passes the start of its hit record to the ray test. */
+/* This view of slot 8 returns only the hit flag. The forwarding view returns s_havok_swept_ray_result. */
 class c_havok_swept_cast_view
 {
 public:
@@ -99,14 +63,15 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual s_havok_swept_cast_answer cast_ray(void const *query, __m128 *out) const
+	virtual s_havok_shape_cast_answer cast_ray(void const *query, __m128 *out) const
 	{
-		s_havok_swept_cast_answer found = { false };
+		s_havok_shape_cast_answer found = { false };
 		return found;
 	}
 };
 
-/* The type factory needs a child. Its radius takes precedence over the description radius. */
+/* The factory reads the child word of s_havok_sweep_settings as a pointer.
+   The child's radius takes precedence over the description radius. */
 struct s_havok_swept_shape_description
 {
 	long user_value;
@@ -146,11 +111,11 @@ public:
 class c_havok_swept_shape : public c_havok_sweep_radius_base
 {
 public:
-	REFERENCED_SIZED_DELETE(k_havok_swept_shape_tag)
+	REFERENCED_SIZED_DELETE(k_havok_shape_memory_tag)
 
 	virtual ~c_havok_swept_shape();
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return k_havok_swept_shape_kind; }
+	virtual long shape_kind() const { return _havok_shape_type_convex_sweep; }
 
 	/* If the owner belongs to a world, extends the child bounds by one step of linear motion
 	   regardless of the contact speed threshold. Otherwise returns the child bounds unchanged. */
@@ -173,16 +138,16 @@ public:
 
 	/* The collector supplies the initial hit fraction. On a hit, the body supplies the shape key and the
 	   rotation that converts the returned vector to world space. */
-	virtual void collect_hit(void const *query, s_havok_sweep_ray_body const *body,
-		c_havok_sweep_hit_collector *collector) const
+	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body,
+		c_havok_ray_hit_collector *collector) const
 	{
-		s_havok_swept_ray_hit hit;
+		s_havok_collected_hit hit;
 		hit.hit_fraction = collector->early_out_fraction;
 		if (((c_havok_swept_cast_view const *)this)->cast_ray(query, &hit.normal).value)
 		{
 			__m128 const local_normal = hit.normal;
 			hit.shape_key = body->key;
-			__m128 const *rotation = body->motion->rotation;
+			__m128 const *rotation = body->placement->rotation;
 			hit.normal = _mm_add_ps(_mm_add_ps(
 				_mm_mul_ps(rotation[0],
 					_mm_shuffle_ps(local_normal, local_normal, k_havok_swept_repeat_x)),
@@ -194,14 +159,16 @@ public:
 		}
 	}
 
-	/* The child supplies both the vertex descriptor and the vertex list. */
+	/* These forwarding slots return words. c_convex_shape declares a layout result for the first
+	   and passes the vertex buffer to the second. */
 	virtual long get_descriptor();
 	virtual long get_vertices();
 
 	/* Moves the support vertex only if the offset extends its reach along direction. */
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 
-	/* The child interprets vertex_indices as vertex IDs, such as box corner tags or capsule byte offsets.
+	/* The wrapper passes vertex_indices through unchanged. c_convex_shape::gather reads 16-bit IDs
+	   such as box corner tags or capsule byte offsets.
 	   Adds the offset to all count vertices and preserves their IDs in the fourth component. */
 	virtual void gather_vertices(__m128 const *vertex_indices, int count, __m128 *out) const;
 
@@ -212,7 +179,7 @@ public:
 	virtual long slot_15() const { return -1; }
 
 	/* Forwards the ray to the child with the parent key, placement and collector. */
-	virtual void slot_16(long ray, const s_havok_swept_ray_body *body, long collector);
+	virtual void collect_ray_hits(long ray, const s_havok_swept_ray_body *body, long collector);
 
 	/* Contact queries set this offset in the child's local frame. */
 	__m128 sweep_offset;
@@ -226,6 +193,9 @@ public:
 	c_havok_sweep_radius_base *child;
 	long owner_body; // Zero for shapes made from a description.
 
+	/* Applying settings keeps the existing child and radius. */
+	void havok_swept_shape_set_settings(s_havok_sweep_settings const *settings);
+
 	/* Starts with a speed reduction of 5 and no displacement. */
 	c_havok_swept_shape(long wrapped_shape, void *owner, float initial_speed_threshold);
 
@@ -233,6 +203,8 @@ public:
 	c_havok_swept_shape(s_havok_swept_shape_description const &info);
 };
 
+CHECK_SIZE(s_havok_swept_shape_description, 0x14);
+CHECK_OFFSET(s_havok_swept_shape_description, child, 8);
 CHECK_OFFSET(c_havok_swept_shape, sweep_offset, 0x10);
 CHECK_OFFSET(c_havok_swept_shape, child, 0x30);
 CHECK_OFFSET(c_havok_swept_shape, owner_body, 0x34);

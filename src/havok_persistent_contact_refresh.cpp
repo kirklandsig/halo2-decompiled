@@ -4,7 +4,7 @@
 
 struct s_havok_identified_contact_point
 {
-	s_havok_stored_contact_point point;
+	s_havok_solver_contact_point point;
 	unsigned short id;
 };
 struct s_havok_contact_update_list
@@ -39,7 +39,7 @@ void c_havok_contact_constraint_manager::processed(s_havok_contact_entity_body c
 		s_havok_contact_processed_payload payload = {this, first, second, collision_output};
 		memcpy(event.contact_payload,&payload.manager,4);
 		memcpy(event.contact_payload+4,&payload.a,8);
-		memcpy(event.contact_payload+12,&payload.input,4);
+		memcpy(event.contact_payload+12,&payload.collision_output,4);
 		havok_world_notify_contacts_processed((s_havok_contact_event_world *)world,&event);
 		if (entity_a->constraint_or_contact_listeners.size)
 			havok_entity_notify_contacts_updated((s_havok_event_listener_groups *)entity_a,&event);

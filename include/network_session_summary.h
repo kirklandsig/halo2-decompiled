@@ -10,29 +10,29 @@
 #include <xtl.h>
 #include <xonline.h>
 
-/* The host keeps two lists without gaps in c_network_game_session::roster_summary. Each machine entry
-   represents a whole party, even when its players are on several consoles. */
+/* The host keeps two lists without gaps in c_network_game_session::roster_summary. A party can have
+   players on several consoles. Its session ID groups them together. */
 struct s_session_summary
 {
-	long machine_count;
-	s_session_id machine_ids[MAXIMUM_PLAYERS_PER_SESSION];
-	XUID machine_group_ids[MAXIMUM_PLAYERS_PER_SESSION];  /* shared clan ID or zero */
-	long machine_times[MAXIMUM_PLAYERS_PER_SESSION];  /* zero for the initial party, network ms when others join */
+	long party_count;
+	s_session_id party_session_ids[MAXIMUM_PLAYERS_PER_SESSION];
+	XUID party_clan_ids[MAXIMUM_PLAYERS_PER_SESSION];  /* shared clan ID or zero */
+	long party_join_times[MAXIMUM_PLAYERS_PER_SESSION];  /* zero for the initial party, network ms when others join */
 
 	long player_count;
 	XUID player_users[MAXIMUM_PLAYERS_PER_SESSION];
 	long hopper_levels[MAXIMUM_PLAYERS_PER_SESSION];  /* playlist level or NONE */
 	long hopper_ratings[MAXIMUM_PLAYERS_PER_SESSION];  /* playlist rating or NONE */
-	long machine_indices[MAXIMUM_PLAYERS_PER_SESSION];  /* one machine index per player */
+	long party_indices[MAXIMUM_PLAYERS_PER_SESSION];  /* one party index per player */
 
-	/* Return false for an unknown ID. Removing a machine drops its players, compacts both lists and
-	   clears the clan IDs even for machines that remain. */
-	bool remove_machine(s_session_id *id);
+	/* Return false for an unknown ID. Removing a party drops its players, compacts both lists and
+	   clears the clan IDs even for parties that remain. */
+	bool remove_party(s_session_id *id);
 };
 CHECK_SIZE(s_session_summary, 0x308);
 CHECK_OFFSET(s_session_summary, player_count, 0x184);
 CHECK_OFFSET(s_session_summary, hopper_levels, 0x248);
 CHECK_OFFSET(s_session_summary, hopper_ratings, 0x288);
-CHECK_OFFSET(s_session_summary, machine_indices, 0x2c8);
+CHECK_OFFSET(s_session_summary, party_indices, 0x2c8);
 
 #endif

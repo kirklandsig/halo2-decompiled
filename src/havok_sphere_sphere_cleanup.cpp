@@ -2,16 +2,17 @@
 // The sphere pair agent returns its contact ID to the owner before freeing itself.
 // An ID of 0xffff means the agent holds no contact.
 
+#include "havok_shape_type_names.h"
 #include "sphere_pair_agent.h"
 
 // @retail 0x2ef940
 void c_havok_sphere_pair_agent::cleanup()
 {
 	unsigned short held = id;
-	if (held != 0xffff)
+	if (held != k_havok_contact_id_none)
 	{
 		owner->release_id(held);
-		id = 0xffff;
+		id = k_havok_contact_id_none;
 	}
 	slot0(1);
 }

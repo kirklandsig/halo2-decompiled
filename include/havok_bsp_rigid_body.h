@@ -4,6 +4,7 @@
 #ifndef HAVOK_BSP_RIGID_BODY_H
 #define HAVOK_BSP_RIGID_BODY_H
 
+#include "havok_shape_type_names.h"
 #include "shape_query_base.h"
 #include "havok_referenced_objects.h"
 #include "layout_checks.h"
@@ -11,8 +12,7 @@
 
 enum
 {
-	k_havok_level_shape_memory_tag = 0x22,
-	k_havok_child_wrapper_kind = 0x14
+	k_havok_level_shape_memory_tag = 0x22
 };
 
 /* Surface shapes built in caller storage start with one reference. */
@@ -78,7 +78,7 @@ public:
 
 	virtual ~c_havok_child_shape_wrapper();
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return k_havok_child_wrapper_kind; }
+	virtual long shape_kind() const { return _havok_shape_type_child_wrapper; }
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
 	virtual c_havok_ray_test_result cast_ray(
 		s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const;

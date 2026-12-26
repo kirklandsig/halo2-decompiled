@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "real_math_types.h"
 
 /* One entry in the scenario palette for an object type. Several placements can share the same tag. */
 struct s_scenario_palette_entry
@@ -17,8 +18,49 @@ struct s_scenario_palette_entry
 CHECK_OFFSET(s_scenario_palette_entry, tag_index, 0x4);
 CHECK_SIZE(s_scenario_palette_entry, 0x28);
 
-struct s_scenario_object_placement;
-struct s_scenario_block;
+struct s_scenario_block
+{
+	long count;
+	byte *elements;
+};
+CHECK_SIZE(s_scenario_block, 8);
+
+enum { k_placement_tint_color_count = 4 };
+
+// Each type supplies its own stride. Only scenery uses the multiplayer flags at the end.
+struct s_scenario_object_placement
+{
+	short palette_index;
+	short name_index;
+	dword flags;
+	point3f position;
+	vector3f rotation;
+	real scale;
+	byte unknown24[2];
+	word bsp_mask;
+	/* object_find_by_identifier reads all eight bytes of s_placement_identifier starting here. */
+	long unique_id;
+	short origin_bsp_index;
+	char type;
+	char source;
+	char bsp_policy;
+	byte unknown31[3];
+	long model_choice_id;
+	long tint_mask;
+	dword tint_colors[k_placement_tint_color_count];
+	byte type_specific[0x5a - 0x4c];
+	word multiplayer_flags;
+};
+
+CHECK_OFFSET(s_scenario_object_placement, name_index, 2);
+CHECK_OFFSET(s_scenario_object_placement, unique_id, 0x28);
+CHECK_OFFSET(s_scenario_object_placement, origin_bsp_index, 0x2c);
+CHECK_OFFSET(s_scenario_object_placement, type, 0x2e);
+CHECK_OFFSET(s_scenario_object_placement, source, 0x2f);
+CHECK_OFFSET(s_scenario_object_placement, type_specific, 0x4c);
+CHECK_OFFSET(s_scenario_object_placement, multiplayer_flags, 0x5a);
+CHECK_SIZE(s_scenario_object_placement, 0x5c);
+
 struct s_object_placement_data;
 
 /* An explicit BSP mask must include the loaded BSP. Otherwise named and map-wide placements can

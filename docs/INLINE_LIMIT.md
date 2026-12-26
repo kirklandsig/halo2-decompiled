@@ -63,7 +63,7 @@ At costs of 64 to 70, all 301 sites pass the cost test at 71. Retail keeps 254 c
   `0x192e60` (`matchmaking_hopper_get`). At 64 all five match without the `inline_depth` pragmas.
   Four need no other edit. In that experiment `0x90880` also needs the arguments to `0x1931a0` in the
   order `(description, count)`. In the current source, `session_search_get_lowest_level` takes the hopper
-  first and passes it second to `0x1931a0` (`matchmaking_hopper_lowest_matched_rating`).
+  first and passes it second to `0x1931a0` (`matchmaking_hopper_lowest_matched_level`).
 - At 64, `0x14f820` matches with its callee `0xccd20` in an ordinary file. At 71 the callee needs
   its own file with `/Ob1` (`src/unit_carried_item_removal.cpp`).
 - In the measured build, nine callees of functions that differed from retail cost 64 to 70. Retail calls eight of them.

@@ -4,6 +4,7 @@
 #ifndef HAVOK_CAPSULE_TRIANGLE_H
 #define HAVOK_CAPSULE_TRIANGLE_H
 
+#include "havok_shape_type_names.h"
 #include "havok_agent_queries.h"
 #include "shape_pair_queries.h"
 #include "layout_checks.h"
@@ -16,7 +17,8 @@ struct s_havok_capsule_query_triangle
 {
 	enum { k_triangle_corner_count = 3 };
 
-	char field_0[0x10];
+	char field_0[0xc];
+	float radius;
 	__m128 vertices[k_triangle_corner_count];
 };
 
@@ -24,25 +26,24 @@ struct s_havok_capsule_query_triangle
    the area and its reciprocal. The calculation assumes a nondegenerate triangle. */
 void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_havok_triangle_measures *measures);
 
+enum { k_capsule_triangle_contact_count = 3 };
+
 /* The capsule comes first. The overlap test reports a pair if either of two contacts has negative
    separation. The closest point query reports the smaller separation if it is below tolerance.
    Only the contact update can use all three slots. */
 class c_havok_capsule_triangle_agent : public c_shape_pair_queries
 {
 public:
-	enum { k_invalid_contact_id = 0xffff };
-
-	unsigned short first_contact_id;
-	unsigned short second_contact_id;
-	unsigned short third_contact_id;
+	/* The update reads the manager through a typed pointer. Cleanup needs only the IDs. */
+	unsigned short ids[k_capsule_triangle_contact_count];
 	s_havok_triangle_measures measures;
 
 	__forceinline c_havok_capsule_triangle_agent(s_havok_capsule_query_triangle const **triangle, long manager) :
 		c_shape_pair_queries(manager)
 	{
-		first_contact_id = k_invalid_contact_id;
-		second_contact_id = k_invalid_contact_id;
-		third_contact_id = k_invalid_contact_id;
+		ids[0] = k_havok_contact_id_none;
+		ids[1] = k_havok_contact_id_none;
+		ids[2] = k_havok_contact_id_none;
 		havok_triangle_get_normalization_factors((*triangle)->vertices, &measures);
 	}
 	virtual void get_penetrations(
@@ -109,6 +110,8 @@ public:
 		s_havok_collision_output *collector);
 };
 
+CHECK_OFFSET(s_havok_capsule_query_triangle, radius, 0xc);
+CHECK_OFFSET(c_havok_capsule_triangle_agent, ids, 0xc);
 CHECK_OFFSET(c_havok_capsule_triangle_agent, measures, 0x14);
 CHECK_SIZE(c_havok_capsule_triangle_agent, 0x28);
 

@@ -5,6 +5,7 @@
    g_game_subsystem_callback_table, the start and stop functions of every part of the game.
    Taking the address of an argument keeps its stack slot available for later reads. */
 
+#include "items.h"
 #include "tag_groups.h"
 #include "saved_game_variant_types.h"
 #include "object_kinds.h"
@@ -26,6 +27,7 @@
 #include "game_engine_interface.h"
 #include "game_engine_shared_rules.h"
 #include "game_engine_globals_update.h"
+#include "hud_status.h"
 #include "game_results_snapshot.h"
 #include "game_engine_events.h"
 #include "slot_handler.h"
@@ -161,7 +163,6 @@
 #include "checkpoint_sequence.h"
 #include "tag_links.h"
 #include "game_variant_validation.h"
-#include "player_score_display.h"
 #include "player_slots.h"
 #include "simulation_types.h"
 #include "simulation_object_state.h"
@@ -3027,7 +3028,7 @@ void game_engine_on_player_left(long player_index)
 			game_engine_event_dispatch(&event);
 		}
 		game_results_rearrange_players();
-		game_engine_player_mark_dirty((short)player_index, k_player_update_active_flag);
+		game_engine_player_mark_dirty((short)player_index, k_player_update_connected_flag);
 	}
 }
 
@@ -3477,7 +3478,7 @@ void game_engine_update_respawn_holds(void)
 					player->flags |= k_player_respawn_hold_flag;
 				else
 					player->flags &= ~k_player_respawn_hold_flag;
-				game_engine_player_mark_dirty((short)player_index, k_player_update_sitting_out_flag);
+				game_engine_player_mark_dirty((short)player_index, k_player_update_respawn_hold_flag);
 			}
 		}
 	}
@@ -4700,8 +4701,8 @@ struct s_player_zone_progress
 struct s_score_zone_view
 {
 	byte unknown00[0x15c];
-	short indices[k_zone_capacity];
-	long holders[k_zone_capacity];
+	short indices[k_hud_zone_capacity];
+	long holders[k_hud_zone_capacity];
 	byte unknown18c[4];
 	s_player_zone_progress players[k_variant_player_limit];
 	short count;
@@ -4725,7 +4726,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
 		if (player->team != NONE)
 		{
 			// Choose the game type icon and show the clock only for timed rounds.
-			unicode_string_snprintf(display->name, k_variant_name_capacity, (word const *)L"%s", (word *)((s_game_variant *)g_current_game->variant_header)->name);
+			unicode_string_snprintf(display->name, k_hud_variant_name_capacity, (word const *)L"%s", (word *)((s_game_variant *)g_current_game->variant_header)->name);
 			c_game_engine_interface *engine = game_engine_get();
 			if (engine)
 			{
@@ -4749,7 +4750,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
 			else
 			{
 				display->timer = true;
-				game_engine_get_clock_text(k_clock_text_code, display->timer_text, k_scoreboard_number_capacity);
+				game_engine_get_clock_text(k_clock_text_code, display->timer_text, k_hud_score_text_capacity);
 			}
 
 			// In single-point games the bar tracks rounds won.
@@ -4811,7 +4812,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
 					word text[k_engine_text_capacity];
 					text[0] = 0;
 					game_engine_score_to_text(best_score, text);
-					unicode_string_copy(display->rival_text, text, k_scoreboard_number_capacity);
+					unicode_string_copy(display->rival_text, text, k_hud_score_text_capacity);
 					display->rival_color = team_get_color((short)best);
 					display->rival_score = best_score;
 					display->leading = score > best_score;
@@ -4830,7 +4831,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
 						game_engine_format_time(score, text);
 					else
 						unicode_string_format(text, (word const *)L"%d", score);
-					unicode_string_copy(display->score_text, text, k_scoreboard_number_capacity);
+					unicode_string_copy(display->score_text, text, k_hud_score_text_capacity);
 				}
 				display->score = score;
 				display->color = team_get_color(player->team);
@@ -4865,7 +4866,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
 					text[0] = 0;
 					s_engine_player *other = engine_player_get(best);
 					game_engine_score_to_text(best_score, text);
-					unicode_string_copy(display->rival_text, text, k_scoreboard_number_capacity);
+					unicode_string_copy(display->rival_text, text, k_hud_score_text_capacity);
 					color3f colors[k_appearance_colors];
 					player_get_appearance_colors(display->teams ? other->team : NONE, false, &other->appearance, colors);
 					display->rival_color = colors[0];
@@ -4883,7 +4884,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
 					word text[k_engine_text_capacity];
 					text[0] = 0;
 					game_engine_score_to_text(score, text);
-					unicode_string_copy(display->score_text, text, k_scoreboard_number_capacity);
+					unicode_string_copy(display->score_text, text, k_hud_score_text_capacity);
 				}
 				display->score = score;
 				color3f colors[k_appearance_colors];
@@ -5244,7 +5245,7 @@ enum
 void __stdcall player_name_draw_label(c_text_string const *text, real alpha, point2f const *point)
 {
 	long font_index = (g_render_player_view_count <= 1) + (long)k_split_screen_name_font;
-	short_rectangle2d bounds = g_render_view_storage.camera.inner_bounds;
+	short_rectangle2d bounds = g_render_view_storage.camera.safe_area;
 	s_font_header *font = font_get(g_font_index_table[font_index]);
 	long height = k_fallback_name_height;
 	if (font)
@@ -5477,7 +5478,6 @@ void game_engine_create_map_item(s_netgame_entry_state *entries, long index)
 
 enum
 {
-	k_item_carried_flag = 1,
 	k_cleanup_period_ticks = 30,
 	k_garbage_bit = 14,
 	k_breakable_surface_state_size = 0x4201,

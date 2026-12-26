@@ -15,23 +15,12 @@ enum e_havok_stream_result
 
 #define k_havok_reader_block_size 512
 
-// The source returns its status in a struct to match the original's code.
-struct s_havok_reader_state_flag
-{
-	bool value;
-
-	s_havok_reader_state_flag(bool value_)
-	{
-		value = value_;
-	}
-};
-
-// slot_1 reports whether the source is readable. The read method returns the number of bytes read.
+// status reports whether the source is readable. The read method returns the number of bytes read.
 class c_havok_readable_source
 {
 public:
 	virtual void slot_0() {}
-	virtual s_havok_reader_state_flag slot_1() { return s_havok_reader_state_flag(false); }
+	virtual s_havok_stream_status status() { return s_havok_stream_status(false); }
 	virtual int read(void *buffer, int count) { return 0; }
 };
 
@@ -58,7 +47,7 @@ public:
 // @retail 0x2d9850
 int c_havok_buffered_reader_view::havok_buffered_reader_refill()
 {
-	if (!source->slot_1().value)
+	if (!source->status().value)
 	{
 		return _havok_stream_result_failure;
 	}
@@ -118,6 +107,7 @@ int c_havok_buffered_reader::read(void *destination, int count)
 		out += available;
 		left -= available;
 		position += available;
+		// As in the original, a valid mark at zero can leave a full buffer unchanged and this loop stuck.
 		if (havok_buffered_reader_refill())
 		{
 			return count - left;

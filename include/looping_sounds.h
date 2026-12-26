@@ -4,6 +4,9 @@
 #ifndef LOOPING_SOUNDS_H
 #define LOOPING_SOUNDS_H
 
+#include "real_math_types.h"
+#include "sound_speaker_gains.h"
+#include "layout_checks.h"
 #include "base_definitions.h"
 
 /* What the source of a loop asks for. */
@@ -37,6 +40,88 @@ enum e_looping_sound_definition_flag
 		_looping_sound_object_controller_flag | _looping_sound_synchronized_flag
 };
 
+enum e_looping_detail_flag
+{
+	_looping_detail_not_with_alternate_flag = 0x1,
+	_looping_detail_only_with_alternate_flag = 0x2,
+	_looping_detail_starts_at_once_flag = 0x4	/* without the first random delay */
+};
+
+struct s_looping_detail_definition
+{
+	byte unknown00[8];
+	long sound_definition_index;
+	real period_lower;
+	real period_upper;
+	byte unknown14[4];
+	dword flags;	/* e_looping_detail_flag */
+	real yaw_lower;
+	real yaw_upper;
+	real pitch_lower;
+	real pitch_upper;
+	real distance_lower;
+	real distance_upper;
+};
+
+// A track can play a transition on a separate voice while the loop continues.
+enum e_looping_track_flag
+{
+	_looping_track_overlaps_start_bit = 0,
+	_looping_track_overlaps_end_bit = 1,
+	_looping_track_crossfades_alternate_bit = 2,
+	_looping_track_overlaps_alternate_end_bit = 4,
+	_looping_track_overlaps_start_flag = 1 << _looping_track_overlaps_start_bit,
+	_looping_track_crossfades_alternate_flag = 1 << _looping_track_crossfades_alternate_bit,
+	_looping_track_overlaps_alternate_end_flag = 1 << _looping_track_overlaps_alternate_end_bit
+};
+
+struct s_looping_track_definition
+{
+	long unknown00;
+	dword flags;	/* e_looping_track_flag */
+	dword base_gain;	/* decibels, stored as the bits of a real */
+	real fade_in_duration;
+	real fade_out_duration;
+	long start_group;
+	long start_sound_index;
+	long loop_group;
+	long loop_sound_index;
+	long end_group;
+	long end_sound_index;
+	long alternate_loop_group;
+	long alternate_loop_sound_index;
+	long alternate_end_group;
+	long alternate_end_sound_index;
+	short speaker_mode;	/* c_sound_effects::add_source_mixbins */
+	short unknown3e;
+	long alternate_start_group;
+	long alternate_start_sound_index;
+	long alternate_transition_group;
+	long alternate_transition_sound_index;
+	real crossfade_duration;
+	real alternate_fade_out_duration;
+};
+CHECK_OFFSET(s_looping_track_definition, loop_sound_index, 0x20);
+CHECK_OFFSET(s_looping_track_definition, speaker_mode, 0x3c);
+CHECK_SIZE(s_looping_track_definition, 0x58);
+
+struct s_looping_sound_tag
+{
+	dword flags;	/* e_looping_sound_definition_flag */
+	real duration;	/* seconds for a detached loop */
+	byte unknown08[4];
+	real minimum_distance;
+	real maximum_distance;
+	byte unknown14[8];
+	long track_count;
+	s_looping_track_definition *tracks;
+	long detail_sound_count;
+	s_looping_detail_definition *detail_sounds;
+};
+CHECK_OFFSET(s_looping_sound_tag, track_count, 0x1c);
+CHECK_OFFSET(s_looping_sound_tag, tracks, 0x20);
+CHECK_OFFSET(s_looping_sound_tag, detail_sounds, 0x28);
+
 /* Object owners use their index directly. These marks distinguish the other kinds of owner. */
 enum e_sound_owner_mark
 {
@@ -49,7 +134,26 @@ enum e_sound_owner_mark
 class c_synchronized_sound_group;
 struct s_sound_source_location;
 struct s_looping_track_sound;
-struct s_looping_channel_spatialization;
+
+/* The source can change the first five fields. Gains are decibels stored as real bits,
+   position_gain is linear and relative_position is in the listener's frame. */
+struct s_looping_channel_spatialization
+{
+	dword output_flags;	/* e_sound_output_flag */
+	long voice_gain;
+	long nonspatial_gain;
+	long left_gain;
+	long right_gain;
+	real doppler_scale;
+	real position_gain;
+	vector3f relative_position;
+	long speaker_gains[k_sound_corner_speaker_count];
+};
+CHECK_SIZE(s_looping_channel_spatialization, 0x38);
+CHECK_OFFSET(s_looping_channel_spatialization, position_gain, 0x18);
+CHECK_OFFSET(s_looping_channel_spatialization, relative_position, 0x1c);
+CHECK_OFFSET(s_looping_channel_spatialization, speaker_gains, 0x28);
+
 struct s_looping_channel_properties;
 
 /* Sounds without a controller index use the shared fallback. */

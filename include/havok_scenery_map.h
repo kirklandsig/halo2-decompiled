@@ -3,6 +3,8 @@
 #ifndef HAVOK_SCENERY_MAP_H
 #define HAVOK_SCENERY_MAP_H
 
+enum { k_havok_scenery_map_capacity = 2000 };
+
 /* The low 16 bits of a scenery shape key select a slot. Each slot holds an object index or NONE.
    Scenario mapping indices 1 through 2000 select slots 0 through 1999. Zero means no mapping. */
 extern long *g_havok_scenery_map;

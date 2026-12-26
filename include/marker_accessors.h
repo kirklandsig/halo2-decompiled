@@ -4,9 +4,15 @@
 #define MARKER_ACCESSORS_H
 
 #include "base_definitions.h"
+#include "real_math_types.h"
+#include "layout_checks.h"
 
-struct s_marker_position_angle;
-union point3f;
+struct s_marker_position_angle
+{
+	point3f position;
+	real angle;
+};
+CHECK_SIZE(s_marker_position_angle, 0x10);
 
 /* Starting locations and scenario markers both begin with a position and a facing angle. */
 void __fastcall marker_record_get_position_and_angle(

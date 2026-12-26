@@ -49,14 +49,14 @@ void hkEntity::entity_property_put(dword key, s_havok_property_word value)
 {
 	for (long i = 0; i < m_property_count; i++)
 	{
-		if (m_properties[i].m_key == key)
+		if (m_properties[i].key == key)
 		{
 			return;
 		}
 	}
 	s_havok_entity_property property;
-	property.m_key = key;
-	property.m_value = value;
+	property.key = key;
+	property.stored_setting = value;
 	// The pointer, count and capacity starting at m_properties form a growable array.
 	((s_havok_entity_property_array *)&m_properties)->append_copy(property);
 }

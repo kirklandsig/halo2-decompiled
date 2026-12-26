@@ -81,7 +81,7 @@ void interpolators_toggle_last_used(void);
 s_interpolator_state *interpolator_get(long name, long *index_out);
 
 /* A match selects the ramp for the next toggle. The return value is always false. */
-bool interpolator_exists(long name);
+bool interpolator_select_for_toggle(long name);
 
 /* Start a linear or cosine transition from the current value and clear accumulated input.
    Both return the scenario index or NONE for an unknown name. */

@@ -3,42 +3,16 @@
 // from a description and read its settings back.
 #include "havok_referenced_objects.h"
 #include "havok_swept_shape_create.h"
-
-struct s_havok_shape_description
-{
-	long field_0;
-
-	s_havok_shape_description();
-};
-
-struct s_havok_convex_description : s_havok_shape_description
-{
-	s_havok_convex_description();
-};
-
-struct s_havok_radius_description : s_havok_convex_description
-{
-	float field_4;
-
-	s_havok_radius_description();
-};
-
-struct s_havok_sweep_settings : s_havok_radius_description
-{
-	long child;
-	float speed_threshold;
-	float speed_reduction;
-
-	s_havok_sweep_settings();
-};
+#include "havok_sweep_settings.h"
+#include "counted_reference_objects.h"
 
 // The caller must supply a child before creating a swept shape from these settings.
 // @retail 0x2dc030
 s_havok_sweep_settings::s_havok_sweep_settings()
 {
 	child = 0;
-	speed_threshold = 20.0f;
-	speed_reduction = 5.0f;
+	speed_threshold = k_havok_default_sweep_speed_threshold;
+	speed_reduction = k_havok_default_sweep_speed_reduction;
 }
 
 struct s_havok_swept_shape_description;
@@ -46,7 +20,7 @@ struct s_havok_swept_shape_description;
 class c_havok_swept_shape : public c_havok_referenced_object
 {
 public:
-	HAVOK_REFERENCED_NEW(0x22)
+	HAVOK_REFERENCED_NEW(k_havok_shape_memory_tag)
 
 	char unknown8[0x38];
 

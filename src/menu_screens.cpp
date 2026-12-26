@@ -249,7 +249,7 @@ screen_load_proc c_settings_screen::get_load_proc()
 // @retail 0x2311b1
 bool c_xbox_live_menu_screen::handle_event(s_widget_event *event)
 {
-	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[event->controller_index].signed_in) &&
+	if (TEST_FIELD_BIT(g_player_slots[event->controller_index].signed_in) &&
 		event->type == _widget_event_button)
 	{
 		switch (event->param)
@@ -357,11 +357,6 @@ c_xbox_live_menu_screen::c_xbox_live_menu_screen(long channel, long window_slot,
 
 /* Set by the choice of the last playlist: the lobby starts its countdown as soon as it opens. */
 bool g_session_lobby_countdown_requested;
-
-struct s_matchmaking_hopper_map_block
-{
-	byte data[k_matchmaking_hopper_map_block_size];
-};
 
 // Confirming the download exits the game and starts the content downloader.
 // @retail 0x230e98
@@ -908,8 +903,6 @@ enum
 	k_tab_character = 9
 };
 
-enum { k_objectives_text_length = 0x100 };
-
 /* Writes the objectives of the level into the text of the pause screen, one a line. Hidden ones are left out. The
    others have an empty box until they are completed and a checked one from then on. */
 // @retail 0x23223d
@@ -939,27 +932,27 @@ void pause_game_screen_update_objectives(c_pause_game_screen *screen)
 
 				if (state != _mission_objective_state_hidden)
 				{
-					word objective[k_objectives_text_length];
+					word objective[k_localized_text_capacity];
 
 					objective[0] = 0;
 					if (state == _mission_objective_state_shown)
 					{
 						word box[] = { k_empty_box_character, k_tab_character, 0 };
 
-						unicode_string_append(buffer, box, k_objectives_text_length);
+						unicode_string_append(buffer, box, k_ui_text_capacity);
 					}
 					else
 					{
 						word checked_box[] = { k_checked_box_character, k_tab_character, 0 };
 
-						unicode_string_append(buffer, checked_box, k_objectives_text_length);
+						unicode_string_append(buffer, checked_box, k_ui_text_capacity);
 					}
-					buffer[k_objectives_text_length - 1] = 0;
+					buffer[k_ui_text_capacity - 1] = 0;
 					localized_text_copy(string_list_index, mission_objectives_text_id(i), objective);
-					unicode_string_append(buffer, objective, k_objectives_text_length);
-					buffer[k_objectives_text_length - 1] = 0;
-					unicode_string_append(buffer, (word const *)L"\r\n", k_objectives_text_length);
-					buffer[k_objectives_text_length - 1] = 0;
+					unicode_string_append(buffer, objective, k_ui_text_capacity);
+					buffer[k_ui_text_capacity - 1] = 0;
+					unicode_string_append(buffer, (word const *)L"\r\n", k_ui_text_capacity);
+					buffer[k_ui_text_capacity - 1] = 0;
 				}
 			}
 		}
@@ -1047,7 +1040,7 @@ void c_xbox_live_menu_screen::update_tree()
 		message_of_the_day.text[0] = 0;
 		if (message_of_the_day_available())
 		{
-			if (message_of_the_day_read(0, (s_name_buffer *)buffer))
+			if (message_of_the_day_read((int)_daily_message_text, (s_name_buffer *)buffer))
 			{
 				name_buffer_set((s_name_buffer *)message_of_the_day.text, (wchar_t *)buffer);
 			}

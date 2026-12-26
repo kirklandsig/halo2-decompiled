@@ -35,7 +35,7 @@ __declspec(noinline) long network_session_cancel_reservations(c_network_game_ses
    are taken off the roster summary. Disbanding a member can shift indices, so the client looks up each
    machine again by identity. A host that is leaving keeps its members. */
 // @retail 0x6d380
-void __stdcall session_client_remove_machine(c_session_client *client, const s_session_id *id)
+void __stdcall session_client_remove_party(c_session_client *client, const s_session_id *id)
 {
 	{
 		c_network_game_session *session = client->session;
@@ -74,7 +74,7 @@ void __stdcall session_client_remove_machine(c_session_client *client, const s_s
 	if (source)
 	{
 		s_session_summary summary = *source;
-		if (summary.remove_machine((s_session_id *)id))
+		if (summary.remove_party((s_session_id *)id))
 			network_session_host_set_summary(client->session, &summary);
 	}
 }
@@ -360,6 +360,7 @@ void c_session_state_matchmaking::session_state_matchmaking_initialize(s_session
 	state->quality_probe_index = NONE;
 	state->initial_probe_index = NONE;
 	state->status = _matchmaking_status_inactive;
+	// Both default limits of 60000 ms become -5536 as signed shorts, as in the original.
 	state->extra_search_time = session_random_range(0, (short)g_network_configuration.extra_search_time);
 	state->extra_gather_time = session_random_range(0, (short)g_network_configuration.extra_gather_time);
 	state->is_timing_hosting = false;
@@ -477,7 +478,7 @@ void c_session_state_joining::session_state_joining_begin_with_description(const
 		state->user_count = user_count;
 		memset(state->users, 0, sizeof(state->users));
 		memcpy(state->users, users, user_count * (long)sizeof(XUID));
-		state->destination.uses_local_key = description->unlisted;
+		state->destination.uses_local_addresses = description->unlisted;
 		*(XNKID *)state->destination.session_id = description->session_id;
 		*(XNKEY *)state->destination.session_key = description->key;
 		*(XNADDR *)state->destination.host_address = description->host_address;
@@ -655,8 +656,8 @@ bool network_session_build_game_roster(c_network_game_session *session)
 			session->set_game_roster(&machines, (s_game_roster_players *)players);
 			if (session_state_is_live(session) && session->selected_difficulty != NONE)
 			{
-				session->set_max_player_count(2);
-				session_set_machine_limit(session, 1);
+				session->set_max_player_count(k_console_campaign_player_limit);
+				session_set_machine_limit(session, k_console_campaign_machine_limit);
 			}
 		}
 		result = true;
@@ -839,7 +840,7 @@ void session_state_joining_update_lookup(c_session_state_joining *self)
 				if (!state->join_result)
 				{
 					state->destination.network_mode = description->network_type;
-					state->destination.uses_local_key = description->unlisted;
+					state->destination.uses_local_addresses = description->unlisted;
 					*(XNKID *)state->destination.session_id = description->session_id;
 					*(XNKEY *)state->destination.session_key = description->key;
 					*(XNADDR *)state->destination.host_address = description->host_address;
@@ -904,7 +905,7 @@ bool __stdcall session_state_joining_connect(c_session_state_joining *state, boo
 	s_session_id id;
 	memset(&id, 0, sizeof(id));
 	if (network_session_join(joining, ((s_session_state_joining_view *)state)->destination.network_mode,
-		((s_session_state_joining_view *)state)->destination.uses_local_key,
+		((s_session_state_joining_view *)state)->destination.uses_local_addresses,
 		(const XNKID *)((s_session_state_joining_view *)state)->destination.session_id,
 		(const XNKEY *)((s_session_state_joining_view *)state)->destination.session_key,
 		(const s_session_member_identity *)((s_session_state_joining_view *)state)->destination.host_address,

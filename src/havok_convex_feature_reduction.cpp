@@ -2,6 +2,7 @@
 // The convex search reduces a pair of features to the vertex and face or the two edges
 // that determine their closest approach.
 #include <xmmintrin.h>
+#include "real_math_types.h"
 #include "havok_triangle_distance.h"
 #include "havok_convex_feature_reduction.h"
 #include "havok_segment_closest_points.h"
@@ -48,7 +49,7 @@ void c_havok_convex_feature_reducer::havok_convex_reduce_feature_pair()
 	// ends at indices[e + 2] and leaves indices[e] opposite it.
 	int const edges_a = (first_vertex_count == k_havok_triangle_corner_count) * 2 + 1;
 	int const edges_b = (second_vertex_count == k_havok_triangle_corner_count) * 2 + 1;
-	float best_distance_squared = 3.40282347e+38f;
+	float best_distance_squared = k_real_max;
 	int best_edge_a = 0;
 	int best_edge_b = 0;
 	for (int edge_a = 0; edge_a < edges_a; edge_a++)

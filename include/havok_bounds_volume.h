@@ -4,6 +4,7 @@
 #define HAVOK_BOUNDS_VOLUME_H
 
 #include "contact_volume_slots.h"
+#include "havok_bounds_description.h"
 #include "observed_query_volume.h"
 #include "havok_growable_array.h"
 #include "havok_overlap_listeners.h"
@@ -15,15 +16,6 @@
 #ifndef k_havok_array_capacity_mask
 #define k_havok_array_capacity_mask 0x7fffffff
 #endif
-
-/* The volume constructor reads the collision filter and both world corners from the description. */
-struct c_contact_query_bounds_info
-{
-	long filter;  /* Vehicle queries put the collision layer in the low 16 bits, the object slot plus one above. */
-	char pad_4[0x1c];
-	__m128 lower;
-	__m128 upper;
-};
 
 struct s_havok_bounds_volume_body;
 HAVOK_GROWABLE_ARRAY(s_havok_overlaps, s_havok_bounds_volume_body *);

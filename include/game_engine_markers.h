@@ -168,7 +168,7 @@ public:
 	/* Tests the spawn point's home or away conditions against the team or sole defender's item. */
 	virtual bool meets_objective_conditions(long player_index, long query_address);
 	/* Accepts only selector zero. */
-	virtual bool v4(long selector);
+	virtual bool accepts_selector(long selector);
 	/* Uses the variant's carrier bonuses and the shared rules for other players. */
 	virtual bool player_has_bonus(long player_index, long bonus_type);
 	/* Rotates the defending team when a round starts. */

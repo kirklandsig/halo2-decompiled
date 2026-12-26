@@ -3,10 +3,11 @@
 // and deliver removal and destruction events to the objects attached to an entity.
 #include "havok_world_object_descriptions.h"
 #include "havok_entity_lifetime_events.h"
+#include "havok_contact_factories.h"
 
 enum
 {
-	k_havok_default_contact_delay_ticks = -1
+	k_havok_default_contact_report_delay = -1
 };
 
 // Material kind 1 requests a contact constraint. The contact manager reads -1 as 65,535
@@ -14,8 +15,8 @@ enum
 // @retail 0x315be0
 s_havok_entity_description::s_havok_entity_description()
 {
-	material_kind = 1;
-	contact_delay_ticks = k_havok_default_contact_delay_ticks;
+	material_kind = (int)_contact_response_constraint;
+	contact_report_delay = k_havok_default_contact_report_delay;
 }
 
 // Destruction reaches listeners in reverse order, then constraints and actions in forward order.

@@ -4,6 +4,7 @@
 #define CONVEX_HULL_SHAPE_H
 
 #include "convex_shape_queries.h"
+#include "havok_shape_type_names.h"
 #include "layout_checks.h"
 
 enum
@@ -52,7 +53,6 @@ struct s_shape_plane_storage
    The heap shape c_shape_arrays in allocated_hull_shape.h owns its arrays and uses these queries. */
 struct c_shape_array_members : c_model_shape
 {
-	enum { _havok_shape_kind_convex_hull = 8 };
 
 	float radius;
 	__m128 half_extents; /* half the local bounding box size */
@@ -72,7 +72,7 @@ struct c_shape_array_members : c_model_shape
 		: c_model_shape(owner), blocks(vertex_blocks), planes(face_planes) {}
 
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return _havok_shape_kind_convex_hull; }
+	virtual long shape_kind() const { return _havok_shape_type_convex_hull; }
 	/* Writes transformed minimum and maximum corners expanded by tolerance plus the hull radius. */
 	virtual void get_bounds(__m128 const *matrix, float tolerance, __m128 *output) const;
 	/* Returns the maximum vertex projection plus the radius. */

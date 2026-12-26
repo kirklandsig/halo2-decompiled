@@ -2,19 +2,15 @@
 // The multisphere agent keeps each sphere's contact ID while it stays within tolerance of the
 // triangle. Each update places the contact on the sphere's surface in world space.
 
+#include "havok_shape_type_names.h"
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
 #include "havok_triangle_distance.h"
 #include "havok_agent_queries.h"
-
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
+#include "havok_multisphere_triangle_geometry.h"
 
 // Only x, y and z enter the transform. The radius stays in the original sphere vector.
-inline __m128 havok_multisphere_update_place_point(c_query_transform const *transform, __m128 const *point)
+inline __m128 havok_multisphere_update_place_point(s_havok_multisphere_query_transform const *transform, __m128 const *point)
 {
 	__m128 local_point = *point;
 	__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), transform->position);
@@ -22,48 +18,6 @@ inline __m128 havok_multisphere_update_place_point(c_query_transform const *tran
 	__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(local_point, local_point, 0x00));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
-
-struct s_havok_multisphere_update_placement
-{
-	__m128 field_0;
-	__m128 field_10;
-	c_query_transform transform;
-};
-
-struct s_havok_multisphere_update_triangle
-{
-	void const *table;
-	long field_4;
-	long field_8;
-	float radius;
-	__m128 corners[k_havok_triangle_corner_count];
-};
-
-// The fourth component of each centre vector holds the sphere's radius.
-struct s_havok_multisphere_update_shape
-{
-	void const *table;
-	long field_4;
-	long field_8;
-	long count;
-	__m128 spheres[k_havok_multisphere_capacity];
-};
-
-// The key identifies the part of the parent body used in this query.
-struct s_havok_multisphere_update_body
-{
-	void const *shape;
-	long key;
-	s_havok_multisphere_update_placement const *placement;
-	s_havok_multisphere_update_body const *parent;
-};
-
-struct s_havok_multisphere_update_input
-{
-	long field_0;
-	long field_4;
-	float tolerance;
-};
 
 // The fourth component of the contact point holds the signed separation. Overlap makes it negative.
 struct s_havok_multisphere_kept_contact
@@ -98,15 +52,15 @@ public:
 void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(void const *multisphere_body, void const *triangle_body, void const *input, void *collector)
 {
 	havok_timer_try_append("TtMultiSphereTri");
-	s_havok_multisphere_update_body const *multisphere_side = (s_havok_multisphere_update_body const *)multisphere_body;
-	s_havok_multisphere_update_body const *triangle_side = (s_havok_multisphere_update_body const *)triangle_body;
-	s_havok_multisphere_update_shape const *spheres = (s_havok_multisphere_update_shape const *)multisphere_side->shape;
-	s_havok_multisphere_update_triangle const *triangle = (s_havok_multisphere_update_triangle const *)triangle_side->shape;
+	s_havok_multisphere_query_body const *multisphere_side = (s_havok_multisphere_query_body const *)multisphere_body;
+	s_havok_multisphere_query_body const *triangle_side = (s_havok_multisphere_query_body const *)triangle_body;
+	s_havok_multisphere_query_shape const *spheres = (s_havok_multisphere_query_shape const *)multisphere_side->shape;
+	s_havok_multisphere_query_triangle const *triangle = (s_havok_multisphere_query_triangle const *)triangle_side->shape;
 
 	// Transform the triangle corners into world space.
 	__m128 corners[k_havok_triangle_corner_count];
 	{
-		c_query_transform const *frame = &triangle_side->placement->transform;
+		s_havok_multisphere_query_transform const *frame = &triangle_side->placement->transform;
 		__m128 const *corner = triangle->corners;
 		__m128 *placed = corners;
 		for (int count = k_havok_triangle_corner_count; count != 0; count--)
@@ -122,7 +76,7 @@ void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(vo
 	__m128 const *first_sphere = spheres->spheres;
 	__m128 centres[k_havok_multisphere_capacity];
 	{
-		c_query_transform const *frame = &multisphere_side->placement->transform;
+		s_havok_multisphere_query_transform const *frame = &multisphere_side->placement->transform;
 		__m128 const *sphere = first_sphere;
 		__m128 *placed = centres;
 		for (int i = sphere_count - 1; i >= 0; i--)
@@ -144,7 +98,7 @@ void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(vo
 		float const radii = radius + triangle->radius;
 		s_havok_point_triangle_distance closest;
 		havok_triangle_get_point_distance(centre, corners, terms, &closest);
-		if (radii + ((s_havok_multisphere_update_input const *)input)->tolerance > closest.distance)
+		if (radii + ((s_havok_multisphere_query_input const *)input)->tolerance > closest.distance)
 		{
 			// Place the contact on the sphere surface and acquire or reuse its ID.
 			s_havok_multisphere_kept_contacts *contacts = results->contacts;

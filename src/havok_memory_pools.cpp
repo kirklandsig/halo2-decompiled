@@ -240,6 +240,7 @@ void havok_memory_relieve_pressure(void)
 						last_rebuild_tick = g_havok_last_rebuild_time;
 					}
 				}
+				// The inclusive test allows up to 51 evictions per pass.
 				while (tries <= 50);
 			}
 		}

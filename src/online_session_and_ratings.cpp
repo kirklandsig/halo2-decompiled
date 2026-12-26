@@ -1244,7 +1244,7 @@ void matchmaking_session_build_description(c_session_listing *listing, void *des
 	long ratings[sizeof(s_matchmaking_ratings) / sizeof(long)];
 	if (matchmaking_session_rate_players(session, (s_matchmaking_ratings *)ratings))
 	{
-		network_session_choose_best_host(member, (const s_member_quality_collection *)&session->membership_version,
+		network_session_choose_best_host(member, (const s_network_session_membership *)&session->membership_version,
 			NULL, &output->host_downstream_bandwidth, &output->host_upstream_bandwidth, NULL);
 		output->public_player_count = RATINGS_LONG(ratings, player_count);
 		long available = MAXIMUM_PLAYERS_PER_SESSION;
@@ -1259,9 +1259,9 @@ void matchmaking_session_build_description(c_session_listing *listing, void *des
 		output->signed_party_size_mask = RATINGS_LONG(ratings, add_mask);
 		output->signed_team_size_mask = RATINGS_LONG(ratings, group_mask);
 		if (minimum != NONE)
-			output->adjusted_minimum_level = minimum > matchmaking_hopper_lowest_matched_rating(RATINGS_LONG(ratings,
+			output->adjusted_minimum_level = minimum > matchmaking_hopper_lowest_matched_level(RATINGS_LONG(ratings,
 				maximum), hopper) ? minimum :
-				matchmaking_hopper_lowest_matched_rating(RATINGS_LONG(ratings, maximum), hopper);
+				matchmaking_hopper_lowest_matched_level(RATINGS_LONG(ratings, maximum), hopper);
 		else
 			output->adjusted_minimum_level = NONE;
 		output->available_slot_count = available;

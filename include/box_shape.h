@@ -4,12 +4,12 @@
 #define BOX_SHAPE_H
 
 #include "convex_shape_queries.h"
+#include "havok_shape_type_names.h"
 #include "layout_checks.h"
 
 /* A convex shape held by a physics model or constructed for a query. */
 struct c_box_shape : c_convex_shape
 {
-	enum { _havok_shape_kind_box = 6 };
 
 	__m128 half_extents; /* Distances from the center along the three local axes. */
 
@@ -18,7 +18,7 @@ struct c_box_shape : c_convex_shape
 
 	/* Returns the shared g_havok_box_shape_type descriptor. */
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return _havok_shape_kind_box; }
+	virtual long shape_kind() const { return _havok_shape_type_box; }
 
 	/* Expands the transformed bounds by tolerance plus the box radius. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_convex_shape_bounds *out) const;

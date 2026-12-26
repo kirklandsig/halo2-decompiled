@@ -4,6 +4,8 @@
 #ifndef PHYSICS_PART_TABLES_H
 #define PHYSICS_PART_TABLES_H
 
+#include "havok_capsule_endpoints.h"
+#include "havok_shape_type_names.h"
 #include "base_definitions.h"
 #include <xmmintrin.h>
 #include "layout_checks.h"
@@ -13,10 +15,7 @@
 
 enum
 {
-	k_part_transform_vector_count = 4,
-	k_physics_capsule_endpoint_count = 2,
-	_part_shape_sphere = 4,
-	_part_shape_capsule = 7
+	k_part_transform_vector_count = 4
 };
 
 struct s_extent_transform;
@@ -107,7 +106,7 @@ public:
 	}
 
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return _part_shape_sphere; }
+	virtual long shape_kind() const { return _havok_shape_type_sphere; }
 	virtual void get_bounds(
 		s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const;
 	virtual s_havok_sphere_cast_answer cast_ray(
@@ -127,11 +126,12 @@ class c_part_linked : public c_part_registry
 {
 public:
 	c_part_linked() {}
-	c_part_linked(c_part *child) : owner(child) {}
-	c_part *owner;
+	c_part_linked(c_part *child) : child(child) {}
+	c_part *child;
 };
 
-/* Places a sphere or box in the body. When restoring a tag, the default constructor leaves
+/* Places a sphere or box in the body. The tag stores the child and four columns at the same offsets
+   as c_child_transform and c_havok_transform_shape. When restoring a tag, the default constructor leaves
    the existing child pointer and transform in place. */
 class c_physics_transform_shape : public c_part_linked
 {
@@ -166,7 +166,7 @@ public:
 	}
 	union
 	{
-		__m128 ends[k_physics_capsule_endpoint_count];
+		__m128 ends[k_capsule_endpoint_count];
 		struct
 		{
 			__m128 endpoint_a;
@@ -175,7 +175,7 @@ public:
 	};
 
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return _part_shape_capsule; }
+	virtual long shape_kind() const { return _havok_shape_type_capsule; }
 	virtual void get_bounds(
 		s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const;
 	virtual s_havok_sphere_cast_answer cast_ray(
@@ -190,7 +190,7 @@ public:
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
 	/* The initial vertex for a capsule is endpoint_b. */
 	virtual void get_first_vertex(__m128 *out) const;
-	virtual long vertex_limit() const { return k_physics_capsule_endpoint_count; }
+	virtual long vertex_limit() const { return k_capsule_endpoint_count; }
 };
 
 /* The first and third blocks in biped and creature physics tables pair each sphere with its transform. */
@@ -208,11 +208,33 @@ struct s_physics_capsule_element
 	c_physics_capsule_shape capsule;
 };
 
-CHECK_OFFSET(c_physics_transform_shape, owner, 0xc);
+CHECK_OFFSET(c_physics_transform_shape, child, 0xc);
 CHECK_OFFSET(c_physics_transform_shape, transform, 0x10);
 CHECK_SIZE(c_physics_transform_shape, 0x50);
 CHECK_OFFSET(s_physics_transformed_sphere, placement, 0x30);
 CHECK_SIZE(s_physics_transformed_sphere, 0x80);
 CHECK_SIZE(s_physics_capsule_element, 0x50);
+
+// The biped tag calls the first block dead_sphere_shapes. Each sphere element
+// holds the sphere and its placement. A capsule element holds just the capsule.
+// get_shape uses the capsules if there are any, otherwise the last block of spheres.
+struct s_part_table
+{
+	byte unknown00[0x20];
+	long dead_sphere_count;
+	s_physics_transformed_sphere *dead_spheres;
+	long capsule_count;
+	s_physics_capsule_element *capsules;
+	long sphere_count;
+	s_physics_transformed_sphere *spheres;
+
+	void construct_shapes();
+	c_part *get_shape(long index);
+};
+
+CHECK_OFFSET(s_part_table, dead_spheres, 0x24);
+CHECK_OFFSET(s_part_table, capsules, 0x2c);
+CHECK_OFFSET(s_part_table, spheres, 0x34);
+CHECK_SIZE(s_part_table, 0x38);
 
 #endif

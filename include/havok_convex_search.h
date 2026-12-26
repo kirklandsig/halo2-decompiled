@@ -5,12 +5,39 @@
 
 #include <xmmintrin.h>
 #include "layout_checks.h"
+#include "havok_segment_closest_points.h"
 
-enum { k_havok_vertex_count_bytes = 0xc };
+enum { k_feature_pair_max_vertex_count = 4 };
 
 class c_havok_pair_support_shape;
 struct c_query_transform;
-struct s_havok_convex_search_state;
+struct s_havok_pair_search_triangle;
+
+/* The pair stores vertex IDs from the first shape followed by those from the second. Unused IDs
+   start at 0xffff. The search reads and writes both counts as bytes. */
+struct s_havok_convex_search_state
+{
+	unsigned short first_id;
+	unsigned short second_id;
+	unsigned short third_id;
+	unsigned short fourth_id;
+	signed char first_count;
+	signed char second_count;
+
+	/* A limit of -1 lets the search add vertices without checking this shape's count. */
+	signed char first_vertex_limit;
+	signed char second_vertex_limit;
+
+	/* Seeds one support vertex per shape. The transform takes the second shape into the first frame. */
+	void start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second,
+		c_query_transform const *transform);
+
+	/* Seeds the first support vertex and all three triangle corners. Corner IDs are byte offsets. */
+	void havok_convex_start_triangle_search(c_havok_pair_support_shape const *first,
+		s_havok_pair_search_triangle const *triangle, c_query_transform const *transform);
+};
+
+CHECK_SIZE(s_havok_convex_search_state, 0xc);
 
 /* The first three lanes hold the unit normal in the first shape's frame. The fourth holds
    the signed distance in world units before subtracting either shape's radius. */
@@ -19,14 +46,31 @@ struct s_havok_convex_search_result
 	__m128 normal_and_distance;
 };
 
-/* The caller keeps this workspace on the stack. The search reads it as s_havok_convex_search_features. */
-class __declspec(align(16)) c_havok_convex_feature_search
+/* The caller keeps this workspace in c_havok_convex_feature_search. Both features are compared
+   in the first shape's space. Moving a vertex of b also moves its original in source_b.
+   c_havok_convex_feature_reducer reads the counts as longs and the first three vertices of each feature. */
+struct s_havok_convex_search_features
+{
+	int first_vertex_count;
+	int second_vertex_count;
+	int previous_b; /* second count after the previous reduction */
+	bool skips_penetration_search; /* report overlap without searching for penetration depth */
+	char unknown_d[3];
+	long restricted_side; /* 1 stops additions to the first feature, -1 to the second, 0 allows both */
+	char unknown_14[12];
+	__m128 a[k_feature_pair_max_vertex_count];
+	__m128 source_a[k_feature_pair_max_vertex_count];
+	__m128 b[k_feature_pair_max_vertex_count];
+	__m128 source_b[k_feature_pair_max_vertex_count];
+	__m128 normal; /* separating direction before normalization */
+	s_havok_segment_closest_points closest;
+	__m128 edge_dots; /* triangle edge tests */
+};
+
+/* The caller sets the search option before asking for the closest features. */
+class __declspec(align(16)) c_havok_convex_feature_search : public s_havok_convex_search_features
 {
 public:
-	char vertex_counts[k_havok_vertex_count_bytes]; /* Counts for both shapes and the previous count for B. */
-	bool skips_penetration_search; /* Set for overlap tests that need no penetration depth. */
-	char unknownd[0x170 - 0xd]; /* Includes the vertices, separating normal and scratch space. */
-
 	/* Transform the second shape into the first shape's space and update the cached vertices in state.
 	   Returns 0 on success, 1 if the penetration hull filled, 2 if penetration failed or 3 if a
 	   needed penetration test was skipped. The pair accepts a closest point only on status 0. */

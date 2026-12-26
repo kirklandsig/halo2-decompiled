@@ -3,6 +3,7 @@
 // constraints or actions may require their simulation islands to merge.
 
 #include "havok_growable_array.h"
+#include "havok_constraint_info.h"
 #include "havok_stack_arrays.h"
 
 enum e_havok_constraint_kind
@@ -18,14 +19,6 @@ enum
 struct s_havok_world_entity;
 class c_havok_constraint_owner;
 
-struct s_havok_added_constraint_info
-{
-	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
-};
-
 class c_havok_entity_constraint
 {
 public:
@@ -39,7 +32,7 @@ public:
 	virtual void slot_7() {}
 	virtual long type() { return 0; }
 	virtual void slot_9() {}
-	virtual void get_info(s_havok_added_constraint_info *info) {}
+	virtual void get_info(s_havok_constraint_info *info) {}
 
 	char unknown4[8];
 	s_havok_world_entity *first;
@@ -47,6 +40,7 @@ public:
 	c_havok_constraint_owner *owner;
 };
 
+// This typed list also reads the detached pointers in havok_constraint_stack_storage.h.
 HAVOK_GROWABLE_ARRAY(s_havok_entity_constraints, c_havok_entity_constraint *);
 
 class c_havok_entity_action;
@@ -58,7 +52,7 @@ class c_havok_constraint_owner
 public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
-	virtual void add_constraint(c_havok_entity_constraint *constraint, s_havok_added_constraint_info const *info) {}
+	virtual void add_constraint(c_havok_entity_constraint *constraint, s_havok_constraint_info const *info) {}
 
 	char unknown4[0x4c - 4];
 	s_havok_owned_actions owned;
@@ -87,7 +81,7 @@ struct s_havok_world_entity
 	c_havok_constraint_owner *island;
 	char unknown48[0x88 - 0x48];
 	c_havok_entity_constraint **constraints;
-	long link_total;
+	long constraint_count;
 	char unknown90[0x94 - 0x90];
 	c_havok_entity_action **actions;
 	long action_count;
@@ -164,7 +158,7 @@ void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_wo
 	for (int i = 0; i < added->size; i++)
 	{
 		island->constraints.append_copy(added->data[i]);
-		s_havok_added_constraint_info info;
+		s_havok_constraint_info info;
 		added->data[i]->get_info(&info);
 		island->add_constraint(added->data[i], &info);
 		c_havok_entity_constraint *added_constraint = added->data[i];
@@ -172,7 +166,7 @@ void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_wo
 	}
 
 	// Check all the entity's constraints for merges, including those already owned by other islands.
-	for (int j = 0; j < member->link_total; j++)
+	for (int j = 0; j < member->constraint_count; j++)
 	{
 		if (member->constraints[j]->type() != _havok_constraint_kind_contact)
 		{

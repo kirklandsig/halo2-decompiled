@@ -65,8 +65,6 @@ enum
 	k_lunge_timeout_grace_ticks = 6,
 	k_fast_lunge_extra_ticks = 7,
 	k_lunge_extra_ticks = 1,
-	k_kill_volume_word_shift = 5,
-	k_kill_volume_bit_mask = 31,
 	k_no_trigger_volume = 0xffff
 };
 
@@ -805,7 +803,7 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
 				(platform_component_index & 0xffff) * (long)sizeof(s_havok_component));
 			long node_index = platform_component->signed_main_body_node_index;
 			if (node_index == NONE ||
-				havok_component_main_body_index((s_small_index *)platform_component) != contact->signed_rigid_body_index_b)
+				havok_component_main_body_index(platform_component) != contact->signed_rigid_body_index_b)
 				goto increment_duration;
 			// Store the fallen pose relative to the main body so the platform can move it.
 			transform4x3f const *node_matrix = object_node_transform(platform_index, (short)node_index);

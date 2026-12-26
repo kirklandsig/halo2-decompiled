@@ -6,6 +6,8 @@
 
 #include "base_definitions.h"
 #include "data_array.h"
+#include "impacts.h"
+#include "layout_checks.h"
 
 #define MAXIMUM_IMPACTS_PER_COMPONENT 15
 #define k_havok_datum_index_mask 0xffff
@@ -14,34 +16,11 @@
    Deletion fills the gap with the last index and frees the list when it empties. */
 struct s_havok_impact_list
 {
-	short identifier;
+	short salt;
 	short count;
 	long impact_indices[MAXIMUM_IMPACTS_PER_COMPONENT];
 };
-
-/* The vehicle supplies the component whose impacts belong to its friction points. */
-struct s_impact_object_view
-{
-	byte unknown00[0xb4];
-	long component_index;
-};
-
-/* Entry in g_object_headers for the vehicle. */
-struct s_impact_object_header
-{
-	byte unknown00[8];
-	s_impact_object_view *object;
-};
-
-/* A record in g_impacts as the vehicle sees it. */
-struct s_component_impact_view
-{
-	byte unknown00[8];
-	short count; // References held by contacts, joints or vehicle friction points
-	byte unknown0a[3];
-	char type; // Vehicle friction point index, or NONE
-	byte unknown0e[0xa0 - 0xe];
-};
+CHECK_SIZE(s_havok_impact_list, 0x40);
 
 struct s_havok_component;
 

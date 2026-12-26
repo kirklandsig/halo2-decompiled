@@ -8,6 +8,8 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
+#define k_bitmap_tag_index_mask 0xffff
+
 /* Sprite tags select parts of images. */
 enum e_bitmap_kind
 {
@@ -67,7 +69,8 @@ struct D3DResource;
 
 /* One image in a bitmap tag or a runtime allocation. The texture cache reads the same record as
    s_bitmap_data in texture_cache_bitmaps.cpp with a texture pointer and a numeric base address.
-   s_bitmap_predict_view keeps just the fields used for prefetch. Each level can contain several mipmaps. */
+   s_bitmap_predict_view keeps just the fields used for prefetch. Each level can contain several mipmaps.
+   The movie player uses just the part through base_address for its frame (s_bink_bitmap). */
 struct s_bitmap_element
 {
 	enum { k_bitmap_level_count = 3, k_registration_axis_count = 2 };
@@ -169,7 +172,8 @@ CHECK_OFFSET(s_bitmap_sequence, bitmap_count, 0x22);
 CHECK_OFFSET(s_bitmap_sequence, sprite_count, 0x34);
 CHECK_OFFSET(s_bitmap_sequence, sprites, 0x38);
 
-/* The tag owns the sequences and the images their indices select. */
+/* The tag owns the sequences and the images their indices select. The HUD overlay reads
+   sequence_count and sequences together through s_bitmap_sequence_block. */
 struct s_bitmap_tag
 {
 	short kind;

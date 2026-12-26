@@ -43,12 +43,11 @@ void c_havok_placed_query_shape::havok_query_shape_get_description(s_havok_place
 	description->transform.translation = transform.translation;
 }
 
-// Here the hkRigidBody pointer refers to a placed query shape. It must already belong to a world,
-// whose collision tolerance expands the bounds passed to the broad phase.
+// The shape must belong to a world. Its collision tolerance expands the bounds for the broad phase.
 // @retail 0x3126f0
-void hkRigidBody::query_shape_set_transform(hkTransform const &transform)
+void c_havok_placed_query_shape::query_shape_set_transform(hkTransform const &transform)
 {
-	c_havok_placed_query_shape *self = (c_havok_placed_query_shape *)this;
+	c_havok_placed_query_shape *self = this;
 	s_havok_query_transform const &placement = (s_havok_query_transform const &)transform;
 	((hkTransform &)self->transform).set(transform);
 	s_havok_query_volume_bounds bounds;

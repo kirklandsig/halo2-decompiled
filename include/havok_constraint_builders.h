@@ -6,39 +6,10 @@
 
 #include "havok_joint_types.h"
 #include "havok_solver_rows.h"
+#include "havok_solver_operation_writers.h"
 #include "havok_components.h"
 
 #include "havok_query_transform.h"
-
-/* The joint builder advances these pointers as it fills the row and operation buffers. */
-struct s_havok_joint_operation_cursors
-{
-	__m128 *term;
-	unsigned char *ops;
-};
-
-/* Addresses of the two solver bodies at the start of the joint input. */
-struct s_havok_joint_solver_pair
-{
-	long body_a;
-	long body_b;
-};
-
-/* Contact modifiers write into the same buffers one operation word at a time. */
-struct s_havok_contact_operation_cursors
-{
-	void *term;
-	unsigned long *ops;
-};
-
-/* The solver bodies supplied to a contact modifier. */
-struct s_havok_contact_modifier_pair
-{
-	unsigned long a;
-	unsigned long b;
-};
-
-typedef void (__cdecl *t_havok_solver_callback)();
 
 /* A joint builder uses this point to move a local pivot into world space. */
 struct c_transformed_point
@@ -54,20 +25,19 @@ struct s_havok_rotation_matrix
 	void havok_rotation_multiply(hkRotation const *left, hkRotation const *right);
 };
 
-/* The body's motion stores its world transform at offset 0x80. */
+/* The builder uses c_query_transform at motion offset 0x80. s_havok_joint_body_view
+   in havok_joint_solver.h reads the same transform as vector columns. */
 struct s_havok_constraint_body_view
 {
-	unsigned char unknown00[0x3c];
+	unsigned char unknown00[8];
+	void *world;
+	unsigned char unknown0c[0x3c - 0xc];
 	unsigned char *motion;
 	__forceinline c_query_transform const *transform() const
 	{
 		return (c_query_transform const *)(motion + (long)offsetof(c_havok_body_motion_state, m_transform));
 	}
 };
-
-/* Writes a joint header. results is the address of the first result and result_stride is in bytes. */
-void __cdecl havok_solver_begin_joint(s_havok_joint_solver_pair const *input,
-	s_havok_joint_operation_cursors *output, long results, long result_stride);
 
 /* Replaces a linear row's correction with the spring's rest length minus its measured length,
    multiplied by the solver's error scale. rows_back is 1 for the last row written. */

@@ -28,7 +28,7 @@ public:
 	virtual void on_player_returned(long player_index) {}
 	virtual void on_player_index_changed(long old_player_index, long new_player_index) {}
 	virtual void on_player_team_changed(long player_index) {}
-	virtual void v33() {}
+	virtual void p11() {}
 	virtual void on_game_started() {}
 
 	/* Draw for one view. The game updates each player before calling update for the whole match. */
@@ -61,7 +61,7 @@ public:
 	virtual long get_kill_event(long attacker_index, long victim_index, bool kill_uncredited);
 	virtual void add_spawn_influences(long player_index, long list_pointer);
 	virtual bool meets_objective_conditions(long player_index, long query_address) { return true; }
-	virtual bool v4(long selector) { return false; }
+	virtual bool accepts_selector(long selector) { return false; }
 
 	/* Bonus types 1, 2 and 3 check camouflage, extra damage and damage resistance respectively.
 	   The default reads the same variant rules for every player. */
@@ -88,7 +88,7 @@ public:
 	virtual void build_mode_update(dword *flags, long state_size, long update) {}
 	virtual bool apply_mode_update(dword flags, long state_size, long update) { return false; }
 
-	virtual void initialize_player_state(long player_slot, long state_size, real *state);
+	virtual void initialize_player_state(long player_slot, long state_size, s_player_update *state);
 
 	/* Replace the requested mask with the fields written, or zero for an empty slot.
 	   Always write a requested death marker so the client restarts its timer. */
@@ -128,7 +128,7 @@ public:
 	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award);
 
 	/* Return true only for selector 1. */
-	virtual bool v4(long selector);
+	virtual bool accepts_selector(long selector);
 };
 
 /* Oddball and King of the Hill use the same localized score heading. */
@@ -167,7 +167,7 @@ public:
 class c_hill_game_engine : public c_oddball_hill_engine_base
 {
 public:
-	/* This query returns zero even though the hill has its own simulation entity. */
+	/* As in the original, equipment placement sees inactive even though the hill engine is registered at 4. */
 	virtual long get_type() { return _match_engine_inactive; }
 	virtual long get_simulation_entity_type() { return _simulation_entity_king_globals; }
 	virtual bool initialize_for_map();

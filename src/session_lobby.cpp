@@ -65,21 +65,10 @@
 
 #define k_map_fraction_per_percent 0.01f
 
-// These cases have readers in the menus, but the session never selects them.
+// The menus handle this join result, but the session never selects it.
 enum
 {
-	_session_join_result_unused_11 = 11,
-	_lobby_status_unused_2 = 2,
-	_lobby_status_unused_3 = 3,
-	_hopper_refusal_unused_3 = 3,
-	_hopper_refusal_unused_4 = 4,
-	_hopper_refusal_unused_5 = 5,
-
-	// Playlist refusals have lobby status numbers ten above their eligibility codes.
-	k_lobby_status_hopper_refusal = 10,
-	_lobby_status_unused_13 = k_lobby_status_hopper_refusal + _hopper_refusal_unused_3,
-	_lobby_status_unused_14 = k_lobby_status_hopper_refusal + _hopper_refusal_unused_4,
-	_lobby_status_unused_15 = k_lobby_status_hopper_refusal + _hopper_refusal_unused_5
+	_session_join_result_unused_11 = 11
 };
 
 // The lobby recognizes these screen IDs, but no screen class identifies them further.
@@ -112,7 +101,6 @@ enum
 	k_milliseconds_per_minute = 60000,
 	k_introduction_map_id = 0x69,
 	k_session_player_slot_mask = 0xffff,
-	k_console_campaign_player_limit = 2,
 	k_countdown_step_seconds = 1,
 	k_minimum_teams = 1,
 	k_system_link_mode_offset = _lobby_mode_system_link_custom_game - _lobby_mode_local_custom_game,
@@ -1218,7 +1206,7 @@ long session_matchmaking_get_stage(void)
 		return _matchmaking_stage_none;
 	}
 	long result;
-	switch (network_session_manager_matchmaking_stage())
+	switch (network_session_manager_matchmaking_step())
 	{
 	case _matchmaking_step_none:
 		return _matchmaking_stage_none;

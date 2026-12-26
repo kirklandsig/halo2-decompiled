@@ -8,6 +8,7 @@
 #include "collision_flags.h"
 #include "object_kinds.h"
 #include "simulation_objects.h"
+#include "simulation_object_state.h"
 #include "object_lifecycle.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -92,7 +93,6 @@ enum
 	_object_physics_active_bit = 6,
 	k_motion_pending_collision_damage = 8,
 	k_component_normalize_axes = 0x10000,
-	k_simulation_rest_changed = 0x400,
 	k_object_deletion_callback_count = 8,
 	k_melee_damage_object_count = 2,
 	_object_bsp_policy_allow_transitions = 0
@@ -110,23 +110,6 @@ struct s_object_name_entry
 };
 CHECK_SIZE(s_object_name_entry, 0x24);
 CHECK_OFFSET(s_object_name_entry, placement_index, 0x22);
-
-// The type definition supplies the stride. Only the common part of the placement is needed here.
-struct s_scenario_block
-{
-	long count;
-	byte *elements;
-};
-
-struct s_scenario_object_placement
-{
-	short palette_index;
-	short name_index;
-	byte unknown04[0x28 - 4];
-	long unique_id;
-};
-CHECK_OFFSET(s_scenario_object_placement, name_index, 2);
-CHECK_OFFSET(s_scenario_object_placement, unique_id, 0x28);
 
 struct s_attachment_object_view
 {
@@ -350,13 +333,13 @@ void __stdcall object_set_physics_at_rest(long object_index, bool at_rest)
 	{
 		s_attachment_object_view *item = OBJECT_GET(object_index);
 		if (item->replication_entity_index != NONE)
-			simulation_entity_mark_changed(item->replication_entity_index, k_simulation_rest_changed);
+			simulation_entity_mark_changed(item->replication_entity_index, k_item_rest_flag);
 	}
 	else if ((1 << type) & k_object_projectile_flag)
 	{
 		s_attachment_object_view *projectile = OBJECT_GET(object_index);
 		if (projectile->replication_entity_index != NONE)
-			simulation_entity_mark_changed(projectile->replication_entity_index, k_simulation_rest_changed);
+			simulation_entity_mark_changed(projectile->replication_entity_index, k_item_rest_flag);
 	}
 }
 
@@ -662,12 +645,6 @@ void object_detach_from_parent(long object_index)
 	((s_object_common_datum *)object)->object_flags &= ~k_object_variant_child_flag;
 }
 
-struct s_object_link_iterator
-{
-	s_cluster_partition const *owner;
-	long index;
-};
-
 static __forceinline long next_player_index(s_record_pool *players, long index)
 {
 	return data_datum_index(players, record_pool_get_next_used_index(players, index == NONE ? 0 : (index & 0xffff) + 1));
@@ -714,7 +691,7 @@ bool object_is_seen_by_player(long object_index)
 				{
 					byte *model = g_tag_instances[model_index & 0xffff].bytes;
 					byte *const &kept_model = model;
-					real range = ((s_model_tag_view *)kept_model)->visibility_range;
+					real range = ((s_model_tag_view *)kept_model)->distance_settings.end_distance;
 					if (range > 0.0f)
 					{
 						range *= k_cleanup_range_scale;
@@ -1500,7 +1477,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 	else if (object->next_sibling_index != NONE)
 		allowed = false;
 	if (((1 << object->object_type) & k_object_item_mask) &&
-		(((s_attachment_object_view *)object)->item_flags_low & k_item_carried) &&
+		(((s_attachment_object_view *)object)->item_flags_low & k_item_carried_flag) &&
 		((s_attachment_object_view *)object)->carrier_unit_index != parent_index)
 		allowed = false;
 	for (long ancestor = parent_index; ancestor != NONE;
@@ -1512,6 +1489,7 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 		s_object_header_view *header = (s_object_header_view *)(pool->data + offset);
 		s_object_common_datum *parent = ((s_object_header_datum *)pool->data)[parent_index & 0xffff].object;
 		bool needs_late_update = (bool)((header->flags >> _object_header_late_update_bit) & 1);
+		// Restore a stowed or BSP-hidden child before it takes its parent's cluster links.
 		if ((bool)((object->object_flags >> _object_placement_hidden_bit) & 1))
 		{
 			dword_flag_set(&object->object_flags, _object_placement_hidden_bit, false);

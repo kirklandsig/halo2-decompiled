@@ -11,8 +11,7 @@ struct s_havok_simple_contact_event : s_havok_contact_event_header
 	s_havok_contact_point_plane *point;
 	void *properties;
 	float speed;
-	// The original event reserves four bytes after the speed.
-	unsigned long unknown20;
+	unsigned long rejected;
 };
 
 static __forceinline c_havok_keyframed_motion *havok_simple_contact_get_motion(s_havok_contact_entity const *entity)
@@ -61,6 +60,7 @@ unsigned short c_havok_simple_contact_manager::add(s_havok_contact_entity_body c
 	event.point = &point_copy;
 	event.properties = 0;
 	event.speed = speed;
+	// As in the original, the simple manager leaves rejected unset before notifying listeners.
 	havok_world_notify_contact_created(world, &event);
 	if (entity_a->constraint_or_contact_listeners.size)
 		havok_entity_body_report_new_contact(entity_a, &event);

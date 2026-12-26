@@ -9,7 +9,8 @@
 #include "layout_checks.h"
 #include <string.h>
 
-/* Each property pairs a key with one word, such as the link from a body to its game component. */
+/* Descriptions and live objects copy both words together. s_havok_entity_property
+   in havok_components.h wraps the second word for individual lookups. */
 struct s_havok_description_property
 {
 	long key;
@@ -47,6 +48,7 @@ struct s_havok_world_object_description
 };
 
 /* These fields follow the layout of c_havok_world_shape_owner through its array of eight-byte properties. */
+/* This view of c_havok_world_object copies individual settings without constructing a handle. */
 class c_havok_object_property_view
 {
 public:
@@ -89,7 +91,7 @@ struct s_havok_entity_description : s_havok_world_object_description
 	s_havok_entity_description();
 
 	unsigned char material_kind;
-	short contact_delay_ticks; /* The contact manager reads this as an unsigned tick count. */
+	short contact_report_delay; /* Unsigned number of processed-contact calls to skip. */
 };
 
 /* The live entity also keeps its motion, island and deactivator. */
@@ -108,7 +110,7 @@ public:
 	long restitution;
 	c_havok_deactivator_kind_query *query; /* The body's deactivator. A null pointer exports the shared type. */
 	long island_index; /* Position in the island's body list, initially NONE. */
-	short contact_delay_ticks; /* The contact manager reads this as an unsigned tick count. */
+	short contact_report_delay; /* Unsigned number of processed-contact calls to skip. */
 
 	/* Add the material kind and delay to the world object settings. Start with an empty property list. */
 	void havok_entity_get_description(s_havok_entity_description *description) const;
@@ -118,7 +120,7 @@ public:
 };
 CHECK_OFFSET(c_havok_entity_configuration, motion, 0x3c);
 CHECK_OFFSET(c_havok_entity_configuration, material_kind, 0x48);
-CHECK_OFFSET(c_havok_entity_configuration, contact_delay_ticks, 0x5c);
+CHECK_OFFSET(c_havok_entity_configuration, contact_report_delay, 0x5c);
 
 /* A query volume description inherits broad phase type 1. The box and placed shape constructors
    give the volume itself type 2. */

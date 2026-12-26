@@ -27,6 +27,8 @@
 
 CHECK_SIZE(s_sound_driver_globals, 0x2ad8);
 CHECK_OFFSET(s_sound_driver_globals, direct_sound, 0x2ab0);
+CHECK_OFFSET(s_bink_sound_settings, surround, offsetof(s_sound_driver_globals, surround));
+CHECK_OFFSET(s_bink_sound_settings, direct_sound, offsetof(s_sound_driver_globals, direct_sound));
 CHECK_OFFSET(s_sound_driver_globals, reverbs, 0x2950);
 
 enum
@@ -74,7 +76,6 @@ enum
 	k_lfo_minimum_modulation = -128,
 	k_lfo_maximum_modulation = 127,
 	k_lfo_maximum_amplitude = 128,
-	k_sound_effect_word_count = 0x100,
 	k_effect_word_shift = 2
 };
 
@@ -616,7 +617,7 @@ void sound_driver_apply_effect_blocks(dword size, dword const *buffer)
 				}
 
 				// Even unchanged settings keep the effect in use for this frame.
-				g_sound_effects_image->changed |= (word)EFFECT_DATA(word_offset)->effect_mask;
+				g_sound_effects_image->used_this_frame |= (word)EFFECT_DATA(word_offset)->effect_mask;
 			}
 		}
 	}

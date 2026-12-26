@@ -369,12 +369,6 @@ enum
 		offsetof(s_object_type_definition, initialize)) / sizeof(void *)
 };
 
-struct s_unit_material_sound
-{
-	byte unknown00[0x64];
-	long melee_sound_index;
-};
-
 // The actor's current weapon can override the unit's melee damage.
 struct s_unit_weapon_melee_settings
 {
@@ -530,15 +524,6 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, sh
 
 bool havok_component_rigid_body_keyframed(long rigid_body_index, s_havok_component *component);
 void unit_update_ride_acceleration(long unit_index);
-
-/* While is_switched_on is set, the end of the grace period alone cannot turn off a flashlight. */
-struct s_light_globals
-{
-	bool is_switched_on;
-	byte unknown01[3];
-	long switch_start_time;
-	bool is_rendering_enabled;
-};
 
 long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b,
 	point3f const *origin, vector3f const *direction);
@@ -1820,16 +1805,6 @@ void unit_camouflage_weaken(long unit_index, real amount, real limit)
 	}
 }
 
-// The HUD tracks the number of held weapons even when the seat prevents their use.
-struct s_unit_weapon_hands
-{
-	byte unknown00[8];
-	bool one;
-	bool two;
-	bool seat_disallows_weapons;
-	byte unknown0b;
-};
-
 // Tells whether the unit holds one weapon or two, and whether its seat keeps it from using them.
 // @retail 0xcb430
 void unit_describe_held_weapons(long unit_index, s_unit_weapon_hands *hands)
@@ -2514,7 +2489,8 @@ void __stdcall unit_play_melee_impact_sounds(long unit_index, long definition_in
 			return;
 		}
 	}
-	long tag_index = ((s_unit_material_sound *)global_material_get(material_index.m_index))->melee_sound_index;
+	long tag_index = ((s_global_material *)global_material_get(material_index.m_index))->
+		sound_variants[_material_sound_variant_melee].tag_index;
 	if (tag_index != NONE)
 	{
 		sound_play_on_node(unit_index, NONE, g_real_math_origin3d, g_real_math_forward3d, 1.0f, tag_index);
@@ -2966,7 +2942,7 @@ bool __stdcall object_root_is_outside_world(long object_index)
 		TEST_FIELD_BIT((root->rigid_body_flags >> _unit_physics_active_bit) & 1) && root->havok_component_index != NONE)
 	{
 		s_havok_component *component = havok_component_get(root->havok_component_index);
-		long rigid_body_index = havok_component_main_body_index((s_small_index const *)component);
+		long rigid_body_index = havok_component_main_body_index(component);
 
 		if (rigid_body_index != NONE)
 		{
@@ -5344,7 +5320,7 @@ bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode)
 	{
 		goto done;
 	}
-	bool already_carried = TEST_FIELD_BIT(((s_weapon_firing_view *)weapon)->item_flags & k_item_carried);
+	bool already_carried = TEST_FIELD_BIT(((s_weapon_firing_view *)weapon)->item_flags & k_item_carried_flag);
 	if (already_carried)
 	{
 		goto done;

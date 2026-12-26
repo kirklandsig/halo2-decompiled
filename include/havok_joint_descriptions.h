@@ -4,8 +4,7 @@
 #define HAVOK_JOINT_DESCRIPTIONS_H
 #include "havok_constraint_types.h"
 
-/* Both pivots and all three directions start at zero. On body A, axle_a and perpendicular_a
-   hold the two directions perpendicular to the hinge axle. */
+/* Both pivots and all three directions start at zero. */
 struct s_havok_hinge_defaults : s_havok_hinge_description
 {
 	s_havok_hinge_defaults();

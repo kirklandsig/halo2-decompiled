@@ -13,6 +13,17 @@
 
 class c_data_allocator;
 
+// The party copies this session into its join destination.
+struct s_search_session
+{
+	long uses_local_addresses;
+	XNKID id;
+	XNKEY key;
+	XNADDR address;
+	long median_round_trip_time;    /* milliseconds */
+};
+CHECK_SIZE(s_search_session, 0x44);
+
 /* The host advertises slot counts and seven search properties. The service returns the properties in order. */
 struct s_session_listing_properties
 {

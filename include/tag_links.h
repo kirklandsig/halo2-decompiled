@@ -6,6 +6,9 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
+/* The low word of a tag index selects its slot in the map. */
+#define k_tag_index_mask 0xffff
+
 /* A reference identifies a tag by group code and datum index. */
 struct s_tag_reference
 {

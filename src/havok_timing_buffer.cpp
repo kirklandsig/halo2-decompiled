@@ -12,7 +12,7 @@ char *g_havok_timing_buffer_end;
 // @retail 0x2d88a0
 c_havok_timing_buffer_owner::~c_havok_timing_buffer_owner()
 {
-	g_havok_block_allocator->release(g_havok_timing_buffer_start);
+	g_havok_block_allocator->deallocate(g_havok_timing_buffer_start);
 	g_havok_timing_buffer_start = 0;
 	g_havok_timing_buffer_end = 0;
 	g_havok_timing_buffer_cursor = 0;
@@ -25,11 +25,11 @@ void __cdecl havok_timing_buffer_set_size(long size)
 {
 	if (size != g_havok_timing_buffer_end - g_havok_timing_buffer_start)
 	{
-		g_havok_block_allocator->release(g_havok_timing_buffer_start);
-		g_havok_timing_buffer_start = (char *)g_havok_block_allocator->allocate(size, 0x16);
+		g_havok_block_allocator->deallocate(g_havok_timing_buffer_start);
+		g_havok_timing_buffer_start = (char *)g_havok_block_allocator->allocate(size, k_havok_timing_allocation_tag);
 		g_havok_timing_buffer_cursor = g_havok_timing_buffer_start;
 		g_havok_timing_buffer_end = g_havok_timing_buffer_start + size;
-		g_havok_timing_buffer_limit = g_havok_timing_buffer_end - 16;
+		g_havok_timing_buffer_limit = g_havok_timing_buffer_end - k_havok_timing_reserve_bytes;
 	}
 }
 

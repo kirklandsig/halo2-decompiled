@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // A linear cast tests a query shape along a straight path. The broad phase finds bodies whose bounds
 // overlap the swept box. The world selects a cast function for each pair of shape kinds.
+#include "havok_linear_cast_path.h"
 #include "placed_query_shape.h"
 
 // The caller supplies the start separately. The destination is a world position.
@@ -19,21 +20,6 @@ struct s_havok_world_cast_settings
 	long collision_filter;
 	long contact_margin;
 	long step_settings;
-};
-
-// The path stores the displacement and its length. Setting it replaces the contact margin in the
-// copy of the world settings with the requested tolerance.
-class c_havok_linear_cast_path
-{
-public:
-	char unknown0[8];
-	long field_8;
-	char unknownc[4];
-	__m128 vector;
-	char minimum_approach[4];
-	float length;
-
-	void set(__m128 const *vector_, long value);
 };
 
 struct s_havok_pair_cast_input : c_havok_linear_cast_path

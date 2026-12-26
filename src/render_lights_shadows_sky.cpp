@@ -9,6 +9,7 @@
 #include "collision_flags.h"
 #include "object_kinds.h"
 #include "render_model_tag.h"
+#include "model_tag.h"
 #include "light_beams.h"
 #include "weather_particles.h"
 #include "object_bounds.h"
@@ -325,17 +326,6 @@ enum e_weather_fade_mode
 
 /* The last field of a fade record marks it as written. */
 #define k_fade_record_marker 0xdeadbeef
-
-/* The state of the weather as the saved game keeps it */
-struct s_fade_record
-{
-	long state;
-	real current;
-	real target;
-	long next_state;
-	real rate;
-	dword marker;
-};
 
 extern long g_weather_stopped, g_weather_fade_mode;
 extern real g_weather_fade_current, g_weather_fade_target, g_weather_fade_rate;
@@ -1252,19 +1242,9 @@ bool lens_flare_queue_for_view(long tag, bool for_first_person, long kind, long 
 	return result;
 }
 
-/* At model offset 0x28. detail_distances[i] is the near boundary of level i in object_choose_detail_level.
-   Shadow fade starts at detail_distances[4 - shadow_level] for shadow_level below 4, otherwise never. */
-struct s_model_distance_settings
-{
-	real end_distance, start_distance;
-	byte unknown08[4];
-	real detail_distances[6];
-	word shadow_level;
-};
-CHECK_OFFSET(s_model_distance_settings, shadow_level, 0x24);
 enum
 {
-	k_model_distance_settings_offset = 0x28,
+	k_model_distance_settings_offset = (long)offsetof(s_model_tag_view, distance_settings),
 	k_model_shadow_level_count = 4,
 	k_detail_distances_index = 3,  /* the place of detail_distances, counted in numbers */
 };
@@ -3062,30 +3042,6 @@ void shadow_draw_ground_quad(long object_index, real opacity)
 	}
 }
 
-struct s_light_source_frame
-{
-	point3f position;
-	point3f endpoint;
-	real clip_distance;
-	point3f map_entry_point;
-	vector3f forward;
-	vector3f up;
-	real radius;
-	byte unknown44[0xc];
-	vector3f primary_color;
-	vector3f secondary_color;
-	real intensity;
-	real texture_offset_u;
-	real texture_offset_v;
-	real shadow_opacity;
-	real shadow_resolution_scale;
-	real distance_fade;
-	real secondary_color_fade;
-	real shadow_filter_fade;
-};
-
-CHECK_SIZE(s_light_source_frame, 0x88);
-
 PRIVATE inline real clip_to_screen_x(short_rectangle2d const *screen, s_visible_cluster_collection const *context, real x)
 {
 	return (screen->right - screen->left) * (x - context->cameras[0].volume.rectangle.x0) / (context->cameras[0].volume.rectangle.x1 - context->cameras[0].volume.rectangle.x0) + screen->left;
@@ -3122,7 +3078,7 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
 	s_visible_cluster_collection const *context = g_visibility_camera_query.context;
 	g_light_pass_active = true;
 	g_reset_storage.light_definition = light_definition;
-	if (light && light->marker_index != NONE)
+	if (light && light->attachment_index != NONE)
 		g_reset_storage.attached_object_index = light->owner_index;
 	else
 		g_reset_storage.attached_object_index = NONE;
@@ -3511,7 +3467,8 @@ s_light_frame_storage g_light_frame_storage = {{{
 }}};
 
 s_light_definition_storage g_light_definition_storage = {{{
-	k_light_without_second_color_flag | k_light_casts_no_shadow_flag | k_light_without_level_shadows_flag, 2, {0}, {2.0f, 1.0f, 1.0f / 180.0f, 1.5f, 2.0f}, {0},
+	k_light_without_second_color_flag | k_light_casts_no_shadow_flag | k_light_without_level_shadows_flag, 2,
+	{0}, 0.0f, 0, {0}, {2.0f, 1.0f, 1.0f / 180.0f, 1.5f, 2.0f}, {0},
 	{1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
 	NONE, NONE, 1, 1.0f, {0}, 1, {NONE, NONE}, 0.0f, {NONE, NONE},
 	{0}, 1.0f, {0}
@@ -3555,7 +3512,7 @@ void light_render_marked_object_shadows()
 	bool rendered = false;
 	s_bit_vector_pool *state = g_material_records_storage.positions.state;
 	c_entry_list *list = state->lists[2];
-	long first_group = ((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count;
+	long first_group = g_material_records_storage.positions.entry_count;
 	long counter = 0;
 	for (long i = 0; i < g_object_shadow_marker_count; ++i)
 	{
@@ -3596,7 +3553,7 @@ void light_render_marked_object_shadows()
 		group.first = 0;
 		rendered = true;
 	}
-	((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count = first_group;
+	g_material_records_storage.positions.entry_count = first_group;
 	if (rendered)
 		render_queues_build(_depth_layer_none);
 }
@@ -3624,7 +3581,7 @@ void light_lights_draw_all()
 		long parent = NONE, root = NONE;
 		s_light_projection_definition *definition = (s_light_projection_definition *)g_tag_instances[light->tag_index & 0xffff].bytes;
 		// A light at an object: its topmost parent, and its place at the weapon in first person
-		if (light->marker_index != NONE)
+		if (light->attachment_index != NONE)
 		{
 			parent = light->owner_index;
 			long top = NONE;
@@ -3635,7 +3592,7 @@ void light_lights_draw_all()
 			{
 				vector3f *offset = (vector3f *)((byte *)light + offsetof(s_light_datum, frame.forward)); // this form matches the original's code
 				point3f *position = &light->frame.position;
-				long node = object_definition_attachment_marker(parent, light->marker_index);
+				long node = object_definition_attachment_marker(parent, light->attachment_index);
 				first_person_weapon_get_marker(parent, node, position, offset, &light->frame.up);
 				point3f *endpoint = &light->frame.endpoint;
 				endpoint->x = position->x + offset->i;
@@ -3893,7 +3850,7 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 				{
 					if (g_render_view_storage.view_context.draws_sheets_early)
 						fog_sheets_draw(true, true);
-					else if (((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count > 0)
+					else if (g_material_records_storage.positions.entry_count > 0)
 						fog_sheets_draw(true, false);
 					lens_flares_submit_for_view(show_lens_flares);
 				}
@@ -3911,7 +3868,7 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 			{
 				if (layer_mode != _depth_layer_near && !g_render_view_storage.view_context.draws_sheets_early)
 				{
-					if (((s_depth_groups_storage *)g_material_records_storage.positions.entries)->entry_count > 0)
+					if (g_material_records_storage.positions.entry_count > 0)
 						fog_sheets_draw(false, true);
 					else
 						fog_sheets_draw(true, true);
@@ -4152,30 +4109,6 @@ byte *g_object_shadow_light_settings;
 // The macro repeats the sign test at each use to match the original's code.
 #define object_shadow_absolute_value(value) ((value) >= 0.0f ? (value) : 0.0f - (value))
 
-/* The light that casts an object's shadow, in g_light_frame_storage */
-struct s_shadow_light_frame
-{
-	point3f position;
-	point3f endpoint;
-	byte unknown18[0x28 - 0x18];
-	vector3f forward;
-	vector3f up;
-	byte unknown40[0x74 - 0x40];
-	real shadow_opacity;
-	byte unknown78[0x88 - 0x78];
-};
-
-/* The cone spans twice the radial extent of the object. */
-struct s_shadow_light_definition
-{
-	byte unknown00[0x20];
-	real cone_width;
-	byte unknown24[0x2c - 0x24];
-	real near_distance;
-	real far_distance;
-	byte unknown34[0xb8 - 0x34];
-};
-
 /* The width and height that light_shape_compute_extents works out for an s_light_shape */
 struct s_shadow_light_shape
 {
@@ -4201,8 +4134,8 @@ struct s_shadow_object
 
 /* A fainter shadow is not drawn. */
 #define k_least_shadow_opacity 0.09f
-#define g_shadow_light (*(s_shadow_light_frame *)g_light_frame_storage.data)
-#define g_shadow_light_definition (*(s_shadow_light_definition *)g_light_definition_storage.data)
+#define g_shadow_light (*(s_light_source_frame *)g_light_frame_storage.data)
+#define g_shadow_light_definition (*(s_light_settings *)g_light_definition_storage.data)
 
 // Only root objects cast shadows here. Creatures use a ground quad and always return false.
 // Other shadows project along the cached shadow direction if opacity times shadow_intensity exceeds 0.09.
@@ -4244,10 +4177,10 @@ bool __stdcall object_shadow_render(long index, real input_alpha)
 						real diameter = axial * 2.0f;
 						real far_distance = (diameter + largest) + axial;
 						real near_distance = (diameter + largest);
-						g_shadow_light_definition.far_distance = far_distance - axial;
-						g_shadow_light_definition.near_distance = near_distance - axial;
+						g_shadow_light_definition.cone.far_distance = far_distance - axial;
+						g_shadow_light_definition.cone.near_distance = near_distance - axial;
 						real cone_width = radial * 2.0f;
-						g_shadow_light_definition.cone_width = cone_width;
+						g_shadow_light_definition.cone.width = cone_width;
 						if (fabs(dot3f_kij(&g_shadow_light.forward, g_real_math_left3d)) < 0.9f)
 							cross3f_staged(&g_shadow_light.forward, g_real_math_left3d, &g_shadow_light.up);
 						else
@@ -4255,10 +4188,10 @@ bool __stdcall object_shadow_render(long index, real input_alpha)
 						vector3f_normalize_get_length(&g_shadow_light.up);
 						// The box that the light and the shadow fill
 						s_shadow_light_shape shape;
-						light_shape_from_definition((s_light_settings *)&g_shadow_light_definition, (s_light_shape *)&shape);
-						light_shape_compute_extents((s_light_frame *)&g_shadow_light, (s_light_shape *)&shape, (s_light_settings *)&g_shadow_light_definition);
+						light_shape_from_definition(&g_shadow_light_definition, (s_light_shape *)&shape);
+						light_shape_compute_extents((s_light_frame *)&g_shadow_light, (s_light_shape *)&shape, &g_shadow_light_definition);
 						s_oriented_box box;
-						vector3f_assign(&box.radius, g_shadow_light_definition.far_distance * 0.5f, shape.width * 0.5f, shape.height * 0.5f);
+						vector3f_assign(&box.radius, g_shadow_light_definition.cone.far_distance * 0.5f, shape.width * 0.5f, shape.height * 0.5f);
 						box.matrix.forward = g_shadow_light.forward;
 						cross3f_staged(&g_shadow_light.up, &g_shadow_light.forward, &box.matrix.left);
 						box.matrix.up = g_shadow_light.up;

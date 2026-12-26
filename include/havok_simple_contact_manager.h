@@ -28,19 +28,26 @@ struct s_havok_contact_removed_payload
 
 struct s_havok_contact_entity_body;
 
-/* A processing report carries the two bodies. The field named input points to this call's contact results. */
+/* A processing report carries the two bodies and this call's contact results. */
 struct s_havok_contact_processed_payload
 {
 	void *manager;
 	s_havok_contact_entity_body const *a;
 	s_havok_contact_entity_body const *b;
-	void const *input;
+	void const *collision_output;
 };
 
-/* The manager finds entity listeners through each colliding body. */
+/* Follow parent to the root body before reading the broad phase fields and owning entity. */
 struct s_havok_contact_entity_body
 {
-	unsigned char unknown0[0x20];
+	void const *shape;
+	long key;
+	long placement;
+	s_havok_contact_entity_body const *parent;
+	long sweep_box_index;
+	long object_id;
+	long broadphase_type;
+	long collision_filter;
 	s_havok_contact_entity *entity;
 };
 
@@ -74,7 +81,7 @@ public:
 	{
 		c_havok_reference_base *block = (c_havok_reference_base *)
 			g_havok_block_allocator->allocate_block(size, k_havok_contact_manager_memory_class);
-		block->memory_size = (unsigned short)size;
+		block->size_and_flags = (unsigned short)size;
 		return block;
 	}
 	static void __cdecl operator delete(void *block)

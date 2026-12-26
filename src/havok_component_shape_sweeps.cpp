@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // The game wraps moving bodies in swept shapes whose bounds follow the motion of the body.
 #include "base_definitions.h"
+#include "havok_shape_type_names.h"
 #include "havok_shape_extents.h"
 #include "havok_components.h"
 #include "havok_reference.h"
@@ -16,13 +17,6 @@
 
 enum
 {
-	_shape_kind_bounding_volume = 0x11,
-	_shape_kind_transform = 0x15
-};
-
-enum
-{
-	_motion_kind_keyframed = 6,
 	_motion_kind_fixed = 7
 };
 
@@ -110,9 +104,9 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
 		{
 			__m128 child_buffer[k_child_shape_buffer_quads];
 			c_extent_shape *child_shape = shape->child(child_key, child_buffer);
-			if (child_shape->shape_kind() == _shape_kind_bounding_volume)
+			if (child_shape->shape_kind() == _havok_shape_type_bounding_volume)
 				children[child_count] = child_shape;
-			else if (child_shape->shape_kind() == _shape_kind_transform)
+			else if (child_shape->shape_kind() == _havok_shape_type_transform)
 			{
 				// Test the shape inside the transform. The shape test is not inlined here, to match the original's
 				// code.
@@ -167,12 +161,12 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
 		result = (c_extent_shape *)new (list_block) c_physics_shape_list((c_havok_reference_counted **)children, child_count);
 		// The list holds its own references. Bounding volumes were not made here, so there is none to drop.
 		for (long child_index = 0; child_index < child_count; ++child_index)
-			if (children[child_index]->shape_kind() != _shape_kind_bounding_volume)
+			if (children[child_index]->shape_kind() != _havok_shape_type_bounding_volume)
 				havok_reference_remove((c_havok_reference_counted *)children[child_index]);
 	}
-	else if (shape->shape_kind() == _shape_kind_bounding_volume)
+	else if (shape->shape_kind() == _havok_shape_type_bounding_volume)
 		result = shape;
-	else if (shape->shape_kind() == _shape_kind_transform)
+	else if (shape->shape_kind() == _havok_shape_type_transform)
 	{
 		// Outside a list, a transform wraps its child directly, without the list's convexity test.
 		c_havok_reference_counted *swept_child = (c_havok_reference_counted *)havok_shape_create_swept_child(
@@ -209,7 +203,7 @@ s_havok_sweep_body_view *havok_component_enable_body_sweep(s_havok_sweep_body_vi
 	s_havok_sweep_builder *const *component_reference = &component;
 	if (g_havok_swept_collision_enabled &&
 		body->movement_state->kind_code() != _motion_kind_fixed &&
-		body->movement_state->kind_code() != _motion_kind_keyframed)
+		body->movement_state->kind_code() != _havok_motion_kind_keyframed)
 	{
 		c_extent_shape *original_shape = body->collision_shape;
 		c_extent_shape *swept_shape = (*component_reference)->havok_shape_build_swept_tree(original_shape, body, width_fraction);

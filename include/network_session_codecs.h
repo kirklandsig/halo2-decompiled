@@ -11,11 +11,8 @@
 struct s_bitstream;
 struct s_player_appearance;
 
-/* Both queries below take the session's s_network_session_membership block, starting at its version. */
-struct s_message_identities;
-struct s_member_quality_collection;
-
-/* A player or clan ID in a matchmaking message. The last four bytes hold the user flags. */
+/* A player or clan ID in a matchmaking message. The last four bytes hold the user flags.
+   The browser stores the same XUID as words in s_session_player_identifier for alignment. */
 struct s_message_identity
 {
 	dword words[sizeof(XUID) / sizeof(dword)];
@@ -35,7 +32,7 @@ struct s_matchmaking_ratings
 	long hopper_levels[MAXIMUM_PLAYERS_PER_SESSION];
 	long hopper_ratings[MAXIMUM_PLAYERS_PER_SESSION];
 	long adjusted_levels[MAXIMUM_PLAYERS_PER_SESSION];
-	long machine_indices[MAXIMUM_PLAYERS_PER_SESSION];
+	long party_indices[MAXIMUM_PLAYERS_PER_SESSION];
 
 	/* The roster lists one group per party. */
 	long group_count;
@@ -87,7 +84,8 @@ struct s_session_description_payload
 	long maximum_level;
 	long minimum_level;
 	long adjusted_minimum_level;  /* minimum raised if necessary to match the maximum level */
-	long group_count;  /* number of clan IDs that follow, zero outside clan matches */
+	/* The four-bit count fits 0 to 15 clan IDs, though the list has room for 16. */
+	long group_count;  /* zero outside clan matches */
 	dword identities[MAXIMUM_PLAYERS_PER_SESSION][sizeof(s_message_identity) / sizeof(dword)];  /* clan IDs */
 };
 CHECK_SIZE(s_session_description_payload, 0x14c);
@@ -142,7 +140,7 @@ void __fastcall qos_attempts_release_all(void);
 /* Start with current_host or NONE. A replacement must reach every machine, meet the connection limits
    and improve upload bandwidth by the configured margin. Each output is optional. Rates are bits per second. */
 void __fastcall network_session_choose_best_host(
-	long current_host, const s_member_quality_collection *collection, long *host_out, long *download_out,
+	long current_host, const s_network_session_membership *membership, long *host_out, long *download_out,
 	long *upload_out, long *player_limit_out);
 
 /* Zero represents NONE for colors and model. The decoder returns whether the appearance is valid. */
@@ -160,7 +158,7 @@ byte __fastcall player_properties_decode(s_bitstream *stream, void *destination)
 /* A party shares a clan only if it has players and every player has the same nonzero clan ID. On success, copy
    the ID to common if supplied. The optional flags report missing and conflicting IDs independently. */
 bool __fastcall session_players_share_group(
-	const s_message_identities *message, s_message_identity *common, bool *missing_out,
+	const s_network_session_membership *membership, s_message_identity *common, bool *missing_out,
 	bool *different_out);
 
 /* The host advertises the party and team sizes it can accept. Bit zero in either mask represents one

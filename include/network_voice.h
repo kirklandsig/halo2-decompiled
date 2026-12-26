@@ -15,7 +15,6 @@
 
 enum
 {
-	k_maximum_voice_players = k_voice_player_slots, /* one chat channel per session player */
 	k_speaker_settings_words = 2                   /* saved per speaker in the effects image */
 };
 
@@ -71,8 +70,8 @@ struct s_voice_effects
 {
 	LPDSEFFECTIMAGEDESC description;
 	short indices[k_image_effect_count]; /* requested buffer per effect, initially NONE */
-	word changed;                        /* effects used this frame, even if settings stayed the same */
-	word previous_changed;               /* effects used last frame */
+	word used_this_frame;               /* even if settings stayed the same */
+	word used_last_frame;
 	byte unknown26[2];
 	dword effects[k_sound_corner_speaker_count][k_speaker_settings_words];
 };

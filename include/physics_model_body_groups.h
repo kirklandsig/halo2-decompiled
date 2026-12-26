@@ -10,7 +10,8 @@
 enum
 {
 	k_maximum_bodies_per_node = 0x40,
-	k_maximum_physics_nodes = 256
+	k_maximum_physics_model_nodes = 256,
+	k_node_mask_dword_count = k_maximum_physics_model_nodes / 32
 };
 
 // Each entry is an index into the physics model, before bodies are combined.
@@ -24,14 +25,20 @@ struct s_physics_node_body_list
 struct s_physics_node_body_lists
 {
 	long count;
-	s_physics_node_body_list lists[k_maximum_physics_nodes];
+	s_physics_node_body_list lists[k_maximum_physics_model_nodes];
 	s_physics_node_body_list unlisted;
 };
 
 CHECK_SIZE(s_physics_node_body_list, 0x44);
 CHECK_SIZE(s_physics_node_body_lists, 0x4448);
 
-struct s_list_rigid_bodies;
+/* Each node maps to a body index or NONE. The unlisted entry covers bodies without a node. */
+struct s_list_rigid_bodies
+{
+	long count;
+	char bodies[k_maximum_physics_model_nodes];
+	char unlisted;
+};
 
 /* Returns lists filled with model body indices in model order. Bodies without a node go in unlisted.
    Skips inactive region permutations unless requested. With no model or physics model, sets only

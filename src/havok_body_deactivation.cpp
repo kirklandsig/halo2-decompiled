@@ -15,7 +15,6 @@
 
 enum
 {
-	_havok_memory_tag_deactivator = 0x26,
 	_surface_velocity_mode_unsupported = 1
 };
 
@@ -30,7 +29,7 @@ struct s_havok_deactivator_allocation
 void __cdecl havok_deactivator_free(void *block)
 {
 	g_havok_memory_allocator->release_block((long)block,
-		((s_havok_deactivator_allocation *)block)->allocation_size, _havok_memory_tag_deactivator);
+		((s_havok_deactivator_allocation *)block)->allocation_size, k_havok_deactivator_tag);
 }
 
 struct s_havok_body_deactivator_slot
@@ -64,7 +63,7 @@ public:
 	static void operator delete(void *block)
 	{
 		g_havok_memory_allocator->release_block((long)block,
-			((c_havok_object_deactivator *)block)->size_and_flags, _havok_memory_tag_deactivator);
+			((c_havok_object_deactivator *)block)->size_and_flags, k_havok_deactivator_tag);
 	}
 };
 

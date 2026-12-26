@@ -6,7 +6,7 @@
 
 CHECK_SIZE(s_havok_property_word, 4);
 CHECK_SIZE(s_havok_entity_property, 8);
-CHECK_OFFSET(s_havok_entity_property, m_value, 4);
+CHECK_OFFSET(s_havok_entity_property, stored_setting, 4);
 CHECK_OFFSET(hkEntity, m_properties, 0x30);
 CHECK_OFFSET(hkEntity, m_property_count, 0x34);
 
@@ -18,7 +18,7 @@ s_havok_property_word hkEntity::entity_property_erase(dword key)
 	long count = *(long volatile *)&m_property_count;
 	for (long i = 0; i < count; ++i)
 	{
-		if (m_properties[i].m_key == key)
+		if (m_properties[i].key == key)
 		{
 			s_havok_entity_property removed = m_properties[i];
 			--m_property_count;
@@ -26,7 +26,7 @@ s_havok_property_word hkEntity::entity_property_erase(dword key)
 			{
 				m_properties[j] = m_properties[j + 1];
 			}
-			return removed.m_value;
+			return removed.stored_setting;
 		}
 	}
 	return s_havok_property_word(0);

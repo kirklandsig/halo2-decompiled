@@ -34,20 +34,20 @@ enum
 
 s_session_states g_session_lifecycle_state;
 
-/* An inline copy of network_session_manager_matchmaking_stage, which gives the same to the menus. */
-static __forceinline long network_session_manager_get_stage(void)
+/* Inline form of network_session_manager_matchmaking_step for the player count queries. */
+static __forceinline long network_session_manager_get_step(void)
 {
-	long stage = _matchmaking_step_none;
+	long step = _matchmaking_step_none;
 	switch (g_session_lifecycle_state.state)
 	{
 	case _session_manager_state_matchmaking:
-		stage = matchmaking_get_stage(&g_session_lifecycle_state.state_matchmaking);
+		step = matchmaking_get_step(&g_session_lifecycle_state.state_matchmaking);
 		break;
 	case _session_manager_state_start_match:
-		stage = _matchmaking_step_starting;
+		step = _matchmaking_step_starting;
 		break;
 	}
-	return stage;
+	return step;
 }
 
 // Gets the number of players in the match session, its maximum and its minimum. The arguments are the
@@ -62,8 +62,8 @@ bool __stdcall network_session_manager_player_counts(long players, long maximum,
 		status = g_session_lifecycle_state.state_start_match.status;
 	if (status == _matchmaking_status_running)
 	{
-		long stage = network_session_manager_get_stage();
-		if (stage == _matchmaking_step_gathering || stage == _matchmaking_step_registering)
+		long step = network_session_manager_get_step();
+		if (step == _matchmaking_step_gathering || step == _matchmaking_step_registering)
 			result = matchmaking_get_player_counts(&g_session_lifecycle_state.state_matchmaking,
 				(long *)players, (long *)maximum, (long *)minimum);
 	}

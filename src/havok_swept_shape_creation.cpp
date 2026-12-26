@@ -4,6 +4,8 @@
 #include "globals.h"
 #include <new>
 #include "havok_swept_shape_creation.h"
+#include "havok_sweep_settings.h"
+#include "counted_reference_objects.h"
 
 class c_havok_block_allocator
 {
@@ -15,20 +17,11 @@ public:
 	virtual void *allocate_block(long size, long tag) = 0;
 };
 
-struct s_havok_sweep_settings
-{
-	byte field_0[8];
-	long child;
-	real speed_threshold;
-	real speed_reduction;
-	s_havok_sweep_settings();
-};
-
 class c_havok_swept_shape
 {
 public:
 	byte field_0[4];
-	word memory_size;
+	word size_and_flags;
 	byte field_6[0x3a];
 	c_havok_swept_shape(long wrapped_shape, void *owner, real speed_threshold);
 	void havok_swept_shape_set_settings(s_havok_sweep_settings const *settings);
@@ -43,8 +36,8 @@ c_havok_swept_shape *havok_shape_create_swept_child(long wrapped_shape, void *ow
 	(void)&owner;
 	(void)&requested_threshold;
 	c_havok_swept_shape *swept_shape = (c_havok_swept_shape *)
-		((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x40, 0x22);
-	swept_shape->memory_size = 0x40;
+		((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x40, k_havok_shape_memory_tag);
+	swept_shape->size_and_flags = 0x40;
 	swept_shape = new (swept_shape) c_havok_swept_shape(wrapped_shape, owner, 10.0f);
 
 	// The constructor already retained the child. Applying the settings leaves that reference alone.

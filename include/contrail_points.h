@@ -151,7 +151,7 @@ struct s_contrail_attachment
 	long marker_name;
 	short tint_index; /* selects the object's current tint, NONE or an invalid index leaves RGB unchanged */
 	byte unknown0e[2];
-	long function_name;
+	long function_name; /* controls contrail scale */
 	long second_function_name; /* only effects use the second function */
 };
 CHECK_SIZE(s_contrail_attachment, 0x18);

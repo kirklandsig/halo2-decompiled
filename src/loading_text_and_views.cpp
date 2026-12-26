@@ -82,18 +82,20 @@ struct s_grid_pair
 	short x, y;
 };
 
-/* The first part of s_render_frame_view. view_camera is the visibility camera. The frame camera starts at camera and
-   extends through unknownc0. Keep its starting address and the copy for visibility as byte arrays for the original
-   compiler. */
+/* The start of s_render_frame_view up to the histogram. Keep both camera addresses
+   as byte arrays for the original compiler. The frame camera extends through unknownc0. */
 struct s_render_view_setup
 {
 	long is_interface_view, view_index, local_player_index;
-	byte view_camera[sizeof(s_camera_storage)];
-	byte camera[offsetof(s_camera_storage, top)];
-	short_rectangle2d outer_bounds, inner_bounds;
+	byte camera[sizeof(s_camera_storage)];
+	byte frame_camera[offsetof(s_camera_storage, top)];
+	short_rectangle2d viewport, safe_area;
 	byte unknownc0[0x34];
 };
-CHECK_OFFSET(s_render_view_setup, camera, 0x80);
+CHECK_OFFSET(s_render_view_setup, camera, 0xc);
+CHECK_OFFSET(s_render_view_setup, frame_camera, 0x80);
+CHECK_OFFSET(s_render_view_setup, viewport, 0xb0);
+CHECK_OFFSET(s_render_view_setup, safe_area, 0xb8);
 CHECK_SIZE(s_render_view_setup, 0xf4);
 
 /* The view of a local player (s_view_setup in camera_observer_motion.h) */
@@ -141,8 +143,8 @@ void render_view_initialize(long for_interface, long view_number, long player_sl
 		split_screen_choose_grid(view_count, layout, &grid);
 		split_screen_place_view(view_number, &grid, &span, view_count, layout, &grid_position);
 		split_screen_get_view_bounds((s_view_grid_point *)&grid_position, (s_view_grid_point *)&grid,
-			(s_view_grid_point *)&span, &view->outer_bounds, &view->inner_bounds);
-		view_camera_from_placement((s_view_camera_fields *)view->camera, (s_camera_placement *)placement,
+			(s_view_grid_point *)&span, &view->viewport, &view->safe_area);
+		view_camera_from_placement((s_view_camera_fields *)view->frame_camera, (s_camera_placement *)placement,
 			(s_view_grid_size *)&span, (s_view_grid_size *)&grid);
 		render_set_split_screen_detail(view_count);
 
@@ -154,11 +156,11 @@ void render_view_initialize(long for_interface, long view_number, long player_sl
 	}
 	else
 	{
-		view->outer_bounds = g_render_display_setup.screen_rectangles.display;
-		view->inner_bounds = g_render_display_setup.screen_rectangles.safe_area;
-		view_camera_from_placement((s_view_camera_fields *)view->camera, (s_camera_placement *)source, NULL, NULL);
+		view->viewport = g_render_display_setup.screen_rectangles.display;
+		view->safe_area = g_render_display_setup.screen_rectangles.safe_area;
+		view_camera_from_placement((s_view_camera_fields *)view->frame_camera, (s_camera_placement *)source, NULL, NULL);
 	}
 
 	// Visibility starts with the same camera as the frame to be drawn.
-	memcpy(view->view_camera, view->camera, sizeof(view->view_camera));
+	memcpy(view->camera, view->frame_camera, sizeof(view->camera));
 }

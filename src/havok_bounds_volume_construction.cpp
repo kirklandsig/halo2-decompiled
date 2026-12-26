@@ -8,9 +8,9 @@
 // @retail 0x30b480
 c_contact_query_bounds_volume::c_contact_query_bounds_volume(c_contact_query_bounds_info const *info)
 {
-	lower = info->lower;
-	upper = info->upper;
-	collidable.info.filter = info->filter;
+	lower = info->bounds.minimum;
+	upper = info->bounds.maximum;
+	collidable.info.collision_filter = info->collision_filter;
 }
 
 // Copies the volume's registered name into the buffer. A volume without a name returns zero.

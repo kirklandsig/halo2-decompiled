@@ -75,29 +75,34 @@ byte g_main_time_vblank_sync_override;
 
 s_bink_sound_settings *g_sound_driver_globals;
 
-/* The interface material uses this bitmap to draw the decoded frame. */
+/* A decoded frame needs only the prefix of s_bitmap_element through base_address.
+   Like s_bitmap_data in texture_cache_bitmaps.cpp, it has a spare fourth level address. */
 struct s_bink_bitmap
 {
 	dword signature;
 	short width;
 	short height;
 	byte depth;
-	byte unknown09;
-	short texture_type;
+	byte more_flags;
+	short type;
 	short format;
 	short flags;
-	byte unknown10[0x28 - 0x10];
-	long base_level_block_index;
-	byte unknown2c[0x34 - 0x2c];
-	long size;
-	byte unknown38[0x4c - 0x38];
-	long unused_level_address;
+	short registration_point[s_bitmap_element::k_registration_axis_count];
+	short mipmap_count;
+	byte level_bias;
+	byte cache_format;
+	byte unknown18[4];
+	long data_offsets[s_bitmap_element::k_bitmap_level_count];
+	long block_indices[s_bitmap_element::k_bitmap_level_count];
+	long level_sizes[s_bitmap_element::k_bitmap_level_count];
+	long level_addresses[s_bitmap_element::k_bitmap_level_count + 1];
 	void *texture;
 	long base_address;
 };
 
-// The cache bitmap has a fourth level address immediately before the texture.
-CHECK_OFFSET(s_bink_bitmap, unused_level_address, 0x4c);
+CHECK_OFFSET(s_bink_bitmap, block_indices, offsetof(s_bitmap_element, block_indices));
+CHECK_OFFSET(s_bink_bitmap, level_sizes, offsetof(s_bitmap_element, level_sizes));
+CHECK_OFFSET(s_bink_bitmap, level_addresses, offsetof(s_bitmap_element, level_addresses));
 CHECK_OFFSET(s_bink_bitmap, texture, offsetof(s_bitmap_element, texture));
 CHECK_SIZE(s_bink_bitmap, 0x58);
 CHECK_LAYOUT(sizeof(g_movie_player_state.material) == sizeof(s_interface_quad_request));
@@ -589,16 +594,16 @@ void bink_playback_open_movie(char const *name, dword flags)
 					g_bink_bitmap.width = g_movie_player_state.width;
 					g_bink_bitmap.height = g_movie_player_state.height;
 					g_bink_bitmap.depth = 1;
-					g_bink_bitmap.texture_type = _bitmap_type_flat;
+					g_bink_bitmap.type = _bitmap_type_flat;
 					g_bink_bitmap.format = (short)surface.pixel_format;
 					g_bink_bitmap.flags = k_bitmap_linear_flag;
 					image.pixels.size = bitmap_format_bit_count((short)request.surface.pixel_format) *
 						g_movie_player_state.height * g_movie_player_state.width / k_bits_per_byte;
 					image.pixels.texture = g_movie_player_state.texture;
 					s_bink_pixels pixels = image.pixels;
-					g_bink_bitmap.size = pixels.size;
-					g_bink_bitmap.unused_level_address = NONE;
-					g_bink_bitmap.base_level_block_index = NONE;
+					g_bink_bitmap.level_sizes[0] = pixels.size;
+					g_bink_bitmap.level_addresses[s_bitmap_element::k_bitmap_level_count] = NONE;
+					g_bink_bitmap.block_indices[0] = NONE;
 					g_bink_bitmap.texture = pixels.texture;
 					g_bink_bitmap.base_address = NONE;
 					((s_interface_quad_request *)g_movie_player_state.material)->bitmaps[0] = (s_bitmap_element *)&g_bink_bitmap;

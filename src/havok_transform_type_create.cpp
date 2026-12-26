@@ -13,7 +13,7 @@ c_havok_transform_shape *__cdecl havok_transform_type_create(s_havok_transform_s
 
 struct s_havok_shape_description
 {
-	long field_0;
+	long user_value;
 
 	s_havok_shape_description();
 };
@@ -36,13 +36,15 @@ struct s_havok_rotation_columns
 	}
 };
 
+// The default constructor clears the child address and fills the rotation and translation
+// that s_havok_transform_shape_input reads as four columns.
 struct s_havok_transform_shape_description : s_havok_shape_description
 {
-	long wrapped_target;
+	long child;
 	s_havok_rotation_columns rotation;
 	__m128 translation;
 
-	s_havok_transform_shape_description() : wrapped_target(0)
+	s_havok_transform_shape_description() : child(0)
 	{
 		rotation.load_unit_columns();
 		translation = _mm_setzero_ps();

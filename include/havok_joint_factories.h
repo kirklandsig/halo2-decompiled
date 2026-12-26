@@ -3,18 +3,19 @@
 #ifndef HAVOK_JOINT_FACTORIES_H
 #define HAVOK_JOINT_FACTORIES_H
 
+#include "havok_type_descriptor_storage.h"
+
 class c_havok_ball_socket;
 struct s_havok_ball_socket_description;
 class c_havok_spring;
 struct s_havok_spring_description;
 class c_havok_prismatic;
 struct s_havok_prismatic_description;
-struct s_havok_joint_factory_descriptor;
 
 /* The type registry fills these records at startup. */
-extern s_havok_joint_factory_descriptor g_havok_ball_socket_type;
-extern s_havok_joint_factory_descriptor g_havok_spring_type;
-extern s_havok_joint_factory_descriptor g_havok_prismatic_type;
+extern s_havok_type_descriptor_storage g_havok_ball_socket_type;
+extern s_havok_type_descriptor_storage g_havok_spring_type;
+extern s_havok_type_descriptor_storage g_havok_prismatic_type;
 
 c_havok_ball_socket *__cdecl havok_ball_socket_create(s_havok_ball_socket_description const *description);
 

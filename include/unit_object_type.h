@@ -187,7 +187,16 @@ CHECK_SIZE(s_unit_child_iterator, 0x10);
 struct s_damage_object;
 struct s_unit_seat_definition;
 struct s_unit_control_input;
-struct s_unit_weapon_hands;
+// The HUD tracks the number of held weapons even when the seat prevents their use.
+struct s_unit_weapon_hands
+{
+	byte unknown00[8];
+	bool one;
+	bool two;
+	bool seat_disallows_weapons;
+	byte unknown0b;
+};
+CHECK_SIZE(s_unit_weapon_hands, 0xc);
 struct s_unit_melee_hit;
 struct transform4x3f;
 struct s_unit_type_definition_view;

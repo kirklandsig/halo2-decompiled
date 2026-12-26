@@ -5,14 +5,14 @@
 #include "havok_shared_deactivator_descriptor.h"
 
 // @retail 0x3192a0
-s_havok_deactivation_result c_havok_shared_deactivator::query(void const *) const
+s_havok_deactivation_result c_havok_shared_deactivator::strict_sleep_test(void const *) const
 {
 	return false;
 }
 
-s_havok_deactivation_result c_havok_shared_deactivator::slot_6(void const *context) const
+s_havok_deactivation_result c_havok_shared_deactivator::relaxed_sleep_test(void const *context) const
 {
-	return c_havok_shared_deactivator::query(context);
+	return c_havok_shared_deactivator::strict_sleep_test(context);
 }
 
 void *c_havok_shared_deactivator::get_type_descriptor()

@@ -4,6 +4,7 @@
 #ifndef HAVOK_STACK_ARRAYS_H
 #define HAVOK_STACK_ARRAYS_H
 
+#include "havok_overlap_pair.h"
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 
@@ -52,13 +53,6 @@ inline void *havok_stack_array_allocate(long size)
 		name(long capacity); \
 		~name(); \
 	};
-
-/* The broad phase stores the two endpoint addresses together in its temporary overlap lists. */
-struct s_havok_stack_pair_entry
-{
-	long first;
-	long second;
-};
 
 HAVOK_OWNED_ARRAY(action_member_array, long)
 HAVOK_STACK_ARRAY(s_havok_stack_word_array, action_member_array, long)

@@ -87,7 +87,7 @@ void matchmaking_follow_leader(c_session_state *context)
 				if (party->state != _network_session_state_none && party->has_session_key)
 					party_id = (const s_session_id *)&party->session_id_low;
 				s_session_id party_id_copy = *party_id;
-				network_session_join(match, _network_session_type_online, destination.uses_local_key,
+				network_session_join(match, _network_session_type_online, destination.uses_local_addresses,
 					(const XNKID *)destination.session_id, (const XNKEY *)destination.session_key,
 					(const s_session_member_identity *)destination.host_address, local_count,
 					(const XUID *)identities, levels, ratings, false, k_unused_reservation_timeout,

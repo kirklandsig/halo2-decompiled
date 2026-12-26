@@ -4,6 +4,7 @@
 #ifndef LIGHTMAP_OBJECT_LOOKUP_H
 #define LIGHTMAP_OBJECT_LOOKUP_H
 
+#include "light_coefficients_storage.h"
 #include "geometry_cache.h"
 #include "render_geometry.h"
 #include "layout_checks.h"
@@ -17,15 +18,21 @@ enum
 	k_lightmap_has_vertex_colors_flag = 2,
 };
 
-struct s_scenery_location;
+/* The lightmap compares type and source as unsigned bytes. See s_placement_identifier
+   in placement_identifier.h for the same identifier on the object. */
+struct s_scenery_location
+{
+	long unique_id;
+	short origin_bsp;
+	byte type;
+	byte source;
+};
+CHECK_SIZE(s_scenery_location, 8);
 
 /* A scenery object that has baked light, found by its placement */
 struct s_bsp_location_entry
 {
-	long unique_id;
-	short origin_bsp;
-	byte object_type;
-	byte placement_source;
+	s_scenery_location identifier;
 	long model_checksum;
 };
 
@@ -76,7 +83,8 @@ struct s_level_lightmap
 	long bitmap_tag_index;
 	byte unknown20[0xc];
 	s_lightmap_bitmap_entry *cluster_bitmaps;
-	byte unknown30[0x10];
+	byte unknown30[8];
+	s_light_sample_source samples;
 	long resource_count;
 	s_lightmap_vertex_resource *resources;
 	byte unknown48[4];
@@ -104,6 +112,7 @@ CHECK_SIZE(s_level_lightmap, 0x68);
 CHECK_OFFSET(s_level_lightmap, checksum, 4);
 CHECK_OFFSET(s_level_lightmap, bitmap_tag_index, 0x1c);
 CHECK_OFFSET(s_level_lightmap, cluster_bitmaps, 0x2c);
+CHECK_OFFSET(s_level_lightmap, samples, 0x38);
 CHECK_OFFSET(s_level_lightmap, resources, 0x44);
 CHECK_OFFSET(s_level_lightmap, instance_bitmaps, 0x4c);
 CHECK_OFFSET(s_level_lightmap, instance_runs, 0x54);

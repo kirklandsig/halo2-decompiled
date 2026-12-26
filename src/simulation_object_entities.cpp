@@ -1417,14 +1417,14 @@ bool c_projectile_type::v13(long data_size, s_entity_info *info, s_bitstream *st
 		byte salt = (byte)bitstream_read_number(stream, k_entity_salt_bits);
 		fields->target_entity_index = index | ((dword)salt << k_entity_salt_shift);
 		if (bitstream_read_flag(stream))
-			fields->target_node_index = bitstream_read_number(stream, k_projectile_target_node_bits);
+			fields->target_marker_index = bitstream_read_number(stream, k_projectile_target_marker_bits);
 		else
-			fields->target_node_index = NONE;
+			fields->target_marker_index = NONE;
 	}
 	else
 	{
 		fields->target_entity_index = NONE;
-		fields->target_node_index = NONE;
+		fields->target_marker_index = NONE;
 	}
 	fields->is_tracer = bitstream_read_flag(stream);
 	fields->has_speed_override = bitstream_read_flag(stream);
@@ -1499,10 +1499,10 @@ void c_projectile_type::v12(long data_size, s_entity_info *info, long observers,
 	if (creation->projectile.target_entity_index != NONE)
 	{
 		simulation_write_entity_identifier(creation->projectile.target_entity_index, stream);
-		stream_write_bit(stream, creation->projectile.target_node_index != NONE);
-		long target_marker = creation->projectile.target_node_index;
+		stream_write_bit(stream, creation->projectile.target_marker_index != NONE);
+		long target_marker = creation->projectile.target_marker_index;
 		if (target_marker != NONE)
-			stream_write_checked(stream, target_marker, k_projectile_target_node_bits);
+			stream_write_checked(stream, target_marker, k_projectile_target_marker_bits);
 	}
 	stream_write_bit(stream, creation->projectile.is_tracer != 0);
 	stream_write_bit(stream, creation->projectile.has_speed_override != 0);
@@ -1600,7 +1600,7 @@ long c_projectile_type::v29(long data_size, s_entity_info *info, long *flags, lo
 			{
 				s_projectile_target request;
 				request.object_index = entity->object_index;
-				request.node_index = fields->projectile.target_node_index_low;
+				request.marker_index = fields->projectile.target_marker_index_low;
 				projectile_set_target(projectile_index, &request);
 			}
 		}

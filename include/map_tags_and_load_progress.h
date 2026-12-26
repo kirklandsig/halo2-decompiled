@@ -31,7 +31,7 @@ enum
 struct s_cache_tag_group;
 struct s_cache_tag_instance;
 
-/* A group of NONE accepts every occupied tag slot. */
+/* cache_list_find_next accepts a group and its descendants, or every occupied tag slot for NONE. */
 struct s_tag_iterator
 {
 	long unknown00;
@@ -40,19 +40,20 @@ struct s_tag_iterator
 	long next_index;
 	long group_tag;
 };
+CHECK_SIZE(s_tag_iterator, 0x14);
 
 /* The map cache keeps timestamps and dependency flags here. s_copy_header_view reads the eight-byte
    timestamps as FILETIME. The texture cache reads the offset and size in bytes. */
 struct s_cache_map_fields
 {
-	byte unknown04[4];
+	byte unknown00[4];
 	byte last_used[k_cache_file_time_size];
-	byte unknown10[4];
+	byte unknown0c[4];
 	dword shared_pixel_data_offset;
 	long shared_pixel_data_size;
-	byte unknown1c[0x30 - 0x1c];
+	byte unknown18[0x2c - 0x18];
 	bool dependencies_required[k_map_dependency_count];
-	byte unknown33;
+	byte unknown2f;
 	byte source_time[k_cache_file_time_size];
 	byte dependency_times[k_map_dependency_count][k_cache_file_time_size];
 };
@@ -67,7 +68,9 @@ struct s_current_map
 	char map_name[k_cache_map_path_capacity];
 };
 
-/* The header, 0x800 bytes long, starts with 'head' and ends with 'foot'. */
+/* The 0x800-byte header starts with 'head' and ends with 'foot'. The copy uses FILETIME
+   fields in s_copy_header_view. At startup s_cache_initial_header in disc_error_overlay.cpp
+   supplies constructors for the four strings. */
 struct s_cache_header
 {
 	long header_signature;
@@ -164,13 +167,14 @@ struct s_structure_bsp_reference
 	byte unknown18[4];
 	long lightmap_tag_index;  /* NONE for a structure without baked lighting. */
 	byte unknown20[0x3c - 0x20];
-	byte flags;
+	byte flags;  /* Bit 0 enables the structure's fallback sky for fog. */
 	byte unknown3d[3];
-	short sky_index;  /* Fallback sky for this structure. */
+	short sky_index;  /* The scenario sky to fall back on, or NONE. */
 	byte unknown42[2];
 };
 
 CHECK_SIZE(s_structure_bsp_reference, 0x44);
+CHECK_OFFSET(s_structure_bsp_reference, flags, 0x3c);
 CHECK_OFFSET(s_structure_bsp_reference, sky_index, 0x40);
 
 extern s_cache_file_globals cache_file_globals;

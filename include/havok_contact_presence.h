@@ -1,0 +1,43 @@
+/* A query volume reports the bodies it finds to a callback. The simplest one only notes that there was one. */
+
+#ifndef HAVOK_CONTACT_PRESENCE_H
+#define HAVOK_CONTACT_PRESENCE_H
+
+#include "havok_components.h"
+
+enum
+{
+	k_havok_query_callback_tag = 0x1a,
+	k_havok_query_callback_bytes = 8
+};
+
+struct s_contact_body_view;
+
+/* Receives the bodies that a query finds. */
+class c_contact_callback
+{
+public:
+	__forceinline c_contact_callback() {}
+	__forceinline c_contact_callback(bool initially_found) : found(initially_found) {}
+	virtual ~c_contact_callback() {}
+	virtual void hit(void const *query, s_contact_body_view const *body) = 0;
+	bool found;
+	byte unknown05[3];
+	static void operator delete(void *block)
+	{
+		g_havok_memory_allocator->release_block((long)block,
+			k_havok_query_callback_bytes, k_havok_query_callback_tag);
+	}
+};
+
+/* Sets found when the root is a rigid body with an entity and the hit shape has no material
+   exclusion code. Clear found before reusing the callback for another position. */
+class c_contact_presence : public c_contact_callback
+{
+public:
+	__forceinline c_contact_presence() : c_contact_callback(false) {}
+	virtual void hit(void const *query, s_contact_body_view const *body);
+	long unknown08; // Stack queries keep this extra word to match the original's code.
+};
+
+#endif

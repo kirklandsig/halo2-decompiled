@@ -61,7 +61,6 @@ enum
 {
 	k_hill_minimum_markers = 4,
 	k_hill_maximum_height_markers = 8,
-	k_hill_color_count = 4,
 	k_hill_markers_per_segment = 2,
 	k_cubic_control_point_count = 4,
 	k_maximum_territories = 8,
@@ -173,6 +172,8 @@ enum e_territory_name
 #define k_hill_team_all_occupants_score_flag 2
 #define k_hill_ring_height 0.8f
 
+// s_hill_move_state in hill_game_engine.cpp reads the mask as unsigned player bits.
+// Here the mask matches the signed update field and the colors copy point3f values.
 // Occupants have individual timers in their player records. Each team also has a shared clock.
 struct s_hill_state
 {
@@ -896,7 +897,6 @@ bool hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon)
 // @retail 0x2bf310
 bool c_territories_game_engine::initialize_for_map()
 {
-	// Keep the byte address so the compiler reloads the settings after each timer store.
 	s_territories_state *state =
 		(s_territories_state *)((byte *)g_multiplayer_match_state + (long)offsetof(s_multiplayer_match_state, stats));
 

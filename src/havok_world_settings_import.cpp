@@ -14,16 +14,16 @@ struct s_havok_world_settings_input
 	long solver_velocity_scale;
 	long solver_iteration_count;
 	char unknown50[0x38];
-	long strict_sleep_check_time;
-	long relaxed_sleep_check_time;
+	long strict_sleep_test_time;
+	long relaxed_sleep_test_time;
 };
 
 class c_havok_world_settings_writer
 {
 public:
 	char unknown0[0x30];
-	long strict_sleep_check_time;
-	long relaxed_sleep_check_time;
+	long strict_sleep_test_time;
+	long relaxed_sleep_test_time;
 	char unknown38[0xa8];
 	__m128 gravity;
 	char unknownf0[0x74];
@@ -45,11 +45,11 @@ CHECK_OFFSET(s_havok_world_settings_input, gravity, 0);
 CHECK_OFFSET(s_havok_world_settings_input, solver_error_scale, 0x44);
 CHECK_OFFSET(s_havok_world_settings_input, solver_velocity_scale, 0x48);
 CHECK_OFFSET(s_havok_world_settings_input, solver_iteration_count, 0x4c);
-CHECK_OFFSET(s_havok_world_settings_input, strict_sleep_check_time, 0x88);
-CHECK_OFFSET(s_havok_world_settings_input, relaxed_sleep_check_time, 0x8c);
+CHECK_OFFSET(s_havok_world_settings_input, strict_sleep_test_time, 0x88);
+CHECK_OFFSET(s_havok_world_settings_input, relaxed_sleep_test_time, 0x8c);
 CHECK_SIZE(s_havok_world_settings_input, 0x90);
-CHECK_OFFSET(c_havok_world_settings_writer, strict_sleep_check_time, 0x30);
-CHECK_OFFSET(c_havok_world_settings_writer, relaxed_sleep_check_time, 0x34);
+CHECK_OFFSET(c_havok_world_settings_writer, strict_sleep_test_time, 0x30);
+CHECK_OFFSET(c_havok_world_settings_writer, relaxed_sleep_test_time, 0x34);
 CHECK_OFFSET(c_havok_world_settings_writer, gravity, 0xe0);
 CHECK_OFFSET(c_havok_world_settings_writer, solver_error_scale, 0x164);
 CHECK_OFFSET(c_havok_world_settings_writer, solver_velocity_scale, 0x168);
@@ -76,6 +76,6 @@ void c_havok_world_settings_writer::havok_world_apply_description(void const *re
 	*static_cast<float volatile *>(&contact_iteration_fraction) =
 		iteration_time_fraction = 1.0f / (float)description->solver_iteration_count;
 	contact_coupling_scale = *static_cast<float const volatile *>(&solver_coupling_scale);
-	strict_sleep_check_time = description->strict_sleep_check_time;
-	relaxed_sleep_check_time = description->relaxed_sleep_check_time;
+	strict_sleep_test_time = description->strict_sleep_test_time;
+	relaxed_sleep_test_time = description->relaxed_sleep_test_time;
 }

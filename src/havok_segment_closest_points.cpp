@@ -54,12 +54,12 @@ int __cdecl havok_segments_find_closest_points(
 	if (numerator * determinant >= (kept)determinant * determinant)
 	{
 		first_fraction = 1.0f;
-		flags = 1;
+		flags = k_first_segment_end_flag;
 	}
 	else if ((float)numerator <= 0.0f)
 	{
 		first_fraction = 0.0f;
-		flags = 2;
+		flags = k_first_segment_start_flag;
 	}
 	else if (((kept)directions_squared + lengths) * 9.5367431640625e-7f < determinant)
 	{
@@ -69,7 +69,7 @@ int __cdecl havok_segments_find_closest_points(
 	else
 	{
 		first_fraction = 1.0f;
-		flags = 1;
+		flags = k_first_segment_end_flag;
 	}
 
 	// Project the chosen first point onto the second segment. Clamping here discards
@@ -78,12 +78,12 @@ int __cdecl havok_segments_find_closest_points(
 	if (second_fraction >= second_length_squared)
 	{
 		second_fraction = 1.0f;
-		flags = 4;
+		flags = k_second_segment_end_flag;
 	}
 	else if ((float)second_fraction <= 0.0f)
 	{
 		second_fraction = 0.0f;
-		flags = 8;
+		flags = k_second_segment_start_flag;
 	}
 	else
 	{
@@ -96,12 +96,12 @@ int __cdecl havok_segments_find_closest_points(
 		if (numerator <= 0.0f)
 		{
 			first_fraction = 0.0f;
-			flags |= 2;
+			flags |= k_first_segment_start_flag;
 		}
 		else if ((float)numerator >= first_length_squared)
 		{
 			first_fraction = 1.0f;
-			flags |= 1;
+			flags |= k_first_segment_end_flag;
 		}
 		else
 		{

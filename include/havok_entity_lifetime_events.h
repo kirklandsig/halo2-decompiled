@@ -4,6 +4,8 @@
 #ifndef HAVOK_ENTITY_LIFETIME_EVENTS_H
 #define HAVOK_ENTITY_LIFETIME_EVENTS_H
 #include "havok_referenced_objects.h"
+#include "havok_event_listeners.h"
+#include "havok_growable_array.h"
 
 class c_havok_entity_listener_view;
 
@@ -39,11 +41,14 @@ struct s_havok_entity_attachment_array
 	long capacity_and_flags; /* High bit set for storage the array does not own. */
 };
 
-/* These three lists belong to the entity that is leaving the world or being destroyed. */
+/* Lifetime events visit the last three lists. The first contact listener fits inside the entity. */
 class c_havok_entity_listener_view
 {
 public:
-	char unknown0[0x7c];
+	char unknown0[0x60];
+	s_havok_event_listener_array contact_listeners;
+	c_havok_world_event_listener *contact_listener_storage;
+	s_havok_growable_array activation_listeners;
 	s_havok_entity_listener_array listeners;
 	s_havok_entity_attachment_array constraints;
 	s_havok_entity_attachment_array actions;

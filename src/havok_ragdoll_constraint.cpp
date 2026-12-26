@@ -50,6 +50,6 @@ void c_havok_ragdoll::info(s_havok_constraint_info *output) const
 	{
 		output->operation_bytes = 0x6c;
 		output->term_bytes = 0x150;
-		output->result_count = 9;
+		output->result_count = c_havok_ragdoll::k_result_count;
 	}
 }

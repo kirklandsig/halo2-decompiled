@@ -4,20 +4,9 @@
 #include "havok_contact_constraint_sizes.h"
 #include "havok_joint_description_export.h"
 
-enum
-{
-	k_joint_class_record_size = 0x28
-};
-
-// At startup, havok_class_descriptors.cpp constructs each joint's type descriptor in this storage.
-struct s_havok_joint_class_record
-{
-	unsigned char opaque[k_joint_class_record_size];
-};
-
-s_havok_joint_class_record g_havok_ragdoll_type;
-s_havok_joint_class_record g_havok_limited_hinge_type;
-s_havok_joint_class_record g_havok_hinge_type;
+s_havok_type_descriptor_storage g_havok_ragdoll_type;
+s_havok_type_descriptor_storage g_havok_limited_hinge_type;
+s_havok_type_descriptor_storage g_havok_hinge_type;
 
 // @retail 0x3128f0
 void *c_havok_ragdoll::get_type_descriptor()
@@ -85,8 +74,8 @@ void c_havok_hinge::export_description(s_havok_hinge_description *description) c
 	export_base(description);
 	description->pivot_a = pivot_a;
 	description->pivot_b = pivot_b;
-	description->axle_a = axle_a;
-	description->perpendicular_a = perpendicular_a;
+	description->first_perpendicular_a = first_perpendicular_a;
+	description->second_perpendicular_a = second_perpendicular_a;
 	description->axle_b = axle_b;
 }
 

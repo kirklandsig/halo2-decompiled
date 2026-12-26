@@ -81,7 +81,7 @@ public:
 class c_havok_shape_collection : public c_havok_shape_collection_base
 {
 public:
-	virtual long slot_5() const { return k_havok_collection_kind; }
+	virtual long slot_5() const { return _havok_shape_type_collection; }
 
 	/* Merge the transformed child boxes with the given tolerance. An empty collection has both corners at zero. */
 	virtual void get_bounds(__m128 const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
@@ -126,10 +126,13 @@ public:
 		c_havok_shape_collection const *container, long key) const = 0;
 };
 
-/* The caller can leave filter null to test every child. */
+/* havok_bounded_ray_cast.cpp transforms the endpoints into the shape's frame.
+   This view gives the optional filter its child test interface. */
 struct s_havok_collection_ray_input
 {
-	char unknown0[0x24];
+	__m128 from;
+	__m128 to;
+	long collision_filter;
 	c_havok_collection_ray_filter *filter;
 };
 

@@ -66,9 +66,9 @@ public:
 	virtual long get_kill_event(long killer, long victim, bool kill_uncredited) { return 0; }
 	virtual void add_spawn_influences(long player_index, long list_pointer) {}
 	virtual bool meets_objective_conditions(long player_index, long query_address) { return true; }
-	/* c_game_engine::v4 tests a selector here. Capture the Flag and Assault accept 0,
+	/* Capture the Flag and Assault accept 0,
 	   Slayer and Juggernaut accept 1. */
-	virtual bool v4(long selector) { return false; }
+	virtual bool accepts_selector(long selector) { return false; }
 	/* Bonuses are camouflage (1), extra damage (2) and damage resistance (3). */
 	virtual bool player_has_bonus(long player_index, long bonus_type) { return false; }
 	virtual void on_round_state_changed(long round_state) {}

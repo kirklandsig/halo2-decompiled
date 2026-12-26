@@ -65,7 +65,6 @@
 
 enum
 {
-	k_hud_marker_style_count = 2,
 	_objective_slot_neutral = 8,
 	k_marker_search_capacity = 8,
 	k_bomb_effect_marker_count = 5,
@@ -199,7 +198,7 @@ enum e_objective_marker_mode
 s_slot_table *g_ctf_objective_table;
 
 /* Each goal marker color stores alpha, red, green and blue in that order. */
-color4f g_hud_marker_style_colors[k_hud_marker_style_count] =
+color4f g_hud_marker_style_colors[k_hud_marker_style_limit] =
 {
 	{ 1.0f, 0.4588235318660736f, 0.729411780834198f, 1.0f },
 	{ 1.0f, 0.8078431487083435f, 0.5607843399047852f, 0.8705882430076599f },
@@ -1332,7 +1331,7 @@ void c_game_engine_markers::on_round_state_changed(long round_state)
 }
 
 // @retail 0x242000
-bool c_game_engine_markers::v4(long selector)
+bool c_game_engine_markers::accepts_selector(long selector)
 {
 	bool result = false;
 
@@ -2309,9 +2308,9 @@ void __stdcall ctf_objective_update(long object_index)
 				if (player_index != NONE && ctf_player_get(player_index)->team == slot_index)
 				{
 					if (is_held)
-						new_hud_flash_warning_icon(user_index, 6, 1, 5);
+						new_hud_flash_warning_icon(user_index, (int)_hud_warning_flag_carried, 1, (int)_hud_warning_flag_dropped);
 					if (is_dropped)
-						new_hud_flash_warning_icon(user_index, 5, 1, 6);
+						new_hud_flash_warning_icon(user_index, (int)_hud_warning_flag_dropped, 1, (int)_hud_warning_flag_carried);
 				}
 			}
 		}
@@ -2325,7 +2324,7 @@ void __stdcall ctf_objective_update(long object_index)
 				{
 					long target_player_index = target_user_index == NONE ? NONE : g_local_player_assignments->entries[target_user_index];
 					if (target_player_index != NONE && ctf_player_get(target_player_index)->team == target_team)
-						new_hud_flash_warning_icon(target_user_index, 8, 1, NONE);
+						new_hud_flash_warning_icon(target_user_index, (int)_hud_warning_bomb_planted, 1, NONE);
 				}
 			}
 		}

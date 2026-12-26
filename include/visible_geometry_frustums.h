@@ -4,6 +4,7 @@
 #ifndef VISIBLE_GEOMETRY_FRUSTUMS_H
 #define VISIBLE_GEOMETRY_FRUSTUMS_H
 
+#include "havok_tree_visibility.h"
 #include "material_records_storage.h"
 #include "globals.h"
 #include "render_visibility_lists.h"
@@ -35,14 +36,6 @@ struct s_geometry_visibility_list
 	long count;
 };
 
-/* Up to 32 outward-facing planes in the geometry tree's coordinates. A point inside satisfies
-   dot(normal, point) + d < 0. The renderer negates the view plane's distance to get d. */
-struct s_visibility_plane_query
-{
-	long count;
-	plane3f *planes;
-};
-
 /* The tree can grow the list. The top bit of capacity marks storage owned by the caller. */
 struct s_visibility_query_list
 {
@@ -66,11 +59,6 @@ PRIVATE __forceinline void release_visibility_list(s_visibility_query_list *list
 			(list->capacity & ~k_visibility_list_is_callers_flag) * (long)sizeof(dword),
 			k_visibility_index_allocation);
 }
-
-/* Append individual leaf indices to leaf_indices and pairs of first and last leaf indices to
-   enclosed_ranges for branches entirely inside the planes. Both counts are numbers of indices. */
-void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_query const *query,
-	s_visibility_query_list *leaf_indices, s_visibility_query_list *enclosed_ranges);
 
 /* Returns the geometry of an entry by its index, or NULL if it is not loaded. */
 PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(long index)

@@ -7,34 +7,16 @@
 #include "contact_volume_slots.h"
 #include "havok_world_object.h"
 #include "observed_query_volume.h"
-#include "havok_world_object_descriptions.h"
+#include "havok_bounds_description.h"
 #include "havok_stack_arrays.h"
 #include "layout_checks.h"
 
-#define k_query_bounds_fourth_lane 1e30f
 #define k_volume_array_external_storage_flag 0x80000000
 
 enum
 {
 	k_volume_array_capacity_mask = 0x7fffffff,
-	k_volume_array_allocation_tag = 0x12,
-	k_query_volume_allocation_tag = 0x2c
-};
-
-/* The broad phase tests this axis-aligned box in world space. */
-struct s_havok_query_volume_bounds
-{
-	__m128 minimum;
-	__m128 maximum;
-
-	/* Both corners start at the origin with 1e30 in the fourth lane. */
-	void havok_query_bounds_reset()
-	{
-		minimum = _mm_setzero_ps();
-		maximum = _mm_setzero_ps();
-		minimum.m128_f32[3] = k_query_bounds_fourth_lane;
-		maximum.m128_f32[3] = k_query_bounds_fourth_lane;
-	}
+	k_volume_array_allocation_tag = 0x12
 };
 
 /* A volume keeps listeners or overlapping bodies here. The high capacity bit marks borrowed storage. */
@@ -186,7 +168,7 @@ public:
 
 	virtual ~c_havok_overlap_volume();
 	virtual void *get_type_descriptor();
-	HAVOK_REFERENCED_NEW(k_query_volume_allocation_tag)
+	HAVOK_REFERENCED_NEW(k_havok_volume_allocation_tag)
 #if GAME_BUILD
 	/* The PC game needs these slots for calls from the world. */
 	/* Zero selects a box and one selects a placed shape. */
@@ -222,7 +204,10 @@ public:
 		s_havok_query_transform const &transform, float tolerance, s_havok_query_volume_bounds *bounds) const {}
 };
 
-/* The placed volume computes bounds from its shape, transform and the world's tolerance. */
+struct hkTransform;
+
+/* The placed volume computes bounds from its shape, transform and the world's tolerance.
+   havok_transform_query_volume.h uses the listener base for body list maintenance. */
 class c_havok_placed_query_shape : public c_havok_overlap_volume
 {
 public:
@@ -247,6 +232,8 @@ public:
 	s_havok_query_volume_bounds bounds; /* Start of body.placement. Queries compute fresh bounds separately. */
 	s_havok_query_transform transform;
 
+	void query_shape_set_transform(hkTransform const &transform);
+
 	/* The caller supplies an empty property list because the object appends its properties. */
 	void havok_query_shape_get_description(s_havok_placed_shape_description *description) const;
 
@@ -264,23 +251,23 @@ public:
 
 CHECK_OFFSET(c_havok_placed_query_shape, overlap_listeners, 0x3c);
 CHECK_OFFSET(c_havok_placed_query_shape, destruction_listeners, 0x48);
+CHECK_OFFSET(c_havok_placed_query_shape, shape_kind, 0x54);
+CHECK_OFFSET(c_havok_placed_query_shape, bounds, 0x60);
+CHECK_OFFSET(c_havok_placed_query_shape, transform, 0x80);
 CHECK_SIZE(c_havok_placed_query_shape, 0xc0);
 
-/* The description for a box query starts with both corners at the origin. */
-struct c_contact_query_bounds_info : s_havok_query_volume_description
-{
-	c_contact_query_bounds_info();
+/* The game views these descriptions with its own vector and transform types in
+   havok_component_query_volumes.h. Both use the same world object settings. */
 
-	s_havok_query_volume_bounds bounds;
-};
-
-/* The description for a shape query starts with the identity transform. */
+/* The description starts with the identity transform. havok_component_query_volumes.h
+   exposes the same settings with the game's hkTransform and property array. */
 struct c_contact_query_transform_info : s_havok_placed_shape_description
 {
 	c_contact_query_transform_info();
 };
 
-/* A placed shape that also keeps the bodies found in it, in an array that is empty when built. */
+/* Construction starts with an empty array of body pointers. The destructor in the
+   havok_transform_query_volume.h view frees it as words before notifying listeners. */
 class c_contact_query_transform_volume : public c_havok_placed_query_shape
 {
 public:
@@ -288,7 +275,7 @@ public:
 	virtual ~c_contact_query_transform_volume();
 	CONTACT_VOLUME_SLOTS
 
-	REFERENCED_NEW_WITH_RELEASE(k_query_volume_allocation_tag,
+	REFERENCED_NEW_WITH_RELEASE(k_havok_volume_allocation_tag,
 		s_havok_volume_allocation_header, havok_query_volume_free_block)
 
 	s_havok_volume_pointer_array bodies;

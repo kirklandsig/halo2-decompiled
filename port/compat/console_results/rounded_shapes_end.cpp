@@ -24,13 +24,13 @@ static void port_test(void)
 
 	{
 		c_havok_allocated_capsule capsule(info);
-		capsule.memory_size = 0x8000 | sizeof(capsule);
+		capsule.size_and_flags = 0x8000 | sizeof(capsule);
 	}
 	port_check(removed == 1, "the capsule gives up its name");
 	removed = 0;
 	{
 		c_havok_allocated_sphere sphere(info);
-		sphere.memory_size = 0x8000 | sizeof(sphere);
+		sphere.size_and_flags = 0x8000 | sizeof(sphere);
 	}
 	port_check(removed == 1, "the sphere gives up its name");
 }

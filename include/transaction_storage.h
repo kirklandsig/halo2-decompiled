@@ -26,7 +26,7 @@ enum
 	k_http_upload_extra_headers_capacity = 0x200
 };
 
-struct s_upload_file;
+struct s_file_location;
 
 /* The HTTP connection keeps one upload. http_upload_read_next copies the header,
    part, data and ending in order. position is the byte offset in the whole request. A failed file read
@@ -47,7 +47,7 @@ struct s_http_upload
 	char filename[k_http_upload_filename_capacity];
 	char extra_headers[k_http_upload_extra_headers_capacity];
 	byte const *memory;
-	s_upload_file *file;
+	s_file_location *file;
 	long file_length; /* payload bytes from either source, excluding the multipart boundaries */
 	long position;
 };

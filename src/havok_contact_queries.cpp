@@ -2,7 +2,9 @@
 // Vehicle suspension and ground forces use ray and sphere queries to find nearby surfaces.
 // Distance queries compare the bodies of two components to find their closest points.
 
+#include "havok_floating_point.h"
 #include "base_definitions.h"
+#include "havok_shape_type_names.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "havok_components.h"
@@ -12,6 +14,7 @@
 #include "dot_product_jki.h"
 #include <float.h>
 #include <xmmintrin.h>
+#include "havok_bounded_ray.h"
 #include "havok_bsp_surface_shapes.h"
 #include "game_havok_world.h"
 #include "breakable_surface_groups.h"
@@ -24,7 +27,6 @@
 #define k_havok_array_capacity_mask 0x7fffffff
 #define k_query_contact_entry_size 0x30
 #define k_distance_query_inline_contact_count 8
-#define k_sse_exception_mask 0x1f80
 #define k_sse_exception_status_mask 0x3f
 #define k_sphere_set_result_group_size 8
 #define k_collision_surface_moving_flag 0x20
@@ -33,17 +35,11 @@ enum
 {
 	_havok_allocation_tag_array = 0x12,
 	_havok_world_object_kind_rigid_body = 1,
-	_havok_shape_kind_sphere = 4,
-	_havok_shape_kind_sphere_set = 9,
-	_havok_shape_kind_surface = 0x18,
 	k_havok_shape_kind_count = 32,
 	_havok_level_surface_kind_structure = 1,
 	_havok_level_surface_kind_instance_surface = 5,
 	k_shape_user_data_minimum_number = 1,
-	k_shape_user_data_maximum_number = 16,
-	k_x87_default_control_word = 0x9001f,
-	k_x87_exception_mask = 0x8001f,
-	k_x87_all_control_bits_mask = 0xfffff
+	k_shape_user_data_maximum_number = 16
 };
 
 /* The collector base releases eight bytes. The array collector separately releases
@@ -221,7 +217,7 @@ struct s_query_component
 	struct
 	{
 		dword unknown : 5;
-		dword has_shape : 1;
+		dword is_in_world : 1;
 		dword other : 26;
 	} flags;
 	byte unknown08[0x98 - 8];
@@ -236,12 +232,12 @@ void __stdcall havok_component_query_ground_contacts(long component_index, real 
 	s_query_batch_result *results, long count)
 {
 	s_query_component *component = &((s_query_component *)g_havok_components->data)[component_index & k_datum_index_mask];
-	// has_shape is the component's in-world bit. The query volume can still be null.
-	c_query_shape *shape = TEST_FIELD_BIT(component->flags.has_shape) ? component->shape : NULL;
+	// Even in the world, a component can lack a query volume.
+	c_query_shape *shape = TEST_FIELD_BIT(component->flags.is_in_world) ? component->shape : NULL;
 	for (long i = 0; i < count; i++)
 	{
 		results[i].found = false;
-		results[i].fraction = FLT_MAX;
+		results[i].distance = FLT_MAX;
 		results[i].hit_component_index = NONE;
 		results[i].hit_rigid_body_index = NONE;
 		// The pointer read reloads the default material on each pass to match the original's code.
@@ -256,21 +252,14 @@ void __stdcall havok_component_query_ground_contacts(long component_index, real 
 		collector.minimum_normal_z = minimum_normal_z;
 		collector.count = count;
 		collector.component_index = component_index;
-		_control87(k_x87_default_control_word, k_x87_exception_mask);
+		_control87(k_fpu_default_control, k_fpu_exception_mask);
 		_mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
 		shape->query(&collector);
 		_mm_setcsr(_mm_getcsr() & ~k_sse_exception_status_mask);
 		_clearfp();
-		_control87(k_x87_default_control_word, k_x87_all_control_bits_mask);
+		_control87(k_fpu_default_control, k_fpu_all_control_mask);
 	}
 }
-
-struct s_bounded_ray
-{
-	__m128 from;
-	__m128 to;
-	bool flag;
-};
 
 class c_havok_bounds_volume_ray_query
 {
@@ -305,7 +294,8 @@ bool c_havok_bounds_volume_ray_query::havok_bounded_ray_find_nearest(s_vehicle_r
 	end.y = result->origin.y + result->direction.j;
 	end.z = result->origin.z + result->direction.k;
 	s_bounded_ray ray;
-	ray.flag = false;
+	// The cast still copies the unset collision_filter word, as in the original.
+	ray.filter_children = false;
 	c_nearest_query_callback collector;
 	collector.fraction = 1.0f;
 	collector.result = result;
@@ -323,12 +313,12 @@ bool c_havok_bounds_volume_ray_query::havok_bounded_ray_find_nearest(s_vehicle_r
 		ray.from.m128_f32[i] = havok_clamp_ray_coordinate(origin.n[i], &lower.m128_f32[i], &upper.m128_f32[i]);
 		ray.to.m128_f32[i] = havok_clamp_ray_coordinate(end.n[i], &lower.m128_f32[i], &upper.m128_f32[i]);
 	}
-	_control87(k_x87_default_control_word, k_x87_exception_mask);
+	_control87(k_fpu_default_control, k_fpu_exception_mask);
 	_mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
 	cast_ray(&ray, &collector);
 	_mm_setcsr(_mm_getcsr() & ~k_sse_exception_status_mask);
 	_clearfp();
-	_control87(k_x87_default_control_word, k_x87_all_control_bits_mask);
+	_control87(k_fpu_default_control, k_fpu_all_control_mask);
 	return collector.found;
 }
 
@@ -475,7 +465,7 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 			}
 			_mm_setcsr(_mm_getcsr() & ~k_sse_exception_status_mask);
 			_clearfp();
-			_control87(k_x87_default_control_word, k_x87_all_control_bits_mask);
+			_control87(k_fpu_default_control, k_fpu_all_control_mask);
 		}
 	}
 	return result;
@@ -572,7 +562,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 
 	// Accept only sphere queries outside this component, and map the sphere key to a result slot.
 	s_batch_contact_pair query_pair = batch_contact_pair_new(root_component_index, query_body->shape);
-	if (query_pair.shape->type() != _havok_shape_kind_sphere)
+	if (query_pair.shape->type() != _havok_shape_type_sphere)
 	{
 		return;
 	}
@@ -585,7 +575,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	// the query sphere's parent. The sphere key selects a slot within that group of eight.
 	long result_index = query_body->key;
 	if (query_body->parent && contact_body_shape_get(query_body->parent) &&
-		contact_body_shape_get(query_body->parent)->type() == _havok_shape_kind_sphere_set &&
+		contact_body_shape_get(query_body->parent)->type() == _havok_shape_type_multisphere &&
 		contact_shape_is_numbered(hit_body->shape))
 	{
 		result_index += query_body->parent->shape->user_data().value * k_sphere_set_result_group_size - k_sphere_set_result_group_size;
@@ -605,7 +595,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	real radius = query_body->shape->radius;
 	real distance = contact->distance + radius;
 	s_query_batch_result const *batch = results;
-	if (!(batch[result_index].fraction > distance))
+	if (!(batch[result_index].distance > distance))
 	{
 		return;
 	}
@@ -615,7 +605,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	long hit_rigid_body_index = NONE;
 
 	// For collision surfaces, verify the sphere center lies in front of the surface plane and read surface data.
-	if (hit_body->shape->type() == _havok_shape_kind_surface)
+	if (hit_body->shape->type() == _havok_shape_type_surface)
 	{
 		c_contact_shape_view *shape = hit_body->shape;
 		u_shape_user_data user_data = contact_shape_word_get(shape);
@@ -692,7 +682,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 		results[result_index].found = true;
 		results[result_index].position = hit;
 		vector3f_assign_from(&results[result_index].normal, &contact->normal);
-		results[result_index].fraction = distance;
+		results[result_index].distance = distance;
 		results[result_index].hit_component_index = hit_component_index;
 		results[result_index].hit_rigid_body_index = hit_rigid_body_index;
 	}

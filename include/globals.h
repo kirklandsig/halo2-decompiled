@@ -501,7 +501,8 @@ struct s_statborg_player_lookup
 CHECK_SIZE(s_statborg_player_lookup, 0x20);
 CHECK_OFFSET(s_statborg_player_lookup, player, 4);
 
-/* The match keeps the player and team rows together. Only the shared counters travel in score updates. */
+/* The match keeps the player and team rows together. Only the shared counters travel in score updates.
+   s_statborg_columns in multiplayer_score_tracking.cpp indexes these rows by column. */
 struct s_statborg
 {
 	bool valid;
@@ -937,7 +938,10 @@ struct s_squad_tree_squad_definition;
 struct s_firing_zone_area_table;
 struct s_candidate_block;
 struct s_candidate_positions_block;
+struct s_hs_expression_node;
 struct s_hs_script;
+struct s_hs_expression_node;
+struct s_scenario_scripting_data;
 struct s_hs_global;
 struct s_cutscene_title_definition;
 struct s_structure_bsp_reference;
@@ -1048,9 +1052,11 @@ struct s_loaded_scenario
 	};
 	byte unknown180[0x198 - 0x180];
 
+	/* Command scripts use the name at the start of each 0x28-byte entry to find a recording. */
 	long recording_name_count;
 	char *recording_names;  /* Command scripts look up a name every 0x28 bytes. */
-	byte unknown1a0[0x1b8 - 0x1a0];
+	byte unknown1a0[0x1b4 - 0x1a0];
+	long script_literal_data; /* Base address added to each string literal's source offset. */
 	long script_count;
 	union
 	{
@@ -1063,7 +1069,11 @@ struct s_loaded_scenario
 		byte *global_data;
 		s_hs_global *globals;
 	};
-	byte unknown1c8[0x1e0 - 0x1c8];
+	byte unknown1c8[0x1d0 - 0x1c8];
+	long block_1d0_count; /* A positive count skips string binding only when there are no scripts. */
+	byte unknown1d4[4];
+	long scripting_data_count;
+	s_scenario_scripting_data *scripting_data;
 
 	long cutscene_flag_count;
 	s_cutscene_flag *cutscene_flags;
@@ -1085,7 +1095,8 @@ struct s_loaded_scenario
 	byte unknown218[0x230 - 0x218];
 	long kill_volume_count;
 	short *kill_volume_triggers;  /* Trigger volume index for each kill volume. */
-	byte unknown238[0x240 - 0x238];
+	long expression_node_count;
+	s_hs_expression_node *expression_nodes;
 	long order_count;
 	union
 	{
@@ -1174,12 +1185,16 @@ CHECK_OFFSET(s_loaded_scenario, characters, 0x17c);
 CHECK_OFFSET(s_loaded_scenario, character_references, 0x17c);
 CHECK_OFFSET(s_loaded_scenario, recording_name_count, 0x198);
 CHECK_OFFSET(s_loaded_scenario, recording_names, 0x19c);
+CHECK_OFFSET(s_loaded_scenario, script_literal_data, 0x1b4);
+CHECK_OFFSET(s_loaded_scenario, scripting_data, 0x1dc);
+CHECK_OFFSET(s_loaded_scenario, expression_nodes, 0x23c);
 CHECK_OFFSET(s_loaded_scenario, script_count, 0x1b8);
 CHECK_OFFSET(s_loaded_scenario, scripts, 0x1bc);
 CHECK_OFFSET(s_loaded_scenario, script_data, 0x1bc);
 CHECK_OFFSET(s_loaded_scenario, global_count, 0x1c0);
 CHECK_OFFSET(s_loaded_scenario, global_data, 0x1c4);
 CHECK_OFFSET(s_loaded_scenario, globals, 0x1c4);
+CHECK_OFFSET(s_loaded_scenario, block_1d0_count, 0x1d0);
 CHECK_OFFSET(s_loaded_scenario, cutscene_flags, 0x1e4);
 CHECK_OFFSET(s_loaded_scenario, camera_points, 0x1ec);
 CHECK_OFFSET(s_loaded_scenario, hud_messages_tag_index, 0x20c);
@@ -1271,7 +1286,10 @@ struct s_structure_bsp_tag
 	s_structure_instance_definition *instance_definitions;
 	long instance_count;
 	s_structure_geometry_instance *instances;
-	byte unknown148[0x214 - 0x148];
+	byte unknown148[0x204 - 0x148];
+	long field_204;  /* Positive when the level supplies a surface tree. */
+	long surface_tree_handle;
+	byte unknown20c[0x214 - 0x20c];
 	long water_plane_count;
 	s_water_plane_view *water_planes;
 	byte unknown21c[0x22c - 0x21c];
@@ -1280,6 +1298,7 @@ struct s_structure_bsp_tag
 };
 
 CHECK_SIZE(s_structure_bsp_tag, 0x234);
+CHECK_OFFSET(s_structure_bsp_tag, surface_tree_handle, 0x208);
 CHECK_OFFSET(s_structure_bsp_tag, bsp, 0x18);
 CHECK_OFFSET(s_structure_bsp_tag, leaf_count, 0x2c);
 CHECK_OFFSET(s_structure_bsp_tag, leaves, 0x30);
@@ -1716,8 +1735,9 @@ struct s_controller_event
 	long param;  /* Button or source of a directional input. */
 	short amount;  /* 0xff for a button press, NONE for a direction. */
 };
+CHECK_SIZE(s_controller_event, 0x10);
 
-enum { k_controller_event_capacity = 4 };
+enum { k_controller_event_capacity = 4, k_menu_event_button_amount = 0xff };
 
 /* The menus keep controller slots, an event queue and reconnect requests in one block. */
 struct s_player_slots_storage

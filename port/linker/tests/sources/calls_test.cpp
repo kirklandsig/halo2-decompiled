@@ -92,9 +92,9 @@ static port_test_time port_test_clock;
 port_test_pool *g_hs_threads = &port_test_thread_pool;
 port_test_pool *g_hs_expression_nodes = &port_test_node_pool;
 port_test_time *g_game_time_globals = &port_test_clock;
-/* the scenario's scripts (s_hs_scenario and s_hs_script, include/hs_scheduler.h): their
-   count at 0x1b8 and the records at 0x1bc; a record, 0x28 bytes: the name 0, the type 0x20,
-   the return type 0x22, the root node 0x24 */
+/* s_loaded_scenario holds the script count at 0x1b8 and the records at 0x1bc.
+   Each 0x28-byte s_hs_script has its name at 0, type at 0x20, return type at 0x22
+   and root node at 0x24. */
 static unsigned char port_test_scenario[0x240];
 static unsigned char port_test_script_block[3 * 0x28];
 void *g_scenario = port_test_scenario;

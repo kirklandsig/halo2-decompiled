@@ -12,6 +12,7 @@ public:
 	virtual void release_id(unsigned short id) = 0;
 };
 
+// Cleanup uses the prefix of c_havok_capsule_triangle_agent through the IDs and deletes through slot zero.
 class c_havok_three_contact_view
 {
 public:
@@ -19,7 +20,7 @@ public:
 
 	long field_4;
 	c_havok_three_contact_owner *owner;
-	unsigned short ids[3];
+	unsigned short ids[k_capsule_triangle_contact_count];
 
 	void havok_three_contact_agent_cleanup();
 };
@@ -28,10 +29,10 @@ public:
 // @retail 0x2f2870
 void c_havok_three_contact_view::havok_three_contact_agent_cleanup()
 {
-	for (int i = 0; i < 3; i++)
+	for (int i = 0; i < k_capsule_triangle_contact_count; i++)
 	{
 		unsigned short id = ids[i];
-		if (id != 0xffff)
+		if (id != k_havok_contact_id_none)
 		{
 			owner->release_id(id);
 		}

@@ -24,7 +24,7 @@ public:
 	virtual void *get_type_descriptor();
 	virtual void add_referenced_object(dword object) {}
 #endif
-	unsigned short memory_size; /* Allocation size in bytes. The PC name registry uses the high bit. */
+	unsigned short size_and_flags; /* Allocation size in bytes. The PC name registry uses the high bit. */
 	unsigned short reference_count;
 };
 

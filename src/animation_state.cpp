@@ -171,7 +171,7 @@ s_graph_tag *s_animation_state::graph_get()
 // Scale applied in blend_fraction after biasing the weight by k_animation_epsilon.
 #define k_movement_blend_bias_scale 1.0002f
 
-// Only one movement channel sends frame events, sounds and effects. Without a blend the base channel sends them.
+// Lets one movement channel send frame events, sounds and effects. Without a blend the base channel sends them.
 // @retail 0x1cb680
 void s_animation_state::update_blend_flags()
 {
@@ -1252,6 +1252,8 @@ bool s_animation_state::update(animation_event_callback callback, long user, lon
 	}
 
 	// Align the two strides by progress through the clip, even when their frame counts differ.
+	// The base channel has already advanced. If the sending channel changes here, both or neither send
+	// this tick's events.
 	update_blend_flags();
 	if (g_animation_movement_blend_enabled && channel_valid(&channels[_animation_channel_slow_movement]))
 	{

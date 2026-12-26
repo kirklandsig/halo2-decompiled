@@ -33,6 +33,7 @@ template<long N> struct s_visibility_query_storage
 	dword indices[N];
 };
 
+// havok_tree_visibility.cpp reads these four values as one vector with the radius in lane four.
 struct s_visibility_sphere_query
 {
 	point3f center;

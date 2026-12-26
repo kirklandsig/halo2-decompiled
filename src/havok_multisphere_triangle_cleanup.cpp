@@ -2,6 +2,7 @@
 // The multisphere-triangle agent checks all eight sphere slots before deleting itself.
 // An ID of 0xffff marks a slot with no contact to release.
 
+#include "havok_shape_type_names.h"
 #include "havok_multisphere_triangle.h"
 
 class c_havok_multisphere_cleanup_owner

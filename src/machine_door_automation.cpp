@@ -1,15 +1,13 @@
 // @flags /O2 /Ob1 /Gr
 // A script can change a sleeping door. Wake it and its parents so the new settings take effect.
 
+#include "machine_object_type.h"
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "layout_checks.h"
 #include "machine_door_automation.h"
 #include "object_queries.h"
 #include "simulation_entity_create.h"
-
-#define k_machine_not_automatic_flag 1
-#define k_machine_disable_automatic_closing_flag 2
 
 struct s_machine_flags_view
 {
@@ -33,7 +31,7 @@ void machine_door_set_automatic_opening(long device_index, bool enabled)
 	}
 }
 
-// Clearing bit 1 lets a fully open door close after the delay in its definition.
+// Enabling automatic closing lets a fully open door close after the delay in its definition.
 // @retail 0x1075e0
 void machine_door_set_automatic_closing(long device_index, bool enabled)
 {

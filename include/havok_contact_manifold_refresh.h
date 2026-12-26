@@ -5,7 +5,7 @@
 
 struct s_havok_manifold_body;
 struct s_havok_manifold_refresh_input;
-struct s_havok_manifold_contact;
+struct s_havok_contact_manifold_point;
 struct s_havok_world_contact_list;
 class c_havok_contact_id_owner;
 
@@ -14,7 +14,7 @@ class c_havok_contact_id_owner;
    point with its new separation, saved normal and ID. Releases other IDs and fills gaps from the end. */
 void __cdecl havok_contact_manifold_refresh(
 	s_havok_manifold_body const *body_a, s_havok_manifold_body const *body_b,
-	s_havok_manifold_refresh_input const *input, float minimum_distance, s_havok_manifold_contact *contacts,
+	s_havok_manifold_refresh_input const *input, float minimum_distance, s_havok_contact_manifold_point *contacts,
 	int *count, s_havok_world_contact_list **out_list, c_havok_contact_id_owner *ids);
 
 #endif

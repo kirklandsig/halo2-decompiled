@@ -4,6 +4,7 @@
    picked up, dropped or put away, touched devices, and the events of the multiplayer rules. What the numbered
    methods do is explained in unit_player_and_surface_entities.h (entities) and event_definitions.h (events). */
 
+#include "items.h"
 #include "simulation_types.h"
 #include "game_engine_events.h"
 #include "simulation_event_dispatch_and_controls.h"
@@ -109,23 +110,12 @@ enum
 	_game_event_territories = 9,
 	_bomb_return_effect = 1,
 	k_weapon_pickup_mode_count = 8,
-	k_item_carried_flag = 1,
 	k_detonation_effect_flag = 1,
 	k_attached_detonation_effect_flag = 2,
 	k_detonation_sound_flag = 8
 };
 
 #define k_boot_request_relevance 0.8f
-
-/* Items, weapons and devices share 0x10 bytes of creation data. */
-struct s_simple_state
-{
-	long placement_index;
-	long definition_index;
-	byte map_item_index;
-	long emblem_settings;
-};
-CHECK_SIZE(s_simple_state, 0x10);
 
 static void simple_state_clear(s_simple_state *state)
 {
@@ -228,7 +218,7 @@ void c_projectile_type::v9(long entity, long observers, long *bits)
 	long marker_bits = 0;
 	if (creation->projectile.target_entity_index != NONE)
 	{
-		marker_bits = 1 + (creation->projectile.target_node_index == NONE ? 0 : k_projectile_target_node_bits);
+		marker_bits = 1 + (creation->projectile.target_marker_index == NONE ? 0 : k_projectile_target_marker_bits);
 	}
 	*bits = k_projectile_creation_base_bits + marker_bits
 		+ (creation->projectile.firing_player_index == NONE ? 0 : k_firing_player_bits)
@@ -261,23 +251,22 @@ void c_projectile_type::v26(long object_index, long data_size, s_entity_state *s
 	s_projectile *projectile = (s_projectile *)OBJECT_DATUM_AT(object_index);
 	memset(creation, 0, sizeof(s_projectile_state));
 	s_object_view *object = (s_object_view *)OBJECT_DATUM_AT(object_index);
-	creation->definition_index = object->definition_index;
-	creation->placement_index = object->scenario_placement_index;
-	creation->map_item_index = object->map_item_index;
-	creation->emblem_settings = object->emblem_settings;
+	creation->common.definition_index = object->definition_index;
+	creation->common.placement_index = object->scenario_placement_index;
+	creation->common.map_item_index = object->map_item_index;
+	creation->common.emblem_settings = object->emblem_settings;
 	if (projectile->object.owner_player_index != NONE)
 		creation->projectile.firing_player_index = projectile->object.owner_player_index & 0xffff;
 	else
 		creation->projectile.firing_player_index = NONE;
 	creation->projectile.target_entity_index = NONE;
-	creation->projectile.target_node_index = NONE;
+	creation->projectile.target_marker_index = NONE;
 	if (projectile->projectile.target.object_index != NONE)
 	{
 		// The target can be any object. Its simulation index is in the common object data.
 		creation->projectile.target_entity_index =
 			((s_projectile *)OBJECT_DATUM_AT(projectile->projectile.target.object_index))->object.simulation_index;
-		// Here node_index is the guidance marker. The attachment node belongs to stuck_to.
-		creation->projectile.target_node_index = projectile->projectile.target.node_index;
+		creation->projectile.target_marker_index = projectile->projectile.target.marker_index;
 	}
 	creation->projectile.is_tracer = (projectile->projectile.flags >> _projectile_tracer_bit) & 1;
 	creation->projectile.has_speed_override = (projectile->projectile.flags >> _projectile_speed_override_bit) & 1;

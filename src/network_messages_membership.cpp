@@ -14,11 +14,11 @@
 #include "matchmaking_hopper.h"
 #include "online_round_state.h"
 
-/* This view names the fields of the 0xc8-byte properties block in s_network_message_peer_properties.
-   Both codecs walk the four rows of playlist statuses as one list of 16 values. */
+/* The properties in s_network_message_peer_properties are the peer's s_session_parameters.
+   The codec uses unsigned bandwidths and checks the playlist statuses four at a time. */
 struct s_message_peer_properties
 {
-	s_message_header header;
+	s_message_header session_id;
 	word name[k_member_name_length];
 	word description[k_member_description_length];
 	long map_load_status;
@@ -30,7 +30,7 @@ struct s_message_peer_properties
 	long minimum_latency;
 	long average_latency;
 	long maximum_latency;
-	long hopper_map_status[4][4];   /* e_hopper_map_status of each of the 16 playlists */
+	long hopper_map_status[k_hopper_status_rows][k_hopper_status_columns];
 	long online_round_status;
 };
 CHECK_SIZE(s_message_peer_properties, 0xd0);
@@ -254,10 +254,10 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 					long j;
 					for (j = 0; j < k_matchmaking_hopper_count; j++)
 						member_change->properties.map_status[0][j] = bitstream_read_number(stream, k_hopper_map_status_bits);
-					for (j = 0; j < 4; j++)
+					for (j = 0; j < k_hopper_status_rows; j++)
 					{
 						long k;
-						for (k = 0; k < 4; k++)
+						for (k = 0; k < k_hopper_status_columns; k++)
 						{
 							if (valid && member_change->properties.map_status[j][k] >= 0 &&
 								member_change->properties.map_status[j][k] < k_hopper_map_status_count)
@@ -392,10 +392,10 @@ bool __stdcall message_peer_properties_decode(s_bitstream *stream, long size, s_
 		valid = true;
 	else
 		valid = false;
-	for (i = 0; i < 4; i++)
+	for (i = 0; i < k_hopper_status_rows; i++)
 	{
 		long j;
-		for (j = 0; j < 4; j++)
+		for (j = 0; j < k_hopper_status_columns; j++)
 		{
 			if (valid && message->hopper_map_status[i][j] >= 0 && message->hopper_map_status[i][j] < k_hopper_map_status_count)
 				valid = true;

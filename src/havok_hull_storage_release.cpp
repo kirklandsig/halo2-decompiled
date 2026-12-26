@@ -87,7 +87,7 @@ class c_havok_penetration_hull_storage
 public:
 	long field_0;
 	long field_4;
-	s_havok_hull_pointer_storage face_pointers;
+	s_havok_hull_pointer_storage free_records;
 	char unknown14[0x19c];
 	s_havok_hull_face_allocation faces;
 	char unknown1bc[0x1f44];

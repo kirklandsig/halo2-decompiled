@@ -4,6 +4,7 @@
 
 #include "sphere_set_shape.h"
 
+// The collector copies the fraction of s_havok_collection_ray_hit as a word.
 struct s_havok_multisphere_collected_hit
 {
 	__m128 normal;

@@ -6,8 +6,7 @@
 #define NETWORK_LIFECYCLE_H
 
 #include "base_definitions.h"
-#include "link_endpoints_and_routes.h"
-#include "network_traffic_samples.h"
+#include "packet_link.h"
 #include "session_channel_observer.h"
 #include "network_session_records.h"
 #include "simulation_view_records.h"
@@ -15,60 +14,9 @@
 #include <string.h>
 #include "layout_checks.h"
 
-enum
-{
-	k_link_endpoint_capacity = 4, /* game, two loopback ends and the message gateway */
-	k_link_route_capacity = 16,
-	k_simulation_definition_capacity = 32 /* slots in each of the two tables */
-};
+enum { k_simulation_definition_capacity = 32 }; /* slots in each of the two tables */
 
-struct s_link_packet;
-struct s_transport_endpoint;
-class c_out_of_band_packet_consumer;
 class c_session_message_dispatcher;
-
-/* The link matches the sender's address without the port. The receiving endpoint tells the two
-   ends of a loopback connection apart. */
-struct s_link_route
-{
-	long connection_index; /* slot in g_link_connections */
-	long local_sequence;   /* handshake number when the link added this route */
-	bool host_unreachable; /* A failed send can set this for the next connection update. */
-	byte unknown09[3];
-	s_network_address_and_port address;
-};
-
-/* The sessions share this link. It keeps routes, opens the endpoints and counts traffic. */
-class c_packet_link
-{
-public:
-	/* Start with no routes or open endpoints and the next handshake number at zero. */
-	c_packet_link();
-
-	/* Write a connection packet as a two-byte payload length, payload and voice. Out-of-band
-	   packets contain only the payload. Return the byte count in *size. The caller must provide
-	   enough space because the writer ignores buffer_size. */
-	void flatten_link_packet(s_link_packet const *packet, long *size, byte *buffer, long buffer_size) const;
-
-	/* Read size bytes in the format selected by packet->endpoint_index. Return false for a
-	   missing length, a truncated payload or a part too large for its destination. */
-	bool split_link_packet(long size, byte const *buffer, s_link_packet *packet) const;
-
-	bool m_initialized; /* true after initialization even if the endpoints failed to open */
-	long m_sequence;    /* next local handshake number, skipping NONE */
-	bool m_open;        /* all endpoints opened together */
-	s_transport_endpoint *m_endpoints[k_link_endpoint_capacity];
-	c_out_of_band_packet_consumer *m_out_of_band_consumer;
-	long m_route_count;
-	s_link_route m_routes[k_link_route_capacity];
-	long m_unknown224;
-
-	/* Traffic counts exclude loopback. Wire bytes include voice, alignment and protocol overhead. */
-	s_network_statistics m_payload_sent;
-	s_network_statistics m_payload_received;
-	s_network_statistics m_wire_sent;
-	s_network_statistics m_wire_received;
-};
 
 /* At shutdown the shared link drops its routes, closes the endpoints and detaches the gateway. */
 class c_lifecycle_link : public c_packet_link
@@ -151,19 +99,19 @@ struct s_network_session_list
 	c_network_game_session *sessions[k_network_session_count];
 };
 
-/* Network startup points g_session_message_dispatcher at this context so the handler
-   can route messages from the gateway and connections to the sessions. */
+/* This is the startup and shutdown view of c_session_message_dispatcher in session_message_dispatch.cpp.
+   Its constructor marks the dispatcher inactive until the gateway and link are ready. */
 struct s_network_dispatch_context
 {
 	s_network_dispatch_context() : initialized(false) {}
 
 	bool initialized;
 	byte unknown01[3];
-	c_packet_link *link;
+	c_packet_link *packet_link;
 	c_network_message_type_table *messages;
 	s_network_message_gateway *gateway;
 	s_network_observer *observer;
-	s_network_session_list *sessions;
+	s_network_session_list *session_manager;
 };
 
 /* Each slot starts without a session kind or key. Network startup assigns its role and sender. */
@@ -193,10 +141,10 @@ public:
 	virtual bool slot1(long channel_index) { return true; }
 
 	/* The watcher always leaves retries to the other owners. The observer sets force when reconnecting. */
-	virtual bool channel_may_send(long channel_index, long force);
+	virtual bool channel_may_retry_connection(long channel_index, long force);
 
 	/* Ignore connection changes and closures. The watcher supplies no member index. */
-	virtual void slot3(long channel_index, long local_sequence, long connected) {}
+	virtual void channel_connection_changed(long channel_index, long local_sequence, long connected) {}
 	virtual void slot4(long channel_index) {}
 	virtual long slot5(long channel_index) { return NONE; }
 
@@ -254,10 +202,6 @@ public:
 	s_simulation_definition_registry registry;
 };
 
-CHECK_SIZE(s_link_route, sizeof(s_link_entry));
-CHECK_OFFSET(c_packet_link, m_sequence, offsetof(s_link, sequence));
-CHECK_OFFSET(c_packet_link, m_route_count, offsetof(s_link, entry_count));
-CHECK_OFFSET(c_packet_link, m_routes, offsetof(s_link, entries));
 CHECK_SIZE(c_lifecycle_watcher, sizeof(s_simulation_world_owner));
 CHECK_OFFSET(c_lifecycle_watcher, channel_monitor, offsetof(s_simulation_world_owner, channel_monitor));
 CHECK_SIZE(c_lifecycle_link, 0x588);

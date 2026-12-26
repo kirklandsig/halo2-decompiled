@@ -10,7 +10,6 @@
 #define k_solver_row_operation_bytes 4
 #define k_turning_friction_row_term_bytes 0x20
 #define k_linear_friction_row_count 2
-#define k_havok_array_capacity_mask 0x7fffffff
 
 enum
 {
@@ -29,7 +28,7 @@ void c_havok_default_contact_constraint::info(s_havok_constraint_info *output) c
 	sizes->result_count = 0;
 	// The contact operation header takes 0x18 bytes. The 0x2c base below includes it
 	// and the five words of the linear friction operation.
-	sizes->operation_bytes = 0x18;
+	sizes->operation_bytes = k_havok_contact_operation_header_bytes;
 	long count = properties.size;
 	sizes->maximum_term_bytes = k_contact_base_maximum_term_bytes + count * k_contact_row_term_bytes;
 	sizes->term_bytes = (count + k_linear_friction_row_count) * k_contact_row_term_bytes;

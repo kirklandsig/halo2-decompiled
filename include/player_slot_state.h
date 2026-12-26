@@ -6,6 +6,9 @@
 
 #include "base_definitions.h"
 
+/* Offered to a player who has not chosen a level. */
+enum { k_default_campaign_level = 1 };
+
 struct s_player_properties;
 
 /* Copies the full XUID. Starts with the session's current properties or defaults, then fills in the

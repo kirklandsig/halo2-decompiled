@@ -3,20 +3,9 @@
 #include "havok_joint_types.h"
 #include "havok_joint_factories.h"
 
-enum
-{
-	k_type_descriptor_size = 0x28
-};
-
-// havok_class_descriptors.cpp constructs a type descriptor in each of these records.
-struct s_havok_joint_factory_descriptor
-{
-	unsigned char opaque[k_type_descriptor_size];
-};
-
-s_havok_joint_factory_descriptor g_havok_ball_socket_type;
-s_havok_joint_factory_descriptor g_havok_spring_type;
-s_havok_joint_factory_descriptor g_havok_prismatic_type;
+s_havok_type_descriptor_storage g_havok_ball_socket_type;
+s_havok_type_descriptor_storage g_havok_spring_type;
+s_havok_type_descriptor_storage g_havok_prismatic_type;
 
 // @retail 0x3140b0
 void *c_havok_ball_socket::get_type_descriptor()

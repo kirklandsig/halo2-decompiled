@@ -2,17 +2,16 @@
 // Havok tries box faces and edge pairs in order of decreasing separation, stopping at the first
 // usable or already recorded contact. A new contact can lead to more contacts on the facing
 // sides of the boxes.
+#include "havok_box_manifold_entry.h"
+#include "havok_box_contact_candidate.h"
 #include <xmmintrin.h>
 
 enum
 {
-	k_havok_box_manifold_capacity = 8,
 	k_havok_box_edge_pair_count = 9,
 	k_havok_box_separating_axis_count = 15,
 	k_havok_box_full_face_contact_count = 4,
 	k_havok_box_max_feature_tries = 8,
-	k_havok_box_first_face_axis_last = 2,
-	k_havok_box_second_face_axis_last = 5,
 	k_havok_box_corner_x_mask = 0x10,
 	k_havok_box_corner_y_mask = 0x20,
 	k_havok_box_corner_z_mask = 0x40
@@ -89,21 +88,6 @@ public:
 	long face_contact_count;
 	long count;
 	bool full;
-};
-
-// A contact that is being tried. For a corner on a face, the points are the corner seen from the first and
-// the second box, kind is the face's axis (3 to 5 on the second box), and face_sign is 1 or -1, the direction
-// along that axis from the first box to the second. For two edges, kind and second_edge_key name them as the
-// feature key does.
-struct s_havok_box_contact_candidate
-{
-	__m128 first_point;
-	__m128 second_point;
-	char unknown20[0x30 - 0x20];
-	float face_sign;
-	float separation;
-	unsigned short kind;
-	unsigned short second_edge_key;
 };
 
 struct s_havok_box_face_candidate;

@@ -3,6 +3,7 @@
 #ifndef TRIANGLE_SHAPE_H
 #define TRIANGLE_SHAPE_H
 
+#include "havok_shape_type_names.h"
 #include "convex_shape_queries.h"
 #include "layout_checks.h"
 
@@ -11,8 +12,7 @@ struct c_triangle_shape : c_convex_shape
 {
 	enum
 	{
-		k_triangle_corner_count = 3,
-		k_havok_triangle_kind = 5
+		k_triangle_corner_count = 3
 	};
 
 	union
@@ -25,7 +25,7 @@ struct c_triangle_shape : c_convex_shape
 	c_triangle_shape(void *owner) : c_convex_shape(owner) {}
 
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return k_havok_triangle_kind; }
+	virtual long shape_kind() const { return _havok_shape_type_triangle; }
 
 	/* Enlarge the transformed bounds by the collision radius plus tolerance. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_convex_shape_bounds *out) const;

@@ -37,7 +37,9 @@ enum
 	k_motion_at_rest = 1 << _object_motion_at_rest_bit
 };
 
-/* The object memory pool holds this part for every kind of object. */
+/* The object memory pool holds this part for every kind of object.
+   s_item_object in items.cpp groups the axes and velocities for rotation. The short views in
+   object_attachments.h and object_default_placement.h expose individual physics and placement bits. */
 struct s_object_common_datum
 {
 	long definition_index;  /* object tag */
@@ -348,7 +350,8 @@ CHECK_OFFSET(s_object_common_datum, change_colors_size, 0x124);
 CHECK_OFFSET(s_object_common_datum, change_colors_offset, 0x126);
 CHECK_OFFSET(s_object_common_datum, animation_state_offset, 0x12a);
 
-/* A slot in g_object_headers. The allocator updates the pointer when the object moves. */
+/* A slot in g_object_headers. The allocator updates the pointer when the object moves.
+   s_object_attachment_header and s_object_default_placement_header read just this pointer. */
 struct s_object_header_datum
 {
 	short identifier;  /* high half of the object index, zero for a free slot */

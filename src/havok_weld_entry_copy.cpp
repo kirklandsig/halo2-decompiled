@@ -5,8 +5,8 @@
 
 // @retail 0x2f9b40
 s_havok_weld_entry_block::s_havok_weld_entry_block(s_havok_weld_entry_block const &other)
-	: local_normal(other.local_normal), point_a(other.point_a), separation(other.separation), fraction(other.fraction),
-	  point_b(other.point_b), world_normal(other.world_normal), surface_point(other.surface_point), surface_direction(other.surface_direction),
+	: local_normal(other.local_normal), local_point_a(other.local_point_a), distance(other.distance), weight(other.weight),
+	  local_point_b(other.local_point_b), world_normal(other.world_normal), surface_point(other.surface_point), surface_direction(other.surface_direction),
 	  agent(other.agent), child_geometry(other.child_geometry), shape_key(other.shape_key),
 	  is_weldable(other.is_weldable), has_contact(other.has_contact)
 {

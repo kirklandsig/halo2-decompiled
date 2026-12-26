@@ -1,21 +1,7 @@
 // @flags /O2 /GL-
 // The sweep inserts a box on one axis and returns the slots of both endpoints.
 
-#include "havok_growable_array.h"
-
-struct s_havok_sweep_endpoint
-{
-	unsigned short value;
-	unsigned short id;
-};
-
-struct s_havok_sweep_axis
-{
-	HAVOK_GROWABLE_ARRAY_MEMBERS(s_havok_sweep_endpoint)
-
-	void havok_sweep_axis_insert_interval(long unused, long id, unsigned short low, unsigned short high,
-		unsigned short *first_slot, unsigned short *second_slot);
-};
+#include "havok_axis_sweep.h"
 
 // A low sentinel stops both backward searches. For equal values, the new upper endpoint
 // goes before existing entries and the new lower endpoint goes after them.

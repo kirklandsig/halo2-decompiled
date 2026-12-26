@@ -58,6 +58,7 @@ enum
    The AI resumes command scripts through hs_thread_run_if_due. */
 enum
 {
+	k_hs_run_immediately = 0,
 	k_hs_thread_finished = NONE,
 	k_hs_thread_sleep_dormant = -2,
 	k_hs_thread_sleep_command_script = -3
@@ -170,24 +171,6 @@ struct s_hs_global
 CHECK_SIZE(s_hs_global, 0x28);
 CHECK_OFFSET(s_hs_global, type, 0x20);
 CHECK_OFFSET(s_hs_global, initial_value_node_index, 0x24);
-
-/* The scheduler reads these blocks from g_scenario and uses its expression nodes in place. */
-struct s_hs_scenario
-{
-	byte unknown000[0x1b8];
-	long script_count;
-	s_hs_script *scripts;
-	long global_count;
-	s_hs_global *globals;
-	byte unknown1c8[8];
-	long block_1d0_count;		/* A positive count skips string binding only when there are no scripts. */
-	byte unknown1d4[0x238 - 0x1d4];
-	long expression_node_count;
-	s_hs_expression_node *expression_nodes;
-};
-CHECK_OFFSET(s_hs_scenario, scripts, 0x1bc);
-CHECK_OFFSET(s_hs_scenario, block_1d0_count, 0x1d0);
-CHECK_OFFSET(s_hs_scenario, expression_nodes, 0x23c);
 
 extern s_record_pool *g_hs_threads;
 extern s_record_pool *g_hs_global_values;

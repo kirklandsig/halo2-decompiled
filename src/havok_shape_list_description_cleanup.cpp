@@ -12,20 +12,21 @@ struct s_havok_list_description_array
 
 	~s_havok_list_description_array()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			void *block = data;
-			g_havok_block_allocator->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
+			g_havok_block_allocator->release_block(block, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), k_havok_array_block_tag);
 		}
 	}
 };
 
+// Cleanup needs only the storage owned by each array of s_havok_shape_list_info.
 class c_havok_list_description_storage
 {
 public:
-	long field_0;
-	s_havok_list_description_array first;
-	s_havok_list_description_array second;
+	long user_value;
+	s_havok_list_description_array child_shapes;
+	s_havok_list_description_array child_filters;
 
 	~c_havok_list_description_storage();
 };

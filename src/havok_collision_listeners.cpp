@@ -2,6 +2,9 @@
 // Havok listeners update game objects as contacts change and bodies or whole groups of bodies
 // (islands) wake or fall asleep. They also track overflow memory use during collision detection and
 // island merges. The game can walk the bodies of active islands, inactive islands or both.
+#include "havok_contact_response.h"
+#include "havok_shape_type_names.h"
+#include "havok_motion_kinds.h"
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "havok_body_mass.h"
@@ -25,13 +28,7 @@ enum
 {
 	_havok_memory_tag_array = 0x12,
 	_havok_deactivator_kind_shared = 1,
-	_havok_deactivator_kind_individual = 2,
-	_havok_shape_kind_surface = 0x18,
-	_havok_motion_kind_keyframed = 6,
-	_havok_motion_kind_fixed = 7,
-	_havok_island_walk_active = 0,
-	_havok_island_walk_inactive = 1,
-	_havok_island_walk_all = 2
+	_havok_deactivator_kind_individual = 2
 };
 
 #define k_havok_array_unowned_flag 0x80000000
@@ -248,8 +245,8 @@ __forceinline long havok_entity_lookup_component(hkEntity const *entity)
 	long count = entity->m_property_count;
 	for (long i = 0; i < count; i++)
 	{
-		if (entity->m_properties[i].m_key == HAVOK_PROPERTY_COMPONENT_INDEX)
-			return entity->m_properties[i].m_value.m_data;
+		if (entity->m_properties[i].key == HAVOK_PROPERTY_COMPONENT_INDEX)
+			return entity->m_properties[i].stored_setting.m_data;
 	}
 	return 0;
 }
@@ -393,15 +390,16 @@ public:
 	c_havok_deactivator_kind *kind;
 };
 
+// The listener view of s_havok_island_agent_entry can release and replace the agent.
 struct s_havok_collision_pair_entry
 {
 	byte *first;
 	byte *second;
-	c_havok_pair_agent *resource;
-	long search_step_count;
+	c_havok_pair_agent *agent;
+	long search_step;
 };
 
-// An island: items are its bodies and entries its pairs. search_step_count belongs to the search for the time
+// An island: items are its bodies and entries its pairs. search_step belongs to the search for the time
 // of the first contact; NONE turns that search off for the pair.
 struct s_havok_island_collision_view
 {
@@ -432,14 +430,14 @@ void c_havok_island_listener::on_island_deactivated(s_havok_island_collision_vie
 		if (havok_pair_get_rigid_body(island->entries[i].first)->m_fixed ||
 			havok_pair_get_rigid_body(island->entries[i].second)->m_fixed)
 		{
-			c_havok_pair_agent *agent = island->entries[i].resource;
+			c_havok_pair_agent *agent = island->entries[i].agent;
 			if (agent)
 			{
 				c_havok_pair_agent *contact_manager = agent->owner;
 				agent->release();
 				contact_manager->finish();
 			}
-			island->entries[i].resource = NULL;
+			island->entries[i].agent = NULL;
 		}
 	}
 	for (long i = 0; i < island->item_count; i++)
@@ -472,7 +470,7 @@ public:
 		s_havok_agent_dispatcher *dispatch) { return NULL; }
 };
 
-typedef c_havok_pair_agent *(__cdecl *function_278b60_create)(s_havok_overlap_body *, s_havok_overlap_body *,
+typedef c_havok_pair_agent *(__cdecl *t_havok_collision_agent_factory)(s_havok_overlap_body *, s_havok_overlap_body *,
 	s_havok_agent_dispatcher *, c_havok_pair_agent *);
 
 // The two bodies' collision response types select a contact manager factory (8 by 8).
@@ -482,7 +480,7 @@ struct s_havok_collision_dispatch_table
 	byte unknown00[0xc];
 	c_havok_contact_manager_factory *factories[k_havok_response_type_count * k_havok_response_type_count];
 	byte unknown10c[0x80];
-	function_278b60_create callbacks[k_havok_shape_type_count * k_havok_shape_type_count];
+	t_havok_collision_agent_factory callbacks[k_havok_shape_type_count * k_havok_shape_type_count];
 };
 
 struct s_havok_agent_dispatcher
@@ -544,8 +542,8 @@ struct s_havok_triangle_vertices
 // @retail 0x2792c0
 bool havok_contact_is_face_on(s_havok_contact_alignment_test *context)
 {
-	bool first_is_surface = context->first->shape->type() == _havok_shape_kind_surface;
-	bool second_is_surface = context->second->shape->type() == _havok_shape_kind_surface;
+	bool first_is_surface = context->first->shape->type() == _havok_shape_type_surface;
+	bool second_is_surface = context->second->shape->type() == _havok_shape_type_surface;
 	bool result = true;
 	if (first_is_surface || second_is_surface)
 	{
@@ -587,7 +585,7 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 	for (long i = 0; i < island->count; i++)
 	{
 		s_havok_collision_pair_entry *entry = &island->entries[i];
-		if (!entry->resource)
+		if (!entry->agent)
 		{
 			s_havok_overlap_body *first = (s_havok_overlap_body *)(entry->first - k_havok_overlap_body_pair_offset);
 			s_havok_overlap_body *second = (s_havok_overlap_body *)(island->entries[i].second - k_havok_overlap_body_pair_offset);
@@ -598,7 +596,7 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 			if (context->filter_object &&
 				!((c_havok_body_pair_filter *)context->filter_object->body_pair_filter)->test0(first, second).m_bool)
 			{
-				island->entries[i].resource = NULL;
+				island->entries[i].agent = NULL;
 				continue;
 			}
 			s_havok_agent_dispatcher *dispatch = island->context->dispatch;
@@ -610,10 +608,10 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 			s_havok_collision_dispatch_table *table = dispatch->table;
 			long first_shape = (*(c_havok_shape_type_query **)first)->type();
 			long second_shape = (*(c_havok_shape_type_query **)second)->type();
-			function_278b60_create create = table->callbacks[first_shape * k_havok_shape_type_count + second_shape];
+			t_havok_collision_agent_factory create = table->callbacks[first_shape * k_havok_shape_type_count + second_shape];
 			s_havok_collision_pair_entry *destination = &island->entries[i];
-			destination->resource = create(first, second, dispatch, owner);
-			c_havok_pair_agent **resource = &island->entries[i].resource;
+			destination->agent = create(first, second, dispatch, owner);
+			c_havok_pair_agent **resource = &island->entries[i].agent;
 			if (*resource && (*resource)->owner)
 			{
 				hkRigidBody *active_first = first->type == _havok_collidable_kind_rigid_body ? (hkRigidBody *)first->entity : NULL;
@@ -622,12 +620,12 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 					(active_second->m_motion->kind_code() != _havok_motion_kind_keyframed && !active_second->m_fixed))
 				{
 					if (island->context->filter()->test1(first, second).m_bool)
-						island->entries[i].search_step_count = 0;
+						island->entries[i].search_step = 0;
 					else
-						island->entries[i].search_step_count = NONE;
+						island->entries[i].search_step = NONE;
 				}
 				else
-					island->entries[i].search_step_count = NONE;
+					island->entries[i].search_step = NONE;
 			}
 			else
 			{
@@ -855,7 +853,7 @@ struct s_havok_contact_added_event
 	s_havok_contact_body_link *second_body;
 	hkEntity *receiving_entity;
 	byte field_14[0xc];
-	long is_rejected;
+	long rejected;
 };
 void __cdecl havok_contact_set_mass_scales(void *contact_manager, hkEntity *body_a, hkEntity *body_b, real scale_a, real scale_b);
 
@@ -874,7 +872,7 @@ PRIVATE __forceinline hkEntity *havok_contact_get_root_entity(s_havok_contact_bo
 void c_havok_component_listener::on_contact_added(void *event)
 {
 	s_havok_contact_added_event *added = (s_havok_contact_added_event *)event;
-	if (added->is_rejected != 1)
+	if (added->rejected != _contact_event_rejected)
 	{
 		hkEntity *first_body = havok_contact_get_root_entity(added->body_a);
 		hkEntity *other_body = havok_contact_get_root_entity(added->second_body);
@@ -882,7 +880,7 @@ void c_havok_component_listener::on_contact_added(void *event)
 		{
 			real first_scale = 1.0f;
 			real other_scale = 1.0f;
-			if (*((byte *)first_body + 0x48) == 1 && *((byte *)other_body + 0x48) == 1 &&
+			if (*((byte *)first_body + 0x48) == _contact_response_constraint && *((byte *)other_body + 0x48) == _contact_response_constraint &&
 				((hkRigidBody *)first_body)->m_motion->kind_code() != _havok_motion_kind_keyframed &&
 				((hkRigidBody *)first_body)->m_motion->kind_code() != _havok_motion_kind_fixed &&
 				((hkRigidBody *)other_body)->m_motion->kind_code() != _havok_motion_kind_keyframed &&

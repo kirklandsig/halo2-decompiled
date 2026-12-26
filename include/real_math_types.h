@@ -93,7 +93,8 @@ struct real_bounds
 	real hi;
 };
 
-/* An axis-aligned rectangle with the two bounds of each axis together. */
+/* An axis-aligned rectangle with the two bounds of each axis together.
+   The interface uses the same coordinate order for projected rectangles in s_float_rect. */
 struct box2f
 {
 	real x0;

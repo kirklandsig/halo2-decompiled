@@ -3,11 +3,12 @@
 // It can start empty or take its values from an existing shape.
 
 #include <new>
+#include "havok_paired_shape_export.h"
 #include "havok_paired_shape_description.h"
 
 struct s_havok_shape_description
 {
-	long field_0;
+	long user_value;
 
 	s_havok_shape_description();
 };
@@ -34,23 +35,6 @@ void __cdecl havok_paired_shape_init_description(void *memory)
 {
 	new (memory) s_havok_empty_paired_shape();
 }
-
-struct s_havok_paired_shape_description
-{
-	long user_value;
-	long bounding_shape;
-	long ray_target;
-};
-
-class c_havok_paired_shape_source
-{
-public:
-	char field_0[0xc];
-	long bounding_shape;
-	long ray_target;
-
-	void havok_paired_shape_export_description(s_havok_paired_shape_description *out) const;
-};
 
 // Export copies the child references without increasing their reference counts.
 // @retail 0x2fe170

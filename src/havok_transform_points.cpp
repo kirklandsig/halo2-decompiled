@@ -1,14 +1,7 @@
 // @flags /O2 /GL-
 // Havok converts points and directions between local and world space using a 3x4 transform.
 // The first three columns rotate both kinds of vector. The fourth translates only points.
-#include <xmmintrin.h>
-
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-	void inverse_product(const c_query_transform *a, const c_query_transform *b);
-};
+#include "havok_query_transform.h"
 
 struct c_transformed_point
 {
@@ -20,13 +13,6 @@ struct c_query_point
 {
 	__m128 value;
 	void inverse_transform(const c_query_transform *matrix, const __m128 *point);
-};
-
-struct s_havok_turned_direction
-{
-	__m128 value;
-	void rotate(const c_query_transform *matrix, const __m128 *direction);
-	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
 // @retail 0x2da610

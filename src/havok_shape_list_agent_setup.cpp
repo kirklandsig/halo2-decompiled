@@ -38,12 +38,6 @@ c_havok_shape_list_agent::c_havok_shape_list_agent(
 }
 
 #include "havok_buffered_writer.h"
-class c_havok_shape_list_cleanup_view
-{
-public:
-	void havok_shape_list_agent_cleanup();
-};
-
 void c_havok_shape_list_agent::get_penetrations(void const *description, s_havok_shape_list_side const *other, void const *input, void *collector)
 {
 	havok_shape_list_agent_penetrations((s_havok_shape_list_side const *)description, (long)other, (long)input,

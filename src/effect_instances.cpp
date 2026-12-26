@@ -1893,7 +1893,8 @@ void effect_emit_particle_system(
 			particle_definition->tinted());
 	}
 
-	// Check water placement at each marker before transforming it for emission.
+	// Check water placement at each marker before transforming it for emission. The marker of an attached
+	// effect is relative to its node, but the check takes it for a place in the level.
 	while ((location = effect_particle_system_location_next(effect, &location_index, definition)) != 0)
 	{
 		bool spawn_here;

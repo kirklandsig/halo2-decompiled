@@ -3,6 +3,7 @@
 // A pair agent saves the search state between calls.
 
 #include "havok_convex_pair.h"
+#include "havok_shape_type_names.h"
 #include "havok_timer_marks.h"
 #include "havok_convex_pair_queries.h"
 #include "havok_contact_manifold_insertion.h"
@@ -12,7 +13,6 @@
 
 enum
 {
-	_shape_kind_triangle = 5,
 	_convex_search_result_ok = 0
 };
 
@@ -64,7 +64,7 @@ void __cdecl havok_convex_query_penetrations(void const *first_side, void const 
 	c_query_transform transform;
 	transform.inverse_product(&first_body->placement->transform, &second_body->placement->transform);
 	s_havok_convex_search_state state;
-	if (second_shape->type() == _shape_kind_triangle)
+	if (second_shape->type() == _havok_shape_type_triangle)
 	{
 		state.havok_convex_start_triangle_search(first_shape, (s_havok_pair_search_triangle const *)second_shape, &transform);
 	}
@@ -105,7 +105,7 @@ void __cdecl havok_convex_query_closest_points(void const *first_side, void cons
 	c_query_transform transform;
 	transform.inverse_product(&first_body->placement->transform, &second_body->placement->transform);
 	s_havok_convex_search_state state;
-	if (second_shape->type() == _shape_kind_triangle)
+	if (second_shape->type() == _havok_shape_type_triangle)
 	{
 		state.havok_convex_start_triangle_search(first_shape, (s_havok_pair_search_triangle const *)second_shape, &transform);
 	}
@@ -137,11 +137,11 @@ void __cdecl havok_convex_query_closest_points(void const *first_side, void cons
 					_mm_mul_ps(havok_convex_pair_splat(-distance), candidate.found.normal));
 				s_havok_local_contact_point local;
 				local.inverse_transform(&transform, second_surface_in_first);
-				candidate.local_point = local.value;
+				candidate.local_point_b = local.value;
 				s_havok_convex_closest_contact contact;
 				contact.first_body = first_body;
 				contact.second_body = second_body;
-				contact.point = havok_convex_transform_point(&second_body->placement->transform, candidate.local_point);
+				contact.point = havok_convex_transform_point(&second_body->placement->transform, candidate.local_point_b);
 				contact.point.m128_f32[3] = distance;
 				contact.normal = candidate.normal.value;
 				((c_havok_convex_contact_collector *)collector)->add_contact(&contact);
@@ -151,10 +151,8 @@ void __cdecl havok_convex_query_closest_points(void const *first_side, void cons
 	havok_timer_try_append("lt");
 }
 
-struct s_havok_contact_candidate;
 struct s_havok_manifold_body;
 struct s_havok_manifold_refresh_input;
-struct s_havok_manifold_contact;
 struct s_havok_world_contact_list;
 class c_havok_contact_id_owner;
 
@@ -167,11 +165,11 @@ void c_havok_convex_pair_agent::process_contacts(s_havok_convex_query_body const
 	s_havok_convex_contact_candidate candidate;
 	if (havok_convex_query_cached_contact(this, first_body, second_body, input, &candidate).value)
 	{
-		havok_contact_manifold_insert(first_body, second_body, input, (s_havok_contact_candidate const *)&candidate,
+		havok_contact_manifold_insert(first_body, second_body, input, &candidate,
 			(c_havok_manifold_contact_owner *)contact_manager, points, (int *)&contact_count);
 		havok_contact_manifold_refresh((s_havok_manifold_body const *)first_body,
 			(s_havok_manifold_body const *)second_body, (s_havok_manifold_refresh_input const *)input,
-			candidate.found.distance - k_contact_depth_margin, (s_havok_manifold_contact *)points,
+			candidate.found.distance - k_contact_depth_margin, points,
 			(int *)&contact_count, (s_havok_world_contact_list **)out, (c_havok_contact_id_owner *)contact_manager);
 	}
 	else

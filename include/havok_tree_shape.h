@@ -5,6 +5,7 @@
 #ifndef HAVOK_TREE_SHAPE_H
 #define HAVOK_TREE_SHAPE_H
 
+#include "havok_shape_type_names.h"
 #include "base_definitions.h"
 #include "havok_object_base.h"
 #include "havok_shape_base.h"
@@ -15,7 +16,6 @@
 enum
 {
 	k_havok_tree_shape_tag = 0x22,
-	k_havok_tree_shape_kind = 3,
 	k_havok_command_tree_kind = 0x13,
 	k_havok_tree_user_bytes = 4
 };
@@ -32,7 +32,8 @@ struct s_havok_tree_shape_type;
 struct s_havok_tree_shape_description;
 class c_havok_counted_tree;
 
-/* True when the cast found a child hit. The closest hit and key go in the output record. */
+/* The cast returns the hit flag by value in a separate object to match the original's code.
+   The closest hit and key go in the output record. */
 struct s_havok_tree_cast_answer
 {
 	s_havok_tree_cast_answer() {}
@@ -63,19 +64,19 @@ struct c_shape_reference_base : c_havok_object_base
 /* A tree shape retains the collection that turns keys into child shapes. */
 struct c_shape_reference : c_shape_reference_base
 {
-	c_shape_reference() {}
+	c_shape_reference() {} // Leaves the collection pointer untouched.
 	__forceinline c_shape_reference(c_havok_reference_counted *child_)
-		: object(child_)
+		: child(child_)
 	{
 		child_->reference_count++;
 	}
 	__forceinline c_shape_reference(s_havok_tree_shape_description const &info);
 
-	c_havok_reference_counted *object; // Retained child collection.
+	c_havok_reference_counted *child; // Retained child collection.
 
 	virtual ~c_shape_reference();
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() { return k_havok_tree_shape_kind; }
+	virtual long shape_kind() { return _havok_shape_type_tree; }
 	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance,
 		s_havok_local_bounds &bounds) const = 0;
 
@@ -108,10 +109,11 @@ extern s_havok_tree_shape_type g_havok_tree_shape_type;
 
 /* Level surfaces and geometry instances use a tree stored as a stream of commands.
    The dispatcher calls this shape a MOPP (kind 19) and treats it as a tree (kind 3).
-   The destructor releases the tree before the base releases the collection. */
+   The destructor releases the tree before the base releases the collection.
+   The factory in havok_tree_shape_creation.cpp uses an allocation base with the same child and handle. */
 struct c_havok_tree_shape : c_shape_reference
 {
-	c_havok_tree_shape() {}
+	c_havok_tree_shape() {} // Leaves both references untouched. Destruction requires both.
 
 	/* Retains both the collection and the tree code. Starts with a zero user value. */
 	c_havok_tree_shape(c_havok_reference_counted *collection, long tree_code);

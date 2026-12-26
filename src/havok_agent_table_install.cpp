@@ -8,8 +8,6 @@
 enum
 {
 	k_havok_response_type_count = 8,
-	k_havok_agent_handler_count = 4,
-	_havok_shape_type_all = -1,
 	k_havok_first_shape_type = 1,
 	k_havok_shape_type_count = 32,
 	k_havok_override_warning_buffer_size = 1024,
@@ -86,7 +84,7 @@ void s_havok_collision_dispatcher::havok_agent_table_install_pair(s_havok_agent_
 	{
 		for (long second = second_begin; second < second_end; ++second)
 		{
-			for (long slot = 0; slot < k_havok_agent_handler_count; ++slot)
+			for (long slot = 0; slot < s_havok_agent_callbacks::k_havok_agent_handler_count; ++slot)
 				handler_tables[slot][first][second] = handlers->handler[slot];
 			s_havok_agent_pair_record &record = pair_records[first][second];
 			if (checks_overrides && registration_level > record.level)

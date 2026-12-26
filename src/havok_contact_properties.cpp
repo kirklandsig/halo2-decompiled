@@ -3,11 +3,13 @@
 // and the material properties of the shape or entity it touches.
 
 #include "object_kinds.h"
+#include "havok_shape_type_names.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
 #include "contact_shape.h"
 #include "havok_contact_properties.h"
+#include "material_impact_response.h"
 #include "matrix4x3.h"
 #include "matrix_products.h"
 #include "character_physics_walking.h"
@@ -19,8 +21,6 @@
 
 enum
 {
-	_havok_shape_kind_swept = 0x17,
-	_havok_shape_kind_surface = 0x18,
 	k_shape_user_data_minimum_number = 1,
 	k_shape_user_data_maximum_number = 16
 };
@@ -82,19 +82,11 @@ public:
 	c_material_shape *child;
 };
 
-struct s_material_properties
-{
-	byte unknown00[0x1c];
-	real friction;
-	real restitution;
-	byte unknown24[0xb4 - 0x24];
-};
-
 struct s_material_globals_view
 {
 	byte unknown00[0x150];
 	long count;
-	s_material_properties *materials;
+	s_global_material *materials;
 };
 
 struct s_material_object
@@ -134,16 +126,16 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 	real *friction, real *restitution, short *material)
 {
 	// Unwrap a swept shape to inspect its inner shape.
-	if (shape->type() == _havok_shape_kind_swept)
+	if (shape->type() == _havok_shape_type_convex_sweep)
 	{
 		shape = shape->child;
 	}
 
 	// Collision surface shapes look up friction and restitution in the global materials table.
-	if (shape->type() == _havok_shape_kind_surface)
+	if (shape->type() == _havok_shape_type_surface)
 	{
 		short material_index = contact_index_of_material(shape);
-		s_material_properties *properties = 0;
+		s_global_material *properties = 0;
 		if (material_index != NONE && material_index >= 0)
 		{
 			s_material_globals_view *globals = (s_material_globals_view *)g_globals_tag;
@@ -156,6 +148,7 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 		   original's code. */
 		short material_indices[2];
 		*material = *havok_surface_get_material_index((s_lookup_source *)shape, &material_indices[1]);
+		// An invalid material index leaves properties null for both reads, as in the original.
 		*friction = properties->friction;
 		*restitution = properties->restitution;
 		return;

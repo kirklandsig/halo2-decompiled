@@ -39,7 +39,6 @@ enum e_match_round_state
 enum
 {
 	k_objective_item_limit = 8,
-	k_scoreboard_number_capacity = 8,
 	k_engine_text_capacity = 256,
 	k_player_respawn_hold_bit = 14,
 	k_player_respawn_hold_flag = 1 << k_player_respawn_hold_bit,

@@ -6,6 +6,8 @@
 
 #include "base_definitions.h"
 
+enum { k_sound_effect_word_count = 0x100 };
+
 class c_sound_driver_effects;
 struct s_sound_driver_channel_usage;
 struct s_looping_impulse_parameters;

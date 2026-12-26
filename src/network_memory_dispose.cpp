@@ -24,7 +24,8 @@
 #include "simulation_event_dispatch_and_controls.h"
 #include <new>
 
-/* The two objects with virtual functions in the block of a distributed simulation (s_simulation_distribution). */
+/* Disposal restores only the virtual tables of the two objects built by s_simulation_distribution_storage.
+   The running world uses the full s_simulation_distribution. */
 struct s_simulation_distribution_dispatchers
 {
 	byte unknown0000[offsetof(s_simulation_distribution, replicated_entries)];
@@ -133,7 +134,7 @@ long simulation_view_allocate(void **allocated_view, c_replication_view_storage 
 	long index = record_pool_allocate(views);
 	if (index != NONE)
 	{
-		view = views->data + (index & 0xffff) * (long)sizeof(c_simulation_view);
+		view = views->data + (index & k_record_pool_index_mask) * (long)sizeof(c_simulation_view);
 		if (view)
 			simulation_view_construct_allocated((s_simulation_view_initial_fields *)view);
 		if (g_simulation_distribution_available)
@@ -142,7 +143,7 @@ long simulation_view_allocate(void **allocated_view, c_replication_view_storage 
 			long storage_index = datum_new_at_index_with_salt(replication_views, index);
 			// The pool reserves a full slot even though the class describes only part of it.
 			storage = (c_replication_view_storage *)(replication_views->data +
-				(storage_index & 0xffff) * k_simulation_distributed_view_size);
+				(storage_index & k_record_pool_index_mask) * k_simulation_distributed_view_size);
 			if (storage)
 				new (storage) c_replication_view_storage;
 		}

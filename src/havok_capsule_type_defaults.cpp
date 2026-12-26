@@ -4,11 +4,9 @@
 #include <xmmintrin.h>
 #include "havok_capsule_type_defaults.h"
 
-// The settings a capsule is built with: a user value (field_0), a radius (field_4) and the two ends of its
-// segment.
 struct s_havok_shape_description
 {
-	long field_0;
+	long user_value;
 
 	s_havok_shape_description();
 };
@@ -20,11 +18,12 @@ struct s_havok_convex_description : s_havok_shape_description
 
 struct s_havok_radius_description : s_havok_convex_description
 {
-	float field_4;
+	float radius;
 
 	s_havok_radius_description();
 };
 
+// Defaults use a float radius. s_havok_capsule_values copies its bits as a word.
 struct s_havok_capsule_description : s_havok_radius_description
 {
 	__m128 endpoint_a;

@@ -36,7 +36,9 @@ struct s_havok_rigid_constraint_description : s_havok_constraint_description
 	s_havok_rigid_constraint_description();
 };
 
-/* Each row of a joint has a result that starts at zero. */
+/* Each row of a joint has a result that starts at zero. The stride is in bytes. */
+#define k_havok_solver_result_stride 8
+
 struct s_havok_solver_result
 {
 	float impulse;
@@ -154,15 +156,14 @@ struct s_havok_limited_hinge_description : s_havok_rigid_constraint_description
 	float friction;
 };
 
-/* A free hinge stores a pivot on each body and the axle on B. On A, axle_a and perpendicular_a
-   are the two directions perpendicular to the axle. */
+/* A free hinge stores a pivot on each body, two perpendiculars on A and the axle on B. */
 struct s_havok_hinge_description : s_havok_rigid_constraint_description
 {
 	__m128 pivot_a;
 	__m128 pivot_b;
 	__m128 axle_b;
-	__m128 axle_a;
-	__m128 perpendicular_a;
+	__m128 first_perpendicular_a;
+	__m128 second_perpendicular_a;
 };
 
 /* A ragdoll joint keeps two pivots together and limits swing and twist. */
@@ -253,8 +254,8 @@ public:
 
 	c_havok_hinge(s_havok_hinge_description const *description);
 	__m128 pivot_a;
-	__m128 axle_a;
-	__m128 perpendicular_a;
+	__m128 first_perpendicular_a;
+	__m128 second_perpendicular_a;
 	__m128 pivot_b;
 	__m128 axle_b;
 	s_havok_solver_result results[k_result_count];

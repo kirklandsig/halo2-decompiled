@@ -6,7 +6,6 @@
 #include <new>
 #include "havok_joint_and_deactivator_defaults.h"
 
-#define k_deactivator_radius_squared_unset -1.0f
 #define k_deactivator_default_strict_distance_limit 0.01f
 #define k_deactivator_default_strict_angle_limit 0.005f
 #define k_deactivator_default_relaxed_distance_limit 0.1f
@@ -25,7 +24,7 @@ s_havok_spring_description::s_havok_spring_description()
 {
 	pivot_a = _mm_setzero_ps();
 	pivot_b = _mm_setzero_ps();
-	length = 0.0f;
+	rest_length = 0.0f;
 }
 
 // The description stores the bits of a float in a long. A squared radius of -1 means unset.

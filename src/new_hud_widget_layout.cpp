@@ -20,6 +20,7 @@
 #include "user_interface_text_parser.h"
 #include "text_layout.h"
 #include "tag_function.h"
+#include "tag_data.h"
 
 /* The fonts of the HUD, as text_set_style numbers them. */
 enum
@@ -104,7 +105,7 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 		else if (widget->flags & k_hud_text_shows_talker_flag)
 		{
 			long player_index = state->recent_talker;
-			if (state->has_player && player_index != NONE)
+			if (state->has_talker_bool && player_index != NONE)
 			{
 				byte *player = record_pool_lookup(g_player_records, player_index);
 				if (player)
@@ -163,12 +164,6 @@ bool new_hud_text_is_ready(s_text_widget const *widget, long unused_user_index,
 	}
 	return result;
 }
-
-struct s_tag_data
-{
-	long size;
-	byte *address;
-};
 
 struct s_widget_transform_function
 {

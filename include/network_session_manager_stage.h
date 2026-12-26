@@ -5,6 +5,6 @@
 
 /* Return an e_matchmaking_step during matchmaking, _matchmaking_step_starting during match startup and
    _matchmaking_step_none outside those states. */
-long __fastcall network_session_manager_matchmaking_stage(void);
+long __fastcall network_session_manager_matchmaking_step(void);
 
 #endif

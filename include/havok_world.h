@@ -4,6 +4,7 @@
 #ifndef HAVOK_WORLD_H
 #define HAVOK_WORLD_H
 
+#include "havok_step_timing.h"
 #include "base_definitions.h"
 #include "havok_referenced_objects.h"
 #include "havok_components.h"
@@ -91,7 +92,11 @@ struct s_havok_collision_input_fields
 	c_havok_world_collection_filter *filter;
 
 	/* Contact margin in world units, stored as the bits of a float. */
-	long tolerance;
+	union
+	{
+		long tolerance;
+		float contact_margin;
+	};
 	union
 	{
 		s_havok_collision_step_settings *values;
@@ -159,9 +164,9 @@ public:
 		c_havok_body_group *fixed_island_bodies;
 	};
 
-	/* Intervals between the two sleep tests, in seconds. Both fields hold the bits of floats. */
-	long strict_sleep_check_time;
-	long relaxed_sleep_check_time;
+	/* The world copies the two intervals as words. s_havok_deactivation_periods reads float seconds. */
+	long strict_sleep_test_time;
+	long relaxed_sleep_test_time;
 
 	/* Constraints anchored to the world use this body as one endpoint. */
 	hkEntity *fixed_body;
@@ -242,12 +247,18 @@ public:
 	s_havok_collision_input_fields step_collision_input;
 
 	/* Step duration in seconds, stored as the bits of a float. Its reciprocal follows at 0x154. */
-	long step_time;
-	char unknown154[0x160 - 0x154];
+	union
+	{
+		long step_time;
+		float delta_time;
+	};
+	float inverse_delta_time;
+	char unknown158[0x160 - 0x158];
 	s_havok_solver_step_parameters solver_parameters;
 
 	/* At 0x198 the stepper stores the substep and full step durations, each followed by its reciprocal. */
-	char unknown184[0x1a8 - 0x184];
+	char unknown184[0x198 - 0x184];
+	s_havok_solver_step_times products;
 	s_havok_solver_iteration_factors iteration_factors;
 	char unknown1b0[0x210 - 0x1b0];
 	__m128 broadphase_minimum;

@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Sphere and capsule queries measure from the sphere centre to the nearest point on the capsule's
 // axis segment. Timing marks surround each contact or overlap query.
+#include "havok_shape_type_names.h"
 #include "sphere_capsule_pair.h"
 #include "havok_pair_collector.h"
 #include "havok_timer_marks.h"
@@ -172,6 +173,7 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, voi
 		{
 			distance = 0.0f;
 			__m128 axis;
+			// If both ends coincide with the sphere center, the normal stays zero before normalization, as in the original.
 			axis = _mm_sub_ps(ends[1].value, ends[0].value);
 			int smallest = 0;
 			int first = 1;
@@ -200,12 +202,12 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, voi
 		contact->position = _mm_add_ps(*centre,
 			_mm_mul_ps(havok_sphere_capsule_splat(capsule->radius - distance), contact->normal.value));
 		contact->position_and_distance[3] = distance - radius;
-		if (id == 0xffff)
+		if (id == k_havok_contact_id_none)
 		{
 			id = owner->add_contact(a, b, input, contact);
 		}
 		unsigned short held = id;
-		if (held != 0xffff)
+		if (held != k_havok_contact_id_none)
 		{
 			contact->id = held;
 		}
@@ -218,10 +220,10 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, voi
 	{
 		results->contacts->size--;
 		unsigned short held = id;
-		if (held != 0xffff)
+		if (held != k_havok_contact_id_none)
 		{
 			owner->release_id(held);
-			id = 0xffff;
+			id = k_havok_contact_id_none;
 		}
 	}
 	havok_timer_try_append("Et");
@@ -273,6 +275,7 @@ __forceinline void havok_sphere_capsule_report_contact(void const *a_, void cons
 		{
 			distance = 0.0f;
 			__m128 axis;
+			// If both ends coincide with the sphere center, the normal stays zero before normalization, as in the original.
 			axis = _mm_sub_ps(ends[1].value, ends[0].value);
 			int smallest = 0;
 			int first = 1;

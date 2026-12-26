@@ -1,0 +1,43 @@
+/* Joint and contact builders share the solver's row and operation buffers. */
+
+#ifndef HAVOK_SOLVER_OPERATION_WRITERS_H
+#define HAVOK_SOLVER_OPERATION_WRITERS_H
+
+#include <xmmintrin.h>
+
+/* The joint builder advances these two pointers independently as it writes rows and operations. */
+struct s_havok_joint_operation_cursors
+{
+	__m128 *term;
+	unsigned char *ops;
+};
+
+/* Addresses of the two solver bodies at the start of the joint input. */
+struct s_havok_joint_solver_pair
+{
+	long body_a;
+	long body_b;
+};
+
+/* Contact modifiers write into the same buffers one operation word at a time. */
+struct s_havok_contact_operation_cursors
+{
+	void *term;
+	unsigned long *ops;
+};
+
+/* The solver bodies supplied to a contact modifier. */
+struct s_havok_contact_modifier_pair
+{
+	unsigned long a;
+	unsigned long b;
+};
+
+typedef void (__cdecl *t_havok_solver_callback)();
+
+/* Writes a joint header at ops and advances past it. The term cursor stays in place.
+   results is the address of the first result and result_stride is in bytes. */
+void __cdecl havok_solver_begin_joint(s_havok_joint_solver_pair const *input,
+	s_havok_joint_operation_cursors *output, long results, long result_stride);
+
+#endif

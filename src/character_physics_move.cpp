@@ -2,6 +2,7 @@
 /* Computes the next move of a character from its physics state and input: the code of the current mode sets
    the velocity, then a change of the collision shape is allowed if the new shape fits. */
 #include "character_physics_records.h"
+#include "havok_shape_type_names.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -33,11 +34,7 @@ enum
 	_movement_direction_none = 0,
 	_move_can_stand_bit = 1,
 	k_move_can_stand = 1 << _move_can_stand_bit,
-	_character_apply_velocity_bit = 5,
-	_havok_shape_sphere = 4,
-	_havok_shape_capsule = 7,
-	_havok_shape_transform = 0x15,
-	_havok_shape_swept = 0x17
+	_character_apply_velocity_bit = 5
 };
 
 #define k_lunge_countdown_seconds 0.3f
@@ -133,14 +130,14 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 			k_character_root_rigid_body_index, component);
 		c_z_shape_view *shape = body->shape;
 		bool matches_requested_shape;
-		if (shape->v5() == _havok_shape_swept)
+		if (shape->v5() == _havok_shape_type_convex_sweep)
 			matches_requested_shape = body->shape == requested ||
 				(c_z_shape_view *)((c_havok_swept_shape *)body->shape)->child == requested;
 		else
 			matches_requested_shape = body->shape == requested;
 		if (matches_requested_shape)
 			move->flags |= k_move_can_stand;
-		else if ((shape = movement_input->requested_shape)->v5() == _havok_shape_capsule)
+		else if ((shape = movement_input->requested_shape)->v5() == _havok_shape_type_capsule)
 		{
 			// Test a slightly thinner capsule lifted by half the clearance margin.
 			shape = movement_input->requested_shape;
@@ -158,11 +155,11 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 			else
 				move->flags &= ~k_move_can_stand;
 		}
-		// A sphere needs no clearance test. For a transform, owner points to the child shape.
-		else if ((shape = movement_input->requested_shape)->v5() == _havok_shape_sphere ||
-			((shape = movement_input->requested_shape)->v5() == _havok_shape_transform &&
-			(shape = (c_z_shape_view *)((c_physics_transform_shape *)movement_input->requested_shape)->owner)->v5() ==
-				_havok_shape_sphere))
+		// A sphere needs no clearance test, even inside a transform.
+		else if ((shape = movement_input->requested_shape)->v5() == _havok_shape_type_sphere ||
+			((shape = movement_input->requested_shape)->v5() == _havok_shape_type_transform &&
+			(shape = (c_z_shape_view *)((c_physics_transform_shape *)movement_input->requested_shape)->child)->v5() ==
+				_havok_shape_type_sphere))
 			move->flags |= k_move_can_stand;
 		else
 			move->flags &= ~k_move_can_stand;

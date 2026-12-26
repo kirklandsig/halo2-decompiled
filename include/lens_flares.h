@@ -46,7 +46,8 @@ enum
 	k_lens_flare_skips_visibility_test_flag = 2,
 	k_lens_flare_hidden_in_third_person_flag = 4,
 	k_lens_flare_hidden_in_first_person_flag = 8,
-	/* Bit 4 speeds up fading in and bit 5 speeds up fading out in render_filters_and_visibility.cpp. */
+	k_lens_flare_fades_in_faster_flag = 0x10,
+	k_lens_flare_fades_out_faster_flag = 0x20,
 	k_lens_flare_stores_scale_flag = 0x40,  /* stores a scale in place of color */
 	k_lens_flare_hidden_without_strength_flag = 1,  /* in flags_third */
 	k_lens_flare_starts_with_level_flag = 1,  /* in timing_flags, otherwise each slot offsets its start time */
@@ -108,6 +109,12 @@ struct s_lens_flare_definition
 			byte flags_low;
 			byte unknown29;
 			byte flags_third;
+		};
+		struct
+		{
+			unsigned short : 4;
+			unsigned short fades_in_faster : 1;
+			unsigned short fades_out_faster : 1;
 		};
 	};
 	short angle_mode;  /* e_lens_flare_angle_mode */

@@ -2,6 +2,7 @@
 // The swept pair agent extends each swept shape by one step of its body's motion above the speed
 // threshold. The game suppresses the sweep for a rider whose current or former platform is still
 // in the carrier list. A shape that does not sweep gets a zero local offset.
+#include "havok_shape_type_names.h"
 #include "havok_agent_table.h"
 #include "havok_convex_pair.h"
 #include "havok_timer_marks.h"
@@ -11,21 +12,6 @@
 #include "havok_convex_pair_queries.h"
 #include "havok_pair_linear_cast.h"
 #include "havok_collision_listeners.h"
-
-struct s_havok_pair_test_result
-{
-	char value;
-
-	s_havok_pair_test_result(bool value_) : value((char)value_) {}
-};
-
-typedef void *(__cdecl *t_havok_pair_create_callback)(long first_side, long second_side, long collision_input, long value);
-
-struct s_havok_pair_create_table
-{
-	char unknown0[0x18c];
-	t_havok_pair_create_callback functions[32][32];
-};
 
 // Registration extends the convex pair test to recognize the swept agent as well.
 typedef s_havok_pair_test_result (__cdecl *t_havok_pair_test_callback)(s_havok_pair_create_table const *dispatcher, long first, long second);
@@ -41,7 +27,7 @@ s_havok_pair_test_result __cdecl havok_shape_kinds_use_convex_pair(s_havok_pair_
 	return havok_dispatcher_uses_convex_agent(dispatcher, first, second);
 }
 
-// Register the swept shape (23) against convex shapes (1) in either order and against itself.
+// Register the swept shape against convex shapes in either order and against itself.
 // Only the factory changes. The three direct queries use the ordinary convex pair handlers.
 // @retail 0x2daf00
 void __cdecl havok_swept_pair_register(s_havok_collision_dispatcher *table)
@@ -51,9 +37,9 @@ void __cdecl havok_swept_pair_register(s_havok_collision_dispatcher *table)
 	handlers.handler[1] = (s_havok_agent_callback)havok_convex_query_penetrations;
 	handlers.handler[2] = (s_havok_agent_callback)havok_convex_query_closest_points;
 	handlers.handler[3] = (s_havok_agent_callback)havok_pair_linear_cast;
-	table->havok_agent_table_register_pair(&handlers, 23, 1);
-	table->havok_agent_table_register_pair(&handlers, 1, 23);
-	table->havok_agent_table_register_pair(&handlers, 23, 23);
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_convex_sweep, _havok_shape_type_convex);
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_convex, _havok_shape_type_convex_sweep);
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_convex_sweep, _havok_shape_type_convex_sweep);
 	g_havok_convex_pair_test_callback = havok_shape_kinds_use_convex_pair;
 }
 
@@ -139,7 +125,7 @@ struct s_havok_swept_shape_motion
 	float speed_threshold_squared;
 };
 
-// The low two bits of moving track sweeps on sides a and b, respectively.
+// The low two bits of moving_sides track sweeps on sides a and b, respectively.
 // Restart the contact search while either side sweeps and when the last sweep stops.
 // Restarting sets the cached separation to -1 so the convex query cannot skip the search.
 // A change in the mask also prevents the query from caching a new separation on a miss.
@@ -150,7 +136,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 	s_havok_convex_contact_result sweep_active(false);
 	bool const keep_separation = *input->keep_separation;
 	long now_moving = 0;
-	if (first_body->shape->type() == 23)
+	if (first_body->shape->type() == _havok_shape_type_convex_sweep)
 	{
 		s_havok_swept_shape_motion *shape = (s_havok_swept_shape_motion *)first_body->shape;
 		s_havok_convex_query_body const *root = first_body;
@@ -171,7 +157,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 			shape->sweep_offset.value = _mm_setzero_ps();
 		}
 	}
-	if (second_body->shape->type() == 23)
+	if (second_body->shape->type() == _havok_shape_type_convex_sweep)
 	{
 		s_havok_swept_shape_motion *shape = (s_havok_swept_shape_motion *)second_body->shape;
 		s_havok_convex_query_body const *root = second_body;
@@ -192,7 +178,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 			shape->sweep_offset.value = _mm_setzero_ps();
 		}
 	}
-	if (now_moving != moving)
+	if (now_moving != moving_sides)
 	{
 		*input->keep_separation = false;
 	}
@@ -205,7 +191,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 		c_havok_pair_support_shape const *second = second_body->shape;
 		c_query_transform transform;
 		transform.inverse_product(&first_body->placement->transform, &second_body->placement->transform);
-		if (second->type() == 5)
+		if (second->type() == _havok_shape_type_triangle)
 		{
 			state.havok_convex_start_triangle_search(first, (s_havok_pair_search_triangle const *)second, &transform);
 		}
@@ -217,7 +203,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 	}
 query:
 	s_havok_convex_contact_result found = havok_convex_find_contact(first_body, second_body, input, out);
-	moving = now_moving;
+	moving_sides = now_moving;
 	*input->keep_separation = keep_separation;
 	return found;
 }
@@ -232,7 +218,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 	s_havok_convex_contact_result sweep_active(false);
 	bool const keep_separation = *input->keep_separation;
 	long now_moving = 0;
-	if (first_body->shape->type() == 23)
+	if (first_body->shape->type() == _havok_shape_type_convex_sweep)
 	{
 		s_havok_swept_shape_motion *shape = (s_havok_swept_shape_motion *)first_body->shape;
 		s_havok_convex_query_body const *root = first_body;
@@ -253,7 +239,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 			shape->sweep_offset.value = _mm_setzero_ps();
 		}
 	}
-	if (second_body->shape->type() == 23)
+	if (second_body->shape->type() == _havok_shape_type_convex_sweep)
 	{
 		s_havok_swept_shape_motion *shape = (s_havok_swept_shape_motion *)second_body->shape;
 		s_havok_convex_query_body const *root = second_body;
@@ -274,7 +260,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 			shape->sweep_offset.value = _mm_setzero_ps();
 		}
 	}
-	if (now_moving != moving)
+	if (now_moving != moving_sides)
 	{
 		*input->keep_separation = false;
 	}
@@ -287,7 +273,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 		c_havok_pair_support_shape const *second = second_body->shape;
 		c_query_transform transform;
 		transform.inverse_product(&first_body->placement->transform, &second_body->placement->transform);
-		if (second->type() == 5)
+		if (second->type() == _havok_shape_type_triangle)
 		{
 			state.havok_convex_start_triangle_search(first, (s_havok_pair_search_triangle const *)second, &transform);
 		}
@@ -299,7 +285,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 	}
 query:
 	havok_convex_update_contacts(first_body, second_body, input, out);
-	moving = now_moving;
+	moving_sides = now_moving;
 	*input->keep_separation = keep_separation;
 	havok_timer_try_append("Et");
 }

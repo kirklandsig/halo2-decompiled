@@ -2,30 +2,17 @@
 // A tree shape's description lets the game recreate the shape with the same child collection
 // and search tree.
 
-struct s_havok_rounded_shape_values
+#include "havok_shape_export.h"
+
+struct s_havok_tree_shape_values : s_havok_shape_export_values
 {
-	long field_0;
-	long field_4;
+	long handle;
 };
 
-class c_havok_rounded_shape_view
+class c_havok_tree_shape_source_view : public c_havok_shape_export_view
 {
 public:
-	char field_0[0xc];
-	long field_c;
-
-	void havok_shape_export_common_fields(s_havok_rounded_shape_values *out) const;
-};
-
-struct s_havok_tree_shape_values : s_havok_rounded_shape_values
-{
-	long tree_code;
-};
-
-class c_havok_tree_shape_source_view : public c_havok_rounded_shape_view
-{
-public:
-	long tree_code;
+	long handle;
 
 	void havok_tree_shape_get_description(s_havok_tree_shape_values *out) const;
 };
@@ -36,5 +23,5 @@ public:
 void c_havok_tree_shape_source_view::havok_tree_shape_get_description(s_havok_tree_shape_values *out) const
 {
 	havok_shape_export_common_fields(out);
-	out->tree_code = tree_code;
+	out->handle = handle;
 }

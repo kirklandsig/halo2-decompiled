@@ -5,6 +5,7 @@
 // pairs of first and last leaf offsets and lists leaves reached individually in a separate array.
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
+#include "havok_tree_visibility.h"
 #include "havok_text_stream.h"
 #include "havok_output_streams.h"
 
@@ -17,7 +18,6 @@ enum e_havok_tree_box_test
 
 enum
 {
-	k_havok_maximum_plane_groups = 8,
 	k_havok_all_four_planes_mask = 0xf
 };
 
@@ -81,8 +81,8 @@ public:
 	void havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands);
 };
 
-// Where the walk stands: the offset added to that of each leaf, a value the commands set, the corner that
-// byte coordinates count from, and the shift that brings them to the tree's units (16 at the root).
+// havok_tree_visibility.cpp initializes the root. The walk copies this state on the first change.
+// Each leaf adds offset to its index. Each byte coordinate is shifted relative to the corner.
 struct s_havok_tree_walk_state
 {
 	long offset;
@@ -447,7 +447,7 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 		}
 		// These commands name one of four slots, but the state has only the first. As in the original, the
 		// others are written past it, into the corner of the copy.
-		case 0x60:
+		case k_havok_tree_set_value_one_byte_base:
 		case 0x61:
 		case 0x62:
 		case 0x63:
@@ -457,20 +457,21 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 			copy.values[op - k_havok_tree_set_value_one_byte_base] = read;
 			goto record_value;
 		}
-		case 0x64:
+		case k_havok_tree_set_value_two_bytes_base:
 		case 0x65:
 		case 0x66:
 		case 0x67:
 			copy.values[op - k_havok_tree_set_value_two_bytes_base] = HAVOK_VOLUME_TREE_READ_TWO_BYTES(commands + 1);
 			commands += 3;
 			goto record_value;
-		case 0x68:
+		case k_havok_tree_set_value_four_bytes_base:
 		case 0x69:
 		case 0x6a:
 		case 0x6b:
 			copy.values[op - k_havok_tree_set_value_four_bytes_base] = HAVOK_VOLUME_TREE_READ_FOUR_BYTES(commands + 1);
 			commands += 5;
 		record_value:
+			// Before the first copy, slots 1 to 3 leave slot zero unset and the copy overwrites the corner, as in the original.
 			slot_zero_value = copy.values[0];
 			havok_tree_walk_state_make_copy(position, copy)->values[0] = slot_zero_value;
 			continue;
@@ -495,7 +496,7 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 		case _havok_tree_command_leaf_four_bytes:
 			reached_offset = HAVOK_VOLUME_TREE_READ_FOUR_BYTES(commands + 1);
 			goto reached;
-		case 0x30: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37:
+		case k_havok_tree_inline_leaf_base: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37:
 		case 0x38: case 0x39: case 0x3a: case 0x3b: case 0x3c: case 0x3d: case 0x3e: case 0x3f:
 		case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45: case 0x46: case 0x47:
 		case 0x48: case 0x49: case 0x4a: case 0x4b: case 0x4c: case 0x4d: case 0x4e: case 0x4f:
@@ -785,7 +786,7 @@ void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_t
 		}
 		// These commands name one of four slots, but the state has only the first. As in the original, the
 		// others are written past it, into the corner of the copy.
-		case 0x60:
+		case k_havok_tree_set_value_one_byte_base:
 		case 0x61:
 		case 0x62:
 		case 0x63:
@@ -795,20 +796,21 @@ void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_t
 			copy.values[op - k_havok_tree_set_value_one_byte_base] = read;
 			goto record_value;
 		}
-		case 0x64:
+		case k_havok_tree_set_value_two_bytes_base:
 		case 0x65:
 		case 0x66:
 		case 0x67:
 			copy.values[op - k_havok_tree_set_value_two_bytes_base] = HAVOK_VOLUME_TREE_READ_TWO_BYTES(commands + 1);
 			commands += 3;
 			goto record_value;
-		case 0x68:
+		case k_havok_tree_set_value_four_bytes_base:
 		case 0x69:
 		case 0x6a:
 		case 0x6b:
 			copy.values[op - k_havok_tree_set_value_four_bytes_base] = HAVOK_VOLUME_TREE_READ_FOUR_BYTES(commands + 1);
 			commands += 5;
 		record_value:
+			// Before the first copy, slots 1 to 3 leave slot zero unset and the copy overwrites the corner, as in the original.
 			value = copy.values[0];
 			havok_tree_walk_state_make_copy(position, copy)->values[0] = value;
 			continue;
@@ -833,7 +835,7 @@ void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_t
 		case _havok_tree_command_leaf_four_bytes:
 			reached_offset = HAVOK_VOLUME_TREE_READ_FOUR_BYTES(commands + 1);
 			goto reached;
-		case 0x30: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37:
+		case k_havok_tree_inline_leaf_base: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37:
 		case 0x38: case 0x39: case 0x3a: case 0x3b: case 0x3c: case 0x3d: case 0x3e: case 0x3f:
 		case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45: case 0x46: case 0x47:
 		case 0x48: case 0x49: case 0x4a: case 0x4b: case 0x4c: case 0x4d: case 0x4e: case 0x4f:

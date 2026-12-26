@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The game advances the physics world for one tick, then requests late updates for objects
    whose bodies may have moved. */
+#include "havok_floating_point.h"
+#include "havok_step_timing.h"
 #include "base_definitions.h"
 #include "havok_tree_agent_reuse.h"
 #include "globals.h"
@@ -21,11 +23,6 @@ class c_havok_timing_recorder
 {
 public:
  void havok_timing_save_marks();
-};
-struct s_havok_step_timing
-{
- real delta_time;
- real inverse_delta_time;
 };
 class c_havok_world_stepper
 {
@@ -82,7 +79,7 @@ void havok_world_step()
   if (*(c_havok_timing_recorder *const *)&g_havok_timing_recorder)
   {
    /* The size is in bytes. An unchanged size leaves the previous marks in the buffer. */
-   havok_timing_buffer_set_size(2000000);
+   havok_timing_buffer_set_size(k_havok_timing_buffer_bytes);
    havok_timing_buffer_clear();
   }
   s_havok_step_timing timing;
@@ -90,12 +87,12 @@ void havok_world_step()
   timing.inverse_delta_time = 1.0f / seconds_per_tick;
   havok_memory_relieve_pressure();
   /* The simulation masks floating-point exceptions and clears their flags after the step. */
-  _control87(0x9001f, 0x8001f);
-  _mm_setcsr(_mm_getcsr() | 0x1f80);
+  _control87(k_fpu_default_control, k_fpu_exception_mask);
+  _mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
   ((c_havok_world_stepper *)g_physics_simulation_world)->havok_world_simulate_step(&timing);
-  _mm_setcsr(_mm_getcsr() & 0xffffffc0);
+  _mm_setcsr(_mm_getcsr() & k_sse_clear_exception_flags_mask);
   _clearfp();
-  _control87(0x9001f, 0xfffff);
+  _control87(k_fpu_default_control, k_fpu_all_control_mask);
 
   /* Collision detection and island merges flag islands for recovery when overflow memory use changes. */
   havok_recover_pending_islands();
@@ -108,8 +105,7 @@ void havok_world_step()
   queue->is_collecting_deactivations = false;
   s_havok_island_entity_iterator walk;
   walk.groups = (s_havok_world_islands *)g_physics_simulation_world;
-  /* Mode 0 visits only active islands. */
-  walk.mode = 0;
+  walk.mode = _havok_island_walk_active;
   walk.visiting_inactive_islands = false;
   walk.group = NONE;
   walk.index = NONE;

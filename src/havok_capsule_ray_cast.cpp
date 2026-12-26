@@ -2,13 +2,9 @@
 // Havok (third-party physics library): casting a segment against a capsule, and the two searches it uses:
 // the closest points of two infinite lines, and the point of a segment closest to a given point.
 
+#include "havok_capsule_endpoints.h"
 #include <math.h>
 #include <xmmintrin.h>
-
-enum
-{
-	k_capsule_endpoint_count = 2
-};
 
 // Relative determinant cutoff (2^-20) at or below which two lines are treated as parallel.
 #define k_parallel_determinant_ratio 9.5367431640625e-7f

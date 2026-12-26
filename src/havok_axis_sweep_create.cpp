@@ -30,5 +30,5 @@ c_havok_axis_sweep::~c_havok_axis_sweep()
 		entries[i].~s_havok_sweep_grid_entry();
 	}
 	s_havok_sweep_grid_entry *block = entries;
-	g_havok_block_allocator->release(block);
+	g_havok_block_allocator->deallocate(block);
 }

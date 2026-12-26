@@ -9,22 +9,8 @@
 #include "real_math_types.h"
 #include "material_records_storage.h"
 
-/* Submitting an object and its children can start a camouflage or overlay group. */
-enum e_depth_group_type
-{
-	_depth_group_camouflage = 1,  /* drawn over a copy of the screen, several groups at once */
-	_depth_group_overlay = 3,  /* with an overlay from a function of the object, one by one */
-};
-
-/* The tail of s_visible_geometry_globals, starting at entries. The count reaches one past
-   the highest group index seen, even when some indices were skipped. */
-struct s_depth_groups_storage
-{
-	s_transparent_depth_group entries[k_depth_group_limit];
-	long entry_count;
-};
-
-CHECK_OFFSET(s_depth_groups_storage, entry_count, 0x480);
+/* The depth groups start at entries, with their count immediately after the last slot. */
+CHECK_LAYOUT(offsetof(s_visible_geometry_globals, entry_count) - offsetof(s_visible_geometry_globals, entries) == 0x480);
 CHECK_LAYOUT(offsetof(s_visible_geometry_globals, entries) == 0x4c152c - 0x4c0b78 &&
 	offsetof(s_visible_geometry_globals, entry_count) == 0x4c19ac - 0x4c0b78);
 

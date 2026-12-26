@@ -60,7 +60,7 @@ void c_motion_dispatch::set_mass(float mass)
 void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {
 	__m128 zero = _mm_setzero_ps();
-	out->kind = 2;
+	out->kind = k_havok_solver_body_kind;
 	out->rows[2] = zero;
 	out->rows[3] = world_centre_and_fraction;
 	out->rows[1] = world_angular_velocity;
@@ -71,8 +71,8 @@ void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *step, __m
 	out->component(4, 0) = 1.0f;
 	out->component(5, 1) = 1.0f;
 	out->component(6, 2) = 1.0f;
-	out->enabled = 1;
-	return (char *)out + 0x80;
+	out->axes_already_local_byte = 1;
+	return (char *)out + (long)sizeof(s_havok_motion_output);
 }
 
 // Moving the local centre preserves the inverse mass and the current sweep fraction.
@@ -81,7 +81,7 @@ void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *step, __m
 void c_motion_dispatch::set_local_centre(__m128 const *local_centre)
 {
 	float &angular_sweep_distance = previous_centre_and_sweep.m128_f32[3];
-	angular_sweep_distance += 1000000.0f;
+	angular_sweep_distance += k_havok_direct_sweep_increment;
 	float inverse_mass = local_centre_inverse_mass.m128_f32[3];
 	local_centre_inverse_mass = *local_centre;
 	local_centre_inverse_mass.m128_f32[3] = inverse_mass;
@@ -99,14 +99,14 @@ void c_motion_dispatch::store_position(__m128 const *new_position)
 	((c_transformed_point *)&world_centre_and_fraction)->transform(&transform_rotation, &local_centre_inverse_mass);
 	previous_centre_and_sweep = world_centre_and_fraction;
 	float &angular_sweep_distance = previous_centre_and_sweep.m128_f32[3];
-	angular_sweep_distance += 1000000.0f;
+	angular_sweep_distance += k_havok_direct_sweep_increment;
 	world_centre_and_fraction.m128_f32[3] = 0.0f;
 }
 
 // @retail 0x3197f0
 void c_motion_dispatch::set_rotation(__m128 const *orientation)
 {
-	previous_centre_and_sweep.m128_f32[3] += 1000000.0f;
+	previous_centre_and_sweep.m128_f32[3] += k_havok_direct_sweep_increment;
 	rotation = *orientation;
 	s_havok_query_transform *transform = (s_havok_query_transform *)&transform_rotation;
 	((s_havok_motion_rotation_matrix *)&transform->rotation)->havok_rotation_from_quaternion(&rotation);
@@ -121,7 +121,7 @@ void c_motion_dispatch::set_rotation(__m128 const *orientation)
 void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 const *orientation)
 {
 	s_havok_query_transform *transform = (s_havok_query_transform *)&transform_rotation;
-	previous_centre_and_sweep.m128_f32[3] += 1000000.0f;
+	previous_centre_and_sweep.m128_f32[3] += k_havok_direct_sweep_increment;
 	rotation = *orientation;
 	((s_havok_motion_rotation_matrix *)&transform->rotation)->havok_rotation_from_quaternion(&rotation);
 	transform->translation = *position;
@@ -161,9 +161,9 @@ void c_havok_keyframed_motion::integrate(s_havok_motion_step const *step)
 }
 
 // @retail 0x319490
-void const *c_havok_keyframed_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
+void const *c_havok_keyframed_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result)
 {
 	HAVOK_KEYFRAMED_INTEGRATE_POSE
-	return (char *)result+0x80;
+	return (char *)result + (long)sizeof(s_havok_motion_output);
 }
 #undef HAVOK_KEYFRAMED_INTEGRATE_POSE

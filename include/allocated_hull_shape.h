@@ -5,21 +5,18 @@
 #define ALLOCATED_HULL_SHAPE_H
 
 #include "allocated_shape_queries.h"
+#include "havok_shape_type_names.h"
 #include "convex_hull_shape.h"
 #include "havok_growable_array.h"
 #include "layout_checks.h"
 
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_hull_block_lane_mask 3
 #define k_hull_block_index_shift 2
 
 enum
 {
 	_havok_allocation_tag_array = 0x12,
-	_havok_memory_tag_shape = 0x22,
-	_havok_shape_kind_convex = 1,
-	_havok_shape_kind_convex_hull = 8
+	_havok_memory_tag_shape = 0x22
 };
 
 /* The shapes below release their storage using the allocation size in the block header. */
@@ -142,7 +139,7 @@ public:
 		: c_shape_query_base(info), radius(info.radius) {}
 
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return _havok_shape_kind_convex; }
+	virtual long shape_kind() const { return _havok_shape_type_convex; }
 
 	/* Largest vertex projection along direction plus the rounding radius. */
 	virtual float reach(__m128 const &direction) const;
@@ -182,7 +179,7 @@ struct c_shape_arrays : c_allocated_convex_shape
 	   The bounds calculation reads the first point even when count is zero. */
 	void havok_hull_set_vertices(float const *points, long stride_bytes, long count);
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return _havok_shape_kind_convex_hull; }
+	virtual long shape_kind() const { return _havok_shape_type_convex_hull; }
 
 	/* Enclose the transformed shape with the given extra tolerance. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;

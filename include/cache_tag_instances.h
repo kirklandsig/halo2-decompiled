@@ -4,9 +4,7 @@
 #define CACHE_TAG_INSTANCES_H
 
 #include "layout_checks.h"
-
-/* The low word of a tag index selects its slot in the map. */
-#define k_tag_index_mask 0xffff
+#include "tag_links.h"
 
 /* The loader reads the tag group, full index and untyped address. In globals.h,
    s_tag_instance gives the same address a type for each reader. */

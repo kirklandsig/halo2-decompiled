@@ -79,9 +79,9 @@ void entry_table_flush_updates(c_simulation_entity_database *table)
 	}
 }
 
-// The simulation watcher leaves permission to send to the other owners of the channel.
+// The simulation watcher leaves permission to retry a connection to the other owners of the channel.
 // @retail 0x843e0
-bool c_lifecycle_watcher::channel_may_send(long channel_index, long force)
+bool c_lifecycle_watcher::channel_may_retry_connection(long channel_index, long force)
 {
 	return false;
 }

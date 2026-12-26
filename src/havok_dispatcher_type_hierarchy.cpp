@@ -2,28 +2,13 @@
 // The dispatcher groups shape types that can share collision handlers.
 // It also holds a reference to each response object in its table.
 
+#include "havok_shape_type_names.h"
 #include "havok_agent_table.h"
 #include "havok_dispatcher_type_hierarchy.h"
 
 enum
 {
 	k_havok_response_type_count = 8
-};
-
-enum e_havok_shape_type
-{
-	_havok_shape_type_convex = 1,
-	_havok_shape_type_collection = 2,
-	_havok_shape_type_tree = 3,
-	_havok_shape_type_sphere = 4,
-	_havok_shape_type_triangle = 5,
-	_havok_shape_type_box = 6,
-	_havok_shape_type_capsule = 7,
-	_havok_shape_type_convex_hull = 8,
-	_havok_shape_type_list = 10,
-	_havok_shape_type_height_field = 13,
-	_havok_shape_type_mopp = 19,
-	_havok_shape_type_convex_sweep = 23
 };
 
 // Each occupied slot releases one reference, even when several slots share an object.
@@ -59,14 +44,13 @@ void __cdecl havok_register_default_alternate_types(s_havok_collision_dispatcher
 	table->havok_dispatcher_add_alternate_type(_havok_shape_type_convex_hull, _havok_shape_type_convex);
 	table->havok_dispatcher_add_alternate_type(_havok_shape_type_convex_sweep, _havok_shape_type_convex);
 
-	// Type 0xb is the triangle collection.
-	table->havok_dispatcher_add_alternate_type(0xb, _havok_shape_type_collection);
+	table->havok_dispatcher_add_alternate_type(_havok_shape_type_triangle_collection, _havok_shape_type_collection);
 	table->havok_dispatcher_add_alternate_type(_havok_shape_type_list, _havok_shape_type_collection);
 	table->havok_dispatcher_add_alternate_type(_havok_shape_type_mopp, _havok_shape_type_tree);
 
-	// Convex shapes also use sphere representation handlers. Planes (0x12) and sampled
-	// height fields (0xe) use the height field handlers.
-	table->havok_dispatcher_add_alternate_type(_havok_shape_type_convex, 0x10);
-	table->havok_dispatcher_add_alternate_type(0x12, _havok_shape_type_height_field);
-	table->havok_dispatcher_add_alternate_type(0xe, _havok_shape_type_height_field);
+	// Convex shapes also use sphere representation handlers. Planes and sampled height fields
+	// use the height field handlers.
+	table->havok_dispatcher_add_alternate_type(_havok_shape_type_convex, _havok_shape_type_sphere_rep);
+	table->havok_dispatcher_add_alternate_type(_havok_shape_type_plane, _havok_shape_type_height_field);
+	table->havok_dispatcher_add_alternate_type(_havok_shape_type_sampled_height_field, _havok_shape_type_height_field);
 }

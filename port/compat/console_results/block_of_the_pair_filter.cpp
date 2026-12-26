@@ -17,7 +17,7 @@ s_havok_collision_dispatcher::s_havok_collision_dispatcher(void *entry, c_havok_
 }
 
 c_havok_simulation_island::c_havok_simulation_island(long)
-	: dirty(false), is_awake(false), successful_check_count(false), can_add_pairs_directly(false)
+	: dirty(false), is_awake(false), successful_check_count(0), can_add_pairs_directly(false)
 {
 }
 
@@ -38,7 +38,7 @@ static void port_test(void)
 	static __m128 description[sizeof(s_havok_world_settings) / sizeof(__m128) + 1];
 
 	port_make_memory();
-	c_havok_world *world = ::new (room) c_havok_world(*(s_havok_world_settings *)description, 0x4f4c);
+	c_havok_world *world = ::new (room) c_havok_world(*(s_havok_world_settings *)description, k_havok_world_version);
 
 	port_check_block(world->pair_filter, 8, 4, "the world's pair filter");
 }

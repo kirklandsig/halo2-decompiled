@@ -8,7 +8,22 @@
 enum { k_havok_box_corner_flip_table_size = 7 };
 
 struct s_havok_triangle_measures;
-struct s_havok_triangle_planes;
+
+/* Each column holds one coordinate of all three edge normals and the face normal.
+   The last column adds the offset for the edge opposite corner zero. */
+struct s_havok_triangle_plane_column
+{
+	__m128 value;
+
+	void set_cross(__m128 const &a, __m128 const &b);
+};
+
+struct s_havok_triangle_planes
+{
+	s_havok_triangle_plane_column columns[4];
+
+	s_havok_triangle_plane_column &column(int index) { return columns[index]; }
+};
 
 /* Box contact tests XOR these masks with a corner key. The zero mask includes the starting corner. */
 extern const unsigned short g_havok_box_corner_flip_table[k_havok_box_corner_flip_table_size];

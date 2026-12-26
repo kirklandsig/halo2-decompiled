@@ -1,18 +1,11 @@
 // @flags /O2 /GL-
 // Havok writes the inverse of a rigid transform to a separate destination.
 // Composition can replace the left operand.
+#include "havok_matrix_transpose.h"
 #include "havok_components.h"
 #include "havok_shape_extents.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
-
-class c_havok_transposed_matrix
-{
-public:
-	float rows[3][4];
-
-	void set_transpose(const c_havok_transposed_matrix &other);
-};
 
 // The transposed rotation takes the negated translation back into local space.
 // The input must be separate from the result because the transpose still reads the original columns.

@@ -1,19 +1,10 @@
 // @flags /O2 /GL- /GX
 // The ordinary narrow phase sends only nonempty contact lists to the pair's handler.
 // The alternative pass in havok_contact_time_search.cpp also delivers empty results.
-#include "havok_referenced_objects.h"
+#include "havok_contact_stack_storage.h"
 #include "havok_timer_marks.h"
 #include "havok_collision_listeners.h"
 
-enum
-{
-	k_contact_buffer_entry_size = 0x30,
-	k_narrow_phase_initial_contact_capacity = 0x40,
-	_havok_allocation_tag_array = 0x12
-};
-
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_collidable_endpoint_offset 0x10
 
 __forceinline void havok_narrow_phase_add_timer(char const *label)
@@ -33,39 +24,6 @@ __forceinline void havok_narrow_phase_add_timer(char const *label)
 		g_havok_timing_buffer_cursor = (char *)(mark + 1);
 	}
 }
-
-struct s_havok_contact_buffer_entry
-{
-	char bytes[k_contact_buffer_entry_size];
-};
-
-struct s_havok_contact_scratch_array
-{
-	s_havok_contact_buffer_entry *data;
-	long size;
-	unsigned long capacity_and_flags;
-
-	s_havok_contact_scratch_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
-	~s_havok_contact_scratch_array()
-	{
-		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
-		{
-			g_havok_block_allocator->release_block(data,
-				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_contact_buffer_entry),
-				_havok_allocation_tag_array);
-		}
-	}
-};
-
-struct s_havok_stack_contact_array : s_havok_contact_scratch_array
-{
-	s_havok_contact_buffer_entry *stack_block;
-	long stack_capacity;
-
-	// havok_contact_stack_storage.cpp allocates 48-byte entries from the allocator's stack.
-	s_havok_stack_contact_array(long capacity);
-	~s_havok_stack_contact_array();
-};
 
 struct s_havok_narrow_phase_output
 {
@@ -102,7 +60,7 @@ struct s_havok_narrow_phase_pair
 	char *a;
 	char *b;
 	c_havok_narrow_phase_agent *agent;
-	long field_c;
+	long search_step;
 };
 
 struct s_havok_narrow_phase_settings
@@ -134,7 +92,7 @@ void c_havok_island_collision_detection::havok_narrow_phase_collide_pairs(void c
 	havok_narrow_phase_add_timer("TtNarrowPhase");
 	{
 		__declspec(align(16)) s_havok_narrow_phase_output contacts;
-		s_havok_stack_contact_array results(k_narrow_phase_initial_contact_capacity);
+		s_havok_stack_contact_array results(k_initial_contact_buffer_capacity);
 		s_havok_narrow_phase_pair *pair = pairs;
 		int const count = pair_count;
 		contacts.results = &results;

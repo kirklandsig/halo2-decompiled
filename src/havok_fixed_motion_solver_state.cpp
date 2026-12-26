@@ -27,7 +27,7 @@ __forceinline void c_havok_keyframed_motion::inertia(__m128 *rows) const
 void *c_havok_fixed_motion::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {
 	__m128 zero = _mm_setzero_ps();
-	out->kind = 2;
+	out->kind = k_havok_solver_body_kind;
 	out->rows[2] = zero;
 	out->rows[0] = zero;
 	out->rows[1] = zero;
@@ -39,16 +39,16 @@ void *c_havok_fixed_motion::write_state(s_havok_motion_step const *step, __m128 
 // Reading and writing must advance by the same 128 bytes even though no velocity is applied.
 CHECK_SIZE(s_havok_motion_output, 0x80);
 
-void const *c_havok_fixed_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result)
+void const *c_havok_fixed_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result)
 {
 	return next_result(step, scale, (char const *)result);
 }
 
 // Clearing the source leaves the previously copied centres and sweep radius in place.
 // @retail 0x31a7b0
-void c_havok_keyframed_motion::set_source(c_havok_keyframed_motion *new_source)
+void c_havok_keyframed_motion::set_source(c_motion_dispatch *new_source)
 {
-	source = new_source;
+	saved_dynamic_motion = new_source;
 	if (new_source)
 	{
 		sweep_radius = new_source->sweep_radius;

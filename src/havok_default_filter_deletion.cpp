@@ -70,7 +70,7 @@ c_havok_default_collision_filter *c_havok_default_collision_filter::havok_defaul
 	havok_collision_filter_destroy_bases((c_havok_collision_filter_bases *)this);
 	if (flags & k_destroy_release_storage_flag)
 	{
-		g_havok_block_allocator->release_block(this, memory_size, _havok_allocation_tag_collision);
+		g_havok_block_allocator->release_block(this, size_and_flags, _havok_allocation_tag_collision);
 	}
 	return this;
 }

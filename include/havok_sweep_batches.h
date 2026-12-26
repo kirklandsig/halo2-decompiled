@@ -5,6 +5,32 @@
 
 #include "havok_axis_sweep.h"
 
+/* The editor reads the start of two index stacks as the slots to remove and the new box indices. */
+struct s_havok_removed_slots
+{
+	unsigned short *indices;
+	long count;
+};
+
+/* Each old box index selects its position after compaction. */
+struct s_havok_box_renumbering
+{
+	unsigned short *new_index;
+};
+
+/* Batch edits read the capacity of s_havok_sweep_axis as an unsigned word. */
+class c_havok_sweep_axis_editor
+{
+public:
+	s_havok_sweep_endpoint *data;
+	long size;
+	unsigned long capacity_and_flags;
+
+	void havok_sweep_axis_merge_runs(char *objects, long first_count, long second_count, long axis);
+	void havok_sweep_axis_remove_slots(char *objects, s_havok_removed_slots *removed,
+		long axis, s_havok_box_renumbering const *renumbering);
+};
+
 /* Each owner points to the current sweep index of its box. */
 struct s_havok_sweep_owner_array
 {

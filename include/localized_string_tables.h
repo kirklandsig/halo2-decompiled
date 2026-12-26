@@ -3,39 +3,12 @@
 #ifndef LOCALIZED_STRING_TABLES_H
 #define LOCALIZED_STRING_TABLES_H
 
-#include "base_definitions.h"
-#include "layout_checks.h"
+#include "localized_string_table_records.h"
 
 /* UTF-16 code units including the terminator. */
 enum { k_localized_text_capacity = 0x100 };
 
-/* The offset counts bytes from the start of the table's UTF-8 data. */
-struct s_string_reference
-{
-	long string_handle;
-	long offset;
-};
-
-/* The strings of one language, with separate cache offsets for the references and the text */
-struct s_string_table
-{
-	s_string_reference *references;
-	char *data;
-	long count;  /* Number of string references. */
-	long data_size;  /* Bytes of UTF-8 text. */
-	long references_offset;  /* Byte offsets in the cache file. */
-	long data_offset;
-	bool loaded;
-	byte unknown19[3];
-};
-CHECK_SIZE(s_string_table, 0x1c);
-
-/* The globals tag has one table per language. The one-element array marks the start of the tables. */
-struct s_string_table_globals
-{
-	byte unknown000[0x188];
-	s_string_table tables[1];
-};
+struct s_string_table;  /* See localized_string_table_records.h for the tables in the globals tag. */
 
 /* A list tag stores a range of references per language, starting with the first range shown here. */
 struct s_unicode_string_list

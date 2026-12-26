@@ -4,6 +4,7 @@
 #ifndef HAVOK_SIMULATION_ISLAND_H
 #define HAVOK_SIMULATION_ISLAND_H
 
+#include "havok_overlap_pair.h"
 #include "pair_island_recorder.h"
 #include "havok_constraint_info.h"
 #include "layout_checks.h"
@@ -11,7 +12,6 @@
 enum
 {
 	k_havok_island_inline_capacity = 1,
-	k_havok_agent_entry_words = 4,
 	k_havok_island_memory_class = 0x2d
 };
 
@@ -21,7 +21,7 @@ struct s_havok_island_allocation_header;
 /* Return the block using the size recorded before island construction. */
 void __cdecl havok_simulation_island_free_block(s_havok_island_allocation_header *island);
 
-/* A byte in the island state. The strict sleep test uses one such byte as a count. */
+/* A byte in the island state. */
 struct s_havok_island_state_flag
 {
 	char value;
@@ -53,23 +53,21 @@ inline void havok_island_free_array(void *data, long size)
 		} \
 	};
 
-/* Two endpoint addresses queued by the island for a later broad phase update. */
-struct s_havok_island_overlap_pair
-{
-	long first;
-	long second;
-};
-
-/* One cached overlap. The four words hold two endpoint addresses, the agent and the first-contact
+/* The merge, listener and time search views give these pointers their respective interfaces.
+   One cached overlap. The four words hold two endpoint addresses, the agent and the first-contact
    search step. Zero starts at the base tolerance. Negative steps skip the time search. */
 struct s_havok_island_agent_entry
 {
-	float terms[k_havok_agent_entry_words];
+	void *first;
+	void *second;
+	void *agent;
+	long search_step;
 };
+CHECK_SIZE(s_havok_island_agent_entry, 0x10);
 
 HAVOK_ISLAND_ARRAY(havok_island_actions, long)
 HAVOK_ISLAND_ARRAY(havok_island_agents, s_havok_island_agent_entry)
-HAVOK_ISLAND_ARRAY(island_overlap_pairs, s_havok_island_overlap_pair)
+HAVOK_ISLAND_ARRAY(island_overlap_pairs, s_havok_stack_pair_entry)
 
 /* The first four-byte body entry fits inside the array object. */
 struct s_havok_island_body_array
@@ -194,13 +192,15 @@ public:
 	s_havok_island_state_flag is_awake;
 	char unknown2a[2];
 	/* The sixth unanimous strict vote permits sleep and resets the count. A failed vote leaves it intact. */
-	s_havok_island_state_flag successful_check_count;
+	char successful_check_count;
 	char unknown2d[3];
 	/* Other islands queue new overlaps here after integration or waking, until this island finishes its sweep. */
 	s_havok_island_state_flag can_add_pairs_directly;
 	char unknown31[3];
-	long short_deactivation_time; /* Seconds accumulated for the strict test, stored as float bits. */
-	long long_deactivation_time; /* Seconds accumulated for the relaxed test, stored as float bits. */
+	/* Reset both as words to match the original code. c_havok_island_deactivation_timers
+	   accumulates seconds in these same fields as floats. */
+	long short_deactivation_time; /* Seconds accumulated for the strict test. */
+	long long_deactivation_time; /* Seconds accumulated for the relaxed test. */
 
 	s_havok_island_body_array bodies;
 	havok_island_actions actions;

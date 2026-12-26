@@ -100,8 +100,8 @@ struct s_player_update
 	long betrayer_slot_index;
 	word respawn_seconds;
 	byte has_vehicle_entry_ban;
-	byte is_active_in_game;
-	byte is_sitting_out;
+	byte connected;
+	byte respawn_held;
 	byte unknown25;
 	word connection_statistics[k_connection_statistics_words];
 };
@@ -366,11 +366,11 @@ long c_game_engine::get_player_status_message(long player_index, byte *allow_ove
 
 // Sets the sent state of a player to its first values: a speed factor of 1, no last betrayer and all else 0.
 // @retail 0x24de50
-void c_game_engine::initialize_player_state(long player_slot, long state_size, real *state)
+void c_game_engine::initialize_player_state(long player_slot, long state_size, s_player_update *state)
 {
 	memset(state, 0, sizeof(s_player_update));
-	((s_player_update *)state)->speed_scale = 1.0f;
-	((s_player_update *)state)->betrayer_slot_index = NONE;
+	state->speed_scale = 1.0f;
+	state->betrayer_slot_index = NONE;
 }
 
 // Sets the sent state of the match to its first values: all 0, and no designator given to a team.
@@ -541,16 +541,16 @@ bool c_game_engine::apply_player_update(short player_slot, dword mask, long stat
 			else
 				player->flags_word &= ~(long)k_player_vehicle_ban_flag;
 		}
-		if (mask & k_player_update_active_flag)
+		if (mask & k_player_update_connected_flag)
 		{
-			if (update->is_active_in_game)
+			if (update->connected)
 				player->flags_word |= (long)k_player_connected_flag;
 			else
 				player->flags_word &= ~(long)k_player_connected_flag;
 		}
-		if (mask & k_player_update_sitting_out_flag)
+		if (mask & k_player_update_respawn_hold_flag)
 		{
-			if (update->is_sitting_out)
+			if (update->respawn_held)
 				player->flags_word |= (long)k_player_respawn_hold_flag;
 			else
 				player->flags_word &= ~(long)k_player_respawn_hold_flag;
@@ -562,7 +562,7 @@ bool c_game_engine::apply_player_update(short player_slot, dword mask, long stat
 
 // The flag and bomb modes accept zero in this same slot.
 // @retail 0x2bc1a0
-bool c_kill_scoring_engine::v4(long selector)
+bool c_kill_scoring_engine::accepts_selector(long selector)
 {
 	bool result = false;
 

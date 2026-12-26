@@ -9,6 +9,15 @@
 #include "hud_widgets.h"
 #include "layout_checks.h"
 
+enum { k_player_icon_opacity_input = 3 };
+
+enum
+{
+	k_widget_shader_stage = 1
+};
+
+#define k_widget_shader_scale 100.0f
+
 /* new_hud_allocate_state clears these inputs at the start of a game. */
 struct s_shader_player_values
 {

@@ -49,7 +49,7 @@ public:
 	char unknown0[0x2c];
 	float inverse_mass;
 	char unknown30[0x40];
-	__m128 balance_point;
+	__m128 world_centre_and_fraction;
 	hkRotation rotation;
 	char unknownb0[0x30];
 	s_havok_principal_inverse_inertia diagonal;

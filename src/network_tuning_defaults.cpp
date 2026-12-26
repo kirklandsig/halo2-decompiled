@@ -269,7 +269,7 @@ void network_configuration_set_entity_creation_defaults()
 	ENTITY_DEFAULTS[_simulation_entity_juggernaut_globals].fixed_creation_priority = 0.7f;
 	ENTITY_DEFAULTS[_simulation_entity_statborg].fixed_creation_priority = 0.7f;
 
-	// The remaining entity types use a priority range and distance limit.
+	// The remaining types have priority ranges. Distance matters only for entities with a live object.
 	ENTITY_DEFAULTS[_simulation_entity_game_engine_player].minimum_creation_priority = 0.5f;
 	ENTITY_DEFAULTS[_simulation_entity_game_engine_player].maximum_creation_priority = 0.8f;
 	ENTITY_DEFAULTS[_simulation_entity_game_engine_player].creation_maximum_distance = k_simulation_priority_distance;

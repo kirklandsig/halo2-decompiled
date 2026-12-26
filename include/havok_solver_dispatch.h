@@ -23,9 +23,6 @@ struct s_havok_solver_step
 	float inverse_iteration_count;
 };
 
-/* The kinds of a body's record. Every motion writes the first; the second ends the list. */
-#define k_havok_solver_body_kind 2
-#define k_havok_solver_body_end_kind 3
 #define k_havok_solver_body_size 0x80
 
 /* One body while the solver works on it. It is the record that the body's motion wrote (s_havok_motion_output): when

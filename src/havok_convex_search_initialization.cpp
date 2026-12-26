@@ -4,6 +4,7 @@
 
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
+#include "havok_convex_search.h"
 #include "havok_text_stream.h"
 #include "havok_output_streams.h"
 
@@ -85,7 +86,7 @@ public:
 	virtual void support(__m128 const *direction, s_havok_tagged_support_vertex *out) const {}
 	virtual void slot_13() {}
 	// Slot 14 supplies the shape's first vertex. For a box this is the positive corner.
-	virtual void centre(__m128 *out) const {}
+	virtual void get_first_vertex(__m128 *out) const {}
 	// The search uses a signed corner limit. A sphere returns 1, a capsule 2 and a triangle 3.
 	// A return value of -1 means there is no limit.
 	virtual signed char vertex_limit() const { return 0; }
@@ -119,31 +120,15 @@ inline __m128 havok_convex_seed_cross3(__m128 const &a, __m128 const &b)
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
 }
 
-struct s_havok_convex_search_state
-{
-	unsigned short first_id;
-	unsigned short second_id;
-	unsigned short third_id;
-	unsigned short fourth_id;
-	bool first_count;
-	unsigned char second_count;
-	// The two counts above start at one or three. The signed limits below govern later additions.
-	signed char first_vertex_limit;
-	signed char second_vertex_limit;
-
-	void start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform);
-	void havok_convex_start_triangle_search(c_havok_pair_support_shape const *first, s_havok_pair_search_triangle const *triangle, c_query_transform const *transform);
-};
-
 // Use the line between the shapes' first vertices for the first support query.
 // From the second shape's first vertex, search back toward the support point just found.
 // @retail 0x2fefd0
 void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform)
 {
 	__m128 first_reference_vertex;
-	first->centre(&first_reference_vertex);
+	first->get_first_vertex(&first_reference_vertex);
 	__m128 second_reference_vertex;
-	second->centre(&second_reference_vertex);
+	second->get_first_vertex(&second_reference_vertex);
 	c_transformed_point second_reference_in_first;
 	second_reference_in_first.transform(transform, &second_reference_vertex);
 	__m128 direction = _mm_sub_ps(second_reference_in_first.value, first_reference_vertex);
@@ -159,8 +144,8 @@ void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first,
 	second_id = second_vertex.vertex.id;
 	third_id = k_havok_unused_vertex_id;
 	fourth_id = k_havok_unused_vertex_id;
-	first_count = true;
-	second_count = true;
+	first_count = 1;
+	second_count = 1;
 	first_vertex_limit = first->vertex_limit();
 	second_vertex_limit = second->vertex_limit();
 }
@@ -187,7 +172,7 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 	__m128 normal = havok_convex_seed_cross3(edge_01, edge_12);
 
 	__m128 first_reference_vertex;
-	first->centre(&first_reference_vertex);
+	first->get_first_vertex(&first_reference_vertex);
 	__m128 const product = _mm_mul_ps(_mm_sub_ps(first_reference_vertex, corners[0].value), normal);
 	if (_mm_movemask_ps(_mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
 		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product))) & 1)
@@ -197,7 +182,7 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 	s_havok_tagged_support_vertex vertex;
 	first->support(&normal, &vertex);
 	first_id = vertex.vertex.id;
-	first_count = true;
+	first_count = 1;
 	second_count = k_triangle_corner_count;
 	first_vertex_limit = first->vertex_limit();
 	second_vertex_limit = k_triangle_corner_count;

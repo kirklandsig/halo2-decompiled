@@ -6,6 +6,14 @@
 
 #include "base_definitions.h"
 
+/* A door can still close on its timer when automatic opening is off. */
+#define k_machine_not_automatic_flag 1
+#define k_machine_disable_automatic_closing_flag 2
+#define k_machine_one_sided_flag 4
+#define k_machine_one_sided_for_player_flag 8
+// In device_export_function this clears _device_function_locked just as a fully open door does.
+#define k_machine_lock_override_flag 0x10
+
 struct s_animation_frame_event;
 struct s_machine_type_definition;
 

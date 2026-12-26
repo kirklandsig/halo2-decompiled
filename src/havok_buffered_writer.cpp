@@ -4,11 +4,6 @@
 #include "havok_buffered_writer.h"
 #include "havok_reference.h"
 
-enum e_havok_memory_tag
-{
-	_havok_memory_tag_stream = 0x15
-};
-
 enum
 {
 	k_buffered_writer_alignment = 0x40
@@ -38,7 +33,7 @@ c_havok_buffered_writer::~c_havok_buffered_writer()
 	}
 	if (owns_buffer)
 	{
-		g_havok_block_allocator->release_aligned(buffer);
+		g_havok_block_allocator->deallocate_aligned(buffer);
 	}
 }
 
@@ -54,7 +49,7 @@ c_havok_buffered_writer::c_havok_buffered_writer(c_havok_stream_writer *stream_,
 	{
 		stream->reference_count++;
 	}
-	buffer = (char *)g_havok_block_allocator->allocate_aligned(k_buffered_writer_alignment, capacity_, _havok_memory_tag_stream);
+	buffer = (char *)g_havok_block_allocator->allocate_aligned(k_buffered_writer_alignment, capacity_, k_havok_stream_memory_class);
 	capacity = capacity_;
 	size = 0;
 }

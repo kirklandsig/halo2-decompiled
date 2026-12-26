@@ -11,16 +11,7 @@
 #include "layout_checks.h"
 #include "ray_part_queries.h"
 #include "havok_flip_collectors.h"
-
-#define k_havok_ray_contact_inline_capacity 0x80000004
-enum { k_havok_inline_ray_contacts = 4 };
-
-/* The agent constructor needs only the number of rays in the shape. */
-struct s_havok_multiray_shape
-{
-	char field_0[0x14];
-	long ray_count;
-};
+#include "havok_multiray_shape.h"
 
 /* The first field of the body supplied by the dispatcher points to the multiray shape. */
 struct s_havok_multiray_body
@@ -28,25 +19,18 @@ struct s_havok_multiray_body
 	s_havok_multiray_shape const *shape;
 };
 
-/* The agent clears active for each ray. Updates use s_havok_multiray_contact_entry to store the contact ID. */
-struct s_havok_ray_contact_entry
-{
-	char active;
-	char field_1[3]; /* The final two bytes hold the ID while active. */
-};
-
 /* The first four entries fit inside the array. The high bit of the capacity marks storage
    that the destructor must leave alone. */
 struct s_havok_ray_contact_array
 {
-	HAVOK_GROWABLE_ARRAY_MEMBERS(s_havok_ray_contact_entry)
-	s_havok_ray_contact_entry embedded[k_havok_inline_ray_contacts];
+	HAVOK_GROWABLE_ARRAY_MEMBERS(s_havok_multiray_contact_entry)
+	s_havok_multiray_contact_entry embedded[k_havok_inline_ray_contacts];
 
 	s_havok_ray_contact_array()
 	{
 		data = embedded;
 		size = 0;
-		capacity_and_flags = k_havok_ray_contact_inline_capacity;
+		capacity_and_flags = k_havok_growable_unowned_flag | k_havok_inline_ray_contacts;
 	}
 	~s_havok_ray_contact_array()
 	{
@@ -54,7 +38,7 @@ struct s_havok_ray_contact_array
 		{
 			g_havok_block_allocator->release_block(data,
 				(capacity_and_flags & k_havok_growable_capacity_mask) *
-					sizeof(s_havok_ray_contact_entry),
+					sizeof(s_havok_multiray_contact_entry),
 				k_havok_growable_array_tag);
 		}
 	}
@@ -64,7 +48,7 @@ struct s_havok_ray_contact_array
 class c_ray_pair_storage : public c_sized_reference_base
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_pair_agent_tag, s_havok_pair_agent_block, havok_pair_agent_free_block)
+	REFERENCED_NEW_WITH_RELEASE(k_havok_pair_agent_memory_class, s_havok_pair_agent_block, havok_pair_agent_free_block)
 	explicit c_ray_pair_storage(long manager)
 		: c_sized_reference_base(c_havok_referenced_object::preserve_reference()), contact_manager(manager) {}
 	long contact_manager;
@@ -164,8 +148,8 @@ public:
 	virtual void is_swapped(bool *result) { c_havok_pair_order_query::havok_pair_agent_is_swapped(result); }
 };
 
+CHECK_OFFSET(s_havok_multiray_contact_entry, id, 2);
 CHECK_SIZE(c_havok_multiray_convex_agent, 0x28);
 CHECK_LAYOUT(offsetof(c_havok_multiray_convex_agent, parts) == offsetof(c_havok_multiray_update_view, entries));
-CHECK_SIZE(s_havok_ray_contact_entry, sizeof(s_havok_multiray_contact_entry));
 
 #endif

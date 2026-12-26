@@ -10,11 +10,11 @@
 #include "havok_world_body_access.h"
 #include "layout_checks.h"
 
-enum { k_havok_entity_allocation_tag = 0x28 };
-
 struct s_havok_body_description;
 
-/* The rigid body uses this view for allocation and the registry methods. */
+/* The rigid body supplies the fields after the vtable in havok_body_motion_entity.h.
+   The deleting destructor uses havok_entity_free_block. The constructor and destructor in
+   havok_entity_lifetime.cpp also need the base and the entity's member arrays. */
 class c_havok_physics_entity
 {
 public:

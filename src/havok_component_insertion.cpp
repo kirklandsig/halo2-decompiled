@@ -27,7 +27,7 @@ public:
 	virtual s_havok_sleep_test_result havok_body_can_sleep_relaxed(void *body);
 	static void operator delete(void *block)
 	{
-		g_havok_memory_allocator->release_block((long)block, ((c_havok_object_deactivator *)block)->size_and_flags, 0x26);
+		g_havok_memory_allocator->release_block((long)block, ((c_havok_object_deactivator *)block)->size_and_flags, k_havok_deactivator_tag);
 	}
 };
 
@@ -76,12 +76,12 @@ void havok_component_add_to_world(s_havok_component *component)
  {
   __declspec(align(16)) hkRigidBody *body = component->rigid_bodies.data[body_index].rigid_body;
   ((s_havok_body_activation_listeners *)body)->havok_body_add_activation_listener(g_havok_component_listener);
-  // Fixed and keyframed bodies (kind 6 for keyframed) skip contact reports.
-  // The contact listener starts four bytes into the shared listener. A zero delay reports every step.
-  if (TEST_FIELD_BIT(component->tracks_contacts) && !body->m_fixed && body->m_motion->kind_code() != 6)
+  // Fixed and keyframed bodies skip contact reports.
+  // A zero delay reports every step.
+  if (TEST_FIELD_BIT(component->tracks_contacts) && !body->m_fixed && body->m_motion->kind_code() != _havok_motion_kind_keyframed)
   {
    ((s_havok_body_observer_list *)body)->havok_body_add_contact_listener(
-    (long)(g_havok_component_listener ? g_havok_component_listener + 4 : NULL));
+    (long)(g_havok_component_listener ? g_havok_component_listener + k_contact_listener_offset : NULL));
    *(word *)((byte *)body + 0x5c) = 0;
   }
   havok_world_add_entity(body, TEST_FIELD_BIT((object->rigid_body_flags >> 8) & 1));
@@ -90,7 +90,7 @@ void havok_component_add_to_world(s_havok_component *component)
 
   // Give each body its own sleep tests, scaled by the physics model when present.
   c_havok_object_deactivator *deactivator =
-   (c_havok_object_deactivator *)((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x70, 0x26);
+   (c_havok_object_deactivator *)((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x70, k_havok_deactivator_tag);
   deactivator->size_and_flags = 0x70;
   long object_index = component->object_index;
   deactivator = ::new(deactivator) c_havok_object_deactivator((hkEntity *)body, object_index);
@@ -127,5 +127,5 @@ void havok_component_add_to_world(s_havok_component *component)
    component->constraints.data[constraint_index].constraint);
 
  // Set is_in_world and clear the same bit that on_entity_activated clears when a body wakes.
- component->flags = (component->flags & ~8) | 0x20;
+ component->flags = (component->flags & ~8) | k_havok_component_in_world_flag;
 }

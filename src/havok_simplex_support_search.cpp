@@ -2,7 +2,8 @@
 // The penetration search builds a simplex from differences between support points on two shapes.
 // It starts with the offset between the shapes and searches along new directions as the simplex grows.
 #include <math.h>
-#include <xmmintrin.h>
+#include "havok_simplex_support_vertex.h"
+#include "havok_shape_penetration_test.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
@@ -21,7 +22,7 @@ struct s_havok_simplex_vector
 	operator __m128() const { return value; }
 };
 
-// Each shape supplies a point in its own frame. The search also needs the second point in the first frame.
+// The search wraps the vectors of s_havok_simplex_support_vertex for assignment and conversion.
 struct s_havok_shape_pair_support
 {
 	s_havok_simplex_vector first;
@@ -42,15 +43,6 @@ public:
 	void havok_pair_get_support_points(__m128 const *direction, s_havok_shape_pair_support *out) const;
 };
 
-struct s_havok_simplex_support_vertex
-{
-	__m128 first;
-	__m128 second;
-	__m128 third;
-};
-
-struct s_havok_support_simplex;
-
 class c_havok_simplex_builder
 {
 public:
@@ -68,15 +60,6 @@ struct s_havok_projected_support_point
 {
 	s_havok_shape_pair_support support;
 	float distance;
-};
-
-// The first step sets the weight to 0.5 when the two support points nearly coincide.
-struct s_havok_penetration_result
-{
-	__m128 direction;
-	__m128 point;
-	float distance;
-	float weight;
 };
 
 // The search returns its one-byte test result through a hidden pointer.

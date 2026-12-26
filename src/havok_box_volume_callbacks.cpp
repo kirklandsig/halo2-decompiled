@@ -7,12 +7,12 @@
 class c_havok_bounds_volume_snapshot
 {
 public:
-	void havok_bounds_volume_get_description(s_havok_bounds_volume_description *description) const;
+	void havok_bounds_volume_get_description(c_contact_query_bounds_info *description) const;
 };
 
 // Export appends the volume's properties, so the description must start with an empty property list.
 // @retail 0x312280
-void __cdecl havok_box_volume_export(c_havok_bounds_volume_snapshot const *object, s_havok_bounds_volume_description *description)
+void __cdecl havok_box_volume_export(c_havok_bounds_volume_snapshot const *object, c_contact_query_bounds_info *description)
 {
 	object->havok_bounds_volume_get_description(description);
 }

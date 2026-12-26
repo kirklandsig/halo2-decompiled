@@ -38,9 +38,10 @@ class c_havok_world_constraint_removal_view
 {
 public:
 	char unknown0[0xfc];
-	s_havok_world_pointer_list collected;
+	s_havok_world_pointer_list pending_constraint_removals;
 	char unknown108[0x12c - 0x108];
-	bool holding_entries;
+	// The manager saves and restores this byte as a char in havok_constraint_manager.h.
+	bool is_locked;
 
 	hkBool havok_world_remove_constraint(void *constraint);
 };
@@ -53,9 +54,9 @@ hkBool c_havok_world_constraint_removal_view::havok_world_remove_constraint(void
 {
 	hkBool result;
 	s_havok_removable_constraint *entry = (s_havok_removable_constraint *)constraint;
-	if (holding_entries == true)
+	if (is_locked == true)
 	{
-		collected.append(entry);
+		pending_constraint_removals.append(entry);
 		entry->reference_count++;
 		result.m_bool = false;
 		return result;

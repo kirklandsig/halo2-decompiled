@@ -5,13 +5,13 @@
 #define HAVOK_MOTION_FORCE_VIEW_H
 #include "havok_motion_integration.h"
 
-/* The diagonal motion shares these fields with its force and sweep callbacks. */
+/* The diagonal of c_havok_diagonal_inertia_motion occupies one vector in this view. */
 class c_havok_motion_force_view : public c_motion_fields
 {
 public:
 	__m128 saved_linear;
 	__m128 saved_angular;
-	__m128 inverse_inertia; /* Three inverse moments in body axes and the inverse mass. */
+	__m128 diagonal; /* Three inverse moments in body axes and the inverse mass. */
 	__m128 force;
 	__m128 torque; /* The fourth lane flags pending torque. */
 

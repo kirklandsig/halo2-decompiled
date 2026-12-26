@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
 // Builds the fixed physics body of the level.
+#include "havok_motion_kinds.h"
 #include "base_definitions.h"
 #include "havok_components.h"
 #include "havok_bsp_shape_owner.h"
@@ -9,7 +10,6 @@
 
 #define k_havok_array_external_storage_flag 0x80000000
 #define k_havok_array_capacity_mask 0x7fffffff
-#define k_havok_bsp_shape_marker 0xcabcabb0
 
 enum e_havok_memory_tag
 {
@@ -21,11 +21,6 @@ enum e_havok_memory_tag
 enum e_havok_collision_layer
 {
 	_havok_collision_layer_fixed = 1
-};
-
-enum e_havok_dynamics_mode
-{
-	_havok_dynamics_mode_fixed = 7
 };
 
 // The allocator returns a block of size bytes. The tag identifies its use.
@@ -55,7 +50,8 @@ struct c_transformed_point
 	__m128 value;
 	void transform(const void *matrix, const __m128 *point);
 };
-// This view of havok_motion_description.h uses game vectors and frees its own property list.
+// This view of havok_motion_description.h uses game vectors and float coefficients and frees its own
+// property list. The destructor measures each property with sizeof.
 struct s_havok_body_description
 {
 	long collision_filter;
@@ -129,7 +125,7 @@ void havok_bsp_create_fixed_body()
 	s_havok_body_description description;
 	description.collision_shape = (s_havok_shape_wrapper *)(g_havok_bsp_wrap_shape_enabled ? (void *)wrapper : (void *)shape_owner);
 	description.collision_filter = _havok_collision_layer_fixed;
-	description.dynamics_kind = _havok_dynamics_mode_fixed;
+	description.dynamics_kind = _havok_motion_kind_fixed;
 	c_havok_rigid_body *body = (c_havok_rigid_body *)
 		((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(
 			sizeof(c_havok_rigid_body), _havok_memory_tag_entity);

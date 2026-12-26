@@ -1,0 +1,24 @@
+#ifndef HAVOK_STEP_TIMING_H
+#define HAVOK_STEP_TIMING_H
+
+// The caller supplies the step duration in seconds and its reciprocal.
+struct s_havok_step_timing
+{
+	float delta_time;
+	float inverse_delta_time;
+};
+
+struct s_havok_solver_timing;
+
+// The solver uses the duration of one iteration and of the whole step, along with their reciprocals.
+struct s_havok_solver_step_times
+{
+	float scaled_delta;
+	float inverse_substep_time;
+	float full_step_time;
+	float inverse_full_step_time;
+
+	inline void set_from(s_havok_solver_timing const *terms);
+};
+
+#endif

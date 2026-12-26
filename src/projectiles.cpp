@@ -599,14 +599,6 @@ struct s_projectile_material_response
 s_projectile_material_response g_projectile_impact_fallback;
 CHECK_SIZE(s_projectile_material_response, 0x58);
 
-// The material table in material_impact_response.cpp supplies the fallback chain.
-struct s_projectile_material_parent
-{
-	byte unknown00[8];
-	short parent_index;
-};
-CHECK_OFFSET(s_projectile_material_parent, parent_index, 8);
-
 /* Returns a projectile's response to a material. A material without one takes that of its parent. */
 // @retail 0xfd4c0
 s_projectile_material_response *__stdcall projectile_get_material_response(s_projectile_definition const *definition,
@@ -628,7 +620,7 @@ s_projectile_material_response *__stdcall projectile_get_material_response(s_pro
 				break;
 			}
 		}
-		material_type.m_index = ((s_projectile_material_parent *)global_material_get(material_type.m_index))->parent_index;
+		material_type.m_index = ((s_global_material *)global_material_get(material_type.m_index))->parent_index;
 	}
 	if (!result)
 		result = &g_projectile_impact_fallback;
@@ -2390,9 +2382,9 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 
 						if (material_count > 0)
 						{
-							s_model_damage_materials_view *materials = model->damage_info;
+							s_damage_info *materials = model->damage_info;
 
-							material_index.m_index = materials->shield_material_index;
+							material_index.m_index = materials->shield_material_index.m_index;
 							second_effect_scale = object->object.shield_vitality;
 						}
 					}

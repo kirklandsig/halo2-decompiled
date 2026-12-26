@@ -5,30 +5,20 @@
 #define HAVOK_JOINT_SOLVER_H
 #include "havok_constraint_types.h"
 #include "havok_solver_rows.h"
+#include "havok_solver_operation_writers.h"
 
 #define k_joint_motion_transform_offset 0x80
 #define k_joint_sign_bit 0x80000000
 #define k_joint_shuffle_yzx 0xc9
 #define k_joint_shuffle_zxy 0xd2
 
-/* The solver advances these two output pointers independently as it writes rows and operations. */
-struct s_havok_joint_operation_cursors
-{
-	__m128 *term;
-	unsigned char *ops;
-};
-
-/* The first two words of the solver input point to the bodies' solver data. */
-struct s_havok_joint_solver_pair
-{
-	long body_a;
-	long body_b;
-};
-
-/* A joint reads each body's world transform from its motion. */
+/* Hinge and ragdoll solvers read the motion as vector columns. The other builders use
+   s_havok_constraint_body_view to read the same transform as a c_query_transform. */
 struct s_havok_joint_body_view
 {
-	unsigned char unknown00[0x3c];
+	unsigned char unknown00[8];
+	void *world;
+	unsigned char unknown0c[0x3c - 0xc];
 	unsigned char *motion;
 	__forceinline s_havok_joint_body_transform const *transform() const
 	{
@@ -39,11 +29,6 @@ struct s_havok_joint_body_view
 /* Hinge solvers use these sign bits to reverse an axle. */
 __declspec(align(16)) static unsigned long const joint_sign_bits[k_havok_matrix_lane_count] =
 	{k_joint_sign_bit, k_joint_sign_bit, k_joint_sign_bit, k_joint_sign_bit};
-
-/* Write a joint header at ops and advance past it. Results is the address of the first result.
-   The stride between results is in bytes. The term cursor stays in place. */
-void __cdecl havok_solver_begin_joint(s_havok_joint_solver_pair const *input,
-	s_havok_joint_operation_cursors *output, long results, long result_stride);
 
 /* Return an angle from minus pi to pi radians. Two zero arguments give zero. */
 float __cdecl havok_approximate_atan2(float sine, float cosine);

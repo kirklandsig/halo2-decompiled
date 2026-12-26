@@ -97,6 +97,7 @@ public:
 	virtual void query(void const *a, void const *b, void const *input, void *collector) {}
 };
 
+// This view of s_havok_part_agent_entry calls only the penetration query.
 struct s_havok_overlap_agent_entry
 {
 	long key;
@@ -189,28 +190,29 @@ public:
 inline void havok_key_array_free(long *data, long count)
 {
 	c_havok_key_block_allocator *allocator = (c_havok_key_block_allocator *)havok_get_memory_allocator();
-	allocator->release(data, count * sizeof(long), 0x12);
+	allocator->release(data, count * sizeof(long), k_havok_array_block_tag);
 }
 
 inline long havok_key_array_inline_capacity()
 {
-	return 0x80;
+	return k_havok_tree_inline_key_count;
 }
 
-// Up to 128 keys fit in the array itself. The high bit marks storage the array must not free.
+// Slot 12 fills the same buffer as s_havok_key_array_with_buffer in havok_tree_distance_and_cast.cpp.
+// This view uses an unsigned capacity word and frees the block through havok_key_array_free.
 struct s_havok_overlap_key_array
 {
 	long *data;
 	long size;
 	unsigned long capacity_and_flags;
-	long storage[0x80];
+	long storage[k_havok_tree_inline_key_count];
 
-	s_havok_overlap_key_array() : data(storage), size(0), capacity_and_flags(havok_key_array_inline_capacity() | 0x80000000) {}
+	s_havok_overlap_key_array() : data(storage), size(0), capacity_and_flags(havok_key_array_inline_capacity() | k_havok_array_unowned_flag) {}
 	__forceinline ~s_havok_overlap_key_array()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			havok_key_array_free(data, capacity_and_flags & 0x7fffffff);
+			havok_key_array_free(data, capacity_and_flags & k_havok_array_capacity_mask);
 		}
 	}
 };

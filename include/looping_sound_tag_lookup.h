@@ -7,15 +7,25 @@
 #include "layout_checks.h"
 
 /* One slot in g_object_looping_sounds. Scripts address the marked slot by tag. The source type selects
-   the meaning of the last two four-byte fields. */
+   the meaning of the last two four-byte fields. s_loop_path_datum in sound_looping_paths.cpp
+   reads ambient_gain_bits as s_decibels. s_effect_looping_view reads the playback state as char. */
 struct s_looping_sound_datum
 {
 	short salt;
 	byte playback_state;  /* e_object_looping_sound_state */
-	byte type;  /* e_object_looping_sound_type */
+	union  /* e_object_looping_sound_type */
+	{
+		byte type;
+		char type_code;  /* Object playback and source updates read a char. */
+	};
 	union
 	{
 		word flags;
+		struct
+		{
+			byte loop_flags;
+			byte audibility_flags;
+		};
 		struct
 		{
 			word uses_explicit_control : 1;
@@ -53,6 +63,8 @@ struct s_looping_sound_datum
 };
 CHECK_SIZE(s_looping_sound_datum, 0x18);
 CHECK_OFFSET(s_looping_sound_datum, flags, 4);
+CHECK_OFFSET(s_looping_sound_datum, audibility_flags, 5);
+CHECK_OFFSET(s_looping_sound_datum, bsp_index, 0x15);
 CHECK_OFFSET(s_looping_sound_datum, attachment_index, 6);
 CHECK_OFFSET(s_looping_sound_datum, scale, 8);
 CHECK_OFFSET(s_looping_sound_datum, tag_index, 0xc);

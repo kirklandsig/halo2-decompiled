@@ -142,7 +142,9 @@ enum
    Bit 1 sets the speed multiplier from 0 to 2. Bit 2 carries the three-bit waypoint action.
    Bits 3 and 4 cover teleporter blocking and connection statistics. Bit 5 gives the remaining lives
    or -1. Bit 6 identifies the last betrayer or NONE. Bit 7 gives the displayed respawn time.
-   Bits 8 through 10 say whether the player cannot enter vehicles, is in the game or sits out. */
+   Bits 8 through 10 say whether the player cannot enter vehicles, is connected or has respawn held.
+   Unlike s_replicated_player_state and s_player_update, the codec reads the countdown as a short
+   and handles each connection sample separately. */
 struct s_game_engine_player_update
 {
 	byte waypoint_action;
@@ -156,8 +158,8 @@ struct s_game_engine_player_update
 	long betrayer_slot_index;
 	short respawn_seconds;
 	bool has_vehicle_entry_ban;
-	bool is_active_in_game;
-	bool is_sitting_out;
+	bool connected;
+	bool respawn_held;
 	byte unknown25;
 	struct
 	{
@@ -364,7 +366,7 @@ void c_unit_type::v26(long object_index, long data_size, s_entity_state *state)
 	unit_state->team_index = unit->team;
 }
 
-// A unit whose body is depleted is not created on a machine without observers.
+// A joining machine needs the unit only while its body is intact.
 // @retail 0x9d250
 bool c_unit_type::v28(long object_index)
 {
@@ -1408,11 +1410,11 @@ bool c_game_engine_player_entity_definition::v14(long is_creation, long requeste
 		if (flags_writer_begin(&writer, k_player_vehicle_ban_field, "vehicle-entrance-ban-exists"))
 			bitstream_write_flag(stream, update->has_vehicle_entry_ban);
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, k_player_active_field, "active-in-game-exists"))
-			bitstream_write_flag(stream, update->is_active_in_game);
+		if (flags_writer_begin(&writer, k_player_connected_field, "active-in-game-exists"))
+			bitstream_write_flag(stream, update->connected);
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, k_player_sitting_out_field, "sitting-out-exists"))
-			bitstream_write_flag(stream, update->is_sitting_out);
+		if (flags_writer_begin(&writer, k_player_respawn_hold_field, "sitting-out-exists"))
+			bitstream_write_flag(stream, update->respawn_held);
 		flags_writer_end(&writer);
 		*(dword *)written_flags |= writer.written;
 		result = true;
@@ -1486,13 +1488,13 @@ bool c_game_engine_player_entity_definition::v15(long is_creation, dword *flags,
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->is_active_in_game = bitstream_read_flag(stream);
-		update_flags |= 1 << k_player_active_field;
+		update->connected = bitstream_read_flag(stream);
+		update_flags |= 1 << k_player_connected_field;
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->is_sitting_out = bitstream_read_flag(stream);
-		update_flags |= 1 << k_player_sitting_out_field;
+		update->respawn_held = bitstream_read_flag(stream);
+		update_flags |= 1 << k_player_respawn_hold_field;
 	}
 	*flags = update_flags;
 	return (bool)update_flags;

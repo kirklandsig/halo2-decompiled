@@ -3,11 +3,7 @@
 // tolerance on every side. The first three floats hold the centre and the fourth holds the radius.
 
 #include "sphere_set_shape.h"
-
-enum
-{
-	k_multisphere_max_spheres = 8
-};
+#include "havok_shape_type_names.h"
 
 #define k_havok_max_float 3.40282347e+38f
 
@@ -26,7 +22,7 @@ struct s_havok_multisphere_bounds
 // @retail 0x2fc890
 void c_sphere_set_shape::get_bounds(s_havok_multisphere_transform const *transform, float tolerance, s_havok_multisphere_bounds *out) const
 {
-	__m128 centres[k_multisphere_max_spheres];
+	__m128 centres[k_havok_multisphere_capacity];
 	__m128 const *sphere = spheres;
 	__m128 *centre = centres;
 	for (int i = count - 1; i >= 0; i--)

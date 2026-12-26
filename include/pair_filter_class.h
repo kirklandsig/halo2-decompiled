@@ -7,6 +7,7 @@
 #include "havok_object_base.h"
 #include "havok_components.h"
 #include "physics_allocator.h"
+#include "havok_mask_filter_description.h"
 
 enum
 {
@@ -19,7 +20,6 @@ enum
 class c_havok_filtered_collection;
 struct s_havok_shape_kind_flags;
 struct s_havok_filtered_shape_chain;
-struct s_havok_mask_filter_description;
 struct s_havok_mask_filter_descriptor;
 
 extern s_havok_mask_filter_descriptor g_havok_mask_filter_type;
@@ -86,12 +86,13 @@ public:
 };
 
 /* The low five bits of each key select one of 32 groups. Each word in enabled has a bit set
-   for every group that group can collide with. */
+   for every group that group can collide with. The callbacks use c_havok_mask_filter_view
+   to copy the masks without the four interfaces. */
 class c_havok_collision_group_filter : public pair_filter_base
 {
 public:
 	long field_18; /* Copied from the description, zero for a new filter. */
-	unsigned long enabled[k_havok_group_index_mask + 1];
+	unsigned long enabled[k_collision_group_count];
 
 	/* Start with all pairs enabled, or copy the masks from the description. */
 	c_havok_collision_group_filter();

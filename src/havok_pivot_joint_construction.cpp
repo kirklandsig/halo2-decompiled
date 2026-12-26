@@ -17,7 +17,7 @@ c_havok_spring::c_havok_spring(s_havok_spring_description const *description)
 {
 	pivot_a = description->pivot_a;
 	pivot_b = description->pivot_b;
-	length = description->length;
+	rest_length = description->rest_length;
 }
 
 // @retail 0x314ef0

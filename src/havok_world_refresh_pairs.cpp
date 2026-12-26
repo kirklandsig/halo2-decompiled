@@ -2,6 +2,7 @@
 // A change of collision filter can affect bodies that have not moved. The world rebuilds
 // their collision pairs and checks every query volume against the new filter.
 #include "havok_growable_array.h"
+#include "havok_volume_notifications.h"
 
 class c_havok_indexed_island_entity;
 class c_havok_overlap_query_volume;
@@ -49,20 +50,10 @@ public:
 	void havok_broadphase_insert_entity(s_havok_world_entity *member);
 };
 
-struct s_havok_overlap_notify_flag
-{
-	bool value;
-
-	s_havok_overlap_notify_flag(bool value_)
-	{
-		value = value_;
-	}
-};
-
 class c_havok_volume_refilter
 {
 public:
-	void havok_world_refilter_volume_overlaps(c_havok_overlap_query_volume *object, s_havok_overlap_notify_flag notify = true);
+	void havok_world_refilter_volume_overlaps(c_havok_overlap_query_volume *object, s_havok_refilter_flag notify = true);
 };
 
 class c_havok_world_pair_refresher

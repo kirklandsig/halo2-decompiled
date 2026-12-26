@@ -13,7 +13,7 @@
 
 static inline s_looping_sound_datum *looping_sound_get(long index)
 {
-	return (s_looping_sound_datum *)g_object_looping_sounds->data + (index & 0xffff);
+	return (s_looping_sound_datum *)g_object_looping_sounds->data + (index & k_record_pool_index_mask);
 }
 
 // Clear the old selection even if the replacement belongs to a different tag.
@@ -89,7 +89,7 @@ void looping_sound_fade_detached_sources(void)
 
 	while (datum != NONE)
 	{
-		s_looping_sound_datum *looping_sound = (s_looping_sound_datum *)loops->data + (datum & 0xffff);
+		s_looping_sound_datum *looping_sound = (s_looping_sound_datum *)loops->data + (datum & k_record_pool_index_mask);
 
 		if (looping_sound->type == _object_looping_sound_ambient ||
 			looping_sound->type == _object_looping_sound_detached)
@@ -101,7 +101,7 @@ void looping_sound_fade_detached_sources(void)
 			}
 		}
 
-		datum = data_datum_index(loops, data_find_index(loops, datum == NONE ? 0 : (datum & 0xffff) + 1));
+		datum = data_datum_index(loops, data_find_index(loops, datum == NONE ? 0 : (datum & k_record_pool_index_mask) + 1));
 	}
 }
 

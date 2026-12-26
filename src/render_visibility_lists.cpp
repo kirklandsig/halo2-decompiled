@@ -504,7 +504,7 @@ bool object_is_in_first_person_view(long object_index)
 #include "light_datum.h"
 
 // Tells whether a light may be seen, as some shine only in first person and some only in third person. A light
-// without a marker counts as one in third person.
+// without an attachment counts as one in third person.
 // @retail 0x31520
 bool light_allowed_in_view_mode(long index)
 {
@@ -514,7 +514,7 @@ bool light_allowed_in_view_mode(long index)
 		s_light_datum *entry = &((s_light_datum *)g_lights->data)[index & 0xffff];
 		byte *tag = g_tag_instances[entry->tag_index & 0xffff].bytes;
 		bool in_first_person = false;
-		if (entry->marker_index != NONE)
+		if (entry->attachment_index != NONE)
 			in_first_person = object_is_in_first_person_view(entry->owner_index);
 		dword flags = *(dword *)tag;
 		if ((!(flags & k_light_in_first_person_flag) || in_first_person) && (!(flags & k_light_in_third_person_flag) || !in_first_person))
@@ -1000,12 +1000,6 @@ long s_model_permutations::build_node_matrices(long model_index, byte lod, trans
 
 
 byte g_visible_geometry_force_unbounded, g_visible_geometry_force_empty_bounds;
-
-struct s_visibility_sphere_query
-{
-	point3f center;
-	real radius;
-};
 
 __declspec(noinline) void object_render_state_set_detail_level(long object_index, signed char value);
 

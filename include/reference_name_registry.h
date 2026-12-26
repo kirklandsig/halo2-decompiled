@@ -15,7 +15,7 @@ struct s_havok_name_table : c_havok_hash_table
 };
 
 /* The registry owns copies of the names and frees them when it is destroyed. Its block's size is kept in
-   memory_size, because the allocator needs it to take the block back. */
+   size_and_flags, because the allocator needs it to take the block back. */
 class c_reference_name_registry : public c_sized_reference_base
 {
 	enum { _havok_memory_class_service = 0x13 };
@@ -30,14 +30,14 @@ public:
 	{
 		c_reference_name_registry *object = (c_reference_name_registry *)
 			g_havok_block_allocator->allocate_block(size, _havok_memory_class_service);
-		object->memory_size = (unsigned short)size;
+		object->size_and_flags = (unsigned short)size;
 		return object;
 	}
 
 	static void __cdecl operator delete(void *object)
 	{
 		g_havok_block_allocator->release_block(object,
-			((c_reference_name_registry *)object)->memory_size, _havok_memory_class_service);
+			((c_reference_name_registry *)object)->size_and_flags, _havok_memory_class_service);
 	}
 
 	/* Returns the full name length even if the copy fills the buffer and leaves no room for a terminator.

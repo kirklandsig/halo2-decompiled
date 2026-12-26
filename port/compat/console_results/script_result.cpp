@@ -11,7 +11,7 @@
 enum { k_equal = 13, k_test_function = 900 };
 static s_record_pool port_threads, port_nodes;
 s_record_pool *g_hs_expression_nodes = &port_nodes;
-static byte port_scenario[sizeof(s_hs_scenario)];
+static byte port_scenario[sizeof(s_loaded_scenario)];
 s_loaded_scenario *g_scenario = (s_loaded_scenario *)port_scenario;
 static s_hs_script port_script;
 static s_hs_builtin_signature port_definition;
@@ -67,7 +67,7 @@ static void port_test(void)
 	port_threads.data = port_thread_memory;
 	g_hs_threads = &port_threads;
 	port_nodes.data = (byte *)port_node_memory;
-	*(s_hs_script **)(port_scenario + offsetof(s_hs_scenario, scripts)) = &port_script;
+	*(s_hs_script **)(port_scenario + offsetof(s_loaded_scenario, scripts)) = &port_script;
 
 	/* the three functions, each for a false and a true result */
 	for (int truth = 0; truth < 2; truth++)

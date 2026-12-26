@@ -4,24 +4,28 @@
 #ifndef LIGHT_DEFINITION_STORAGE_H
 #define LIGHT_DEFINITION_STORAGE_H
 
+#include "light_datum.h"
 #include "layout_checks.h"
 #include "base_definitions.h"
 
 enum
 {
-	k_shadow_light_cone_parameters = 5,
 	k_shadow_light_color_and_intensity_values = 8,
 	k_shadow_light_tag_words = 2
 };
 
-/* Shared light tag for object shadows. Its cone changes to fit each caster. */
+/* Object shadows use s_light_settings for the cone. These defaults group the colors and
+   intensities for initialization and include the shader reference after the settings. */
 struct s_light_definition_defaults
 {
 	dword flags;
 	short kind;
-	byte unknown06[0x1a];
+	byte unknown06[0x10 - 6];
+	real shadow_size_bias;
+	short shadow_filter_mode;
+	byte unknown16[0x20 - 0x16];
 	/* The cone stores width, height relative to width, angle in radians, then near and far distances. */
-	real cone[k_shadow_light_cone_parameters];
+	s_light_cone cone;
 	byte unknown34[0x24];
 	real primary_colors_and_intensities[k_shadow_light_color_and_intensity_values];
 	long index78;  /* Set to NONE along with bitmap_index. */
@@ -51,6 +55,8 @@ struct s_light_definition_storage
 	};
 };
 
+CHECK_OFFSET(s_light_definition_defaults, shadow_size_bias, 0x10);
+CHECK_OFFSET(s_light_definition_defaults, shadow_filter_mode, 0x14);
 CHECK_LAYOUT(offsetof(s_light_definition_defaults, cone) == 0x20 &&
 	offsetof(s_light_definition_defaults, projection_mode) == 0x8e &&
 	offsetof(s_light_definition_defaults, shader_tag) == 0xdc &&

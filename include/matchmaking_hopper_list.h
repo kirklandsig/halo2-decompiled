@@ -5,11 +5,37 @@
 #define MATCHMAKING_HOPPER_LIST_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
+#include "languages.h"
+#include "saved_game_variant_types.h"
 
-enum { k_matchmaking_hopper_map_block_size = 0x15cb8 };
+enum
+{
+	k_matchmaking_hopper_map_block_size = 0x15cb8,
+	k_hopper_map_limit = 100,
+	k_hopper_map_name_length = 32
+};
 
 struct s_matchmaking_hopper;
-struct s_matchmaking_hopper_map_block;
+
+/* A map with the rules to play on it (s_game_variant), and how often it is drawn in relation to the others */
+struct s_matchmaking_hopper_map_entry
+{
+	long unknown000;
+	long map_id;
+	char names[k_language_count][k_hopper_map_name_length * sizeof(wchar_t)];
+	long weight;
+	byte settings[k_game_variant_size];
+};
+CHECK_SIZE(s_matchmaking_hopper_map_entry, 0x37c);
+
+struct s_matchmaking_hopper_map_block
+{
+	byte unknown0000[0x44];
+	long map_count;
+	s_matchmaking_hopper_map_entry maps[k_hopper_map_limit];
+};
+CHECK_SIZE(s_matchmaking_hopper_map_block, k_matchmaking_hopper_map_block_size);
 
 /* Player limits cover the whole match. Each team limit is multiplied by the number of teams. */
 long __fastcall matchmaking_hopper_get_minimum_players(s_matchmaking_hopper *hopper);
@@ -44,9 +70,9 @@ bool __fastcall matchmaking_hopper_has_teams(s_matchmaking_hopper *hopper);
 /* True when the rules let a party form a team of its own. */
 bool __fastcall matchmaking_hopper_has_party_teams(s_matchmaking_hopper *hopper);
 
-/* Supply a rating from 0 to 127. Walk down from it until the next lower rating's upper limit excludes it.
-   Return the lowest rating reached. */
-long __fastcall matchmaking_hopper_lowest_matched_rating(long rating, s_matchmaking_hopper *hopper);
+/* Supply a level from 0 to 127. Walk down from it until the next lower level's upper limit excludes it.
+   Return the lowest level reached. */
+long __fastcall matchmaking_hopper_lowest_matched_level(long level, s_matchmaking_hopper *hopper);
 
 /* Milliseconds to wait for more players since the roster last reached a new high. A full game has zero
    delay. Counts outside the player limits give k_matchmaking_hopper_no_start. */

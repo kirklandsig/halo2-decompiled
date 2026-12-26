@@ -7,6 +7,33 @@
 
 #include "base_definitions.h"
 
+#define k_level_key_index_mask 0xffff
+#define k_level_key_part_shift 16
+#define k_level_key_part_bits 13
+#define k_level_key_part_mask 0x1fff
+#define k_level_key_kind_shift 29
+#define k_level_key_structure_surface_bits 0x20000000
+#define k_level_key_instance_bits 0x40000000
+
+#define k_scenery_key_region_mask 31
+#define k_scenery_key_permutation_shift 5
+#define k_scenery_key_permutation_mask 0xff
+
+#define k_level_key_kind_mask 0xe0000000
+#define k_level_key_collision_scenery_bits 0x80000000
+/* Or this into the surface index before shifting the high word into place. */
+#define k_level_key_instance_surface_high_word 0xffffa000
+#define k_level_key_part_count 0x2000
+
+enum e_level_key_kind
+{
+	_level_key_kind_structure_surface = 1,
+	_level_key_kind_instance = 2,
+	_level_key_kind_physics_scenery = 3,
+	_level_key_kind_collision_scenery = 4,
+	_level_key_kind_instance_surface = 5
+};
+
 struct c_havok_object_base;
 struct s_surface_key_array;
 

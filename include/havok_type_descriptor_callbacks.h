@@ -3,8 +3,36 @@
 #ifndef HAVOK_TYPE_DESCRIPTOR_CALLBACKS_H
 #define HAVOK_TYPE_DESCRIPTOR_CALLBACKS_H
 
-class c_havok_type_descriptor_values;
-struct s_havok_type_description;
+/* Export copies addresses as words. The settings put callbacks before the parent,
+   while the live c_havok_type_descriptor puts the parent first. */
+struct s_havok_type_description
+{
+	long type_name;
+	long callbacks;
+	long parent_type;
+	long description_size;
+	long declared_items;
+	long declared_item_count;
+	long members;
+	long member_count;
+};
+
+class c_havok_type_descriptor_values
+{
+public:
+	long reference_header[2];
+	long type_name;
+	long parent_type;
+	long callbacks;
+	long description_size;
+	long declared_items;
+	long declared_item_count;
+	long members;
+	long member_count;
+
+	void get(s_havok_type_description *out) const;
+};
+
 class c_havok_type_descriptor;
 struct s_havok_type_descriptor_settings;
 

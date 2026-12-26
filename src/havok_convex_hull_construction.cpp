@@ -6,15 +6,14 @@
 
 #define k_hull_vertices_per_block 4
 
-// The description contains two growable arrays. field_10 holds the vertex capacity and flags.
-// Construction needs only the pointer and count from each array.
+// Construction reads s_havok_convex_hull_description only through the plane count.
 struct s_havok_hull_creation_info
 {
 	long user_value;
 	float radius;
-	float const *points;
-	long point_count;
-	long field_10;
+	float const *vertices_data;
+	long vertex_count;
+	long vertices_capacity_flags;
 	s_havok_hull_plane_view planes;
 };
 
@@ -57,7 +56,7 @@ c_shape_arrays::c_shape_arrays(void const *description) :
 {
 	s_havok_hull_creation_info const *hull_description = (s_havok_hull_creation_info const *)description;
 	planes.assign(hull_description->planes);
-	havok_hull_set_vertices(hull_description->points, (long)sizeof(__m128), hull_description->point_count);
+	havok_hull_set_vertices(hull_description->vertices_data, (long)sizeof(__m128), hull_description->vertex_count);
 }
 
 struct s_havok_rounded_shape_type;

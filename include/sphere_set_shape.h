@@ -5,6 +5,7 @@
 #define SPHERE_SET_SHAPE_H
 
 #include "convex_shape_queries.h"
+#include "havok_shape_type_names.h"
 #include "layout_checks.h"
 
 struct s_havok_multisphere_transform;
@@ -23,7 +24,7 @@ struct s_havok_sphere_set_hit
 /* The model stores each local centre with the sphere radius in the fourth lane. */
 struct c_sphere_set_shape : c_model_shape
 {
-	enum { k_havok_sphere_set_capacity = 8, _havok_shape_kind_sphere_set = 9 };
+	enum { k_havok_sphere_set_capacity = 8 };
 
 	union
 	{
@@ -37,7 +38,7 @@ struct c_sphere_set_shape : c_model_shape
 
 	/* Return the shared description of the sphere array. */
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return _havok_shape_kind_sphere_set; }
+	virtual long shape_kind() const { return _havok_shape_type_multisphere; }
 
 	/* Enclose all transformed spheres and expand each side by tolerance. */
 	virtual void get_bounds(s_havok_multisphere_transform const *transform, float tolerance,

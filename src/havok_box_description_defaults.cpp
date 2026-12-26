@@ -5,10 +5,9 @@
 #include <xmmintrin.h>
 #include "havok_box_description_defaults.h"
 
-// The settings a box is built with: a user value (field_0), a radius (field_4) and the half extents.
 struct s_havok_shape_description
 {
-	long field_0;
+	long user_value;
 
 	s_havok_shape_description();
 };
@@ -20,11 +19,12 @@ struct s_havok_convex_description : s_havok_shape_description
 
 struct s_havok_radius_description : s_havok_convex_description
 {
-	float field_4;
+	float radius;
 
 	s_havok_radius_description();
 };
 
+// Defaults use a float radius. s_havok_box_description copies its bits as a word.
 struct s_havok_default_box_description : s_havok_radius_description
 {
 	__m128 half_extents;

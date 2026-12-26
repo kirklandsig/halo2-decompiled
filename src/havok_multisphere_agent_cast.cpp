@@ -1,15 +1,11 @@
 // A multisphere cast moves the selected spheres along the same path from their own world centres.
 // @flags /O2 /GL- /GX
 #include "havok_multisphere_query.h"
-
-enum
-{
-	_shape_kind_sphere = 4
-};
+#include "havok_shape_type_names.h"
 
 long c_havok_sphere_shape::type()
 {
-	return _shape_kind_sphere;
+	return _havok_shape_type_sphere;
 }
 
 // The cast uses the first entry's agent for every test. It counts down from entry_count - 1

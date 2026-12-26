@@ -1,8 +1,10 @@
 // @flags /O2 /GL-
 // Each ray keeps its contact ID across successive hits on the convex shape.
 // A miss releases the ID so the next hit must request a new one.
+#include "havok_shape_type_names.h"
 #include "havok_timer_marks.h"
 #include "havok_agent_queries.h"
+#include "havok_multiray_shape.h"
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 
@@ -28,20 +30,6 @@ struct s_havok_turned_direction
 {
 	__m128 value;
 	void rotate(const c_query_transform *matrix, const __m128 *direction);
-};
-
-// The fourth component of the start point holds the ray length.
-struct s_havok_multiray_update_ray
-{
-	__m128 start;
-	__m128 end;
-};
-
-struct s_havok_multiray_update_shape
-{
-	char unknown0[0x10];
-	s_havok_multiray_update_ray const *rays;
-	int ray_count;
 };
 
 struct s_havok_multiray_update_cast_input
@@ -150,14 +138,14 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 	havok_timer_try_append("TtmultiRay-cvx");
 	s_havok_multiray_update_body const *multiray_body = (s_havok_multiray_update_body const *)multiray_body_arg;
 	s_havok_multiray_update_body const *convex_body = (s_havok_multiray_update_body const *)convex_body_arg;
-	s_havok_multiray_update_shape const *rays = (s_havok_multiray_update_shape const *)multiray_body->shape;
+	s_havok_multiray_shape const *rays = (s_havok_multiray_shape const *)multiray_body->shape;
 	c_havok_multiray_update_convex const *convex = (c_havok_multiray_update_convex const *)convex_body->shape;
 	s_havok_multiray_update_cast_input cast_input;
 	c_query_transform multiray_in_convex;
 	multiray_in_convex.inverse_product(&convex_body->motion->transform, &multiray_body->motion->transform);
 	int const count = rays->ray_count;
 	cast_input.filter = 0;
-	s_havok_multiray_update_ray const *current_ray = rays->rays;
+	s_havok_multiray_agent_ray const *current_ray = rays->rays;
 	for (int ray_index = 0; ray_index < count; ray_index++)
 	{
 		cast_input.from = havok_multiray_update_place_point(&multiray_in_convex, current_ray->start);

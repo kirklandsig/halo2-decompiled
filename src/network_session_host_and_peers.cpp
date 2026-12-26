@@ -49,22 +49,16 @@ enum
 	k_election_early_resend_time = 500  // milliseconds
 };
 
-// Player requests carry the two halves of the user ID followed by the user's flags.
-enum e_session_xuid_word
-{
-	_xuid_low,
-	_xuid_high,
-	_xuid_flags
-};
-
-// The listener can defer a join request and decide whether to accept individual players.
+// The match installs c_session_client from session_states.h here. The host passes pointers
+// for the sender and player ID where the client takes their addresses as longs.
 class c_network_session_listener
 {
 public:
-	virtual void join_requested(const s_network_address_and_port *address, const s_session_join_request *request);
-	virtual void member_left(const s_session_id *id);
-	virtual void session_closed();
-	virtual bool player_can_join(const XUID *identity);
+	virtual void session_client_receive_join_request(
+		const s_network_address_and_port *address, const s_session_join_request *request);
+	virtual void session_client_member_left(const s_session_id *id);
+	virtual void session_client_session_closed();
+	virtual bool session_client_player_may_join(const XUID *identity);
 };
 
 bool transport_security_register_key(long index, long local, bool host, const XNKID *kid, const XNKEY *key);
@@ -639,7 +633,7 @@ void network_session_close(c_network_game_session *session)
 	{
 		network_session_leave(session, true);
 		if (session->listener)
-			session->listener->session_closed();
+			session->listener->session_client_session_closed();
 		for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 		{
 			if (session->member_states[i].is_initialized)
@@ -1802,7 +1796,7 @@ bool network_session_host_set_join_destination(c_network_game_session *session, 
 #pragma inline_depth(0)
 // Check whether a message came from the host. While joining, its saved address suffices.
 // @retail 0x5f7c0
-bool network_session_address_is_peer(c_network_game_session *session, const s_network_address_and_port *address)
+bool network_session_address_is_host(c_network_game_session *session, const s_network_address_and_port *address)
 {
 	bool result = false;
 
@@ -1895,7 +1889,7 @@ bool __stdcall network_session_handle_time_synchronize(const s_session_id *messa
 				result = true;
 			}
 		}
-		else if (network_session_address_is_peer(session, address) && message->type == _time_synchronize_reply)
+		else if (network_session_address_is_host(session, address) && message->type == _time_synchronize_reply)
 		{
 			const long &offset_at_request = message->times[_host_receive_time] - message->times[_peer_send_time];
 			const long &offset_at_reply = message->times[_host_send_time] - message->times[_peer_receive_time];
@@ -1989,7 +1983,7 @@ long network_session_add_local_player(c_network_game_session *session, long memb
 		player_index = NONE;
 	}
 	if (network_session_find_player(session, identity) == NONE &&
-		(!session->listener || session->listener->player_can_join(identity)))
+		(!session->listener || session->listener->session_client_player_may_join(identity)))
 	{
 		s_network_session_reservation *reservation;
 		if (network_session_find_reservation(session, identity, &reservation) ||
@@ -2290,7 +2284,7 @@ bool network_session_handle_countdown_timer(const s_network_message_countdown_ti
 bool network_session_handle_session_disband(c_network_game_session *session, const s_network_address_and_port *address)
 {
 	bool result = false;
-	if (network_session_address_is_peer(session, address))
+	if (network_session_address_is_host(session, address))
 	{
 		if (network_session_channel_is_host_address(session, address))
 		{
@@ -2310,7 +2304,7 @@ bool network_session_handle_session_disband(c_network_game_session *session, con
 bool network_session_handle_session_boot(c_network_game_session *session, const s_network_address_and_port *address)
 {
 	bool result = false;
-	if (network_session_address_is_peer(session, address))
+	if (network_session_address_is_host(session, address))
 	{
 		if (network_session_channel_is_host_address(session, address))
 		{
@@ -2473,14 +2467,14 @@ bool c_network_game_session::channel_is_trusted(long channel_index)
 	return channel_is_host_or_local(channel_index);
 }
 
-// The host normally skips machines with no players. A peer stops sending once it begins to leave.
+// The host normally skips machines with no players. A peer stops retrying once it begins to leave.
 // @retail 0x5f3c0
-bool c_network_game_session::channel_may_send(long channel_index, bool force)
+bool c_network_game_session::channel_may_retry_connection(long channel_index, bool force)
 {
 	c_network_game_session *session = this;
 	long member_index = NONE;
 
-	// Keep the lookup here so the original compiler emits the scan inside the send test.
+	// Keep the lookup here so the original compiler emits the scan inside the retry test.
 	if (channel_index != NONE)
 	{
 		for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
@@ -2687,7 +2681,7 @@ bool network_session_member_leave(c_network_game_session *session, long member_i
 			_network_message_type_leave_acknowledge, sizeof(message), &message);
 		network_session_remove_member(session, member_index);
 		if (session->listener)
-			session->listener->member_left(&member_id);
+			session->listener->session_client_member_left(&member_id);
 		result = true;
 	}
 	else
@@ -2737,7 +2731,7 @@ void session_parameters_apply_update(s_session_parameters *parameters, const s_s
 // A peer announces itself when its channel to the host opens. When a channel closes,
 // the host forgets the versions sent to that peer so it will receive full updates on return.
 // @retail 0x5f480
-void c_network_game_session::channel_connection_changed(long channel_index, long remote_index, bool connected)
+void c_network_game_session::channel_connection_changed(long channel_index, long local_sequence, bool connected)
 {
 	c_network_game_session *session = this;
 	long member_index = network_session_find_member_by_channel_inline(session, channel_index);
@@ -3570,7 +3564,7 @@ bool __stdcall network_session_handle_host_reestablish(c_network_game_session *s
 	}
 
 	// Confirm the host even on a repeated notice, then honor any pending departure.
-	if (network_session_address_is_peer(session, address))
+	if (network_session_address_is_host(session, address))
 	{
 		s_session_id id = *(s_session_id *)&session->session_id_low;
 		s_network_session_member_state *member_state = &session->member_states[session->host_member_index];
@@ -3685,7 +3679,7 @@ bool __stdcall network_session_handle_join_request(c_network_game_session *sessi
 	memcpy(&request, &((const s_network_message_join_request *)message)->request, sizeof(request));
 	long reason = network_session_evaluate_join_request(session, &request);
 	if (reason == _join_refusal_none && session->listener)
-		session->listener->join_requested(address, &request);
+		session->listener->session_client_receive_join_request(address, &request);
 	else
 		network_session_reply_join_request(session, (long)address, &request, reason);
 	return true;
@@ -3815,7 +3809,7 @@ void __stdcall network_session_update_host_handoff(c_network_game_session *sessi
 // @retail 0x61ef0
 void __stdcall network_session_update_election(c_network_game_session *session)
 {
-	long first_bit = 1;
+	long one = 1;
 	// The original shares this flag between the later host search and out-of-band delivery.
 	bool yes = true;
 	s_network_session_election_data *election = &session->election;
@@ -3827,7 +3821,7 @@ void __stdcall network_session_update_election(c_network_game_session *session)
 		{
 			// The original reads the mask from memory again for each member.
 			dword pending = *(volatile dword *)&election->pending_member_mask;
-			dword bit = first_bit << i;
+			dword bit = one << i;
 			if (pending & bit)
 			{
 				if (network_session_time_since(election->answer_times[i]) >= g_network_configuration.election_peer_wait_time)
@@ -3852,14 +3846,14 @@ void __stdcall network_session_update_election(c_network_game_session *session)
 		s_session_peer_map *map = &election->map;
 		for (long i = 0; i < session->member_count; i++)
 		{
-			if (election->failed_member_mask & (first_bit << i))
+			if (election->failed_member_mask & (one << i))
 				failed_count++;
 			else
 			{
 				long machine_index = session_peer_map_find_machine(map, &session->members[i].identity);
 				bool agrees = false;
 				if (machine_index != NONE)
-					agrees = (map->connected_mask & (first_bit << machine_index)) != 0;
+					agrees = (map->connected_mask & (one << machine_index)) != 0;
 				if (!agrees)
 					missing_votes++;
 			}
@@ -3873,7 +3867,7 @@ void __stdcall network_session_update_election(c_network_game_session *session)
 			network_session_become_host(session, yes);
 	}
 	// Propose this machine again if the selected host dropped out.
-	else if (election->failed_member_mask & (first_bit << election->selected_host_index))
+	else if (election->failed_member_mask & (one << election->selected_host_index))
 	{
 		election->selected_host_index = network_session_build_peer_map(session, &election->map);
 		election->selection_time = network_session_time_now();
@@ -5079,7 +5073,7 @@ bool __stdcall network_session_handle_membership_update(c_network_game_session *
 						if (!result)
 							break;
 					}
-					// A successful addition also applies the player's properties.
+					// As in the original, additions and updates copy zeroes for properties omitted from the message.
 					case _membership_player_change_update:
 					{
 						long player_index = change->player_index;

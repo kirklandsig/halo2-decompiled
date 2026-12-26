@@ -7,16 +7,7 @@
 #include "player_hud_markers.h"
 #include "new_hud_state_and_layouts.h"
 #include "interface_bitmap_quad.h"
-
-enum
-{
-	k_player_icon_opacity_input = 3
-};
-
-struct s_bitmap_quad_bounds
-{
-	short top, left, bottom, right;
-};
+#include "new_hud_player_icon.h"
 
 inline void point2f_set(point2f *point, real x, real y)
 {

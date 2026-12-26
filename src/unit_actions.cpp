@@ -3599,13 +3599,13 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_t
 							{
 								s_havok_component *component = havok_component_get(root->havok_component_index);
 								c_surface_material_index material_index(g_havok_default_material_index);
-								long rigid_body_index = havok_component_main_body_index((s_small_index const *)component);
+								long rigid_body_index = havok_component_main_body_index(component);
 
 								if (rigid_body_index != NONE)
 								{
-									if (component->rigid_bodies[rigid_body_index].node_count > 0)
+									if (component->rigid_bodies[rigid_body_index].model_body_count > 0)
 									{
-										long model_body_index = component->rigid_bodies[rigid_body_index].nodes[0];
+										long model_body_index = component->rigid_bodies[rigid_body_index].model_body_indices[0];
 
 										if (model_body_index != NONE)
 										{

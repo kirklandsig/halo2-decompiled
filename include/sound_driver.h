@@ -109,7 +109,8 @@ public:
 
 /* The driver groups channels by stream type (mono, stereo or WMA). The effect sends read one
    s_sound_effect_settings starting at effect_levels_a and one s_sound_effect_buffers starting
-   at effect_mixbins. Each reverb feeds four speaker submixes. */
+   at effect_mixbins. Each reverb feeds four speaker submixes. The movie player reads the prefix
+   through direct_sound as s_bink_sound_settings to open the decoder without the driver types. */
 struct s_sound_driver_globals
 {
 	bool is_initialized;

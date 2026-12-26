@@ -18,6 +18,7 @@
 #include <float.h>
 #include <math.h>
 #include "breakable_surface_effects.h"
+#include "material_impact_response.h"
 #include "breakable_surface_groups.h"
 #include "record_pool.h"
 #include "view_projection_and_weather.h"
@@ -136,7 +137,7 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 
 	s_collision_surface const *first_surface = &bsp->surfaces[surface_index];
 	long material_index = first_surface->material_index;
-	s_breakable_surface_material_view const *material = (s_breakable_surface_material_view const *)
+	s_global_material const *material = (s_global_material const *)
 		global_material_get(structure->entries[first_surface->material_index].bsp_material_index);
 
 	if (material->breakable_surface_tag_index == NONE)

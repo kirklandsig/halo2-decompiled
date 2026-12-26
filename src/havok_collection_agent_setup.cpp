@@ -4,19 +4,6 @@
 #include "havok_collection_agent.h"
 #include "layout_checks.h"
 
-// The agent as havok_collection_agent_cleanup sees it. slot0 is the deleting destructor.
-struct s_havok_collection_agent_entry;
-class c_havok_keyed_agent_owner
-{
-public:
-	virtual void slot0(int flags) = 0;
-	long field_4;
-	long field_8;
-	s_havok_collection_agent_entry *entries;
-	int count;
-	void havok_collection_agent_cleanup();
-};
-
 CHECK_LAYOUT(offsetof(c_havok_collection_agent, children) + offsetof(s_havok_keyed_agent_array, data) ==
 		offsetof(c_havok_keyed_agent_owner, entries) &&
 	offsetof(c_havok_collection_agent, children) + offsetof(s_havok_keyed_agent_array, size) ==

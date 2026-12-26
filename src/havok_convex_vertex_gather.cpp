@@ -1,11 +1,10 @@
 // @flags /O2 /GL-
 // Havok gathers convex vertices by byte offset and forwards shape queries to the concrete shape.
 
+#include "havok_shape_hit_report.h"
+#include "havok_vertex_id.h"
 #include "convex_shape_queries.h"
 #include "layout_checks.h"
-
-// Float bits for 0.5, keeping the fourth lane a normal float while its low 16 bits hold the vertex ID.
-#define k_havok_vertex_id_float_tag 0x3f000000
 
 // The reach query calls slot 12 for a support vertex. The ray query calls slot 8 for a hit.
 class c_havok_convex_reach_view
@@ -29,11 +28,6 @@ public:
 	float radius;
 
 	float reach(__m128 const *direction) const;
-};
-
-struct s_havok_shape_cast_answer
-{
-	bool value;
 };
 
 class c_havok_castable_shape

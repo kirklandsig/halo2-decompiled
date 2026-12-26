@@ -7,6 +7,7 @@
 #include "camera_storage.h"
 #include "globals.h"
 #include "interface_rectangle.h"
+#include "render_globals_definition.h"
 #include <string.h>
 #include "render_device.h"
 #include "interface_bitmap_quad.h"
@@ -27,9 +28,10 @@ void interface_rectangle_fill(short_rectangle2d const *bounds, dword color)
 {
 	if (g_scenario)
 	{
-		s_interface_rectangle_globals *globals = (s_interface_rectangle_globals *)g_globals_tag;
-		s_interface_rectangle_globals_entry *entry = globals->entry_count ? globals->entries : NULL;
-		s_bitmap_tag *bitmap_tag = g_tag_instances[entry->bitmap_tag_index & 0xffff].group;
+		s_tag_header_globals *globals = g_globals_tag;
+		s_render_globals_definition *entry = globals->render_globals_count ?
+			(s_render_globals_definition *)globals->render_globals : NULL;
+		s_bitmap_tag *bitmap_tag = g_tag_instances[entry->default_bitmap.tag_index & 0xffff].group;
 		real left = (real)bounds->left;
 		long top = bounds->top;
 		/* The barrier keeps these reads in the original order. */

@@ -42,7 +42,7 @@ struct c_physics_model_shape_tree : c_shape_tree_members
 	}
 	virtual ~c_physics_model_shape_tree();
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return k_havok_level_tree_kind; }
+	virtual long shape_kind() const { return k_havok_command_tree_kind; }
 
 	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance,
 		s_havok_local_bounds &bounds) const;

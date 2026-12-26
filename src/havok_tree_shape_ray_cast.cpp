@@ -1,20 +1,7 @@
 // @flags /O2 /GL-
 // A ray cast uses the tree to find candidate keys, then tests the corresponding child shapes.
 // Each call builds a fresh cast on the stack.
-#include <xmmintrin.h>
-
-struct s_havok_shape_ray;
-struct s_havok_ray_body;
-class c_query_callback;
-
-// The cast returns the hit flag by value in a separate object to match the original's code. The cast writes the hit
-// details to the output buffer.
-struct s_havok_tree_cast_answer
-{
-	s_havok_tree_cast_answer() {}
-
-	bool hit;
-};
+#include "havok_tree_shape.h"
 
 // The constructor clears the leaf filter. The cast then copies the filter from the incoming ray.
 struct c_havok_tree_ray_cast
@@ -30,23 +17,12 @@ struct c_havok_tree_ray_cast
 	void havok_tree_collect_ray_hits(void const *shape, void const *tree, s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback);
 };
 
-// The child collection at offset 0xc resolves keys from the tree at offset 0x10.
-struct c_havok_tree_shape
-{
-	char unknown0[0xc];
-	void const *shape;
-	void const *tree;
-
-	s_havok_tree_cast_answer havok_tree_shape_cast_ray(void const *ray, void *output);
-	void havok_tree_shape_collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback);
-};
-
 // The return value tells whether the ray hit a child. The output holds the closest hit and its key.
 // @retail 0x2df6e0
 s_havok_tree_cast_answer c_havok_tree_shape::havok_tree_shape_cast_ray(void const *ray, void *output)
 {
 	c_havok_tree_ray_cast cast;
-	return cast.havok_tree_cast_ray(shape, tree, ray, output);
+	return cast.havok_tree_cast_ray(child, tree, ray, output);
 }
 
 // The callback receives hits as the cast visits leaves and can shorten the remaining search.
@@ -54,5 +30,5 @@ s_havok_tree_cast_answer c_havok_tree_shape::havok_tree_shape_cast_ray(void cons
 void c_havok_tree_shape::havok_tree_shape_collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback)
 {
 	c_havok_tree_ray_cast cast;
-	cast.havok_tree_collect_ray_hits(shape, tree, ray, body, callback);
+	cast.havok_tree_collect_ray_hits(child, tree, ray, body, callback);
 }

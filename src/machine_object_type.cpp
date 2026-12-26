@@ -56,7 +56,6 @@ enum
 	k_dword_index_shift = 5,
 	k_dword_bit_mask = 0x1f,
 	_marker_machine_one_sided = 0x7000686,
-	_havok_motion_keyframed = 6,
 };
 
 // The machine tag and the placement code number the obstacle policies in opposite orders.
@@ -92,11 +91,6 @@ enum
 #define k_scenario_machine_one_sided_for_player_flag 0x10
 #define k_scenario_machine_disable_automatic_closing_flag 0x20
 
-#define k_machine_not_automatic_flag 1
-#define k_machine_disable_automatic_closing_flag 2
-#define k_machine_one_sided_flag 4
-#define k_machine_one_sided_for_player_flag 8
-// In device_export_function this clears _device_function_locked just as a fully open door does.
 #define k_machine_open_on_melee 0x20
 #define k_machine_keyframed_bodies_flag 0x40
 
@@ -262,15 +256,7 @@ enum
 	MACHINE_DOOR_OPEN_TICKS_DELAY = -3
 };
 
-struct s_device_group_view
-{
-	short identifier;
-	word flags;
-	real value;
-	real desired_value;
-};
-
-#define MACHINE_DEVICE_GROUP_GET(index) (&((s_device_group_view *)g_device_groups.groups->data)[(index) & k_datum_index_mask])
+#define MACHINE_DEVICE_GROUP_GET(index) (&((s_device_group *)g_device_groups.groups->data)[(index) & k_datum_index_mask])
 
 /* The floating-point instruction rounds before the low 16 bits become the portal scale. */
 __forceinline short machine_round(real value)
@@ -703,15 +689,15 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immedia
 
 	for (long i = 0; i < component->rigid_bodies.size; i++)
 	{
-		if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() == _havok_motion_keyframed &&
-			component->rigid_bodies[i].node_count > 0)
+		if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() == _havok_motion_kind_keyframed &&
+			component->rigid_bodies[i].model_body_count > 0)
 		{
 			byte *physics = matrices.physics_model_data;
 			// The component can combine several model bodies. The first supplies the driving node.
 			// Keep the byte addressing of the body table for the original load order.
 			short const *node_index_address = (short const *)(*(byte **)(physics +
 				(long)offsetof(s_shape_block_table, rigid_bodies)) +
-				component->rigid_bodies[i].nodes[0] * (long)sizeof(s_physics_rigid_body) +
+				component->rigid_bodies[i].model_body_indices[0] * (long)sizeof(s_physics_rigid_body) +
 				(long)offsetof(s_physics_rigid_body, node_index));
 
 			if (snap_immediately)
@@ -748,7 +734,7 @@ PRIVATE void machine_release_rigid_bodies(long machine_index)
 
 		for (long i = 0; i < component->rigid_bodies.size; i++)
 		{
-			if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() == _havok_motion_keyframed)
+			if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() == _havok_motion_kind_keyframed)
 			{
 				havok_component_rigid_body_linear_velocity_set(i, component, g_real_math_zero_vector3d);
 				havok_component_rigid_body_angular_velocity_set(i, component, g_real_math_zero_vector3d);

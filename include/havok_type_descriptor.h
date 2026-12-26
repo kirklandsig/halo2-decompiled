@@ -9,6 +9,8 @@
 
 enum { k_havok_type_descriptor_tag = 0x19 };
 
+enum { k_havok_descriptor_callback_count = 6 };
+
 typedef void (__cdecl *descriptor_callback)();
 
 /* These eight fields describe a type without the reference count or allocation size of a live descriptor.

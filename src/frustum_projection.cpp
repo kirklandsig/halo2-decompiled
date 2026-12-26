@@ -83,8 +83,6 @@ enum
 #define k_frustum_plane_tolerance 0.01f
 #define k_real_epsilon 0.0001f
 
-struct s_bitmap_quad_bounds { short top, left, bottom, right; };
-
 // The scoreboard stores an icon code in text[0] and the player whose colors to use in icon_player_index.
 // _score_icon_player and _score_icon_dead each select a shader and bitmap from the multiplayer globals.
 // Other codes draw nothing. The widget bounds are relative to the camera's rectangle.

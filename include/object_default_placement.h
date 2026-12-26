@@ -12,7 +12,7 @@
 #include "object_velocity_change.h"
 #include "simulation_entity_create.h"
 
-/* The reset reads the placement flags and physics state in the common object data.
+/* The reset reads placement and physics bits directly from this view of s_object_common_datum.
    Placement controls entry into clusters. The separate visibility bit is tested by object_or_parent_hidden. */
 struct s_object_default_placement_view
 {
@@ -27,7 +27,7 @@ struct s_object_default_placement_view
 	byte : 1;
 };
 
-/* Each slot in g_object_headers points to the current location of the object. */
+/* The object pointer in s_object_header_datum selects the placement view above. */
 struct s_object_default_placement_header
 {
 	byte unknown00[8];

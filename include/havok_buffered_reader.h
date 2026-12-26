@@ -9,8 +9,7 @@
 class c_havok_buffered_reader : public c_havok_stream_reader
 {
 public:
-	enum { _havok_memory_tag_stream = 0x15 };
-	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_stream, void, havok_stream_free_block)
+	REFERENCED_NEW_WITH_RELEASE(k_havok_stream_memory_class, void, havok_stream_free_block)
 	c_havok_stream_reader *source;
 	char *buffer;
 	int position;  /* Next unread byte. */
@@ -26,7 +25,8 @@ public:
 	/* True while bytes remain in the buffer or the source is readable. */
 	virtual s_havok_stream_status status();
 
-	/* Returns the number of bytes copied, possibly short if a refill fails. */
+	/* Returns the number of bytes copied, possibly short if a refill fails. A valid mark at zero
+	   can keep a full buffer in place and leave read looping. */
 	virtual int read(void *destination, int count);
 
 	/* Counts buffered bytes as skipped without advancing position before a refill. A failed refill

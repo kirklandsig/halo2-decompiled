@@ -136,7 +136,6 @@ enum
 	k_ragdoll_body_word_shift = 5,
 	k_ragdoll_body_bit_mask = 0x1f,
 	k_ragdoll_joint_scale_count = 4,
-	k_node_body_capacity = 256,
 	k_melee_height_samples = 3,
 	k_biped_dialogue_priority = 0xd
 };
@@ -1372,7 +1371,7 @@ void __stdcall biped_late_update(long biped_object_index)
 								// For scenery, surface packs a 5-bit model region and an 8-bit permutation.
 								// Their collision indices form the high two bytes of the BSP key.
 								// Read the region byte before sign extension to keep the BSP key calculation in order.
-								byte *region = (byte *)model->regions +
+								byte *region = (byte *)model->region_mappings +
 									(surface & k_ground_region_mask) * (long)sizeof(s_model_region_mapping);
 								long permutation = (char)((byte *)((s_model_region_mapping *)region)->permutations)
 									[(surface >> k_ground_region_bits & k_ground_permutation_mask) * (long)sizeof(s_model_permutation_mapping) +
@@ -2556,13 +2555,6 @@ void biped_ragdoll_refresh_placement(long biped_object_index)
 	}
 }
 
-struct s_list_rigid_bodies
-{
-	long count;
-	char lists[k_node_body_capacity];
-	char unlisted;
-};
-
 bool __stdcall biped_ragdoll_place_body(long biped_object_index, point3f const *point, real radius, long rigid_body_index,
 	long constraint_index, long parent_body_index, bool parent_moved);
 bool __stdcall biped_ragdoll_place_linked_bodies(long biped_object_index, point3f const *point, real radius,
@@ -2584,7 +2576,7 @@ bool __stdcall biped_ragdoll_place_bodies(long biped_object_index, point3f const
 	bool result = false;
 	if (PIN(count, 1, k_max_ragdoll_bodies) == count && list.count > 0)
 	{
-		long root = list.lists[0];
+		long root = list.bodies[0];
 
 		if (PIN(root, 0, count - 1) == root)
 		{
@@ -2926,7 +2918,7 @@ bool __stdcall biped_update_ragdoll(long biped_object_index)
 
 									vector3f_scale(g_real_math_down3d, k_ragdoll_push_down, &change);
 									component->rigid_body_linear_velocity_change(
-										havok_component_main_body_index((s_small_index const *)component), &change);
+										havok_component_main_body_index(component), &change);
 								}
 							}
 							word_flags_set(&biped->biped_flags, _biped_ragdoll_failed_bit, false);
@@ -3253,7 +3245,9 @@ PRIVATE inline void biped_matrix_transform(transform4x3f const *matrix, point3f 
 
 /* Moves a body inside solid geometry or one whose parent moved. The root goes below point
    by the sphere radius less the clearance. A child follows its constraint pivot
-   and turns toward point if still inside solid geometry. Returns whether the body moved. */
+   and turns toward point if still inside solid geometry. havok_constraint_pivots_get gives the pivot
+   on the joint's first body for both ends, so the child is placed by the wrong point unless the two
+   agree. Returns whether the body moved. */
 // @retail 0xe1c40
 bool __stdcall biped_ragdoll_place_body(long biped_object_index, point3f const *point, real radius, long rigid_body_index,
 	long constraint_index, long parent_body_index, bool parent_moved)
@@ -4260,7 +4254,9 @@ bool __stdcall biped_apply_takeoff_velocity(long biped_object_index)
 		velocity.k += biped->up.k * kick;
 	}
 
-	// Let an actor replace the jump velocity, then add platform motion; actor_apply_jump_velocity always returns true.
+	// velocity still includes platform motion. Adding it again below is right only if the actor replaced the
+	// velocity. Without a saved launch velocity the platform counts twice. actor_apply_jump_velocity always
+	// returns true.
 	if (biped->actor_index != NONE)
 	{
 		long name = ((s_animation_state *)state)->current_set;

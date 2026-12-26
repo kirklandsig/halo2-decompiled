@@ -3,8 +3,22 @@
 #ifndef HAVOK_TREE_SHAPE_CREATION_H
 #define HAVOK_TREE_SHAPE_CREATION_H
 
+#include "havok_shape_base.h"
+#include "layout_checks.h"
+
 struct c_havok_tree_shape;
-struct s_havok_tree_shape_description;
+class c_havok_reference_counted;
+
+/* The factory reads the middle word as a collection pointer. The default and export
+   callbacks copy this word as a long. */
+struct s_havok_tree_shape_description : s_havok_shape_description_header
+{
+	c_havok_reference_counted *child;
+	long handle;
+};
+
+CHECK_SIZE(s_havok_tree_shape_description, 12);
+CHECK_OFFSET(s_havok_tree_shape_description, handle, 8);
 
 /* The new shape retains both the child collection and the tree used to query it. */
 c_havok_tree_shape *__cdecl havok_tree_type_create(s_havok_tree_shape_description const &info);

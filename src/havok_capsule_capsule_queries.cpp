@@ -4,15 +4,11 @@
 // Each query records start and end times when the timing buffer has room.
 
 #include "havok_segment_closest_points.h"
+#include "havok_capsule_endpoints.h"
 #include "havok_timer_marks.h"
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_capsule_capsule_queries.h"
-
-enum
-{
-	k_capsule_endpoint_count = 2
-};
 
 // Use the cross product as the normal only when its squared length exceeds 2^-23.
 #define k_minimum_cross_length_squared 1.192092896e-07f

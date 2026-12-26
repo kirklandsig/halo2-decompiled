@@ -27,21 +27,21 @@ void c_havok_axis_sweep::havok_sweep_get_box_bounds(s_havok_sweep_box const *ele
 	typedef float s_havok_sweep_inverse_scale;
 #endif
 	s_havok_sweep_inverse_scale inverse_x = (s_havok_sweep_inverse_scale)1.0f / scale.m128_f32[0];
-	corner.m128_f32[0] = axes[0].data[element->slots[4]].value * inverse_x;
+	corner.m128_f32[0] = axes[0].data[element->slots[_havok_sweep_slot_lower_x]].value * inverse_x;
 	s_havok_sweep_inverse_scale inverse_y = (s_havok_sweep_inverse_scale)1.0f / scale.m128_f32[1];
-	corner.m128_f32[1] = axes[1].data[element->slots[0]].value * inverse_y;
+	corner.m128_f32[1] = axes[1].data[element->slots[_havok_sweep_slot_lower_y]].value * inverse_y;
 #if GAME_BUILD
 	// Round the z reciprocal to float before multiplying either endpoint.
 	float inverse_z = PORT_ROUNDED(1.0f / scale.m128_f32[2]);
 #else
 	float inverse_z = 1.0f / scale.m128_f32[2];
 #endif
-	corner.m128_f32[2] = axes[2].data[element->slots[1]].value * inverse_z;
+	corner.m128_f32[2] = axes[2].data[element->slots[_havok_sweep_slot_lower_z]].value * inverse_z;
 	corner.m128_f32[3] = 0.0f;
 	__m128 lower = _mm_sub_ps(corner, lower_offset);
-	corner.m128_f32[0] = axes[0].data[element->slots[5]].value * inverse_x;
-	corner.m128_f32[1] = axes[1].data[element->slots[2]].value * inverse_y;
-	corner.m128_f32[2] = axes[2].data[element->slots[3]].value * inverse_z;
+	corner.m128_f32[0] = axes[0].data[element->slots[_havok_sweep_slot_upper_x]].value * inverse_x;
+	corner.m128_f32[1] = axes[1].data[element->slots[_havok_sweep_slot_upper_y]].value * inverse_y;
+	corner.m128_f32[2] = axes[2].data[element->slots[_havok_sweep_slot_upper_z]].value * inverse_z;
 	corner.m128_f32[3] = 0.0f;
 	__m128 upper = _mm_sub_ps(corner, lower_offset);
 	bounds->lower = lower;

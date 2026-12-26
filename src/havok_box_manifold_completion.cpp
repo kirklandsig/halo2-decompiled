@@ -1,14 +1,12 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): decides whether the manifold of a pair of boxes needs more contacts.
 // It counts contacts on each edge of both boxes, stopping at two per edge.
+#include "havok_box_manifold_entry.h"
 
 enum
 {
-	k_havok_box_manifold_capacity = 8,
 	k_havok_box_min_complete_contacts = 3,
-	k_havok_box_complete_face_contacts = 4,
-	k_havok_box_first_face_kind_max = 2,
-	k_havok_box_face_kind_max = 5
+	k_havok_box_complete_face_contacts = 4
 };
 
 enum e_havok_box_axis
@@ -153,11 +151,11 @@ void c_havok_box_manifold_completion::havok_box_check_manifold_completion(c_havo
 	for (int i = 0; i < manifold->count; i++)
 	{
 		s_havok_box_feature_contact const *entry = &manifold->entries[i];
-		if (entry->kind <= k_havok_box_first_face_kind_max)
+		if (entry->kind <= k_havok_box_first_face_axis_last)
 		{
 			havok_box_count_corner_edges(entry->key, &second_counters, second_axis);
 		}
-		else if (entry->kind <= k_havok_box_face_kind_max)
+		else if (entry->kind <= k_havok_box_second_face_axis_last)
 		{
 			havok_box_count_corner_edges(entry->key, &first_counters, first_axis);
 		}

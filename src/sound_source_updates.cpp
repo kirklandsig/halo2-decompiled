@@ -3,6 +3,7 @@
    looping sounds and the clusters within earshot. Also moves a unit's animation with the sounds it makes.
    The callback tables are in sound_source_callbacks.cpp. */
 
+#include "looping_sound_tag_lookup.h"
 #include "base_definitions.h"
 #include "object_kinds.h"
 #include "object_markers.h"
@@ -51,7 +52,6 @@ enum
 #define k_sound_weight_step 0.3f
 #define k_sound_animation_tail_ticks 10.0f
 
-CHECK_SIZE(s_component_impact_view, 0xa0);
 CHECK_SIZE(s_effect_datum, 0x190);
 CHECK_OFFSET(s_effect_datum, velocity, 0x30);
 
@@ -419,40 +419,6 @@ void sound_audible_clusters_update(void)
 	}
 }
 
-/* A looping sound (s_looping_sound). owner is the index of what it follows. An ambient sound keeps its gain there, in decibels as
-   float bits, and a detached one the tick at which it ends. */
-struct s_loop_location_datum
-{
-	short salt;
-	byte playback_state;
-	char type;	/* e_object_looping_sound_type */
-	union
-	{
-		word flags;
-		struct
-		{
-			word uses_explicit_control : 1;
-			word stop_requested : 1;
-			word unknown04_2 : 3;
-			word is_active_for_tag : 1;
-		};
-	};
-	short attachment_index;
-	real scale;
-	long tag;
-	long owner;
-	union
-	{
-		long function_name;
-		struct
-		{
-			char source;
-			char bsp_index;
-			short cluster;
-		};
-	};
-};
-
 /* a sound scenery object, with what it overrides of its sound's distances and cone */
 struct s_loop_location_object
 {
@@ -467,9 +433,9 @@ struct s_loop_location_object
 	real outer_cone_gain;
 };
 
-PRIVATE inline long loop_location_object_index(s_loop_location_datum const *sound)
+PRIVATE inline long loop_location_object_index(s_looping_sound_datum const *sound)
 {
-	return sound->type == _object_looping_sound_on_object ? sound->owner : NONE;
+	return sound->type_code == _object_looping_sound_on_object ? sound->source_index : NONE;
 }
 
 /* Clears the position and scale when an impact or effect stops or the effect lookup fails. */
@@ -487,26 +453,26 @@ PRIVATE __forceinline void loop_location_clear(s_sound_source_location *location
 // @retail 0x18cbc0
 void object_looping_sound_get_location(long looping_sound_index, s_sound_source_location *location)
 {
-	s_loop_location_datum *sound = &((s_loop_location_datum *)g_object_looping_sounds->data)[looping_sound_index & 0xffff];
-	byte *definition = g_tag_instances[sound->tag & 0xffff].bytes;
+	s_looping_sound_datum *sound = &((s_looping_sound_datum *)g_object_looping_sounds->data)[looping_sound_index & 0xffff];
+	byte *definition = g_tag_instances[sound->tag_index & 0xffff].bytes;
 	location->flags = 0;
-	long gain_bits = *(sound->type == _object_looping_sound_ambient ? &sound->owner : &g_sound_source_default_gain);
+	long gain_bits = *(sound->type_code == _object_looping_sound_ambient ? &sound->ambient_gain_bits : &g_sound_source_default_gain);
 	long const &kept_gain_bits = gain_bits;
 	location->gain = kept_gain_bits;
 	byte *distance_mode = &location->distance_mode;
 	*distance_mode = _sound_distance_from_point;
 
 	// Ambient loops need only the cluster. Impacts and effects supply the whole position and scale.
-	switch (sound->type)
+	switch (sound->type_code)
 	{
 	case _object_looping_sound_ambient:
 	{
-		long cluster = sound->type == _object_looping_sound_ambient ? sound->cluster : NONE;
+		long cluster = sound->type_code == _object_looping_sound_ambient ? sound->cluster_index : NONE;
 		if (cluster != NONE)
 		{
 			location->spatial.location.cluster_index = cluster;
 			location->spatial.location.leaf_index = NONE;
-			long bsp_index = sound->type == _object_looping_sound_ambient ? sound->bsp_index : NONE;
+			long bsp_index = sound->type_code == _object_looping_sound_ambient ? sound->bsp_index : NONE;
 			// Doors dampen the sound. Set only the high byte of the location flags.
 			((byte *)&location->flags)[1] |= (long)(1 << (_sound_location_attenuates_across_portals_bit - 8));
 			location->spatial.location.bsp_index = bsp_index;
@@ -515,9 +481,9 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 	}
 	case _object_looping_sound_on_impact:
 		location->spatialization = _sound_spatialization_in_world;
-		if (!TEST_FIELD_BIT(sound->stop_requested))
+		if (!TEST_FIELD_BIT(sound->is_stop_requested))
 			impact_sound_location_get(
-				(s_impact *)((byte *)g_impacts->data + (sound->owner & 0xffff) * (long)sizeof(s_component_impact_view)),
+				(s_impact *)((byte *)g_impacts->data + (sound->source_index & 0xffff) * (long)sizeof(s_impact)),
 				(s_impact_sound_location *)&location->spatial, &location->scale);
 		else
 			loop_location_clear(location);
@@ -527,12 +493,12 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 			location->spatialization = _sound_spatialization_in_world;
 			vector3f forward;
 			bool missing_position = true;
-			if (!TEST_FIELD_BIT(sound->stop_requested))
-				missing_position = !effect_get_looping_sound_position(sound->owner, &location->spatial.position, &forward, &location->scale);
+			if (!TEST_FIELD_BIT(sound->is_stop_requested))
+				missing_position = !effect_get_looping_sound_position(sound->source_index, &location->spatial.position, &forward, &location->scale);
 			if (!missing_position)
 			{
 				location->spatial.compressed_forward = vector3d_compress(&forward);
-				location->spatial.velocity = ((s_effect_datum *)g_effects->data)[sound->owner & 0xffff].velocity;
+				location->spatial.velocity = ((s_effect_datum *)g_effects->data)[sound->source_index & 0xffff].velocity;
 				location_find_for_position(&location->spatial.location, &location->spatial.position);
 			}
 			else
@@ -548,7 +514,7 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 		// Sound scenery can override each distance and cone setting independently.
 		if ((1 << sound_object_header(object_index)->type) & k_object_sound_scenery_flag)
 		{
-			s_loop_location_object *object = (s_loop_location_object *)sound_object_header(sound->owner)->object;
+			s_loop_location_object *object = (s_loop_location_object *)sound_object_header(sound->source_index)->object;
 			location->distance_mode = object->distance_mode;
 			location->spatial_overrides.height = object->height;
 			if (object->minimum_distance > 0.0f)
@@ -583,13 +549,13 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 		location->scale = sound->scale;
 
 	// Attach to the selected marker and decide whether the local player needs a world position.
-	if (sound->type == _object_looping_sound_on_object)
+	if (sound->type_code == _object_looping_sound_on_object)
 	{
 		long marker_name = 0;
 		if (sound->attachment_index != NONE)
-			marker_name = object_definition_attachment_marker(sound->owner, sound->attachment_index);
+			marker_name = object_definition_attachment_marker(sound->source_index, sound->attachment_index);
 		s_object_marker marker;
-		long owner = sound->owner;
+		long owner = sound->source_index;
 		long const &kept_owner = owner;
 		object_find_markers(kept_owner, marker_name, &marker, 1, false);
 		location->spatial.position = marker.matrix.position;

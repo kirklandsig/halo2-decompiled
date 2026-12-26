@@ -41,7 +41,7 @@ static void look_through(long window, long windows, double degrees)
 	view_camera_from_placement((s_view_camera_fields *)&camera, &player, (s_view_grid_size *)&span,
 		(s_view_grid_size *)&grid);
 	split_screen_get_view_bounds((s_view_grid_point *)&place, (s_view_grid_point *)&grid, (s_view_grid_point *)&span,
-		(short_rectangle2d *)&camera.top, &camera.inner_bounds);
+		(short_rectangle2d *)&camera.top, &camera.safe_area);
 	box2f clip;
 	s_projection_scalars terms;
 	render_camera_get_clip_bounds(&camera, (real *)&clip);

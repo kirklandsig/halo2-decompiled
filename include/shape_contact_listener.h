@@ -5,11 +5,10 @@
 #define SHAPE_CONTACT_LISTENER_H
 
 #include "havok_object_base.h"
+#include "havok_shape_type_names.h"
 #include "counted_shape_collection.h"
 #include <xmmintrin.h>
 #include "layout_checks.h"
-
-enum { _havok_shape_kind_contact_listener = 0x16 };
 
 struct s_havok_bounds_transform;
 struct s_contact_body;
@@ -37,7 +36,7 @@ struct c_shape_contact_listener : c_shape_contact_fields
 	}
 
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return _havok_shape_kind_contact_listener; }
+	virtual long shape_kind() const { return _havok_shape_type_contact_listener; }
 	/* Writes two zero vectors regardless of the transform and tolerance. */
 	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance, __m128 *out) const;
 	/* The projection of the zero box is zero in every direction. */

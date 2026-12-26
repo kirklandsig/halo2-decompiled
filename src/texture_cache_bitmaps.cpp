@@ -91,6 +91,7 @@ enum
 };
 
 // The cache reads s_bitmap_element with a texture pointer and a numeric base address.
+// Movie frames (s_bink_bitmap) end before minimum_scale.
 // Each cache level can have its own mipmaps. The three block indices refer
 // to independent reads, one for each possible starting size.
 struct s_bitmap_data

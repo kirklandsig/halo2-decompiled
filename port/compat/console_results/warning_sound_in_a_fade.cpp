@@ -7,7 +7,7 @@
 #include "../../../src/new_hud_warning_pulses.cpp"
 #include "check.h"
 
-s_new_hud_visibility_view *g_new_hud_state;
+s_new_hud_globals *g_new_hud_state;
 s_hud_globals_definition *g_hud_tag_settings;
 s_game_time_globals *g_game_time_globals;
 
@@ -23,7 +23,7 @@ static int port_sounds_at(int fade_ticks)
 	static s_game_time_globals time;
 	s_hud_globals_definition *definition = (s_hud_globals_definition *)settings;
 
-	g_new_hud_state = (s_new_hud_visibility_view *)&hud;
+	g_new_hud_state = (s_new_hud_globals *)&hud;
 	g_hud_tag_settings = definition;
 	g_game_time_globals = &time;
 	definition->warning_icon_count = 1;

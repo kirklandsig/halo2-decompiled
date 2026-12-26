@@ -4,18 +4,8 @@
 // check to decide whether to read a material pointer.
 
 #include "base_definitions.h"
+#include "havok_shape_type_names.h"
 #include "havok_convex_shape_test.h"
-
-enum e_havok_shape_kind
-{
-	_havok_shape_kind_convex = 1,
-	_havok_shape_kind_sphere = 4,
-	_havok_shape_kind_triangle = 5,
-	_havok_shape_kind_box = 6,
-	_havok_shape_kind_capsule = 7,
-	_havok_shape_kind_convex_hull = 8,
-	_havok_shape_kind_surface = 24
-};
 
 class hkShape
 {
@@ -35,13 +25,13 @@ bool havok_shape_is_convex(hkShape const *shape)
 
 	switch (shape->kind_code())
 	{
-	case _havok_shape_kind_convex:
-	case _havok_shape_kind_sphere:
-	case _havok_shape_kind_triangle:
-	case _havok_shape_kind_box:
-	case _havok_shape_kind_capsule:
-	case _havok_shape_kind_convex_hull:
-	case _havok_shape_kind_surface:
+	case _havok_shape_type_convex:
+	case _havok_shape_type_sphere:
+	case _havok_shape_type_triangle:
+	case _havok_shape_type_box:
+	case _havok_shape_type_capsule:
+	case _havok_shape_type_convex_hull:
+	case _havok_shape_type_surface:
 		result = true;
 		break;
 	}

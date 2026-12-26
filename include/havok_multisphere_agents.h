@@ -13,16 +13,17 @@ struct s_havok_collision_input
 	s_havok_dispatch *dispatcher;
 	long collision_filter;
 	long tolerance; /* Contact distance copied as the bits of a float. */
-	long step_settings; /* Pointer to the pair cast's tolerance and iteration settings. */
+	long config; /* Pointer to the pair cast's tolerance and iteration settings. */
 };
 
-/* The cast extends the collision input with the path along which the first body moves. */
+/* Unlike s_havok_swapped_cast_query, this view passes the dispatcher pointer to child queries.
+   Both copy the float bits that s_havok_linear_cast_input uses for distance tests. */
 struct s_havok_linear_cast_query
 {
-	s_havok_collision_input collision;
-	__m128 path; /* Full displacement of the first body. */
+	s_havok_collision_input header;
+	__m128 direction; /* Full displacement of the first body. */
 	long minimum_approach; /* Float bits. The closing distance along the normal must exceed this value. */
-	long path_length; /* Float bits. The pair cast adds this length to the closest point search tolerance. */
+	long extra_tolerance; /* Float bits. The pair cast adds this length to the closest point search tolerance. */
 };
 
 /* This agent puts the spheres first for each test and reverses only the new contact normals. */

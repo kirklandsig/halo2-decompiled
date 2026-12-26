@@ -11,6 +11,7 @@
 #include "language.h"
 #include "unicode_strings.h"
 #include "localized_string_tables.h"
+#include "localized_string_table_records.h"
 #include "cache_file_reads.h"
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))

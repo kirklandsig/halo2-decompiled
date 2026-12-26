@@ -14,7 +14,6 @@
 enum
 {
 	_havok_allocation_tag_array = 0x12,
-	_havok_allocation_tag_entity = 0x28,
 	k_havok_destroy_free_storage_flag = 1
 };
 
@@ -78,10 +77,11 @@ struct s_havok_entity_material
 };
 
 // The rigid body view in havok_body_motion_entity.h leaves list construction and cleanup to this base.
+// The deleting destructor uses the shorter allocation view in havok_tagged_objects.h.
 class c_havok_physics_entity : public c_havok_world_shape_owner
 {
 public:
-	HAVOK_REFERENCED_NEW(_havok_allocation_tag_entity)
+	HAVOK_REFERENCED_NEW(k_havok_entity_allocation_tag)
 
 	c_havok_physics_entity(s_havok_body_description const *description);
 	virtual ~c_havok_physics_entity();
@@ -111,7 +111,7 @@ c_havok_physics_entity::c_havok_physics_entity(s_havok_body_description const *d
 	material.kind = description->material_kind;
 	owner_island = 0;
 	is_immovable = 0;
-	contact_report_delay = description->contact_delay_ticks;
+	contact_report_delay = description->contact_report_delay;
 	deactivator = 0;
 	island_index = NONE;
 }

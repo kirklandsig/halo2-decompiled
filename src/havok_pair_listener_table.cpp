@@ -10,7 +10,7 @@ c_havok_pair_dispatch_table::~c_havok_pair_dispatch_table() {}
 // @retail 0x372a40
 c_havok_pair_dispatch_table::c_havok_pair_dispatch_table()
 {
-	for (long row = 0; row < 8; ++row)
-		for (long column = 0; column < 8; ++column)
+	for (long row = 0; row < k_havok_broadphase_kind_count; ++row)
+		for (long column = 0; column < k_havok_broadphase_kind_count; ++column)
 			slots[row][column] = &empty;
 }

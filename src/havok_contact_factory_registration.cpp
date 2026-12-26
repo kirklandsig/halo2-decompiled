@@ -1,15 +1,13 @@
 // @flags /O2 /GL- /GX
 // Havok (third-party physics library): filling the world's table of contact factories, which chooses by the
 // collision response types of two bodies what their contacts do.
+#include "havok_contact_response.h"
 #include "havok_contact_factories.h"
 #include "havok_null_contacts.h"
 #include "havok_reference.h"
 
 enum
 {
-	_contact_response_constraint = 1,
-	_contact_response_report_only = 2,
-	_contact_response_ignore = 3,
 	k_contact_response_type_count = 8,
 	k_deleting_destructor_free_flag = 1
 };

@@ -4,7 +4,7 @@
 #include "havok_type_descriptor.h"
 #include "havok_rounded_shape_types.h"
 
-extern descriptor_callback const g_havok_sphere_callback_table[6];
+extern descriptor_callback const g_havok_sphere_callback_table[k_havok_descriptor_callback_count];
 
 struct s_havok_sphere_type
 {

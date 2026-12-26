@@ -5,12 +5,12 @@
 #define SHAPE_CHILD_LIST_H
 
 #include "counted_shape_collection.h"
+#include "havok_shape_type_names.h"
 #include "impacts.h"
 #include "layout_checks.h"
 
 enum
 {
-	_havok_shape_kind_list = 10,
 	k_inline_shape_children = 4
 };
 
@@ -107,7 +107,7 @@ public:
 
 	virtual void *get_type_descriptor();
 	/* The shape kind distinguishes a list from the other collections. */
-	virtual long slot_5() const { return _havok_shape_kind_list; }
+	virtual long slot_5() const { return _havok_shape_type_list; }
 
 	/* The list must contain at least one child. The bounds start with that child's box
 	   and expand to include the others. */

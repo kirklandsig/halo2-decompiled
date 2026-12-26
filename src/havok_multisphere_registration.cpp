@@ -3,15 +3,10 @@
 // on either side of the pair.
 
 #include "havok_agent_table.h"
+#include "havok_shape_type_names.h"
 #include "havok_multisphere_agents.h"
 #include "havok_agent_queries.h"
 #include "havok_multisphere_registration.h"
-
-enum
-{
-	_shape_kind_all = -1,
-	_shape_kind_multisphere = 9
-};
 
 enum
 {
@@ -31,10 +26,10 @@ void __cdecl havok_multisphere_agent_register(s_havok_collision_dispatcher *tabl
 	handlers.handler[_agent_callback_penetrations] = (s_havok_agent_callback)havok_multisphere_query_penetrations_swapped;
 	handlers.handler[_agent_callback_closest_points] = (s_havok_agent_callback)havok_multisphere_query_closest_points_swapped;
 	handlers.handler[_agent_callback_linear_cast] = (s_havok_agent_callback)havok_multisphere_query_linear_cast_swapped;
-	table->havok_agent_table_register_pair(&handlers, _shape_kind_all, _shape_kind_multisphere);
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_all, _havok_shape_type_multisphere);
 	handlers.handler[_agent_callback_create] = (s_havok_agent_callback)havok_multisphere_agent_create;
 	handlers.handler[_agent_callback_penetrations] = (s_havok_agent_callback)havok_multisphere_query_penetrations;
 	handlers.handler[_agent_callback_closest_points] = (s_havok_agent_callback)havok_multisphere_query_closest_points;
 	handlers.handler[_agent_callback_linear_cast] = (s_havok_agent_callback)havok_multisphere_query_linear_cast;
-	table->havok_agent_table_register_pair(&handlers, _shape_kind_multisphere, _shape_kind_all);
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_multisphere, _havok_shape_type_all);
 }

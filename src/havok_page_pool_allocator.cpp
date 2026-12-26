@@ -8,11 +8,7 @@
 
 enum
 {
-	k_pool_page_limit = 0x76,
-	k_pool_small_batch_size = 0x100,
-	k_pool_page_size = 0x2000,
-	k_pool_small_block_limit = 0x200,
-	k_pool_size_class_count = 17
+	k_pool_small_batch_size = 0x100
 };
 
 #define k_pool_block_header_size 16
@@ -115,7 +111,7 @@ static __forceinline void *havok_pool_refill_small_class(c_havok_page_pool_alloc
 	}
 	result = (char *)pool->current_page_cursor;
 	pool->current_page_cursor = pool->current_page_cursor + class_size;
-	in_use = pool->in_use_counts[size_class].first;
+	in_use = pool->in_use_counts[size_class].count;
 	for (; k_pool_small_batch_size > offset; offset += class_size)
 	{
 		char *block = (char *)pool->current_page_cursor;
@@ -125,12 +121,12 @@ static __forceinline void *havok_pool_refill_small_class(c_havok_page_pool_alloc
 		}
 		pool->total_block_counts[size_class]++;
 		pool->free_block_counts[size_class]++;
-		pool->in_use_counts[size_class].first--;
+		pool->in_use_counts[size_class].count--;
 		*(long *)block = pool->free_lists[size_class];
 		pool->free_lists[size_class] = (long)block;
 		pool->current_page_cursor += class_size;
 	}
-	pool->in_use_counts[size_class].first = in_use;
+	pool->in_use_counts[size_class].count = in_use;
 	pool->total_block_counts[size_class]++;
 	return result;
 }
@@ -147,17 +143,17 @@ static __forceinline void *havok_pool_refill_large_class(c_havok_page_pool_alloc
 		result = (char *)&pool->pages[k_pool_pages_start_offset + (pool->page_count << k_pool_page_size_shift)];
 		++pool->page_count;
 		pool->pool_statistics[0]++;
-		in_use = pool->in_use_counts[size_class].first;
+		in_use = pool->in_use_counts[size_class].count;
 		char *block = result + class_size;
 		for (long offset = class_size; offset < k_pool_page_size; offset += class_size, block += class_size)
 		{
 			pool->total_block_counts[size_class]++;
 			pool->free_block_counts[size_class]++;
-			pool->in_use_counts[size_class].first--;
+			pool->in_use_counts[size_class].count--;
 			*(long *)block = pool->free_lists[size_class];
 			pool->free_lists[size_class] = (long)block;
 		}
-		pool->in_use_counts[size_class].first = in_use;
+		pool->in_use_counts[size_class].count = in_use;
 		pool->total_block_counts[size_class]++;
 		return result;
 	}
@@ -173,7 +169,7 @@ void *c_havok_page_pool_allocator::allocate_block(long size, long memory_class)
 	if (k_pool_page_size >= size)
 	{
 		long size_class;
-		if (k_pool_small_block_limit >= size)
+		if (k_havok_small_request_limit >= size)
 		{
 			size_class = (signed char)small_classes[size];
 		}
@@ -182,14 +178,14 @@ void *c_havok_page_pool_allocator::allocate_block(long size, long memory_class)
 			size_class = large_classes[(size - 1) >> k_pool_large_class_shift];
 		}
 		long *free_block = (long *)free_lists[size_class];
-		in_use_counts[size_class].first++;
+		in_use_counts[size_class].count++;
 		if (free_block)
 		{
 			free_lists[size_class] = *free_block;
 			free_block_counts[size_class]--;
 			return free_block;
 		}
-		return k_pool_small_block_limit >= size ?
+		return k_havok_small_request_limit >= size ?
 			havok_pool_refill_small_class(this, size_class) : havok_pool_refill_large_class(this, size_class);
 	}
 	return 0;
@@ -202,7 +198,7 @@ void c_havok_page_pool_allocator::release_block(void *address, long size, long m
 	if (size <= k_pool_page_size)
 	{
 		long size_class;
-		if (size <= k_pool_small_block_limit)
+		if (size <= k_havok_small_request_limit)
 		{
 			size_class = (signed char)small_classes[size];
 		}
@@ -211,7 +207,7 @@ void c_havok_page_pool_allocator::release_block(void *address, long size, long m
 			size_class = large_classes[(size - 1) >> k_pool_large_class_shift];
 		}
 		free_block_counts[size_class]++;
-		in_use_counts[size_class].first--;
+		in_use_counts[size_class].count--;
 		*(long *)address = free_lists[size_class];
 		free_lists[size_class] = (long)address;
 	}
@@ -230,9 +226,9 @@ void c_havok_page_pool_allocator::get_statistics(long statistics_out)
 	statistics[2] = pool_statistics[2];
 	statistics[3] = pool_statistics[3];
 	long used = 0;
-	for (long i = 1; i < k_pool_size_class_count; i++)
+	for (long i = 1; i < k_havok_page_class_count; i++)
 	{
-		used += in_use_counts[i].first * class_sizes[i];
+		used += in_use_counts[i].count * class_sizes[i];
 	}
 	statistics[0] = (page_size + page_overhead) * pool_statistics[0];
 	statistics[1] = used;

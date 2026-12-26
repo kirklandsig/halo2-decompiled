@@ -7,6 +7,7 @@
 #include "havok_world_object_descriptions.h"
 #include "layout_checks.h"
 
+#define k_havok_direct_sweep_increment 1000000.0f
 #define k_havok_motion_tag 0x29
 
 enum
@@ -26,7 +27,7 @@ void __cdecl havok_motion_free_storage(s_havok_motion_allocation *object);
 	{ \
 		c_havok_referenced_object *object = (c_havok_referenced_object *) \
 			g_havok_block_allocator->allocate_block(size, k_havok_motion_tag); \
-		object->memory_size = (unsigned short)size; \
+		object->size_and_flags = (unsigned short)size; \
 		return object; \
 	}
 
@@ -198,7 +199,7 @@ public:
 
 struct s_havok_motion_step;
 struct s_havok_motion_output;
-struct s_havok_sphere_solver_result;
+struct s_havok_solver_motion_result;
 struct s_havok_inverse_inertia_diagonal;
 
 /* A rigid body dispatches pose updates, forces and solver work through its current motion. */
@@ -210,7 +211,7 @@ public:
 
 	static void operator delete(void *object)
 	{
-		g_havok_block_allocator->release_block(object, ((c_havok_referenced_object *)object)->memory_size,
+		g_havok_block_allocator->release_block(object, ((c_havok_referenced_object *)object)->size_and_flags,
 			k_havok_motion_tag);
 	}
 
@@ -228,7 +229,7 @@ public:
 	/* Dynamic motions multiply the solver's mean velocities by scale to advance the pose.
 	   Keyframed and fixed motions ignore the velocities. Return the next result. */
 	virtual void const *read_state(
-		s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result) = 0;
+		s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result) = 0;
 
 	/* Size in bytes of one solver record. */
 	virtual long output_size() = 0;

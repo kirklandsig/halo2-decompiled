@@ -15,27 +15,16 @@
 
 enum
 {
-	k_maximum_model_rigid_bodies = 64,
+	k_maximum_assembled_bodies = 32,
 	k_maximum_signed_long = 0x7fffffff
 };
 
-#define k_maximum_physics_model_nodes 256
 #define k_havok_component_single_root_body_flag 0x200
 
 struct s_physics_node_matrices;
 struct s_physics_node_body_lists;
 struct s_physics_model_owner;
 struct s_physics_body_groups;
-struct s_havok_sweep_body_view;
-
-// A body built from a physics model, and the model's bodies it stands for.
-struct s_havok_model_body_result
-{
-	s_havok_sweep_body_view *rigid_body;
-	char model_body_indices[k_maximum_model_rigid_bodies];
-	long model_body_count;
-	bool can_record_impacts;
-};
 
 // What object_model_bind_transforms gathers about the object: field_4c is the permutation of each region and
 // field_50 the matrices of the nodes.
@@ -92,10 +81,10 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
 {
  long highest_level = 0;
  long body_level;
- dword visited_nodes[8];
+ dword visited_nodes[k_node_mask_dword_count];
  s_havok_model_build_context context;
  char motion_kinds[k_maximum_model_rigid_bodies];
- s_havok_model_body_result built_bodies[32];
+ s_havok_model_body_result built_bodies[k_maximum_assembled_bodies];
  s_havok_node_body_groups body_groups;
  byte *object_header = (byte *)g_object_headers->data + (component->object_index & 0xffff) * 12;
  // Outside the active set, only machines (type 7) can keep nonfixed bodies.
@@ -156,15 +145,15 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
   if (built_count > 0)
   {
    s_havok_component_rigid_body_array *body_array = &component->rigid_bodies;
-   if ((body_array->capacity_and_flags & 0x7fffffff) < built_count)
-    havok_array_set_capacity(body_array, built_count, 0x60);
+   if ((body_array->capacity_and_flags & k_havok_array_capacity_mask) < built_count)
+    havok_array_set_capacity(body_array, built_count, (long)sizeof(s_havok_component_rigid_body));
    for (long built_index = 0; built_index < built_count; ++built_index)
     havok_component_rigid_body_add((hkRigidBody *)built_bodies[built_index].rigid_body, component,
      (byte const *)built_bodies[built_index].model_body_indices, built_bodies[built_index].model_body_count,
      built_bodies[built_index].can_record_impacts);
   }
   havok_component_select_main_body(component, (s_physics_model_owner *)&context);
-  component->flags |= 0x800;
+  component->flags |= k_havok_component_uses_physics_model_flag;
  }
  return highest_level;
 }
@@ -183,11 +172,11 @@ void havok_component_select_main_body(s_havok_component *component, s_physics_mo
 	for (long body_index = 0; body_index < component->rigid_bodies.size; body_index++)
 	{
 		s_havok_component_rigid_body const *body = &component->rigid_bodies.data[body_index];
-		if (body->node_count > 0)
+		if (body->model_body_count > 0)
 		{
-			// nodes[0] indexes a model body. That body's node_index is the candidate node.
+			// The first model body's node is the candidate.
 			s_havok_model_body_definition *model_body =
-				&((s_havok_model_body_tables *)owner->physics_model)->rigid_bodies[body->nodes[0]];
+				&((s_havok_model_body_tables *)owner->physics_model)->rigid_bodies[body->model_body_indices[0]];
 			if (model_body->node_index == NONE)
 			{
 				component->main_rigid_body_index = (char)body_index;

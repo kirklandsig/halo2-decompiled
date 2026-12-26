@@ -84,14 +84,6 @@ real light_fade_by_camera_distance(point3f const *point, long index, real range,
 enum { k_light_limit = 350, k_light_cluster_limit = 512 };
 
 /* The switch of all lights that scripts turn on and off (light_switch_get_fraction), and whether lights are drawn */
-struct s_light_globals
-{
-	bool is_switched_on;
-	byte unknown01[3];
-	long switch_start_time;
-	bool is_rendering_enabled;
-};
-
 __declspec(noinline) void lights_reset();
 
 // Empties the light pool and the light partition and sets the light globals back to their start values.
@@ -356,11 +348,12 @@ long light_find_by_scenario_name(short name_index)
 }
 
 /* The light definition selects the camera distance at which each fade starts. */
-extern real const g_light_distance_fade_start_table[] = { 20.0f, 15.0f, 10.0f, 5.0f, 0.0f };
-extern real const g_light_color_fade_start_table[] = { 15.0f, 10.0f, 7.0f, 3.0f, 0.0f };
-extern real const g_light_radius_fade_start_table[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
-extern real const g_light_range_fade_start_table[] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
-extern real const g_light_half_radius_fade_table[] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+enum { k_light_fade_setting_count = 5 };
+extern real const g_light_distance_fade_start_table[k_light_fade_setting_count] = { 20.0f, 15.0f, 10.0f, 5.0f, 0.0f };
+extern real const g_light_color_fade_start_table[k_light_fade_setting_count] = { 15.0f, 10.0f, 7.0f, 3.0f, 0.0f };
+extern real const g_light_radius_fade_start_table[k_light_fade_setting_count] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
+extern real const g_light_range_fade_start_table[k_light_fade_setting_count] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
+extern real const g_light_half_radius_fade_table[k_light_fade_setting_count] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 
 static __forceinline real light_distance_fade(s_light_datum *light, long index, real range, real const *table)
 {
@@ -375,10 +368,10 @@ void light_update_distance_fades(long light_index)
 	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & 0xffff];
 	s_light_settings volatile *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
 	light->distance_fade = light_distance_fade(light, definition->fade_distance, 10.0f, g_light_distance_fade_start_table);
-	light->shadow_opacity = light_distance_fade(light, definition->fade_color, 5.0f, g_light_color_fade_start_table);
-	light->shadow_resolution_scale = light_distance_fade(light, definition->fade_color, light->fade_radius,
+	light->shadow_opacity = light_distance_fade(light, definition->fade_shadow, 5.0f, g_light_color_fade_start_table);
+	light->shadow_resolution_scale = light_distance_fade(light, definition->fade_shadow, light->fade_radius,
 		g_light_radius_fade_start_table);
-	light->secondary_color_fade = light_distance_fade(light, definition->fade_range, 1.0f, g_light_range_fade_start_table);
+	light->secondary_color_fade = light_distance_fade(light, definition->fade_secondary_color, 1.0f, g_light_range_fade_start_table);
 	light->shadow_filter_fade = light_distance_fade(light, 0, light->fade_radius * 0.5f, g_light_half_radius_fade_table);
 	if (light->shadow_opacity > light->distance_fade)
 		light->shadow_opacity = light->distance_fade;
@@ -771,10 +764,10 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
 	{
 		if (definition->lens_flare_index != NONE)
 		{
-			if (light->marker_index != NONE)
+			if (light->attachment_index != NONE)
 			{
 				s_object_common_datum *object = OBJECT_DATUM_AT(light->owner_index);
-				long marker_name = object_definition_attachment_marker(light->owner_index, light->marker_index);
+				long marker_name = object_definition_attachment_marker(light->owner_index, light->attachment_index);
 				s_object_marker markers[2];
 				long count = 0;
 				if (object->object_type == _object_kind_weapon && object->parent_index != NONE)
@@ -1123,10 +1116,10 @@ void __stdcall light_connect_to_map(long light_index)
 			&light->frame.map_entry_point, &light->frame.clip_distance);
 
 	// Its place: that of the marker, in first person that of the weapon in the player's hands, or relative to a node
-	word marker_index = light->marker_index;
-	if (marker_index != (word)NONE)
+	word attachment_index = light->attachment_index;
+	if (attachment_index != (word)NONE)
 	{
-		long marker_name = object_definition_attachment_marker(owner_index, marker_index);
+		long marker_name = object_definition_attachment_marker(owner_index, attachment_index);
 		bool uses_weapon_marker = (definition->flags_low & k_light_in_first_person_flag) != 0;
 		if (uses_weapon_marker &&
 			first_person_weapon_get_marker(owner_index, marker_name, &light->frame.position, &light->frame.forward, &light->frame.up))
@@ -1218,7 +1211,7 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
 			light->scenario_index = placement_index;
 			light->start_time = NONE;
 			light->owner_index = NONE;
-			light->marker_index = NONE;
+			light->attachment_index = NONE;
 			light->parent_index = NONE;
 			light->parent_node_index = NONE;
 			light->name = 0;
@@ -1314,7 +1307,7 @@ void __stdcall light_update_color_and_intensity(long light_index)
 		object = (byte *)OBJECT_DATUM_AT(object_index);
 	}
 	// The blend between the two sets of colors
-	if (light->marker_index != NONE)
+	if (light->attachment_index != NONE)
 	{
 		color3f tint;
 		color4f second, first, pair_second, pair_first;
@@ -1483,7 +1476,7 @@ long __stdcall light_create_for_attachment(long tag_index, long object_index, sh
 		light->owner_index = object_index;
 		word *flags = &light->flags;
 		*flags = 0;
-		light->marker_index = attachment_index;
+		light->attachment_index = attachment_index;
 		light->name = function_name;
 		light->start_time = NONE;
 		light->scenario_index = NONE;
@@ -1562,7 +1555,7 @@ long light_create_for_effect(long tag_index, long object_index, long node_index,
 		light->color_index = 0;
 		light->scenario_index = NONE;
 		light->owner_index = NONE;
-		light->marker_index = NONE;
+		light->attachment_index = NONE;
 		light->fraction = scale;
 		light->scale = scale;
 		light->flags = k_light_datum_enabled_flag;

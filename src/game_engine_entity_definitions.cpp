@@ -897,7 +897,7 @@ const char *c_juggernaut_globals_entity_definition::get_name()
 // @retail 0x9a9e0
 long c_juggernaut_globals_entity_definition::get_state_size()
 {
-	return sizeof(s_juggernaut_update);
+	return sizeof(s_juggernaut_globals_update);
 }
 
 // Estimates the smallest requested part including 6 flag bits. With no shared part requested,
@@ -916,7 +916,7 @@ void c_juggernaut_globals_entity_definition::estimate_update_bits(long entity, d
 bool c_juggernaut_globals_entity_definition::write_update(long is_creation, long requested_flags,
 	long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
-	s_juggernaut_update const *update = (s_juggernaut_update const *)state;
+	s_juggernaut_globals_update const *update = (s_juggernaut_globals_update const *)state;
 	s_bitstream *stream = (s_bitstream *)output_stream;
 	bool result = false;
 	if (game_engine_globals_write_update(this, reserved_bits + k_juggernaut_extra_fields, requested_flags & k_match_update_mask,
@@ -928,7 +928,7 @@ bool c_juggernaut_globals_entity_definition::write_update(long is_creation, long
 		if (writer.space)
 		{
 			if (flags_writer_begin(&writer, _juggernaut_players_bit, "juggernaut-bitvector-exists"))
-				stream_write_checked(stream, update->players, k_player_mask_bits);
+				stream_write_checked(stream, update->juggernaut_bitvector, k_player_mask_bits);
 			flags_writer_end(&writer);
 			*(dword *)written_flags |= writer.written;
 			result = true;
@@ -942,12 +942,12 @@ bool c_juggernaut_globals_entity_definition::write_update(long is_creation, long
 bool c_juggernaut_globals_entity_definition::read_update(long is_creation, dword *flags,
 	long state_size, void *state, s_bitstream *stream)
 {
-	s_juggernaut_update *update = (s_juggernaut_update *)state;
+	s_juggernaut_globals_update *update = (s_juggernaut_globals_update *)state;
 	dword read = 0;
 	bool valid = game_engine_globals_read_update(this, &update->globals, stream, &read) != 0;
 	if (bitstream_read_flag(stream))
 	{
-		update->players = (word)bitstream_read_number(stream, k_player_mask_bits);
+		update->juggernaut_bitvector = (word)bitstream_read_number(stream, k_player_mask_bits);
 		read |= k_juggernaut_players_flag;
 	}
 	bool result;
@@ -974,7 +974,8 @@ void c_juggernaut_globals_entity_definition::describe_update(long request, dword
 
 // Statistics updates put the player rows first, followed by the team rows.
 
-// The bitstream handles each row as a record of nine scores ending with betrayal assists.
+// The bitstream handles each row as a record of nine scores ending with betrayal assists, which the
+// writer needs to match the original's code.
 // s_score_update_packet in multiplayer_score_tracking.cpp indexes the same columns directly.
 struct s_statborg_statistics
 {

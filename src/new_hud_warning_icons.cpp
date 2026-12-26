@@ -18,18 +18,10 @@
 #include "new_hud_anchors.h"
 #include "new_hud_state_and_layouts.h"
 #include "interface_bitmap_quad.h"
+#include "ui_widget_base.h"
 
 /* How far below the center anchor the row of icons lies, in pixels. */
 #define k_warning_icon_row_offset 50.0f
-
-/* A part of a texture, as interface_render_textured_widget takes it: the same reals as a box2f. */
-struct s_float_rect
-{
-	real x0;
-	real x1;
-	real y0;
-	real y1;
-};
 
 // Draws the warning icons of a local player that flash or fade out, in a centered row below the center of the
 // view. An icon fades at full size before its space in the row closes. The timer that the shader gets runs

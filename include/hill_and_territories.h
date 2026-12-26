@@ -9,7 +9,8 @@
 enum
 {
 	k_hill_maximum_markers = 16,
-	k_hill_maximum_segments = 8
+	k_hill_maximum_segments = 8,
+	k_hill_color_count = 4
 };
 
 #define k_hill_polygon_vertex_count 32
@@ -42,6 +43,8 @@ struct s_hill_polygon
 	real perimeter; /* Sum of the horizontal edge lengths in world units. */
 };
 
+/* hill_and_territories.cpp copies the signed update mask and point3f colors.
+   hill_game_engine.cpp reads the same state as s_hill_move_state for unsigned player bits. */
 struct s_hill_state;
 
 extern s_hill_state *g_hill_game_state;

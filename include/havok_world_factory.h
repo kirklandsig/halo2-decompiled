@@ -3,6 +3,8 @@
 #ifndef HAVOK_WORLD_FACTORY_H
 #define HAVOK_WORLD_FACTORY_H
 
+enum { k_havok_world_version = 0x4f4c };
+
 class c_havok_world;
 struct s_havok_world_settings;
 

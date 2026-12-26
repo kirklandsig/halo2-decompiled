@@ -5,9 +5,9 @@
 #define HAVOK_GROWABLE_ARRAY_H
 #include "havok_referenced_objects.h"
 
-#define k_havok_growable_capacity_mask 0x7fffffff
-#define k_havok_growable_unowned_flag 0x80000000
-#define k_havok_growable_array_tag 0x12
+#define k_havok_growable_capacity_mask k_havok_array_capacity_mask
+#define k_havok_growable_unowned_flag k_havok_array_unowned_flag
+#define k_havok_growable_array_tag k_havok_array_block_tag
 
 /* Both growth functions read the first three fields of any typed array through this view. */
 struct s_havok_growable_array

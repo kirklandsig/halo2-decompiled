@@ -102,7 +102,7 @@ struct s_havok_endpoint_list
 	unsigned long capacity_and_flags;
 
 	s_havok_endpoint_list(s_havok_sweep_endpoint *storage, long capacity)
-		: data(storage), size(0), capacity_and_flags(capacity | 0x80000000) {}
+		: data(storage), size(0), capacity_and_flags(capacity | k_havok_array_unowned_flag) {}
 
 	void append(s_havok_sweep_endpoint const &endpoint)
 	{
@@ -122,15 +122,8 @@ struct s_havok_overlap_endpoints
 	s_havok_sweep_endpoint storage[1];
 };
 
-// Each 16-bit endpoint occupies a 32-bit slot here.
-struct __declspec(align(16)) s_havok_quantized_bounds
-{
-	unsigned long low[4];
-	unsigned long high[4];
-};
-
 // Rounds lower endpoints down to even values and upper endpoints up to odd values.
-__forceinline void havok_sweep_quantize_query_bounds(c_havok_axis_sweep const *sweep, s_havok_sweep_bounds const &box, s_havok_quantized_bounds &out)
+__forceinline void havok_sweep_quantize_query_bounds(c_havok_axis_sweep const *sweep, s_havok_sweep_bounds const &box, s_havok_bounds16 &out)
 {
 	s_havok_quantized_corner lower;
 	s_havok_quantized_corner upper;
@@ -138,12 +131,12 @@ __forceinline void havok_sweep_quantize_query_bounds(c_havok_axis_sweep const *s
 		*(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_box_ceiling, lower);
 	havok_sweep_quantize_corner(box.upper, sweep->upper_offset, sweep->scale,
 		*(__m128 const *)g_havok_sweep_coordinate_floor, *(__m128 const *)g_havok_sweep_box_ceiling, upper);
-	out.low[0] = lower.words[0] & 0xfffe;
-	out.low[1] = lower.words[1] & 0xfffe;
-	out.low[2] = lower.words[2] & 0xfffe;
-	out.high[0] = upper.words[0] | 1;
-	out.high[1] = upper.words[1] | 1;
-	out.high[2] = upper.words[2] | 1;
+	out.low[0] = lower.words[0] & k_havok_sweep_lower_mask;
+	out.low[1] = lower.words[1] & k_havok_sweep_lower_mask;
+	out.low[2] = lower.words[2] & k_havok_sweep_lower_mask;
+	out.high[0] = upper.words[0] | k_havok_sweep_upper_flag;
+	out.high[1] = upper.words[1] | k_havok_sweep_upper_flag;
+	out.high[2] = upper.words[2] | k_havok_sweep_upper_flag;
 }
 
 inline long havok_sweep_list_count(s_havok_indices const &boxes)
@@ -204,7 +197,8 @@ __forceinline void havok_sweep_filter_endpoint_candidates(c_havok_axis_sweep *sw
 	}
 }
 
-// Finds boxes overlapping the query bounds. The mode selects owner pairs or box addresses.
+// Like havok_sweep_find_overlap_pairs, this scans x then checks y and z. The endpoint
+// lists pass the slot range to the filter by pointer.
 __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_havok_sweep_bounds const &bounds, long *first_owner,
 	s_havok_sweep_pair_array *pairs, s_havok_long_array *found, int mode)
 {
@@ -213,7 +207,7 @@ __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_
 	int const words = (count >> 5) + 4;
 	long *bits = (long *)havok_sweep_allocate_query_bits((words * sizeof(long) + 15) & ~15);
 	havok_sweep_clear_flag_blocks(bits, count >> 3);
-	s_havok_quantized_bounds box;
+	s_havok_bounds16 box;
 	havok_sweep_quantize_query_bounds(sweep, bounds, box);
 
 	// One bit per box records overlap with the query on x.
@@ -224,7 +218,7 @@ __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_
 			// Reconstruct the overlaps at the preceding cell's lower endpoint.
 			// The scan will pick up boxes that start inside the cell when it reaches them.
 			int const low_x = box.low[0];
-			int const slot = low_x >> (16 - sweep->cell_shift);
+			int const slot = low_x >> (k_havok_sweep_coordinate_bits - sweep->cell_shift);
 			if (slot > 0)
 			{
 				s_havok_sweep_grid_cell *cell = &sweep->cells[slot - 1];
@@ -236,9 +230,9 @@ __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_
 					held++;
 				}
 				s_havok_sweep_box &cell_box = sweep->elements.data[cell->box];
-				endpoint = sweep->axes[0].data + cell_box.slots[4] + 1;
+				endpoint = sweep->axes[0].data + cell_box.slots[_havok_sweep_slot_lower_x] + 1;
 				{
-					s_havok_sweep_endpoint *end = sweep->axes[0].data + cell_box.slots[5];
+					s_havok_sweep_endpoint *end = sweep->axes[0].data + cell_box.slots[_havok_sweep_slot_upper_x];
 					while (endpoint < end)
 					{
 						if ((endpoint->value & 1) == 0)
@@ -248,7 +242,7 @@ __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_
 						endpoint++;
 					}
 				}
-				endpoint = sweep->axes[0].data + cell_box.slots[4] + 1;
+				endpoint = sweep->axes[0].data + cell_box.slots[_havok_sweep_slot_lower_x] + 1;
 			}
 		}
 		// Toggle both ends up to the query's lower x bound to find the intervals still open there.
@@ -276,19 +270,23 @@ __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_
 		s_havok_sweep_axis &axis = sweep->axes[1];
 		s_havok_sweep_endpoint *base = axis.data;
 		s_havok_sweep_sort_entry *last = (s_havok_sweep_sort_entry *)(base + axis.size - 2);
-		range.slots[0] = (unsigned short)((s_havok_sweep_endpoint *)((c_havok_sweep_endpoint_search *)&axis)->first_not_below(
-			(s_havok_sweep_sort_entry *)(base + 1), last, (unsigned short)box.low[1]) - base);
-		range.slots[2] = (unsigned short)((s_havok_sweep_endpoint *)((c_havok_sweep_endpoint_search *)&axis)->first_not_below(
-			(s_havok_sweep_sort_entry *)(base + 1), last, (unsigned short)box.high[1]) - (base + 1));
+		range.slots[_havok_sweep_slot_lower_y] = (unsigned short)((s_havok_sweep_endpoint *)
+			((c_havok_sweep_endpoint_search *)&axis)->first_not_below(
+				(s_havok_sweep_sort_entry *)(base + 1), last, (unsigned short)box.low[1]) - base);
+		range.slots[_havok_sweep_slot_upper_y] = (unsigned short)((s_havok_sweep_endpoint *)
+			((c_havok_sweep_endpoint_search *)&axis)->first_not_below(
+				(s_havok_sweep_sort_entry *)(base + 1), last, (unsigned short)box.high[1]) - (base + 1));
 	}
 	{
 		s_havok_sweep_axis &axis = sweep->axes[2];
 		s_havok_sweep_endpoint *base = axis.data;
 		s_havok_sweep_sort_entry *last = (s_havok_sweep_sort_entry *)(base + axis.size - 2);
-		range.slots[1] = (unsigned short)((s_havok_sweep_endpoint *)((c_havok_sweep_endpoint_search *)&axis)->first_not_below(
-			(s_havok_sweep_sort_entry *)(base + 1), last, (unsigned short)box.low[2]) - base);
-		range.slots[3] = (unsigned short)((s_havok_sweep_endpoint *)((c_havok_sweep_endpoint_search *)&axis)->first_not_below(
-			(s_havok_sweep_sort_entry *)(base + 1), last, (unsigned short)box.high[2]) - (base + 1));
+		range.slots[_havok_sweep_slot_lower_z] = (unsigned short)((s_havok_sweep_endpoint *)
+			((c_havok_sweep_endpoint_search *)&axis)->first_not_below(
+				(s_havok_sweep_sort_entry *)(base + 1), last, (unsigned short)box.low[2]) - base);
+		range.slots[_havok_sweep_slot_upper_z] = (unsigned short)((s_havok_sweep_endpoint *)
+			((c_havok_sweep_endpoint_search *)&axis)->first_not_below(
+				(s_havok_sweep_sort_entry *)(base + 1), last, (unsigned short)box.high[2]) - (base + 1));
 	}
 
 	havok_sweep_filter_endpoint_candidates(sweep, first_owner, bits, &range, pairs, found, mode);
@@ -302,7 +300,7 @@ __forceinline void havok_sweep_sort_collected_endpoints(s_havok_sweep_endpoint *
 	if (count > 1)
 	{
 		int const last = count - 1;
-		havok_sweep_sort_endpoints((s_havok_sort_entry *)(entries + 1), 0, last, order);
+		havok_sweep_sort_endpoints((s_havok_sweep_sort_entry *)(entries + 1), 0, last, order);
 	}
 }
 
@@ -333,12 +331,12 @@ void c_havok_axis_sweep::havok_sweep_collect_endpoints(s_havok_sweep_bounds cons
 	s_havok_sweep_box **kept = (s_havok_sweep_box **)found.data;
 	for (long remaining = found.size - 1; remaining >= 0; remaining--)
 	{
-		lists->axes[0].append_from(axes[0], **kept, 4);
-		lists->axes[0].append_from(axes[0], **kept, 5);
-		lists->axes[1].append_from(axes[1], **kept, 0);
-		lists->axes[1].append_from(axes[1], **kept, 2);
-		lists->axes[2].append_from(axes[2], **kept, 1);
-		lists->axes[2].append_from(axes[2], **kept, 3);
+		lists->axes[0].append_from(axes[0], **kept, _havok_sweep_slot_lower_x);
+		lists->axes[0].append_from(axes[0], **kept, _havok_sweep_slot_upper_x);
+		lists->axes[1].append_from(axes[1], **kept, _havok_sweep_slot_lower_y);
+		lists->axes[1].append_from(axes[1], **kept, _havok_sweep_slot_upper_y);
+		lists->axes[2].append_from(axes[2], **kept, _havok_sweep_slot_lower_z);
+		lists->axes[2].append_from(axes[2], **kept, _havok_sweep_slot_upper_z);
 		kept++;
 	}
 	s_havok_endpoint_list *list = lists->axes;
@@ -347,7 +345,7 @@ void c_havok_axis_sweep::havok_sweep_collect_endpoints(s_havok_sweep_bounds cons
 		havok_sweep_sort_collected_endpoints(list->data, list->size - 1);
 		list++;
 	}
-	sentinel.value = 0xfffc;
+	sentinel.value = k_havok_sweep_max_coordinate;
 	sentinel.id = 0;
 	lists->axes[0].append(sentinel);
 	lists->axes[1].append(sentinel);
@@ -382,7 +380,7 @@ inline long havok_sweep_list_count(s_havok_sweep_axis const &list)
 {
 	return list.size;
 }
-inline void havok_sweep_sort_box_keys(s_havok_sort_entry *entries, int count)
+inline void havok_sweep_sort_box_keys(s_havok_sweep_sort_entry *entries, int count)
 {
 	s_havok_endpoint_order order = {};
 	if (count > 1)
@@ -407,12 +405,12 @@ void c_havok_axis_sweep::havok_sweep_reorder_boxes()
 	for (long i = 0; i < elements.size; i++)
 	{
 		((s_havok_sweep_box *)saved.data)[i] = elements.data[i];
-		((s_havok_sweep_endpoint *)order.data)[i].value = axes[0].data[elements.data[i].slots[4]].value;
+		((s_havok_sweep_endpoint *)order.data)[i].value = axes[0].data[elements.data[i].slots[_havok_sweep_slot_lower_x]].value;
 		((s_havok_sweep_endpoint *)order.data)[i].id = (unsigned short)i;
 	}
 
 	// After sorting, order gives the old index at each new position. Build the reverse map as we copy.
-	havok_sweep_sort_box_keys((s_havok_sort_entry *)(order.data + 1), order.size - 1);
+	havok_sweep_sort_box_keys((s_havok_sweep_sort_entry *)(order.data + 1), order.size - 1);
 	for (long i = 0; i < elements.size; i++)
 	{
 		remap.data[((s_havok_sweep_endpoint *)order.data)[i].id] = i;

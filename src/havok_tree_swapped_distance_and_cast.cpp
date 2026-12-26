@@ -12,24 +12,6 @@
 struct s_havok_child_query_body;
 struct s_havok_distance_query_input;
 
-// The distance limit starts at the largest finite float.
-class c_havok_tree_nearest_base
-{
-public:
-	c_havok_tree_nearest_base() : distance(FLT_MAX) {}
-	virtual ~c_havok_tree_nearest_base() {}
-
-	float distance;
-};
-
-class c_havok_tree_nearest_collector : public c_havok_tree_nearest_base
-{
-public:
-	c_havok_tree_nearest_collector(long value_) : value(value_) {}
-
-	long value;
-};
-
 // The wrapper moves each point along its normal by the signed separation, then reverses
 // the normal and forwards the point to the caller's collector.
 // @retail 0x2eb290

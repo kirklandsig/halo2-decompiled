@@ -10,6 +10,7 @@
 #define k_havok_pair_agent_memory_class 0x1a
 #define k_havok_contact_manager_memory_class 0x1d
 #define k_havok_array_block_tag 0x12
+#define k_havok_stack_alignment_mask 15
 #define k_havok_array_unowned_flag 0x80000000
 #define k_havok_array_capacity_mask 0x7fffffff
 #define k_havok_service_memory_class 0x13
@@ -18,21 +19,23 @@
 
 /* List and multisphere collision agents keep up to four child agent entries inside the array object. */
 enum { k_havok_child_agent_capacity = 4 };
+/* The unowned bit and k_havok_child_agent_capacity share one word. */
 #define k_havok_child_agent_inline_storage 0x80000004
 
-/* View of the active physics allocator. Sizes and alignment are in bytes. The tag selects the memory class. */
+/* The allocation calls use c_havok_abstract_allocator from havok_memory_pools.h.
+   This view names each word of scratch_stack_state for inline allocation and release. */
 class c_havok_memory_allocator
 {
 public:
 	virtual void *allocate(long size, long tag) { return 0; }
-	virtual void release(void *block) {}
+	virtual void deallocate(void *block) {}
 	virtual void *allocate_aligned(long alignment, long size, long tag) { return 0; }
-	virtual void release_aligned(void *block) {}
+	virtual void deallocate_aligned(void *block) {}
 	virtual void *allocate_block(long size, long tag) { return 0; }
 	virtual void release_block(void *block, long size, long tag) {}
-	virtual void slot6() {}
-	virtual void slot7() {}
-	virtual void slot8() {}
+	virtual void print_statistics(long stream) {}
+	virtual void get_statistics(long statistics_out) {}
+	virtual ~c_havok_memory_allocator() {}
 	virtual void *allocate_stack_overflow(long size) { return 0; }
 	virtual void release_stack_overflow(void *block, long size) {}
 
@@ -72,14 +75,15 @@ public:
 
 #define g_havok_block_allocator ((c_havok_memory_allocator *)g_havok_memory_allocator)
 
-/* Physics objects allocated by the block allocator keep their size in bytes for deletion. */
+/* c_sized_reference_base in havok_sized_reference.h has the same header and supplies its
+   own operator delete. These objects choose the allocation tag in the derived class. */
 class c_havok_referenced_object
 {
 public:
 	/* The simple contact manager and collision agents use this tag to leave the count untouched. */
 	struct preserve_reference {};
 	c_havok_referenced_object(preserve_reference) {}
-	unsigned short memory_size; /* Block size in bytes. Objects with registered names also use bit 15. */
+	unsigned short size_and_flags; /* Block size in bytes. Objects with registered names also use bit 15. */
 	unsigned short reference_count;
 
 	c_havok_referenced_object()
@@ -94,7 +98,7 @@ public:
 	{ \
 		c_havok_referenced_object *object = (c_havok_referenced_object *) \
 			g_havok_block_allocator->allocate_block(size, tag); \
-		object->memory_size = (unsigned short)size; \
+		object->size_and_flags = (unsigned short)size; \
 		return object; \
 	}
 
@@ -103,7 +107,7 @@ public:
 	static void operator delete(void *object) \
 	{ \
 		g_havok_block_allocator->release_block(object, \
-			((c_havok_referenced_object *)object)->memory_size, tag); \
+			((c_havok_referenced_object *)object)->size_and_flags, tag); \
 	}
 
 #define HAVOK_REFERENCED_NEW(tag) \

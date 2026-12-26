@@ -5,6 +5,7 @@
 
 #if GAME_BUILD
 #include "havok_shape_base.h"
+#include "havok_shape_type_names.h"
 
 /* The factory and constructor share this virtual table. The allocated capsule has the same layout
    as c_physics_capsule_shape in tag data, so its queries can use that class's methods. */
@@ -15,7 +16,6 @@ public:
 	{
 		k_havok_object_has_name_flag = 0x8000,
 		k_havok_object_size_mask = 0x7fff,
-		_havok_shape_kind_capsule = 7,
 		k_capsule_vertex_count = 2
 	};
 
@@ -30,9 +30,9 @@ public:
 	/* Remove any registered name and restore the allocation size before freeing the shape. */
 	virtual ~c_havok_allocated_capsule()
 	{
-		if (memory_size & k_havok_object_has_name_flag)
+		if (size_and_flags & k_havok_object_has_name_flag)
 		{
-			memory_size &= (long)k_havok_object_size_mask;
+			size_and_flags &= (long)k_havok_object_size_mask;
 			c_havok_allocated_capsule::set_name(0);
 		}
 	}
@@ -48,7 +48,7 @@ public:
 
 	/* The base implementation ignores the object. */
 	virtual void add_referenced_object(unsigned long object);
-	virtual long shape_kind() const { return _havok_shape_kind_capsule; }
+	virtual long shape_kind() const { return _havok_shape_type_capsule; }
 
 	/* Writes the world bounds expanded by the radius and tolerance. */
 	virtual void get_bounds(

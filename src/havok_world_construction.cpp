@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // A Havok world builds its collision system and solver from the supplied settings.
 // It starts with a fixed body that other bodies can use to anchor constraints to the world.
+#include "havok_world_factory.h"
 #include "havok_default_filter_construction.cpp"
 #include "havok_world.h"
 #include "havok_simulation_island.h"
@@ -18,15 +19,6 @@
 #include "havok_empty_agent_singleton.h"
 #include "havok_error_report.h"
 #include "havok_world_body_access.h"
-
-// The third slot sends a message to the game's error handler.
-class c_havok_error_handler_interface
-{
-public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void report(char const *title, unsigned long id, char const *message, char const *file, long line) {}
-};
 
 #include "havok_agent_table.h"
 
@@ -122,7 +114,7 @@ struct s_havok_world_settings
 	float solver_velocity_scale;
 	long solver_iteration_count;
 	bool uses_contact_threshold;
-	s_havok_world_option registers_threshold_listener;
+	s_havok_world_option uses_threshold_listener;
 	char unknown52[2];
 	float penetration_limit;
 	float penetration_step_ratio;
@@ -134,7 +126,7 @@ struct s_havok_world_settings
 	float contact_slide_limit;
 	long weld_plane_tolerance;
 	long weld_alignment_limit;
-	bool field_78;
+	bool flag_78;
 	char unknown79[3];
 	float cast_tolerance;
 	long cast_iteration_count;
@@ -149,12 +141,12 @@ struct s_havok_world_settings
 // @retail 0x3101c0
 c_havok_world::c_havok_world(s_havok_world_settings const &description, long version) : c_havok_object_base(1)
 {
-	if (version != 0x4f4c)
+	if (version != k_havok_world_version)
 	{
 		char buffer[0x200];
 		c_havok_text_stream stream(buffer, sizeof(buffer), s_havok_boolean_flag(true));
 		stream.havok_text_stream_write_string("** Havok libs built with version [")
-			->havok_text_stream_write_integer(0x4f4c)
+			->havok_text_stream_write_integer(k_havok_world_version)
 			->havok_text_stream_write_string("], used with code built with [")
 			->havok_text_stream_write_unsigned(version)
 			->havok_text_stream_write_string("]. **");
@@ -167,8 +159,8 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	gravity = description.gravity_vector;
 	uses_separate_islands = description.uses_separate_islands;
 	allows_island_deactivation = description.allows_island_sleep;
-	strict_sleep_check_time = description.strict_sleep_test_time;
-	relaxed_sleep_check_time = description.relaxed_sleep_test_time;
+	strict_sleep_test_time = description.strict_sleep_test_time;
+	relaxed_sleep_test_time = description.relaxed_sleep_test_time;
 	broadphase_minimum = description.bounds_minimum;
 	broadphase_maximum = description.bounds_maximum;
 	sweep_division_count = description.grid_subdivision_count;
@@ -196,7 +188,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	collision_input->values->weld_plane_tolerance = description.weld_plane_tolerance;
 	collision_input->values->weld_alignment_limit = description.weld_alignment_limit;
 	collision_input->values->can_cache_separation = description.can_cache_separation;
-	collision_input->values->field_14 = description.field_78;
+	collision_input->values->field_14 = description.flag_78;
 	collision_input->values->cast_tolerance = description.cast_tolerance;
 	collision_input->values->cast_iteration_count = description.cast_iteration_count;
 	collision_input->filter = collision_filter;
@@ -208,7 +200,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	fixed_island->can_add_pairs_directly.s_havok_island_state_flag::s_havok_island_state_flag(true);
 	{
 		s_havok_fixed_body_description fixed;
-		fixed.dynamics_kind = 7;
+		fixed.dynamics_kind = _havok_motion_kind_fixed;
 		fixed.inertial_mass = 0.0f;
 		fixed_body = new c_havok_rigid_body(&fixed);
 		((hkWorld *)this)->entity_world_insert((hkEntity *)fixed_body);
@@ -231,9 +223,10 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	contact_threshold_listener = 0;
 	is_contact_threshold_enabled = false;
 	is_listener_registered = false;
+	// As in the original, uses_threshold_listener stays unset until threshold testing is enabled.
 	if (description.uses_contact_threshold)
 	{
-		havok_world_enable_contact_threshold(description.registers_threshold_listener);
+		havok_world_enable_contact_threshold(description.uses_threshold_listener);
 	}
 	penetration_increment = (penetration_limit = description.penetration_limit) * description.penetration_step_ratio;
 	minimum_time_fraction = description.minimum_search_step_time;

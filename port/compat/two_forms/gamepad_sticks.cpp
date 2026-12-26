@@ -12,7 +12,8 @@ bool input_is_using_flight_controls(long) { return true; }
 
 static void port_test(void)
 {
-	s_mapped_gamepad_state *mapped = (s_mapped_gamepad_state *)(g_input_gamepad_globals + k_mapped_states_offset);
+	s_player_control_gamepad_state *mapped =
+		(s_player_control_gamepad_state *)(g_input_gamepad_globals + k_mapped_states_offset);
 	for (int i = 0; i < 65536; i += 4)
 	{
 		for (int j = 0; j < 4; j++)
@@ -31,6 +32,6 @@ static void port_test(void)
 		input_apply_layouts();
 		for (int j = 0; j < 4; j++)
 			for (int k = 0; k < 7; k++)
-				port_put('a', false, 0, port_bits((&mapped[j].left_trigger)[k]));
+				port_put('a', false, 0, port_bits((&mapped[j].left_trigger_pressure)[k]));
 	}
 }

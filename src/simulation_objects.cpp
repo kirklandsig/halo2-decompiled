@@ -3,6 +3,7 @@
    creating and ending the entity of an object, writing and reading an object's creation and state, smoothing
    the motion that a client shows, and giving units their players and actor slots. */
 
+#include "items.h"
 #include "simulation_types.h"
 #include "tag_groups.h"
 #include "object_kinds.h"
@@ -83,7 +84,6 @@ enum
 	k_object_smoothing_active = 1,
 	k_smooth_position = 1,
 	k_smooth_orientation = 2,
-	k_item_carried_flag = 1,
 	_unit_hit_lethal_region_bit = 27,
 	_unit_smooth_acceleration_bit = 28,
 	k_unit_smooth_acceleration = 1 << _unit_smooth_acceleration_bit,
@@ -182,7 +182,7 @@ bool simulation_object_build_initial_state(s_entity_info const *info, s_simulati
 			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
 			if (model->damage_info_count > 0)
 			{
-				s_model_damage_materials_view *settings = model->damage_info;
+				s_damage_info *settings = model->damage_info;
 				if (settings->maximum_body_vitality > 0.0f)
 					state->body_vitality = 1.0f;
 				if (settings->maximum_shield_vitality > 0.0f)

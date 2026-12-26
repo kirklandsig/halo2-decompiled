@@ -4,19 +4,14 @@
 #ifndef HAVOK_COLLECTION_AGENT_H
 #define HAVOK_COLLECTION_AGENT_H
 
+#include "havok_keyed_child_agent.h"
 #include <xmmintrin.h>
 #include "havok_shape_list_agent.h"
 
 enum
 {
-	k_havok_collection_child_buffer_vectors = 16,
-	k_havok_collection_embedded_agents = 4
+	k_havok_collection_child_buffer_vectors = 16
 };
-
-#define k_havok_array_tag 0x12
-#define k_havok_array_capacity_mask 0x7fffffff
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_collection_initial_capacity_and_flags 0x80000004
 
 /* The collection can build a temporary child shape in this buffer. */
 struct s_havok_collection_child_buffer
@@ -47,24 +42,17 @@ public:
 	}
 };
 
-/* One entry in the collection agent for a child that passed the filter. */
-struct s_havok_keyed_child_agent
-{
-	long key;
-	c_havok_list_child_agent *child;
-};
-
 /* Four entries fit inside the array. The high capacity bit marks storage the array must not free. */
 struct s_havok_keyed_agent_array
 {
 	HAVOK_GROWABLE_ARRAY_MEMBERS(s_havok_keyed_child_agent)
-	s_havok_keyed_child_agent embedded[k_havok_collection_embedded_agents];
+	s_havok_keyed_child_agent embedded[k_havok_child_agent_capacity];
 
 	s_havok_keyed_agent_array()
 	{
 		data = embedded;
 		size = 0;
-		capacity_and_flags = k_havok_collection_initial_capacity_and_flags;
+		capacity_and_flags = k_havok_child_agent_inline_storage;
 	}
 
 	/* The caller fills in the key and agent in the new slot. */
@@ -90,16 +78,16 @@ struct s_havok_keyed_agent_array
 		{
 			g_havok_block_allocator->release_block(data,
 				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_keyed_child_agent),
-				k_havok_array_tag);
+				k_havok_array_block_tag);
 		}
 	}
 };
 
 /* havok_collection_queries.cpp defines the query sides and penetration collector.
-   havok_collection_swapped_agent.cpp defines the contact output and cast input. */
+   havok_collection_swapped_agent.cpp defines the cast input. */
 struct s_havok_collection_query_side;
 struct s_havok_early_out_collector;
-struct s_havok_collection_contact_output;
+struct s_havok_collision_output;
 struct s_havok_collection_cast_query;
 
 /* The collection is the first shape in the pair. Each child agent tests its own shape against the
@@ -144,7 +132,7 @@ public:
 	/* Appends contacts from every stored child agent to contact_output. */
 	virtual void havok_collection_agent_collect_contacts(s_havok_collection_query_side const *body,
 		s_havok_collection_query_side const *other, void const *input,
-		s_havok_collection_contact_output *contact_output);
+		s_havok_collision_output *contact_output);
 
 	/* Releases the child agents and destroys the collection agent. */
 	virtual void cleanup();

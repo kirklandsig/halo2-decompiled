@@ -1257,7 +1257,7 @@ bool c_ui_list_entry::handle_event(s_widget_event *event)
 	if (parent->type == _ui_widget_list && event->type == _widget_event_button &&
 		(event->param == _gamepad_button_a || event->param == _gamepad_button_start))
 	{
-		delegate_broadcast_argument((s_item_list *)&activation_handlers, (long)&event);
+		delegate_broadcast_argument((s_list_head *)&activation_handlers, (long)&event);
 		ui_play_sound(_ui_sound_choose);
 		parent->handle_event(event);
 		return true;

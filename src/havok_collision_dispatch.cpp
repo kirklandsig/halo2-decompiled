@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 // The game registers collision routines for each pair of shape types.
 #include "base_definitions.h"
+#include "havok_shape_type_names.h"
 #include "havok_components.h"
 #include "havok_agent_table.h"
 
@@ -29,12 +30,6 @@
 #include "havok_sphere_welder_registration.h"
 #include "havok_swept_pair_queries.h"
 
-enum
-{
-	_havok_shape_kind_convex = 1,
-	_havok_shape_kind_surface = 0x18
-};
-
 // Whether bodies may get swept shapes (type 0x17), which need routines of their own. Nothing turns it off.
 byte g_havok_swept_collision_enabled = true;
 
@@ -43,7 +38,7 @@ byte g_havok_swept_collision_enabled = true;
 // @retail 0x1c3a40
 void havok_register_collision_agents(s_havok_collision_dispatcher *dispatcher)
 {
-	dispatcher->havok_dispatcher_add_alternate_type(_havok_shape_kind_surface, _havok_shape_kind_convex);
+	dispatcher->havok_dispatcher_add_alternate_type(_havok_shape_type_surface, _havok_shape_type_convex);
 	havok_register_default_alternate_types(dispatcher);
 	havok_wrapped_child_agent_register(dispatcher);
 	havok_bounding_volume_agent_register(dispatcher);

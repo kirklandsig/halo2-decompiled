@@ -21,8 +21,8 @@ enum
 
 class c_havok_collection_shape_view;
 
-// One side of a query: a shape, its key in the collection it is a child of, the address of its placement, and
-// the side it is a child of. A child has the placement of its collection.
+// The four words of s_havok_collidable_body with the shape and parent typed for collection queries.
+// A child has the placement of its collection.
 struct s_havok_collection_query_side
 {
 	c_havok_collection_shape_view const *shape;
@@ -105,7 +105,7 @@ struct s_havok_early_out_collector
 
 // The agent of a child. slot1 looks for penetrations, slot2 for closest points, slot3 casts along a path,
 // slot4 collects contacts and slot5 releases the agent.
-class c_havok_collection_child_agent
+class c_havok_list_child_agent
 {
 public:
 	virtual void slot0() = 0;
@@ -116,54 +116,34 @@ public:
 	virtual void slot5() = 0;
 };
 
-struct s_havok_collection_agent_entry
-{
-	long child_key;
-	c_havok_collection_child_agent *object;
-};
-
-// The agent of the collection as its cleanup uses it. The agent of a multisphere has the same layout.
-class c_havok_keyed_agent_owner
-{
-public:
-	virtual void slot0(int flags) = 0;
-
-	long field_4;
-	long field_8;
-	s_havok_collection_agent_entry *entries;
-	int count;
-
-	void havok_collection_agent_cleanup();
-};
-
 // Releases every child agent and then destroys the agent itself through slot0, its deleting destructor.
 // @retail 0x2ebc50
 void c_havok_keyed_agent_owner::havok_collection_agent_cleanup()
 {
 	for (int i = 0; i < count; i++)
 	{
-		entries[i].object->slot5();
+		entries[i].child->slot5();
 	}
 	slot0(k_deleting_destructor_free_flag);
 }
 
 // Collects the contacts of a shape collection through its child agents.
 // @retail 0x2ebc80
-void c_havok_collection_agent::havok_collection_agent_collect_contacts(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, void const *input, s_havok_collection_contact_output *contact_output)
+void c_havok_collection_agent::havok_collection_agent_collect_contacts(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, void const *input, s_havok_collision_output *contact_output)
 {
 	havok_timer_try_append("TtShapeCollection");
 	__declspec(align(16)) char buffer[sizeof(s_havok_collection_child_buffer)];
 	c_havok_collection_shape_view const *container = body->shape;
-	s_havok_collection_agent_entry const *entry = (s_havok_collection_agent_entry const *)children.data;
+	s_havok_keyed_child_agent const *entry = children.data;
 	s_havok_collection_query_side part;
 	part.parent = body;
 	part.placement = body->placement;
 	for (int i = children.size - 1; i >= 0; i--)
 	{
-		long const key = entry->child_key;
+		long const key = entry->key;
 		part.shape = container->part(key, buffer);
 		part.key = key;
-		entry->object->slot4(&part, other, input, contact_output);
+		entry->child->slot4(&part, other, input, contact_output);
 		entry++;
 	}
 	havok_timer_try_append("Et");
@@ -176,16 +156,16 @@ void c_havok_collection_agent::havok_collection_agent_closest_points(s_havok_col
 	havok_timer_try_append("TtShapeCollection");
 	__declspec(align(16)) char buffer[sizeof(s_havok_collection_child_buffer)];
 	c_havok_collection_shape_view const *container = body->shape;
-	s_havok_collection_agent_entry const *entry = (s_havok_collection_agent_entry const *)children.data;
+	s_havok_keyed_child_agent const *entry = children.data;
 	s_havok_collection_query_side part;
 	part.parent = body;
 	part.placement = body->placement;
 	for (int i = children.size - 1; i >= 0; i--)
 	{
-		long const key = entry->child_key;
+		long const key = entry->key;
 		part.shape = container->part(key, buffer);
 		part.key = key;
-		entry->object->slot2(&part, other, input, collector);
+		entry->child->slot2(&part, other, input, collector);
 		entry++;
 	}
 	havok_timer_try_append("Et");
@@ -222,16 +202,16 @@ void c_havok_collection_agent::havok_collection_agent_linear_cast(s_havok_collec
 	havok_timer_try_append("TtShapeCollection");
 	__declspec(align(16)) char buffer[sizeof(s_havok_collection_child_buffer)];
 	c_havok_collection_shape_view const *container = body->shape;
-	s_havok_collection_agent_entry const *entry = (s_havok_collection_agent_entry const *)children.data;
+	s_havok_keyed_child_agent const *entry = children.data;
 	s_havok_collection_query_side part;
 	part.parent = body;
 	part.placement = body->placement;
 	for (int i = children.size - 1; i >= 0; i--)
 	{
-		long const key = entry->child_key;
+		long const key = entry->key;
 		part.shape = container->part(key, buffer);
 		part.key = key;
-		entry->object->slot3(&part, other, query, collector, start_collector);
+		entry->child->slot3(&part, other, query, collector, start_collector);
 	}
 	havok_timer_try_append("Et");
 }
@@ -267,16 +247,16 @@ void c_havok_collection_agent::havok_collection_agent_penetrations(s_havok_colle
 	havok_timer_try_append("TtShapeCollection");
 	__declspec(align(16)) char buffer[sizeof(s_havok_collection_child_buffer)];
 	c_havok_collection_shape_view const *container = body->shape;
-	s_havok_collection_agent_entry const *entry = (s_havok_collection_agent_entry const *)children.data;
+	s_havok_keyed_child_agent const *entry = children.data;
 	s_havok_collection_query_side part;
 	part.parent = body;
 	part.placement = body->placement;
 	for (int i = children.size - 1; i >= 0; i--)
 	{
-		long const key = entry->child_key;
+		long const key = entry->key;
 		part.shape = container->part(key, buffer);
 		part.key = key;
-		entry->object->slot1(&part, other, input, collector);
+		entry->child->slot1(&part, other, input, collector);
 		if (collector->early_out)
 		{
 			break;

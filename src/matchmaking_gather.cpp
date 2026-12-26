@@ -24,8 +24,6 @@
 
 #define k_milliseconds_per_second 1000
 
-struct s_match_player_list;
-
 /* The network clock measures both waits in milliseconds. */
 static inline long network_session_time_since(long time)
 {
@@ -196,23 +194,23 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 							if (balance_teams_by_count(matchmaking_hopper_get_team_count(hopper),
 									matchmaking_hopper_maximum_team_size(hopper), matchmaking_hopper_has_party_teams(hopper),
 									matchmaking_hopper_minimum_party_team(hopper), matchmaking_hopper_maximum_party_team(hopper),
-									true, ratings.player_count, ratings.machine_indices, &imbalance) &&
+									true, ratings.player_count, ratings.party_indices, &imbalance) &&
 								imbalance <= matchmaking_hopper_get_maximum_imbalance(hopper) &&
 								balance_teams(matchmaking_hopper_get_team_count(hopper),
 									matchmaking_hopper_maximum_team_size(hopper), matchmaking_hopper_has_party_teams(hopper),
 									matchmaking_hopper_minimum_party_team(hopper), matchmaking_hopper_maximum_party_team(hopper),
-									true, ratings.player_count, ratings.machine_indices, ratings.hopper_levels, true, team_indices))
+									true, ratings.player_count, ratings.party_indices, ratings.hopper_levels, true, team_indices))
 								balanced = true;
 							else if (!matchmaking_hopper_is_party_limited(hopper) &&
 								balance_teams_by_count(matchmaking_hopper_get_team_count(hopper),
 									matchmaking_hopper_maximum_team_size(hopper), matchmaking_hopper_has_party_teams(hopper),
 									matchmaking_hopper_minimum_party_team(hopper), matchmaking_hopper_maximum_party_team(hopper),
-									false, ratings.player_count, ratings.machine_indices, &imbalance) &&
+									false, ratings.player_count, ratings.party_indices, &imbalance) &&
 								imbalance <= matchmaking_hopper_get_maximum_imbalance(hopper) &&
 								balance_teams(matchmaking_hopper_get_team_count(hopper),
 									matchmaking_hopper_maximum_team_size(hopper), matchmaking_hopper_has_party_teams(hopper),
 									matchmaking_hopper_minimum_party_team(hopper), matchmaking_hopper_maximum_party_team(hopper),
-									false, ratings.player_count, ratings.machine_indices, ratings.hopper_levels, true, team_indices))
+									false, ratings.player_count, ratings.party_indices, ratings.hopper_levels, true, team_indices))
 								balanced = true;
 						}
 						else
@@ -222,7 +220,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 							balanced = true;
 						}
 						if (balanced)
-							matchmaking_assign_teams(state, hopper_index, (s_match_player_list const *)&ratings, team_indices);
+							matchmaking_assign_teams(state, hopper_index, &ratings, team_indices);
 						else
 						{
 							ready = false;

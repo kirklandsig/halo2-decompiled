@@ -7,10 +7,10 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 #include "object_drawing_state.h"
+#include "impacts.h"
 
 enum { k_model_deferred_mask_words = 8 };
 
-struct s_model_region_index_view;
 struct s_model_variant_permutation;
 
 /* A node in the model skeleton. Its name identifies it across models. */
@@ -76,47 +76,90 @@ CHECK_OFFSET(s_model_variant, children, 0x20);
 CHECK_OFFSET(s_model_variant, playback_label, 0x2c);
 CHECK_OFFSET(s_model_variant, dialogue_tag_index, 0x34);
 
-/* Damage and shield effects use the first damage block. s_damage_info in damage.cpp
-   types the arrays through the constraints. This view also includes the overcharge materials. */
-struct s_model_damage_materials_view
+struct s_damage_info_region;
+struct s_damage_seat;
+struct s_damage_constraint;
+
+/* Damage and shield effects use the first damage block in the model. It governs the object and which hits
+   it takes for its children. */
+struct s_damage_info
 {
-	byte unknown00[0x28];
+	union
+	{
+		dword flags;
+		byte flags_low;
+	};
+	byte unknown04[4];
+	short default_region_index;
+	byte unknown0a[7];
+	byte damage_source;
+	byte unknown12[0x28 - 0x12];
 	real maximum_body_vitality;
-	byte unknown2c[0x80 - 0x2c];
+	real body_stun_damage_threshold;
+	real body_stun_time;
+	byte unknown34[4];
+	real body_recharge_limit;
+	byte unknown3c[0x80 - 0x3c];
 	long first_person_shield_hit_material;
 	byte unknown84[4];
 	long shield_hit_material;
 	real maximum_shield_vitality;
-	byte unknown90[0xbc - 0x90];
+	byte unknown90[4];
+	real shield_stun_damage_threshold;
+	real shield_stun_time;
+	byte unknown9c[4];
+	real shield_damaged_threshold;
+	byte unknowna4[4];
+	long shield_damaged_effect;
+	byte unknownac[4];
+	long shield_depleted_effect;
+	byte unknownb4[4];
+	long shield_recharge_effect;
 	long region_count;
-	void *regions;
-	byte unknownc4[0xcc - 0xc4];
-	short shield_material_index;
+	s_damage_info_region *regions;
+	long node_count;
+	byte *nodes;
+	c_surface_material_index shield_material_index;
 	short default_material_index;
-	byte unknownd0[0xe0 - 0xd0];
+	real shield_recharge_rate;
+	real body_recharge_rate;
+	long seat_count;
+	s_damage_seat *seats;
 	union
 	{
 		long joint_count;
-		byte joint_count_byte;  /* the simulation reads the low byte and sends the count in 5 bits */
+		/* Simulation sends this byte as a five-bit count. Each of up to 16 joints
+		   gets one bit in the broken mask and one in the loosened mask. */
+		byte joint_count_byte;
 	};
-	byte unknowne4[8];
+	s_damage_constraint *constraints;
+	byte unknowne8[4];
 	long first_person_overcharge_material;
 	byte unknownf0[4];
 	long overcharge_material;
 };
-CHECK_SIZE(s_model_damage_materials_view, 0xf8);
-CHECK_OFFSET(s_model_damage_materials_view, maximum_body_vitality, 0x28);
-CHECK_OFFSET(s_model_damage_materials_view, first_person_shield_hit_material, 0x80);
-CHECK_OFFSET(s_model_damage_materials_view, shield_hit_material, 0x88);
-CHECK_OFFSET(s_model_damage_materials_view, maximum_shield_vitality, 0x8c);
-CHECK_OFFSET(s_model_damage_materials_view, region_count, 0xbc);
-CHECK_OFFSET(s_model_damage_materials_view, regions, 0xc0);
-CHECK_OFFSET(s_model_damage_materials_view, shield_material_index, 0xcc);
-CHECK_OFFSET(s_model_damage_materials_view, default_material_index, 0xce);
-CHECK_OFFSET(s_model_damage_materials_view, joint_count, 0xe0);
-CHECK_OFFSET(s_model_damage_materials_view, joint_count_byte, 0xe0);
-CHECK_OFFSET(s_model_damage_materials_view, first_person_overcharge_material, 0xec);
-CHECK_OFFSET(s_model_damage_materials_view, overcharge_material, 0xf4);
+CHECK_SIZE(s_damage_info, 0xf8);
+CHECK_OFFSET(s_damage_info, maximum_body_vitality, 0x28);
+CHECK_OFFSET(s_damage_info, body_recharge_limit, 0x38);
+CHECK_OFFSET(s_damage_info, first_person_shield_hit_material, 0x80);
+CHECK_OFFSET(s_damage_info, shield_hit_material, 0x88);
+CHECK_OFFSET(s_damage_info, maximum_shield_vitality, 0x8c);
+CHECK_OFFSET(s_damage_info, shield_depleted_effect, 0xb0);
+CHECK_OFFSET(s_damage_info, shield_recharge_effect, 0xb8);
+CHECK_OFFSET(s_damage_info, region_count, 0xbc);
+CHECK_OFFSET(s_damage_info, regions, 0xc0);
+CHECK_OFFSET(s_damage_info, nodes, 0xc8);
+CHECK_OFFSET(s_damage_info, shield_material_index, 0xcc);
+CHECK_OFFSET(s_damage_info, default_material_index, 0xce);
+CHECK_OFFSET(s_damage_info, shield_recharge_rate, 0xd0);
+CHECK_OFFSET(s_damage_info, body_recharge_rate, 0xd4);
+CHECK_OFFSET(s_damage_info, seat_count, 0xd8);
+CHECK_OFFSET(s_damage_info, seats, 0xdc);
+CHECK_OFFSET(s_damage_info, joint_count, 0xe0);
+CHECK_OFFSET(s_damage_info, joint_count_byte, 0xe0);
+CHECK_OFFSET(s_damage_info, constraints, 0xe4);
+CHECK_OFFSET(s_damage_info, first_person_overcharge_material, 0xec);
+CHECK_OFFSET(s_damage_info, overcharge_material, 0xf4);
 
 /* A surface in the model selects a material and the region that takes a hit. */
 struct s_model_material
@@ -130,6 +173,16 @@ struct s_model_material
 CHECK_SIZE(s_model_material, 0x14);
 CHECK_OFFSET(s_model_material, damage_region_index, 0x6);
 CHECK_OFFSET(s_model_material, material_index, 0x10);
+
+/* Weapon locks, tracking for charged shots and the two HUD marks use separate target flags. */
+enum
+{
+	k_marker_allows_lock = 1,
+	k_marker_tracks_with_shield = 2,
+	k_model_target_first_hud_mark_flag = 1 << 2,
+	k_model_target_second_hud_mark_flag = 1 << 3,
+	k_marker_tracks_always = 0x10
+};
 
 /* A marker the AI can aim at. Weapons and the HUD use its lock-on flags. */
 struct s_model_target
@@ -186,6 +239,19 @@ CHECK_OFFSET(s_model_region_mapping, physics_region_index, 0x5);
 CHECK_OFFSET(s_model_region_mapping, permutation_count, 0x8);
 CHECK_OFFSET(s_model_region_mapping, permutations, 0xc);
 
+/* Object cleanup also uses a positive fade end distance, in world units.
+   The shadow starts fading at detail_distances[4 - shadow_level]. A shadow level
+   of 4 or more keeps the shadow at any distance. object_choose_detail_level takes detail_distances[i]
+   as the near boundary of level i. */
+struct s_model_distance_settings
+{
+	real end_distance, start_distance;
+	byte unknown08[4];
+	real detail_distances[6];
+	word shadow_level;
+};
+CHECK_OFFSET(s_model_distance_settings, shadow_level, 0x24);
+
 /* The model tag referenced by an object definition. Optional tag indices can be NONE. */
 struct s_model_tag_view
 {
@@ -197,22 +263,17 @@ struct s_model_tag_view
 	long animation_graph_index;
 	byte unknown18[0x24 - 0x18];
 	long physics_model_index;
-	real visibility_range;  /* world units, used for object cleanup when positive */
-	byte unknown2c[0x50 - 0x2c];
+	s_model_distance_settings distance_settings;
 	long variant_count;
 	s_model_variant *variants;
 	byte unknown58[4];
 	s_model_material *materials;
 	long damage_info_count;
-	s_model_damage_materials_view *damage_info;
+	s_damage_info *damage_info;
 	long target_count;
 	s_model_target *targets;
 	long region_count;
-	union
-	{
-		s_model_region_index_view *regions;  /* same table as region_mappings */
-		s_model_region_mapping *region_mappings;
-	};
+	s_model_region_mapping *region_mappings;
 	long node_count;
 	s_model_node_name_view *nodes;
 	byte unknown80[0x90 - 0x80];
@@ -232,7 +293,9 @@ CHECK_OFFSET(s_model_tag_view, render_model_index, 0x4);
 CHECK_OFFSET(s_model_tag_view, collision_model_index, 0xc);
 CHECK_OFFSET(s_model_tag_view, animation_graph_index, 0x14);
 CHECK_OFFSET(s_model_tag_view, physics_model_index, 0x24);
-CHECK_OFFSET(s_model_tag_view, visibility_range, 0x28);
+CHECK_OFFSET(s_model_tag_view, distance_settings, 0x28);
+CHECK_OFFSET(s_model_tag_view, distance_settings.detail_distances, 0x34);
+CHECK_OFFSET(s_model_tag_view, distance_settings.shadow_level, 0x4c);
 CHECK_OFFSET(s_model_tag_view, variant_count, 0x50);
 CHECK_OFFSET(s_model_tag_view, variants, 0x54);
 CHECK_OFFSET(s_model_tag_view, materials, 0x5c);
@@ -241,7 +304,6 @@ CHECK_OFFSET(s_model_tag_view, damage_info, 0x64);
 CHECK_OFFSET(s_model_tag_view, target_count, 0x68);
 CHECK_OFFSET(s_model_tag_view, targets, 0x6c);
 CHECK_OFFSET(s_model_tag_view, region_count, 0x70);
-CHECK_OFFSET(s_model_tag_view, regions, 0x74);
 CHECK_OFFSET(s_model_tag_view, region_mappings, 0x74);
 CHECK_OFFSET(s_model_tag_view, node_count, 0x78);
 CHECK_OFFSET(s_model_tag_view, nodes, 0x7c);

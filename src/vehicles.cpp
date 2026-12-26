@@ -1186,7 +1186,7 @@ void vehicle_apply_contact_result(
 	{
 		contact->material_index = result->material.m_index;
 		contact->normal = result->normal;
-		contact->compression = PIN(definition->radius - result->fraction, 0.001f, definition->radius);
+		contact->compression = PIN(definition->radius - result->distance, 0.001f, definition->radius);
 		contact->contact_handle = NONE;
 		// Copy the stored byte without converting it to a boolean.
 		contact->surface_moving_byte = *(byte const *)&result->has_surface_velocity;

@@ -7,19 +7,10 @@
 #include <xonline.h>
 #include "globals.h"
 #include "online_tasks.h"
+#include "online_mutelist.h"
 #include "session_states.h"
 #include "party_and_match_sessions.h"
 #include <string.h>
-
-/* the task that starts the mute list service, and for each controller the task that reads its list, the muted
-   users and their number (NONE until the list is read) */
-struct s_online_mutelist_globals
-{
-	long startup_task;
-	long tasks[MAXIMUM_PLAYERS_PER_MACHINE];
-	XONLINE_MUTELISTUSER users[MAXIMUM_PLAYERS_PER_MACHINE][MAX_MUTELISTUSERS];
-	long user_counts[MAXIMUM_PLAYERS_PER_MACHINE];
-};
 
 s_online_mutelist_globals g_online_mutelist_globals;
 

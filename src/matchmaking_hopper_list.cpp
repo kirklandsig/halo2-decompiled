@@ -243,18 +243,17 @@ bool matchmaking_hopper_has_party_teams(s_matchmaking_hopper *hopper)
 		hopper->type == _matchmaking_hopper_type_teams_party_of_team;
 }
 
-// The lowest rating that can meet a player with this one, from 0 to 127. The search works down while
-// the upper limit of the next lower rating still includes it.
+// Find the lowest level that can match this player. Stop when the next lower level excludes them.
 // @retail 0x1931a0
-long matchmaking_hopper_lowest_matched_rating(long rating, s_matchmaking_hopper *hopper)
+long matchmaking_hopper_lowest_matched_level(long level, s_matchmaking_hopper *hopper)
 {
-	long lowest = rating;
+	long lowest = level;
 
 	while (lowest > 0)
 	{
-		long highest_matched = hopper->highest_matched_rating[lowest - 1];
+		long highest_matched = hopper->highest_matched_level[lowest - 1];
 
-		if (highest_matched < rating)
+		if (highest_matched < level)
 			break;
 		lowest--;
 	}
@@ -402,30 +401,9 @@ void matchmaking_hopper_file_get_reference(s_file_location *file)
 
 enum
 {
-	k_hopper_map_limit = 100,
-	k_hopper_map_name_length = 32,
 	k_named_multiplayer_map_count = 11,
 	k_greatest_hopper_map_weight = 1000
 };
-
-/* A map with the rules to play on it (s_game_variant), and how often it is drawn in relation to the others */
-struct s_matchmaking_hopper_map_entry
-{
-	long unknown000;
-	long map_id;
-	char names[k_language_count][k_hopper_map_name_length * sizeof(wchar_t)];
-	long weight;
-	byte settings[sizeof(s_game_variant)];
-};
-CHECK_SIZE(s_matchmaking_hopper_map_entry, 0x37c);
-
-struct s_matchmaking_hopper_map_block
-{
-	byte unknown0000[0x44];
-	long map_count;
-	s_matchmaking_hopper_map_entry maps[k_hopper_map_limit];
-};
-CHECK_SIZE(s_matchmaking_hopper_map_block, k_matchmaking_hopper_map_block_size);
 
 /* The file starts with all 16 hopper descriptions, followed by one fixed block per hopper. */
 struct s_matchmaking_hopper_file

@@ -77,31 +77,30 @@ bool __fastcall session_peer_map_update_reachable(
 bool __fastcall session_peer_map_set_connected(
 	s_session_peer_map *map, const s_session_member_identity *member, bool connected);
 
-/* In the summary functions below, one machine entry represents a whole party, identified by its session ID.
-   These two lookups return the summary index or NONE. user_address points to an XUID. */
+/* These two lookups return the summary index or NONE. user_address points to an XUID. */
 long __stdcall session_summary_find_player(s_session_summary *summary, long user_address);
-long __stdcall session_summary_find_machine(s_session_summary *summary, const s_session_id *id);
+long __stdcall session_summary_find_party(s_session_summary *summary, const s_session_id *id);
 
 bool __fastcall session_summary_has_any_player(s_session_summary *summary, const XUID *users, long user_count);
 
-/* Return the first machine with this clan ID, or NONE. */
-long __fastcall session_summary_find_machine_group(s_session_summary *summary, const XUID *group_id);
+/* Return the first party with this clan ID, or NONE. */
+long __fastcall session_summary_find_party_by_clan(s_session_summary *summary, const XUID *group_id);
 
-/* Return the highest playlist level on this machine, or NONE if no player has one. */
-long __fastcall session_summary_get_machine_highest_value(s_session_summary *summary, long machine_index);
+/* Return the highest playlist level in this party, or NONE if no player has one. */
+long __fastcall session_summary_get_party_highest_level(s_session_summary *summary, long party_index);
 
 /* For any playlist but the first, a player's level can rise to the lowest level that can match the highest
-   level on the same machine. An unknown level stays unknown. */
+   level in the same party. An unknown level stays unknown. */
 long __fastcall session_summary_get_player_value(
 	s_session_summary *summary, long player_index, long hopper_index);
 
-/* Each player must belong to a listed machine. Levels fit in 7 bits and ratings in 30 bits. Either value
+/* Each player must belong to a listed party. Levels fit in 7 bits and ratings in 30 bits. Either value
    can also be NONE, which the encoder represents with a clear presence bit. */
 bool __fastcall session_summary_valid(const s_session_summary *summary);
 
 /* Append a party and timestamp its arrival. The summary stays unchanged if it lacks room or already lists
-   the machine or any of these players. */
-bool __fastcall session_summary_add_machine(
+   the party or any of these players. */
+bool __fastcall session_summary_add_party(
 	s_session_summary *summary, s_session_id *id, const XUID *group_id, long player_count,
 	XUID *players, const long *hopper_ratings, const long *hopper_levels);
 

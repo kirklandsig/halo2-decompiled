@@ -49,7 +49,7 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 	s_object_common_datum *object = headers[object_index & 0xffff].object;
 	bool result = false;
 
-	// The carrier needs motion from two ticks and a main body to move this rider.
+	// Moving this rider needs two samples in the carrier slot and a main body.
 	if (TEST_FIELD_BIT(object->carried_by_platform))
 	{
 		long platform_index = object->platform_index;
@@ -65,7 +65,7 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 						(s_object_definition *)g_tag_instances[platform->definition_index & 0xffff].bytes;
 					long component_index = platform->havok_component_index;
 					if (component_index != NONE &&
-						havok_component_main_body_index((s_small_index *)(g_havok_components->data +
+						havok_component_main_body_index((s_havok_component *)(g_havok_components->data +
 							(component_index & 0xffff) * (long)sizeof(s_havok_component))) != NONE)
 					{
 						transform4x3f matrix;
@@ -246,7 +246,7 @@ static __forceinline void carrier_motion_delta_update(s_object_carrier_list_entr
 }
 
 // The first body with the carrier motion flag takes precedence over the component's default body.
-// One sample makes the entry active. Two consecutive samples give a valid change in pose.
+// A sample makes the slot active. The next sample in an active slot gives the change in pose.
 // @retail 0x109660
 void platform_update_motion(long object_index, long entry_index)
 {
@@ -275,9 +275,9 @@ void platform_update_motion(long object_index, long entry_index)
 			bool found_carrier_body = false;
 			for (long i = 0; i < component->rigid_bodies.size && !found_carrier_body; i++)
 			{
-				for (long j = 0; j < component->rigid_bodies.data[i].node_count; j++)
+				for (long j = 0; j < component->rigid_bodies.data[i].model_body_count; j++)
 				{
-					char physics_body_index = component->rigid_bodies.data[i].nodes[j];
+					char physics_body_index = component->rigid_bodies.data[i].model_body_indices[j];
 					if (definition->rigid_bodies[physics_body_index].flags & k_physics_body_carrier_motion_flag)
 					{
 						body_index = i;
@@ -289,7 +289,7 @@ void platform_update_motion(long object_index, long entry_index)
 		}
 	}
 
-	// Save the preceding sample only if the carrier was active last tick.
+	// The slot starts out with its previous sample, since some ticks skip the update.
 	bool valid;
 	if (body_index != NONE)
 	{

@@ -9,9 +9,10 @@
 
 #define k_havok_alignment_mask 15
 
+#define k_havok_block_alignment 16
+
 enum
 {
-	k_havok_block_alignment = 16,
 	k_havok_startup_pool_total_size = 0x15040
 };
 
@@ -43,7 +44,7 @@ inline void *c_havok_fixed_memory::havok_fixed_memory_place_block(long alignment
 		case 2:
 		case 4:
 		case 8:
-		case 16:
+		case k_havok_block_alignment:
 		{
 			long aligned_offset = (offset + k_havok_alignment_mask) & ~k_havok_alignment_mask;
 			if (limit >= aligned_offset + size)
@@ -103,26 +104,6 @@ void c_havok_fixed_memory::release_block(void *address, long size, long memory_c
 {
 	deallocate_aligned(address);
 }
-
-/* Both overflow reports count live blocks and their bytes, excluding gaps and the entry table.
-   The physical pool uses the 20-byte record and the scratch pool uses the 16-byte record.
-   The game displays header_size as the pool total, although both report only the allocator's size. */
-struct s_fixed_memory_statistics
-{
-	long header_size;
-	long allocated_size;
-	long unknown08;
-	long allocation_count;
-	long debug_size;
-};
-
-struct s_fixed_memory_statistics_16
-{
-	long header_size;
-	long allocated_size;
-	long allocation_count;
-	long debug_size;
-};
 
 // @retail 0x22cbd0
 void fixed_memory_get_statistics(c_havok_fixed_memory *memory, s_fixed_memory_statistics *statistics)
@@ -237,7 +218,7 @@ void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long mem
 void havok_startup_pool_get_statistics(c_havok_abstract_allocator *memory, s_fixed_memory_statistics_16 *statistics)
 {
 	c_havok_fixed_memory *storage = (c_havok_fixed_memory *)memory;
-	statistics->header_size = k_havok_startup_pool_total_size;
+	statistics->total_size = k_havok_startup_pool_total_size;
 	statistics->allocation_count = storage->m_count;
 	statistics->allocated_size = 0;
 	for (long i = 0; i < storage->m_count; i++)

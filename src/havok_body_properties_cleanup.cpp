@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 // Freeing the property list in the description of a physics object.
 #include "base_definitions.h"
+#include "havok_object_description_cleanup.h"
 #include "globals.h"
 
 enum e_havok_memory_tag
@@ -11,15 +12,6 @@ enum e_havok_memory_tag
 #define k_havok_array_unowned_flag 0x80000000
 #define k_havok_array_capacity_mask 0x7fffffff
 #define k_havok_property_size 8
-
-struct s_havok_body_property_storage
-{
-	byte field_0[0xc];
-	void *properties;
-	long field_10;
-	dword property_capacity_and_flags;
-	void havok_body_properties_release();
-};
 
 // Frees the array only when the description owns it.
 // @retail 0x1c3d00

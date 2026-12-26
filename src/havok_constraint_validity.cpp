@@ -59,15 +59,15 @@ s_havok_bool_result c_havok_ragdoll::valid() const
 // @retail 0x313cc0
 s_havok_bool_result c_havok_hinge::valid() const
 {
-	if (!(fabs(fabs(havok_dot3(axle_a, perpendicular_a))) < k_axis_tolerance))
+	if (!(fabs(fabs(havok_dot3(first_perpendicular_a, second_perpendicular_a))) < k_axis_tolerance))
 	{
 		return false;
 	}
-	if (!(fabs(havok_dot3(axle_a, axle_a) - 1.0f) < k_axis_tolerance))
+	if (!(fabs(havok_dot3(first_perpendicular_a, first_perpendicular_a) - 1.0f) < k_axis_tolerance))
 	{
 		return false;
 	}
-	if (!(fabs(havok_dot3(perpendicular_a, perpendicular_a) - 1.0f) < k_axis_tolerance))
+	if (!(fabs(havok_dot3(second_perpendicular_a, second_perpendicular_a) - 1.0f) < k_axis_tolerance))
 	{
 		return false;
 	}

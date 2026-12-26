@@ -13,12 +13,13 @@ void c_havok_placed_query_shape::havok_query_shape_apply_description(s_havok_pla
 	((c_havok_object_property_view *)this)->havok_world_object_apply_properties(description);
 	if (!description->transform.equal_within(transform, 1e-4f).value)
 	{
-		((hkRigidBody *)this)->query_shape_set_transform((hkTransform const &)description->transform);
+		query_shape_set_transform((hkTransform const &)description->transform);
 	}
 }
 
 #include "observed_query_volume.h"
 
+// The disposer calls the destructor generated for the base in havok_transform_query_volume.h.
 class c_havok_transform_volume_base : public c_havok_observed_query_volume
 {
 public:

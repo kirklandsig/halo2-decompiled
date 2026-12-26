@@ -4,8 +4,15 @@
 #define KILL_VOLUMES_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
+#include "trigger_volumes.h"
 
-enum { k_kill_volume_word_count = 8 };
+enum
+{
+	k_kill_volume_word_shift = 5,
+	k_kill_volume_bit_mask = 31,
+	k_kill_volume_word_count = 8
+};
 
 /* Game state holds one disable bit per kill volume. A trigger volume's kill_volume_index selects the bit,
    or is NONE if the trigger has no kill volume. */

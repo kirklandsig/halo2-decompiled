@@ -448,7 +448,8 @@ CHECK_OFFSET(s_player_menu_buttons, back_frames_down, _gamepad_action_back);
 // @retail 0x187b30
 void player_control_update_action_flags(s_player_input_sample_view *action, s_player_menu_buttons const *menu_buttons)
 {
-	// Remember each request before scripts can suppress it.
+	// Remember each request before scripts can suppress it. The press of Use is worked out later, on the
+	// simulation tick, so its bit is never set here.
 	if (action->interaction_flags & FLAG((long)_interaction_use_pressed_bit))
 	{
 		g_player_control_globals->action_mask |= FLAG((long)_script_interaction_bit);

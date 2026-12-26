@@ -8,7 +8,7 @@
    cleaned up even with ammunition left. The last two constants test the same bit in the word and high byte. */
 enum
 {
-	k_item_carried = 1,
+	k_item_carried_flag = 1,
 	k_item_campaign_cleanup = 0x100,
 	k_item_allow_cleanup_high = k_item_campaign_cleanup >> 8
 };

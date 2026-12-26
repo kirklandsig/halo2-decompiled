@@ -40,7 +40,7 @@ void object_attach_at_markers(long object_index, long marker_name, long other_ob
 		s_object_common_datum *other = scripted_object_get(other_object_index);
 
 		if (other->parent_index == NONE &&
-			(!((1 << other->object_type) & k_object_item_mask) || !(((s_script_item *)other)->item_flags & k_item_carried)))
+			(!((1 << other->object_type) & k_object_item_mask) || !(((s_script_item *)other)->item_flags & k_item_carried_flag)))
 			object_attach_by_markers(object_index, marker_name, other_object_index, other_marker_name);
 	}
 }

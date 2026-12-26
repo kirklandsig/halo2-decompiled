@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // The level's fixed body listens for contacts with moving surfaces of the structure BSP.
+#include "havok_contact_response.h"
+#include "havok_shape_type_names.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -9,11 +11,10 @@
 
 enum
 {
-	_havok_shape_kind_surface = 0x18,
 	_havok_collidable_owner_rigid_body = 1
 };
 
-// A collision polygon (c_vertex_shape) uses shape type _havok_shape_kind_surface. All shapes share the type query slot.
+// A collision polygon (c_vertex_shape) uses shape type _havok_shape_type_surface. All shapes share the type query slot.
 // Only polygons of the structure BSP itself have surface_kind 1. Instance and collision model polygons use 0.
 class c_havok_bsp_triangle_view
 {
@@ -92,12 +93,12 @@ void c_havok_bsp_contact_listener::havok_bsp_on_contact(s_havok_bsp_contact_even
 	hkEntity *first_entity = first->havok_bsp_get_root_entity();
 	hkEntity *second_entity = event->second_body->havok_bsp_get_root_entity();
 	if (first_entity && second_entity &&
-		((c_havok_entity_configuration *)first_entity)->material_kind == 1 &&
-		((c_havok_entity_configuration *)second_entity)->material_kind == 1 &&
-		(first->collision_shape->havok_bsp_get_shape_type() == _havok_shape_kind_surface ||
-			event->second_body->collision_shape->havok_bsp_get_shape_type() == _havok_shape_kind_surface))
+		((c_havok_entity_configuration *)first_entity)->material_kind == _contact_response_constraint &&
+		((c_havok_entity_configuration *)second_entity)->material_kind == _contact_response_constraint &&
+		(first->collision_shape->havok_bsp_get_shape_type() == _havok_shape_type_surface ||
+			event->second_body->collision_shape->havok_bsp_get_shape_type() == _havok_shape_type_surface))
 	{
-		bool surface_is_second = event->first_body->collision_shape->havok_bsp_get_shape_type() != _havok_shape_kind_surface;
+		bool surface_is_second = event->first_body->collision_shape->havok_bsp_get_shape_type() != _havok_shape_type_surface;
 		c_havok_bsp_triangle_view *surface = surface_is_second
 			? event->second_body->collision_shape : event->first_body->collision_shape;
 		hkEntity *other_entity = first_entity;

@@ -16,7 +16,7 @@ public:
 
 	/* The observer sets force when reconnecting a previously connected channel. This lets the host
 	   retry a machine with no players. A peer that has begun leaving still refuses the retry. */
-	virtual bool channel_may_send(long channel_index, bool force) { return false; }
+	virtual bool channel_may_retry_connection(long channel_index, bool force) { return false; }
 
 	/* A peer announces itself when its connection to the host opens. On disconnect the host forgets
 	   the versions sent to that peer so it can send full updates when the peer returns. */

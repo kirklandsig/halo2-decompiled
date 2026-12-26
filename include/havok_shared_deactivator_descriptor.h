@@ -3,7 +3,7 @@
 #ifndef HAVOK_SHARED_DEACTIVATOR_DESCRIPTOR_H
 #define HAVOK_SHARED_DEACTIVATOR_DESCRIPTOR_H
 
-enum { k_havok_type_descriptor_size = 40 };
+#include "havok_type_descriptor_storage.h"
 
 extern unsigned char g_havok_shared_deactivator_type[k_havok_type_descriptor_size];
 

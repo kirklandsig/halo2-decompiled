@@ -54,20 +54,6 @@ enum
 #define k_minimum_push_limit 8.0f
 #define k_ground_friction_scale 0.9f
 
-struct s_impact
-{
-	byte unknown00[8];
-	short reference_count;
-	byte unknown0a[3];
-	char ground_contact_index;
-	bool is_shared_sound;
-	byte unknown0f[0x2c - 0xf];
-	c_surface_material_index material_a;
-	c_surface_material_index material_b;
-	byte unknown30[0xa0 - 0x30];
-};
-CHECK_SIZE(s_impact, 0xa0);
-
 /* The component casts its rays within this part of the physics world. */
 class c_havok_bounds_volume_ray_query
 {
@@ -550,7 +536,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 					{
 						s_impact *other = impact_get(havok_impact_list_get(component->impact_list_index)->impact_indices[j]);
 
-						if (other->ground_contact_index != NONE && !other->is_shared_sound &&
+						if (other->friction_point_index != NONE && !other->is_shared_sound &&
 							other->material_a == c_surface_material_index(impact->material_a) &&
 							other->material_b == c_surface_material_index(impact->material_b))
 						{

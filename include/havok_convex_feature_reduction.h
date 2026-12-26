@@ -28,7 +28,7 @@ struct s_havok_oriented_triangle
 struct s_havok_search_segment;
 struct s_havok_triangle_with_sources;
 
-/* Partial view of s_havok_convex_search_features in convex_search_internal.h.
+/* Partial view of s_havok_convex_search_features in havok_convex_search.h.
    Reduction reads the counts as longs and needs at most three corners of either feature. */
 class c_havok_convex_feature_reducer
 {

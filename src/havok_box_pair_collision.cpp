@@ -2,6 +2,9 @@
 // Havok (third-party physics library): the collision query of two boxes. It finds how the boxes lie to each
 // other, tests whether any of fifteen axes separates them, and then either finds one contact or keeps the
 // manifold of the pair's contacts up to date.
+#include "havok_box_manifold_entry.h"
+#include "havok_box_contact_candidate.h"
+#include "havok_box_pair_query.h"
 #include <xmmintrin.h>
 
 #define k_havok_vector_xyz_mask 7
@@ -10,9 +13,7 @@ enum
 {
 	k_havok_box_axis_count = 3,
 	k_havok_box_pose_column_count = 4,
-	k_havok_vector_lane_count = 4,
-	k_havok_box_first_face_last_index = 2,
-	k_havok_box_second_face_last_index = 5
+	k_havok_vector_lane_count = 4
 };
 
 enum e_havok_box_axis
@@ -169,7 +170,7 @@ __forceinline void havok_box_overlap_store_xyz(__m128 const *vector, float *out)
 }
 
 // The part of the query that tests for overlap: the half extents of both boxes, the distance within which
-// they still count as touching (tolerance), and how far apart they are along each of the fifteen axes that
+// they still count as touching (contact_tolerance), and how far apart they are along each of the fifteen axes that
 // can separate them. A negative separation is the depth by which they overlap along the axis.
 class c_havok_box_box_overlap_view
 {
@@ -178,8 +179,9 @@ public:
 	__m128 first_extents;
 	__m128 second_extents;
 	char unknown40[0x20];
-	float tolerance;
-	char unknown64[0xc];
+	float contact_tolerance;
+	float minimum_length;
+	char unknown68[8];
 	// These axes describe the second box in the first box's frame.
 	__m128 axes[k_havok_box_axis_count];
 	__m128 unknowna0;
@@ -234,7 +236,7 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 		first_reach.value = _mm_sub_ps(
 			_mm_and_ps(first_frame_center_offset, *(__m128 const *)g_havok_vector_absolute_value_mask), span);
 	}
-	float const limit = tolerance;
+	float const limit = contact_tolerance;
 	havok_vector_threshold_mask(&first_reach.value, &limit, &separated);
 	if (separated)
 	{
@@ -313,7 +315,7 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 		inverse_lengths = total;
 		havok_vector_inverse_sqrt_xyz((float *)&inverse_lengths);
 		edge_separation = _mm_mul_ps(inverse_lengths, _mm_sub_ps(edge_separation, reach.value));
-		havok_vector_threshold_mask(&edge_separation, &tolerance, &separated);
+		havok_vector_threshold_mask(&edge_separation, &contact_tolerance, &separated);
 		if (separated)
 		{
 			return c_havok_box_overlap_result(false);
@@ -347,7 +349,7 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 		inverse_lengths = _mm_add_ps(squares_z.value, squares_x.value);
 		havok_vector_inverse_sqrt_xyz((float *)&inverse_lengths);
 		edge_separation = _mm_mul_ps(inverse_lengths, _mm_sub_ps(edge_separation, reach.value));
-		havok_vector_threshold_mask(&edge_separation, &tolerance, &separated);
+		havok_vector_threshold_mask(&edge_separation, &contact_tolerance, &separated);
 		if (separated)
 		{
 			return c_havok_box_overlap_result(false);
@@ -381,7 +383,7 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 		inverse_lengths = _mm_add_ps(squares_y.value, squares_x.value);
 		havok_vector_inverse_sqrt_xyz((float *)&inverse_lengths);
 		edge_separation = _mm_mul_ps(inverse_lengths, _mm_sub_ps(edge_separation, reach.value));
-		havok_vector_threshold_mask(&edge_separation, &tolerance, &separated);
+		havok_vector_threshold_mask(&edge_separation, &contact_tolerance, &separated);
 		if (separated)
 		{
 			return c_havok_box_overlap_result(false);
@@ -415,18 +417,6 @@ struct s_havok_box_feature_key
 	unsigned short id;
 };
 
-// For a face contact, the two points describe the same corner in each box's frame.
-// The edge search first uses these two vectors for the normal in each box's frame. For a new edge
-// contact it replaces first_point with the closest point on the first edge. kind matches the key's index.
-struct s_havok_box_contact_candidate
-{
-	__m128 first_point;
-	__m128 second_point;
-	char unknown20[0x38 - 0x20];
-	unsigned short kind;
-	unsigned short field_3a;
-};
-
 class c_havok_box_feature_table;
 
 // The part of the query that finds contacts. havok_box_select_contact_feature returns 2 for a new contact, 1
@@ -441,7 +431,7 @@ public:
 
 struct s_havok_box_normal_cache;
 
-// It fills four bytes here to match the original's code. Only value is read.
+// havok_box_normal_drift.cpp returns one byte. The caller reserves four to match the original's code.
 struct s_havok_normal_refresh_result
 {
 	bool value;
@@ -466,8 +456,6 @@ public:
 	void havok_box_prune_misaligned_contacts(c_havok_box_contact_manifold *contacts);
 };
 
-struct s_havok_box_normal_source;
-
 // Whether a contact is new. havok_box_set_manifold_normal takes it and does not use it.
 struct s_havok_new_contact_flag
 {
@@ -480,7 +468,7 @@ struct s_havok_new_contact_flag
 class c_havok_box_normal_builder
 {
 public:
-	void havok_box_set_manifold_normal(__m128 *out, unsigned short const *index, s_havok_box_normal_source const *feature, s_havok_new_contact_flag unused) const;
+	void havok_box_set_manifold_normal(__m128 *out, unsigned short const *index, s_havok_box_contact_candidate const *feature, s_havok_new_contact_flag unused) const;
 };
 
 struct s_havok_first_face_contact
@@ -534,14 +522,6 @@ public:
 	char value;
 };
 
-class c_havok_box_box_query
-{
-public:
-	void havok_box_update_contact_manifold(c_havok_box_contact_manifold *manifold);
-	c_havok_box_contact_found *havok_box_find_deepest_contact(c_havok_box_contact_found *found, s_havok_box_box_contact *contact);
-	char havok_box_compute_deepest_contact(s_havok_box_box_contact *contact);
-};
-
 // Starts with an empty manifold and tries up to eight axes in order of decreasing separation.
 // For a face of the second box or a pair of edges, subtracts the signed separation times the normal
 // from the point on the first box to get the point on the second.
@@ -562,12 +542,12 @@ __forceinline char c_havok_box_box_query::havok_box_compute_deepest_contact(s_ha
 			result = 1;
 			s_havok_first_face_contact deepest;
 			int const kind = feature.kind;
-			if (kind <= k_havok_box_first_face_last_index)
+			if (kind <= k_havok_box_first_face_axis_last)
 			{
 				((c_havok_first_face_contact *)this)->havok_box_first_face_contact(
 					&deepest, (s_havok_first_face_key const *)&key, (s_havok_first_face_feature const *)&feature);
 			}
-			else if (kind <= k_havok_box_second_face_last_index)
+			else if (kind <= k_havok_box_second_face_axis_last)
 			{
 				((c_havok_second_face_contact *)this)->havok_box_second_face_contact(
 					(s_havok_second_face_contact *)&deepest, (s_havok_second_face_key const *)&key,
@@ -579,7 +559,7 @@ __forceinline char c_havok_box_box_query::havok_box_compute_deepest_contact(s_ha
 					(s_havok_world_edge_contact *)&deepest, (s_havok_edge_contact_key const *)&key,
 					(s_havok_local_edge_contact const *)&feature);
 			}
-			if (key.index > k_havok_box_first_face_last_index)
+			if (key.index > k_havok_box_first_face_axis_last)
 			{
 				float const negated_separation = -deepest.point.m128_f32[w_component];
 				__m128 separation_offset = _mm_set_ss(negated_separation);
@@ -632,8 +612,9 @@ void c_havok_box_box_query::havok_box_update_contact_manifold(c_havok_box_contac
 		(c_havok_box_feature_table *)manifold, &key, &feature);
 	if (is_normal_stale.value && feature_result)
 	{
+		// For an existing edge pair the search skips the distance test, leaving feature.normal unset, as in the original.
 		((c_havok_box_normal_builder *)this)->havok_box_set_manifold_normal(
-			(__m128 *)manifold, &key.index, (s_havok_box_normal_source const *)&feature,
+			(__m128 *)manifold, &key.index, &feature,
 			s_havok_new_contact_flag(feature_result == _havok_box_feature_new));
 		if (manifold->has_second_normal)
 		{

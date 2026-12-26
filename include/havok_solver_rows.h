@@ -9,18 +9,24 @@
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
-/* What a body's motion wrote for the solver (s_havok_motion_output), as the builders read it. The rotation turns a
+/* The kinds of a body's record. Fixed, keyframed, spherical and diagonal motions all write the first.
+   The second ends the list. */
+#define k_havok_solver_body_kind 2
+#define k_havok_solver_body_end_kind 3
+
+/* What a body's motion wrote for the solver (s_havok_motion_output), as the builders read it. The axes turn a
    vector of the world into the body's own coordinates. */
 struct s_havok_jacobian_body_input
 {
-	unsigned char unknown00[12];
-	unsigned char axes_already_local; /* Set when an axis can be used without the rotation. */
+	unsigned char kind;
+	unsigned char metadata[11];
+	unsigned char axes_already_local; /* Set when an axis can be used without turning it by the axes. */
 	unsigned char unknown0d[3];
 	__m128 linear_velocity;
 	__m128 angular_velocity;
 	__m128 inverse_inertia; /* The fourth component is the inverse mass. */
 	__m128 center;
-	__m128 rotation[3];
+	__m128 axes[3];
 };
 
 /* The two bodies of a constraint, and the share of the simulation step that one iteration of the solver stands for. */
@@ -97,9 +103,9 @@ struct s_havok_linear_jacobian_row
 #define _havok_rows_linear_pair_and_angular 6
 
 /* The first words that the builders write. 0x51407 has rows 5, a size of 0x14 bytes and kind 7. The size of a callback
-   is added when it is written. */
+   is added when it is written. Joint, contact and modifier operations start with the same six-word header. */
 #define k_havok_end_opcode 0x400
-#define k_havok_header_opcode 0x11801
+#define k_havok_solver_header_opcode 0x11801
 #define k_havok_contact_normal_opcode 0x30402
 #define k_havok_contact_normal_pair_opcode 0x50803
 #define k_havok_linear_friction_opcode 0x30806
@@ -251,7 +257,7 @@ struct s_havok_joint_body_transform
 };
 
 CHECK_OFFSET(s_havok_jacobian_body_input, inverse_inertia, 0x30);
-CHECK_OFFSET(s_havok_jacobian_body_input, rotation, 0x50);
+CHECK_OFFSET(s_havok_jacobian_body_input, axes, 0x50);
 CHECK_SIZE(s_havok_jacobian_body_input, 0x80);
 CHECK_SIZE(s_havok_angular_jacobian_row, 0x20);
 CHECK_SIZE(s_havok_linear_jacobian_row, 0x30);

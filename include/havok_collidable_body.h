@@ -5,7 +5,8 @@
 
 #include "havok_referenced_objects.h"
 
-/* One side of a pair. Children share the placement of their collection. */
+/* One side of a pair. Children share the placement of their collection.
+   s_havok_list_child_body and s_havok_collection_query_side type the parent for their queries. */
 struct s_havok_collidable_body
 {
 	c_havok_referenced_object *shape;

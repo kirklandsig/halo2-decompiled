@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The sphere pair agent keeps one contact ID while the gap stays below the tolerance.
 // It returns the ID to the owner as soon as the gap reaches that limit.
+#include "havok_shape_type_names.h"
 #include "sphere_pair_agent.h"
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
@@ -9,31 +10,6 @@
 
 // The positive x axis supplies the normal when the centres coincide.
 extern __declspec(align(16)) const float g_havok_identity_transform[16];
-
-struct s_havok_sphere_update_shape
-{
-	char unknown0[0xc];
-	float radius;
-};
-
-struct s_havok_sphere_update_motion
-{
-	char unknown0[0x50];
-	__m128 position;
-};
-
-struct s_havok_sphere_update_body
-{
-	s_havok_sphere_update_shape const *shape;
-	long key;
-	s_havok_sphere_update_motion const *motion;
-};
-
-struct s_havok_sphere_update_input
-{
-	char unknown0[8];
-	float tolerance;
-};
 
 // The fourth component of the position holds the signed gap between the surfaces.
 struct s_havok_sphere_kept_contact
@@ -57,11 +33,11 @@ struct s_havok_sphere_update_results
 // The contact lies halfway between the two surfaces along the line of centres.
 // If the owner returns 0xffff for a new contact, the agent discards the result.
 // @retail 0x2efe60
-void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_update_body const *first_body, s_havok_sphere_update_body const *second_body, s_havok_sphere_update_input const *input, s_havok_sphere_update_results *results)
+void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body, s_havok_sphere_contact_input const *input, s_havok_sphere_update_results *results)
 {
 	havok_timer_try_append("TtSphereSphere");
-	s_havok_sphere_update_shape const *a_shape = first_body->shape;
-	s_havok_sphere_update_shape const *b_shape = second_body->shape;
+	s_havok_sphere_contact_shape const *a_shape = first_body->shape;
+	s_havok_sphere_contact_shape const *b_shape = second_body->shape;
 	__m128 const &a_position = first_body->motion->position;
 	__m128 const &b_position = second_body->motion->position;
 	__m128 offset = _mm_sub_ps(a_position, b_position);
@@ -89,11 +65,11 @@ void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_update_body cons
 		__m128 along = _mm_set_ss(gap * 0.5f + b_shape->radius);
 		contact.position = _mm_add_ps(b_position, _mm_mul_ps(_mm_shuffle_ps(along, along, 0), contact.normal));
 		contact.position_and_distance[3] = gap;
-		if (id == 0xffff)
+		if (id == k_havok_contact_id_none)
 		{
 			id = owner->add_contact(first_body, second_body, input, &contact);
 		}
-		if (id != 0xffff)
+		if (id != k_havok_contact_id_none)
 		{
 			contact.id = id;
 		}
@@ -105,10 +81,10 @@ void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_update_body cons
 	else
 	{
 		unsigned short held = id;
-		if (held != 0xffff)
+		if (held != k_havok_contact_id_none)
 		{
 			owner->release_id(held);
-			id = 0xffff;
+			id = k_havok_contact_id_none;
 		}
 	}
 	havok_timer_try_append("Et");

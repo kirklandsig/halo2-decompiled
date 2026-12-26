@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Impulses change a body's velocity immediately. Accumulated forces and torque take effect when the
 // body advances its velocities or prepares a record for the solver.
+#include "havok_matrix_transpose.h"
 #include "havok_diagonal_motion.h"
 #include <xmmintrin.h>
 
@@ -28,33 +29,23 @@ struct s_havok_body_velocity_vector
 	}
 };
 
-struct s_havok_velocity_step
-{
-	float delta_time;
-};
-
-class c_havok_transposed_matrix
-{
-public:
-	float rows[3][4];
-
-	void set_transpose(const c_havok_transposed_matrix &other);
-};
-
+// This view of s_havok_motion_output gives the axes a matrix transpose operation.
 // Diagonal motion writes linear velocity in world coordinates and angular velocity in body
-// coordinates. The transposed axes let the solver turn other world vectors into body coordinates.
+// coordinates. This view of s_havok_motion_output uses the matrix that supplies set_transpose.
 struct s_havok_diagonal_solver_state
 {
 	char kind;
-	char unknown1[0xb];
+	char metadata[0xb];
 	char axes_already_local;
 	char unknownd[3];
 	__m128 linear_velocity;
-	__m128 local_angular_velocity;
+	__m128 angular_velocity;
 	__m128 inverse_inertia;
 	__m128 centre;
-	c_havok_transposed_matrix axes_transposed;
+	c_havok_transposed_matrix axes;
 };
+CHECK_SIZE(s_havok_diagonal_solver_state, sizeof(s_havok_motion_output));
+CHECK_OFFSET(s_havok_diagonal_solver_state, axes, offsetof(s_havok_motion_output, axes));
 
 class c_havok_diagonal_body_dynamics
 {
@@ -77,8 +68,8 @@ public:
 
 	void havok_diagonal_motion_apply_point_impulse(__m128 const *impulse, __m128 const *point);
 	void havok_diagonal_motion_apply_angular_impulse(__m128 const *impulse);
-	void havok_diagonal_motion_integrate_forces(s_havok_velocity_step const *step, __m128 const *gravity);
-	s_havok_diagonal_solver_state *havok_diagonal_motion_write_solver_record(s_havok_velocity_step const *step, __m128 const *gravity, s_havok_diagonal_solver_state *out);
+	void havok_diagonal_motion_integrate_forces(s_havok_motion_step const *step, __m128 const *gravity);
+	s_havok_diagonal_solver_state *havok_diagonal_motion_write_solver_record(s_havok_motion_step const *step, __m128 const *gravity, s_havok_diagonal_solver_state *out);
 };
 
 // The offset from the centre of mass to the world point determines the angular impulse.
@@ -133,7 +124,7 @@ void c_havok_diagonal_body_dynamics::havok_diagonal_motion_apply_angular_impulse
 // Gravity and force change linear velocity. A nonzero fourth component marks pending torque.
 // Both damping factors stop at zero so damping cannot reverse the motion.
 // @retail 0x31b1c0
-void c_havok_diagonal_body_dynamics::havok_diagonal_motion_integrate_forces(s_havok_velocity_step const *step, __m128 const *gravity)
+void c_havok_diagonal_body_dynamics::havok_diagonal_motion_integrate_forces(s_havok_motion_step const *step, __m128 const *gravity)
 {
 	float const delta_time = step->delta_time;
 	linear_velocity.add_product(havok_diagonal_motion_splat(delta_time * inverse_mass), force);
@@ -163,7 +154,7 @@ void c_havok_diagonal_body_dynamics::havok_diagonal_motion_integrate_forces(s_ha
 // This path applies the same force and damping step before writing the solver state.
 // It returns the first free record after the body.
 // @retail 0x31b300
-s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_motion_write_solver_record(s_havok_velocity_step const *step, __m128 const *gravity, s_havok_diagonal_solver_state *out)
+s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_motion_write_solver_record(s_havok_motion_step const *step, __m128 const *gravity, s_havok_diagonal_solver_state *out)
 {
 	float const delta_time = step->delta_time;
 	linear_velocity.add_product(havok_diagonal_motion_splat(delta_time * inverse_mass), force);
@@ -190,30 +181,30 @@ s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_mo
 	angular_velocity.scale(havok_diagonal_motion_splat(angular_scale));
 
 	// The solver uses the same body axes as the three stored inverse moments.
-	out->axes_transposed.set_transpose(*(c_havok_transposed_matrix const *)axes);
-	out->kind = 2;
+	out->axes.set_transpose(*(c_havok_transposed_matrix const *)axes);
+	out->kind = k_havok_solver_body_kind;
 	out->inverse_inertia = inverse_inertia;
 	out->linear_velocity = linear_velocity.value;
 	out->centre = centre;
 	__m128 const world_angular_velocity = angular_velocity.value;
-	__m128 const *rows = (__m128 const *)out->axes_transposed.rows;
-	out->local_angular_velocity = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(rows[0], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0x00)),
-		_mm_mul_ps(rows[1], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0x55))),
-		_mm_mul_ps(rows[2], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0xaa)));
+	__m128 const *columns = (__m128 const *)out->axes.columns;
+	out->angular_velocity = _mm_add_ps(_mm_add_ps(
+		_mm_mul_ps(columns[0], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0x00)),
+		_mm_mul_ps(columns[1], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0x55))),
+		_mm_mul_ps(columns[2], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0xaa)));
 	out->axes_already_local = 0;
 	return out + 1;
 }
 
 void c_havok_diagonal_inertia_motion::apply_accumulated(float const *step, __m128 const *gravity)
 {
-	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_integrate_forces((s_havok_velocity_step const *)step, gravity);
+	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_integrate_forces((s_havok_motion_step const *)step, gravity);
 }
 
 void *c_havok_diagonal_inertia_motion::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {
 	return ((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_write_solver_record(
-		(s_havok_velocity_step const *)step, gravity, (s_havok_diagonal_solver_state *)out);
+		step, gravity, (s_havok_diagonal_solver_state *)out);
 }
 
 void c_havok_diagonal_inertia_motion::apply_impulse_at(__m128 const &impulse, __m128 const &point)

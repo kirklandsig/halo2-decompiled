@@ -10,9 +10,9 @@
 #include "sound_driver.h"
 #include "network_voice.h"
 #include "physical_memory.h"
+#include "tag_data.h"
 
 struct s_sound_driver_counts { short channels[3]; byte unused[6]; short voices; };
-struct s_tag_data { long size; byte *address; };
 struct s_looping_impulse_parameters {
     short index, mixbin;
     dword unused;

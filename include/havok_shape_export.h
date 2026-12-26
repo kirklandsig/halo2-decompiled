@@ -1,0 +1,33 @@
+#ifndef HAVOK_SHAPE_EXPORT_H
+#define HAVOK_SHAPE_EXPORT_H
+
+/* The word after the user value holds the radius of a rounded shape or the child of a wrapper or
+   tree. Export copies it as a word without converting it. For a sphere these are the two fields of
+   s_havok_radius_description. */
+struct s_havok_shape_export_values
+{
+	long user_value;
+	union
+	{
+		long radius_or_child;
+		float radius;
+		void *child;
+	};
+};
+
+class c_havok_shape_export_view
+{
+public:
+	char reference_header[8];
+	long user_value;
+	union
+	{
+		long radius_or_child;
+		float radius;
+		void *child;
+	};
+
+	void havok_shape_export_common_fields(s_havok_shape_export_values *out) const;
+};
+
+#endif

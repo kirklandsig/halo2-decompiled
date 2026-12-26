@@ -1,6 +1,6 @@
 /* port: the message streams, for the whole-game tests in which copies join
    (system_link_test.cpp, system_link_game_test_run.h): each stream that the game
-   hands out (active) names the message types by the address of
+   hands out (m_active) names the message types by the address of
    g_network_runtime_objects.collection, which network_message_stream_allocate
    0x82150 stores in it. A map's load builds the streams anew, so a test looks at
    them in every frame, before the network's update uses them, and makes one check
@@ -22,7 +22,7 @@ static void look_at_streams(void)
 	for (long i = 0; i < g_link_connection_capacity; i++)
 	{
 		s_network_stream_header *stream = network_message_stream_get(i);
-		if (!stream->active)
+		if (!stream->m_active)
 			continue;
 		active++;
 		if (stream->codec_table != &g_network_runtime_objects.collection)

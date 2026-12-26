@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The sphere and box share one contact ID across updates. The timing marks cover both the
 // contact test and changes to the owner's list of contacts.
+#include "havok_shape_type_names.h"
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
 #include "havok_agent_queries.h"

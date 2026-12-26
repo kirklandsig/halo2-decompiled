@@ -621,7 +621,7 @@ static inline void player_connection_changed(long player_index)
 
 		if (slot != NONE)
 		{
-			simulation_entity_mark_changed(slot, k_player_update_active_flag);
+			simulation_entity_mark_changed(slot, k_player_update_connected_flag);
 		}
 	}
 }
@@ -2071,7 +2071,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		s_player_datum *record = player_get(player_index);
 		record->flags_word |= (long)k_player_switch_consumed;
 		player_clear_weapon_view(record);
-		/* The secondary pickup clears the primary request bit to match the original's code. */
+		// This clears the held use request. The held switch request stays set, but nothing below reads it.
 		action->flags &= ~(long)k_use_held;
 	}
 	if ((action->flags & k_switch_released) && (player_put_away_hand_weapon(player_index, false) || player_drop_hand_weapon(player_index, false)))
@@ -2342,12 +2342,6 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		player->latched_ticks = 0;
 	}
 }
-
-struct s_marker_position_angle
-{
-	point3f position;
-	real angle;
-};
 
 /* Does the same as data_datum_iterator_next. The separate address is there to match the original's code. */
 static inline bool player_datum_iterator_next(s_data_datum_iterator *iterator)
