@@ -77,7 +77,8 @@ These are the game's, in its own code, and the port changes none of them:
 **A join takes frames.** It is six datagrams that go back and forth, and each
 waits for the next frame of the copy that reads it. A copy that draws a frame in
 2 seconds or less joins nearly always; one that takes more than 2.7 does not.
-`PORT_ONLINE_TEST_JOIN_FRAME_MS` slows the join test's frame.
+`PORT_ONLINE_TEST_JOIN_FRAME_MS=2000 python3 port/online/system_link_test.py` gives
+both copies of the join test a frame of that many milliseconds, 1 to 10000.
 
 **A game drops out of the list** when two answers come more than 2 seconds
 apart, with frames of a second or more on either copy or with a lost datagram,
