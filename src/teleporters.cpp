@@ -234,7 +234,7 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 					s_event event;
 					game_engine_event_initialize_inline(&event, _match_event_group, _match_event_teleported);
 					event.cause_player_index = closest_player;
-					event.a = closest_player;
+					event.recipient_player_index = closest_player;
 					game_engine_event_send(&event);
 
 					// Preserve the heading relative to the entrance and level the view at the exit.

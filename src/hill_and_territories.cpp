@@ -1144,9 +1144,9 @@ void c_territories_game_engine::on_player_ready(long player_index)
 	event.cause_team = NONE;
 	event.effect_player_index = NONE;
 	event.effect_team = NONE;
-	event.f = 0;  // No count in the opening message.
-	event.a = player_index;  // Only the newly ready player hears it.
-	event.g = NONE;  // No territory selected.
+	event.display_count = 0;  // No count in the opening message.
+	event.recipient_player_index = player_index;  // Only the newly ready player hears it.
+	event.territory_index = NONE;  // No territory selected.
 	game_engine_event_send_inline(&event);
 }
 
@@ -1305,11 +1305,11 @@ long c_territories_game_engine::get_event_token_text(long token, long token_leng
 	word text[k_localized_text_capacity];
 
 	// Capture and loss events carry the territory number in g.
-	if (!wcsncmp(L"#territory_name", (const wchar_t *)token, token_length) && event && event->g != NONE)
+	if (!wcsncmp(L"#territory_name", (const wchar_t *)token, token_length) && event && event->territory_index != NONE)
 	{
 		long string_handle;
 
-		switch (event->g)
+		switch (event->territory_index)
 		{
 		case 0:
 			string_handle = _territory_name_0;
@@ -1519,7 +1519,7 @@ void territory_set_holder(long holder, long territory, bool silent)
 					}
 					event.effect_team = player_get_unchecked(previous)->team;
 				}
-				event.g = (short)territory;
+				event.territory_index = (short)territory;
 				game_engine_event_send(&event);
 			}
 			if (holder != NONE)
@@ -1531,7 +1531,7 @@ void territory_set_holder(long holder, long territory, bool silent)
 				{
 					event.cause_team = player_get_unchecked(holder)->team;
 				}
-				event.g = (short)territory;
+				event.territory_index = (short)territory;
 				game_engine_event_send_inline(&event);
 			}
 		}

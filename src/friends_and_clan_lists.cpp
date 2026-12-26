@@ -466,15 +466,14 @@ bool clan_members_list_contains(XUID const *xuid)
 	return result;
 }
 
-// Tells whether the user leads the clan and no other listed member of it has the leader's rank. xuid is the id of the
-// clan.
+// The controller must have leader rank and the clan list must contain no other leader of this clan.
 // @retail 0x1a334a
-bool clan_user_is_only_leader(long index, XUID const *xuid)
+bool clan_user_is_only_leader(long controller_index, XUID const *clan_xuid)
 {
 	s_player_clan_roster_entry membership;
 	bool result = false;
 
-	if (player_slot_get_clan_roster_entry(index, &membership) &&
+	if (player_slot_get_clan_roster_entry(controller_index, &membership) &&
 		((s_clan_membership *)&membership)->rank == _clan_rank_leader && g_online_player_data.clan_members_list)
 	{
 		s_list_item_iterator iterator;
@@ -490,7 +489,7 @@ bool clan_user_is_only_leader(long index, XUID const *xuid)
 			s_friend_player *player = (s_friend_player *)iterator.item;
 
 			if (player->xuid.qwUserID && player->rank == _clan_rank_leader &&
-				xuid_equal((XUID const *)&player->clan_id, xuid, false))
+				xuid_equal((XUID const *)&player->clan_id, clan_xuid, false))
 			{
 				result = false;
 				break;

@@ -1110,7 +1110,7 @@ bool c_game_engine_event::v11(long entity_count, long const *entities, long data
 	bool result = true;
 	s_event const *source = (s_event const *)payload;
 	s_event event = *source;
-	if (restore.restore(&event.a, source->a) &&
+	if (restore.restore(&event.recipient_player_index, source->recipient_player_index) &&
 		restore.restore(&event.cause_player_index, source->cause_player_index) &&
 		restore.restore(&event.effect_player_index, source->effect_player_index))
 		game_engine_event_dispatch(&event);

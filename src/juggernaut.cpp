@@ -152,13 +152,13 @@ void juggernaut_set(long player_index, bool juggernaut)
 
 		event.type = _game_event_group_juggernaut;
 		event.subtype = _juggernaut_event_new_juggernaut;
-		event.a = NONE;
+		event.recipient_player_index = NONE;
 		event.cause_player_index = player_index;
 		event.cause_team = NONE;
 		event.effect_player_index = NONE;
 		event.effect_team = NONE;
-		event.f = 0;
-		event.g = NONE;
+		event.display_count = 0;
+		event.territory_index = NONE;
 		if (g_current_game->simulation_mode != _simulation_distributed_client)
 		{
 			simulation_event_send_game_engine(&event);
@@ -267,15 +267,15 @@ void c_juggernaut_engine::on_player_ready(long player_index)
 
 		event.type = _game_event_group_juggernaut;
 		event.subtype = _juggernaut_event_started;
-		event.a = NONE;
+		event.recipient_player_index = NONE;
 		event.cause_player_index = NONE;
 		event.cause_team = NONE;
 		event.effect_player_index = NONE;
 		event.effect_team = NONE;
-		event.f = 0;
-		event.g = NONE;
+		event.display_count = 0;
+		event.territory_index = NONE;
 		// The opening message overrides the default recipient of all players.
-		event.a = player_index;
+		event.recipient_player_index = player_index;
 		simulation_event_send_game_engine(&event);
 		game_engine_event_dispatch(&event);
 	}
@@ -409,13 +409,13 @@ void c_juggernaut_engine::on_player_kill(long killer, long victim, bool, long)
 
 			event.type = _game_event_group_juggernaut;
 			event.subtype = _juggernaut_event_killed;
-			event.a = NONE;
+			event.recipient_player_index = NONE;
 			event.cause_player_index = NONE;
 			event.cause_team = NONE;
 			event.effect_player_index = NONE;
 			event.effect_team = NONE;
-			event.f = 0;
-			event.g = NONE;
+			event.display_count = 0;
+			event.territory_index = NONE;
 			event.cause_player_index = killer;
 			event.effect_player_index = victim;
 			game_engine_event_send(&event);

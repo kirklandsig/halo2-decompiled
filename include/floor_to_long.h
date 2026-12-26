@@ -6,7 +6,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-// Cuts off the fraction and takes 1 away if the value is negative and not whole.
+/* Truncates toward zero and subtracts one for a negative value with a fractional part. */
 __forceinline long floor_to_long_inline(real value)
 {
 	__asm {

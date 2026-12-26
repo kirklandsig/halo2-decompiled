@@ -65,9 +65,9 @@ void c_kill_scoring_engine::on_player_ready(long player_index)
 		event.cause_team = NONE;
 		event.effect_player_index = NONE;
 		event.effect_team = NONE;
-		event.f = 0;
-		event.g = NONE;
-		event.a = player_index;
+		event.display_count = 0;
+		event.territory_index = NONE;
+		event.recipient_player_index = player_index;
 		simulation_event_send_game_engine(&event);
 		game_engine_event_dispatch(&event);
 	}

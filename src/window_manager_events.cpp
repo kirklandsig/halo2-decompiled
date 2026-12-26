@@ -238,7 +238,7 @@ void window_manager_handle_main_menu_event(s_widget_event const *event)
 			!window_manager_channel_in_use(_window_channel_dialog) &&
 			!window_manager_channel_in_use(_window_channel_submenu) &&
 		session_matchmaking_get_stage() != _matchmaking_stage_match_ready &&
-			session_matchmaking_get_stage() != _matchmaking_stage_starting && !g_filter_storage.state.changed)
+			session_matchmaking_get_stage() != _matchmaking_stage_starting && !g_filter_storage.state.running)
 	{
 		window_manager_online_menu_open(event->controller_index);
 	}

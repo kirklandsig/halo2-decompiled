@@ -3,8 +3,8 @@
 #ifndef GAME_BSP_END_H
 #define GAME_BSP_END_H
 
-/* Calls the bsp_end function of every subsystem, last to first, so that they end in the opposite order of
-   their start. Then the game has no current structure bsp. */
+/* Calls each registered bsp_end in reverse startup order while the old structure is still
+   current. Then sets active_bsp_index to NONE. */
 void __fastcall game_bsp_end();
 
 #endif

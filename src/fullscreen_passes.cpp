@@ -598,13 +598,13 @@ void transform_from_matrix_rows(
 // Returns the squared distance between two points.
 // @retail 0x24550
 real distance_sq3f(
-	point3f const *a,
-	point3f const *b)
+	point3f const *first,
+	point3f const *second)
 {
 	vector3f delta;
-	delta.i = b->x - a->x;
-	delta.j = b->y - a->y;
-	delta.k = b->z - a->z;
+	delta.i = second->x - first->x;
+	delta.j = second->y - first->y;
+	delta.k = second->z - first->z;
 	real sum = delta.k * delta.k;
 	sum += delta.i * delta.i;
 	sum += delta.j * delta.j;
@@ -615,9 +615,9 @@ real distance_sq3f(
 // The definition is inline to match the code of its callers in the original.
 // @retail 0x24590
 inline real magnitude3d(
-	vector3f const *v)
+	vector3f const *vector)
 {
-	return (real)sqrt(v->i*v->i + v->j*v->j + v->k*v->k);
+	return (real)sqrt(vector->i*vector->i + vector->j*vector->j + vector->k*vector->k);
 }
 
 // Interleaves the bits of two words, the first in the odd places, as swizzled textures are addressed.
@@ -810,7 +810,7 @@ bool __stdcall fog_layers_vertex(long mode, real const *bounds, real const *t, r
 
 // Gives the half size position and the moved, scaled coordinates of the four fog sheets for a corner.
 // @retail 0x26ca0
-bool __stdcall fog_sheets_blend_vertex(long mode, real const *bounds, real const *t, real *out, long unused)
+bool __stdcall fog_sheets_blend_vertex(long mode, real const *bounds, real const *corner, real *attribute, long unused)
 {
 	real const *matrix = g_filter_kernel_storage.rows[mode];
 	if (g_fullscreen_pass_depth <= 0.0f)
@@ -822,19 +822,21 @@ bool __stdcall fog_sheets_blend_vertex(long mode, real const *bounds, real const
 	case _screen_quad_third_texture:
 	case _screen_quad_fourth_texture:
 		{
-			out[0] = (t[0] * 2.0f - 1.0f) * matrix[6] - (t[1] * 2.0f - 1.0f) * matrix[7] * g_filter_kernel_storage.aspect + matrix[9];
-			out[1] = (t[0] * 2.0f - 1.0f) * matrix[10] - (t[1] * 2.0f - 1.0f) * matrix[11] * g_filter_kernel_storage.aspect + matrix[13];
-			out[2] = 0.0f;
-			out[3] = 1.0f;
+			attribute[0] = (corner[0] * 2.0f - 1.0f) * matrix[6]
+				- (corner[1] * 2.0f - 1.0f) * matrix[7] * g_filter_kernel_storage.aspect + matrix[9];
+			attribute[1] = (corner[0] * 2.0f - 1.0f) * matrix[10]
+				- (corner[1] * 2.0f - 1.0f) * matrix[11] * g_filter_kernel_storage.aspect + matrix[13];
+			attribute[2] = 0.0f;
+			attribute[3] = 1.0f;
 			return true;
 		}
 	case _screen_quad_position:
 		{
-			out[0] = (bounds[1] - bounds[0]) * t[0] + bounds[0];
-			out[1] = (bounds[3] - bounds[2]) * t[1] + bounds[2];
-			clip_depth_terms(out, 1.0f);
-			out[0] *= g_filter_kernel_storage.scale;
-			out[1] *= g_filter_kernel_storage.scale;
+			attribute[0] = (bounds[1] - bounds[0]) * corner[0] + bounds[0];
+			attribute[1] = (bounds[3] - bounds[2]) * corner[1] + bounds[2];
+			clip_depth_terms(attribute, 1.0f);
+			attribute[0] *= g_filter_kernel_storage.scale;
+			attribute[1] *= g_filter_kernel_storage.scale;
 			return true;
 		}
 	}
@@ -843,13 +845,14 @@ bool __stdcall fog_sheets_blend_vertex(long mode, real const *bounds, real const
 
 // Gives the position and texture coordinate of a corner when the saved fog sheets go on the screen.
 // @retail 0x27960
-bool __stdcall fog_sheets_composite_vertex(long mode, real const *bounds, real const *t, real *out, long unused)
+bool __stdcall fog_sheets_composite_vertex(
+	long mode, real const *bounds, real const *corner, real *attribute, long unused)
 {
 	/* The addresses are taken to match the original's code. */
 	(void)&mode;
 	(void)&bounds;
-	(void)&t;
-	(void)&out;
+	(void)&corner;
+	(void)&attribute;
 	(void)&unused;
 	if (g_fullscreen_pass_depth <= 0.0f)
 		g_fullscreen_pass_depth = g_render_far_depth;
@@ -857,8 +860,8 @@ bool __stdcall fog_sheets_composite_vertex(long mode, real const *bounds, real c
 	switch (mode)
 	{
 	case _screen_quad_position:
-		out[0] = (bounds[1] - bounds[0]) * t[0] + bounds[0];
-		out[1] = (bounds[3] - bounds[2]) * t[1] + bounds[2];
+		attribute[0] = (bounds[1] - bounds[0]) * corner[0] + bounds[0];
+		attribute[1] = (bounds[3] - bounds[2]) * corner[1] + bounds[2];
 		{
 			s_range const *range = &g_render_clip_distances;
 			real scale = range->hi / (range->hi - range->lo);
@@ -869,20 +872,20 @@ bool __stdcall fog_sheets_composite_vertex(long mode, real const *bounds, real c
 				depth = 0.0f;
 			else if (depth > k_maximum_depth)
 				depth = k_maximum_depth;
-			out[2] = depth;
+			attribute[2] = depth;
 			real linear_depth = distance / range->hi * k_maximum_depth;
 			if (0.0f > linear_depth)
 				linear_depth = 0.0f;
 			else if (linear_depth > k_maximum_depth)
 				linear_depth = k_maximum_depth;
-			out[3] = linear_depth;
+			attribute[3] = linear_depth;
 		}
 		return true;
 	case _screen_quad_first_texture:
-		out[0] = (bounds[1] - bounds[0]) * t[0] + bounds[0];
-		out[1] = (bounds[3] - bounds[2]) * t[1] + bounds[2];
-		out[2] = 0.0f;
-		out[3] = 1.0f;
+		attribute[0] = (bounds[1] - bounds[0]) * corner[0] + bounds[0];
+		attribute[1] = (bounds[3] - bounds[2]) * corner[1] + bounds[2];
+		attribute[2] = 0.0f;
+		attribute[3] = 1.0f;
 		return true;
 	default:
 		return false;
@@ -919,9 +922,9 @@ struct s_light_transfer_level
 
 // Returns the per vertex lighting weights of a model section for a lit object, or null.
 // @retail 0x24490
-void *light_transfer_get_vertex_stream(long key, s_light_transfer_definition *definition, long entry_key)
+void *light_transfer_get_vertex_stream(long object_index, s_light_transfer_definition *definition, long section_index)
 {
-	long index = find_table_entry(key);
+	long index = find_table_entry(object_index);
 	if (index == NONE)
 		return NULL;
 	long level = (short)g_light_transfer_objects[index].detail_level;
@@ -930,7 +933,7 @@ void *light_transfer_get_vertex_stream(long key, s_light_transfer_definition *de
 	for (long i = 0; i < block->count; i++)
 	{
 		s_light_transfer_section *entry = &block->entries[i];
-		if (entry->key == entry_key)
+		if (entry->key == section_index)
 		{
 			long count = entry->count / 5;
 			if (!geometry_cache_block_acquire(&definition->block, k_geometry_block_read_and_wait))
@@ -959,17 +962,18 @@ real *table_entry_data(
 // Loads the lighting worked out for a section of an object into the vertex shader.
 // @retail 0x24040
 void light_transfer_set_shader_constants(
-	long key,
+	long object_index,
 	s_surface_size const *size,
-	long index)
+	long region_index)
 {
-	long entry_index = find_table_entry(key);
+	long entry_index = find_table_entry(object_index);
 	if (entry_index == NONE)
 		return;
 
-	real *data = table_entry_data(g_light_transfer_objects[entry_index].data_handle) + g_light_transfer_objects[entry_index].data_offset[index];
+	real *data = table_entry_data(g_light_transfer_objects[entry_index].data_handle)
+		+ g_light_transfer_objects[entry_index].data_offset[region_index];
 	long total = (size->count * 3 + 4) * size->width;
-	byte stored = g_light_transfer_objects[entry_index].data_count[index];
+	byte stored = g_light_transfer_objects[entry_index].data_count[region_index];
 	long count;
 	if (stored > k_light_transfer_max_nodes_per_section)
 		count = k_light_transfer_max_nodes_per_section;
@@ -999,10 +1003,10 @@ struct s_sample_point
 // the stored light direction multiplied by 0.8. Returns false if the object has no entry this frame.
 // @retail 0x241c0
 bool light_transfer_sample_triangle(
-	long key,
-	long block,
+	long object_index,
+	long node_index,
 	vector3f *scale_out,
-	long index,
+	long region_index,
 	s_sample_point const *point0,
 	s_sample_point const *point1,
 	s_sample_point const *point2,
@@ -1010,7 +1014,7 @@ bool light_transfer_sample_triangle(
 	real fraction1,
 	vector3f *result)
 {
-	long entry_index = find_table_entry(key);
+	long entry_index = find_table_entry(object_index);
 	if (entry_index != NONE)
 	{
 		*scale_out = g_light_transfer_objects[entry_index].scale;
@@ -1018,10 +1022,11 @@ bool light_transfer_sample_triangle(
 		scale_out->j *= 0.8f;
 		scale_out->k *= 0.8f;
 
-		real const *data = table_entry_data(g_light_transfer_objects[entry_index].data_handle) + g_light_transfer_objects[entry_index].data_offset[index];
-		if (block > g_light_transfer_objects[entry_index].data_count[index] - 1)
-			block = 0;
-		data += block * k_light_transfer_node_block_reals;
+		real const *data = table_entry_data(g_light_transfer_objects[entry_index].data_handle)
+			+ g_light_transfer_objects[entry_index].data_offset[region_index];
+		if (node_index > g_light_transfer_objects[entry_index].data_count[region_index] - 1)
+			node_index = 0;
+		data += node_index * k_light_transfer_node_block_reals;
 
 		s_sample_point const *points[3] = { point0, point1, point2 };
 		real corner[3][3];
@@ -1241,20 +1246,20 @@ void __cdecl exposure_histogram_read_back(s_histogram_state *state)
 
 // Gives the position, coordinates and depth mapping of a corner when fog sheets are cut by depth.
 // @retail 0x27520
-bool __stdcall fog_sheets_depth_vertex(long mode, real const *bounds, real const *t, real *out, long unused)
+bool __stdcall fog_sheets_depth_vertex(long mode, real const *bounds, real const *corner, real *attribute, long unused)
 {
 	if (g_fullscreen_pass_depth <= 0.0f)
 		g_fullscreen_pass_depth = g_render_far_depth;
 	switch (mode)
 	{
 	case _screen_quad_position:
-		screen_quad_get_vertex_position(bounds, t, out, g_fullscreen_pass_depth);
+		screen_quad_get_vertex_position(bounds, corner, attribute, g_fullscreen_pass_depth);
 		return true;
 	case _screen_quad_first_texture:
-		out[0] = (bounds[1] - bounds[0]) * t[0] + bounds[0];
-		out[1] = (bounds[3] - bounds[2]) * t[1] + bounds[2];
-		out[2] = 0.0f;
-		out[3] = 1.0f;
+		attribute[0] = (bounds[1] - bounds[0]) * corner[0] + bounds[0];
+		attribute[1] = (bounds[3] - bounds[2]) * corner[1] + bounds[2];
+		attribute[2] = 0.0f;
+		attribute[3] = 1.0f;
 		return true;
 	case _screen_quad_second_texture:
 		if (g_filter_kernel_storage.cuts_sheets_separately)
@@ -1262,37 +1267,37 @@ bool __stdcall fog_sheets_depth_vertex(long mode, real const *bounds, real const
 			real end = g_frame_storage.bounds.hi;
 			real begin = g_frame_storage.bounds.lo;
 			real scale = 1.0f / (k_real_epsilon > end - begin ? k_real_epsilon : g_frame_storage.bounds.hi - g_frame_storage.bounds.lo);
-			out[0] = g_frame_storage.camera.far_distance * scale;
-			out[1] = 0.0f;
-			out[2] = 0.0f - g_frame_storage.bounds.lo * scale;
-			out[3] = 0.0f;
+			attribute[0] = g_frame_storage.camera.far_distance * scale;
+			attribute[1] = 0.0f;
+			attribute[2] = 0.0f - g_frame_storage.bounds.lo * scale;
+			attribute[3] = 0.0f;
 			return true;
 		}
-		out[0] = (bounds[1] - bounds[0]) * t[0] + bounds[0];
-		out[1] = (bounds[3] - bounds[2]) * t[1] + bounds[2];
-		out[2] = 0.0f;
-		out[3] = 1.0f;
-		out[0] *= g_filter_kernel_storage.scale;
-		out[1] *= g_filter_kernel_storage.scale;
+		attribute[0] = (bounds[1] - bounds[0]) * corner[0] + bounds[0];
+		attribute[1] = (bounds[3] - bounds[2]) * corner[1] + bounds[2];
+		attribute[2] = 0.0f;
+		attribute[3] = 1.0f;
+		attribute[0] *= g_filter_kernel_storage.scale;
+		attribute[1] *= g_filter_kernel_storage.scale;
 		return true;
 	case _screen_quad_third_texture:
 		{
 			real end = g_frame_storage.bounds.hi;
 			real begin = g_frame_storage.bounds.lo;
 			real scale = 1.0f / (k_real_epsilon > end - begin ? k_real_epsilon : g_frame_storage.bounds.hi - g_frame_storage.bounds.lo);
-			out[0] = g_frame_storage.camera.far_distance * scale;
-			out[1] = 0.0f;
-			out[2] = 0.0f - g_frame_storage.bounds.lo * scale;
-			out[3] = 0.0f;
+			attribute[0] = g_frame_storage.camera.far_distance * scale;
+			attribute[1] = 0.0f;
+			attribute[2] = 0.0f - g_frame_storage.bounds.lo * scale;
+			attribute[3] = 0.0f;
 			return true;
 		}
 	case _screen_quad_fourth_texture:
-		out[0] = (bounds[1] - bounds[0]) * t[0] + bounds[0];
-		out[1] = (bounds[3] - bounds[2]) * t[1] + bounds[2];
-		out[2] = 0.0f;
-		out[3] = 1.0f;
-		out[0] *= g_filter_kernel_storage.scale;
-		out[1] *= g_filter_kernel_storage.scale;
+		attribute[0] = (bounds[1] - bounds[0]) * corner[0] + bounds[0];
+		attribute[1] = (bounds[3] - bounds[2]) * corner[1] + bounds[2];
+		attribute[2] = 0.0f;
+		attribute[3] = 1.0f;
+		attribute[0] *= g_filter_kernel_storage.scale;
+		attribute[1] *= g_filter_kernel_storage.scale;
 		return true;
 	default:
 		return false;
@@ -1301,42 +1306,42 @@ bool __stdcall fog_sheets_depth_vertex(long mode, real const *bounds, real const
 
 // Gives the position and coordinates of a corner in the screen transition, with its warp and zoom.
 // @retail 0x298f0 standard
-bool __stdcall screen_transition_vertex(long mode, real const *bounds, real const *t, real *out, long unused)
+bool __stdcall screen_transition_vertex(long mode, real const *bounds, real const *corner, real *attribute, long unused)
 {
 	if (g_fullscreen_pass_depth <= 0.0f)
 		g_fullscreen_pass_depth = g_render_far_depth;
 	switch (mode)
 	{
 	case _screen_quad_position:
-		screen_quad_get_vertex_position(bounds, t, out, g_fullscreen_pass_depth);
+		screen_quad_get_vertex_position(bounds, corner, attribute, g_fullscreen_pass_depth);
 		break;
 	case _screen_quad_second_texture:
 		if (g_filter_buffer_storage.state.uses_warp_coordinates && g_filter_buffer_storage.state.is_distortion_enabled)
 		{
-			out[0] = g_filter_buffer_storage.state.distortion_scale_x;
-			out[1] = 0.0f;
-			out[2] = t[0] * k_screen_width_real;
-			out[3] = 0.0f;
+			attribute[0] = g_filter_buffer_storage.state.distortion_scale_x;
+			attribute[1] = 0.0f;
+			attribute[2] = corner[0] * k_screen_width_real;
+			attribute[3] = 0.0f;
 			break;
 		}
 		/* Falls through when warp is off. */
 	case _screen_quad_third_texture:
 		if (g_filter_buffer_storage.state.uses_warp_coordinates && g_filter_buffer_storage.state.is_distortion_enabled)
 		{
-			out[0] = 0.0f;
-			out[1] = g_filter_buffer_storage.state.distortion_scale_y;
-			out[2] = t[1] * k_screen_height_real;
-			out[3] = 0.0f;
+			attribute[0] = 0.0f;
+			attribute[1] = g_filter_buffer_storage.state.distortion_scale_y;
+			attribute[2] = corner[1] * k_screen_height_real;
+			attribute[3] = 0.0f;
 			break;
 		}
 		/* Falls through to zoom when zoom_strength is nonzero, else returns false. */
 	case _screen_quad_first_texture:
 	case _screen_quad_fourth_texture:
 		{
-			out[0] = (bounds[1] - bounds[0]) * t[0] + bounds[0];
-			out[1] = (bounds[3] - bounds[2]) * t[1] + bounds[2];
-			out[2] = 0.0f;
-			out[3] = 1.0f;
+			attribute[0] = (bounds[1] - bounds[0]) * corner[0] + bounds[0];
+			attribute[1] = (bounds[3] - bounds[2]) * corner[1] + bounds[2];
+			attribute[2] = 0.0f;
+			attribute[3] = 1.0f;
 			real strength = g_filter_buffer_storage.state.zoom_strength;
 			if (strength != 0.0f)
 			{
@@ -1345,8 +1350,8 @@ bool __stdcall screen_transition_vertex(long mode, real const *bounds, real cons
 				real scale_y = fraction * (g_filter_buffer_storage.state.zoom_step_y * strength) + 1.0f;
 				real inverse_x = scale_x > 0.0f ? 1.0f / scale_x : 0.0f;
 				real inverse_y = scale_y > 0.0f ? 1.0f / scale_y : 0.0f;
-				out[0] = (bounds[1] - bounds[0]) * (1.0f - inverse_x) * 0.5f + out[0] * inverse_x;
-				out[1] = (bounds[3] - bounds[2]) * (1.0f - inverse_y) * 0.5f + out[1] * inverse_y;
+				attribute[0] = (bounds[1] - bounds[0]) * (1.0f - inverse_x) * 0.5f + attribute[0] * inverse_x;
+				attribute[1] = (bounds[3] - bounds[2]) * (1.0f - inverse_y) * 0.5f + attribute[1] * inverse_y;
 				break;
 			}
 			if (mode != _screen_quad_first_texture)
@@ -2607,8 +2612,9 @@ static inline real basis_determinant(matrix3x3 const *basis)
 // true. Only a failed render memory allocation returns false. Each section uses up to two node positions
 // to sample the light. The center parameter is unused.
 // @retail 0x23690
-bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, long order, long object_index,
-	s_render_model_matrix_set const *vertices, long count, byte const *indices, long tag, point3f const *center)
+bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, long detail_level, long object_index,
+	s_render_model_matrix_set const *matrix_set, long region_count, byte const *section_indices,
+	long render_model_index, point3f const *center)
 {
 	bool result = true;
 	{
@@ -2622,7 +2628,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 		if (found || g_light_transfer_entry_count >= k_light_transfer_object_limit)
 			goto done;
 		g_light_transfer_objects[g_light_transfer_entry_count].key = object_index;
-		*(short *)&g_light_transfer_objects[g_light_transfer_entry_count].detail_level = order;
+		*(short *)&g_light_transfer_objects[g_light_transfer_entry_count].detail_level = detail_level;
 
 		/* Prepare fallback overhead light when the structure has no matching baked samples. */
 		bool use_samples = false;
@@ -2640,14 +2646,15 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 
 		/* Locate the detail level's transfer coefficients and allocate frame memory for all sections. */
 		real const *coefficients = layout->data;
-		long level = MIN(k_light_transfer_max_detail_level - order, layout->level_count - 1);
+		long level = MIN(k_light_transfer_max_detail_level - detail_level, layout->level_count - 1);
 		s_coefficient_level const *const &level_record = &layout->levels[level];
 		long level_offset = level_record->offset;
 		long const &offset = level_offset;
 		coefficients += offset;
 		long stride = layout->groups * (layout->columns * 3 + 4);
-		s_bucket_source const *buckets = (s_bucket_source const *)vertices;
-		long total = light_transfer_set_section_offsets(count, buckets, &g_light_transfer_objects[g_light_transfer_entry_count], stride);
+		s_bucket_source const *buckets = (s_bucket_source const *)matrix_set;
+		long total = light_transfer_set_section_offsets(region_count, buckets,
+			&g_light_transfer_objects[g_light_transfer_entry_count], stride);
 		long bytes = total * stride * sizeof(real);
 		if (!bytes)
 			goto done;
@@ -2658,12 +2665,13 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 			real *output = table_entry_data(handle);
 			g_light_transfer_objects[g_light_transfer_entry_count].data_handle = handle;
 			long bucket = 0;
-			if (bucket < count)
-				for (; bucket < count; ++bucket)
+			if (bucket < region_count)
+				for (; bucket < region_count; ++bucket)
 				{
-					byte const *pair = (byte const *)vertices + 4 + bucket * 4;
+					byte const *pair = (byte const *)matrix_set + 4 + bucket * 4;
 					long available_samples = *(word const *)(pair + 2);
-					real const *source = (real const *)((byte const *)vertices + 0x44 + *(short const *)pair * k_node_matrix_size);
+					real const *source = (real const *)((byte const *)matrix_set + 0x44
+						+ *(short const *)pair * k_node_matrix_size);
 					if (!available_samples)
 						continue;
 					transform4x3f matrix;
@@ -2674,7 +2682,8 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 					if (use_samples)
 					{
 						byte *bsp = (byte *)g_level_baked_lighting->bsp;
-						point3f const *position = (point3f const *)object_section_get_node_position(tag, indices, bucket, object_index, 0);
+						point3f const *position = (point3f const *)object_section_get_node_position(
+							render_model_index, section_indices, bucket, object_index, 0);
 						if (position)
 						{
 							light_samples_evaluate_at_point((s_light_sample_source const *)(bsp + 0x38), red, green, blue,
@@ -2696,7 +2705,8 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 						if (use_samples)
 						{
 							byte *bsp = (byte *)g_level_baked_lighting->bsp;
-							point3f const *position = (point3f const *)object_section_get_node_position(tag, indices, bucket, object_index, 1);
+							point3f const *position = (point3f const *)object_section_get_node_position(
+								render_model_index, section_indices, bucket, object_index, 1);
 							if (position)
 							{
 								light_samples_evaluate_at_point((s_light_sample_source const *)(bsp + 0x38), red, green, blue,

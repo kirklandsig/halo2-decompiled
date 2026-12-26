@@ -3235,7 +3235,7 @@ bool game_engine_update_player_respawn(long player_index)
 					s_event event;
 					game_engine_event_initialize_inline(&event, _match_event_group, _match_event_respawn_countdown);
 					event.cause_player_index = player_index;
-					event.a = player_index;
+					event.recipient_player_index = player_index;
 					game_engine_event_send(&event);
 				}
 				else if (player->respawn_ticks == 1)
@@ -3243,7 +3243,7 @@ bool game_engine_update_player_respawn(long player_index)
 					s_event event;
 					game_engine_event_initialize_inline(&event, _match_event_group, _match_event_respawning);
 					event.cause_player_index = player_index;
-					event.a = player_index;
+					event.recipient_player_index = player_index;
 					game_engine_event_send(&event);
 				}
 				player->respawn_ticks--;

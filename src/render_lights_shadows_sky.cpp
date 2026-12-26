@@ -624,17 +624,17 @@ void screen_transition_reset(void)
 void screen_transition_start(long index)
 {
 	memset(&g_screen_transition_progress_filter, 0, sizeof(g_screen_transition_progress_filter));
-	g_filter_storage.state.active = true;
-	g_filter_storage.state.changed = true;
-	g_filter_storage.state.index = index;
+	g_filter_storage.state.first_frame = true;
+	g_filter_storage.state.running = true;
+	g_filter_storage.state.progress_address = index;
 	real now;
 	if (g_game_time_globals && g_game_time_globals->active)
 		now = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
 	else
 		now = 0.0f;
 	g_filter_storage.state.start.value = now;
-	g_filter_storage.state.elapsed.value = 0.0f;
-	g_filter_storage.state.output.value = 0.0f;
+	g_filter_storage.state.threshold_time.value = 0.0f;
+	g_filter_storage.state.duration.value = 0.0f;
 }
 
 /* The part of g_sky_render_cache in which sky_model_build_nodes saves the node matrices for sky_model_render */
@@ -3956,8 +3956,8 @@ PRIVATE __forceinline real screen_transition_get_game_time()
 // @retail 0x289e0
 bool screen_transition_render()
 {
-	// The changed flag stays set throughout the transition. The active flag marks only the first frame.
-	bool active = g_filter_storage.state.changed;
+	// The running flag stays set throughout the transition. Drawing clears first_frame.
+	bool active = g_filter_storage.state.running;
 	if (active && g_render_globals_definition)
 	{
 		s_render_globals_definition *settings = render_globals_get();
@@ -3975,7 +3975,7 @@ bool screen_transition_render()
 		g_filter_buffer_storage.state.zoom_step_y = 0.05000000074505806f;
 		g_filter_buffer_storage.state.distortion_scale_x = 0.0f;
 		g_filter_buffer_storage.state.distortion_scale_y = 0.0f;
-		if (g_filter_storage.state.active)
+		if (g_filter_storage.state.first_frame)
 		{
 			// The first frame starts with empty targets.
 			g_filter_buffer_storage.state.primary_target_index = _render_target_offscreen;
@@ -3992,7 +3992,7 @@ bool screen_transition_render()
 		}
 		// The progress, from the value that the starter gave or from the time
 		real fraction = 0.0f;
-		real *override_value = (real *)g_filter_storage.state.index;
+		real *override_value = (real *)g_filter_storage.state.progress_address;
 		if (override_value)
 		{
 			if (*override_value < 0.0f)
@@ -4002,14 +4002,14 @@ bool screen_transition_render()
 			else
 				fraction = *override_value;
 		}
-		else if (g_filter_storage.state.output.value > 0.0f)
+		else if (g_filter_storage.state.duration.value > 0.0f)
 		{
 			real elapsed = screen_transition_get_game_time() - g_filter_storage.state.start.value;
 			if (elapsed < 0.0f)
 				elapsed = 0.0f;
 			else
 				elapsed = game_time_get_seconds() - g_filter_storage.state.start.value;
-			real ratio = elapsed / g_filter_storage.state.output.value;
+			real ratio = elapsed / g_filter_storage.state.duration.value;
 			if (ratio < 0.0f)
 				fraction = 0.0f;
 			else if (ratio > 1.0f)
@@ -4018,8 +4018,9 @@ bool screen_transition_render()
 				fraction = ratio;
 		}
 		g_filter_buffer_storage.state.progress = screen_transition_smooth_progress(fraction);
-		if (g_filter_buffer_storage.state.progress > 0.15000000596046448f && g_filter_storage.state.elapsed.value == 0.0f)
-			g_filter_storage.state.elapsed.value = screen_transition_get_game_time();
+		if (g_filter_buffer_storage.state.progress > 0.15000000596046448f &&
+			g_filter_storage.state.threshold_time.value == 0.0f)
+			g_filter_storage.state.threshold_time.value = screen_transition_get_game_time();
 		// Where the pictures are: the whole screen, and a screen that slides in from the right
 		real slide_x = (1.0f - g_filter_buffer_storage.state.progress) * 640.0f;
 		real fade_raw = 1.0f - g_filter_buffer_storage.state.progress * g_filter_buffer_storage.state.progress;
@@ -4050,7 +4051,7 @@ bool screen_transition_render()
 		for (long i = 0; i < 3; ++i)
 		{
 			real phase = 0.0f;
-			real started = g_filter_storage.state.elapsed.value;
+			real started = g_filter_storage.state.threshold_time.value;
 			if (started != 0.0f)
 			{
 				phase = screen_transition_get_game_time() - started < 0.0f ? 0.0f : screen_transition_get_game_time() - started;
@@ -4109,14 +4110,14 @@ bool screen_transition_render()
 				screen_quad_draw(screen_transition_blur_begin, 0, screen_transition_vertex, 0, 0);
 			}
 		}
-		active = g_filter_storage.state.changed;
-		g_filter_storage.state.active = 0;
+		active = g_filter_storage.state.running;
+		g_filter_storage.state.first_frame = 0;
 	}
-	if (!g_filter_storage.state.index && g_filter_buffer_storage.state.progress == 1.0f)
+	if (!g_filter_storage.state.progress_address && g_filter_buffer_storage.state.progress == 1.0f)
 	{
 		memset(&g_filter_storage.state, 0, sizeof(g_filter_storage.state));
 		memset(g_filter_buffer_storage.data, 0, sizeof(g_filter_buffer_storage.data));
-		return g_filter_storage.state.changed;
+		return g_filter_storage.state.running;
 	}
 	return active;
 }

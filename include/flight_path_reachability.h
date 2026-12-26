@@ -1,4 +1,4 @@
-/* Tests straight flight paths for obstacles. */
+/* Clear lines of flight to firing positions and to the waypoints linked to their areas. */
 
 #ifndef FLIGHT_PATH_REACHABILITY_H
 #define FLIGHT_PATH_REACHABILITY_H
@@ -22,7 +22,8 @@ short __fastcall path_get_flight_point_access(
 	short cached_index, point3f const *origin, s_flight_reachability_cache *reachability,
 	long ignored_object_index);
 
-/* Tests the direct path from origin (a point3f) to the firing position. */
+/* Tests direct flight from origin (a point3f). For a blocked scenario position with a reachability
+   cache, reaching any linked flight point suffices. The remaining leg is not tested. */
 bool __fastcall firing_position_has_flight_access(
 	byte *origin, long ignored_object_index, s_firing_position_source_record *position_record,
 	s_reference reference, long *reachability);

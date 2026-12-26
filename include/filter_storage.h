@@ -1,33 +1,46 @@
-/* The state of the screen transition (screen_transition_start and screen_transition_render in
-   render_lights_shadows_sky.cpp). */
+/* The screen transition follows a progress value supplied by the caller or runs on game time. */
 
 #ifndef FILTER_STORAGE_H
 #define FILTER_STORAGE_H
+
 #include "base_definitions.h"
 #include "layout_checks.h"
+
+/* The transition and its smoothing filter keep times and progress as single precision values. */
 union s_transition_scalar
 {
 	real value;
 	long bits;
 };
-/* changed is set while a transition runs, active only until its first frame is drawn. index is 0 or the
-   address of a progress value clamped to the range 0 to 1. In game seconds, start records the start time
-   and elapsed records when progress first exceeds 0.15 (0 until then). With index zero, progress stays
-   at zero unless output gives a positive duration in seconds. */
+
+/* screen_transition_start sets both flags. Drawing clears first_frame after one frame.
+   An external progress value of 1 leaves the transition running until reset. */
 struct s_transition_state
 {
 	union
 	{
 		long flags;
-		struct { bool active; bool changed; word unknown02; };
+		struct
+		{
+			bool first_frame;
+			bool running; /* Set throughout the transition. */
+			word unknown02;
+		};
 	};
-	long index;
+	long progress_address; /* Zero uses the duration. The renderer clamps external progress to 0 through 1. */
 	long unknown08;
-	s_transition_scalar start;
-	s_transition_scalar elapsed;
-	s_transition_scalar output;
+	s_transition_scalar start; /* Game time in seconds at the start. */
+	s_transition_scalar threshold_time; /* Game seconds at first progress above 0.15, zero until then. */
+	s_transition_scalar duration; /* Duration in seconds. A nonpositive duration gives zero timed progress. */
 };
-struct s_filter_storage { s_transition_state state; };
-extern s_filter_storage g_filter_storage;
+
+/* Shared by the renderer and the menus that wait for the transition to finish. */
+struct s_filter_storage
+{
+	s_transition_state state;
+};
 CHECK_SIZE(s_filter_storage, 0x18);
+
+extern s_filter_storage g_filter_storage;
+
 #endif

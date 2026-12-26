@@ -142,7 +142,7 @@ void c_hill_game_engine::on_player_ready(long player_index)
 	s_event event;
 
 	game_engine_event_initialize_inline(&event, _game_event_group_king_of_the_hill, _hill_event_opening);
-	event.a = player_index;
+	event.recipient_player_index = player_index;
 	game_engine_event_send_inline(&event);
 }
 

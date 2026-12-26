@@ -1006,7 +1006,7 @@ void c_game_engine_markers::on_player_ready(long player_index)
 		s_event event;
 
 		game_engine_event_initialize_inline(&event, ctf_options()->engine_type == _match_engine_assault ? _event_type_assault : _event_type_ctf, _objective_event_player_ready);
-		event.a = player_index;
+		event.recipient_player_index = player_index;
 		game_engine_event_send_inline(&event);
 
 		if (ctf_options()->team_mode == _variant_one_team_objective)
@@ -1878,7 +1878,7 @@ void ctf_announce_defending_team(long player_index)
 
 		game_engine_event_initialize_inline(&event, ctf_options()->engine_type == _match_engine_assault ? _event_type_assault : _event_type_ctf, _objective_event_defending_team);
 		event.cause_team = g_ctf_objective_table->defending_team;
-		event.a = player_index;
+		event.recipient_player_index = player_index;
 		game_engine_event_send_inline(&event);
 	}
 }

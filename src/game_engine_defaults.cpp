@@ -686,13 +686,13 @@ void c_ball_possession_engine::on_player_ready(long player_index)
 		// Set the recipient directly so the opening message goes to just this player.
 		event.type = _game_event_group_oddball;
 		event.subtype = _oddball_event_player_ready;
-		event.a = player_index;
+		event.recipient_player_index = player_index;
 		event.cause_player_index = NONE;
 		event.cause_team = NONE;
 		event.effect_player_index = NONE;
 		event.effect_team = NONE;
-		event.f = 0;
-		event.g = NONE;
+		event.display_count = 0;
+		event.territory_index = NONE;
 		simulation_event_send_game_engine(&event);
 		game_engine_event_dispatch(&event);
 	}

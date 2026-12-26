@@ -7765,7 +7765,7 @@ void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame)
 	{
 		dword color = 0;
 		dword flags = k_clear_color;
-		if (!g_filter_storage.state.changed)
+		if (!g_filter_storage.state.running)
 		{
 			flags = k_clear_color | k_clear_depth | k_clear_stencil;
 			color = pack_color3f((color3f const *)&((s_saved_frame_view *)g_frame_storage.data)->clear_color);

@@ -1,5 +1,4 @@
-/* What the search for a firing position works on: the candidates with their measurements and scores, and the
-   search itself with its rules and limits. */
+/* How actors rate firing positions by travel, cover, visibility and the needs of the current search. */
 
 #ifndef FIRING_POSITION_SCORING_H
 #define FIRING_POSITION_SCORING_H
@@ -13,13 +12,13 @@
 struct s_firing_position_source_record
 {
 	point3f position;
-	short output_index;
+	short output_index; /* NONE for world coordinates */
 	union
 	{
 		struct
 		{
 			byte flags;
-			byte unknown0f;
+			byte usage_flags_high;
 		};
 		short usage_flags;
 	};
@@ -30,38 +29,29 @@ struct s_firing_position_source_record
 CHECK_OFFSET(s_firing_position_source_record, position, 0);
 CHECK_OFFSET(s_firing_position_source_record, output_index, 0xc);
 
-/* The candidate stores these measurements after its visibility rating. */
+/* The search measures paths to the candidate from both the actor and the target.
+   Distances are in world units. Unmeasured path lengths and clearance start at FLT_MAX. */
 struct s_firing_position_geometry
 {
 	point3f position;
-	real approach_length;
+	real approach_length; /* Length of the route from the actor. */
 	vector3f initial_travel_direction;
-	real target_path_distance;
-	real path_clearance;
+	real target_path_distance; /* Length of the route from the target. */
+	real path_clearance; /* How close the actor's route comes to the target or hazard. */
 	real target_distance_squared;
-	vector3f target_path_direction;
-	vector3f direct_target_direction;
+	vector3f target_path_direction; /* Initial heading along the route from the target. */
+	vector3f direct_target_direction; /* Straight from the target to the position. */
 };
 
-/* A firing position that a search considers (0x78 bytes).
-   For target visibility, rating 0 means clear and 1 means partial. On a blocked line at least 1 unit long,
-   a hit less than 1 unit from the source gives 2. Otherwise a hit less than 4 units from the target
-   gives 3 in retreat and cover tests. Other blocked lines and invisible clusters give 4.
-   When the actor is searching in type 5 without following a leader, it rates the view from the actor
-   to the candidate instead.
-   approach_length is the length of the actor's way there, target_path_distance that of the way from the
-   target, and path_clearance how near the actor's way comes to the target or to what it has to avoid. All
-   are the largest real until they are measured.
-   target_path_direction is the direction in which the way from the target starts, direct_target_direction
-   that of the straight line from the target.
-   A candidate that breaks a rule is flagged. Unless the search allows it, this invalidates the candidate.
-   Among valid candidates, the search tests unflagged ones first.
-   cover_side is 0 for no cover, else the side of the corner. cover_point and cover_normal are relative to the
-   object that the position is on, if any. */
+/* One entry in the search list, also seen as s_firing_position_candidate_view. The search tries
+   valid, unflagged positions first. A flag disqualifies a position unless the request allows it. */
 struct s_firing_position_candidate
 {
 	s_firing_position_source_record *definition;
 	s_reference reference;
+	/* 0 means clear and 1 partial. On a blocked line at least one unit long, a hit within one
+	   unit of the source gives 2. Otherwise retreat and cover give 3 for a hit less than four
+	   units from the target. Other blocked lines and invisible clusters give 4. */
 	short visibility_rating;
 	byte unknown0a[2];
 	union
@@ -88,28 +78,28 @@ struct s_firing_position_candidate
 	bool skips_landing;
 	bool has_on_foot_bonus;
 	byte is_in_search_area;
-	short cover_side;
+	short cover_side; /* 0 none, 1 right, 2 left, 3 center */
 	byte unknown5e[2];
+	/* Both are relative to the supporting object, if any. */
 	point3f cover_point;
 	vector3f cover_normal;
 };
 
-/* A firing position search uses the same bytes as s_firing_position_request.
-   The scoring rules use one bit per search type. Types 0 to 3 are combat, retreat, cover and inspection.
+/* The scoring rules read and update the actor's s_firing_position_request through this view.
+   Each rule selects search types by bit. Types 0 to 3 are combat, retreat, cover and inspection.
    Type 4 seeks a position in the squad's area, 5 searches or follows a leader, 6 avoids a hazard,
-   7 repositions the actor and 8 finds a position after a search.
-   minimum_travel_distance and travel_score_range set the minimum and upper distances for travel scoring. The actual travel limit
-   defaults to travel_score_range. minimum_target_distance and preferred_target_distance set the minimum and preferred distances to the target.
-   These fields share storage with the search settings.
-   spheres are places to keep away from.
-   firing_line_count counts lines of fire from other actors in the group (type 0) and nonhostile players
-   (type 1). Type 2 is a line to stay away from, but firing_position_search_prepare never adds one.
-   When can_stop is true, remaining_score_bonus bounds what the final rules can add. The search stops
-   when the next candidate cannot beat the best score even with that bonus. */
+   7 repositions the actor and 8 finds a position after a search. */
 struct s_firing_position_search_context
 {
+	enum
+	{
+		k_maximum_exclusion_spheres = 0x20,
+		k_maximum_firing_lines = 0x20
+	};
+
 	byte type;
 	byte unknown01[3];
+	/* Repositioning distances share storage with the settings for seeking a lost target. */
 	union
 	{
 		struct
@@ -117,26 +107,27 @@ struct s_firing_position_search_context
 			bool checks_visited_areas;
 			byte unknown05[3];
 			long search_prop_ref_index;
-			byte unknown0c[4];
+			byte last_detection_time[4]; /* Game ticks when looking for a lost target. */
 			bool allows_visible_points;
 			bool is_following_leader;
 			byte unknown12[2];
 			bool allows_flagged_positions;
-			byte unknown15[3];
-			real travel_score_range;
+			byte unknown15[3]; /* Starts with allows_random_fallback. */
+			real travel_score_range; /* Default travel limit in world units. */
 		};
 		struct
 		{
 			byte unknown04_[4];
+			/* The travel bonus peaks at twice the minimum and fades to zero at travel_score_range. */
 			real minimum_travel_distance;
 			real minimum_target_distance;
 			real preferred_target_distance;
 			byte unknown14_[4];
 		};
 	};
-	byte unknown1c[0x51 - 0x1c];
+	byte unknown1c[0x51 - 0x1c]; /* Travel limit, explicit point and attractor settings in the request. */
 	bool checks_hazard_clearance;
-	byte unknown52[2];
+	byte retreat_and_target_path_flags[2];
 	bool needs_target_path_direction;
 	bool needs_direct_target_direction;
 	bool uses_flight_paths;
@@ -150,12 +141,15 @@ struct s_firing_position_search_context
 	real forward_score_weight;
 	void *cover_markers;
 	byte unknown68[0x70 - 0x68];
+	/* The search penalizes positions inside these spheres. */
 	long sphere_count;
 	struct
 	{
 		real radius;
 		point3f center;
-	} spheres[0x20];
+	} spheres[k_maximum_exclusion_spheres];
+	/* Lines of fire from other actors in the group (type 0) and nonhostile players (type 1)
+	   count toward firing_line_count. Type 2 marks a line to avoid. Search preparation adds none. */
 	short line_count;
 	short firing_line_count;
 	short clearance_line_count;
@@ -166,8 +160,8 @@ struct s_firing_position_search_context
 		byte unknown02[2];
 		point3f point;
 		vector3f direction;
-	} lines[0x20];
-	// firing_position_search_prepare writes the first byte and copies the offset from the weapon.
+	} lines[k_maximum_firing_lines];
+	/* The search copies the weapon offset when it can use it to predict the aim origin. */
 	union
 	{
 		byte weapon_aim_offset[0x60c - 0x5fc];
@@ -182,7 +176,7 @@ struct s_firing_position_search_context
 	bool has_point;
 	byte unknown619[3];
 	real target_distance;
-	byte unknown620[0x24];
+	byte target_points[0x24]; /* point, target_aim_origin and visibility_point in the request */
 	bool allows_blocked_views;
 	byte unknown645[0x65c - 0x645];
 	short target_output_index;
@@ -191,6 +185,8 @@ struct s_firing_position_search_context
 	byte unknown669[3];
 	vector3f preferred_direction;
 	real character_minimum_range;
+	/* When can_stop is true, the search stops if the best score so far is at least the next
+	   candidate's score plus the most the final rules can still add. */
 	bool can_stop;
 	byte unknown67d[3];
 	real remaining_score_bonus;
@@ -206,8 +202,8 @@ struct s_firing_position_search_context
 	bool uses_flag_bonus;
 	byte unknown699;
 	short preferred_flags;
-	byte unknown69c[0x6a0 - 0x69c];
-	long flight_point_cache;
+	byte unknown69c[0x6a0 - 0x69c]; /* Starts with restricts_default_areas. */
+	long flight_point_cache; /* First word of the request's s_flight_point_list. */
 };
 CHECK_OFFSET(s_firing_position_search_context, has_weapon_aim_offset, 0x5fc);
 CHECK_OFFSET(s_firing_position_search_context, aim_offset, 0x600);
@@ -215,36 +211,40 @@ CHECK_OFFSET(s_firing_position_search_context, flight_origin, 0x60c);
 
 /* With a candidate, a rule returns whether it remains valid. Without one, the rule adds
    its maximum bonus to remaining_score_bonus or returns false to prevent an early stop. */
-typedef bool (__stdcall *firing_position_evaluate_proc)(long, s_firing_position_search_context *, s_firing_position_candidate *);
+typedef bool (__stdcall *firing_position_evaluate_proc)(
+	long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position);
 
+/* One final rule. flags selects search types and a null proc ends the table. */
 struct firing_position_post_evaluator
 {
 	short flags;
 	firing_position_evaluate_proc proc;
 };
 
-/* Hashes a reference for g_firing_position_owners: four times its low byte, which fits the 0x400 buckets. */
+extern s_firing_position_candidate *g_firing_position_candidate_table;
+extern firing_position_post_evaluator g_firing_position_post_evaluator_table[];
+
+/* Four times the reference's low byte selects one of the 0x400 owner buckets. */
 long __stdcall firing_position_hash_owner_key(long key);
 
 bool __stdcall firing_position_is_same_key(long first_key, long second_key);
 
 /* Applies the first table of rules to the candidate array. */
 void __fastcall firing_position_score_candidates(
-	long actor_index, short candidate_count, s_firing_position_search_context *context, s_firing_position_candidate *positions);
+	long actor_index, short candidate_count, s_firing_position_search_context *context,
+	s_firing_position_candidate *positions);
 
-/* Applies the second table to one candidate until a rule rejects it. */
+/* Applies the second table to one candidate. Returns false at the first rejection. */
 bool __fastcall firing_position_finalize_candidate(
 	long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position);
 
-/* Valid candidates come first, then unflagged ones, then higher scores.
+/* Returns true when the first ranks below the second. Validity comes first, then no flag, then score.
    Both indices refer to g_firing_position_candidate_table. */
 bool __stdcall firing_position_is_ranked_lower(long first_index, long second_index, void *unused);
 
-/* Rates the view from the candidate to the target. */
+/* Rates the view to the target. In a type 5 search without a leader, looks from the actor to the
+   candidate instead and counts approaches of at least 6 units as blocked without tracing. */
 void __stdcall firing_position_classify_visibility(
 	long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *candidate);
-
-extern s_firing_position_candidate *g_firing_position_candidate_table;
-extern firing_position_post_evaluator g_firing_position_post_evaluator_table[];
 
 #endif

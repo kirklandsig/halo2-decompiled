@@ -1,6 +1,5 @@
-/* The fogs of a level as the tags and the scenario hold them, and the sums that the fogs around a viewer are added up
-   in (fog_state_blend_clusters). A fog has up to three layers: two that grow with the distance and a third without
-   distances. A plane fog fills the space below a plane, and the sheets are the drifting fog that fog_sheets.cpp draws. */
+/* Scenario fog and sky tags supply distance layers, flat color and drifting sheets.
+   Nearby clusters can also change the color and amount of fog below a plane. */
 
 #ifndef FOG_RECORDS_H
 #define FOG_RECORDS_H
@@ -9,7 +8,21 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* The sheets of a fog entry or of a sky */
+/* Layers disabled by the viewer's own fog entry. */
+enum
+{
+	k_fog_without_first_layer_flag = 1,
+	k_fog_without_second_layer_flag = 2,
+	k_fog_without_plane_fog_flag = 4,
+};
+
+enum
+{
+	k_plane_fog_is_ignored_flag = 0x10,
+	k_plane_fog_only_from_inside_flag = 0x20,  /* it does not show to a viewer outside */
+};
+
+/* A scenario fog or sky supplies the sheet colors, amounts and distance range in world units. */
 struct s_fog_sheet_settings
 {
 	color3f color;
@@ -24,7 +37,7 @@ struct s_fog_sheet_settings
 CHECK_SIZE(s_fog_sheet_settings, 0x50);
 CHECK_OFFSET(s_fog_sheet_settings, tag_index, 0x4c);
 
-/* A fog that a fog entry turns into, and the value of the scenario that says how far, from 0 to 1 */
+/* A link from one scenario fog to another. The interpolator gives the blend fraction, clamped to 0 to 1. */
 struct s_fog_entry_ramp_link
 {
 	byte unknown00[0xc];
@@ -33,12 +46,13 @@ struct s_fog_entry_ramp_link
 };
 CHECK_SIZE(s_fog_entry_ramp_link, 0x10);
 
-/* A fog of the scenario, which its clusters name. The plane blend is what it mixes into the plane fog. */
+/* Clusters name a scenario fog. Layer starts and ends are distances in world units.
+   The plane blend tints the fog below a plane. */
 struct s_fog_entry
 {
 	byte unknown00[4];
 	color3f first_layer_color;
-	real blend_distance;  /* over which it fades around its clusters, or 0 for g_fog_default_blend_distance */
+	real blend_distance;  /* Capped at 10 units. Nonpositive values use g_fog_default_blend_distance. */
 	byte unknown14[4];
 	real first_layer_amount;
 	real first_layer_start;
@@ -61,7 +75,7 @@ struct s_fog_entry
 	real brightness_threshold;
 	real bloom_strength;
 	real gamma;
-	word flags;  /* k_fog_without_ */
+	word flags;  /* Layers disabled in this cluster. */
 	byte unknownf2[2];
 };
 CHECK_SIZE(s_fog_entry, 0xf4);
@@ -75,14 +89,6 @@ CHECK_OFFSET(s_fog_entry, ramp_link_count, 0xd8);
 CHECK_OFFSET(s_fog_entry, gamma_weight, 0xe0);
 CHECK_OFFSET(s_fog_entry, flags, 0xf0);
 
-/* The fogs that the flags of the viewer's own fog entry switch off */
-enum
-{
-	k_fog_without_first_layer_flag = 1,
-	k_fog_without_second_layer_flag = 2,
-	k_fog_without_plane_fog_flag = 4,
-};
-
 /* A plane fog of the scenario. material_type is what a point in it reports, or NONE. */
 struct s_planar_fog_entry
 {
@@ -93,8 +99,8 @@ struct s_planar_fog_entry
 };
 CHECK_SIZE(s_planar_fog_entry, 0x10);
 
-/* What a plane fog does to the sheets of a viewer who is deep in it. The settings blend in above the threshold and take
-   full effect at depth 1. The sheets tag only counts if the view has none yet. */
+/* A plane fog tag can change the sheets above a depth threshold. At depth 1 these settings
+   have full weight. The tag supplies a sheet texture only if the view has none. */
 struct s_plane_fog_sheets
 {
 	color3f color;
@@ -109,13 +115,8 @@ struct s_plane_fog_sheets
 };
 CHECK_SIZE(s_plane_fog_sheets, 0x34);
 
-enum
-{
-	k_plane_fog_is_ignored_flag = 0x10,
-	k_plane_fog_only_from_inside_flag = 0x20,  /* it does not show to a viewer outside */
-};
-
-/* The tag of a plane fog. Its first byte is an s_fog_tag_flags. */
+/* A plane fog tag sets the distances to full strength along the view and below the plane.
+   The first byte also holds the draw order flags in s_fog_tag_flags. */
 struct s_plane_fog_definition
 {
 	word flags;
@@ -125,7 +126,7 @@ struct s_plane_fog_definition
 	real full_depth;
 	real fade_start_distance;  /* above the plane the other layers come back between these two */
 	real fade_end_distance;
-	real height_offset_scale;
+	real height_offset_scale; /* Clamped to -1 through 1 at lookup. */
 	color3f color;
 	long sheets_count;
 	s_plane_fog_sheets *sheets;
@@ -134,7 +135,7 @@ CHECK_OFFSET(s_plane_fog_definition, amount, 0xc);
 CHECK_OFFSET(s_plane_fog_definition, color, 0x24);
 CHECK_OFFSET(s_plane_fog_definition, sheets_count, 0x30);
 
-/* The start of the tag of a plane fog, which uses the first bit, and of fog sheets, which use the second */
+/* The view reads the first bit from plane tags and the second from sheet tags. */
 struct s_fog_tag_flags
 {
 	byte draws_layers_with_plane : 1;
@@ -142,8 +143,8 @@ struct s_fog_tag_flags
 	byte : 6;
 };
 
-/* A sum of fog layers, each multiplied by its weight; dividing by weight gives the average. remaining is the share that
-   the fogs added so far leave open. */
+/* The cluster blend divides each layer's weighted sums by weight to get its average.
+   remaining is the share left for other fogs. */
 struct s_fog_accumulator
 {
 	color3f color;

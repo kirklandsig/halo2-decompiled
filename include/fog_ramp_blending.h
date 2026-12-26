@@ -1,5 +1,4 @@
-/* Changes the fog of the clusters near a viewer by the scenario's ramps, so that a level can turn one fog
-   into another over time. */
+/* Scenario ramps change the fog in nearby clusters over time. */
 
 #ifndef FOG_RAMP_BLENDING_H
 #define FOG_RAMP_BLENDING_H
@@ -8,8 +7,9 @@
 
 struct s_fog_entry;
 
-/* Writes one copy per cluster with a positive ramp total and returns the number written. Ramp outputs
-   weight the average of the linked fogs. */
+/* Returns the number of copies written and sets ramped_entry_index on clusters with active ramps.
+   Each ramp takes a fraction of the remaining base fog. Ramp values weight the linked fogs.
+   Assumes at most two links per entry and room in output for every active cluster. */
 long __fastcall fog_clusters_apply_ramps(long count, s_fog_cluster_distance *clusters, s_fog_entry *output);
 
 #endif

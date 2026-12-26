@@ -590,7 +590,7 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 				plural_string[0] = 0;
 				localized_text_copy(globals->strings, response->plural_string_id, plural_string);
 				game_engine_event_format_text(plural_string, k_engine_text_capacity, plural_text, event);
-				hud_message_add_count(player->local_index, text, plural_text, event->f);
+				hud_message_add_count(player->local_index, text, plural_text, event->display_count);
 			}
 			else
 			{
@@ -651,7 +651,7 @@ inline void s_event_name_buffer::game_engine_event_team_name(long team)
 void game_engine_event_dispatch(s_event *event)
 {
 	// The recipient field is NONE for a broadcast.
-	if (event->a == NONE)
+	if (event->recipient_player_index == NONE)
 	{
 		s_player_iterator iterator;
 
@@ -663,7 +663,7 @@ void game_engine_event_dispatch(s_event *event)
 	}
 	else
 	{
-		game_engine_event_notify_player(event, event->a);
+		game_engine_event_notify_player(event, event->recipient_player_index);
 	}
 }
 

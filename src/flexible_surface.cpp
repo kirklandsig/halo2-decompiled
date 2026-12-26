@@ -655,13 +655,14 @@ static inline byte *surface_tag(long index)
 
 // Draw both sides of the cloth with one pass of its material or the default material.
 // @retail 0x116b00
-void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long stage, long pass, long index, void *sort_record)
+void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long stage, long pass,
+	long cloth_index, void *sort_record)
 {
-	if (!cloth_is_visible(index))
+	if (!cloth_is_visible(cloth_index))
 		return;
 
 	// Use the owner's lighting and the variant chosen when the cloth was queued.
-	s_surface_record *record = surface_record(index);
+	s_surface_record *record = surface_record(cloth_index);
 	s_surface_definition *definition = surface_definition(record);
 	long object_index = record->object_index;
 	void *lighting = NULL;

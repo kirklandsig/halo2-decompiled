@@ -65,8 +65,8 @@ void simulation_event_send_game_engine(s_event *event)
 		s_event copy = *event;
 
 		// The recipient, cause and effect are sent as player slots.
-		if (copy.a != NONE)
-			copy.a &= 0xffff;
+		if (copy.recipient_player_index != NONE)
+			copy.recipient_player_index &= 0xffff;
 		if (copy.cause_player_index != NONE)
 			copy.cause_player_index &= 0xffff;
 		if (copy.effect_player_index != NONE)
