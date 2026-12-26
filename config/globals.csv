@@ -2448,7 +2448,7 @@ address,name,description
 004f93b0,g_physics_air_unit_mass,"Holds the scaled density of the thinner medium, added to the mass of a point moving in it."
 004f93b8,g_level_wind,"Holds the level wind cells, noise table and initialization state."
 004fa0c8,g_async_scratch_buffer,"Holds the scratch buffer of the async thread, its size and the task that last claimed it."
-005020d8,g_game_state_cache_allocated,Tells whether the memory of the game state has been allocated.
+005020d8,g_game_state_cache_allocation_attempted,"Is set once the game has tried to allocate the memory of the game state, even if that failed."
 005020dc,g_game_state_cache,
 00502104,g_sound_cache_entries,Points to the pool with one entry for each sound chunk held in the cache.
 00502108,g_sound_cache_memory,Holds the address of the memory that holds the cached sound data.
@@ -2594,7 +2594,7 @@ address,name,description
 005107f0,g_object_carrier_list,"Points to the list of up to 32 objects that carry others, with the motion of each."
 005107f4,g_object_interpolated_values,Points to the 32 object values that blend from one value to another over time.
 005107f8,g_unit_player_animation_transitions_enabled,"Lets units that a player controls use transition animations, which are skipped otherwise."
-005107fc,g_game_state_block,
+005107fc,g_static_memory_pool,Holds the memory from which mainly the sound code takes its record pools at startup.
 0051080c,g_text_drawing_disabled,Stops all text from being drawn; nothing here sets it.
 00510810,g_async_current_task,Points to the task that the async thread took from the work list last.
 00510818,global_preferences_globals,Holds the current and saved console preferences and tracks the pending write.
@@ -2663,7 +2663,7 @@ address,name,description
 0051ebe4,g_sound_driver_globals,"Points to the state of the sound driver: the sound device, its channels and the surround flag."
 0051ebec,g_attract_mode_idle_start_time,"Holds the time the last movie ended or the start screen opened, from which idle time counts."
 0051ebf4,g_sound_effect_tracks,"Points to the two sound effect tracks, whose scale scripts can set."
-0051ebf8,g_checkpoint_last_save_time,"Points to the game time of the last checkpoint, or -1; the next one waits ten seconds."
+0051ebf8,g_checkpoint_cooldown_start_time,"Points to the game time from which the next checkpoint waits ten seconds, or -1."
 0051ebfc,g_impacts,Points to the pool of up to 32 impacts between bodies in contact.
 0051ec00,g_impact_arrays,Points to the pool of lists that hold the impacts of each Havok component.
 0051ec04,g_widget_text_outline_enabled,Draws a white outline around the bounds of each text widget; nothing here sets it.

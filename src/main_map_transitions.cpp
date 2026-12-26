@@ -43,7 +43,7 @@ struct s_map_restart_options
 struct s_simulation_map_start_view
 {
 	byte unknown00[0x2f];
-	bool views_created;
+	bool view_creation_enabled;
 };
 /* cleared after each pending map change, and read by nothing */
 long g_main_map_change_unused;
@@ -63,8 +63,8 @@ bool main_start_loaded_map(s_game_options const *options)
 	if (structure_change(starting_bsp, true))
 	{
 		g_current_game->is_running = true;
-		if (g_simulation_initialized && !((s_simulation_map_start_view *)g_simulation_shared_game)->views_created)
-			((s_simulation_map_start_view *)g_simulation_shared_game)->views_created = true;
+		if (g_simulation_initialized && !((s_simulation_map_start_view *)g_simulation_shared_game)->view_creation_enabled)
+			((s_simulation_map_start_view *)g_simulation_shared_game)->view_creation_enabled = true;
 		game_engine_start_game();
 		game_launch_file_wake_script();
 		// Campaign and multiplayer games spawn squads here unless this machine is a distributed client.

@@ -387,13 +387,13 @@ void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_se
 
 	if (mask & k_match_update_teams)
 	{
-		if (settings->teams_in_play != match->teams_in_play || settings->assigned_teams != match->assigned_teams ||
+		if (settings->teams_in_play != match->teams_in_play || settings->assigned_bases != match->assigned_bases ||
 			settings->selectable_teams != match->selectable_teams ||
 			settings->playing_teams != match->playing_teams || settings->participating_teams != match->participating_teams ||
 			memcmp(&settings->team_designators, &match->base_teams, sizeof(s_team_designator_map)) != 0)
 		{
 			settings->teams_in_play = match->teams_in_play;
-			settings->assigned_teams = match->assigned_teams;
+			settings->assigned_bases = match->assigned_bases;
 			settings->selectable_teams = match->selectable_teams;
 			settings->playing_teams = match->playing_teams;
 			settings->participating_teams = match->participating_teams;
@@ -443,7 +443,7 @@ bool c_game_engine::apply_shared_settings(byte mask, s_engine_settings *settings
 	{
 		s_multiplayer_match_state *match = g_multiplayer_match_state;
 		match->teams_in_play = settings->teams_in_play;
-		match->assigned_teams = settings->assigned_teams;
+		match->assigned_bases = settings->assigned_bases;
 		match->selectable_teams = settings->selectable_teams;
 		match->playing_teams = settings->playing_teams;
 		match->participating_teams = settings->participating_teams;

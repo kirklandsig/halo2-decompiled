@@ -83,7 +83,7 @@ bool cache_copy_advance(void)
 		break;
 	case _cache_copy_state_check_header:
 		{
-			file_ref_clock_time(&g_cache_copy_globals.header.last_used);
+			file_ref_clock_time(&g_cache_copy_globals.header.copy_time);
 			strncpy(g_cache_copy_globals.header.map_file_path, g_cache_copy_globals.path, sizeof(g_cache_copy_globals.header.map_file_path));
 			g_cache_copy_globals.header.map_file_path[sizeof(g_cache_copy_globals.header.map_file_path) - 1] = 0;
 			success = g_cache_copy_globals.transfer_size == sizeof(s_cache_header) &&
@@ -213,7 +213,7 @@ bool cache_copy_advance(void)
 	case _cache_copy_state_write_header:
 		{
 			s_cache_file *file = &g_cache_file_table.files[g_cache_copy_globals.slot];
-			file_ref_clock_time(&g_cache_copy_globals.header.last_used);
+			file_ref_clock_time(&g_cache_copy_globals.header.copy_time);
 			g_cache_copy_globals.task = async_write_queue_task_no_flush(file->handle, &g_cache_copy_globals.header,
 				sizeof(s_cache_header), 0, _async_category_map_copy, 0, &g_cache_copy_globals.transfer_size,
 				&g_cache_copy_globals.done);

@@ -260,14 +260,14 @@ void __stdcall oddball_update_ball(long ball_index)
 					oddball_award_carrier_point(entry->carrier_player_index);
 					char *restart_timer = &g_oddball_game_state->next_point_ticks[ball_index];
 					*restart_timer = (char)g_game_time_globals->ticks_per_second;
-					g_oddball_game_state->point_tallies[ball_index]++;
+					g_oddball_game_state->possession_intervals[ball_index]++;
 
 					/* A successful award also increments _statistic_ball_time in oddball_award_carrier_point. */
 					game_results_add_player_counter(entry->carrier_player_index, game_engine_is_team_game(),
 						_statistic_ball_time, 1);
 
 					// Reset the streak only when an update finds no carrier.
-					if (g_oddball_game_state->point_tallies[ball_index] % k_ball_tally_announce_interval == 0)
+					if (g_oddball_game_state->possession_intervals[ball_index] % k_ball_tally_announce_interval == 0)
 					{
 						s_event event;
 
@@ -281,7 +281,7 @@ void __stdcall oddball_update_ball(long ball_index)
 		}
 		else
 		{
-			g_oddball_game_state->point_tallies[ball_index] = 0;
+			g_oddball_game_state->possession_intervals[ball_index] = 0;
 		}
 	}
 }

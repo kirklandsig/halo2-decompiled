@@ -1,4 +1,4 @@
-/* The game reserves pools of fixed-size records, mainly for sound, in the static game state block. */
+/* The game reserves pools of fixed-size records, mainly for sound, in the static memory pool. */
 
 #ifndef STATIC_MEMORY_POOL_H
 #define STATIC_MEMORY_POOL_H

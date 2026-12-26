@@ -31,7 +31,7 @@ void sound_wma_allocate_packets(s_sound_wma_codec_view *codec);
 void sound_driver_apply_effect_blocks(dword size, const dword *data);
 
 /* Storage normally installed by the surrounding game's startup. */
-s_pool_storage g_game_state_block;
+s_pool_storage g_static_memory_pool;
 s_bink_sound_settings *g_sound_driver_globals;
 void *g_sound_driver_static_block;
 bool g_sound_driver_static_block_used;
@@ -254,7 +254,7 @@ static void decoded_stream(s_sound_stream *channel)
 int main(int argc, char **)
 {
     test_real_clock();
-    g_game_state_block.base = (dword)pool;
+    g_static_memory_pool.base = (dword)pool;
     cache_setup();
     s_sound_driver_counts counts = {{40, 41, 1}, {36, 0, 36, 0, 1, 0}, 51};
     bool started = sound_driver_initialize(&counts);
@@ -264,7 +264,7 @@ int main(int argc, char **)
     CHECK(test.driver, driver->is_initialized && !driver->surround && driver->channel_count == 82 &&
           driver->standard_voice_count == 51 && driver->voice_count == 52 && test_stream_count() == 82);
     CHECK(test.driver, g_sound_effects_image && g_sound_effects_image->description->dwEffectCount == 15 && driver->effects &&
-          test_buffer_count() == 68 && g_game_state_block.size < (long)sizeof(pool));
+          test_buffer_count() == 68 && g_static_memory_pool.size < (long)sizeof(pool));
     CHECK(IDirectSound_CreateSoundStream, test_stream_flags(driver->channels[0].stream) == 0x20000000);
     DWORD block[] = {0, 1ul << 4, 0, 0x00040020, 0x31570246};
     sound_driver_apply_effect_blocks(sizeof(block), block);

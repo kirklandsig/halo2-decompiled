@@ -33,7 +33,7 @@ class c_game_engine_entity_definition;
 struct s_game_engine_globals_update
 {
 	word teams_in_play;
-	word assigned_teams;  /* One bit per assigned base. The other masks have one bit per team. */
+	word assigned_bases;  /* One bit per assigned base. The other masks have one bit per team. */
 	word selectable_teams;
 	word playing_teams;
 	word participating_teams;
@@ -51,7 +51,7 @@ CHECK_SIZE(s_game_engine_globals_update, 0x22);
 struct s_engine_settings
 {
 	word teams_in_play;
-	word assigned_teams;
+	word assigned_bases;
 	word selectable_teams;
 	word playing_teams;
 	word participating_teams;

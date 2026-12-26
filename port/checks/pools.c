@@ -47,7 +47,7 @@
 #define NAME_BEFORE_LOAD "?game_state_modules_call_before_load@@YIXK@Z"
 #define NAME_AFTER_LOAD "?game_state_modules_call_after_load@@YIXK@Z"
 #define NAME_STATE_WRITE "?game_state_cache_write@@YIXF@Z"
-#define NAME_STATE_SAVED "?game_state_save_to_profile@@YIXPAUs_saved_game_read@@@Z"
+#define NAME_STATE_SAVED "?game_state_save_to_profile@@YIXPAUs_saved_game_file_task_view@@@Z"
 #define NAME_STATE_PACKED "?zlib_block_compress@@YI_NPBEKPAEPAJKJ@Z"
 #define NAME_DISPOSE "?data_dispose@@YIXPAUs_record_pool@@@Z"
 
@@ -238,13 +238,13 @@ static int port_checks_index_in(const struct port_checks_pool *pool, int32_t ind
 }
 
 /* the place record_pool_allocate will take: the first free one from its
-   first_free_index below the high water, else the high water itself
+   free_search_start below the high water, else the high water itself
    (src/record_pool.cpp). The pool clears the record before it returns,
    so the record must be open before the call */
 static int32_t port_checks_next_place(const struct port_checks_pool *pool)
 {
 	int32_t index;
-	for (index = pool->first_free_index; index >= 0 && index < pool->high_water_index; index++)
+	for (index = pool->free_search_start; index >= 0 && index < pool->high_water_index; index++)
 		if (!(pool->bitmap[index >> 5] & (1u << (index & 0x1f))))
 			return index;
 	return pool->high_water_index < pool->maximum_count ? pool->high_water_index : -1;

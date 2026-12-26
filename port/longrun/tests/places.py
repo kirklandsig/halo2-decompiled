@@ -35,7 +35,7 @@ PLACES = [
     ("s_player_profile_settings", "controller_flags", reading.SETTING_FLAGS),
     ("s_player_profile_settings", "look_sensitivity", reading.SETTING_LOOK),
     ("s_player_slots_storage", "reconnect", reading.ASKED_BACK),
-    ("s_game_state_globals", "has_valid_save", progress.STORE_SAVED),
+    ("s_game_state_globals", "has_selected_save", progress.STORE_SAVED),
     ("s_game_state_globals", "time", progress.STORE_TIME),
     ("s_havok_component", "rigid_bodies", vehicles.PARTS),
     ("s_havok_component_rigid_body", "rigid_body", vehicles.PART_BODY),

@@ -805,12 +805,12 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 	return result;
 }
 
-struct s_saved_game_read;
+struct s_saved_game_file_task_view;
 
 // Starts a signed read of the auxiliary file header and body in a saved game directory.
 // @retail 0x2174b0
 bool __stdcall saved_game_auxiliary_read_begin(long file_index, void *header, long header_size, void *body,
-	long body_size, s_saved_game_read *task)
+	long body_size, s_saved_game_file_task_view *task)
 {
 	bool result = false;
 	char path[k_saved_game_path_capacity];
@@ -828,7 +828,7 @@ bool __stdcall saved_game_auxiliary_read_begin(long file_index, void *header, lo
 // A NULL header reserves space and ignores the body.
 // @retail 0x217520
 bool __stdcall saved_game_auxiliary_write_begin(long file_index, void const *header, long header_size, void const *body,
-	long body_size, s_saved_game_read *task)
+	long body_size, s_saved_game_file_task_view *task)
 {
 	bool result = false;
 	char path[k_saved_game_path_capacity];

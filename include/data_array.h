@@ -40,7 +40,7 @@ struct s_record_pool
 	word unknown2a : 12;
 	dword signature;
 	c_data_allocator *allocator;
-	long first_free_index; /* start of the next free slot search */
+	long free_search_start; /* the slot at this index can be occupied */
 	long high_water_index; /* one past the last occupied slot, zero when empty */
 	long actual_count; /* occupied slots */
 	short next_salt; /* first two name bytes with the high bit set, wraps from 0xfffe to 0x8000 */

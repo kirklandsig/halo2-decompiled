@@ -19,7 +19,7 @@ struct s_game_state_cache
 	dword bytes_written;
 	short slot;                  /* destination of the latest write, including one in progress */
 	bool slot_valid[k_checkpoint_slot_count];  /* whether a slot's file holds a complete copy */
-	bool files_open;            /* set after both open attempts, even on failure */
+	bool files_open_attempted;  /* set even on failure */
 	byte unknown_19[0x3];
 	s_file_handle files[k_checkpoint_slot_count];
 };
@@ -28,7 +28,7 @@ CHECK_OFFSET(s_game_state_cache, files, 0x1c);
 CHECK_SIZE(s_game_state_cache, 0x24);
 
 extern s_game_state_cache g_game_state_cache;
-extern bool g_game_state_cache_allocated;
+extern bool g_game_state_cache_allocation_attempted;
 
 /* Opens or creates both files and waits for each open and resize. */
 void __fastcall game_state_cache_files_open(void);

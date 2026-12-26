@@ -51,7 +51,7 @@ CHECK_SIZE(s_tag_iterator, 0x14);
 struct s_cache_map_fields
 {
 	byte unknown00[4];
-	byte last_used[k_cache_file_time_size];
+	byte copy_time[k_cache_file_time_size];
 	byte unknown0c[4];
 	dword shared_pixel_data_offset;
 	long shared_pixel_data_size;
@@ -106,7 +106,7 @@ struct s_cache_header
 };
 
 CHECK_SIZE(s_cache_map_fields, 0x50);
-CHECK_OFFSET(s_cache_map_fields, last_used, 4);
+CHECK_OFFSET(s_cache_map_fields, copy_time, 4);
 CHECK_OFFSET(s_cache_map_fields, dependencies_required, 0x2c);
 CHECK_OFFSET(s_cache_map_fields, source_time, 0x30);
 CHECK_OFFSET(s_cache_map_fields, dependency_times, 0x38);

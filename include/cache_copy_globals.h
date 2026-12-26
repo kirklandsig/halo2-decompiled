@@ -75,7 +75,7 @@ struct s_cache_copy_progress
 };
 CHECK_SIZE(s_cache_copy_progress, 8);
 
-/* The copy reads s_cache_header through this view and fills in map_file_path and last_used.
+/* The copy reads s_cache_header through this view and fills in map_file_path and copy_time.
    Each required map's source_time must match its entry in dependency_times, indexed by e_map_dependency. */
 struct s_copy_header_view
 {
@@ -87,7 +87,7 @@ struct s_copy_header_view
 	byte build_version[k_cache_build_version_capacity];
 	short type; /* e_map_type */
 	byte unknown142[0x14c - 0x142];
-	FILETIME last_used;
+	FILETIME copy_time;
 	byte unknown154[0x174 - 0x154];
 	bool dependencies_required[k_map_dependency_count];
 	byte unknown177;

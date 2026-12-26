@@ -15,7 +15,7 @@
 struct s_cache_copy
 {
 	char path[sizeof(s_map_file_path)]; /* Empty in an unused record. */
-	long last_used; /* Time of the most recent failure in milliseconds. */
+	long last_failure_time; /* In milliseconds. */
 	long failure_count;
 };
 

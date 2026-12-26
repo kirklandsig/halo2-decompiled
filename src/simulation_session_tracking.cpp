@@ -526,7 +526,7 @@ bool simulation_watcher_create_view(long channel_index, s_simulation_world_owner
 {
 	bool result = false;
 	c_simulation_world_state *world = watcher->world;
-	if (world->views_created && channel_index != NONE &&
+	if (world->view_creation_enabled && channel_index != NONE &&
 		network_session_channel_has_member(watcher->session, channel_index))
 	{
 		s_network_observer_channel *channel = &(watcher->channel_monitor)->channels[channel_index];

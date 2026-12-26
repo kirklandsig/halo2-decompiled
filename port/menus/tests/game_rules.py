@@ -103,7 +103,7 @@ def the_games_readings_are_where_the_source_keeps_them():
                                   ("offsetof(s_draw_string_globals, justification)", 12),
                                   ("offsetof(s_draw_string_globals, shadow)", TEXT_SIZE)],
                "weapons": [("offsetof(s_weapon, magazines) + 6", ROUNDS_AT), ("sizeof(s_weapon_magazine)", 0x10)],
-               "game_state_memory": [("offsetof(s_game_state_globals, has_valid_save)", STORE_SAVED),
+               "game_state_memory": [("offsetof(s_game_state_globals, has_selected_save)", STORE_SAVED),
                                      ("offsetof(s_game_state_globals, time)", STORE_TIME)],}
     assert THINGS + 4 + THINGS_MOST * THING_SIZE <= GLOBALS_SIZE
     for name, holds in records.items():

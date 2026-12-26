@@ -1328,7 +1328,7 @@ long c_territories_game_engine::get_event_token_text(long token, long token_leng
 			break;
 		}
 		scenario_get_string(string_handle, text);
-		result = unicode_string_vsnprintf(destination, remaining, L"%s", text);
+		result = unicode_string_format_get_length(destination, remaining, L"%s", text);
 		if (result < 0)
 		{
 			result = remaining;

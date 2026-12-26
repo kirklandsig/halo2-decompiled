@@ -46,7 +46,7 @@ long saved_game_file_type_from_variant(s_game_variant *variant)
 /* If the drive is unavailable, the letter is zero and the function returns false. */
 static inline bool saved_game_drive_get_letter(char *letter)
 {
-	if (g_input_globals.saved_game_drive.utility_drive)
+	if (g_input_globals.saved_game_drive.is_hard_disk_mounted)
 	{
 		*letter = 'u';
 	}
@@ -54,7 +54,7 @@ static inline bool saved_game_drive_get_letter(char *letter)
 	{
 		*letter = 0;
 	}
-	return TEST_FIELD_BIT(g_input_globals.saved_game_drive.utility_drive);
+	return TEST_FIELD_BIT(g_input_globals.saved_game_drive.is_hard_disk_mounted);
 }
 
 static inline void saved_game_drive_root(char *root, long maximum_count)

@@ -341,11 +341,11 @@ bool looping_sound_controllers_initialize(void)
 {
 	g_looping_sound_controllers = record_pool_new_in_static_memory(k_maximum_looping_sound_controllers,
 		"sound playback controllers", sizeof(c_synchronized_sound_group));
-	byte *top = (byte *)(g_game_state_block.size + g_game_state_block.base);
+	byte *top = (byte *)(g_static_memory_pool.size + g_static_memory_pool.base);
 	byte *memory = (byte *)(((dword)top + k_sound_allocation_mask) & ~k_sound_allocation_mask);
 	long aligned_size = (memory - top) + sizeof(c_synchronized_sound_group);
-	g_game_state_block.size += aligned_size;
-	crc32_add_bytes(&g_game_state_block.checksum, &aligned_size, sizeof(aligned_size));
+	g_static_memory_pool.size += aligned_size;
+	crc32_add_bytes(&g_static_memory_pool.checksum, &aligned_size, sizeof(aligned_size));
 	g_sound_playback_fallback_controller = memory;
 	if (g_looping_sound_controllers && g_sound_playback_fallback_controller)
 	{

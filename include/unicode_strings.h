@@ -24,9 +24,8 @@ word *__fastcall unicode_string_append(word *destination, const word *source, lo
 word *__fastcall unicode_string_upper(word *string, long maximum_count);
 
 /* Formats into the buffer and returns the length, or a negative number if the text does not fit. A text
-   that fills the buffer is not terminated. Despite its name the function takes the arguments
-   themselves. */
-int __cdecl unicode_string_vsnprintf(word *buffer, long maximum_count, const word *format, ...);
+   that fills the buffer is not terminated. */
+int __cdecl unicode_string_format_get_length(word *buffer, long maximum_count, const word *format, ...);
 
 /* maximum_count must be positive. Format up to maximum_count - 1 words and always terminate the text. */
 void __cdecl unicode_string_snprintf(word *buffer, long maximum_count, const word *format, ...);

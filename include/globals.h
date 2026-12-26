@@ -584,9 +584,9 @@ enum
    equipment and objective tables. */
 struct s_multiplayer_match_state
 {
-	byte flags_and_present_teams[sizeof(dword) + sizeof(word)];
+	byte flags_and_present_bases[sizeof(dword) + sizeof(word)];
 	word teams_in_play;  /* One bit per team chosen for the match. */
-	word assigned_teams;  /* One bit per base assigned to a team. */
+	word assigned_bases;  /* One bit per base assigned to a team. */
 	word selectable_teams;  /* Teams with a base. */
 	word playing_teams;  /* Teams with players still in the match. */
 	word participating_teams;  /* Includes teams whose last player left. */

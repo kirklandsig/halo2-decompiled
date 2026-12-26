@@ -610,16 +610,16 @@ void bit_vector_fill(dword *vector, long bit_count, byte fill_byte)
 	memset(vector, fill_byte, ((bit_count + 31) >> 5) * sizeof(dword));
 }
 
-/* Takes memory from the end of the game state block, aligned to 4 bytes. The block's checksum covers the size
+/* Takes memory from the end of the static memory pool, aligned to 4 bytes. The pool's checksum covers the size
    of each allocation. */
 static __forceinline void *sound_static_allocate(long size)
 {
-	byte *top = (byte *)(g_game_state_block.size + g_game_state_block.base);
+	byte *top = (byte *)(g_static_memory_pool.size + g_static_memory_pool.base);
 	byte *memory = (byte *)(((dword)top + k_sound_allocation_mask) & ~k_sound_allocation_mask);
 	long aligned_size = (memory - top) + size;
 
-	g_game_state_block.size += aligned_size;
-	crc32_add_bytes(&g_game_state_block.checksum, &aligned_size, sizeof(aligned_size));
+	g_static_memory_pool.size += aligned_size;
+	crc32_add_bytes(&g_static_memory_pool.checksum, &aligned_size, sizeof(aligned_size));
 	return memory;
 }
 

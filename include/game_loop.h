@@ -76,12 +76,12 @@ struct s_game_local_player_location
 };
 CHECK_OFFSET(s_game_local_player_location, location.cluster_index, 0x10);
 
-/* The scripted focus reads the root object's location from the object pool only when has_location is set. */
+/* The scripted focus reads the root object's location from the object pool only when is_in_clusters is set. */
 struct s_object_location_view
 {
 	byte definition_index_bytes[sizeof(long)]; /* s_object_common_datum::definition_index */
 	dword : 8;
-	dword has_location : 1; /* _object_in_clusters_bit. The cluster index can still be NONE. */
+	dword is_in_clusters : 1; /* _object_in_clusters_bit. The cluster index can still be NONE. */
 	dword : 23;
 	byte unknown08[0x20];
 	s_location location;
@@ -136,7 +136,7 @@ void __fastcall game_focus_point_set(short point_index);
 /* Allows up to three active ragdolls in games with at most eight players still present.
    Pass 0 for a biped hit in a lethal region whose ragdoll has not been delayed, or 1 otherwise.
    Only the first case can take the last slot. */
-bool __fastcall game_can_start_ragdoll(long is_not_held);
+bool __fastcall game_can_start_ragdoll(long lacks_ragdoll_priority);
 
 /* Skips two whitespace-separated words in d:\launch.txt and the whitespace after them. Wakes the script
    named by the following text up to a tab or line ending, if found. */

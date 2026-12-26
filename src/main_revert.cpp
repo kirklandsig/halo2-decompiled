@@ -10,7 +10,7 @@
 #define k_revert_preserve_cinematic_music_flag 2
 
 // Bit 0 lets eligible sounds survive the revert. Cinematic music also needs bit 1.
-// If the checkpoint fails the checks before loading, game_state_restore_last_save requests a map restart.
+// If the checkpoint fails the checks before loading, game_state_restore_selected_save requests a map restart.
 // @retail 0x12ba30
 void main_perform_revert(void)
 {
@@ -24,7 +24,7 @@ void main_perform_revert(void)
 		main_globals.switch_structure_bsp = false;
 		main_globals.requested_bsp_index = NONE;
 	}
-	game_state_restore_last_save(restore_flags);
+	game_state_restore_selected_save(restore_flags);
 	main_globals.preserves_revert_sounds = false;
 	main_globals.preserves_cinematic_music = false;
 	main_globals.revert_pending = false;

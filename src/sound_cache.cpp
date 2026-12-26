@@ -162,7 +162,7 @@ void sound_cache_initialize(void)
 	physical = physical_memory_new("xbox sound cache", k_sound_cache_page_count, k_sound_cache_page_shift,
 		k_maximum_sound_cache_entries,
 		sound_cache_entry_delete, sound_cache_entry_busy, NULL, g_memory_virtual_allocator);
-	physical->state = _page_cache_frees_fewest_pages;
+	physical->state = _page_cache_frees_greatest_age_per_page;
 	g_sound_cache_allocator = (s_sound_cache_allocator *)physical;
 	g_sound_cache_memory = (dword)physical_memory_malloc_fixed(k_sound_cache_page_count << k_sound_cache_page_shift, PAGE_READWRITE);
 }

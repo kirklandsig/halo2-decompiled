@@ -100,7 +100,7 @@ void main_perform_quit(void)
 	if (g_current_game->game_type == _game_state_campaign && !g_current_game->is_cooperative)
 	{
 		#pragma inline_depth(0)
-		game_state_save_to_profile((s_saved_game_read *)saved_game_request_allocate(saves,
+		game_state_save_to_profile((s_saved_game_file_task_view *)saved_game_request_allocate(saves,
 			_storage_request_campaign));
 		#pragma inline_depth()
 	}

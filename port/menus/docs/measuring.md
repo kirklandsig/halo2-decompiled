@@ -183,7 +183,7 @@ What `{game holds NAME}` reads, and what the game's code asks for:
   restart, settings, and save and quit. Restart and save and quit ask for confirmation.
   Back to the last save restores the last checkpoint or starts the level again if there is none.
   Save and quit keeps that checkpoint or, before the first checkpoint, the moment of the pause
-  (`game_state_restore_last_save`, `game_state_save_to_profile`). It returns to the main menu.
+  (`game_state_restore_selected_save`, `game_state_save_to_profile`). It returns to the main menu.
 - **Cooperative play** goes through sign-in (0x1e) to a lobby. Its squad settings let you choose
   the level and difficulty or return to a multiplayer lobby. The last pause entry is quit.
   The game keeps the levels reached but saves no position within the level. The first player's

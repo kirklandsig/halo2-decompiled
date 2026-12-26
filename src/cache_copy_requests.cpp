@@ -165,7 +165,7 @@ void __stdcall cache_copy_record_failure(char const *map_name)
 				copy = candidate;
 				break;
 			}
-			if (!copy || candidate->last_used < copy->last_used)
+			if (!copy || candidate->last_failure_time < copy->last_failure_time)
 			{
 				copy = candidate;
 			}
@@ -178,7 +178,7 @@ void __stdcall cache_copy_record_failure(char const *map_name)
 	}
 	if (copy)
 	{
-		copy->last_used = GetTickCount();
+		copy->last_failure_time = GetTickCount();
 		copy->failure_count++;
 		// The game repeats the lookup here and discards the result.
 		cache_copy_find(map_name);

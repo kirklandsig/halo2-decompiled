@@ -49,7 +49,7 @@ void __stdcall geometry_cache_memory_initialize(long stage)
 		g_geometry_cache_memory = (dword)physical_memory_malloc_fixed(bytes, PAGE_READWRITE);
 		g_geometry_cache_memory_size = bytes;
 		g_geometry_cache_physical_memory->set_page_count(pages);
-		g_geometry_cache_physical_memory->state = _page_cache_frees_fewest_pages;
+		g_geometry_cache_physical_memory->state = _page_cache_frees_greatest_age_per_page;
 	}
 }
 

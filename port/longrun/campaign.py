@@ -11,7 +11,7 @@ starts port/play/run.py with those words (they need --drive) and puts this file 
 word FAULT where the game did not do what its code says:
 
 - a save (game_state_write_next_copy) keeps the game time it is made at;
-- a death, or "go back to the last save" (main_perform_revert, game_state_restore_last_save), puts the game back to
+- a death, or "go back to the last save" (main_perform_revert, game_state_restore_selected_save), puts the game back to
   exactly that time, on the same map;
 - save and leave (game_state_save_to_profile) goes back to the last save first, so that is the time the profile
   keeps;

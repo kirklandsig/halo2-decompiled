@@ -34,6 +34,6 @@ CHECK_OFFSET(s_pool_storage, size, 8);
 CHECK_OFFSET(s_pool_storage, checksum, 12);
 CHECK_SIZE(s_pool_storage, 0x10);
 
-extern s_pool_storage g_game_state_block;
+extern s_pool_storage g_static_memory_pool;
 
 #endif

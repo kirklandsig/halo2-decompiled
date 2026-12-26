@@ -50,7 +50,7 @@ bool __fastcall cache_file_header_read(long slot_index);
 
 /* Pass a valid e_map_type. Chooses a slot of that type with room for map_size bytes, excluding
    the current map. Returns NONE if none qualifies. Of two eligible campaign slots, replace the
-   one with the earlier last_used time, preferring a future timestamp over either past time. */
+   one with the earlier copy_time, preferring a future timestamp over either past time. */
 long __fastcall cache_file_choose_slot(short map_type, dword map_size);
 
 #endif

@@ -62,7 +62,7 @@ struct s_gamepad_rumble
 /* The built-in drive occupies the low bit of the input system's mounted drive mask. */
 struct s_saved_game_drive
 {
-	word utility_drive : 1;
+	word is_hard_disk_mounted : 1;
 	word unused : 15;
 };
 
@@ -79,7 +79,7 @@ struct s_input_globals
 	union
 	{
 		word memory_units;
-		/* The utility_drive field names bit 0 of memory_units. */
+		/* The is_hard_disk_mounted field names bit 0 of memory_units. */
 		s_saved_game_drive saved_game_drive;
 	};
 	char memory_unit_drive_letters[k_maximum_memory_units];

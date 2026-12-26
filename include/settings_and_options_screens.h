@@ -48,7 +48,7 @@ public:
 /* The caller watches done and progress through this view of s_saved_game_file_task.
    Here progress is volatile. The campaign menu keeps only the header. The reader checks the signature
    over both header and body. */
-struct s_saved_game_read
+struct s_saved_game_file_task_view
 {
 	bool volatile done;
 	bool is_cancellation_requested; /* The menu requests cancellation before closing during a read. */
@@ -58,8 +58,8 @@ struct s_saved_game_read
 	byte path[k_saved_game_path_capacity]; /* The signed file task copies the path here. */
 	real volatile progress; /* Fraction read, or -1 when a write hides progress. */
 };
-CHECK_SIZE(s_saved_game_read, 0x10c);
-CHECK_OFFSET(s_saved_game_read, progress, 0x108);
+CHECK_SIZE(s_saved_game_file_task_view, 0x10c);
+CHECK_OFFSET(s_saved_game_file_task_view, progress, 0x108);
 
 /* The campaign list reads just the level and difficulty from s_arena_header::session_options. */
 struct s_saved_game_header
@@ -97,7 +97,7 @@ public:
 	c_ui_list_entry items[k_campaign_option_widget_count];
 	c_list_item_handler handler;
 	bool reading;
-	s_saved_game_read read;
+	s_saved_game_file_task_view read;
 	s_saved_game_header header;
 	byte unknown15b8[0x1730 - 0x15b8];
 };

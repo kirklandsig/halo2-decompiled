@@ -67,9 +67,9 @@ enum
 {
 	k_ragdoll_player_limit = 8,
 	k_active_ragdoll_limit = 3,
-	k_unheld_ragdoll_limit = 2,
-	_ragdoll_held = 0,
-	_ragdoll_not_held = 1,
+	k_ragdoll_limit_without_priority = 2,
+	_ragdoll_has_priority = 0,
+	_ragdoll_lacks_priority = 1,
 	k_launch_script_buffer_size = 256,
 	k_game_input_player_count = 16,
 	k_positive_pitch_draws = 1,
@@ -395,7 +395,7 @@ short game_focus_cluster_get()
 		{
 			long object_index = object_get_root(g_current_game->focus_object_index);
 			s_object_location_view *object = (s_object_location_view *)OBJECT_DATUM_AT(object_index);
-			if (TEST_FIELD_BIT(object->has_location) && object->location.cluster_index != NONE)
+			if (TEST_FIELD_BIT(object->is_in_clusters) && object->location.cluster_index != NONE)
 				result = object->location.cluster_index;
 		}
 		else
@@ -466,11 +466,11 @@ bool game_can_start_ragdoll(long lacks_ragdoll_priority)
 	{
 		switch (lacks_ragdoll_priority)
 		{
-		case _ragdoll_held:
+		case _ragdoll_has_priority:
 			result = true;
 			break;
-		case _ragdoll_not_held:
-			result = g_current_game->active_ragdoll_count < k_unheld_ragdoll_limit;
+		case _ragdoll_lacks_priority:
+			result = g_current_game->active_ragdoll_count < k_ragdoll_limit_without_priority;
 			break;
 		default:
 			__assume(0);

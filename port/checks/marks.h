@@ -60,7 +60,7 @@ struct port_checks_pool
 	uint16_t flags;           /* +0x2a */
 	uint32_t signature;       /* +0x2c */
 	void *allocator;          /* +0x30 */
-	int32_t first_free_index; /* +0x34 */
+	int32_t free_search_start; /* +0x34 */
 	int32_t high_water_index; /* +0x38 */
 	int32_t actual_count;     /* +0x3c */
 	int16_t next_salt;        /* +0x40 */
