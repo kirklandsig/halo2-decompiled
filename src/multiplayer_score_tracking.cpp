@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Multiplayer scoring uses the victim's damage history to credit kills, assists and betrayals.
-   Start at game_engine_score_unit_death. Player and team scores carry across rounds and replicate by row.
-   Taking the address of an argument keeps its stack slot for later reads. */
+   Start at game_engine_score_unit_death. The scores stand in one table, s_statborg, with a row for each player
+   and each team. They carry across rounds, and the host replicates them: it sends every row that has changed to
+   the other machines. Taking the address of an argument keeps its stack slot for later reads. */
 
 #include "game_loop.h"
 #include "game_time.h"
@@ -68,8 +69,8 @@ CHECK_SIZE(s_statborg_columns, sizeof(s_statborg));
 CHECK_OFFSET(s_statborg_columns, players, offsetof(s_statborg, players));
 CHECK_OFFSET(s_statborg_columns, teams, offsetof(s_statborg, teams));
 
-// The game records the cause of death and ends both of the victim's streaks.
-// A suicide takes precedence over a betrayal when both flags are set.
+// Counts a player's death by its cause and with it a suicide or the killer's betrayal. Ends both of the
+// victim's streaks. A suicide takes precedence over a betrayal when both flags are set.
 // @retail 0x1ea770
 void game_engine_record_death(byte damage_code, long player_index, s_statborg *statistics,
 	long killer_index, bool suicide, bool betrayal)
@@ -77,8 +78,8 @@ void game_engine_record_death(byte damage_code, long player_index, s_statborg *s
 	long damage_category = game_results_category_from_damage_type(damage_code);
 	// The statistics pointer and the killer's slot stay on the stack to match the original's code.
 	s_statborg *const volatile *statistics_reference = &statistics;
-	long volatile killer_slot = killer_index & 0xffff;
-	long index = player_index & 0xffff;
+	long volatile killer_slot = killer_index & k_record_pool_index_mask;
+	long index = player_index & k_record_pool_index_mask;
 	s_statborg *first_statistics = *statistics_reference;
 	game_engine_add_player_statistic(player_index, k_deaths_counter, first_statistics, k_deaths_field, 1, true);
 	game_results_add_category_statistic(index, _category_deaths, damage_category, 1);
@@ -107,7 +108,7 @@ void game_engine_record_death(byte damage_code, long player_index, s_statborg *s
 void game_engine_record_kill(long player_index, s_statborg *statistics, long chain_cutoff, byte damage_code)
 {
 	long damage_category = game_results_category_from_damage_type(damage_code);
-	long index = player_index & 0xffff;
+	long index = player_index & k_record_pool_index_mask;
 	s_player_datum *player = ((s_player_datum *)g_player_records->data) + index;
 	game_engine_add_player_statistic(player_index, k_kills_counter, statistics, k_kills_field, 1, true);
 	game_results_add_category_statistic(index, _category_kills, damage_category, 1);
@@ -158,12 +159,12 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long cha
 			game_results_set_statistic(NONE, team, k_longest_streak_counter, row->player.kill_streak);
 	}
 
-	// The player starts four bytes into row. The game reads last_kill_time at 0x1c
-	// and updates kill_chain at 0x18 by byte offset to match the original's code.
-	if (*(long *)((byte *)row + 0x1c) >= chain_cutoff)
-		++*(short *)((byte *)row + 0x18);
+	// A kill soon enough after the last one adds to the chain. Both fields are reached by byte offset to match
+	// the original's code.
+	if (*(long *)((byte *)row + (long)offsetof(s_statborg_player_lookup, player.last_kill_time)) >= chain_cutoff)
+		++*(short *)((byte *)row + (long)offsetof(s_statborg_player_lookup, player.kill_chain));
 	else
-		*(short *)((byte *)row + 0x18) = 1;
+		*(short *)((byte *)row + (long)offsetof(s_statborg_player_lookup, player.kill_chain)) = 1;
 	row->player.last_kill_time = g_game_time_globals->game_time;
 	game_engine_multiplayer_state()->flags |= k_scores_changed;
 }
@@ -197,7 +198,7 @@ void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object
 	long killer = NONE;
 	byte damage_code = reported_damage_code;
 	if (victim != NONE)
-		victim_team = ((s_player_datum *)g_player_records->data)[victim & 0xffff].team;
+		victim_team = ((s_player_datum *)g_player_records->data)[victim & k_record_pool_index_mask].team;
 	long chain_cutoff = game_time_clock_tick_count() -
 		real_to_long((real)g_game_time_globals->ticks_per_second * k_kill_chain_seconds);
 	long credit_cutoff = game_time_clock_tick_count() -
@@ -268,7 +269,7 @@ void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object
 	// Award a kill only for an enemy player.
 	if (killer != NONE)
 	{
-		s_player_datum *player = (s_player_datum *)(g_player_records->data + (killer & 0xffff) * (long)sizeof(s_player_datum));
+		s_player_datum *player = (s_player_datum *)(g_player_records->data + (killer & k_record_pool_index_mask) * (long)sizeof(s_player_datum));
 		killer_team = player->team;
 		if (game_is_team_hostile((short)victim_team, player->team) && victim != NONE)
 		{
@@ -307,7 +308,7 @@ void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object
 	// A passenger's kill can also earn the driver an assist even if the driver dealt no damage.
 	if (killer != NONE && victim != NONE)
 	{
-		s_player_datum *player = (s_player_datum *)(g_player_records->data + (killer & 0xffff) * (long)sizeof(s_player_datum));
+		s_player_datum *player = (s_player_datum *)(g_player_records->data + (killer & k_record_pool_index_mask) * (long)sizeof(s_player_datum));
 		if (game_is_team_hostile((short)victim_team, player->team))
 		{
 			long killer_unit = player->unit_index;
@@ -323,7 +324,7 @@ void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object
 						if (driver->controlling_player != NONE)
 						{
 							s_player_datum *driver_player = (s_player_datum *)(g_player_records->data +
-								(driver->controlling_player & 0xffff) * (long)sizeof(s_player_datum));
+								(driver->controlling_player & k_record_pool_index_mask) * (long)sizeof(s_player_datum));
 							if (game_is_team_hostile((short)victim_team, driver_player->team) && (dword)assist_count < k_assist_capacity)
 								assists[assist_count++] = driver->controlling_player;
 						}
@@ -338,8 +339,8 @@ void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object
 		game_engine_player_death(killer, victim, kill_uncredited, damage_code);
 		if (killer != NONE)
 		{
-			long killer_slot = killer & 0xffff;
-			long victim_slot = victim & 0xffff;
+			long killer_slot = killer & k_record_pool_index_mask;
+			long victim_slot = victim & k_record_pool_index_mask;
 			game_results_add_versus_statistic(killer_slot, _versus_kills, victim_slot, 1);
 			game_results_add_versus_statistic(victim_slot, _versus_deaths, killer_slot, 1);
 		}
@@ -370,14 +371,14 @@ void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object
 	}
 }
 
-// The game adds delta as a signed short and keeps the statistic within the score limits.
-// A counter of NONE skips the game results.
+// Adds delta, as a signed short, to one column of a player's row and keeps it within the score limits.
+// The game results get the new total in their own table under counter, or nothing if counter is NONE.
 // Team variants can apply the same change to the player's team.
 // @retail 0x1e9ce0
 void game_engine_add_player_statistic(long player_index, long counter, s_statborg *statistics,
 	long column, long delta, bool by_team)
 {
-	long index = player_index & 0xffff;
+	long index = player_index & k_record_pool_index_mask;
 	((s_statborg_columns *)statistics)->players[index][column] = (short)CLAMP_TO_RANGE(
 		((s_statborg_columns *)statistics)->players[index][column] + (short)delta, -k_statistic_limit, k_statistic_limit);
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
@@ -392,23 +393,23 @@ void game_engine_add_player_statistic(long player_index, long counter, s_statbor
 	}
 }
 
-// Clearing one field marks the entire row for replication.
+// Sets one column of a player's row to zero and marks the entire row for replication.
 // @retail 0x1e9c90
 void game_engine_clear_player_statistic(long player_index, long column, s_statborg_columns *table)
 {
 	s_statborg_columns *const *table_reference = &table;
-	long index = player_index & 0xffff;
+	long index = player_index & k_record_pool_index_mask;
 	(*table_reference)->players[index][column] = 0;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 		simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << index);
 }
 
-// A full reset also clears the streaks and last kill time outside the replicated part of the row.
+// Clears a player's entire row, also the streaks and last kill time outside the replicated part.
 // @retail 0x1e9f40
 void game_engine_reset_player_statistics(long player_index, s_statborg_columns *table)
 {
 	s_statborg_columns *const *table_reference = &table;
-	long index = player_index & 0xffff;
+	long index = player_index & k_record_pool_index_mask;
 	memset((*table_reference)->players[index], 0, sizeof(table->players[index]));
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 		simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << index);
@@ -512,8 +513,8 @@ PRIVATE __forceinline bool update_player_score_row(short *destination, const sho
 	return same;
 }
 
-// Bits 0 through 15 select players and bits 16 through 23 select teams. On return the mask
-// identifies only the rows that changed in the packet.
+// Brings the score packet up to date with the selected rows of the table. In the mask, bits 0 through 15 select
+// players and bits 16 through 23 select teams. On return it identifies only the rows that changed in the packet.
 // @retail 0x1e98e0
 void __stdcall game_engine_build_statistics_update(void *statistics_state, long mask_address, void *packet_data)
 {
@@ -603,6 +604,7 @@ void __stdcall game_engine_build_statistics_update(void *statistics_state, long 
 	*mask = changed;
 }
 
+// Copies the selected player and team rows from a score packet into the table and returns true.
 // When a local player's betrayal or betrayal assist count rises, the game reports each
 // incident separately, even if several arrive in one update.
 // @retail 0x1e9ad0
@@ -629,7 +631,7 @@ bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long 
 						if (player_index != NONE)
 						{
 							s_player_datum *player = NULL;
-							long index = player_index & 0xffff;
+							long index = player_index & k_record_pool_index_mask;
 							if (index < g_player_records->high_water_index)
 							{
 								s_player_datum *entry = (s_player_datum *)(g_player_records->data + index * g_player_records->size);
@@ -666,8 +668,8 @@ bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long 
 	return true;
 }
 
-// Swapping two players marks both rows for replication. A distributed client in mode 4
-// leaves the swap to the host.
+// Exchanges the rows of two players and marks both for replication. A distributed client, whose state comes
+// from the host, leaves the swap to it.
 // @retail 0x1e9e80
 void game_engine_swap_player_statistics(long first_slot, s_statborg_columns *table, long second_slot)
 {
@@ -693,7 +695,7 @@ void game_engine_record_betrayal_assist(long victim_index, long player_index, s_
 	s_statborg_columns *const *table_reference = &table;
 	if (player_index != NONE && victim_index != player_index)
 	{
-		long index = player_index & 0xffff;
+		long index = player_index & k_record_pool_index_mask;
 		if (((s_player_datum *)g_player_records->data)[index].user_index != NONE)
 			player_betrayal_record_assist(player_index);
 		game_engine_record_betrayer(victim_index, player_index);

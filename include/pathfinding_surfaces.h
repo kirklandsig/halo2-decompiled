@@ -1,4 +1,5 @@
-/* The walkable sectors of the current structure BSP, their edges and the surfaces that join them. */
+/* Where characters can walk in the loaded part of the level (the structure BSP). Its surface is divided into
+   sectors. A path leads from one sector to the next across their edges or by a surface record, such as a jump. */
 
 #ifndef PATHFINDING_SURFACES_H
 #define PATHFINDING_SURFACES_H
@@ -33,10 +34,12 @@ enum
 
 struct s_contact_surface_owner;
 
-/* The first short of each mapping pair gives the owner of a structure instance, or NONE. */
+/* The block of s_pathfinding_data again, for the sectors of objects and of structure instances (pieces of geometry
+   placed in the level). An owner is one object or instance with its sectors. The first short of each mapping pair
+   gives the owner of a structure instance, or NONE. */
 struct s_contact_surface_table
 {
-	long count;
+	long node_count; /* the number of sectors */
 	byte unknown04[0x30 - 4];
 	long owner_count;
 	s_contact_surface_owner *owners;
@@ -45,6 +48,7 @@ struct s_contact_surface_table
 	short (*mapping)[2];
 };
 
+CHECK_OFFSET(s_contact_surface_table, node_count, 0x0);
 CHECK_OFFSET(s_contact_surface_table, mapping_count, 0x40);
 CHECK_OFFSET(s_contact_surface_table, mapping, 0x44);
 
@@ -87,7 +91,7 @@ CHECK_SIZE(s_pathfinding_surface, 0x14);
 CHECK_OFFSET(s_pathfinding_surface, second_vertex, 8);
 CHECK_OFFSET(s_pathfinding_surface, vertical_mode, 0xa);
 
-/* A sector edge (16 bytes). nodes gives the sector on each side, 0xffff for a missing sector.
+/* A sector edge (16 bytes). nodes gives the sector on each side, k_pathfinding_invalid_index for a missing one.
    next_edges gives the next boundary edge for each side.
    surface_index selects a surface record or is NONE. */
 struct s_pathfinding_edge
@@ -160,10 +164,11 @@ struct s_edge_iterator
 	short count;
 };
 
-/* Returns null at the end of the ring or after 2,000 steps. */
+/* Moves on to the sector's next edge and returns it, or null at the end of the ring or after 2,000 steps. */
 s_pathfinding_edge *pathfinding_edge_iterator_next(s_edge_iterator *iterator);
 
-/* Only the first breakable surface in the sector chain counts. */
+/* Tells whether the breakable surface that a sector lies on is broken. Only the first one in the sector's chain
+   counts. */
 bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding, s_pathfinding_node const *node);
 
 /* Writes the first up direction set in the sector flags, leaving vector alone if there is none. */
@@ -174,8 +179,8 @@ s_pathfinding_data *__fastcall pathfinding_get_current_block(void);
 
 /* Finds the sector at a collision hit, or NONE. The full BSP key selects an object's collision part.
    For that part or a structure instance, surface_index counts from its first sector. With both
-   object_index and structure_index NONE, searches the structure surface's 2D tree using point. */
+   object_index and instance_index NONE, searches the structure surface's 2D tree using point. */
 long __fastcall pathfinding_find_contact_sector(
-	long structure_index, long surface_index, long object_index, long bsp_key, point3f const *point);
+	long instance_index, long surface_index, long object_index, long bsp_key, point3f const *point);
 
 #endif

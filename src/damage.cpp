@@ -2687,8 +2687,8 @@ void damage_build_object_report(s_damage_event const *event, s_damage_region_acc
 
 long unit_inventory_weapon_index(long unit_index, short equipped_slot_index);
 void weapon_drain_battery_on_hit(long weapon_index, long unit_index);
-void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point, vector3f const *impulse,
-	vector3f const *spin);
+void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point,
+	vector3f const *velocity_change, vector3f const *spin);
 void projectile_apply_impulse(long projectile_index, vector3f const *impulse);
 void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_effect);
 void __stdcall biped_apply_damage_impulse(long biped_object_index, vector3f const *impulse);

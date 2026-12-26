@@ -32,9 +32,9 @@ void __fastcall unit_set_aim_and_look(long object_index, vector3f *direction);
 /* Clears the last parent, seat, player and actor slot received in unit updates. */
 void __stdcall unit_clear_replicated_assignments(long object_index);
 
-/* slot is a weapon slot from 0 to 3. Skips an empty slot. Copies battery_used without clamping it
-   and clamps each round count
-   to the range from zero to the first magazine's limit, if present. */
+/* Updates the ammunition of the weapon that a unit carries in slot, from 0 to 3. Skips an empty slot. battery_used
+   is the fraction of the battery that is used and goes in without clamping. If the weapon has a magazine, the
+   loaded and the reserve rounds are clamped, each between zero and its limit in the first magazine. */
 void __fastcall unit_update_weapon_ammunition(
 	long object_index, long loaded_rounds, long reserve_rounds, real battery_used, long slot);
 

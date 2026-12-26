@@ -45,7 +45,8 @@ long online_offering_check_new_content(void)
 	return task_index;
 }
 
-// Terminate both names even when the directory entry fills the entire buffer.
+// Copies the directory and the display name of a content package from a search result into item.
+// Both names end in zero even when they fill the entire buffer.
 // @retail 0x8d550
 void content_item_from_find_data(const XCONTENT_FIND_DATA *find_data, s_content_item *item)
 {
@@ -77,7 +78,8 @@ bool content_find_first(s_content_item *item, HANDLE *find_handle)
 	return true;
 }
 
-// Closes the handle and returns false on error or at the end of the list.
+// Copies the next content package into item and returns true, leaving the search open. Closes the handle and
+// returns false on error or at the end of the list.
 // @retail 0x8d620
 bool content_find_next(HANDLE find_handle, s_content_item *item)
 {

@@ -15,11 +15,11 @@ typedef void (__stdcall *text_callback)(const char *text, long context);
 struct s_text_callback_state
 {
 	text_callback begin;
-	text_callback field_4;
+	text_callback unused_callback;
 	text_callback end;
 	long context;
 	text_callback override_begin;
-	text_callback field_14;
+	text_callback unused_override_callback;
 	text_callback override_end;
 	long override_context;
 	bool disabled;

@@ -1,5 +1,7 @@
-/* The object's model variant determines which permutations its regions can show. Damage, state flags
-   and named functions can change its appearance during play. */
+/* What an object looks like. A region is a part of its model and a permutation one look of that part. The object's
+   model variant offers permutations for each region, and damage and state flags can change the choice.
+   Also here: the records of the named functions that drive colors and effects, views of an object for parent and
+   tint lookups, and changes to tint colors and pose blends. */
 
 #ifndef OBJECT_REGIONS_H
 #define OBJECT_REGIONS_H
@@ -10,7 +12,8 @@
 #include "string_handles.h"
 #include "object_region_choices.h"
 
-/* Bytes per region across all three arrays. */
+/* An object stores three arrays with one entry per region: a byte for the permutation shown now, a byte for the
+   one chosen at creation and an s_region_permutation_choice. */
 enum
 {
 	k_region_permutation_array_count = 2,
@@ -23,7 +26,7 @@ struct s_object
 {
 	long definition_index;
 	dword : 26;
-	dword is_variant_child : 1;
+	dword is_variant_child : 1;  /* created by its parent's model variant */
 	dword : 5;
 	byte unknown08[4];
 	long next_sibling_index;
@@ -50,8 +53,9 @@ struct s_object_header
 /* One entry in the object definition maps an input to a named output through a curve. */
 struct s_object_function_definition
 {
-	/* Bits 0 through 3 invert the input, require an enabled input, force the output on
-	   and offset a periodic curve's time separately for each object. */
+	/* The k_function_ flags of object_function_evaluate.cpp. Bits 0 and 1 concern curves that are not periodic:
+	   bit 0 inverts the input and bit 1 requires an enabled input. Bit 2 forces the result on, but the gate
+	   enable_name can still turn it off. Bit 3 offsets a periodic curve's time separately for each object. */
 	dword flags;
 	long input_name;
 	long output_name;
@@ -77,8 +81,9 @@ void __fastcall object_set_variant(long object_index, string_handle name);
 /* Clears the pose blend and wakes the object and its parents. Requires an animation state. */
 void __fastcall object_cancel_pose_blend(long object_index);
 
-/* Picks and saves each region's permutation and updates effects and physics. With a model, regions marked
-   in fixed_region_mask get NONE. Without a model, every region gets permutation zero. */
+/* Picks and saves each region's first permutation, at random by weight from what the variant offers, and updates
+   effects and physics. With a model, regions marked in fixed_region_mask get NONE. Without a model, every region
+   gets permutation zero. */
 void __stdcall object_choose_permutations(long object_index, dword fixed_region_mask);
 
 /* True for the ancestor itself or any object attached below it. Either index being NONE returns false. */

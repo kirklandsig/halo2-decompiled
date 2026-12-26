@@ -34,14 +34,15 @@ void __fastcall online_mutelist_dispose(long controller_index);
    the newly allocated task open. */
 void __fastcall online_mutelist_get(long controller_index);
 
-/* When connected with a loaded list, mutes the player and requests a fresh list on success. */
+/* Mutes the player with this Xbox Live ID and requests a fresh list on success. Does nothing unless connected with
+   a loaded list. */
 void __fastcall online_mutelist_add(long controller_index, const XUID *xuid);
 
-/* When connected with a loaded list, unmutes the player and requests a fresh list on success. */
+/* Unmutes the player and requests a fresh list on success. Does nothing unless connected with a loaded list. */
 void __fastcall online_mutelist_remove(long controller_index, const XUID *xuid);
 
-/* Compares the whole XUID, including its flags, against the cached list. Returns false without
-   a Live user or while the list is unavailable. */
+/* Tells whether the player is on this controller's mute list. Compares the whole XUID, including its flags, with
+   the local copy. Returns false without a Live user or while the list is unavailable. */
 bool __fastcall online_mutelist_contains(long controller_index, const XUID *xuid);
 
 #endif

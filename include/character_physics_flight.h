@@ -32,9 +32,10 @@ bool __fastcall character_physics_steer_flight(
 	long object_index, void const *settings_pointer, vector3f *facing, vector3f const *control,
 	real threshold, real *turn);
 
-/* state points to an s_biped_movement_input. Normally its bank angle determines up from forward.
-   During recovery, ticks points to an s_character_flight_recovery. The flyer turns upright from
-   the axes in state and a zero rotation ends recovery. */
+/* Sets the flyer's forward and up directions. state points to an s_biped_movement_input. In normal flight forward
+   keeps the direction it has on entry and the bank angle in state determines up.
+   During recovery, ticks points to an s_character_flight_recovery. The flyer then turns upright from
+   the axes in state, and a zero rotation ends recovery. */
 void __fastcall character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const *state, long *ticks);
 
 #endif

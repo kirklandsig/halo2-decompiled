@@ -39,7 +39,9 @@ byte real_pack_byte_rounded_down(real lo, real hi, real value)
 	return 0;
 }
 
-// Each component is clamped to its own range. The current rounding mode selects the integer step.
+// Turns three numbers into three integer codes of the given width in bits. Each number is clamped to its own
+// range, whose bounds give zero and the largest code. The processor's current rounding mode picks the code for
+// a number between two.
 // @retail 0x11f4f0
 void real3_quantize_in_bounds(
 	real const *in,

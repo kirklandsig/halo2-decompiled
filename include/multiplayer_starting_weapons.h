@@ -7,7 +7,9 @@
 #include "tag_links.h"
 #include "multiplayer_globals.h"
 
-/* Slots in the multiplayer globals. Starting weapon settings and map palettes use different numbers. */
+/* Positions in the list of weapons that the multiplayer globals hold (s_multiplayer_globals_data::weapons).
+   A name such as _listed_weapon_slot_1 gives only the position, because the code does not tell which weapon
+   stands there. Starting weapon settings and map palettes use different numbers. */
 enum
 {
 	_listed_weapon_pistol = 0,
@@ -104,18 +106,20 @@ CHECK_OFFSET(s_multiplayer_globals_data, player_icon_bitmap.tag_index, 0x554);
 CHECK_OFFSET(s_multiplayer_globals_data, dead_icon_shader.tag_index, 0x55c);
 CHECK_OFFSET(s_multiplayer_globals_data, dead_icon_bitmap.tag_index, 0x564);
 
-/* Return the chosen item's tag and optionally write its model variant. An empty collection returns NONE
-   and leaves model_variant untouched. A single item needs no draw. Otherwise the draw uses the integer
-   part of the total weight, and an exact boundary belongs to the earlier choice. */
+/* Draws an item by weight from a collection, a tag that lists items with weights. Returns the item's tag and
+   optionally writes its model variant. An empty collection returns NONE and leaves model_variant untouched.
+   A single item needs no draw. Otherwise the draw uses the integer part of the total weight, and an exact
+   boundary belongs to the earlier choice. */
 long __fastcall weighted_choice_random(long tag_index, long *model_variant);
 
-/* game_engine_create_map_item calls this version for vehicle collections. Its body stays identical to
-   weighted_choice_random so the two share code as in the original. */
+/* Draws a vehicle by weight from a collection. game_engine_create_map_item calls this version for vehicles.
+   Its body stays identical to weighted_choice_random so the two share code as in the original. */
 long __fastcall weighted_vehicle_choice_random(long tag_index, long *model_variant);
 
-/* With no matching scenario rule, leave the weapons and grenade counts alone. The first match replaces
-   the weapons with up to two distinct choices. The variant can override either slot. The rule can clear
-   both supplied grenade counts or add the first to the second and clear the first. */
+/* Gives a unit its starting weapons and adjusts the grenade counts by the first scenario rule for the current
+   game type. The rule replaces the weapons with up to two distinct choices, and the variant can override either
+   slot. The rule can clear both supplied grenade counts or add the first to the second and clear the first.
+   With no matching rule, the weapons and grenade counts stay as they are. */
 void __stdcall unit_give_starting_weapons(long unit_index, long *first_grenades, long *second_grenades);
 
 #endif

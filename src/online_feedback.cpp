@@ -7,8 +7,8 @@
 #include "online_tasks.h"
 #include "online_feedback.h"
 
-// The final menu rows follow e_feedback_kind in settings_and_options_screens.cpp.
-// Their service codes run in descending order.
+// Service codes for the last three kinds of feedback in e_feedback_kind (settings_and_options_screens.cpp).
+// They run in descending order.
 enum
 {
 	_online_feedback_bad_clan = 12,
@@ -16,8 +16,9 @@ enum
 	_online_feedback_message_2 = 10
 };
 
-// Requests feedback delivery about the player identified by xuid. The feedback kind selects a service code.
-// The task closes itself when it finishes, even on failure.
+// Sends praise or a complaint about the player identified by xuid. The feedback kind selects a service code.
+// A task, a request to Xbox Live that runs in the background, delivers it and closes itself when it finishes,
+// even on failure.
 // @retail 0x8d3d0
 void online_feedback_send(const XUID *xuid, DWORD controller_index, long feedback_kind)
 {
