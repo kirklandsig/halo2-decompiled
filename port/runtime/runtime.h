@@ -178,6 +178,8 @@ unsigned port_settings_unusable(void);
 const char *port_settings_differing(int *at, const char **value, enum port_setting_from *from);
 /* a line for each of them on the standard error */
 void port_settings_tell(void);
+/* whether a file that goes to somebody else may have this value of a setting as it stands (the same rule) */
+int port_setting_shown(const char *name, const char *value);
 /* for a program that is not the game and stands in another place
    (windows/pc_check.c): the file's name, or null for the usual place. No
    other program has this function */
@@ -309,7 +311,7 @@ void port_writing_end(int save);
 DWORD port_attributes_of(int is_folder);
 
 /* ---- searches (file_search.c), shared with the searches for saved games
-   and map packs (save_search.c, map_packs.c) ---- */
+   (save_search.c) ---- */
 
 /* a search of a console pattern ("u:\\*" and the like), with its first
    name; NULL (last error set) when the folder is missing or nothing

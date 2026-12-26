@@ -8,8 +8,9 @@ import traceback
 
 WORDS = ("--script", "--log", "--held", "--opt")
 PARTS = ("driver", "planner")               # the packages that drive.py is made of
-# Runtime messages that give elapsed seconds and a gamepad script line number (port/runtime/gamepad_script.c).
-MADE_RE = re.compile(r"gamepad script: ([0-9.]+) s \(line (\d+)")
+# Runtime messages for a script line that it has made: elapsed seconds and the line's number (port/runtime/gamepad_script.c).
+# The one for a line that still waits has the same beginning.
+MADE_RE = re.compile(r"gamepad script: ([0-9.]+) s \(line (\d+)[^)]*\): (?!still waits)")
 # and for a line that it cannot read
 LEFT_OUT_RE = re.compile(r"gamepad script: .*, (line \d+: .*); left out$")
 

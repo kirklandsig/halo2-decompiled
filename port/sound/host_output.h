@@ -99,7 +99,11 @@ int sound_windows_open(void);
    then played). Each loads its library at run time like its output, waits
    at most about a second, plays nothing and says nothing. The question is
    asked just before its output's open (output.c), which takes the library
-   the question loaded on Linux, so it is loaded once a device. */
+   the question loaded on Linux, so it is loaded once a device.
+   sound_host_silent is the sound server's: it took the connection and said
+   nothing for that second. Its library's open would wait on, for half a
+   minute or for ever. */
+#define sound_host_silent (~0u)
 unsigned sound_pulse_speakers(void);
 unsigned sound_alsa_speakers(void);
 unsigned sound_windows_speakers(void);

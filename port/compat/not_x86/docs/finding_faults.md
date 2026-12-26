@@ -16,6 +16,7 @@ Start with the signal in the report.
 | "an address the load cannot take" | a float or several words read at an odd address in a file that was built without `-fmax-type-align=1` |
 | "an instruction the processor does not have" | code the program writes at run time for an x86, or a call into data |
 | "memory it has no access to" at a small address | a function called with its values in other places than it takes them from: compare the two declarations |
+| "an arithmetic fault" | a whole number divided by zero in a 32-bit program. The division's own function raises the signal, so the caller is among the addresses on the stack. A 64-bit program has no such fault: the answer is 0 |
 | its own abort | the lines before it |
 
 **A fault without a crash.** If something is missing from the picture or an event

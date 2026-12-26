@@ -7,9 +7,10 @@
    Two of the runtime's calls are written for the port's 32-bit programs
    alone; here they do nothing.
 
-   With PORT_LAYER_WRONG set the program makes one call wrong on purpose (a
-   device asked for with a structure of no kind) and ends. A layer that is
-   there reports it, so the test knows that silence means no fault. */
+   With PORT_LAYER_WRONG set the program makes one call wrong on purpose (it
+   asks for a device with a structure that is all zero, its type too) and ends.
+   A layer that is there reports it, so the test knows that silence means no
+   fault. */
 #include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>

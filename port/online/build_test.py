@@ -380,10 +380,10 @@ def options():
                     help="build the native families too (PORT_ONLINE_NATIVE) and run "
                          "online_native_test.cpp as well")
     ap.add_argument("--windows", action="store_true",
-                    help="build the native families and both tests as Windows programs (clang, "
+                    help="build the native families and the three tests as Windows programs (clang, "
                          "the probe's msvc target) and link them with lld-link")
     ap.add_argument("--wine", action="store_true",
-                    help="with --windows: run both tests under Wine")
+                    help="with --windows: run the three tests under Wine")
     ap.add_argument("--windows-library", default="msvcrt", metavar="NAME",
                     help="with --windows: the Windows C library DLL, msvcrt or ucrtbase "
                          "(default: msvcrt)")

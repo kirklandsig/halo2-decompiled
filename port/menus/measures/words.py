@@ -27,7 +27,7 @@ def measurement_lines(results):
             out.append("  %-14s %s; %s: %s" % (what, asks, shows, "yes" if right else "WRONG"))
         level = got.get("level")
         if level:
-            out.append("  %-14s %s; the first player has %d weapons, %s grenades, %s of life and shield" % (
+            out.append("  %-14s %s; the player has %d weapons, %s grenades, %s of life and shield" % (
                 "in the level", ", ".join("%d %s of %d kinds" % (sum(n for _, n in level[k]), k, len(level[k]))
                                           for k in KINDS.values()), len(level.get("carried") or []),
                 " and ".join(map(str, level.get("grenades") or [])), " and ".join(map(str, level.get("life") or []))))

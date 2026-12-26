@@ -7,10 +7,7 @@
 /* ---- waits for everything the card was given ----
 
    Such a wait (port_vk_flush) keeps the game from its next frame while the card draws the last ones. So the notes count
-   them, with their time, by what asked: the present (with the check), a ring used up, the visibility tests' queries, an
-   image copied back to the memory, an image's own buffer still being copied, the bytes carried between images that share
-   memory, an image or its framebuffer let go, a texture let go, a buffer made larger, a frame read back
-   (port_vulkan_sync), the end */
+   them, with their time, by what asked. The two tables of names below are in this order */
 enum
 {
 	PORT_DRAIN_PRESENT, PORT_DRAIN_RING, PORT_DRAIN_QUERIES, PORT_DRAIN_COPY_BACK, PORT_DRAIN_STAGING, PORT_DRAIN_CARRIED,

@@ -50,8 +50,8 @@ def changes_check(lines, where):
             "the opening line says that the map was changed")
 
 
-# the script modes' gamepad script: start held for 60 of the game's reads, from
-# the 30th on (by reads and not by the clock, so a busy PC changes nothing)
+# the script modes' gamepad script: start held for 60 of the game's reads, after
+# the first 30 (by reads and not by the clock, so a busy PC changes nothing)
 SCRIPT_LINES = "# the window test's gamepad script\n30r   press start-button 60r\n"
 
 

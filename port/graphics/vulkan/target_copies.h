@@ -273,7 +273,6 @@ static unsigned long port_vk_depth_carried;      /* depth images carried, for th
 /* a depth image that is parked: its words go into the carry buffer, to where the memory has them,
    recorded with no wait. Not with the check (the memory keeps its own copy), nor for an image whose
    rows do not lie as the memory's. 1 when carried */
-
 static int port_vk_depth_carry(struct port_vulkan_image *image)
 {
 	if (!image->depth || image->swizzled || image->shadow || image->pitch != image->width * 4 ||

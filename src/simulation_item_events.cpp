@@ -41,6 +41,9 @@
 #include "devices.h"
 #include "unit_object_type.h"
 #include "weapons.h"
+#if GAME_BUILD // whether an object has the node that a message names
+#include "object_nodes_access.h"
+#endif
 
 /* The one object of each entity type and event kind. simulation_definitions_register gives them their
    numbers. */
@@ -909,6 +912,28 @@ void c_projectile_effect_event::v9(long data_size, void const *payload, s_bitstr
 	}
 }
 
+#if GAME_BUILD
+/* Tells whether the game has texts and sounds for a group of events. The four bits of a message reach 15, and
+   game_engine_event_find_response knows no table for 5, 7 and the numbers after the last group. */
+static bool event_group_has_responses(long group)
+{
+	switch (group)
+	{
+	case _game_event_group_general:
+	case _game_event_group_kill_bonus:
+	case _game_event_group_slayer:
+	case _game_event_group_ctf:
+	case _game_event_group_oddball:
+	case _game_event_group_king_of_the_hill:
+	case _game_event_group_juggernaut:
+	case _game_event_group_territories:
+	case _game_event_group_assault:
+		return true;
+	}
+	return false;
+}
+#endif
+
 // Reads the fields of s_event in their order. A bit of 1 stands for a player or team that is NONE. For the
 // count one such bit stands for 0 and a second one for 1. The territory number, sent plus one, comes only
 // with type 9 (Territories).
@@ -944,7 +969,11 @@ bool c_game_engine_event::v10(long data_size, void *payload, s_bitstream *stream
 		event->territory_index = (short)(bitstream_read_number(stream, k_event_territory_bits) - 1);
 	else
 		event->territory_index = 0;
+#if GAME_BUILD
+	return event_group_has_responses(event->type);
+#else
 	return true;
+#endif
 }
 
 extern short g_surface_material_none;
@@ -1243,6 +1272,10 @@ bool c_projectile_attached_event::v11(long entity_count, long const *entities, l
 			s_world_location const *location = &event->location;
 			if (event->location.cluster_index == NONE && event->location.leaf_index == NONE)
 				location = 0;
+#if GAME_BUILD /* The projectile takes its place from this node's matrix. */
+			if (target != NONE && !object_has_node(target, event->node_index))
+				return false;
+#endif
 			if ((event->target_node_flag && event->node_index != NONE) || (!event->target_node_flag && event->node_index == NONE))
 			{
 				projectile_attach_at_impact(projectile, target, event->node_index, (point3f const *)event->position, location);

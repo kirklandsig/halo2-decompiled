@@ -243,7 +243,7 @@ static int port_record_table(FILE *file)
 	int i, whole;
 	whole = fprintf(file, "# what the game wrote into the push buffer itself (port/graphics/graphics_record.c)\n") > 0;
 	whole &= fprintf(file, "# frames %lu, space requests %llu, blocks %llu, words read %llu, words not read %llu, "
-		"rows dropped %lu\n", port_record.frame, port_record.requests, port_record.blocks, port_record.words,
+		"headers with no row left %lu\n", port_record.frame, port_record.requests, port_record.blocks, port_record.words,
 		port_record.unread_words, port_record.dropped_rows) > 0;
 	whole &= fprintf(file, "writer\tmethod\tsubchannel\tsame_method\tcount_min\tcount_max\ttimes\tdata_words\tframes\t"
 		"most_in_a_frame\tsmall_values\tlarge_values\n") > 0;

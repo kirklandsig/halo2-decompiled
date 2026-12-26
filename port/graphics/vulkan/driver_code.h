@@ -14,19 +14,20 @@
    on the processor keeps its code in a folder of its own and gives the object
    nothing (port_code_folder): there no thread is begun and no file written. */
 #ifndef PORT_VK_CODE_REST                /* (a test's build has shorter ones) */
-#define PORT_VK_CODE_REST 20000          /* milliseconds from a pipeline to the writing of its code */
+#define PORT_VK_CODE_REST 20000          /* milliseconds from the first pipeline not written yet to the writing */
 #endif
-#define PORT_VK_CODE_TRIES 16            /* the pipelines after which an object without a word is looked at again */
+#define PORT_VK_CODE_TRIES 16            /* the first pipelines, after each of which an empty object is looked at again */
 static VkPipelineCache port_vk_code;
 static struct port_code_card port_vk_code_card;
 static pthread_mutex_t port_vk_code_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t port_vk_code_signal = PTHREAD_COND_INITIALIZER;
 static pthread_t port_vk_code_thread;
 static int port_vk_code_runs;            /* the thread: 0 none, 1 begun, 2 none to be had */
-static int port_vk_code_ends;            /* it is to end: 1 with what is not written yet, 2 without */
+static int port_vk_code_ends;            /* it is to end: 1 once it has written what is left, 2 at once */
 static int port_vk_code_alive;           /* the thread has not ended yet */
 static int port_vk_gone;                 /* the open device was lost, also where it is not opened again (port_vk_broke) */
-static unsigned long port_vk_code_made, port_vk_code_kept;   /* pipelines made, and of them those whose code is written */
+/* pipelines made, and how many there were when the thread last began to write (also where the writing failed) */
+static unsigned long port_vk_code_made, port_vk_code_kept;
 static size_t port_vk_code_size;         /* the object's bytes when they were last asked for (the thread's) */
 /* for the notes: the bytes this run began with, those written last, how often */
 static unsigned long port_vk_code_counts[3];
@@ -125,20 +126,50 @@ static void port_vk_code_write(void)
 
 #ifdef PORT_ANDROID_APP
 /* A paused app can disappear without a normal device close. Ask the
-   writer for everything made so far before acknowledging the pause. */
-static int port_vk_code_requested, port_vk_code_writing;
+   writer for everything made so far before acknowledging the pause.
+   The writer waits for the driver, and one that does not answer would
+   keep the app from pausing. After PORT_APP_PAUSE_MS the pause goes
+   on without it, and the app leaves its screen alone until it answers. */
+static int port_vk_code_requested, port_vk_code_writing, port_vk_code_late;
 
 void port_android_keep_programs(void)
 {
+	struct timespec until;
+	clock_gettime(CLOCK_MONOTONIC, &until);
+	until.tv_sec += PORT_APP_PAUSE_MS / 1000;
+	until.tv_nsec += PORT_APP_PAUSE_MS % 1000 * 1000000;
+	if (until.tv_nsec >= 1000000000)
+	{
+		until.tv_nsec -= 1000000000;
+		until.tv_sec++;
+	}
 	pthread_mutex_lock(&port_vk_code_lock);
-	if (port_vk_code_runs == 1 && !port_vk_code_ends)
+	if (port_vk_code_runs == 1 && !port_vk_code_ends && !port_vk_code_late)
 	{
 		port_vk_code_requested = port_vk_code_made != port_vk_code_kept;
 		pthread_cond_broadcast(&port_vk_code_signal);
-		while (port_vk_code_requested || port_vk_code_writing)
-			pthread_cond_wait(&port_vk_code_signal, &port_vk_code_lock);
+		while ((port_vk_code_requested || port_vk_code_writing) && !port_vk_code_late)
+			port_vk_code_late = pthread_cond_clockwait(&port_vk_code_signal, &port_vk_code_lock,
+				CLOCK_MONOTONIC, &until) != 0;
+		if (port_vk_code_late)
+		{
+			static int told;
+			port_android_driver_answers(0);
+			if (!told++)
+				fprintf(stderr, "graphics: the graphics driver has not answered for %d seconds as the app pauses. "
+					"The app goes on without it and shows no picture until it answers\n", PORT_APP_PAUSE_MS / 1000);
+		}
 	}
 	pthread_mutex_unlock(&port_vk_code_lock);
+}
+
+/* The writer is back from the driver (with the lock). */
+static void port_vk_code_answered(void)
+{
+	if (port_vk_code_late)
+		port_android_driver_answers(1);
+	port_vk_code_late = 0;
+	pthread_cond_broadcast(&port_vk_code_signal);
 }
 
 #endif
@@ -188,13 +219,13 @@ static void *port_vk_code_main(void *unused)
 		pthread_mutex_lock(&port_vk_code_lock);
 #ifdef PORT_ANDROID_APP
 		port_vk_code_writing = 0;
-		pthread_cond_broadcast(&port_vk_code_signal);
+		port_vk_code_answered();
 #endif
 	}
 #ifdef PORT_ANDROID_APP
 	/* (a pause may wait for words that a lost device will not give) */
 	port_vk_code_requested = 0;
-	pthread_cond_broadcast(&port_vk_code_signal);
+	port_vk_code_answered();
 #endif
 	pthread_mutex_unlock(&port_vk_code_lock);
 	__atomic_store_n(&port_vk_code_alive, 0, __ATOMIC_RELEASE);

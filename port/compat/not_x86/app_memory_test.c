@@ -21,7 +21,8 @@ extern FILE *port_app_stderr;
 uint32_t record[2] __asm__("?g_46fbf0~~3PADA") = {0, 0x12345678};
 void port_app_files_close(void) {}
 void port_app_drives_close(void) {}
-void port_app_drain(void) {}
+static unsigned drawing_us;
+void port_app_drain(void) { usleep(drawing_us); }
 static int saving, fail_primary;
 int port_host_saves_rest(void) { return __atomic_load_n(&saving, __ATOMIC_ACQUIRE) ? 0 : -1; }
 
@@ -30,7 +31,6 @@ static void *resume(void *unused)
 	pthread_mutex_lock(&session->lock);
 	while (session->progress.state != PORT_PAUSED)
 		pthread_cond_wait(&session->changed, &session->lock);
-	CHECK(!__atomic_load_n(&saving, __ATOMIC_ACQUIRE));
 	session->pause = 0;
 	pthread_cond_broadcast(&session->changed);
 	pthread_mutex_unlock(&session->lock);
@@ -200,8 +200,21 @@ static void check_pause(void)
 	CHECK(!pthread_create(&player, NULL, resume, NULL));
 	CHECK(!pthread_create(&writer, NULL, save, NULL));
 	port_app_frame();
+	CHECK(!__atomic_load_n(&saving, __ATOMIC_ACQUIRE));
 	CHECK(!pthread_join(player, NULL) && !pthread_join(writer, NULL));
 	puts("PASS pause waits for the save");
+
+	/* A save that does not end, and a second for the drawing before it. */
+	session->pause = saving = 1;
+	drawing_us = 1000000;
+	uint64_t start = port_monotonic_ns();
+	CHECK(!pthread_create(&player, NULL, resume, NULL));
+	port_app_frame();
+	uint64_t waited = port_monotonic_ns() - start;
+	CHECK(waited >= PORT_APP_PAUSE_MS * 1000000ull && waited < (PORT_APP_PAUSE_MS + 900) * 1000000ull);
+	CHECK(!pthread_join(player, NULL));
+	saving = drawing_us = 0;
+	puts("PASS pause waits three seconds in all, for the drawing and the save together");
 }
 
 static void check_kept_lines(void)

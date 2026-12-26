@@ -64,7 +64,8 @@ def level_use():
 def level_switch_on_way():
     """A way file's "press" line: a switch beside the way opens what lies across it. The unit stops at the way's place
     nearest to the switch, uses it until something near it has moved, once, and walks on; without the line the way stays
-    shut. The line belongs to a way that leads into the one walked, too."""
+    shut. The line belongs to a way that leads into the one walked, too. A switch that moves nothing is used USE_TRIES
+    times, and the report has that number."""
     class SwitchWorld(LevelWorld):
         """LevelWorld with a wall at x 5 that the control at 2.0 0.9 takes away: held for 6 reads, its arm swings."""
         def __init__(self, *a, **k):
@@ -100,8 +101,14 @@ def level_switch_on_way():
     ways = {"level": None, "start": (0.0, 0.0, 1.0, 0.0), "holds": {}, "avoid": {}, "file": "stand-in",
             "ways": {9: [[1.0, 0.0, 0.0], [2.0, 0.2, 0.0], [3.5, 0.0, 0.0], [6.0, 0.0, 0.0], [8.0, 0.0, 0.0]]}}
 
-    def go(limit, **more):
-        w, a = level_world_run(limit=limit, boxes=boxes, waits=(9,), kind=SwitchWorld, cell=0, fine=0, ways=dict(ways, **more))
+    class DeadSwitchWorld(SwitchWorld):
+        """SwitchWorld with a switch that does nothing."""
+        def settle(self):
+            SwitchWorld.settle(self)
+            self.used = None
+
+    def go(limit, kind=SwitchWorld, **more):
+        w, a = level_world_run(limit=limit, boxes=boxes, waits=(9,), kind=kind, cell=0, fine=0, ways=dict(ways, **more))
         return w, a.level
     w, lv = go(120.0, presses={9: [[2.0, 1.1, 0.5]]})
     s = lv.summary()["switches"]
@@ -116,6 +123,10 @@ def level_switch_on_way():
     w3, lv3 = go(120.0, ways={7: line[:3], 9: line[2:]}, presses={7: [[2.0, 1.1, 0.5]]})
     assert [q[0] for q in w3.passed] == [9] and [n["moved"] for n in lv3.summary()["switches"]] == [[60]], (
         w3.passed, lv3.summary()["switches"])
+    w4, lv4 = go(120.0, kind=DeadSwitchWorld, presses={9: [[2.0, 1.1, 0.5]]})
+    s4, told = lv4.summary()["switches"], "\n".join(q["what"] for q in lv4.rows)
+    assert not w4.passed and [(n["presses"], n["moved"]) for n in s4] == [(switches.USE_TRIES, [])], (w4.passed, s4)
+    assert "used %d times: nothing near it has moved" % switches.USE_TRIES in told, told[-1500:]
     return "used at %.0f s with %d press%s, passed at %.0f s; without the line not in 120 s" % (
         w.used, s[0]["presses"], "" if s[0]["presses"] == 1 else "es", w.passed[0][1])
 

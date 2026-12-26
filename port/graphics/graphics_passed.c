@@ -809,7 +809,7 @@ static void port_passed_bytes_write(FILE *file, char const *what, unsigned long 
    game's */
 static void port_passed_calls_write(FILE *file)
 {
-	port_passed_bytes_write(file, "clears by their flag word", port_passed.clear_flags);
+	port_passed_bytes_write(file, "clears by the low byte of their flags", port_passed.clear_flags);
 	fprintf(file, "passed over\tclears with a bit the clear does not know\t%lu\n", port_passed.clears_other_bits);
 	port_passed_bytes_write(file, "draws under a colour sign by the format of the texture read", port_passed.sign_draws);
 	fprintf(file, "passed over\tdraws with the depth offset's slope set while the depth test is on w (the slope is not "

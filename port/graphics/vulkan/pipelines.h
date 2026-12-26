@@ -418,8 +418,8 @@ static void port_vk_shapes_add(struct port_vk_shape_record const *record)
 	port_shapes_add(record);
 }
 
-/* Turns a shape into its open one; 1 where that is another, as it is where the
-   shape reads a texture.
+/* Turns a shape into its open one; 1 where the shape reads a texture, so that it has
+   one (also where it was open already).
 
    A shape's key settles how each stage's levels of detail are read, for a
    shorter shader: whether there is one level alone, a bias, a filter between
@@ -661,10 +661,10 @@ static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *
 	record.pipeline.shader = 0;
 	listed = port_vk_shapes_find(&record);
 	state = port_vk_shapes_state(listed);
-	/* not made yet: the draw takes its open shape's, and a thread is asked for its own. So it is again
-	   for one that fell off the list as another level came, or that was given back before this draw
-	   came to it. But one that was asked for and that the driver refused the thread is made here, or
-	   refused once more */
+	/* Not made yet: the draw takes its open shape's pipeline, and a thread is asked for its own. It is
+	   asked again where the shape fell off the list as another level came, or where its pipeline was
+	   given back before this draw came to it. But where the driver has refused it to the thread, the
+	   draw tries to make it here */
 	if (state != PORT_VK_SHAPE_MADE && !(stood && state == PORT_VK_SHAPE_REFUSED) &&
 		(open = port_vk_pipeline_open(&record)) >= 0 &&
 		((stood && state < PORT_VK_SHAPE_GONE) || port_vk_shapes_ask(&record, listed)))

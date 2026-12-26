@@ -535,7 +535,8 @@ class Bridge:
         rows = sorted(self.rows.values(), key=lambda r: (r.status != "bridged", -len(self.game_refs[r.name]), r.name))
         write_table(self.out / "linux-names.tsv", (
             "name", "demangled", "bridged to (the port's Microsoft name, or the other variant)", "its convention",
-            "its argument bytes", "first objects", "checked in", "the game file's declaration", "status"), rows)
+            "its argument bytes, or a global's size", "asked for in (first files)", "checked in",
+            "the game file's declaration", "status"), rows)
         return rows
 
     def words(self):

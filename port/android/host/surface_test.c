@@ -8,6 +8,7 @@
 #include <assert.h>
 #include <stdarg.h>
 #include "app_internal.h"
+#include "app_calls.h"
 
 /* Change filters between frames, including for the reference drawing.
    The app's attach call has the same name as the window's private state. */
@@ -31,10 +32,13 @@ int ANativeWindow_setFrameRate(ANativeWindow *window, float rate, int8_t compati
 	return 0;
 }
 
+static int late_driver_lines;
 int __android_log_print(int priority, const char *tag, const char *format, ...)
 {
 	(void)priority;
 	(void)tag;
+	if (strstr(format, "has not finished a frame"))
+		return ++late_driver_lines;
 	va_list args;
 	va_start(args, format);
 	int size = vfprintf(stderr, format, args);
@@ -46,6 +50,14 @@ void port_surface_error(const char *what, int code)
 {
 	fprintf(stderr, "surface error %s (%d)\n", what, code);
 	abort();
+}
+
+/* A driver that keeps the frames it was given. */
+static int keeps_frames;
+static VkResult wait_for_frames(VkDevice device, uint32_t count, const VkFence *fences, VkBool32 all, uint64_t timeout)
+{
+	assert(timeout <= PORT_APP_PAUSE_MS * 1000000ull);
+	return keeps_frames ? VK_TIMEOUT : vkWaitForFences(device, count, fences, all, timeout);
 }
 
 #undef VK_KHR_ANDROID_SURFACE_EXTENSION_NAME
@@ -116,7 +128,9 @@ static VkResult finish(VkCommandBuffer commands);
 #define vkCreateSwapchainKHR swapchain
 #define vkAcquireNextImageKHR acquire
 #define vkEndCommandBuffer finish
+#define vkWaitForFences wait_for_frames
 #include "surface.c"
+#undef vkWaitForFences
 #undef vkGetPhysicalDeviceSurfaceFormatsKHR
 #undef vkCreateSwapchainKHR
 #undef vkAcquireNextImageKHR
@@ -246,7 +260,13 @@ static void check(int window_width, int window_height, unsigned width, unsigned 
 		small[0]++;
 		assert(port_window_library_backend.show(small, 5, 3, 20, &p));
 	}
+	/* The app gets its window back while the driver keeps a frame, and the surface goes once it is done. */
+	keeps_frames = 1;
+	assert(!port_window_library_backend.show(small, 5, 3, 20, &p));
 	port_window(NULL);
+	assert(view.device && window.refs == 1);
+	keeps_frames = 0;
+	assert(!port_window_library_backend.show(small, 5, 3, 20, &p));
 	assert(!view.device && !window.refs && window.hints == 2);
 }
 
@@ -280,5 +300,7 @@ int main(void)
 	port_window_view.whole = 1;
 	check(173, 121, 40, 30);
 	puts("PASS acquire timeout, out of date, reopen, repeated submissions, frame resize and detach");
+	assert(late_driver_lines == 1);
+	puts("PASS a driver that keeps a frame: detach without waiting for it, one line in the log, close once it is done");
 	return 0;
 }

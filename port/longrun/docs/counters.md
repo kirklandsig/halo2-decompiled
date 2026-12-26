@@ -20,9 +20,9 @@ The test works on a copy of `port/` in `build/port/longrun/`. It starts each cou
 For `merge_test` it compares the checks and picture sums with a run from zero. For `pace_test` it checks
 that no hand-over takes more than four blanks. A run that times out fails.
 
-Look for `holds` beside each counter and `0 edges failed` at the end. If the Vulkan run cannot start
-its backend, `draws`, `images`, `given` and `epoch` say `NOT RUN`. They do not count as failures.
-The test asks for `llvmpipe` unless you set `HALO2_PORT_VULKAN_DEVICE`.
+Look for `holds` beside each counter and `0 edges failed, 0 not run` at the end. If the Vulkan run cannot
+start its backend, `draws`, `images`, `given` and `epoch` say `NOT RUN`, and the test ends with status 3
+when nothing else fails. The test asks for `llvmpipe` unless you set `HALO2_PORT_VULKAN_DEVICE`.
 
 The estimates assume continuous play at about 570 draws a frame and 30 frames a second.
 The figure for `blanks` assumes a 60 Hz display.

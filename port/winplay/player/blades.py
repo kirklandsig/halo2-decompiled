@@ -205,7 +205,7 @@ class Blades:
                 return True
             c["asked"], way = None, (a or {}).get("way")
             if way and (a.get("whole") or (a.get("left") or 0.0) <= short):
-                self.kept = c["walk"] = self.planned_way(way, second)
+                self.kept = c["walk"] = self.planned_way(way, second, aim=words)
                 c["to"] = list(place)
                 self._row(second, "a planned way to %s: %d places, %.1f long" % (words, len(way), a.get("length") or 0.0), r)
                 return self.follow_way(*push)

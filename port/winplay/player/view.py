@@ -31,7 +31,7 @@ class ViewAnswer(LookByCounts, LookByCamera, Reverts):
         self.follow = None          # the guide.FollowAnswer after it,
         self.volume = None          # or the volume.VolumeAnswer
         self.level = None           # the level.LevelAnswer after that
-        self.resume = None          # --saves-from: the count of trigger volumes of the save's level
+        self.resume = None          # --saves-from: the count of trigger volumes that the first way file names
         self.menu_count = None      # the first such count read: the menus' own
         self.resume_other = None    # [count, run second first read] of another level there
         self.keeper = ViewKeeper(camera)

@@ -1,6 +1,7 @@
 /* The off-screen renderer hands the same completed frame to this backend
    as to the desktop. The native window lives in the outer library. */
 #include "app_internal.h"
+#include "app_calls.h"
 #include "../../window/window_backend.h"
 
 static int fit(const struct port_frame *frame, unsigned width, unsigned height, unsigned *across, unsigned *down)
@@ -15,6 +16,11 @@ static int show(const unsigned char *pixels, unsigned width, unsigned height, un
 {
 	struct port_frame frame = {pixels, width, height, pitch, picture, fit};
 	return session->show(&frame);
+}
+
+void port_android_driver_answers(int answers)
+{
+	session->driver_answers(answers);
 }
 
 /* Android owns size, focus, events and title. The backend stays open

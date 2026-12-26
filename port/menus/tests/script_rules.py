@@ -31,7 +31,7 @@ def scripts_start_with_the_presses_to_the_main_menu():
     campaign-slow.txt's for a busy machine, the same buttons at the same times, except that the first may come later: a
     first press before the title screen is up is lost (it comes at 6 to 12 s), and it must leave a screen change's 25 s
     before the second. A script that starts the game again on kept saves (--saves) has the first two only: a saved
-    profile needs no name; one whose newest save is damaged (--saves-harm) only the first. One that starts on kept saves
+    profile needs no name; one with a damaged save (--saves-harm) only the first. One that starts on kept saves
     without preferences (--preferences reset) finds the list on its first entry, a new profile, so a move down comes
     where the second press would, and the second press 12 s after it."""
     prefixes = []

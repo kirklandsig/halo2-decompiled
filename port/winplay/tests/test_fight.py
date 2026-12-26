@@ -28,6 +28,8 @@ def level_vitality():
     # a death on the way to an enemy: a way of no volume
     lost = dict(s, deaths=[dict(s["deaths"][0], **{"way place": [None, 3]})])
     assert "way to an enemy place 3" in "\n".join(level_report.vitality_text(lost)), "a death on a way of no volume"
+    lost["deaths"][0]["way aim"] = "a weapon"
+    assert "way to a weapon place 3" in "\n".join(level_report.vitality_text(lost)), "a death on the way to a weapon"
     d = s["deaths"][0]
     near = d["last read"]["nearest"]
     assert near and near[0][0] <= 3.7 and near[0][1] == 0 and abs(near[0][3][0] + 0.5) < 0.01 and \
@@ -751,7 +753,8 @@ def level_backing():
     """An enemy with a shield, which kills with one stroke at touching distance and walks at the unit, is fired at from
     FIGHT_FAR away on, the unit walking away from it once it is nearer than KEEP_OFF: it is gone and the unit
     never touched; with neither distance kept the unit is killed. One that no burst reaches begins one such fight, not
-    one after the other."""
+    one after the other. FIGHT_FAR lies within the range that enemies are looked for in."""
+    assert common.LEVEL_FIGHT_NEAR < fight.FIGHT_FAR <= common.LEVEL_FIGHT_RANGE, fight.FIGHT_FAR
     go = lambda: fire_world_run(watcher=FightWatcher, kind=StrikeWorld, foe_until=1e9, fight=True, foe=(1.5, 8.5, 1.0),
                                 limit=200.0, hit=0.015)
     w, lv = go()

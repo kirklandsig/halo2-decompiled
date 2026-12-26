@@ -30,10 +30,10 @@
 
    Short of memory. That is not the end either, as another program may have filled
    the card for a moment. What the images hold goes to the memory where it can,
-   everything on the card goes, and it is opened again two seconds later. A second
-   shortage within a minute is told to the window's watch over the addresses
-   (port_vulkan_room): with everything let go in between, it is no level left
-   behind that fills them.
+   everything on the card goes, and it is opened again two seconds later. Where the
+   processor draws, a second shortage within a minute is told to the window's watch
+   over the addresses (port_window_room_refused): with everything let go in between,
+   it is no level left behind that fills them.
 
    Hangs. A device that does not answer (port_vk_wait_fences) is taken for a lost
    one, but nothing of it is waited for or let go (port_vk_leave_all), and the
@@ -75,12 +75,10 @@ static long long port_vk_milliseconds(void)
 	return now.tv_sec * 1000LL + now.tv_nsec / 1000000;
 }
 
-/* A call failed: WHAT says which, RESULT how. The backend is off from here on:
-   until a device is opened again after a loss, a shortage of memory or a hang (the
-   head of this file says when that is given up), and for good after any other
-   failure. Returns 0, for the caller to hand on */
-/* Report the failed operation named by what. Disable the backend and
-   decide whether to retry at a present. Always return 0 to the caller. */
+/* A call failed: WHAT says which, RESULT how. The log is told, and the backend is
+   off from here on: after a loss, a shortage of memory or a hang until a device is
+   opened again at a later present (the head of this file says when that is given
+   up), after any other failure for good. Always returns 0, for the caller to hand on */
 static int port_vk_broke(VkResult result, char const *what)
 {
 	char const *again = getenv("HALO2_PORT_VULKAN_AGAIN");
@@ -468,8 +466,11 @@ static void *port_vk_ask_main(void *unused)
 	return NULL;
 }
 
-/* the question put: the first card, and once that was gone for ten seconds another
-   one too; 0 when there is no thread for it */
+/* Puts the question. While no card draws it is for the first card, and for another
+   one too once the first was gone for ten seconds; where the first came back and was
+   no good, the other one is asked for before it. While another card draws it is for
+   the first one alone. 0 when no thread could be made for it; as the program ends
+   nothing is asked, and it returns 1 */
 static int port_vk_ask_begin(void)
 {
 	int const others = port_vk_first_card_bad || port_vk_milliseconds() - port_vk_first_lost_at >= PORT_VK_SAME_DEVICE;
@@ -647,9 +648,6 @@ static void port_vk_open_again(int take)
 /* At the end of each present, on the game's thread (graphics_present.c). It lets
    go what a backend that is off still has, opens a lost card again when it is time
    to, puts the question to the asking thread and acts on its answer */
-/* The game thread calls this at the end of each present. Release a failed
-   device, start a probe when a retry is due, or act on a completed probe.
-   While a replacement card draws, only the original card needs probing. */
 void port_vulkan_again(void)
 {
 	long long const now = port_vk_lost || port_vk_on_other_card ? port_vk_milliseconds() : 0;
@@ -713,10 +711,11 @@ void port_vulkan_again(void)
 
    A closed window ends the program on a thread of its own while the game's goes on
    drawing. Without the backend's lock the program would end with threads inside the
-   driver and commands out, while the driver's own exit-time functions run. The
-   game's thread has the lock nearly always but never for long, so it is waited for,
-   two seconds at most, by the steady clock; a thread that the driver keeps, or that
-   ended with the lock, is left.
+   driver and commands out, while the driver's own exit-time functions run, and
+   without the window's it would free the picture that the window reads. The
+   game's thread has the locks nearly always but never for long, so they are waited
+   for, two seconds at most, by the steady clock; a thread that the driver keeps, or
+   that ended with a lock, is left.
 
    A driver that draws on this PC's processor gets ten seconds. On a slow or busy PC
    it compiles one draw's shaders for longer than two, it always comes back, and its
@@ -731,8 +730,13 @@ static void port_vulkan_stop(void)
 	clock_gettime(CLOCK_MONOTONIC, &until);
 	until.tv_sec += !port_vk_processor ? 2 : asked <= 0 || asked > PORT_VK_END_SECONDS ? PORT_VK_END_SECONDS :
 		asked < 2 ? 2 : asked;
-	if (pthread_mutex_clocklock(&port_vulkan_lock, CLOCK_MONOTONIC, &until) != 0)
+	if (pthread_mutex_clocklock(&port_vk_window_lock, CLOCK_MONOTONIC, &until) != 0)
 		return;
+	if (pthread_mutex_clocklock(&port_vulkan_lock, CLOCK_MONOTONIC, &until) != 0)
+	{
+		pthread_mutex_unlock(&port_vk_window_lock);
+		return;
+	}
 	while (port_vk_left_at_work.count && vkWaitForFences(port_vk_left_at_work.device, port_vk_left_at_work.count,
 		port_vk_left_at_work.fences, 1, 100000000u) == VK_TIMEOUT)
 	{
@@ -752,4 +756,5 @@ static void port_vulkan_stop(void)
 		port_vulkan_state = -1;
 	}
 	pthread_mutex_unlock(&port_vulkan_lock);
+	pthread_mutex_unlock(&port_vk_window_lock);
 }

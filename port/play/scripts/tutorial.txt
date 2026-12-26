@@ -1,7 +1,7 @@
 # port/play/scripts/tutorial.txt: a scripted gamepad (port/runtime's format,
 # with steps in the game's reads and ticks too) that takes the game
-# through the menus to the first campaign level (campaign.txt's presses at
-# its times), lets the first level's opening play to its end, and then plays
+# through the menus to the first campaign level (campaign-timed.txt's presses
+# at its times), lets the first level's opening play to its end, and then plays
 # the second level's tutorial (the second level begins as the opening ends,
 # its game time started again) through its look, walk, place and device
 # tests, onto the lift and off it through trigger volume 3, which starts

@@ -50,7 +50,7 @@ static void check(int ok, const char *what, int line)
 #include "msvc_runtime_test_text.h"
 #include "msvc_runtime_test_sort.h"
 
-#if defined(__i386__) /* no other processor has this unit */
+#if defined(__i386__) /* the x87 float unit, which the 32-bit program computes on */
 static unsigned short x87_control_word(void)
 {
 	unsigned short word;

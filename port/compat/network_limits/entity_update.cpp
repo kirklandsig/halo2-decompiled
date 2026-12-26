@@ -1,0 +1,49 @@
+// An update of an entity's state. The game reads the whole packet before it carries out any of it, so an earlier
+// message of the same packet can remove the entity or put a larger one in its place before the update's turn comes.
+
+#include "../../../src/simulation_entity_table.cpp"
+#include "limits.h"
+#include <new>
+
+#define SMALL_STATE 16
+#define LARGE_STATE 64
+#define HANDLE 0x10000005
+
+static long applied;
+class c_test_entity : public c_simulation_entity_definition
+{
+public:
+	virtual bool apply_update(s_simulation_entity *, long, long, void *) { applied++; return true; }
+};
+
+/* The registry holds the count of the kinds before the first, so a kind of -1 is that count. */
+static struct { long count; c_simulation_entity_definition *kinds[1]; } registry;
+static long room[sizeof(c_simulation_entity_database) / sizeof(long)];
+
+/* Carries out an update that was read for an entity with a small state. The entry holds what the packet left there. */
+static long updates(dword identifier, long state_size)
+{
+	c_simulation_entity_database *database = (c_simulation_entity_database *)room;
+	s_simulation_entity *entry = &database->entries[ENTRY_INDEX(HANDLE)];
+	s_update_block update = { SMALL_STATE, 0, memory_before_a_wall(SMALL_STATE) };
+
+	*(void **)&database->handlers = &registry;
+	entry->identifier = identifier;
+	entry->handler_index = identifier == NONE ? NONE : 0;
+	entry->state_size = state_size;
+	entry->state = memory_before_a_wall(state_size);
+	applied = 0;
+	database->c_simulation_entity_database::apply_update(HANDLE, 1, 1, (s_update_source const *)&update);
+	return applied;
+}
+
+static void port_test(void)
+{
+	static long kind[sizeof(c_test_entity) / sizeof(long)];
+
+	registry.kinds[0] = ::new (kind) c_test_entity;
+	limit_check(updates(HANDLE, SMALL_STATE) == 1, "an update of the entity it was read for is carried out");
+	limit_check(updates(HANDLE, LARGE_STATE) == 0, "one of an entity that is now larger is left out");
+	limit_check(updates(HANDLE + 0x10000000, SMALL_STATE) == 0, "one of an entity that another has replaced is left out");
+	limit_check(updates(NONE, SMALL_STATE) == 0, "one of an entity that is gone is left out");
+}

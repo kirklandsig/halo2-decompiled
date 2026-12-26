@@ -92,12 +92,27 @@ struct port_packs
 {
 	struct port_package *packages;
 	int count, room;
+	int asked;                        /* the game asks for them, with its list of maps at hand */
 	int packs, faulty;                /* how many packs there are, and with how many something is wrong */
 	int maps, good, hidden, no_place; /* the maps with a record, and what becomes of them */
+	int placed;                       /* how many of the menu's free places they take */
 	char lines[16384];
 	size_t lines_length;
 	int lines_left_out;
 };
+
+/* The game's search in its list for a map's number (level_find_multiplayer_map,
+   src/level_catalog.cpp): the address of the entry, or 0. While the game asks
+   for the packages the list has the disc's own maps alone. By the game's name
+   and defined weakly, as its screens in gamepad_script.c: a program without
+   the game has no list. */
+port_game_address __attribute__((fastcall)) port_map_on_disc(LONG map)
+	__asm__("?level_find_multiplayer_map@@Y" PORT_CC("I") "PAUs_multiplayer_level_entry@@J@Z") __attribute__((weak));
+port_game_address __attribute__((fastcall)) port_map_on_disc(LONG map)
+{
+	(void)map;
+	return 0;
+}
 
 /* the last look, NULL before the first. The game opens files on a thread of its own */
 static struct port_packs *port_packs;
@@ -514,7 +529,6 @@ static void port_pack_record(struct port_packs *found, struct port_pack *pack, l
 {
 	const unsigned char *record = pack->bytes + at;
 	const unsigned long map = port_word_at(record + PATCH_MAP_ID);
-	const int placed = found->maps - found->no_place;
 	const struct port_package *same;
 	struct port_package *package;
 	struct port_line line = {"", 0};
@@ -541,16 +555,17 @@ static void port_pack_record(struct port_packs *found, struct port_pack *pack, l
 	else if ((package = port_package_add(found, name, pack->folder)) != NULL)
 	{
 		const int hidden = (record[PATCH_FLAGS] & PATCH_HIDDEN) != 0;
+		/* one with the number of a map of the disc takes that one's place, and no free one */
+		const int needs_place = !found->asked || !port_map_on_disc((LONG)map);
+		const int no_place = needs_place && found->placed == PACK_PLACES;
 		snprintf(package->patch, sizeof(package->patch), "%s", pack->patch);
 		package->start = at;
 		found->maps++;
 		found->good += good;
-		/* (one with the number of a map of the disc takes that one's place and no free one. It counts here all the same) */
-		if (placed >= PACK_PLACES)
-		{
+		found->placed += needs_place && !no_place;
+		found->no_place += no_place;
+		if (no_place)
 			LINE_ADD(&line, " The menu has no place left for it.");
-			found->no_place++;
-		}
 		else if (hidden)
 		{
 			LINE_ADD(&line, " The menu hides it until the player has reached the campaign's last level.");
@@ -680,6 +695,7 @@ static void port_packs_search(int say)
 	int there = 0;
 	if (!found)
 		return;
+	found->asked = say;
 	for (i = 0; i < sizeof(places) / sizeof(places[0]); i++)
 		if (port_host_path(places[i], content, sizeof(content)) == 0 && port_is_folder(content))
 		{

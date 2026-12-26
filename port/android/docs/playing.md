@@ -35,7 +35,8 @@ all its files, and all of them into one folder `content`. [What a pack
 holds](../../docs/map_packs.md).
 
 * If `content` lies beside `maps` when you choose the game folder, the app
-  copies the packs with the game's files.
+  copies the packs with the game's files. They take the place of all packs
+  that the app had.
 * To add packs later, tap **Add map packs** and choose `content` or the
   folder containing it. The app replaces each folder of the same name
   directly under `content`. If that folder holds several packs, include

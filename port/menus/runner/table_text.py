@@ -10,6 +10,7 @@ from runner.screens import row_words
 from runner.session import slots_words
 
 HOW_COUNTED = {"tick back": "its tick count gone back: the last level's end not seen",
+               "restored": "its tick count gone back: the state saved at its start restored",
                "seen": "the time globals seen set up"}
 
 

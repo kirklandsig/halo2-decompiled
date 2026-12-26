@@ -34,6 +34,10 @@ PRIVATE __forceinline void direction_face_point(s_direction_face const *face, ve
 // @retail 0x24f6b0
 real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction)
 {
+#if GAME_BUILD /* The 17 bits of a message can name 32 faces. One past the last counts as the last. */
+	if (index >> k_direction_face_shift >= k_direction_face_count)
+		index = (k_direction_face_count << k_direction_face_shift) - 1;
+#endif
 	int signed_index = (int)index;
 	long x_coordinate = signed_index & k_direction_coordinate_mask;
 	long y_coordinate = (signed_index >> k_direction_coordinate_bits) & k_direction_coordinate_mask;

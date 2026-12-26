@@ -99,6 +99,7 @@ void __cdecl _exit(int status);
 void *__cdecl memmove(void *to, const void *from, size_t size);
 char *__cdecl strstr(const char *text, const char *part);
 size_t __cdecl strcspn(const char *text, const char *letters);
+size_t __cdecl strspn(const char *text, const char *letters);
 int __cdecl atexit(void(__cdecl *routine)(void));
 /* rename replaces a file already at the new name, as POSIX's does (the
    graphics device writes its frame file under a temporary name and renames
@@ -126,6 +127,7 @@ size_t __cdecl fwrite(const void *data, size_t size, size_t count, FILE *file);
 int __cdecl fflush(FILE *file);
 char *__cdecl fgets(char *line, int size, FILE *file);
 int __cdecl fgetc(FILE *file);
+int __cdecl ferror(FILE *file);
 int __cdecl fseek(FILE *file, long offset, int origin);
 long __cdecl ftell(FILE *file);
 /* the standard output: the C library's own stream, the one its printf

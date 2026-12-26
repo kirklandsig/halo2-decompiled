@@ -2,7 +2,9 @@
 
 [How to run the tests](../README.md#the-tests). Use the table below to find
 the program behind a line in `build/port/graphics/summary.txt`. `FAIL` marks
-a failed check. `NOT RUN` says which part could not run and why.
+a failed check. `NOT RUN` says which part could not run and why. A program is
+stopped only once it has used far more processor time than it needs, or none
+for two minutes, so a busy computer makes the run longer and fails nothing.
 
 `test.py` builds the device and the [host tests](../host/README.md) as C.
 It builds the C++ tests with the game's calling conventions. Most picture tests
@@ -40,7 +42,7 @@ to the real loader and can simulate other cards, delays and failures.
 | the driver's code kept | `host/code_test.c`, `levels_test.cpp` and `watch_test.cpp` | damaged and truncated files, another card or driver, a full disk, interrupted writes and device loss. A simulated driver takes 40 ms to compile a pipeline. A second start should reuse the code. The player's own cache settings must survive |
 | levels | `levels_test.cpp`, twenty-three runs | made-up levels: every shape there before the first frame, the trails' too, memory level from the third on, damaged tables, a second start, a list cut short, open shapes alone |
 | the game's own passes | `own_test.cpp`, eleven runs | all 137 drawn, made ahead, given back and made again, also beside a file that is longer than the room |
-| time and memory | `room_test.cpp` under the watch, about fifty runs | ten minutes pass by a clock the program moves; too little memory; a device that hangs; the window's question; pipelines handed from level to level; a ring that is used up, with parts and without; textures that come and go in blocks; a slow frame named in the log |
+| time and memory | `room_test.cpp` under the watch, about fifty runs | ten minutes pass by a clock the program moves; too little memory; a device that hangs; the window's question; pipelines handed from level to level; a ring that is used up, with parts and without; textures that come and go in blocks; a slow frame named in the log; an image let go while the card has no memory for the wait; the program's end while the window reads a frame |
 | the watch | `watch_test.cpp`, `levels_test.cpp`, `own_test.cpp` and eight other programs in `watch_tests.py`. `host/rules_test.c` checks the watch itself | command order, layouts and the lifetime of objects. The tests simulate device loss, other cards, a PC that slept, counters wrapping, refused pipelines and exit during drawing. The watch must report deliberate faults and leave clean runs alone |
 | merge, faults, passed | `merge_test.cpp`, `faults_test.cpp`, `passed_test.cpp` | like draws made one, more textures than there is room for, 96 kinds of texture read, one pass for clears, counted draws and new textures between draws; rules that were once wrong in one path: the alpha kill, final sums past 1, the depth range, casters, odd wraps, the screen's tint, strips of quads; the list of what is passed over: each kind counted in a small scene, the same pixels counted or not, the list a stopped program leaves, and its rules held against the files that read the states |
 | the loader's checking layer | `pixel_test.cpp` three ways, `water_test.cpp`, `merge_test.cpp` and `levels_test.cpp`, built for 64 bits with `host/layer_start.c` | the layer that reads every call against the interface's rules, waits between commands included, reports nothing; one call wrong on purpose is reported first. Left out where the computer has no such layer |

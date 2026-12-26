@@ -4,10 +4,9 @@ passes."""
 import concurrent.futures
 import os
 import shutil
-import subprocess
 
 import test_settings
-from graphics_tools import OUT, ROOT, SOFTWARE_VULKAN_DEVICE, build_test, run_built
+from graphics_tools import OUT, ROOT, SOFTWARE_VULKAN_DEVICE, build_test, run_built, run_test_program
 
 LEVELS_SHAPES = 59               # the ways of a level's 24 materials
 # the shapes kept from run to run: the test that draws with the most of them, and the fewest pipelines its draws need
@@ -128,12 +127,7 @@ def run_levels(exe, tag, words, settings):
         env.update(HALO2_PORT_VULKAN_OPEN_SHAPES="0")        # (as on a card)
         env.update(settings, HALO2_PORT_GRAPHICS="vulkan",
                    HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE))
-    try:
-        p = subprocess.run([str(exe)] + [str(w) for w in words], cwd=ROOT, capture_output=True, text=True,
-                           errors="replace", timeout=300, env=env)
-        output, status = p.stdout, p.returncode
-    except subprocess.TimeoutExpired:
-        output, status = "", "timeout"
+    output, _, status = run_test_program([exe, *words], env)
     (OUT / ("levels-%s.out" % tag)).write_text(output)
     lines = output.splitlines()
 
@@ -357,12 +351,7 @@ def run_own(exe, job):
         env.update({"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_SHAPES": str(shapes), "HALO2_PORT_SHAPES_WAIT": "1",
                     "HALO2_PORT_LEVEL_SHAPES": "60",
                     "HALO2_PORT_VULKAN_DEVICE": os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)}, **settings)
-    try:
-        p = subprocess.run([str(exe)] + str(rank).split(), cwd=ROOT, capture_output=True, text=True, errors="replace",
-                           timeout=300, env=env)
-        output, status = p.stdout, p.returncode
-    except subprocess.TimeoutExpired:
-        output, status = "", "timeout"
+    output, _, status = run_test_program([exe] + str(rank).split(), env)
     (OUT / ("own-%s.out" % tag)).write_text(output)
     lines = output.splitlines()
     own = [[int(n) for n in line.split()[1:]] for line in lines if line.startswith("own ")]
@@ -376,7 +365,7 @@ def fill_own_list(filler, full):
     env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_SHAPES=str(full),
                HALO2_PORT_OWN_SHAPES="0", HALO2_PORT_VULKAN_OPEN_SHAPES="0", LP_NUM_THREADS="2",
                HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE))
-    subprocess.run([str(filler), "levels", "3"], cwd=ROOT, capture_output=True, timeout=300, env=env)
+    run_test_program([filler, "levels", "3"], env)
 
 
 def run_own_all(exe, filler):

@@ -128,16 +128,19 @@ def check_windows_names(link, probe, out, jobs):
 
 def not_made_fails(link):
     """What is wrong with the status of a link whose --windows made no program, though no name is missing (link.py's
-    WINDOWS_STATUS); a missing name's own status comes first."""
+    WINDOWS_STATUS), or two programs that can drift apart in a network game (DIFFER_STATUS); a missing name's own status
+    comes first."""
     fails = []
-    for not_made, missing, wanted in (("", [], 0), ("the linker's reason", [], link.WINDOWS_STATUS),
-                                      ("the linker's reason", ["_tls_index"], link.MISSING_STATUS)):
+    for not_made, missing, differ, wanted in (
+            ("", [], [], 0), ("", [], ["floor on Linux, ceil on Windows"], link.DIFFER_STATUS),
+            ("the linker's reason", [], [], link.WINDOWS_STATUS),
+            ("the linker's reason", ["_tls_index"], ["floor on Linux, ceil on Windows"], link.MISSING_STATUS)):
         ended = types.SimpleNamespace(args=argparse.Namespace(allow_missing=False, allow_apart=False), joined=[], not_joined=[],
                                       lack_refused=False, doubled_wrong=[], windows_missing=missing, windows_lacking=[],
-                                      must_be_whole=True, windows_not_made=not_made)
+                                      must_be_whole=True, windows_not_made=not_made, differ=differ)
         got = link.end_status(ended, False)[1]
         if got != wanted:
-            fails.append("not made: %r, names missing %s: status %s, not %d" % (not_made, missing, got, wanted))
+            fails.append("not made: %r, names missing %s, apart: %s: status %s, not %d" % (not_made, missing, differ, got, wanted))
     return fails
 
 
@@ -174,8 +177,9 @@ def check_windows_missing(link, out):
         return failed("winmissing: " + "; ".join(fails))
     return passed("winmissing: of 3 names an image lacks, the 2 a port file refers to each on a line of its own (the "
                   "game file's own referrer left out of the line); the step's line says failed and link.py's status %d "
-                  "without %s, and only names them with it; a program not made for another reason ends it with %d" % (
-                      link.MISSING_STATUS, link.MISSING_FLAG, link.WINDOWS_STATUS))
+                  "without %s, and only names them with it; a program not made for another reason ends it with %d, and two "
+                  "that can drift apart with %d" % (
+                      link.MISSING_STATUS, link.MISSING_FLAG, link.WINDOWS_STATUS, link.DIFFER_STATUS))
 
 
 def check_coff_spelling(link):

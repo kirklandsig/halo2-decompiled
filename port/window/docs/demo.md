@@ -76,7 +76,7 @@ game will get, and says before the build:
   processor's package, or a software driver;
 - with no card to draw on: the cards this PC has, which of their drivers are here in
   the 64-bit form alone, and the 32-bit packages to install;
-- with two cards: it takes one of its own before the one in the processor's package.
+- with two cards: which of them. The game takes one of its own before the one in the processor's package.
 
 `--card NAME` (or `HALO2_PORT_VULKAN_DEVICE`) takes a device by a part of its name; a
 name that no device has is refused before the build. `--cards` prints the list.

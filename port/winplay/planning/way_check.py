@@ -73,13 +73,13 @@ def passed_by(ways, lying):
     return sorted(got)
 
 
-def ways_held(level, maps, points):
+def ways_held(level, map_file, points):
     """Choose the structure with the fewest failed legs for each route. Keep the first in a tie.
     Map each volume to (structure index, failed legs, floor probe results)."""
     held = {}
-    for index in range(level.list(level.scenario + maps.STRUCTURES)[0]):
+    for index in range(level.list(level.scenario + map_file.STRUCTURES)[0]):
         level.structure(index)
-        planner = Planner(maps.menu_fight, level)
+        planner = Planner(map_file.menu_fight, level)
         if planner.level() is not None:
             continue
         for v, places in points.items():
@@ -106,11 +106,12 @@ def numbered(numbers):
 
 def check_file(path, folder):
     """The lines of the check of the way file at PATH against the level in FOLDER with as many trigger volumes as it names."""
-    maps = load_script("winplay_play_ways", os.path.join(ROOT, "port", "play", "ways.py"))
+    load_script("winplay_play_ways", os.path.join(ROOT, "port", "play", "ways.py"))     # puts its folder on the path
+    from planner import map_file
     ways = read_ways(path)
-    level, _ = maps.level(folder, ways["level"])
+    level, _ = map_file.level_file(folder, ways["level"])
     points, lines = world_ways(ways), []
-    for v, (index, bad, off) in sorted(ways_held(level, maps, points).items()):
+    for v, (index, bad, off) in sorted(ways_held(level, map_file, points).items()):
         lines.append("way to volume %d: %d legs, on structure %d; %s" % (
             v, len(points[v]) - 1, index, "no way over the level's own floors for leg" + numbered(bad) if bad else "each can be walked"))
         for under, what in ((False, "no floor under place"), (True, "a floor's edge within %g of place" % FOOT_ROOM)):

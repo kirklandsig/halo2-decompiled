@@ -526,7 +526,7 @@ static void given_at_its_own_present(void)
 	D3DResource_Release(texture);
 }
 
-/* a swizzled target asked for in forty frames left out in a row, not in three, and in one more */
+/* a swizzled target asked for in 41 frames left out in a row, not in two, and in one more */
 static void swizzled_in_a_row(void)
 {
 	D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, (D3DFORMAT)0x06, D3DRTYPE_TEXTURE);
@@ -547,7 +547,7 @@ static void swizzled_in_a_row(void)
 		D3DLOCKED_RECT locked;
 		DWORD const color = 0xff102030u + (i < 32 || i == 43 ? i : 31) * 0x030201u;
 		begin_frame();   /* left out */
-		if (i < 40 || i == 43)
+		if (i < 41 || i == 43)
 		{
 			D3DDevice_SetRenderTarget(level, NULL);
 			D3DDevice_SetViewport(&small_view);

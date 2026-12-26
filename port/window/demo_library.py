@@ -109,4 +109,4 @@ def library_said(library, why):
         return "%s (%s), loaded by the game at its first frame" % (library, ELF_32_X86)
     if why:
         return "none found (%s): a run stops here, before the build" % why
-    return "the Windows program's own: the library's DLL where its system finds one, else the system's own window calls"
+    return "none for the Windows program: its window is made with the system's own calls"

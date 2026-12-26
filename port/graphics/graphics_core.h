@@ -275,7 +275,7 @@ int port_own_file(char *out, size_t room, char const *name);
 /* a file that was written whole beside another takes its name and its place, so that a run stopped
    before leaves the old one; where it cannot, it goes. 1 when it is there */
 int port_file_replace(char const *written, char const *path);
-/* sums over bytes (FNV-1a), going on from the one given: a byte at a time, and eight */
+/* sums over bytes, going on from the one given: FNV-1a, a byte at a time, and a faster one of its kind, eight at a time */
 #define PORT_HASH32 2166136261u
 #define PORT_HASH64 0xcbf29ce484222325ull
 uint32_t port_hash32(uint32_t hash, void const *bytes, size_t count);

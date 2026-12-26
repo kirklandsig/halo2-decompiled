@@ -97,7 +97,11 @@ def by_time():
           run.note_counts("size\t1 x 1\n") is None, run.note_counts(notes))
     # 0 to 20 s: 100 samples of the main thread; 20 to 40: 100 of another, at half the frames
     frames = [(s, s * 2 if s <= 20 else 40 + (s - 20)) for s in range(41)]
+    # a thread that no sample met, with 2 processor-seconds by second 20 and 10 by second 40
+    counted = "".join("%d\t%d\t%d\t0\tcounted\n" % (ms, OTHER + 1, seconds * threads.TICKS)
+                      for ms, seconds in ((0, 0), (20000, 2), (40000, 10)))
     folder = made_run("by-time", [(i * 200, MAIN, 0x10) for i in range(100)] + [(20000 + i * 200, OTHER, 0x20) for i in range(100)],
+                      threads="milliseconds\tthread\tuser ticks\tsystem ticks\tname\n" + counted,
                       progress=[(s, n, n * 5, n * 100) for s, n in frames],
                       report={"settings": {"script": "campaign.txt", "graphics": "vulkan", "seconds": 40},
                               "summary": {"gamepad": []}})
@@ -116,6 +120,10 @@ def by_time():
           "of 20 to 40 s of the run alone (100 samples)" in part and "| thread ? | 100 |" in threads_table and
           "| main thread |" not in threads_table and os.path.exists(os.path.join(folder, "table-20-40.md")) and
           speed_json(folder) == kept, threads_table[:200])
+    whole = part.partition("## Threads' processor time in the whole run (the host's counts)")[2]
+    check("--span: what is of the whole run all the same says so",
+          "| counted | 10.0 |" in whole.partition("\n## ")[0] and
+          "The host's count for each thread, the drawing's checks and the draws by shape are of the whole run." in part, part)
 
 
 def threads_busy():

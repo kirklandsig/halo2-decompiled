@@ -243,8 +243,9 @@ To leave a level of the campaign press Escape, go down to the last line of the m
 that opens, which saves, and press Enter. In a game of several players the line that
 leaves is the first. Both ask once more, with the way back chosen: up, then Enter.
 The main menu has no line that ends the program: close the game's window there.
-Closed in a level of the campaign, the game first saves it at its last checkpoint and
-is gone some seconds later.
+Closed in a level of a campaign that you play alone, the game first saves it at its
+last checkpoint and is gone some seconds later. A campaign for several players keeps
+no checkpoint, and the game ends at once.
 @LEAVE@
 If it does not start
 
@@ -340,7 +341,7 @@ players, a gamepad each or the keyboard for one of them:
 
 F11 or Alt and Enter switch to the full screen and back.
 
-The list of all settings is in port/README.md in the source.
+The list of all settings is port/docs/settings.md in the source.
 
 The source
 
@@ -547,8 +548,9 @@ def built_from(commit, command, programs):
         lines += ["with changes since then that are in no commit, so this is a build to try and not", "one to hand on:", ""] + \
             ["    " + name for name in commit.changes[:20]] + \
             (["    and %d more" % (len(commit.changes) - 20)] if len(commit.changes) > 20 else []) + [""]
-    lines += ["To make the same folder, byte for byte, with the same tools (port/README.md lists", "them), in a clone of the "
-              "source:", "", "    git checkout " + commit.name, "    " + command, "",
+    lines += ["To make the same folder, byte for byte, with the same tools",
+              "(port/docs/building.md, \"The tools\"), in a clone of the source:", "",
+              "    git checkout " + commit.name, "    " + command, "",
               "The programs in it, with the SHA-256 of each:", ""]
     lines += ["    %s  %s" % (hashlib.sha256(data).hexdigest(), name) for name, data in programs]
     try:
@@ -727,7 +729,7 @@ def linux_files(program, settings, commit, command, build=None):
     more = sorted(libraries - LINUX_LIBRARIES)
     if more or version > LINUX_VERSION:
         raise Refused("The Linux program does not start on a PC that has only the C library its system came with: it is linked "
-                      "with %s. (port/link/README.md, \"What the folders need\")" % (
+                      "with %s. (port/link/docs/player_folder.md, \"What the folders need\")" % (
                           ", ".join(more) if more else "version 2.%d of it, and 2.%d is the newest that Ubuntu 22.04 and Debian 12 "
                           "both have" % (version, LINUX_VERSION)))
     texts = {PAGE: named(page(LINUX_PAGE, demo_module()), build), LICENCE: (ROOT / "LICENSE").read_text(encoding="utf-8"),
@@ -792,7 +794,8 @@ def pc_check(folder):
 def build_name_of(name):
     """the build's name, as port/window/demo.py takes it"""
     if name is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .()-]{0,39}", name):
-        raise Refused("--build-name is up to 40 letters, digits, spaces, points and hyphens.")
+        raise Refused("--build-name is up to 40 letters, digits, spaces, points, hyphens and round brackets, "
+                      "the first a letter or a digit.")
     return name
 
 

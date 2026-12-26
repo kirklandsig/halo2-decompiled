@@ -1,7 +1,7 @@
-/* port/graphics/host/rules_test.c: a small program that breaks one rule of the public Vulkan specification a run, so
-   that test.py sees the stand-in for the host's loader (vulkan_watch.c) report each of them, and runs that keep them
-   all and must be reported for nothing. It draws nothing of the game, and most of what breaks a rule is recorded and
-   never given to the driver.
+/* port/graphics/host/rules_test.c: a small program that breaks one rule of the public Vulkan specification in each run,
+   so that test.py sees the stand-in for the host's loader (vulkan_watch.c) report it. In a few runs it keeps every rule,
+   and nothing may be reported. It draws nothing of the game, and most of what breaks a rule is recorded and never given
+   to the driver.
 
        rules_test NAME
 
@@ -429,7 +429,8 @@ static void see(VkDeviceMemory memory)
 }
 
 /* what module_of's shader does: nothing; a sum of two floats, plain or marked as a step of its own; a signed remainder;
-   a float held within bounds by the clamp that leaves its answer for no number open, or by the one that does not */
+   a float held within bounds by the clamp that leaves its answer for no number open, or by the one that does not. The
+   plain sum, the remainder and the open clamp must be reported, the other two not */
 enum { NO_STEP, SUM, OWN_SUM, REMAINDER, OPEN_CLAMP, CLAMP };
 
 /* a compute shader with one such step and groups of ACROSS by DOWN, as the words of SPIR-V 1.0; WIDE: it names the
@@ -758,7 +759,7 @@ static void empty_place(void)
 
 /* ---- what a card refuses when the device is opened ---- */
 
-/* (a rule whose list line has no use for its number leaves it alone: VARIANT) */
+/* (VARIANT is the number that the rule's line in the list gives: which of its ways to break it, where it has several) */
 
 /* 64-bit floats in shaders, which a card may not have */
 static void rule_feature_refused(int variant)
@@ -1288,8 +1289,8 @@ static void rule_corners(int variant)
 	printf("result %d\n", (int)vkCreateGraphicsPipelines(device, 0, 1, &info, NULL, &pipeline));
 }
 
-/* memory that is not coherent, flushed for 100 bytes, which are no multiple of any card's pieces; TO_END: flushed to its
-   end, and mapped for 100 bytes alone */
+/* memory that is not coherent, flushed for 100 bytes, where a card may ask for a multiple of 256; TO_END: flushed to
+   its end, and mapped for 100 bytes alone */
 static void rule_stale_askew(int to_end)
 {
 	VkDeviceMemory memory = 0;

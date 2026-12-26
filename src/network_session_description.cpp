@@ -135,6 +135,10 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 	description->privacy = (short)bitstream_read_number(stream, k_privacy_bits);
 	char name[k_description_name_bytes];
 	bitstream_read_buffer(stream, name, k_description_name_bytes * k_stream_bits_per_byte);
+#if GAME_BUILD /* Every sender ends its names. One without an end would be read on past its 32 bytes. */
+	if (name[k_description_name_bytes - 1])
+		return false;
+#endif
 	utf8_string_to_utf16_string(name, (word *)description->name, k_session_description_name_length);
 	bitstream_read_buffer(stream, &description->session_id, k_session_id_bits);
 	bitstream_read_buffer(stream, &description->key, k_session_key_bits);
@@ -167,6 +171,10 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 		s_player_appearance appearance;
 		bitstream_read_buffer(stream, &identifier, k_user_id_bits);
 		bitstream_read_buffer(stream, name_buffer, k_description_name_bytes * k_stream_bits_per_byte);
+#if GAME_BUILD
+		if (name_buffer[k_description_name_bytes - 1])
+			return false;
+#endif
 		long score = bitstream_read_number(stream, k_long_bits);
 		long team = bitstream_read_number(stream, k_description_team_bits);
 		player_appearance_decode(stream, &appearance);

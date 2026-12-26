@@ -26,8 +26,9 @@ static void make_shadow_target(shadow_target *target)
 	target->colour.Format = COLOR_LEVEL;
 }
 
-/* The map drawn as render mode 10 draws it: the depth cleared to 1.0, then a quad at W over the map's left half, with
-   the depth test on w and no colour written */
+/* A map of two depths for the reads: the depth cleared to 1.0, then a quad over the map's left half under the depth test
+   on w, so that its words hold W itself. No colour is written, as in render mode 10; that mode's own depth test, on z,
+   is test_light_pass_depth's */
 static void draw_shadow_quad(shadow_target *target, float w)
 {
 	D3DDevice_SetTexture(0, NULL);
@@ -117,8 +118,8 @@ static void test_shadow_reads(D3DTexture *map)
 }
 
 /* The map drawn again, its quad at w 6000, and read by two draws with no lock between, as the game's light passes do.
-   With the backend on the host device makes the map's raw depths from the depth image once: the second draw reads what
-   the first had made, as the map is unchanged. No image comes to the memory for the reads */
+   On a card with compute shaders the backend makes the map's raw depths from the depth image once: the second draw
+   reads what the first had made, as the map is unchanged. No image comes to the memory for the reads */
 static void test_shadow_map_drawn_again(shadow_target *target, D3DTexture *map)
 {
 	unsigned long raw_before[4], raw_after[4], targets_before[8], targets_after[8];
@@ -205,8 +206,7 @@ static DWORD depth_word(D3DTexture *texture, int x, int y)
 	return word;
 }
 
-/* Whether a depth word holds this depth, or one at most WITHIN from it, and the stencil 0 */
-/* Require a zero stencil byte and a 24-bit depth within the given number of steps of the expected depth. */
+/* Whether a word holds this depth, or one at most WITHIN steps from it, and the stencil 0 */
 static bool depth_near(DWORD word, double depth, double within)
 {
 	double got = (double)(word >> 8);

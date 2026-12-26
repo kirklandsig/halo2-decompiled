@@ -37,12 +37,13 @@ static DWORD const g_width = 640, g_height = 480;
 static DWORD *g_expected;             /* the test's own copy: what each pixel of the frame must be */
 static unsigned char *g_read;         /* the frame as it was last read back from the backend */
 static int g_frames;                  /* presented so far */
+static int g_frame_a_step_apart;      /* the last whose image was one step from the memory in more than a few pixels */
 static bool g_drawing;                /* the backend draws */
 static bool g_checking;               /* and each presented frame is compared with the software path's */
 /* what a card may lack, where the software path or the memory stands in: the exact count of a visibility test's
    pixels, and compute shaders */
 static bool g_counting, g_computing;
-/* filled again for each draw, as the game fills g_render_pixel_shader_definition */
+/* the pixel program of the next draw, filled again for each as the game fills g_render_pixel_shader_definition */
 static D3DPIXELSHADERDEF g_program;
 
 /* ---- the test's own copy ---- */
@@ -183,11 +184,23 @@ static unsigned long frame_apart(int *most)
 	return apart;
 }
 
+/* presents the frame */
+static void end_frame(void)
+{
+	static unsigned long before;
+	unsigned long counts[PORT_VULKAN_PIXEL_COUNTS];
+	D3DDevice_Swap(0);
+	g_frames++;
+	port_vulkan_pixel_counts(counts);
+	if (counts[PORT_VKP_FRAMES_ONE_STEP] != before)
+		g_frame_a_step_apart = g_frames;
+	before = counts[PORT_VKP_FRAMES_ONE_STEP];
+}
+
 /* presents the frame and prints the checksum of the test's copy, which test.py compares with the frame file */
 static void present(void)
 {
-	D3DDevice_Swap(0);
-	g_frames++;
+	end_frame();
 	printf("frame %d %lu %lu %08lx\n", g_frames, (unsigned long)g_width, (unsigned long)g_height,
 		(unsigned long)checksum((unsigned char const *)g_expected, g_width * g_height * 4));
 }
@@ -203,8 +216,9 @@ static void clear(DWORD color)
 
 /* The vertex constants of the loading text, for a 640 x 480 window. render_view_set_constants sets the window's scale
    and its centre (-86 and -85). interface_quad_set_material sets five from 81: four rows that take pixels to -1 .. 1,
-   and the scale of the texture coordinates (1 for a linear texture, one over the size for a swizzled one); and six
-   from 86: a pair of weights for each of three stages, and the shader's own scale, with every offset 0 */
+   less the half pixel that the window's centre adds again, and the scale of the texture coordinates (1 for a linear
+   texture, one over the size for a swizzled one); and six from 86: a pair of weights for each of three stages, and the
+   shader's own scale, with every offset 0 */
 static void set_text_registers(float scale_u, float scale_v)
 {
 	float window[48];

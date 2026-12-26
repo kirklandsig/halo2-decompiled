@@ -35,7 +35,6 @@ import importlib.util
 import os
 import pathlib
 import re
-import subprocess
 import sys
 
 # (other folders' tests load this file by its path)
@@ -49,7 +48,7 @@ from frame_tests import run_frame_tests
 from graphics_tools import (
     GRAPHICS, OUT, ROOT, SOFTWARE_VULKAN_DEVICE, WATCHED, WATCH_FILE, build_device, build_game_sources,
     build_runtime_files, build_test, build_watch, build_window_archive, game_cxx, run, run_host_test, run_test,
-    symbols)
+    run_test_program, symbols)
 from picture_tests import (
     run_combine_test, run_depth_test, run_division_test, run_merge_test, run_outside_test, run_sides_test,
     run_spread_test, run_stipple_test, run_water_test)
@@ -284,13 +283,8 @@ def run_faults_test(objs, log, report):
             env["HALO2_PORT_GRAPHICS"] = "vulkan"
             env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
             env.setdefault("LP_NUM_THREADS", "4")
-        try:
-            p = subprocess.run([str(exe), part], cwd=ROOT, capture_output=True, text=True, errors="replace",
-                               timeout=120, env=env)
-            output, status = p.stdout + "".join("stderr: " + line + "\n" for line in p.stderr.splitlines()), p.returncode
-        except subprocess.TimeoutExpired as e:
-            output = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
-            status = "timeout"
+        output, errors, status = run_test_program([exe, part], env)
+        output += "".join("stderr: " + line + "\n" for line in errors.splitlines())
         (OUT / ("%s-%s-%s.out" % (exe.name, mode, part))).write_text(output)
         return output, status
 
@@ -391,12 +385,7 @@ def run_passed_test(objs, log, report):
             if setting not in (None, "0", "1"):
                 for old in (pathlib.Path(setting), pathlib.Path(setting + ".part"), pathlib.Path(setting + ".last")):
                     old.unlink(missing_ok=True)
-            try:
-                p = subprocess.run([str(exe), word], cwd=ROOT, capture_output=True, text=True, errors="replace",
-                                   timeout=120, env=env)
-                runs[name] = (p.stdout, p.stderr, p.returncode)
-            except subprocess.TimeoutExpired:
-                runs[name] = ("", "", "timeout")
+            runs[name] = run_test_program([exe, word], env)
             (OUT / ("%s-%s-%s.out" % (exe.name, mode, name))).write_text(
                 runs[name][0] + "".join("stderr: " + line + "\n" for line in runs[name][1].splitlines()))
         if mode == "vulkan" and not any("\nbackend vulkan" in "\n" + out for out, _, _ in runs.values()):

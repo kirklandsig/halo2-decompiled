@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""port/online/menu_run_test.py: test --windows-desktop without Wine or game data.
+"""port/online/menu_run_test.py: test the report's online service calls, and --windows-desktop without Wine or game data.
 A stand-in for Wine's explorer reads the desktop name, size and batch file
 from its command line. It starts a program that outlives the launcher.
 The runner must find that program and collect its output and exit status.
@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
@@ -23,6 +24,7 @@ sys.path.insert(0, HERE)
 sys.path.append(os.path.dirname(HERE))
 import link                                       # noqa: E402  (port/link.py)
 import menu_copies                                # noqa: E402
+import menu_report                                # noqa: E402
 
 FAKE_WINE = r'''#!%s
 import os, re, subprocess, sys
@@ -123,12 +125,23 @@ def the_option_is_refused_where_it_means_nothing(link, d):
         assert p.returncode and words in p.stderr, (more, p.returncode, p.stderr[-400:])
 
 
+def a_caller_gets_its_own_calls(link, d):
+    """The trace's number is the function's, whoever calls it. A second caller of it is not given the first one's calls."""
+    line = "port online: call %s from 0x%08x, call %d, at 5 ms"
+    calls = [("often", 0x1001, n) for n in list(range(1, 17)) + [32, 64]] + [("often", 0x2001, 128)] + \
+        [("seldom", 0x1001, n) for n in range(1, 10)] + [("seldom", 0x2001, 10)]
+    copy = types.SimpleNamespace(lines=[(float(i), line % call) for i, call in enumerate(calls)], moved=lambda: 0)
+    names = types.SimpleNamespace(where=lambda at: {0x1000: "one", 0x2000: "two"}[at])
+    got = [" ".join(row.split()[2:]) for row in menu_report.summarise_calls(copy, names)[1:]]
+    assert got == ["often 18 (128+ in all) from one", "often 1 (128+ in all) from two", "seldom 9 from one", "seldom 1 from two"], got
+
+
 def main():
     link.child_subreaper(True)      # (as menu_run.py does, so a program's memory can be read)
     failed = 0
     with tempfile.TemporaryDirectory() as d:
         for check in (a_copy_runs_on_its_own_desktop, a_program_that_never_starts_ends_the_copy,
-                      the_option_is_refused_where_it_means_nothing):
+                      the_option_is_refused_where_it_means_nothing, a_caller_gets_its_own_calls):
             try:
                 check(link, d)
                 print("ok      " + check.__name__)

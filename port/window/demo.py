@@ -33,7 +33,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "port" / "window"))
-from demo_cards import CARD_SETTING, device_choice, graphics_devices, graphics_said, print_cards  # noqa: E402
+from demo_cards import CARD_SETTING, device_taken, graphics_devices, graphics_said, print_cards  # noqa: E402
 from demo_drives import (
     KEPT_DRIVES, drives_said, drives_shown, drives_summary, drives_text, games_on, hold_drives, processes_text)  # noqa: E402
 from demo_library import SILENT_DRIVERS, WINDOW_LIBRARY_ADVICE, library_said, window_library  # noqa: E402
@@ -264,7 +264,8 @@ def make_windows_folder(args, sound):
             return 2
     name = args.build_name
     if name is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .()-]{0,39}", name):
-        print("demo.py: --build-name is up to 40 letters, digits, spaces, points and hyphens", file=sys.stderr)
+        print("demo.py: --build-name is up to 40 letters, digits, spaces, points, hyphens and round brackets, the first a "
+              "letter or a digit", file=sys.stderr)
         return 2
     out = ROOT / "build" / "port" / args.tag
     image = out / "windows" / WINDOWS_IMAGE
@@ -477,8 +478,8 @@ def check_display(args, env, linux_runs):
 
 
 def choose_card(args, env, settings, linux_runs):
-    """What will draw the game, asked of the host's Vulkan loader before anything is built, and the device named in
-    SETTINGS where the game is not to choose: (the words on it, the notes)."""
+    """What will draw the game, asked of the host's Vulkan loader before anything is built: (the words on it, the notes).
+    --card is put into SETTINGS. Without it the game chooses, and goes on with another card where the first fails."""
     if args.graphics != "vulkan":
         return "the port's own software path, on the processor (--graphics software)", []
     if args.card:
@@ -488,10 +489,8 @@ def choose_card(args, env, settings, linux_runs):
             "is printed after the run" % (", for a device named %s" % args.card if args.card else ""), []
     wanted = settings.get(CARD_SETTING, env.get(CARD_SETTING, ""))
     devices, why = graphics_devices(dict(env, **settings))
-    taken, named = device_choice(devices, wanted) if devices else (None, None)
-    if named:
-        settings[CARD_SETTING] = named
-    line, notes, stops = graphics_said(devices, why, taken, named, wanted)
+    taken = device_taken(devices, wanted) if devices else None
+    line, notes, stops = graphics_said(devices, why, taken, wanted)
     if stops and not args.dry_run:
         raise Refused("%s, so nothing was built or started: the game would fall back to its own software path, its "
                       "slowest. Give --card another name, or leave it (and %s) out" % (line, CARD_SETTING))
@@ -584,7 +583,7 @@ def build_and_run(args):
 
     env, settings, removed = run_settings(args, data, sound, values)
     check_display(args, env, linux_runs)
-    # the window library's 32-bit form (the Windows program uses its system's own calls where it has none)
+    # the window library's 32-bit form (the Windows program uses its system's own calls)
     library, library_why = window_library(env) if linux_runs else (None, None)
     if library_why is not None and not args.dry_run:
         raise Refused("the window could not open in this run, so nothing was built or started: %s.\n%s" % (

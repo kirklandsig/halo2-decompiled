@@ -501,7 +501,7 @@ def components(succ):
 
 def function_loops(name, code):
     """[(kind, function, address, instructions, listing)] for one function,
-    and the number of entry walks that gave up."""
+    and the number of loops it gave up on."""
     index = dict((a, i) for i, (a, m, o) in enumerate(code))
     succ = []
     for i, (a, m, ops) in enumerate(code):
@@ -533,20 +533,22 @@ def function_loops(name, code):
         # start at the first instruction in the listing for this loop.
         entries = [i for i in loop if i == 0 or any(b not in inside for b in before[i]) or not before[i] or
                    code[i - 1][1].startswith("call")]
-        kind = None
+        kind, given_up = None, False
         for e in (entries or loop[:1]):
             walk = Walk(code, succ, joins, loop, e).run()
-            gave_up += walk.gave_up
+            given_up |= walk.gave_up
             if walk.found == "endless" or (walk.found and kind is None):
                 kind = walk.found
         if kind:
             rows.append((kind, name, code[loop[0]][0], len(loop),
                          " | ".join((code[i][1] + " " + ",".join(code[i][2])).strip() for i in loop[:16])))
+        elif given_up:
+            gave_up += 1
     return rows, gave_up
 
 
 def object_loops(path, objdump="objdump"):
-    """Return the object's loop rows and the number of entry walks that gave up."""
+    """Return the object's loop rows and the number of loops it gave up on."""
     p = subprocess.run([objdump, "-d", "--no-show-raw-insn", str(path)], capture_output=True, text=True,
                        errors="replace")
     rows, gave_up, name, code = [], 0, None, []
@@ -589,7 +591,7 @@ def reader(objdump="objdump"):
 
 def scan(paths, jobs=8, objdump="objdump", kept=None):
     """Return (results, number of objects served from the cache).
-    Each result is (object path, rows, number of entry walks that gave up),
+    Each result is (object path, rows, number of loops it gave up on),
     in input order. If supplied, kept is the cache file to read and update."""
     paths = [str(p) for p in paths]
     by, before = reader(objdump), {}

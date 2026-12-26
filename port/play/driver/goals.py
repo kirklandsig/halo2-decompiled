@@ -214,8 +214,8 @@ class Goals:
 
     def hold(self, goal, tick):
         """What the walk at a volume behind a door waits for, or None to walk. A level's doors are told by goal in its
-        own file (DOORS): (the reads of its global or its devices, whether they say that it is open or None where they
-        are not read, the ticks it is waited for at the most, and the words for it)."""
+        own file (DOORS). Each gives (whether it is open, or None where that is not read; the ticks it is waited for at
+        the most, or None for no end; the words for the log; the ticks to which they round the wait down)."""
         s, door = self.s, levels.DOORS.get(goal)
         since = tick - s["passed"][-1][1] if s.get("passed") else 0
         if door is None or s.get("hold_open") == goal:

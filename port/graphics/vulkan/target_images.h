@@ -10,7 +10,8 @@ static void port_vk_image_destroy(struct port_vulkan_image *image)
 	int i;
 	if (!image->used)
 		return;
-	/* nothing recorded may still name it */
+	/* nothing recorded may still name it. (Whether the wait ended well is not asked: a card that is lost or short of
+	   memory works on nothing after it, and what a card that hangs still has is only forgotten: port_vk_leave_all) */
 	port_vk_flush(PORT_DRAIN_IMAGE);
 	/* nor a texture read from it (its views) */
 	port_vk_textures_forget(image);
@@ -154,11 +155,9 @@ static int port_vk_image_staging(struct port_vulkan_image *image)
 	return 1;
 }
 
-/* a target's image, not filled yet; 0 where there is no room for it or its
-   buffer (the caller destroys what was made) */
-/* Set up an empty target image. In check mode, shadow keeps a copy of
-   the game's pixels for comparison. On failure the caller destroys
-   the partially built image. */
+/* A target's image, not filled yet; with the check also room for the copy of the
+   game's pixels that it is compared with (shadow). 0 where there is no memory for all
+   of it: the caller then destroys what was made */
 static int port_vk_image_create(struct port_vulkan_image *image, struct port_target const *target)
 {
 	uint32_t const format = target->depth ? port_vk_depth_format : VK_FORMAT_B8G8R8A8_UNORM;

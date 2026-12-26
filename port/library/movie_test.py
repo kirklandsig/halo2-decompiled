@@ -633,19 +633,22 @@ def run_cases(cases, check, play, films, drive, mac):
           device.get("open") == "0" and said.get("memory", {}).get("held") == "0")
 
     # ---- the picture's place ----
-    said = play(plain, "samples=1", "pitch=400", "x=5", "y=3", "rows=60", "skip=6")
+    whole_pictures = {p["number"]: p["sum"] for p in play(plain, "samples=1", "skip=6")["pictures"]}
+
+    def in_place(said):
+        """whether six pictures were shown, each pixel of them as on a surface of the film's own size, and nothing beside"""
+        return len(said["pictures"]) == 6 and all(
+            p["kept"] == "1" and p["pixels"] == scene_pixels(int(p["number"]) - 1) and
+            p["sum"] == whole_pictures.get(p["number"]) for p in said["pictures"])
     check("a wider surface, the film at column 5 and row 3: every pixel in its place, nothing beside it",
-          len(said["pictures"]) == 6 and all(p["kept"] == "1" and p["pixels"] == scene_pixels(int(p["number"]) - 1)
-                                             for p in said["pictures"]))
+          in_place(play(plain, "samples=1", "pitch=400", "x=5", "y=3", "rows=60", "skip=6")))
     said = play(plain, "samples=1", "pitch=128", "x=-8", "y=-8", "rows=20", "skip=6")
     seen = [p if index % 4 < 2 and index // 4 < 2 else "-" for index, p in enumerate(scene_pixels(0))]
     check("a surface smaller than the film, the film's corner outside it: only what fits is written",
           len(said["pictures"]) == 6 and all(p["kept"] == "1" for p in said["pictures"]) and
           said["pictures"][0]["pixels"] == seen)
-    said = play(plain, "samples=1", "pitch=-256", "skip=6")
     check("rows that run upwards in memory (a pitch below zero) are written upwards",
-          len(said["pictures"]) == 6 and all(p["kept"] == "1" and p["pixels"] == scene_pixels(int(p["number"]) - 1)
-                                             for p in said["pictures"]))
+          in_place(play(plain, "samples=1", "pitch=-256", "skip=6")))
 
     # ---- other shapes of film ----
     luma = [[(FILL, 50 + 10 * bx + 30 * by) for bx in range(5)] for by in range(3)]

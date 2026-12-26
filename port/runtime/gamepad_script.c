@@ -11,7 +11,6 @@
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
-int __cdecl ferror(FILE *file); /* (the C library's; the host layer has not needed it) */
 #else
 #define _GNU_SOURCE
 #include <errno.h>
@@ -140,6 +139,7 @@ struct port_script_step
 	int wait_row, maybe;
 	double waits_since; /* the first look at it, in seconds; 0 before */
 	int told;           /* how often the log has said what it waits for */
+	int waited;      /* it was due before a tap was over (port_script_step_waits) */
 	int made;
 	int dropped;     /* made by a drop, or passed over: nothing done */
 	/* when it was made, on each clock (a level step's ticks: its level's
@@ -830,10 +830,12 @@ struct port_script_state
 static struct port_script_state port_script_pads[PORT_SCRIPT_PADS];
 /* the taps, for each pad: the lines of the buttons still down until the
    game's read (by button, 0 for none; a line, not a step, since a followed
-   file's steps move when they grow), and whether the release of the last
-   ones waits for a read too (a next tap waits for it) */
+   file's steps move when they grow), and the buttons, by bit, of the last
+   ones whose release waits for a read too (a next tap waits for it, and so
+   does a press of the same button) */
 static int port_script_tapped[PORT_SCRIPT_PADS][PORT_SCRIPT_BUTTONS];
-static int port_script_taps_down[PORT_SCRIPT_PADS], port_script_release_unread[PORT_SCRIPT_PADS];
+static int port_script_taps_down[PORT_SCRIPT_PADS];
+static unsigned port_script_release_unread[PORT_SCRIPT_PADS];
 
 /* a focus step's order: this pad's direction pad brings the focus of this
    screen's list to this row; its line, 0 for no order */
@@ -1352,19 +1354,29 @@ static int port_script_tap_waits(int pad)
 	return port_script_pads[pad].plugged && (port_script_taps_down[pad] || port_script_release_unread[pad]);
 }
 
-/* whether a tap among the steps of CLOCK's time AT has to wait: the last one
-   on its pad is not pressed, released and read yet */
-static int port_script_taps_wait(const struct port_script *script, int clock, double at)
+/* whether a step has to wait for the last tap on its pad to be pressed,
+   released and read: a tap does, and a press of the same button, which the
+   tap's release would end */
+static int port_script_step_waits(const struct port_script_step *step)
 {
-	int i;
+	const int pad = step->pad;
+	if (step->action == PORT_SCRIPT_DOWN)
+		return port_script_pads[pad].plugged &&
+			(port_script_tapped[pad][step->button] || port_script_release_unread[pad] >> step->button & 1);
+	return step->action == PORT_SCRIPT_TAP && port_script_tap_waits(pad);
+}
+
+/* whether one of the steps of CLOCK's time AT has to wait for a tap */
+static int port_script_taps_wait(struct port_script *script, int clock, double at)
+{
+	int i, waits = 0;
 	for (i = port_script_first; i < script->count; i++)
 	{
-		const struct port_script_step *step = &script->steps[i];
-		if (!step->made && step->resolved && step->clock == clock && step->at == at && step->action == PORT_SCRIPT_TAP &&
-			port_script_tap_waits(step->pad))
-			return 1;
+		struct port_script_step *step = &script->steps[i];
+		if (!step->made && step->resolved && step->clock == clock && step->at == at && port_script_step_waits(step))
+			waits = step->waited = 1;
 	}
-	return 0;
+	return waits;
 }
 
 /* the log's line for a step just made: when, by the clock or the wait it was
@@ -1434,6 +1446,12 @@ static int port_script_make(struct port_script *script, int at, double now)
 	port_script_note_made(step, now);
 	if (step->clock == PORT_SCRIPT_LEVELS)
 		step->made_at[PORT_SCRIPT_TICKS] = port_script_level_base;
+	if (step->waited && at + 1 < script->count && step[1].line == step->line)
+	{
+		/* a press that had to wait keeps its whole hold: its release counts from here */
+		step[1].at = step->made_at[step[1].clock] + (step[1].resolved ? step[1].at - step->at : step[1].offset);
+		step[1].resolved = 1;
+	}
 	port_script_count_taps(step);
 	return sends;
 }
@@ -1510,9 +1528,9 @@ static void port_script_taps(void)
 					fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d): %s up (read by the game)\n",
 						port_script_now(), port_script_tapped[pad][b], port_script_buttons[b].name);
 				port_script_tapped[pad][b] = 0;
+				port_script_release_unread[pad] |= 1u << b;
 			}
 			port_script_taps_down[pad] = 0;
-			port_script_release_unread[pad] = 1;
 			port_script_send(pad);
 		}
 		else if (port_script_release_unread[pad] && port_gamepad_state_read(pad))

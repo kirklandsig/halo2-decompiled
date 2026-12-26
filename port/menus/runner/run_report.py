@@ -5,8 +5,14 @@ import re
 
 from runner.gamepads import PADS
 
-# The runtime uses this phrase when a falling tick count reveals a level change between two readings.
+# The runtime uses these phrases when the tick count falls between two readings: another level has begun, or the game
+# has restored the state it saved at the level's start, as it does after an opening scene.
 RUNTIME_LEVEL_COUNT = "the last level's end not seen"
+RUNTIME_LEVEL_RESTORED = "a state saved at the level's start restored"
+# How the runtime counted a level, for the report's line on the level mark.
+LEVEL_COUNTED = {"tick back": "by its tick count gone back, the last level's end not seen",
+                 "restored": "by its tick count gone back to the state saved at its start",
+                 "seen": "when it saw the time globals set up"}
 RUNTIME_LEVEL_RE = re.compile(r"^(?P<own>[\d.]+) s: level (?P<level>\d+) began \((?P<how>.*)\) "
                               r"\(at (?P<run>[\d.]+) s of the run\)$")
 PAD_PREFIX_RE = re.compile(r"^pad (?P<n>[1-4]): (?P<what>.*)$")     # a step of another gamepad in the runtime's log
@@ -14,13 +20,15 @@ PAD_PREFIX_RE = re.compile(r"^pad (?P<n>[1-4]): (?P<what>.*)$")     # a step of 
 
 def runtime_levels(report):
     """Return [run second, level number, how] for each level start in the report.
-    HOW is 'tick back' when the runtime missed the previous level's end, 'seen' otherwise."""
+    HOW is 'tick back' when the runtime missed the previous level's end, 'restored' when the level began again from the
+    state saved at its start, 'seen' otherwise."""
     out = []
     for p in report.get("summary", {}).get("gamepad", []):
         m = RUNTIME_LEVEL_RE.match(p.get("what", "")) if "line" not in p else None
         if m:
             out.append([float(m.group("run")), int(m.group("level")),
-                        "tick back" if RUNTIME_LEVEL_COUNT in m.group("how") else "seen"])
+                        "tick back" if RUNTIME_LEVEL_COUNT in m.group("how") else
+                        "restored" if RUNTIME_LEVEL_RESTORED in m.group("how") else "seen"])
     return out
 
 
@@ -45,9 +53,7 @@ def level_mark_words(runtime, mark, after):
         text += " at level %d's tick %s" % (mark["level"], mark.get("tick"))
         how = next((h for at, n, h in runtime if n == mark["level"]), None)
         if how:
-            text += " (the runtime counted that level %s)" % (
-                "by its tick count gone back, the last level's end not seen" if how == "tick back"
-                else "when it saw the time globals set up")
+            text += " (the runtime counted that level %s)" % LEVEL_COUNTED[how]
     return text
 
 

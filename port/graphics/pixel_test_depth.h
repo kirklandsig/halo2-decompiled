@@ -196,7 +196,7 @@ static void test_visibility_tests(void)
 		}
 	}
 	TEST_CHECK("pixel", "each visibility test's result is the pixels its draw passed the depth test with (60,800 "
-		"and, with the stencil on, 2,800), read in either order; a draw after the end adds none", counted);
+		"and, with the stencil on, 2,800), read in the other order than they ended; a draw after the end adds none", counted);
 	depth_kept = depth_kept && port_backend_read_depth_buffer(depth_after, bytes) == bytes &&
 		memcmp(depth_before, depth_after, bytes) == 0;
 	TEST_CHECK("pixel", "the visibility tests' draws (no colour, no depth write) leave every pixel and depth word "
@@ -247,8 +247,8 @@ static void test_depth_offset(void)
 	D3DDevice_SetRenderState(D3DRS_SOLIDOFFSETENABLE, 0);
 	quad(530, 30, 610, 110, 6150, 6150, 0xffffffff);
 	TEST_CHECK("pixel", "the depth offset with the depth test on w (decal_layer_set_render_state: -200.0, the slope "
-		"0.0): what lies 150 steps behind a surface is drawn on it, what lies 250 behind is not, and neither once "
-		"the offset is off", drawn_as_expected("depth offset on w"));
+		"0.0): what lies 150 steps behind a surface is drawn on it, but not once the offset is off, and what lies "
+		"250 behind is not", drawn_as_expected("depth offset on w"));
 	/* the offset is exact to the step, near and far, on both depth formats: over floors at five w a mark 200 steps
 	   behind is drawn, as its word is then the floor's, and one 201 behind is not. (No floor lies past w 2^22, where a
 	   float's reciprocal of a reciprocal is no longer exact to a step) */

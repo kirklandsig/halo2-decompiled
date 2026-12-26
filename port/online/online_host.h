@@ -301,8 +301,10 @@ int PORT_NET_CALL port_online_account(int index, char *name);
      each network once. 255.255.255.255 when there is none.
    - PORT_ONLINE_LINK_BASES: the port bases of other copies of the port a
      broadcast reaches as well, a list of numbers separated by commas.
-   A broadcast always reaches this copy's own base, as a console hears its
-   own broadcasts, and, from a base the port chose, the default one.
+   At each address a broadcast is for this copy's own base, since a console
+   hears its own broadcasts, and, from a base the port chose, for the default
+   one. With PORT_ONLINE_BROADCAST it goes to the named addresses alone, so this
+   PC hears its own only when one of them is its own.
    port_net_broadcast gives each address (4 bytes, network order) with
    each base, this copy's own first, at most room of them; it returns how
    many it gave, or -1 when there is no host address (the link is down). */

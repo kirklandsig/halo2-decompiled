@@ -299,8 +299,8 @@ class WindowsLink:
 def compare_programs(link, pairs):
     """Compare pairs of Linux and Windows game objects with port/link/two_programs_test.py.
     Different library calls can change rounding. Unoptimised builds also reveal changes in call order.
-    Either difference can make a network game drift apart. Record warnings in link.differ and return
-    the summary lines. These warnings do not fail the link."""
+    Either difference can make a network game drift apart. Record the differences in link.differ, from which
+    report.end_status takes the link's status, and return the summary lines."""
     pairs = [(str(a), str(b)) for a, b in pairs if a.exists() and b.exists()]
     if not pairs:
         return []

@@ -158,9 +158,7 @@ int PORT_NET_CALL port_net_wait(int count, const int *sockets, const unsigned ch
 
 /* ---- the settings for broadcasts ---- */
 
-/* says that a list has parts that do not read, once for each list. What stands
-   in them is the player's own and is not told */
-static void port_net_report_unread(int *said, const char *setting, int parts, const char *wanted)
+void port_net_report_unread(int *said, const char *setting, int parts, const char *wanted)
 {
 	if (*said || !parts)
 		return;

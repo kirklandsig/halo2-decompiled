@@ -3,11 +3,11 @@
    (port_sampler_decode, the software path's reads).
 
    Random bytes are read as every format, swizzled and in rows, as flat textures,
-   cube maps and a volume's first slice, at every level and size, odd ones too. Each
-   byte over its format's steps has to be the value, bit for bit; a format with no
-   such bytes must say so and write nothing. The images of bytes and of fours are
-   made from the same texels. The counts follow on a line of their own, with the time
-   a texel took each way. */
+   cube maps and a volume's first slice, at every level, with sizes that are no power
+   of two among them. A byte divided by its channel's steps has to be the value, bit
+   for bit; a format with no such bytes must say so and write nothing. The two images
+   made for the card, texel by texel and in groups of four, must hold these texels.
+   The counts follow on a line of their own, with the time a texel took each way. */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -268,8 +268,8 @@ static void random_textures(void)
 		sums.images == sums.levels - sums.refused && !sums.different);
 }
 
-/* Check which textures each byte reader refuses. The column table
-   can still decode the last case, a swizzled level seven texels wide. */
+/* Which textures each byte reader refuses. The last case, a swizzled level seven
+   texels wide, is read by port_sampler_decode_bytes alone. */
 static void byte_reader_limits(void)
 {
 	struct port_sampler s;

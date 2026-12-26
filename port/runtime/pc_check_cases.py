@@ -101,7 +101,7 @@ CASES = [
         "settings": ["HKLM|%s|Value|Deny" % MICROPHONE] + OTHER_RULES, "PORT_PC_CHECK_NETWORK": "tunnel",
         "PORT_PC_CHECK_PC": "japanese pad-still deaf"},
      ["passed:This is test build 4.", "to know:The way out of this PC is a tunnel (a VPN)", "The microphone is switched off for programs",
-      "to know:Windows's firewall has no rule for the game's program yet.",
+      "to know:Windows's firewall has no rule for the game's program yet. It asks when you start the game for the first time",
       "to know:A keyboard layout of this PC writes in a window of its own", "1 of them did not take a speed for the motors",
       "Ctrl+C did not end a program of the port as it should (status 4c)", "spared:21"], ["keys", "break"]),
     ("an older build's program, and a last game that stopped at a fault", {"build": ("test build 4", "test build 5"), "log": LOG_START + LOG_CARD + LOG_FAULT, "folder": "names left"},

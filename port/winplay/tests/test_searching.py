@@ -59,7 +59,7 @@ class DeckWorld(WallWorld):
 @check
 def level_stair():
     """The finer search near a box on another floor (the stand-in level stair_level(), whose stair is open toward the
-    platform: the next level's is not, and the stand-in that has its shape is strip_level(), in level_way): the wide search
+    platform: the next level's is not, and the stand-in that has its shape is test_ways.py's strip_level()): the wide search
     brings the player near the box, the finer one finds the stair's foot, the flights are climbed by steps the same way while
     the unit rises, and the wait passes, from three places of the search's first cell and with three widths of the wide grid;
     the report says so. Without the finer search the same level is not passed from the first of

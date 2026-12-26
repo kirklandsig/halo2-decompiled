@@ -76,7 +76,7 @@ talker's place.
 | `voice_speakers_test_stand_in.c` | Stands in for the sound device's voice source in these programs, which link no sound device. |
 | `online_host_test.py`, `online_host_test.c` | Several copies on one PC choose their ports. |
 | `changing_network_test.py`, `.cpp`, `changing_network_test_host.c` | A network that changes, and one that a stranger fills, on made-up cards. |
-| `headset_server_test.py`, `.c`, `headset_server_test_stand_in.c` | A sound server that comes and goes. |
+| `headset_server_test.py`, `.c`, `headset_server_test_stand_in.c`, `microphone_test.c` | A sound server that comes and goes; what the microphone takes for speech. |
 | `menu_pad_test.c` | The scripted gamepads. |
 
 | Tests of the whole game | |
@@ -129,7 +129,7 @@ the machine. Output goes to `build/port/TAG/`.
 | `online_host_test.py` | Two, three and four copies on one PC wait until all have chosen their ports, then take them; one that finds no ports says so once; the highest base a setting may name; what a copy says of a headset that lacks an end, and of a list of addresses or bases that it cannot read whole; and the ports that the tests take. | Linux with user namespaces |
 | `fault_report_test.py` | A fault on the main thread, on another one, and where a stack has run out: the whole-game tests report each and end with their own status. | Linux |
 | `changing_network_test.py` | 19 parts, 20 seconds: every set of ports taken, and one port of the copy's own; which card is taken; a VPN started after the game; whom the PC's other addresses are told; a cable out, another address, a network away for 1.5 to 13 seconds; a datagram that comes twice or to the wrong machine; a session that names no machine; floods. | Linux with user namespaces |
-| `headset_server_test.py` | The sound server starts after the game, goes and comes back: the headset plays and records again, and sends nothing of a room in which nobody speaks. | Linux |
+| `headset_server_test.py` | The sound server starts after the game, goes and comes back: the headset plays and records again, and sends nothing of a room in which nobody speaks, nor when its mute switch goes off again. | Linux |
 | `full_house_compare_test.py` | Made-up lists with a fault each: the comparison of the copies finds every one. | nothing |
 | `full_house_plans_test.py` | A made-up world without the game: every vehicle is laid on its roof in turn, a driver who is stuck backs off, and every copy hears of a meeting, whichever copy leads. | Linux |
 | `system_link_game_parts_test.py` | The whole-game tests' frame makes the calls of the game's own main loop, in its order; and in a made-up world without the game: a copy that never comes, a frame that takes seconds, a full disk and a game too long for its samples are told of. | Linux |

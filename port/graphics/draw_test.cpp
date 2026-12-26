@@ -1109,9 +1109,8 @@ static void totals_and_release(void)
 			: total.backend == 0 && total.software > 300 && total.pixels > 300000);
 	unsigned long counts[8];
 	port_backend_counts(counts);
-	TEST_CHECK("draw", "with the check, every presented frame's image was compared with the memory: none differed, "
-		"at most the frame of triangles anywhere by one step in a few blended pixels",
-		counts[6] == (g_checking ? (unsigned long)g_frames : 0) && counts[7] == 0 && total.near <= (g_checking ? 1u : 0u));
+	TEST_CHECK("draw", "with the check, every presented frame's image was compared with the memory: none differed",
+		counts[6] == (g_checking ? (unsigned long)g_frames : 0) && counts[7] == 0 && total.near == 0);
 	D3DResource_Release(g_back);
 	D3DResource_Release(g_depth);
 	D3DDevice_Release();

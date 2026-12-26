@@ -96,7 +96,7 @@ static void test_special_arguments(void)
 	check(!wrong, "nought, the infinite, the tiny and what is not a number");
 }
 
-/* the flag in xmmintrin.h, which chooses between the table and the instruction */
+/* _mm_rsqrt_ss (xmmintrin.h) takes the table with the flag and the instruction without it, and leaves the other lanes */
 static void test_flag(void)
 {
 	int wrong = 0;

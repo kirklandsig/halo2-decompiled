@@ -701,7 +701,7 @@ class Program:
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Find variables reached past their end through their address.")
+    ap = argparse.ArgumentParser(description="Find variables reached outside their bounds through their address.")
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--names", metavar="FILE", help="write the names the files disagree about to FILE")
     ap.add_argument("commands")

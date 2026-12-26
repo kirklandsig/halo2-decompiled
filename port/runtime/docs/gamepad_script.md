@@ -43,7 +43,8 @@ Buttons: `a-button`, `b-button`, `x-button`, `y-button`, `black-button`, `white-
 | `now`, `now+N` | from the moment the line was read, on any of the three clocks |
 
 - **Steps** at one time reach the game as one state. The log has each as it is made, and each line that cannot be read.
-- **`tap`** is down for exactly one of the game's reads. Taps on one pad wait for each other.
+- **`tap`** is down for exactly one of the game's reads. Taps on one pad wait for each other. A `press` or `down` of
+  the same button waits until the game has read the tap's release, and the press then has its whole hold.
 - **`focus ROW`** taps the direction pad up or down to reach that row. It waits for a row that is missing and
   moves the focus back if the game moves it. It stops when the screen changes or the pad takes a step other than `mark`.
 - **A screen** counts by the game's own rule: not while it opens or closes, nor behind a dialog or a

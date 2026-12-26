@@ -17,8 +17,8 @@ LOOPS_KEPT_FILE = "loops-kept.json"          # port/link/loops.py --kept: each o
 
 
 def loop_rows(objects, out, jobs, reuse=False):
-    """Run port/link/loops.py on (source, object) pairs. Return (rows, number of loops it gave up on)
-    or (None, reason). Each row holds (kind, source, function, address, instruction count, listing).
+    """Run port/link/loops.py on (source, object) pairs. Return (rows, None) or (None, reason).
+    Each row holds (kind, source, function, address, instruction count, listing).
     With reuse, unchanged objects keep their previous results."""
     by_path = dict((obj, src) for src, obj in objects)
     (out / "loops.rsp").write_text("".join(o + "\n" for _, o in objects))
@@ -33,8 +33,7 @@ def loop_rows(objects, out, jobs, reuse=False):
     for line in p.stdout.splitlines()[1:]:
         kind, obj, function, at, n, text = line.split("\t", 5)
         rows.append((kind, by_path.get(obj, obj), function, at, n, text))
-    m = re.search(r"(\d+) loops grow", p.stderr)
-    return sorted(rows), int(m.group(1)) if m else 0
+    return sorted(rows), None
 
 
 def reach_commands(built, compile_cmd, port_built):
@@ -203,7 +202,7 @@ def list_reach(link):
     link.list("reach.tsv", ("kind", "access", "file", "function", "variable", "size", "reached", "at", "calls",
                             "after it in the image", "in the known list"), listed)
     link.tell("loops", "variables reached past their end through their address: locals and by-value parameters %d written, %d "
-              "read; globals %d written, %d read, %d of these %d with other variables after them than in the game (reach.tsv; "
+              "read; globals %d written, %d read, %d of these %d not shown to have the game's variables after them (reach.tsv; "
               "%s); %s" % (
                   seen[(False, "write")], seen[(False, "read")], seen[(True, "write")], seen[(True, "read")], unconfirmed,
                   seen[(True, "write")] + seen[(True, "read")], note, reach_known_note(state, known) if known is not None else
@@ -215,9 +214,9 @@ def list_loops(link):
     Returns the rows, or None."""
     if not link.args.loops and (not link.args.game_opt or link.args.no_loops):
         return None
-    rows, gave_up = loop_rows([(r["file"], r["object"]) for r in link.built], link.out, link.args.jobs, link.args.reuse)
+    rows, why_not = loop_rows([(r["file"], r["object"]) for r in link.built], link.out, link.args.jobs, link.args.reuse)
     if rows is None:
-        link.tell("loops", "loops: not listed (%s)" % gave_up)
+        link.tell("loops", "loops: not listed (%s)" % why_not)
         return None
     plain, kinds = demangle_all(set(r[2] for r in rows)), collections.Counter(r[0] for r in rows)
     link.list("loops.tsv", ("kind", "file", "function", "mangled", "at", "instructions", "listing"), (

@@ -236,7 +236,7 @@ def pack_lines(first, packs):
 
 
 # with a folder for packs and none in it, with those of the first kind, with those of the second too, and with more than
-# the menu has places for
+# the menu has places for: 38, and one of the 60 maps takes the place of one on the test's disc
 PACK_LINES = [
     [NO_PACKS_LINE],
     pack_lines("13 found with 8 maps, 2 of them good." + HIDES_ONE + " Something is wrong with 4 of the packs, and the menu "
@@ -244,7 +244,7 @@ PACK_LINES = [
     pack_lines("20 found with 20 maps, 14 of them good." + HIDES_ONE + " Something is wrong with 8 of the packs, and the menu "
                "says so.", FIRST_PACKS + LATER_PACKS + SAME_PACK)]
 MANY_FIRST = re.compile(r"60 found with 60 maps, 54 of them good\." + re.escape(HIDES_ONE) + r" The menu has 38 places for "
-                        r"them, and none for 22\. Something is wrong with 8 of the packs, and the menu says so\. (\d+) lines "
+                        r"them, and none for 21\. Something is wrong with 8 of the packs, and the menu says so\. (\d+) lines "
                         r"on them are left out here\.")
 
 
@@ -285,6 +285,7 @@ DRIVES_LINES = {
         ("forbidden", "the game may not write in ", ", where it keeps its settings and its copies of the maps."),
         ("forbidden", "the game may not write in ", ", so it can keep no profile and no saved game, "),
         ("held", "a file in ", " could not be opened for writing: another program holds it, "),
+        ("unlisted", "a file in ", " could not be opened for reading: another program holds it, or your account has no right to it."),
         ("failing", "", " cannot be read: "),
         (None, "-- the folder is there now", ""),
         ("copy", "the folder of your copy of the game, ", ", is no longer there: its drive was unplugged, "),
@@ -342,8 +343,8 @@ DRIVES_STATUS = {"second": 2, "second-saves": 2, "second-maps": 2}
 
 def make_drives_folders(root, stem):
     """the folders drives_test.cpp reads: files on a full device, a folder
-    nobody may write in, a file nobody may open, a file that cannot be read,
-    and saved games"""
+    nobody may write in, a file nobody may open, a folder and a file that
+    cannot be read, and saved games"""
     if stem != "drives_test":
         return
     for name in ("full", "forbidden", "held", "shut", "failing"):
@@ -355,6 +356,8 @@ def make_drives_folders(root, stem):
     (root / "shut").chmod(0o444)
     (root / "failing" / "a.map").symlink_to("/proc/self/mem")
     (root / "forbidden").chmod(0o555)
+    # (another user's; a folder of the test's own with no right to read it could not be cleared away after the run)
+    (root / "unlisted").symlink_to("/proc/1/fd")
     # saved games as an earlier program left them (save_folders.c,
     # port_saves_start): two it was ended in the middle of making, a whole
     # one, one that another program may be making just now, two that a folder
@@ -416,7 +419,8 @@ def drives_line_checks(output, errors, mode):
              if line.startswith(DRIVES_PREFIX)]
     if mode in DRIVES_ROOM_LINES:
         return room_line_checks(output, lines, mode)
-    want = DRIVES_LINES[mode]
+    # (a Windows program's root begins with a drive's letter: drives_test.cpp has no unlisted folder there)
+    want = [row for row in DRIVES_LINES[mode] if row[0] != "unlisted" or root[1:2] != ":"]
     if not (mode or "").startswith("small"):
         # the host's own disk may be too full for the copies of the maps
         lines = [line for line in lines if " free, and the game may take " not in line]
@@ -816,7 +820,9 @@ LOG_RUNS = [
         "PORT_ONLINE_ADDRESS": "192.0.2.7",
         # (files too, each by a name that could be a plain word)
         "PORT_ONLINE_MENU_PAD": "somebody", "HALO2_PORT_RASTER_CENSUS": "somebody", "HALO2_PORT_VISIBILITY_LOG": "somebody",
-        "HALO2_PORT_PASSED_OVER": "somebody"}),
+        "HALO2_PORT_PASSED_OVER": "somebody",
+        # (any text, a name that no setting has, and a folder where a word belongs)
+        "PORT_ONLINE_HEADSET_TALK": "somebody", "HALO2_PORT_VULCAN_CARD": "somebody", "HALO2_PORT_WINDOW_FIT": "/of/somebody"}),
 ]
 LOG_SETTINGS = "port runtime: this game's settings: "
 LOG_RUNS_WINDOWS = LOG_RUNS + [

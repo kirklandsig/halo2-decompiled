@@ -32,9 +32,9 @@
     </string-array>
     <string name="preparing">Preparing the graphics. This takes longer the first time.</string>
     <string name="play">Play</string>
-    <string name="replace">Replace game files</string>
-    <string name="packs">Add map packs</string>
-    <string name="packs_ready">Map packs: %1$d. Their maps are in the list of a custom game.</string>
+    <string name="replace">Replace game files\n(map packs among them replace all the old packs)</string>
+    <string name="packs">Add map packs\n(a folder with the same name is replaced)</string>
+    <string name="packs_ready">Map packs: %1$d. Look for their maps in the list of a custom game. The game hides some until you reach the last campaign level, and one made for another version may not start.</string>
     <string name="no_packs">This folder has no map pack that the game can read. Choose the folder that has one folder for each pack, each with all the files of its pack.</string>
     <string name="delete">Delete game files</string>
     <string name="confirm">Delete this app’s game files, including map packs, any files copied by cable and any unfinished copy? Your saves will stay.</string>

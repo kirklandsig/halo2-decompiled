@@ -236,8 +236,10 @@ static int run_without_library(const char *mode, void *)
 	TEST_CHECK("port_windows_gamepad_library", off ? "with HALO2_PORT_GAMEPADS=0 the library is never loaded" : "a library that is not there is not in use",
 		port_windows_gamepad_library() == NULL && GetModuleHandleA(FAKE_LIBRARY) == NULL);
 	TEST_CHECK("XGetDeviceChanges", off ? "no gamepads when turned off" : "no gamepads without a library", seen_in == 0 && seen_out == 0);
-	TEST_CHECK("XInputOpen", "fails on every port",
-		!XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL) && !XInputOpen(XDEVICE_TYPE_GAMEPAD, 3, XDEVICE_NO_SLOT, NULL));
+	bool any_opens = false;
+	for (DWORD port = 0; port < 4; port++)
+		any_opens = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL) != NULL || any_opens;
+	TEST_CHECK("XInputOpen", "fails on every port", !any_opens);
 	port_gamepad_stop_rumble();
 	TEST_CHECK("port_gamepad_stop_rumble", "returns with no backend", true);
 	return test_done();

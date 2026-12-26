@@ -930,8 +930,8 @@ void port_pipe_note(void)
 		__atomic_load_n(&port_pipe_opened, __ATOMIC_RELAXED));
 	if (port_pipe_check)
 		fprintf(stderr,
-			"raster notes, bands' check: stages compared %lu, changed while drawn %lu, passed over as they are the "
-			"draw's own target %lu, waits for a write laid out another way %lu, for a read of what the draw writes %lu, "
-			"for a write of what the draw reads %lu\n", port_pipe_checked, port_pipe_changed, port_pipe_passed,
+			"raster notes, bands' check: stages compared %lu, changed while drawn or wrongly seen as apart %lu, "
+			"passed over as they are the draw's own target or depth buffer %lu, waits for a write laid out another way "
+			"%lu, for a read of what the draw writes %lu, for a write of what the draw reads %lu\n", port_pipe_checked, port_pipe_changed, port_pipe_passed,
 			port_pipe_met[0], port_pipe_met[1], port_pipe_met[2]);
 }

@@ -143,9 +143,8 @@ static void inverses(void)
 	for (part = 0; part < 0x800000u; part++)
 	{
 		float const b = float_of(0x3f800000u | part), q = 1.0f / b;
-		/* (from -3 to 4 so many steps off; 5 stands for a card's reciprocal) */
-		/* Try offsets -3 through +4. The last case models port_card_inverse,
-		   which adds one step when the divisor's low bit is set. */
+		/* First quotients from three steps below the true one to four above it. The last case, 5, is
+		   port_card_inverse's: one step up where the divisor's low bit is set. */
 		for (k = -3; k <= 5; k++)
 		{
 			float const first = float_of(bits_of(q) + (k == 5 ? part & 1 : (uint32_t)k)), made = inverse(b, first);

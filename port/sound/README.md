@@ -61,8 +61,8 @@ Look for `0 failed` on the `Total` line and check which parts say `not run`. The
 in `build/port/sound/`.
 
 `--only WORD...` selects parts whose names contain any of the words, with capitals as shown. For example,
-`--only music` tests the music. Use `--only mixer Windows` for the Windows parts. The mixer makes the two wave
-files the Windows output test reads. `--baseline` counts the game's calls without building the device.
+`--only music` tests the music and `--only Windows` the Windows parts. The mixer's part runs with the output tests,
+which play the wave files it makes. `--baseline` counts the game's calls without building the device.
 
 | Part | What it holds the device to | Files |
 | --- | --- | --- |

@@ -57,7 +57,7 @@ before. `sh port/macos/test/run.sh` builds the pass and a small image, loads it 
 | `pass/guest_bias.cpp`, `pass/guest_bias.h` | the LLVM pass, and the base (a folder down, so that the PC link does not take them as its own) |
 | `memory.s`, `guest/` | the image's `memcpy`, `memmove`, `memset` and `memcmp`; its text functions |
 | `link_pc.sh`, `link_game.py`, `include/` | the lists of a PC link; the image; a header for the first of them |
-| `build_host.py`, `loader/`, `host/` | the loader, with the Mac's memory, gamepads and stand-ins for what is not built |
+| `build_host.py`, `loader/`, `host/` | the loader, with the Mac's memory, gamepads, language and stand-ins for what is not built |
 | `graphics/`, `sound/` | what the drawing and the sound need on a Mac, and their tests there |
 | `app/`, `bundle.py`, `dmg.sh` | the application: its launcher and the reader of a disc image; the bundle; a disk image of it |
 | `run.sh`, `play.sh` | the image and the loader built and started, for work on them; the game with your files |

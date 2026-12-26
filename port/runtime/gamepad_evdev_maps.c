@@ -371,7 +371,7 @@ static int port_evdev_stick_axes(const struct port_evdev_description *descriptio
 static const char *port_evdev_maker_map(const struct port_evdev_description *description, int last)
 {
 	const unsigned vendor = description->who.id.vendor;
-	if (vendor == 0x057e && (last == BTN_MODE || last == BTN_THUMBL))
+	if (vendor == PORT_EVDEV_NINTENDO && (last == BTN_MODE || last == BTN_THUMBL))
 		return PORT_EVDEV_OWN "a Switch Pro Controller," PORT_EVDEV_OWN_PLACES "a:b0,b:b1,x:b2,y:b3,back:b8,start:b9,"
 			"leftstick:b10,rightstick:b11,rightx:a2,righty:a3,lefttrigger:b6,righttrigger:b7,";
 	if (vendor == 0x045e && (last == BTN_TR2 || last == BTN_SELECT) && port_evdev_stick_axes(description) == 0x3f)

@@ -50,9 +50,8 @@ struct made_card
 	char const *families;                /* its queue families, as WATCH_FAMILIES has them */
 };
 struct memory_kind { VkFlags flags; uint32_t heap; };
-/* a feature of the specification's list, by its place there, was asked for
-   when the device was opened: what uses one that was not is undefined on a
-   card, whatever the host's own driver makes of it */
+/* features, by their place in the specification's list. What uses one that was not asked for when the device was opened
+   (check_feature) is undefined on a card, whatever the host's own driver makes of it */
 enum { F_CUBE_ARRAY = 2, F_GEOMETRY = 4, F_TESSELLATION = 5, F_SAMPLE_SHADING = 6, F_DUAL_BLEND = 7, F_LOGIC = 8,
 	F_CLAMP = 11, F_BIAS_CLAMP = 12, F_NOT_SOLID = 13, F_BOUNDS = 14, F_WIDE = 15, F_ALPHA_ONE = 17, F_VIEWPORTS = 18,
 	F_ANISOTROPY = 19, F_ETC2_TEXTURES = 20, F_ASTC_TEXTURES = 21, F_PRECISE = 23, F_VERTEX_STORES = 25,
@@ -138,7 +137,7 @@ struct object
 	unsigned long submission;
 	unsigned long framed;   /* an image: the last submission whose frame commands use it (into_buffer_ahead) */
 	int pending;
-	double mb;
+	double mb;   /* a piece of memory: its megabytes, where WATCH_MB counts them */
 	unsigned char *query;   /* a query pool: 1 taken back, 2 begun, 3 ended */
 };
 
@@ -216,18 +215,19 @@ extern unsigned long codes_compiled, codes_found, code_bytes_given, code_bytes_a
 
 extern pthread_t drawing_thread;   /* the thread of the last submission */
 extern int has_drawn;              /* there was one */
-/* the devices opened so far; the submissions of the one open now */
+/* the devices opened so far, without those that no queue was asked of; the submissions of the one open now */
 extern int devices_opened;
 extern long device_submits;
-/* WATCH_LOST: the device open now is lost; the openings still to refuse */
+/* WATCH_LOST: the device open now is lost; WATCH_GONE: the openings still to refuse */
 extern int device_is_lost, openings_to_refuse;
 extern double first_loss_at;   /* when the first was, in milliseconds */
-/* WATCH_HANG: the device open now ends nothing any more, and since when; and a wait for it ended without an answer: the
-   thread that draws makes nothing more on it */
+/* WATCH_HANG: the device open now finishes nothing any more, and since when, in milliseconds */
 extern int device_hangs;
 extern double device_hangs_from;
+/* a wait for it ended without an answer: the thread that draws is to make nothing more on it */
 extern int device_given_up;
-/* the threads that make a pipeline now, those that ask for memory, and the pipelines asked for so far */
+extern long waits_unanswered;            /* such waits in the whole run */
+/* the threads that make a pipeline now, those that ask for memory, and the graphics pipelines asked for so far */
 extern int threads_in_driver, threads_allocating;
 extern long pipelines_asked;
 /* the backend's end is over (watch_ended): from then on no instance is asked
@@ -266,12 +266,12 @@ extern unsigned long submission_recorded, submission_finished;
 extern int held_back_count;   /* WATCH_LAZY's submissions held back */
 extern VkDevice open_device;   /* the one that a queue was asked of */
 extern int pass_number, in_pass;
-/* A submission may be two command buffers: the first runs before the frame's,
-   and is recorded beside them, some of it while their pass is open. The one
-   begun while another is being recorded is that one, and into_buffer_ahead
-   is set while a command goes into it. Commands are followed in the order they
-   are recorded, so what goes ahead may touch no image that the frame's
-   commands used before */
+/* A submission may have two command buffers: the frame's, and one that runs
+   before it. The one begun while the frame's is being recorded is the one that
+   runs first; some of it is recorded while the frame's pass is open.
+   into_buffer_ahead is set while a command goes into it. Commands are followed
+   in the order they are recorded, so what goes ahead may touch no image that
+   the frame's commands used before */
 extern VkCommandBuffer frame_commands;
 extern int into_buffer_ahead, pass_of_frame;
 extern struct object *pass_now, *framebuffer_now;

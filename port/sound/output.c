@@ -109,12 +109,7 @@ static const struct output_entry outputs[] = {
 };
 #endif
 
-/* The channels for an output whose host is asked: six when it says that it
-   has the six speakers, else the pair (it has fewer, or gives no answer). */
-static unsigned host_channels(const struct output_entry *output)
-{
-    return output->speakers && output->speakers() == 6 ? 6 : 2;
-}
+enum { output_count = sizeof(outputs) / sizeof(outputs[0]) };
 
 /* Six channels chosen from the host's answer are said once a process, and
    again only when another output takes them. The pair is not said. */
@@ -139,16 +134,38 @@ static void tell_choice(const char *choice)
     told = choice;
 }
 
+/* What a host says of its speakers, or 0 where it cannot be asked. */
+static unsigned ask_speakers(const struct output_entry *output)
+{
+    return output->speakers ? output->speakers() : 0;
+}
+
+/* auto, with another output to turn to, asks each host before the open: one
+   that took the connection and says nothing would hold up the open, and with
+   it the way to the others. Whether SPEAKERS, its answer, is that; said once
+   a process. */
+static int turn_from(const struct output_entry *output, unsigned speakers)
+{
+    static int told;
+    if (speakers != sound_host_silent)
+        return 0;
+    if (!told++)
+        fprintf(stderr, "sound: %s output: the sound server does not answer\n", output->name);
+    return 1;
+}
+
 /* Where the queue looks while auto waits for a host: the first output of the
    table that opens takes the queue over. From then on only that one is looked
    for, also when it is lost later. */
 static int open_any(void)
 {
-    for (unsigned i = 0; i < sizeof(outputs) / sizeof(outputs[0]); ++i)
-        if (outputs[i].open && outputs[i].open() > 0) {
-            sound_host_change(outputs[i].host, outputs[i].open);
-            return 1;
-        }
+    for (unsigned i = 0; i < output_count; ++i) {
+        const struct output_entry *output = &outputs[i];
+        if (!output->open || (output_count > 1 && turn_from(output, ask_speakers(output))) || output->open() <= 0)
+            continue;
+        sound_host_change(output->host, output->open);
+        return 1;
+    }
     return 0;
 }
 
@@ -161,10 +178,10 @@ static const struct sound_sink *opened;
    on the queue's thread.
    - Where the host is asked for its speakers, each output tried is asked
      first, and opens with what it answers.
-   - None opens, but a library is there: no sound card or server yet, or
-     another program has the card. The output wanted, or for auto the first
-     with a library, then starts all the same, with the pair, and waits for
-     its host; auto takes whichever comes first.
+   - None opens, but a library is there: no sound card or server yet, a server
+     that does not answer, or another program has the card. The output wanted,
+     or for auto the first with a library, then starts all the same, with the
+     pair, and waits for its host; auto takes whichever comes first.
    - No library: nothing is opened, and there is silence for the whole run. */
 static void open_wanted(const char *wanted)
 {
@@ -172,14 +189,19 @@ static void open_wanted(const char *wanted)
     const struct output_entry *waits = NULL;
     tried = NULL;
     opened = NULL;
-    for (unsigned i = 0; i < sizeof(outputs) / sizeof(outputs[0]) && !opened; ++i) {
+    for (unsigned i = 0; i < output_count && !opened; ++i) {
         if (!automatic && strcmp(wanted, outputs[i].name))
             continue;
         tried = &outputs[i];
         if (!tried->open)
             continue;
+        unsigned speakers = ask || (automatic && output_count > 1) ? ask_speakers(tried) : 0;
+        if (automatic && turn_from(tried, speakers)) {
+            waits = waits ? waits : tried;
+            continue;
+        }
         if (ask)
-            __atomic_store_n(&detected, host_channels(tried), __ATOMIC_RELAXED);
+            __atomic_store_n(&detected, speakers == 6 ? 6 : 2, __ATOMIC_RELAXED);
         int came = tried->open();
         if (came > 0)
             opened = sound_host_start(tried->host, tried->open);

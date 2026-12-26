@@ -13,6 +13,9 @@ no wait more, and no run that never ends. One more run stops the program for
 some seconds, as a PC's sleep does, and counts the vertical blanks that come
 at once after it.
 
+The exit status is 0 when every edge holds, 1 when one fails, and 3 when
+none fails but those of the Vulkan backend could not be tried here.
+
 docs/counters.md has the list of the counters and what each edge would do. Python 3
 and clang, no game data, no window.
 """
@@ -37,6 +40,7 @@ LINKED = ("src", "include", "config", "docs", "tools")
 # seconds a run may take, on the Vulkan backend and off it: one that needs more never ends (15 and 3 on a quiet PC,
 # 60 and 25 on a loaded one)
 LIMITS = {True: 180, False: 90}
+NOT_ALL_RUN = 3     # the exit status when nothing failed and the Vulkan edges were not tried
 
 START = """
 /* port/longrun/test.py: this counter's start value, below 2^32 */
@@ -216,10 +220,11 @@ def run_edges(programs, jobs):
 
 
 def tell(what, runs, faults):
-    """An edge's line; whether it holds."""
+    """An edge's line; whether it holds, or None when it was not tried."""
     if faults is None:
         print("%s: NOT RUN: no Vulkan here" % what)
-    elif faults:
+        return None
+    if faults:
         print("%s: FAILS in %d of %d runs (%s)" % (what, len(faults), runs, "; ".join(faults[:3])))
     else:
         print("%s: holds in %d of %d runs" % (what, runs, runs))
@@ -249,8 +254,8 @@ def main():
     held = [tell(what, sum(len(lefts) for edge, _, _, lefts in RUNS if edge == name), faults[name])
             for name, (_, _, what, _) in COUNTERS.items()]
     held.append(tell("a stop of 12 s, as a PC's sleep", 1, [] if blanks is not None and blanks <= 60 else ["%s blanks at once" % blanks]))
-    print("%d edges failed" % held.count(False))
-    return 1 if False in held else 0
+    print("%d edges failed, %d not run" % (held.count(False), held.count(None)))
+    return 1 if False in held else NOT_ALL_RUN if None in held else 0
 
 
 if __name__ == "__main__":

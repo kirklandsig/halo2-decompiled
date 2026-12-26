@@ -174,7 +174,7 @@ Linux and Windows objects. It checks for different library calls, which may roun
 unoptimised build it also checks the order of calls. For example, if `a()` and `b()` in `memcpy(a(), b(), size)`
 run in different orders, put the calls on separate lines. A full build also warns if fewer than 98% of the
 functions compared have the same instructions. Look for `NOT THE SAME GAME ON BOTH SYSTEMS` in the summary.
-The warning alone does not fail the link.
+`link.py` then ends with status 8. Both programs are there, and each is good by itself.
 
 The program needs only what every Windows has: one C library, `kernel32`, `ntdll`, `winmm`, and for the window
 `user32`, `gdi32` and `imm32`. It looks for the graphics driver, the sockets, the sound and the gamepads as it runs.

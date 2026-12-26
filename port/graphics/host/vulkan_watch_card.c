@@ -312,9 +312,8 @@ EXPORT VkResult vkEnumeratePhysicalDevices(VkInstance i, uint32_t *n, VkPhysical
 			l->instance = i;
 			l->count = -1;
 		}
-	/* (read anew each time the count is asked for: cards come and go) */
-	/* Refresh the list on the first call or a count request. Keep it
-	   for the following call that fills the array of device handles. */
+	/* Cards come and go: the list is read anew at the first call and whenever only the count is asked for. The call for
+	   the devices themselves, which follows, finds the same list. */
 	if (l && (l->count < 0 || !d))
 		cards_read(l);
 	pthread_mutex_unlock(&watch_lock);
@@ -697,9 +696,8 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 	return r;
 }
 
-/* nothing is left of the open device: another one's objects may have the same names, and all of its room is its own */
-/* Clear the watch's records for a destroyed or abandoned device.
-   The next device may reuse the same handles. */
+/* nothing is remembered of the open device, which was destroyed or left as it is: the next one's objects may have the
+   same names, and all of its room is its own */
 static void objects_forget(void)
 {
 	struct object *o;

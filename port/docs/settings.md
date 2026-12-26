@@ -105,7 +105,7 @@ set.
 | `HALO2_PORT_LANGUAGE` | the game's language: 1 English, 2 Japanese, 3 German, 4 French, 5 Spanish, 6 Italian, 7 Korean, 8 Chinese, 9 Portuguese; unset: the PC's own |  |
 | `HALO2_PORT_VIDEO_STANDARD`, `HALO2_PORT_VIDEO_FLAGS`, `HALO2_PORT_GAME_REGION`, `HALO2_PORT_LAUNCH_DATA`, `HALO2_PORT_AUTO_LOGON` | the television standard (3: 50 Hz), the video flags as bits (8 progressive, 0x40 60 Hz on the 50 Hz standard), the region, the text a title is launched with, `1` to sign in at the start | `1`, `0`, `1`, -, `0` |
 | **The window and the program (`window/`, `runtime/`)** | | |
-| `HALO2_PORT_WINDOW_CLOSE` | `now`: the closed window ends the game at once. Unset: a campaign level, or a game with other PCs, is left first, so that the level is saved at its last checkpoint and the others are told; closed once more, it ends at once |  |
+| `HALO2_PORT_WINDOW_CLOSE` | `now`: the closed window ends the game at once. Unset: a campaign level played alone, or a game with other PCs, is left first, so that the level is saved at its last checkpoint and the others are told; closed once more, it ends at once |  |
 | `HALO2_PORT_WINDOW` | `1`: a window, which the start files ask for; without it nothing is shown and only a gamepad plays | `0` |
 | `HALO2_PORT_WINDOW_NEEDED` | `1`: with no window to open the game says why and ends (status 4); `0`: it goes on; unset: `1` where nobody reads its lines |  |
 | `HALO2_PORT_WINDOW_ROOM` | the game has 4 GB of addresses, as every 32-bit program, and leaves the level in good order before they run out: the MB that must still fit in one piece, and after a comma the MB held back for the way out (`0`: no such watch) | `48,48` |
@@ -302,8 +302,9 @@ empty one, or one of zeros, as a power cut could leave of an older version's, is
 **Three readers** follow the same rules, held against each other by `settings_test.py`: `settings.c` (`check-pc.exe`
 has it too), `settings.py`, and the lines `play.sh` and `check-pc.sh` share.
 
-With no language set the game takes the system's: on Linux `LANGUAGE`, then `LC_ALL`, `LC_MESSAGES`, `LANG`; on Windows
-the language of its own windows; else English.
+With no language set the game takes the system's: on Linux and in a Mac's terminal `LANGUAGE`, then `LC_ALL`,
+`LC_MESSAGES`, `LANG`; on Windows the language of its own windows; started from a Mac's Finder the first of the
+system's preferred languages that the game has; else English.
 
 ## Adding one
 

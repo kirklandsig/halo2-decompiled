@@ -353,6 +353,8 @@ class Ways:
         yield said("port_player_crashed", "%s: its line is in the log and a message says so, and it ends by the signal" % mode,
                    run.status == -number and len(want.findall(text)) == 1 and text.count("the game crashed") == 1 and
                    run.last() == "a run: the last line" and "--text=The game stopped at a fault" in shown and
+                   # (no make-report.sh beside it: the other way to the same file, since the log names the player's folders)
+                   "run sh check-pc.sh --report in a terminal" in shown and "report.txt, without your name" in shown and
                    shown.endswith("\n\nThe game's log: %s/log.txt\n" % run.root), run)
         run = self.new("read-" + mode, desktop=["zenity"]).start(mode, "pipe").end()
         at, start = want.search(run.written.decode()), re.search(r"^library at (0x[0-9a-f]{8})$", run.output, re.M)

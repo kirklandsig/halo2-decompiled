@@ -14,7 +14,8 @@ from runner.pictures_drawn import (
     EVERY_FRAME_ENV, FrameReader, every_frame_summary, frame_at, frame_counts, frame_intervals, frames_presented)
 from runner.presses import answer_lines, answers, black_presses, own_pictures, own_times, press_rows
 from runner.run_report import (
-    RUNTIME_LEVEL_COUNT, dashboard_ask, level_mark_words, mark_made, reads_of_presses, runtime_levels)
+    RUNTIME_LEVEL_COUNT, RUNTIME_LEVEL_RESTORED, dashboard_ask, level_mark_words, mark_made, reads_of_presses,
+    runtime_levels)
 from runner.scripts import read_steps
 from runner.table_text import table_text
 from runner.tables import kept_readings, kept_table, summary_text, write_table
@@ -201,6 +202,15 @@ def level_mark_by_the_runtime():
     assert "the runtime's level starts (run second: level, how it counted it): 2.4: level 1 (the time globals " \
            "seen set up), 527.2: level 2 (its tick count gone back: the last level's end not seen)" in text, text
     assert "steps in the game: on the runtime's own level mark (line 4), made at 527.2 s" in text, text
+    # the game restores the state saved at a level's start as the opening ends: neither of the other two kinds
+    assert RUNTIME_LEVEL_RESTORED in read_file(os.path.join(ROOT, "port", "runtime", "gamepad_script.c"))
+    levels = runtime_levels({"summary": {"gamepad": [
+        {"what": "97.40 s: level 2 began (the game's tick count back to 4 from 2210 in 0.050 s, within a level's first 30 "
+                 "ticks: %s, the play's start after an opening; 2210 ticks counted) (at 97.5 s of the run)" %
+                 RUNTIME_LEVEL_RESTORED}]}})
+    text = text_of(**{"level mark": "runtime"})
+    assert "97.5: level 2 (its tick count gone back: the state saved at its start restored)" in text and \
+        "the runtime counted that level by its tick count gone back to the state saved at its start" in text, text
 
 
 # a stand-in for the graphics device's frame file (--every-frame): frame k's picture (64 x 48, 32 bits a pixel, k * 100

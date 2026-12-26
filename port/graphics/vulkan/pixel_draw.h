@@ -21,9 +21,9 @@ struct port_vk_draw
 	   light passes' casters, whose colour target lies over their depth
 	   buffer) is drawn in the depth buffer's pass alone: its colour target is
 	   not touched. What it leaves is its depths and stencils, and the pixels
-	   a visibility test counts. Those depend on the alpha test alone of the
-	   pixel stage, so without one the shape is the plain one (no program, no
-	   texture read); neither blends (port_vk_reduce) */
+	   a visibility test counts. Of the pixel stage those depend on the alpha
+	   test and the alpha kill alone, so without either the shape is the plain
+	   one (no program, no texture read); neither blends (port_vk_reduce) */
 	int depth_only;
 	struct port_pixel_state const *pixel;
 	struct port_pixel_state reduced;

@@ -473,6 +473,39 @@ static void test_followed_file(HANDLE pad)
 		!XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals));
 }
 
+/* a press just after a tap of the same button: the game reads the tap, its
+   release and then the press, which has its whole hold. A press of another
+   button does not wait */
+static void test_press_after_tap(HANDLE pad)
+{
+	double added = now();
+	append_file(g_path, "+0r tap b-button\n+1r press b-button 3r\n");
+	wait_until(added + 0.3);
+	TEST_CHECK("XInputGetState", "a tap of B, and a press of it one read later: B at the first read", analog_down(pad, B));
+	TEST_CHECK("XInputGetState", "up at the second, the tap's release", nothing_down(pad));
+	bool held = true;
+	for (int i = 3; i <= 5; i++)
+		held = held && analog_down(pad, B);
+	TEST_CHECK("XInputGetState", "then the press, down at its three reads", held);
+	TEST_CHECK("XInputGetState", "and up", nothing_down(pad));
+	added = now();
+	append_file(g_path, "+0 tap x-button\n+0.1 press x-button 0.6\n");
+	wait_until(added + 1.0);
+	TEST_CHECK("XInputGetState", "the same in seconds, with no read before the press's end: X at the first read", analog_down(pad, X));
+	TEST_CHECK("XInputGetState", "then up", nothing_down(pad));
+	double pressed = now();
+	wait_until(pressed + 0.3);
+	TEST_CHECK("XInputGetState", "0.3 s later the press, which lasts 0.6 s", analog_down(pad, X));
+	wait_until(pressed + 0.9);
+	TEST_CHECK("XInputGetState", "and up at 0.9 s", nothing_down(pad));
+	added = now();
+	append_file(g_path, "+0r tap a-button\n+1r press y-button 1r\n");
+	wait_until(added + 0.3);
+	TEST_CHECK("XInputGetState", "a tap of A, and a press of Y one read later: A", analog_down(pad, A));
+	TEST_CHECK("XInputGetState", "and Y at the next read", analog_down(pad, Y));
+	TEST_CHECK("XInputGetState", "then up", nothing_down(pad));
+}
+
 /* a second pad: out until its first step */
 static void test_second_pad(HANDLE pad)
 {
@@ -788,6 +821,7 @@ static __declspec(noinline) void run_parts()
 	test_taps(pad);
 	test_times_in_reads(pad);
 	test_followed_file(pad);
+	test_press_after_tap(pad);
 	test_second_pad(pad);
 	test_tap_unplugged(pad);
 	test_levels(pad);

@@ -55,7 +55,7 @@ static void test_target_read_as_texture(void)
 /* A render target read as a texture by a draw into that same target, as the title menus read the back buffer while they
    draw on it, in every frame. A 64 x 32 target gets two clears, and then a quad over its right half that reads its left
    half: both halves must hold the two clears. For the read the backend copies the target's image on the host device;
-   no image comes to the memory */
+   but for its check, no image comes to the memory */
 static void test_target_read_into_itself(void)
 {
 	D3DTexture *texture = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
@@ -113,8 +113,9 @@ static void test_target_read_into_itself(void)
    depth buffer's word: the stencil in the blue, the 24 bits of depth in the green, the red and the alpha.
 
    The depth and the stencil are cleared to one value and in a rectangle to another, and a 64 x 32 corner is drawn on
-   the back buffer, a texel a pixel. Each pixel must hold the word that a lock gives afterwards. The backend makes the
-   words from its depth image on the host device: no image comes to the memory before the lock */
+   the back buffer, a texel a pixel. Each pixel must hold the word that a lock gives afterwards. On a card with compute
+   shaders the backend makes the words from its depth image on the host device: no image comes to the memory before the
+   lock */
 static void test_depth_buffer_read_as_colours(void)
 {
 	static D3DTexture words;
@@ -186,8 +187,8 @@ static void test_depth_buffer_read_as_colours(void)
 
    A 64 x 32 depth target gets two clears and is locked for its words; then it gets the same two clears again. A 64 x 16
    colour target over its first 16 rows gets a quad, with no clear. The memory must then hold the quad's colour and,
-   everywhere else, the depth words. The backend carries the words from the depth image on the host device: no image
-   comes to the memory before the lock */
+   everywhere else, the depth words. On a card with compute shaders, and without its check, the backend carries the words
+   from the depth image on the host device: no image comes to the memory before the lock */
 static void test_colour_target_over_depth_target(void)
 {
 	D3DTexture *memory = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
@@ -843,9 +844,9 @@ static DWORD shared_block_word(DWORD i)
    bytes, 128 to a row. The first gets another quad over what the second left. At the end the memory must hold every
    word where the clear and the three draws put it.
 
-   The backend carries the pixels from one target's image to the next on the host device: none is copied to the memory
-   before the lock. A target's image is parked while the other draws and taken up again, and the first use of the first
-   target, a clear of all of it, fills nothing from the memory */
+   Without its check the backend carries the pixels from one target's image to the next on the host device: none is
+   copied to the memory before the lock. A target's image is parked while the other draws and taken up again, and the
+   first use of the first target, a clear of all of it, fills nothing from the memory */
 static void test_targets_that_share_memory(void)
 {
 	D3DTexture *block = D3DDevice_CreateTexture2(160, 120, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);

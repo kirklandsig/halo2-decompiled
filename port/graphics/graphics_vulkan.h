@@ -46,13 +46,13 @@ void port_vulkan_memory_access(DWORD physical, int why);
    new as the memory, so the next draw into it needs no copy back */
 void port_vulkan_memory_range(DWORD physical, DWORD bytes, int why, int written);
 /* brings the target's image up to date with the memory when the memory is
-   newer and waits for the host device; 1 when there is an image. With the
-   check, the image is then compared with the memory, byte for byte. */
+   newer, and gives the host device the recorded commands. With the check it
+   waits for them and compares the image with the memory, byte for byte. 0
+   when there is no image or a step failed */
 int port_vulkan_settle(struct port_target const *target);
 /* brings the target's image up to date with the memory (what the game or
-   the software path wrote there since) and waits for the host device, as
-   port_vulkan_settle but without the check's comparison; 1 when there is
-   an image */
+   the software path wrote there since) and waits for the host device, with
+   no comparison; 0 when there is no image or a step failed */
 int port_vulkan_sync(struct port_target const *target);
 /* the image's pixels as the backend holds them (width * 4 bytes a row);
    0 when there is no image */
@@ -132,11 +132,13 @@ int port_vulkan_give(void);
    `after`: the newest before frame `now` (this present's), its commands
    waited for if need be; else this present's own if its commands were
    waited for at the present (this present's is never waited for here).
-   1 with its pixels (width * 4 bytes a row, valid until the next
-   present), size, format and number; each frame is handed once, in
-   order, and any older one left is dropped */
+   1 with its pixels (width * 4 bytes a row), size, format and number; each
+   frame is handed once, in order, and any older one left is dropped.
+   The pixels stay until port_vulkan_window_shown, which follows each 1:
+   the program's end on another thread waits for it */
 int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned char const **pixels, DWORD *width,
 	DWORD *height, DWORD *format, unsigned long *frame);
+void port_vulkan_window_shown(void);
 /* makes the draw's pixel stage into a host shader and pipeline once per
    shape (graphics_vulkan.c); 1 when the host device took it */
 int port_vulkan_pixel_shader(struct port_pixel_state const *state);
@@ -162,7 +164,7 @@ unsigned long port_vulkan_stipple_draws(void);
 void port_vulkan_code_counts(unsigned long counts[3]);
 /* a level's shapes worked out from the materials the game has
    loaded for it and made before its first frame (graphics_vulkan.c). The
-   device calls it at a clear and at a present; it looks at three pointers
+   device calls it at a clear; it looks at three pointers
    unless a level has just come */
 void port_vulkan_level(void);
 /* the check: the software path drew the same draw in memory, within the

@@ -79,6 +79,7 @@ HOST_SPEAKERS_SAID = "sound: {} output: the host has six speakers, using 6 chann
 PULSE_ASKED = ["loop new", "context Halo 2", "connect - 1 -", "sink @DEFAULT_SINK@", "operation unref", "disconnect",
                "context unref", "loop free"]
 PULSE_UNANSWERED = ["loop new", "context Halo 2", "connect - 1 -", "disconnect", "context unref", "loop free"]
+SERVER_SILENT = "sound: pulse output: the sound server does not answer"
 PULSE_OPENED = "connect -|Halo 2|-|Game sound 1 3 48000 "
 ALSA_OPEN_ASKED = "open default 0 131073"
 
@@ -144,6 +145,11 @@ HOST_SPEAKER_CASES = (
       "SOUND_STAND_IN_SPEAKERS": "2-8/3,4,5,6,7,8"},
      6, KERNEL_ORDER, PULSE_UNANSWERED + alsa_asked(2, 8, 1, True),
      ["sound: auto output: alsa", HOST_SPEAKERS_SAID.format("alsa")], "shape 2 3 6 48000 1 100000"),
+    # (the stand-in's open would answer: the real library's waits)
+    ("auto: the server takes the connection and never answers, the card plays",
+     {"HALO2_PORT_SOUND_OUTPUT": "auto", "SOUND_STAND_IN_SPEAKERS": "never"},
+     2, None, PULSE_UNANSWERED + alsa_asked(0, 0, 0, False), [SERVER_SILENT, "sound: auto output: alsa"],
+     "shape 2 3 2 48000 1 100000"),
 )
 COMPONENT_MAKE = ("make bcde0395-e52f-467c-8e3d-c4579291692e a95664d2-9614-4f35-a746-de8db63617e6 23 -")
 COMPONENT_ASKED = ["setup - 0", COMPONENT_MAKE, "default device 0 0",

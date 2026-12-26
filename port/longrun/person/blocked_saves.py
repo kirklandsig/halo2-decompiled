@@ -21,13 +21,13 @@ class BlockedSaves:
         self.note("KEPT with room: %s" % (kept.place,))
         yield from self.some_level(kept)
         self.run.block(True)
-        self.note("the folder takes nothing from here")
+        self.note("the folder is %s from here" % BLOCKED[self.run.case])
         yield from self.quit_blocked()
         if self.run.case == "folder-no-new" and self.progress.out:
             # The folder forbids new files but permits overwriting the existing save.
             kept.place = self.level, self.progress.out[1]
         self.run.told.append("left with the folder %s: the game shows %s" % (BLOCKED[self.run.case], self.game.seen()))
-        self.stop("after the save that could not be")
+        self.stop("after the save in the blocked folder")
         yield from self.settings_blocked()
         self.run.block(False)
         self.note("the folder takes files again")
@@ -51,7 +51,7 @@ class BlockedSaves:
         self.tap("b-button")
         yield from self.wait(6)
         self.run.told.append("settings saved there: the game shows %s" % self.game.seen())
-        self.stop("settings that could not be saved")
+        self.stop("settings changed with the folder blocked")
 
     def after_blocked(self, kept):
         """The campaign gone on with once the folder is as before, and saved again."""

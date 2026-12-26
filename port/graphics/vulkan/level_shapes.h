@@ -9,16 +9,16 @@
    different pass of a material it sets the device's states as the game would.
    Here the keys of the shape and of the pipeline are made from those states, as at
    a draw (port_vk_pass_record), but open (port_vk_open_shape), as nobody can tell
-   how many levels a bitmap has at its first draw. They go on the list before the
-   file's, the likeliest first, and the threads make them while the game waits
-   behind its loading screen, for HALO2_PORT_LEVEL_SHAPES seconds at most (unset,
-   4; 0: a level's shapes are not worked out). What is left then is made beside
-   the game, or by the draw that comes first.
+   how many levels a bitmap has at its first draw. The threads make them before
+   what else the file has, the likeliest first, while the game waits behind its
+   loading screen, for HALO2_PORT_LEVEL_SHAPES seconds at most (unset, 4; 0: a
+   level's shapes are not worked out). What is left then is made beside the game,
+   or by the draw that comes first.
 
-   How many: HALO2_PORT_LEVEL_SHAPES_MOST; unset, every one on a graphics card,
-   and 120, the likeliest, where the host device is the processor itself, whose
-   pipelines cost 2.5 MB each (port_vk_pipelines_give_back): with the game's own
-   passes there (graphics_own.c), fewer than the room
+   How many: HALO2_PORT_LEVEL_SHAPES_MOST; unset, every one on a graphics card (up
+   to PORT_VK_LEVEL_ROOM), and 120, the likeliest, where the host device is the
+   processor itself, whose pipelines cost 2.5 MB each (port_vk_pipelines_give_back):
+   with the game's own passes there (graphics_own.c), fewer than the room
    (PORT_VK_PIPELINES_PROCESSOR).
 
    A host device whose driver makes a pipeline's code when the pipeline is made

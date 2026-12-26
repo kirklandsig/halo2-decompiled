@@ -138,7 +138,8 @@ def copies_note(mapping, weaken, own_maps, aside, copied, kept, failed):
     return "%d names with '@' renamed%s%s%s in %d objects (link-objects/)%s%s" % (
         len(mapping), ", %d definitions a port object replaces made weak" % count(weaken) if count(weaken) else "",
         ", %d definitions made their file's own" % count(aside) if count(aside) else "",
-        ", %d C runtime names renamed in the game's objects (runtime-calls.tsv)" % calls if calls else "", copied,
+        ", %d called names renamed in the game's objects (the C runtime's, runtime-calls.tsv, and the sound work's, "
+        "to count it)" % calls if calls else "", copied,
         ", %d of them kept from an earlier build (--reuse)" % kept if kept else "",
         "; %d objects objcopy could not copy, linked as they are" % failed if failed else "")
 

@@ -14,7 +14,7 @@
 
 static struct port_session app = {
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
-	.input = PTHREAD_MUTEX_INITIALIZER, .show = port_android_show,
+	.input = PTHREAD_MUTEX_INITIALIZER, .show = port_android_show, .driver_answers = port_android_screen_driver,
 #endif
 	.lock = PTHREAD_MUTEX_INITIALIZER, .changed = PTHREAD_COND_INITIALIZER
 };

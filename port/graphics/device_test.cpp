@@ -728,9 +728,10 @@ static void states_and_shaders(void)
 	TEST_CHECK("D3DDevice_SetPixelShader", "0 (render_device_unbind_resources)", true);
 	float constants[4][4] = { { 1, 2, 3, 4 } };
 	D3DDevice_SetVertexShaderConstant(-96, constants, 4);
-	TEST_CHECK("D3DDevice_SetVertexShaderConstant", "4 vectors at -96 (render_projection_set_constants)", true);
+	TEST_CHECK("D3DDevice_SetVertexShaderConstant", "returns: 4 vectors at -96 (render_projection_set_constants)", true);
 	D3DDevice_SetVertexShaderConstantFast(94, constants, 4);
-	TEST_CHECK("D3DDevice_SetVertexShaderConstantFast", "4 vectors at 94: the two past the last address (95) are left out", true);
+	TEST_CHECK("D3DDevice_SetVertexShaderConstantFast", "returns: 4 vectors at 94, two of them past the last address, 95",
+		true);
 	static const DWORD program[4] = { 0x2078, 1, 2, 3 };
 	D3DDevice_LoadVertexShaderProgram(program, 0);
 	TEST_CHECK("D3DDevice_LoadVertexShaderProgram", "returns", true);

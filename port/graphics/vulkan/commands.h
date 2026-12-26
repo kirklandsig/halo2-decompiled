@@ -4,13 +4,12 @@
    and the state it already has; the draw command held back, so that like draws
    become one; and the render pass left open from draw to draw. */
 
-/* the state last recorded into the command buffer: pipeline, viewport and scissor, blend colour,
-   the stencil's masks and reference. A draw records only what changes it, as a driver keeps every
-   command (llvmpipe in memory of its own, a dozen a draw). State stays until it is set again,
-   across render passes too. Every pipeline here takes the viewport and the scissor from the
-   commands, so those stay across pipelines; the blend colour and the stencil's numbers are set
-   again after every pipeline, as some have them fixed. Forgotten when a command buffer is begun and
-   wherever another command binds a pipeline or sets the viewport (port_vk_state_forget) */
+/* What the last draw set in the command buffer; stencil has the two masks and the reference. The next
+   draw records only what differs, as a driver keeps every command, llvmpipe in memory of its own. The
+   state survives a change of render pass. Every pipeline takes the viewport and the scissor from the
+   commands, but some have the blend colour and the stencil's values fixed, so those are set again
+   after a change of pipeline. All of it is forgotten when recording begins, and after any other
+   command that binds a pipeline or sets the viewport (port_vk_state_forget). */
 static struct
 {
 	int pipeline_set, view_set, blend_set;
@@ -27,17 +26,14 @@ static void port_vk_state_forget(void)
 	port_vk_kept_state.blend_set = 0;
 }
 
-/* The waits for the card. A long one holds the game's vertical blanks back
-   (port_stop_begin, graphics_device.c).
+/* The waits for the card. Each waits for fences, in pieces of 100 ms, and has an end. A driver that
+   notices that its card is stuck reports a lost device, but one that does not would keep the game and
+   its window waiting for ever. So after HALO2_PORT_VULKAN_WAIT seconds (20 on a card, 120 where the
+   processor draws; 0: no limit) a wait gives VK_TIMEOUT, and port_vk_broke takes the device for hung.
+   A piece counts as 200 ms at most, so that a PC that slept or a program that was stopped does not use
+   up the time. A driver call that never returns cannot be ended from here.
 
-   Each has an end. A driver that finds its card stuck says that the device is
-   lost, and the backend opens it again. One that finds nothing would keep the
-   game and its window waiting for ever. So a wait is always one for fences, in
-   pieces of a tenth of a second, and after HALO2_PORT_VULKAN_WAIT seconds (20 on
-   a card, 120 where the processor draws; 0: no limit) it ends with VK_TIMEOUT:
-   the device hangs (port_vk_broke). A piece that took longer counts as two at
-   most, as a PC that slept or a program that was stopped says nothing of the
-   card. (A call that never comes back out of the driver cannot be ended here) */
+   During a wait port_stop_begin (graphics_device.c) limits the vertical blanks the game gets. */
 #define PORT_VK_WAIT_PIECE 100000000u    /* nanoseconds */
 static int port_vk_hung;                 /* 1: the device hangs; 2: a thread of the port hangs in its driver too */
 static uint64_t port_vk_nanoseconds(void);
@@ -81,47 +77,52 @@ static VkResult port_vk_wait_fence(int at)
 }
 
 /* gives these command buffers (GIVEN of them, or 0) and waits for everything
-   the card was given; *what says what failed */
+   the card was given; *what says what failed. Where the card has no memory
+   to take them, what it was given before is waited for all the same: the
+   caller lets go of what those commands use */
 static VkResult port_vk_wait_idle(uint32_t given, VkCommandBuffer const *commands, char const **what)
 {
 	VkFence fences[PORT_VULKAN_SUBMITS + 1];
 	VkSubmitInfo submit;
-	VkResult result;
+	VkResult taken, waited;
 	uint32_t count = 0;
 	int k;
 	if (port_vk_hung || !port_vk_idle_fence)
 		return port_vk_hung ? VK_TIMEOUT : VK_SUCCESS;
 	*what = "a fence could not be reset";
-	result = vkResetFences(port_vk_device, 1, &port_vk_idle_fence);
-	if (result != VK_SUCCESS)
-		return result;
-	memset(&submit, 0, sizeof(submit));
-	submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-	submit.commandBufferCount = given;
-	submit.pCommandBuffers = commands;
-	*what = "the host device did not take the commands";
-	result = vkQueueSubmit(port_vk_queue, given ? 1 : 0, given ? &submit : NULL, port_vk_idle_fence);
-	if (result != VK_SUCCESS)
-		return result;
-	if (given)
-		port_vk_submitted++;
-	*what = "the host device did not finish the commands";
-	port_vk_idle_out = 1;
-	fences[count++] = port_vk_idle_fence;
+	taken = vkResetFences(port_vk_device, 1, &port_vk_idle_fence);
+	if (taken == VK_SUCCESS)
+	{
+		memset(&submit, 0, sizeof(submit));
+		submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+		submit.commandBufferCount = given;
+		submit.pCommandBuffers = commands;
+		*what = "the host device did not take the commands";
+		taken = vkQueueSubmit(port_vk_queue, given ? 1 : 0, given ? &submit : NULL, port_vk_idle_fence);
+	}
+	if (taken == VK_SUCCESS)
+	{
+		if (given)
+			port_vk_submitted++;
+		*what = "the host device did not finish the commands";
+		port_vk_idle_out = 1;
+		fences[count++] = port_vk_idle_fence;
+	}
 	for (k = 0; k < PORT_VULKAN_SUBMITS; k++)
 		if (port_vk_pending[k])
 			fences[count++] = port_vk_fences[k];
-	result = port_vk_wait_fences(count, fences);
-	port_vk_idle_out = result != VK_SUCCESS;
-	return result;
+	if (!count || taken == VK_ERROR_DEVICE_LOST)
+		return taken;
+	waited = port_vk_wait_fences(count, fences);
+	if (taken == VK_SUCCESS)
+		port_vk_idle_out = waited != VK_SUCCESS;
+	return waited != VK_SUCCESS ? waited : taken;
 }
 
-/* A device that hangs is not touched again. Its driver may still work on
-   what it was given, and a call that lets go of something waits for that, or
-   takes it from under it. So once a device hangs the calls that let go do
-   nothing (port_vk_leave_all(1)), and port_vk_release only forgets; for the next
-   device they are the driver's again (port_vk_leave_all(0)). What the device had
-   is lost to the program, once in its run at most */
+/* The driver of a hung device may still be using what it was given. A call that destroys any of that
+   could wait for ever, or free it while it is in use. So port_vk_leave_all(1) puts a function that does
+   nothing in the place of those calls, and port_vk_release only forgets the handles; what the device
+   held stays taken. port_vk_leave_all(0) puts the driver's calls back for the next device. */
 static void PORT_VKAPI port_vk_leave_one(VkDevice device, uint64_t handle, void const *with)
 {
 	(void)device;
@@ -153,15 +154,17 @@ static void port_vk_leave_all(int leave)
 #undef X
 }
 
-/* The open device hangs. A driver that draws on this PC's processor is only
-   slow and comes to the end of its work, so what it still has to do is kept
-   here, and the program's end waits for that (port_vulkan_stop) */
+/* The fences of what a hung device still had to do, for the program's end to wait for
+   (port_vulkan_stop). They are kept only where the driver draws on this PC's processor: such a driver
+   is just slow, and does come to the end of its work. */
 static struct
 {
 	VkDevice device;
 	VkFence fences[PORT_VULKAN_SUBMITS + 1];
 	uint32_t count;
 } port_vk_left_at_work;
+
+/* the open device hangs: from here on nothing more is asked of it */
 static void port_vk_leave_hung(void)
 {
 	int k;
@@ -234,21 +237,18 @@ static VkCommandBuffer port_vk_ahead(void)
 	return port_vk_ahead_recording ? ahead : NULL;
 }
 
-/* Draws next to each other with the same state, made one.
+/* Draws in a row with the same state become one draw command. A driver does the same work at the
+   start of every command, however few triangles it has, and the game makes many small draws that
+   differ in their vertices alone.
 
-   A driver does the same work at the start of every draw command (its state taken in, its constants
-   and textures looked up), however few triangles the draw has, and the game gives many small ones
-   in a row that differ in their vertices alone. The vertices went through the vertex stage here
-   already, so two such draws are one longer list of triangles. So a draw command of the pixel stage
-   is held back until the next command. Where that is a draw in the same pass with the same
-   pipeline, scissor, blend colour, stencil numbers, constants and textures, whose corners lie in
-   the buffer right after the last one's, its triangles are added to the held command. They are
-   drawn in the same order, and a blend that reads the pixel under it reads in that order within a
-   draw as between two, so no pixel changes. A draw a visibility test counts keeps its own command,
-   as its query is around it.
+   So a draw of the pixel stage is held back. If the next one has the same state, and its corners
+   follow in the buffer (port_vk_held_takes, like_draws.h), its triangles are added to the held
+   command. No pixel changes: the triangles keep their order, and pixels blend in that order within a
+   draw as they do between two. A draw that a visibility test counts keeps a command of its own, as
+   its query is around it.
 
-   The held command is given (port_vk_held_give) before every other command: each that is not a draw
-   closes the open pass first (port_vk_close_pass), and the two places that draw give it themselves. */
+   The held command is recorded (port_vk_held_give) before the pass is closed, and before any other
+   draw or clear inside the pass. */
 static int port_vk_merging = 1;                /* 0: merge_test.cpp draws the same without */
 static struct
 {
@@ -360,11 +360,11 @@ static void port_vk_pass_alone(struct port_vulkan_image *image)
 	port_vk_pass_on(image->depth ? NULL : image, image->depth ? image : NULL);
 }
 
-/* after the card finished every command given: the pixel stage's room for draws (uniform slots, the
-   textures' staging ring) is free again */
+/* the uniform slots and the textures' staging ring from their start again: after a full wait, and when
+   the other command buffer takes over with its own part of them (draw_rings.h) */
 static void port_vk_pixel_flushed(void);
 
-/* what one kind of command wrote into memory is there for the next kind */
+/* makes what the source stage wrote into memory visible to these accesses of the target stage */
 static void port_vk_memory_barrier(VkFlags source_stage, VkFlags source_access, VkFlags target_stage,
 	VkFlags target_access)
 {

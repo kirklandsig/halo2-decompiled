@@ -158,6 +158,10 @@ void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, rea
 	if (!bitstream_read_flag(stream))
 	{
 		long index = (long)bitstream_read_number(stream, k_direction_bits);
+#if GAME_BUILD /* The bits can name 32 faces. One past the last counts as the last. */
+		if (index >= k_direction_face_count << (2 * k_face_coordinate_bits))
+			index = (k_direction_face_count << (2 * k_face_coordinate_bits)) - 1;
+#endif
 		vector3f direction;
 		decode_direction(index, &direction);
 		normalize_inline(&direction);

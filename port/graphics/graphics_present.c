@@ -246,6 +246,7 @@ static void port_window_frame_copied(unsigned long number, int window)
 	if (window)
 		port_window_show(copy, width, height, width * 4, format, frame);
 	port_frame_copy(copy, width, height, frame);
+	port_vulkan_window_shown();
 	port_window_shown = frame;
 }
 

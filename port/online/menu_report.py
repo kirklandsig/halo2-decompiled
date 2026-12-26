@@ -224,22 +224,24 @@ def summarise_profile_files(copy):
 
 
 def summarise_calls(copy, names):
-    """Group trace entries by service function and caller chain. Keep the
-    first time and highest call number seen for each group. The number
-    counts calls to the function across all callers. After 16 calls the
-    trace records only powers of two (online_host_trace.c)."""
-    calls = {}
+    """Group trace entries by service function and caller chain, with the first
+    time and the entries of each group. An entry's own number counts the calls
+    of the function by all its callers. After 16 of them the trace shows only
+    powers of two (online_host_trace.c), so that count stands beside the entries."""
+    calls, in_all = {}, {}
     for t, l in copy.lines:
         m = TRACE_RE.search(l)
         if m:
             caller = tuple(int(a, 16) for a in re.findall(r"0x([0-9a-f]{8})", m.group(2)))
-            first, most = calls.get((m.group(1), caller), (t, 0))
-            calls[m.group(1), caller] = first, max(most, int(m.group(3)))
-    title = "  online service calls (first call, name, calls the trace showed, the calls that led to it): %d" % len(calls)
-    return [title] + ["    %7.1f s  %-38s %-12s from %s" % (
-        t, name, "%d" % count if count <= 16 else "at least %d" % count,
+            first, shown = calls.get((m.group(1), caller), (t, 0))
+            calls[m.group(1), caller] = first, shown + 1
+            in_all[m.group(1)] = max(in_all.get(m.group(1), 0), int(m.group(3)))
+    title = "  online service calls (first call, name, calls the trace showed, with the count by all callers where that is past " \
+        "16, the calls that led to it): %d" % len(calls)
+    return [title] + ["    %7.1f s  %-38s %-18s from %s" % (
+        t, name, "%d" % shown if in_all[name] <= 16 else "%d (%d+ in all)" % (shown, in_all[name]),
         " <- ".join(names.where(a - 1 - copy.moved()) for a in caller) or "?")
-        for (name, caller), (t, count) in calls.items()]
+        for (name, caller), (t, shown) in calls.items()]
 
 
 def summarise(copy, names, seconds):
@@ -255,4 +257,4 @@ def summarise(copy, names, seconds):
     out += rows("  gamepad script steps: %d" % len(steps), steps)
     out += summarise_calls(copy, names)
     errors = [(t, l.strip()[l.strip().find("port online:"):]) for t, l in copy.lines if ERROR_RE.search(l)]
-    return out + rows("  the port's error lines (a port the copy could not bind): %d" % len(errors), errors)
+    return out + rows("  the port's error lines: %d" % len(errors), errors)

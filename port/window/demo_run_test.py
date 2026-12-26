@@ -532,7 +532,8 @@ def demo_windows_dry_run(log, env, data):
                    "  %s=%s" % (STATE_SETTING, state_path) in lines and
                    "  what runs: the Windows program under Wine, for 45 s; the Linux program is built and not run "
                    "(--seconds N runs it after)" in lines and
-                   any(line.startswith("  the window library: the Windows program's own") for line in lines) and
+                   "  the window library: none for the Windows program: its window is made with the system's own calls"
+                   in lines and
                    any(line.startswith("  what draws the game: the Windows program asks its own system's Vulkan "
                                        "loader") for line in lines) and
                    not any("run folder" in line or "stops here" in line for line in lines) else "FAIL", "demo",

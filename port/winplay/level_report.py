@@ -100,7 +100,8 @@ def death_line(d):
         "the 30 s before; enemies within 5, 10, 20: %s; nearest: %s%s" % (
             d["run second"], d["game time"][0], d["game time"][1],
             "answering volume %d" % d["answering"][1] if d["answering"] else "no wait answered",
-            "" if not way else ", way %s place %d" % ("to an enemy" if way[0] is None else way[0], way[1]),
+            "" if not way else ", way %s place %d" % (
+                "to " + way_name(None, d.get("way aim")) if way[0] is None else way[0], way[1]),
             last["second"], last["body"], last["shield"], place(last["place"]), d["hits in the last 30 s"],
             listed(last["others within"]), nearest_words(last["nearest"]), strike_words(d.get("struck")))
 
@@ -257,7 +258,7 @@ def walked_line(n):
     """One way that was walked."""
     linked, again = n.get("with the ways to"), n.get("rejoined")
     return "The %sway to %s%s from %.0f s: %s; %d places reached of %d, %d pushes (%d failed), %d steps back; %s.%s" % (
-        "planned " if n.get("planned") else "", way_name(n["volume"]),
+        "planned " if n.get("planned") else "", way_name(n["volume"], n.get("aim")),
         " (after the file's way%s to %s)" % (plural(len(linked)), listed(linked)) if linked else "", n["run second"],
         shown(n["joined"], "joined at place %d", "not joined"),
         n["reached"], n["places"], n["pushes"], n["failed"], n["backs"],

@@ -116,7 +116,7 @@ enum port_download_why
 	PORT_DOWNLOAD_SOFTWARE, /* a draw the software path took (its target, its depth buffer) */
 	PORT_DOWNLOAD_SWIZZLED, /* a swizzled target's copy in rows */
 	PORT_DOWNLOAD_TEXTURE,  /* a texture read from a target's memory (the software path's, or the backend's) */
-	PORT_DOWNLOAD_RETIRED,  /* an image leaving the table while its memory stays: another target over it */
+	PORT_DOWNLOAD_RETIRED,  /* an image parked, or leaving the table, as another target lies over its memory */
 	PORT_DOWNLOAD_ROOM,     /* the same, the table full: the image unused for longest */
 	PORT_DOWNLOAD_REASONS
 };
@@ -137,7 +137,7 @@ struct port_target_counts
 	unsigned long uploads;           /* memory to the backend's image */
 	unsigned long downloads;         /* the backend's image to memory */
 	unsigned long downloads_by[PORT_DOWNLOAD_REASONS]; /* of them, by what asked */
-	unsigned long frames_written;    /* frame files */
+	unsigned long frames_written;    /* frame files written, or handed to the thread that writes them */
 	unsigned long frames_checked;    /* the check: frames whose image was compared with the memory */
 	unsigned long frames_different;  /* and how many of them differed (more than below) */
 	unsigned long frames_near;       /* how many differed by one step in a byte alone, in few pixels (blended

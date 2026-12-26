@@ -99,8 +99,6 @@ static int row_is(int stage, DWORD state, unsigned long done, unsigned long same
 /* whether the whole list has these counts: the draws, the clears, the draws
    with no pixel program (BARE) and those of them with a texture on the first
    stage, the draws with a compare word, the clears with a bit not known */
-/* bare counts draws without a pixel program. bare_textured counts those with a texture on stage 0.
-   compare counts draws with a compare word and bits counts clears with unknown flags. */
 static int totals_are(unsigned long draws, unsigned long clears, unsigned long bare, unsigned long bare_textured,
 	unsigned long compare, unsigned long bits)
 {

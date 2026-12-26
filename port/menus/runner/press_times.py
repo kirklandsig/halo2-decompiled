@@ -233,7 +233,8 @@ def press_frames(samples, parts, press, read, turn, target, until):
             "cpu": round(sum(f["cpu"] for f in frames), 4), "run": round(sum(f["run"] for f in frames), 4),
             "queue": round(sum(f["queue"] for f in frames), 4),
             "game": round(total.get(GAME, 0.0), 4), "pace": round(total.get(PACE, 0.0), 4), "drawing": drawing,
-            "slowest": round(max(f["seconds"] for f in frames), 3)}
+            # (frames between two looks count with their mean: each one's own time was not seen)
+            "slowest": round(max(f["seconds"] / f["frames"] for f in frames), 3)}
 
 
 def timed_presses(rows, turns, samples, parts):

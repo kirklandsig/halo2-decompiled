@@ -64,7 +64,7 @@ Each command has `--help`.
 | `same_objects_test.py` | whether a change of the source or of the port's headers leaves every game object as it was |
 | `saved_state.py`, `saved_known.tsv` | the program's addresses in a saved campaign, and why each does no harm in another build |
 | `name_report.py` | the functions a player's game was in when it crashed, from the report the player sends |
-| `link_test.py`, `whole_test.py`, `start_test.py`, `library_windows_test.py`, `two_programs_test.py`, `first_start_test.py`, `player_folder_test.py`, `saved_state_test.py`, `name_report_test.py` | the tests |
+| `link_test.py`, `whole_test.py`, `start_test.py`, `library_windows_test.py`, `two_programs_test.py`, `first_start_test.py`, `player_folder_test.py`, `saved_state_test.py`, `name_report_test.py`, `loops_test.py` | the tests |
 
 ## What is surprising here
 
@@ -86,9 +86,10 @@ Each command has `--help`.
 | 4 | a required name is missing, or the link kept the wrong definition of a name in `doubled_known.tsv` |
 | 6 | a name inside a record cannot be joined to it |
 | 7 | a Windows program was asked for and is not made |
+| 8 | the Linux and the Windows program are made, and a network game between them [can drift apart](docs/program.md#the-windows-image) |
 | 130 | ended with Ctrl+C, after the report |
 
-When several failures meet, the first in the order 130, 3, 4, 6, 7 counts.
+When several failures meet, the first in the order 130, 3, 4, 6, 7, 8 counts.
 `--allow-left-out` permits omitted files except those every Windows image needs.
 `--allow-missing` permits missing names but cannot excuse a wrong definition.
 `--allow-apart` permits names left outside their records.
@@ -115,6 +116,7 @@ image and every game file in the others is made up by the test itself.
 | `python3 port/link/library_windows_test.py` | the library's tests as Windows programs under Wine, for both C libraries | 1 minute |
 | `python3 port/link/saved_state_test.py` | the look at a saved campaign, on made-up saves of made-up programs for both systems | a second |
 | `python3 port/link/name_report_test.py` | the functions in a player's report, on made-up reports of a small program for both systems | seconds |
+| `python3 port/link/loops_test.py` | the look for loops that never end by themselves, on a small object with a loop of each kind | seconds |
 | `python3 port/link/two_programs_test.py --tag TAG` | compare the calls and instructions in the Linux and Windows objects of an existing `--windows` build. Only unoptimised builds compare call order. `--plant-only` checks the test itself without a build | seconds |
 
 `link_test.py --list` names its checks with what each holds, and `--only NAME ...` runs some, by file or by name.

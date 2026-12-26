@@ -155,7 +155,7 @@ def judge(listing):
 def main():
     compiler = game_tests.Compiler()
     systems = (("Linux", None), ("Windows", "--target=i686-pc-windows-msvc"))
-    failed = total = 0
+    uncompiled = failed = total = 0
     with tempfile.TemporaryDirectory() as folder, concurrent.futures.ThreadPoolExecutor(6) as pool:
         def compiled(source, target, flags):
             command = [target if target and c.startswith("--target=") else c for c in compiler.command(source, folder)]
@@ -172,7 +172,7 @@ def main():
         for source, system, level, run in runs:
             done = run.result()
             if done.returncode:
-                failed += 1
+                uncompiled += 1
                 print("FAIL %s, %s, %s: does not compile\n%s" % (source, system, level, done.stderr[-1000:]))
                 continue
             for function, register, wrong, block in judge(done.stdout):
@@ -182,9 +182,9 @@ def main():
                     print("%s %s, %s, %s, %s: %s: %s" %
                           ("FAIL" if wrong else "ok  ", source, system, level, function.split("@@")[0],
                            register, wrong or "arrives as it was left"))
-    print("assembly blocks that take a register over from the one before: %d of %d get it as it was left" %
-          (total - failed, total))
-    return 1 if failed or not total else 0
+    print("registers that an assembly block takes over from the one before: %d of %d arrive as they were left, counted in "
+          "each build%s" % (total - failed, total, "; %d builds do not compile" % uncompiled if uncompiled else ""))
+    return 1 if failed or uncompiled or not total else 0
 
 
 if __name__ == "__main__":

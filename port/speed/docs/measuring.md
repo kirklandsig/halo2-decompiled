@@ -41,7 +41,7 @@ Other tables from a run already made:
 | Option with `--analyse NAME` | What it writes |
 | --- | --- |
 | (none) | the whole table again |
-| `--span 420-540` | the tables of that part of the run, in seconds |
+| `--span 420-540` | the tables of that part of the run, in seconds. The host's count for each thread, the drawing's checks and the draws by shape stay those of the whole run |
 | `--every 10` | frames a second for every 10 s (30 by default) |
 | `--slowest 10` | the ten slowest stretches of 10 s (`--every` sets the length), each with its frames and the functions its time went into |
 | `--scene 721` | the frames with about 721 draws each, wherever they are in the run |

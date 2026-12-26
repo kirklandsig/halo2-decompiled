@@ -125,8 +125,9 @@ class Report:
             platform = [call.group(2) for call in calls if call.group(1) == "platform"]
             self.notes.append("the run went through %d missing functions (%d platform; first: %s)" % (
                 len(calls), len(platform), ", ".join(platform[:3]) or "none"))
+            missing = [row[1:] for row in self.rows if row[0] == "missing"]
             self.link.list("run-order.tsv", ("order", "group", "symbol", "mangled", "first called from"),
-                           ((number,) + row[1:] for number, row in enumerate(self.rows, 1)))
+                           ((number,) + row for number, row in enumerate(missing, 1)))
         return calls[-1] if calls else None
 
     def say_end(self):

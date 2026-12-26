@@ -7,11 +7,10 @@
 #include <string.h>
 #include "check.h"
 
-/* sixteen reals, a rotation of unit length made from the first four, and
-   what the console's own code gives: the product of the second and third
-   four as rotations, and the last three turned by the unit rotation. The
-   console multiplies the two scalar parts on its float unit and subtracts
-   from the unrounded product; the factor 2w^2 - 1 it rounds once. */
+/* The two rotations to multiply are at 4 and at 8 of a row. The unit rotation at 16, made from the four numbers at 0,
+   turns the vector at 12. What the console's code gives follows: the product at 20, the turned vector at 24. The
+   console subtracts from the product of the two scalar parts before it rounds that, and it rounds the factor
+   2w^2 - 1 once. */
 static unsigned long const port_turns[][27] =
 {
 	{ 0xbf9a2036, 0xbeca172b, 0x3f200a42, 0xbfbb166b, 0x3ea7c46a, 0xbe4efbf9, 0x401403e4, 0xbfae172b,

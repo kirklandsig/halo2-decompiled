@@ -490,7 +490,12 @@ void projectile_get_target_point(s_projectile_target const *target, point3f *poi
 	s_model_tag_view *model =
 		(s_model_tag_view *)g_tag_instances[
 			((s_object_definition *)g_tag_instances[object->tag_index & 0xffff].bytes)->model_tag_index & 0xffff].bytes;
+#if GAME_BUILD /* Another machine can send an index for which the model has no target. */
+	long marker_name = target->marker_index >= 0 && target->marker_index < model->target_count ?
+		model->targets[target->marker_index].marker_name : (long)_marker_unit_body;
+#else
 	long marker_name = model->targets[target->marker_index].marker_name;
+#endif
 	s_object_marker markers[k_aim_marker_capacity];
 
 	if (object_find_markers(object_index, marker_name, markers, NUMBEROF(markers), false) > 0)

@@ -134,9 +134,10 @@ class BesideRun:
 @check
 def beside_a_sample():
     """A sample's readings and the script's lines that the runtime has made come to the driver. Its samples ask for the
-    call chains of the game's own thread only."""
+    call chains of the game's own thread only. A line that the runtime still waits on is not made."""
     r = BesideRun("beside-sample")
-    r.errors = ["port runtime: gamepad script: 8.00 s (line 3): start-button down", "another line"]
+    r.errors = ["port runtime: gamepad script: 8.00 s (line 3): start-button down", "another line",
+                "port runtime: gamepad script: 38.00 s (line 4): still waits for screen 0x6 (no screen is in front)"]
     r.scripts = 77, []
     d = r.sample()
     assert r.beside.made == 3 and d.made_line == 3 and d.o["cell"] == 2.0 and r.sampler.chains == "main"

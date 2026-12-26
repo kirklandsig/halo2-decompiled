@@ -1,6 +1,7 @@
 /* The app's picture accounting and driver cache, with a stand-in driver. */
 #define _GNU_SOURCE
 #include <assert.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -76,9 +77,9 @@ static void pictures(void)
 static VkDevice port_vk_device;
 static VkPhysicalDevice port_vk_physical;
 static int port_vk_lost, port_vk_hung;
-/* The simulated cache has a driver header followed by three words of code.
+/* The simulated cache has a driver header followed by four words of code.
    Each save adds one word. */
-static unsigned bytes[] = {PORT_CODE_DRIVER_HEAD, 1, 7, 9, 0, 0, 0, 0, 42, 43, 44};
+static unsigned bytes[] = {PORT_CODE_DRIVER_HEAD, 1, 7, 9, 0, 0, 0, 0, 42, 43, 44, 45};
 static size_t made, expected;
 
 int port_root_folder(char *folder, size_t size)
@@ -103,8 +104,14 @@ static VkResult vkCreatePipelineCache(VkDevice device, const VkPipelineCacheCrea
 
 static void vkDestroyPipelineCache(VkDevice device, VkPipelineCache cache, void *alloc) {}
 
+/* A driver that does not answer, and what the app's screen was told of it: 1, 0 or -1 for nothing. */
+static atomic_int driver_stuck, driver_answers = -1;
+void port_android_driver_answers(int answers) { driver_answers = answers; }
+
 static VkResult vkGetPipelineCacheData(VkDevice device, VkPipelineCache cache, size_t *size, void *data)
 {
+	while (driver_stuck)
+		usleep(1000);
 	if (data)
 	{
 		assert(*size >= made);
@@ -114,7 +121,34 @@ static VkResult vkGetPipelineCacheData(VkDevice device, VkPipelineCache cache, s
 	return VK_SUCCESS;
 }
 
+#define PORT_APP_PAUSE_MS 300
 #include "../../graphics/vulkan/driver_code.h"
+
+/* A pause ends in time when the driver does not answer. A second one does not wait at all. */
+static void stuck_driver(void)
+{
+	uint64_t start = port_monotonic_ns();
+	driver_stuck = 1;
+	made += 4;
+	port_vk_code_more();
+	port_android_keep_programs();
+	uint64_t waited = port_monotonic_ns() - start;
+	assert(driver_answers == 0 && waited >= 300000000ull);
+	start = port_monotonic_ns();
+	port_android_keep_programs();
+	assert(port_monotonic_ns() - start < 300000000ull);
+	driver_stuck = 0;
+	while (driver_answers != 1)
+		usleep(1000);
+
+	/* The next pause has everything written again. */
+	port_android_keep_programs();
+	size_t size;
+	void *saved = port_code_read(&port_vk_code_card, &size);
+	assert(saved && size == made && !memcmp(saved, bytes, size));
+	free(saved);
+	puts("PASS a pause goes on without a driver that does not answer, and the screen is told of both");
+}
 
 int main(int argc, char **argv)
 {
@@ -124,7 +158,7 @@ int main(int argc, char **argv)
 
 	/* The first save must happen without a pause or a device close.
 	   counts[1] gives the last size in bytes and counts[2] the number of saves. */
-	made = sizeof(bytes) - 8;
+	made = sizeof(bytes) - 12;
 	port_vk_code_more();
 	unsigned long counts[3];
 	for (int i = 0; i < 500; i++)
@@ -135,7 +169,7 @@ int main(int argc, char **argv)
 		usleep(10000);
 	}
 	assert(counts[1] == made);
-	made = sizeof(bytes) - 4;
+	made = sizeof(bytes) - 8;
 	port_vk_code_more();
 	port_android_keep_programs();
 	/* This file must already be usable, without a device close. */
@@ -143,6 +177,7 @@ int main(int argc, char **argv)
 	void *saved = port_code_read(&port_vk_code_card, &size);
 	assert(saved && size == made && !memcmp(saved, bytes, size));
 	free(saved);
+	stuck_driver();
 
 	/* Closing saves the last word. The next open must receive the whole cache. */
 	made = sizeof(bytes);

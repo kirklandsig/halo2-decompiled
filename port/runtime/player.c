@@ -400,18 +400,20 @@ static void port_player_message(char *message, size_t size, const char *text)
 		message[0] = (char)(message[0] - 'a' + 'A');
 }
 
+/* what the player is to send, by the script START that makes it. The log itself has names of the player's folders */
+#define PORT_ASK_WITH(start) "the game stopped at a fault and has ended. To ask for help, " start " before you play twice more: it " \
+	"puts what a helper needs into one file, report.txt, without your name or your folders."
+
 void port_player_crashed(void)
 {
-	static char message[PORT_PLAYER_PATH + 320];
+	static char message[PORT_PLAYER_PATH + 384];
 	static int said;
 	if (__atomic_load_n(&port_player_lines, __ATOMIC_ACQUIRE) == PORT_LINES_READ || __atomic_exchange_n(&said, 1, __ATOMIC_ACQ_REL))
 		return;
 	port_player_keep();
-	port_player_message(message, sizeof(message), port_player_report ? "the game stopped at a fault and has ended. To ask for help, "
-		"start make-report.sh, beside the game's program, before you play twice more: it puts what a helper needs into one file, "
-		"report.txt, without your name or your folders." :
-		"the game stopped at a fault and has ended. Its log says where: send that file "
-		"when you ask for help. The next start keeps it as log-before.txt; the one after that writes over it.");
+	port_player_message(message, sizeof(message), port_player_report ?
+		PORT_ASK_WITH("start make-report.sh, beside the game's program,") :
+		PORT_ASK_WITH("run sh check-pc.sh --report in a terminal (from the game's download, or port/runtime/linux of its source)"));
 	port_player_show(message);
 }
 
@@ -425,43 +427,6 @@ char ***__cdecl __p__environ(void);
 #else
 #define PORT_ENVIRONMENT environ
 #endif
-
-/* whether a text has no other letters than these */
-static int port_only(const char *text, const char *letters)
-{
-	while (*text && strchr(letters, *text))
-		text++;
-	return !*text;
-}
-
-/* whether a setting's value can be shown: numbers and lists of them, or one
-   plain word in small letters, digits in it too (10s, check4, f11). Not one
-   that may be a name: a folder, a file, a device, an account, a computer's
-   address (a number with two dots or colons) */
-static int port_setting_plain(const char *name, const char *value)
-{
-	static const char *const named[] = {"ROOT", "DRIVE_", "XBE", "FILE", "DIR", "LIBRARY", "SCRIPT", "MAP", "DEVICE", "DRIVER",
-		"ACCOUNT", "ADDRESS", "BROADCAST", "PREFIX", "WAV", "SHAPES", "MICROPHONE", "EARPIECE", "RECORD", "TIMES", "LOGON",
-		"MENU_PAD", "CENSUS", "VISIBILITY_LOG", "PASSED_OVER"};
-	const size_t length = strlen(value);
-	size_t i;
-	int marks = 0;
-	if (length <= 24 && port_only(value, "0123456789.,:-+"))
-	{
-		for (i = 0; i < length; i++)
-		{
-			/* counted within one number: a comma begins the next */
-			marks = value[i] == '.' || value[i] == ':' ? marks + 1 : value[i] == ',' ? 0 : marks;
-			if (marks > 1)
-				return 0;
-		}
-		return 1;
-	}
-	for (i = 0; i < sizeof(named) / sizeof(named[0]); i++)
-		if (strstr(name, named[i]))
-			return 0;
-	return length <= 16 && port_only(value, "abcdefghijklmnopqrstuvwxyz0123456789");
-}
 
 void port_player_settings(void)
 {
@@ -482,7 +447,7 @@ void port_player_settings(void)
 		name[length] = 0;
 		if (strcmp(name, "HALO2_PORT_START_AGAIN") == 0 || strcmp(name, "HALO2_PORT_FILE_FIRST") == 0)
 			continue; /* the program's own notes to itself */
-		snprintf(shown, sizeof(shown), "%s%s%s%s", used ? ", " : "", name, port_setting_plain(name, equals + 1) ? equals : " (given)",
+		snprintf(shown, sizeof(shown), "%s%s%s%s", used ? ", " : "", name, port_setting_shown(name, equals + 1) ? equals : " (given)",
 			port_settings_from(name) == PORT_SETTING_FILE ? " (settings.txt)" : "");
 		if (more || used + strlen(shown) + 32 > sizeof(line))
 		{

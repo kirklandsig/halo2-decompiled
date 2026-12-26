@@ -1,7 +1,7 @@
-/* Test stand_in_clock.c by timing a 100 ms sleep and a 100 ms condition
-   wait before and after a clock jump. Print "go" so the test can advance
-   the clock, wait for its reply, then report the elapsed seconds and repeat
-   both waits. */
+/* Test stand_in_clock.c by timing a 100 ms sleep, a condition wait and a wait
+   for a lock before and after a clock jump. Print "go" so the test can
+   advance the clock, wait for its reply, then report the elapsed seconds and
+   repeat the three waits. */
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <stdio.h>

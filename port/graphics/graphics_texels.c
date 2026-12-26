@@ -54,7 +54,7 @@ static inline __attribute__((always_inline)) void port_bytes_rows(struct port_sa
 	DWORD bytes = narrow ? 2 : port_wide_bytes(kind), x, y, side = 0;
 	/* in a swizzled level SIDE has the bits a column's number is spread over. Where the width is a power of two, a
 	   subtraction of SIDE under that mask goes on to the next column; any other column's place is worked out */
-	int steps = !(s->width & (s->width - 1));
+	int power_of_two = !(s->width & (s->width - 1));
 	if (s->swizzled)
 		side = port_bytes_place(s, s->width - 1, 0);
 	for (y = 0; y < s->height; y++, out += s->width)
@@ -66,7 +66,7 @@ static inline __attribute__((always_inline)) void port_bytes_rows(struct port_sa
 			BYTE const *p = row + (s->swizzled ? across : x) * bytes;
 			out[x] = narrow ? port_bytes_narrow(kind, p[0] | (uint32_t)p[1] << 8) :
 				port_bytes_turned(port_wide_word(s, kind, p));
-			across = steps || !s->swizzled ? (across - side) & side : port_bytes_place(s, x + 1, 0);
+			across = power_of_two || !s->swizzled ? (across - side) & side : port_bytes_place(s, x + 1, 0);
 		}
 	}
 }

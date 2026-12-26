@@ -1,6 +1,6 @@
 /* port/graphics/pixel_test_random.h: pixel_test.cpp's frames of random draws: large triangles, the texel filter, the
    blend and the texture formats. The test has no copy of these: the frame the backend draws must be the software
-   path's, pixel for pixel. */
+   path's, pixel for pixel (only where the card blends by itself, draw_blends allows it a few steps). */
 #ifndef PORT_GRAPHICS_PIXEL_TEST_RANDOM_H
 #define PORT_GRAPHICS_PIXEL_TEST_RANDOM_H
 
@@ -270,7 +270,8 @@ static bool texels_four_pixels_wide(int quad)
 	return differ;
 }
 
-/* Every device format the game's bitmaps are made in (g_texture_hardware_format_table), each as a 16 x 16 texture of
+/* Every device format the game's bitmaps are made in (g_texture_hardware_format_table) but the pairs of bytes, which
+   water_test.cpp has, each as a 16 x 16 texture of
    random bytes. Each is drawn twice, wrapped: through the point filter, four pixels a texel, so that each channel is
    read alone; and through the linear filter off the texel grid, so that it is weighed.
 
@@ -311,7 +312,7 @@ static void draw_texture_formats(void)
 		D3DTexture_UnlockRect(texture, 0);
 		D3DDevice_SetTexture(0, (D3DBaseTexture *)texture);
 		D3DDevice_SetPalette(0, format == 0x0b ? palette : NULL);
-		/* The test also uses texel scale for 0x19 and 0x1a, both swizzled in graphics_formats.c. */
+		/* a linear texture's coordinates are in texels, a swizzled one's in fractions of its size */
 		float scale = use_texel_scale ? 1.0f : 1.0f / 16.0f;
 		sampler_states(0, D3DTEXF_POINT, D3DTADDRESS_WRAP);
 		set_text_registers(0.25f * scale, 0.25f * scale);
@@ -330,8 +331,8 @@ static void draw_texture_formats(void)
 	for (DWORD y = 0; y < g_height; y++)
 		for (DWORD x = 0; x < g_width; x++)
 			lit += (read_pixel(x, y) & 0xffffffu) != 0;
-	TEST_CHECK("pixel", "random texels in each of the game's texture formats (swizzled and linear, the blocks and "
-		"the palette among them) through the point and the linear filter: the quads are drawn, and the frame the "
+	TEST_CHECK("pixel", "random texels in each of the game's texture formats but the pairs of bytes (swizzled and linear, the "
+		"blocks and the palette among them) through the point and the linear filter: the quads are drawn, and the frame the "
 		"backend drew is the software path's pixel for pixel",
 		apart == 0 && lit > 44u * 64u * 60u);
 	bool wide = true;

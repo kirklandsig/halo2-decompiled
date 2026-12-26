@@ -370,7 +370,7 @@ def main(argv=None):
     p.add_argument("source")
     p.add_argument("target")
     p.add_argument("count", type=int)
-    p = sub.add_parser("harm", help="a copy with the newest save damaged")
+    p = sub.add_parser("harm", help="a copy with the save in the last folder by name damaged")
     p.add_argument("source")
     p.add_argument("target")
     p.add_argument("kind", choices=sorted(HARMS))

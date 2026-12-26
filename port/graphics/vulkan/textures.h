@@ -5,9 +5,10 @@
 /* An image has every level the sampler found, each half the one before, and
    these layers: one for a flat texture; six for a cube map (+x, -x, +y, -y, +z,
    -z, as the software path reads them); for a volume the slices of its level 0,
-   of which a later level fills as many as it is deep. The shader chooses the
-   face or the slices, fetches the texels and weighs them itself, as the
-   software path does (graphics_lod.h) */
+   of which a later level fills as many as it is deep. The exact way's shader
+   chooses the face or the slices, fetches the texels and weighs them itself, as
+   the software path does (graphics_lod.h). For the lighter way the card does
+   that, so its images are the card's own cube maps and volumes */
 static uint32_t port_vk_texture_layers(struct port_sampler const *s)
 {
 	return s->volume ? (s->depth ? s->depth : 1) : s->cube ? 6 : 1;
@@ -359,8 +360,8 @@ static struct port_vulkan_texture *port_vk_texture_find(struct port_sampler cons
 
 /* whether a filled texture's image still holds what the memory has: the bytes
    are compared with the copy it keeps, once in each of the memory's epochs
-   (graphics_target.h's port_memory_epoch), as the game changes no texture
-   within one */
+   (graphics_target.h's port_memory_epoch), and once more after a busy test of
+   that memory, as the game may write there then (port_vulkan_memory_marked) */
 static int port_vk_texture_unchanged(struct port_vulkan_texture *texture, struct port_sampler const *s, DWORD levels,
 	DWORD runs)
 {
@@ -484,7 +485,6 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 		/* A channel is no whole number over its divisor. The texture is made
 		   again of four floats, in the same place, and its format never of
 		   bytes again. (Nothing was recorded for it yet) */
-		port_vk_byte_counts[3]++;
 		if (s->format < 256)
 			port_vk_bytes_refused[s->format] = 1;
 		/* (the lighter way takes the nearest bytes then, as a small chip
@@ -495,6 +495,7 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 			texture->divisors[0] = texture->divisors[1] = texture->divisors[2] = texture->divisors[3] = 255.0f;
 			continue;
 		}
+		port_vk_byte_counts[3]++;
 		port_graphics_note("graphics: a texture's channel is not a whole number over its divisor: its image made "
 			"of four floats, and its format's since (counted)");
 		need = need / port_vk_texel_size(texture->texel_bytes) * 16;
@@ -559,10 +560,10 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	texture = port_vk_target_texture(s, draw, drawing);
 	if (texture)
 		return texture;
-	/* the bytes it needs in the staging, and those it spans in the memory */
 
-	/* need counts decoded bytes in the staging ring. span covers the
-	   original bytes in game memory, including gaps between levels. */
+	/* need: the bytes of the texels in the staging, as the image takes them. span: the
+	   bytes from the first to the last of the texture's own in the memory, with the gaps
+	   between its levels and faces */
 	texel_bytes = port_vk_texture_divisors(s, divisors);
 	need = (size_t)s->width * s->height * port_vk_texel_size(texel_bytes) * faces;
 	span = s->size;

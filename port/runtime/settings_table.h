@@ -183,7 +183,7 @@ SETTING("HALO2_PORT_LAUNCH_DATA", "*", "")
 SETTING("HALO2_PORT_AUTO_LOGON", "0|1", "0")
 
 GROUP_VARIABLES("The window and the program", "window, runtime")
-ROW("`now`: the closed window ends the game at once. Unset: a campaign level, or a game with other PCs, is left first, so that the level is saved at its last checkpoint and the others are told; closed once more, it ends at once")
+ROW("`now`: the closed window ends the game at once. Unset: a campaign level played alone, or a game with other PCs, is left first, so that the level is saved at its last checkpoint and the others are told; closed once more, it ends at once")
 SETTING("HALO2_PORT_WINDOW_CLOSE", "now", "")
 ROW("`1`: a window, which the start files ask for; without it nothing is shown and only a gamepad plays")
 SETTING("HALO2_PORT_WINDOW", "0|1", "0")

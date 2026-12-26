@@ -24,7 +24,8 @@ LEVEL_ENDS = [(CAMPAIGN, "B", 900, 1, 1), (CAMPAIGN, "B", 974, 1, 1),
               (CAMPAIGN, "B", 2, 1, 1), (CAMPAIGN, "C", 0, 0, 0)]
 WRONG = (("a death that comes back to another time", 6, (CAMPAIGN, "B", 10, 1, 70)),
          ("a save of a time that was not", 4, (CAMPAIGN, "B", 90, 1, 300)),
-         ("another place after going on", 16, (CAMPAIGN, "C", 400, 1, 399)))
+         ("another place after going on", 16, (CAMPAIGN, "C", 400, 1, 399)),
+         ("another map after going on", 16, (CAMPAIGN, "B", 14, 1, 13)))
 
 
 def told(looks):

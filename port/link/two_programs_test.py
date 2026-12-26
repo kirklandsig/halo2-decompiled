@@ -271,6 +271,18 @@ def optimised(command):
     return any(re.match(r"-O[1-9sz]", word) for word in command)
 
 
+OPTIMISED = "the build is optimised"
+NO_COMMAND = "the link's results.json is missing or damaged, so make the link again  FAIL"
+
+
+def order_left_out(folder):
+    """Why the order of the calls is not compared for the link in this folder: OPTIMISED, NO_COMMAND, or None where it is."""
+    try:
+        return OPTIMISED if optimised(json.loads((folder / "results.json").read_text())["command"]) else None
+    except (OSError, ValueError, KeyError):
+        return NO_COMMAND
+
+
 def compile_command(target, level="-O2"):
     """the probe's own command for a game file of this target, as the player's build has it (-O2), or as the plain one has"""
     spec = importlib.util.spec_from_file_location("probe", ROOT / "port" / "probe.py")
@@ -309,6 +321,22 @@ def plant():
     return ok and good
 
 
+def plant_results():
+    """a plain link, an optimised one, and one whose results.json is damaged or not there"""
+    wanted = {'{"command": ["clang++", "-O0"]}': None, '{"command": ["clang++", "-O2"]}': OPTIMISED,
+              "{": NO_COMMAND, None: NO_COMMAND}
+    wrong = []
+    for text, want in wanted.items():
+        with tempfile.TemporaryDirectory() as folder:
+            if text is not None:
+                (Path(folder) / "results.json").write_text(text)
+            if order_left_out(Path(folder)) != want:
+                wrong.append(str(text))
+    print("plant: whether the order is compared: %s" % ("wrong for %s  FAIL" % ", ".join(wrong) if wrong else
+                                                       "as the link's results.json says, and it has to be there"))
+    return not wrong
+
+
 def plant_filling():
     """the room behind a function, as three compilers fill it, and code there"""
     filled = ["cc" * 7, "90" * 15, "00" * 3, "6666662e0f1f840000000000" + "0f1f4000" + "90", "0f1f00" + "0f1f440000" + "0f1f8000000000"]
@@ -327,7 +355,7 @@ def main():
     if not shutil.which("clang++") and not shutil.which("clang"):
         print("two_programs_test: clang is missing", file=sys.stderr)
         return 2
-    ok = all([plant(), plant_filling()])
+    ok = all([plant(), plant_filling(), plant_results()])
     if args.plant_only:
         return 0 if ok else 1
     folder = ROOT / "build" / "port" / args.tag
@@ -339,27 +367,23 @@ def main():
               "--windows" % (os.path.relpath(folder, ROOT), args.tag), file=sys.stderr)
         return 2
     alone = sorted(set(linux) ^ set(windows))
-    try:
-        check_order = not optimised(json.loads((folder / "results.json").read_text())["command"])
-    except (OSError, ValueError, KeyError):
-        check_order = False
-
+    left_out = order_left_out(folder)
     total, same, rows, turned = compare([(str(linux[s]), str(windows[s])) for s in pairs],
-                                        max(1, args.jobs), check_order)
+                                        max(1, args.jobs), left_out is None)
     print("files: %d in both programs, %d in one only%s" % (len(pairs), len(alone), "  FAIL" if alone else ""))
     if alone:
         print("  " + ", ".join(alone[:20]))
     print("calls: %d functions held against each other, %d ask for something else%s"
           % (total, len(rows), "  FAIL" if rows else ""))
     show(rows)
-    print("order: %s" % ("not looked at: the build is optimised" if not check_order else
+    print("order: %s" % ("not looked at: " + left_out if left_out else
                          "%d functions make their calls in another "
                          "order%s" % (len(turned), "  FAIL" if turned else "")))
     show(turned, "Linux calls %s where Windows calls %s")
     enough = total and same >= SAME_AT_LEAST * total
     print("code: %d of %d functions have the same instructions (%.1f %%; at least %.0f %%)%s"
           % (same, total, 100 * same / max(total, 1), 100 * SAME_AT_LEAST, "" if enough else "  FAIL"))
-    return 0 if ok and enough and not rows and not turned and not alone else 1
+    return 0 if ok and enough and not rows and not turned and not alone and left_out != NO_COMMAND else 1
 
 
 if __name__ == "__main__":

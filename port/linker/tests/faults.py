@@ -6,6 +6,7 @@ import resource
 import shutil
 import subprocess
 import sys
+import types
 
 from .case import ROOT, failed, passed, rel, source, verdict
 
@@ -339,6 +340,24 @@ def check_runtime_overflow(link):
                   "with none); a fault 12544 bytes below the stack pointer named a stack overflow by it, one in the "
                   "stack pointer's page given its stack's ends too, a line of another address taken for nothing: %s" %
                   notes["probe"])
+
+
+def check_run_order(link, out):
+    """run-order.tsv of a run with --run-through: the missing functions alone, in the order of their calls, without the
+    report's row for --stack-limit, which comes before them."""
+    err = "".join("port link: missing %s [%s]\nport link: called from 0x%08x\n" % call for call in (
+        ("platform: one()", "_one", 0x1001), ("game: two()", "_two", 0x1002)))
+    lists = {}
+    stand_in = types.SimpleNamespace(args=types.SimpleNamespace(run=1, run_through=True), run_note="",
+                                     list=lambda name, head, rows: lists.update({name: list(rows)}))
+    report = link.Report(stand_in, types.SimpleNamespace(ended={}, err=err), out, (None, None, None))
+    report.where = lambda at: "0x%08x" % at
+    report.row("stack limit", "200 KB", "the run's soft stack limit")
+    report.say_missing()
+    want = [(1, "platform", "one()", "_one", "0x00001000"), (2, "game", "two()", "_two", "0x00001001")]
+    if lists.get("run-order.tsv") != want:
+        return failed("runorder: %s, not %s" % (lists.get("run-order.tsv"), want))
+    return passed("runorder: run-order.tsv has the missing functions a run went through, in their order, and nothing else")
 
 
 def check_stack_limit(link, out):

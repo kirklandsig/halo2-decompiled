@@ -1,6 +1,9 @@
 /* port/graphics/vulkan/state.h: what the whole backend shares: the open device, its command buffers and fences, the rings, the table of target images */
 
 static pthread_mutex_t port_vulkan_lock = PTHREAD_MUTEX_INITIALIZER;
+/* held while the window reads a frame's pixels (port_vulkan_window_frame), so that the program's end does not free them;
+   taken before the other */
+static pthread_mutex_t port_vk_window_lock = PTHREAD_MUTEX_INITIALIZER;
 static int port_vulkan_state;            /* 0 not tried yet, 1 on, -1 off */
 static int port_vulkan_check;            /* HALO2_PORT_GRAPHICS_CHECK: the memory kept alongside and compared */
 /* a copy of a size fixed when compiled, made in line where the compiler can
@@ -139,11 +142,12 @@ static int port_vk_in_flight;                     /* commands given and not wait
    lies in that buffer's part alone. A part is taken from its start again
    when its buffer comes round (port_vk_give): what was last recorded there
    the host device has finished by the time the buffer is recorded into
-   again (port_vk_begin waits for its fence, and lets the part's descriptor
-   sets go then). So a part that is used up in the middle of a frame does
-   not need the host device to finish everything: the commands recorded go
-   on without a wait and the other buffer, with its own part, takes the next
-   ones (port_vk_ring_turn; corner_pieces.h says where a frame is cut).
+   again (port_vk_begin waits for its fence). Its descriptor sets are kept, and
+   each is written again when its slot is used (draw_rings.h). So a part that
+   is used up in the middle of a frame does not need the host device to finish
+   everything: the commands recorded go on without a wait and the other
+   buffer, with its own part, takes the next ones (port_vk_ring_turn;
+   corner_pieces.h says where a frame is cut).
 
    With one part for both, each time it is full, every frame or two, the
    game stands until the card has drawn all it was given (port_vk_flush),

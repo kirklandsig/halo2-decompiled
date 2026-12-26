@@ -89,6 +89,10 @@ bool __stdcall message_join_request_decode(s_bitstream *stream, long size, s_net
 	bitstream_read_buffer(stream, &message->request.party_session_id, k_session_id_bits);
 	bitstream_read_buffer(stream, &message->request.member_identity, k_member_identity_bits);
 	message->request.player_count = bitstream_read_number(stream, k_session_count_bits);
+#if GAME_BUILD /* The count can say 31. */
+	if (message->request.player_count > MAXIMUM_PLAYERS_PER_SESSION)
+		return false;
+#endif
 	for (long i = 0; i < message->request.player_count; i++)
 	{
 		bitstream_read_buffer(stream, &message->request.player_identities[i], k_user_id_bits);

@@ -54,8 +54,7 @@ void port_voice_device_close(struct port_voice_device *device);
 
 /* samples of a room in which nobody speaks, as loud as the headset takes one
    to be at first, for a microphone that has none to give. They are never
-   sent. Silence itself would teach the headset a quieter room, and the real
-   one would count as speech when the microphone is back */
+   sent, and after them the headset takes the room for as quiet as at first */
 void port_voice_quiet_room(short *samples, int count);
 
 /* tells the player what became of a device. told: how often this one's player

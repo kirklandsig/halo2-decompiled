@@ -171,6 +171,13 @@ def options():
     return parser.parse_args()
 
 
+def chosen_parts(words):
+    """The parts whose names have one of WORDS, or every part. "host outputs" brings the mixer's part, whose captures it plays."""
+    parts = [part for part in PARTS if not words or any(word in part[0] + part[2] for word in words)]
+    plays = any(part[0] == "host outputs" for part in parts)
+    return [PARTS[0], *parts] if plays and PARTS[0] not in parts else parts
+
+
 def measure(args, log):
     """The report's lines, and whether everything passed"""
     device = Device(args, log)
@@ -181,9 +188,8 @@ def measure(args, log):
     run(STAND_IN_CC + ["-o", env["HALO2_PORT_SOUND_MUSIC_LIBRARY"], SOUND / "music_test_linux.c"], log)
     bench = Bench(device.host, device.nm, device.objects, env, log)
     bench.programs.update(device.programs)
-    parts = [part for part in PARTS if not args.only or any(word in part[0] + part[2] for word in args.only)]
     checks, calls = call_checks(device, bench) if not args.only else ([], device.expected)
-    checks += part_checks(parts, bench, functools.cache(lambda: WindowsBench(log)))
+    checks += part_checks(chosen_parts(args.only), bench, functools.cache(lambda: WindowsBench(log)))
     report = [device.census] + [line for check in checks for line in check.report()]
     report += [f"calls: {len(calls)} of {len(device.expected)} pass" +
                "".join("; not " + name for name in sorted(device.expected - calls))] if not args.only else []

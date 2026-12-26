@@ -55,10 +55,9 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
 	/* The draw needs the target's pixels as they are before it writes. */
 	if (held->physical == drawing)
 		return port_vk_target_snapshot(s, held, draw, format);
-	/* the view of the image that an earlier read made, or a new one */
 
-	/* Reuse or create a view for this format. The target owns the image.
-	   Format 0x1e reads alpha as 1. */
+	/* the view of the image that an earlier read in this format made, or a new one; the image stays the
+	   target's. Format 0x1e reads its alpha as 1 */
 	for (i = 0; i < port_vk_texture_top && !texture; i++)
 		if (port_vk_textures[i].used && port_vk_textures[i].target == held && port_vk_textures[i].format == s->format)
 			texture = &port_vk_textures[i];

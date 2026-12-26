@@ -62,8 +62,10 @@ static void port_voice_tell_missing(void)
 
 void port_voice_read_settings(void)
 {
+	static int said;
 	const char *list = port_setting("PORT_ONLINE_HEADSET");
 	const char *talk = port_setting("PORT_ONLINE_HEADSET_TALK");
+	int unread = 0;
 	memset(port_voice_ports, 0, sizeof(port_voice_ports));
 	while (list && *list)
 	{
@@ -71,10 +73,14 @@ void port_voice_read_settings(void)
 		unsigned long value = strtoul(list, &end, 10);
 		if (end != list && (*end == ',' || !*end) && value < PORT_VOICE_PORTS)
 			port_voice_ports[value] = 1;
+		else if (*list != ',')
+			unread++;
 		list = strchr(list, ',');
 		if (list)
 			list++;
 	}
+	/* (with none left, a headset that has sound is player one's: below) */
+	port_net_report_unread(&said, "PORT_ONLINE_HEADSET", unread, "numbers from 0 to 3");
 	port_voice_talk_always = talk && !strcmp(talk, "on");
 	/* the one microphone and earpiece are the first port's that has a headset,
 	   or the first port's of all when the list names none */

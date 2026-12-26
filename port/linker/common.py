@@ -108,8 +108,9 @@ def find_tool(name):
 
 
 # Exit statuses and the options that allow a link to continue. When several failures apply, report.finish and
-# report.end_status give them this priority, highest first: 130 (Ctrl+C), 3, 4, 6, 7.
+# report.end_status give them this priority, highest first: 130 (Ctrl+C), 3, 4, 6, 7, 8.
 LEFT_OUT_STATUS, LEFT_OUT_FLAG = 3, "--allow-left-out"      # a port file does not compile, so the program would lack it
 MISSING_STATUS, MISSING_FLAG = 4, "--allow-missing"         # missing names or a mismatch in doubled.tsv
 APART_STATUS, APART_FLAG = 6, "--allow-apart"               # a global that lies in another's record could not be put there
 WINDOWS_STATUS = 7                                          # a Windows program was asked for and is not made
+DIFFER_STATUS = 8                                           # both are made, and a network game between them can drift apart

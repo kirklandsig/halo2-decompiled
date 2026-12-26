@@ -391,7 +391,7 @@ int main(int argc, char **argv)
     }
     if (argc < 2) {
         printf("usage: outputs_test [silent] [pieces N] [wait MS] [limit SECONDS] replay FILE [paced] | burst FRAMES | gap | "
-               "passes FRAMES MS,... | six FRAMES | steps STEP...\n");
+               "passes FRAMES MS,... [SPREAD] | six FRAMES | steps STEP...\n");
         return 2;
     }
     if (!strcmp(argv[1], "steps")) {

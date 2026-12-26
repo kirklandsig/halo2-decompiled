@@ -3452,6 +3452,10 @@ void voice_channels_read_packet(s_voice_channels *channels, byte *packet, long s
 		s_voice_channel_header *header = (s_voice_channel_header *)(packet + k_voice_header_size);
 		for (long i = 0; i < ((s_voice_wire_header *)packet)->channel_count; i++)
 		{
+#if GAME_BUILD /* The count can name more talkers than the packet holds. */
+			if (size < k_voice_channel_header_size)
+				return;
+#endif
 			if (voice_packet_clamp_count(header->player_index, 0, k_voice_player_slots - 1) != header->player_index)
 				return;
 			if (voice_packet_clamp_count(header->entry_count, 1, k_maximum_voice_queue_entries - 1) == header->entry_count)

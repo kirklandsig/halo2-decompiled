@@ -839,12 +839,14 @@ static void squares_and_triangles(void)
 	bool drawn = sampled_squares();
 	port_backend_counts(after);
 	TEST_CHECK("merge", "96 squares whose texel reads each have their own address modes, filters, levels and bias, 32 of a volume: "
-		"all drawn, and with the backend's check the software path's picture", drawn && after[7] == before[7]);
+		"all drawn, and with the backend's check the software path's picture", drawn && after[7] == before[7] &&
+		(!port_vulkan_checking() || after[6] > before[6]));
 	port_backend_counts(before);
 	drawn = small_triangles();
 	port_backend_counts(after);
 	TEST_CHECK("merge", "3,072 triangles of a few pixels, whose texels change with the last bits of their edges: drawn, and "
-		"with the backend's check the software path's picture", drawn && after[7] == before[7]);
+		"with the backend's check the software path's picture", drawn && after[7] == before[7] &&
+		(!port_vulkan_checking() || after[6] > before[6]));
 }
 
 int main()

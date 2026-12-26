@@ -168,8 +168,8 @@ def table(console, chosen):
 
 
 def answers(built, program, console, chosen, inputs, show):
-    """{function: (how many different answers it gave, how many are not the console's or a number of WHY_NOT)}, and what the
-    test had to tell"""
+    """{function: (how often its answer changed from one input to the next, how many answers are not the console's or a
+    number of WHY_NOT)}, and what the test had to tell"""
     with tempfile.TemporaryDirectory(prefix="console-code-") as folder:
         (Path(folder) / "functions.h").write_text(table(console, chosen))
         library = folder + "/test.so"

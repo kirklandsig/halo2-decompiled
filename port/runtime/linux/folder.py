@@ -118,7 +118,7 @@ def start_file(name):
 
 def main():
     if len(sys.argv) != 3 or sys.argv[1].startswith("-"):
-        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        print(__doc__.split("\n\n")[2], file=sys.stderr)
         return 2
     folder, program = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
     try:

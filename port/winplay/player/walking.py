@@ -296,7 +296,7 @@ class Walking(WayWalk):
             self.dropped = {"second": second, "height": low, "volume": k["volume"], "passed": len(self.passed)} \
                 if u[2] < low - STUCK_DROP else None
         self._row(second, "the way to %s ends at place %d of %d: %s%s" % (
-            way_name(k["volume"]), min(at + 1, len(places)), len(places), why,
+            way_name(k["volume"], k["note"].get("aim")), min(at + 1, len(places)), len(places), why,
             "; the unit at %.1f %.1f %.1f" % tuple(self.frame_place(u)) if u and self.frame is not None else ""), r)
         self.close_way(why, second)
         self.goal_best, self.goal_best_at, self.blocked, self.no_gain = None, second, 0, 0

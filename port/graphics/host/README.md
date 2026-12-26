@@ -34,9 +34,9 @@ between the port and the host's Vulkan loader. `python3 port/graphics/test.py` b
 | `vulkan_watch_commands.c`, `vulkan_watch_draw.c` | the recorded commands: passes, barriers, clears, copies; bound pipelines and sets, draws, queries |
 | `vulkan_watch_submit.c` | what is given to the card: queue, fences, command buffers |
 | `watch_bridge.c` | what a test program asks the stand-in and tells it while it runs |
-| `rules_test.c` | a program that breaks one rule a run, so that `test.py` sees each reported, and one run that keeps them all |
+| `rules_test.c` | a program that breaks one rule a run, so that `test.py` sees each reported, and runs that keep them all, of which nothing may be reported |
 | **Shims** | |
-| `test_clock.c` | a clock a test can move on, and the program's end on a thread of its own, as a closed window's is |
+| `test_clock.c` | a clock a test can move on, how long a busy PC kept the program waiting for a processor, and the program's end on a thread of its own, as a closed window's is |
 | `layer_start.c` | what the 64-bit test programs need to run under the loader's own checking layer |
 
 ## How the stand-in takes the loader's place
@@ -101,9 +101,9 @@ Unset it to turn it off. Setting it to `0` still turns it on.
 | `WATCH_FAIL=call:first:count:result[,...]` | starting at call number `first`, counting from 1, return `result` for `count` calls. The last two fields default to 1 and -2. For example, `vkCreateImage:1:1:-4` loses the device at the first image |
 | `WATCH_LOST=n[,n...]` | the first device is lost at its n-th submission, the next one opened at its own n-th, and so on |
 | `WATCH_GONE=k` | after each loss no device can be opened k times |
-| `WATCH_HANG=n[,n...]`, `WATCH_HANG_MS=n` | as `WATCH_LOST`, but the device says nothing: what it is given never ends, and a wait without a limit is reported; it answers again after so many milliseconds |
+| `WATCH_HANG=n[,n...]`, `WATCH_HANG_MS=n` | as `WATCH_LOST`, but the device says nothing: what it is given never ends, and a wait without a limit is reported; it answers again after so many milliseconds. A wait before the hang lasts until the host's driver is done, however busy the PC |
 | **Which cards there are** | |
-| `WATCH_CARDS=a,b` | devices of these kinds, one after another: `other`, `integrated`, `discrete`, `virtual`, `software`; `renamed` is the discrete one under another name, `second` one of another make |
+| `WATCH_CARDS=a,b` | devices of these kinds, one after another: `other`, `integrated`, `discrete`, `virtual`, `software`; `renamed` is the discrete one under another name, `second` another card of the same maker |
 | `WATCH_CARDS_LOST=a,b`, `WATCH_CARDS_BACK=ms:a,b` | those there once one was lost, and those there so long after |
 | `WATCH_ADDED=a,b` | the layers the loader lists (unset: the host's own) |
 | `WATCH_BROKEN=name` | a card of `WATCH_CARDS` that cannot be opened |

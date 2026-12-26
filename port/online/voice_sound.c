@@ -113,7 +113,9 @@ static void microphone_block(const short *samples)
 	for (i = 0; i < BLOCK; i++)
 		energy += ((float)samples[i] - middle) * ((float)samples[i] - middle);
 	level = 10.0f * log10f(energy / (float)BLOCK + 1.0f);
-	if (level < port_voice_microphone.quiet)
+	if (level == 0.0f)
+		;                                            /* a headset's mute switch, and no room: it teaches nothing */
+	else if (level < port_voice_microphone.quiet)
 		port_voice_microphone.quiet += 0.3f * (level - port_voice_microphone.quiet);
 	else if (port_voice_microphone.quiet < 60.0f)
 		port_voice_microphone.quiet += 0.04f;        /* 2 decibels a second */

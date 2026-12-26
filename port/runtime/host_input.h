@@ -46,11 +46,12 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, con
    are kept. */
 int PORT_HOST_CALL port_gamepad_state_read(int port);
 /* The film player's word that a film is shown from now on (1) or no more
-   (0). A film ends at any button that is down, and on the console a press
-   that was over before the film began, or while the game read no gamepad
-   behind it (a map being copied), was never seen. The runtime keeps such a
-   press for the game's next read (port_gamepad_set_state), so here it is
-   forgotten; a button that is still held counts, as on the console.
+   (0). A film ends at Start, Back or one of the eight analog buttons that
+   is down, and on the console a press that was over before the film began,
+   or while the game read no gamepad behind it (a map being copied), was
+   never seen. The runtime keeps such a press for the game's next read
+   (port_gamepad_set_state), so here it is forgotten; a button that is
+   still held counts, as on the console.
    port_gamepad_forgotten says how often that has been done, for a source
    that keeps presses of its own (port/window/window_player.c). */
 void PORT_HOST_CALL port_gamepad_film(int shown);

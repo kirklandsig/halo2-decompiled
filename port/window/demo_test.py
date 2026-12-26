@@ -319,40 +319,36 @@ def demo_card_list(here):
 
 
 def demo_card_choice():
-    """the device a run takes: the graphics device's rule, and a card of its
-    own named over one in the processor's package"""
+    """the device a run takes, by the graphics device's own rule"""
     checks = []
     own, package, virtual, soft = MADE_UP_CARDS
     twin = (2, "Made-up Graphics")
     cases = [
-        ([own, soft], "", (0, None)), ([soft, own], "", (1, None)), ([soft], "", (0, None)), ([], "", (None, None)),
-        ([package, own, soft], "", (1, own[1])), ([virtual, soft], "", (0, None)), ([virtual, own], "", (1, own[1])),
-        ([package, soft], "", (0, None)), ([package, twin], "", (0, None)),
-        ([package, own, soft], "Graphics", (0, None)), ([package, own, soft], "llvmpipe", (2, None)),
-        ([package, own, soft], "no such", (None, None)),
+        ([own, soft], "", 0), ([soft, own], "", 1), ([soft], "", 0), ([], "", None), ([own, twin], "", 0),
+        ([package, own, soft], "", 1), ([package, twin], "", 1), ([virtual, own], "", 1), ([virtual, package], "", 1),
+        ([package, soft], "", 0), ([soft, virtual], "", 1), ([package, own, soft], "Graphics", 0),
+        ([package, own, soft], "llvmpipe", 2), ([package, own, soft], "no such", None),
     ]
-    wrong = ["%s, %r: %s" % (devices, wanted, demo_cards.device_choice(devices, wanted))
-             for devices, wanted, want in cases if demo_cards.device_choice(devices, wanted) != want]
+    wrong = ["%s, %r: %s" % (devices, wanted, demo_cards.device_taken(devices, wanted))
+             for devices, wanted, want in cases if demo_cards.device_taken(devices, wanted) != want]
     checks.append(("PASS" if not wrong else "FAIL", "demo",
-                   "the device a run takes: the first that is not a software one, else the first (the graphics "
-                   "device's own rule), but a card of its own named over one in the processor's package or a virtual "
-                   "machine's, when its name leads there; or the first whose name holds the name asked for: %d cases%s"
-                   % (len(cases), " (wrong: %s)" % "; ".join(wrong) if wrong else "")))
-    # the rule's words in the graphics device, which this copies: a change
-    # there must come here too
-    # (the function stands in one of two forms, by the graphics device's state)
-    forms = {"port_vulkan_pick": ("strstr(properties.deviceName, wanted) != NULL",
-                                  "properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU", "chosen < 0 && software >= 0"),
-             "port_vk_choose": ("strstr(one.name, wanted)", "VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3",
-                                "VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2", "VK_PHYSICAL_DEVICE_TYPE_CPU ? 0 : 1",
-                                "if (rank > best)")}
+                   "the device a run takes: a card of its own before one in the processor's package, that before any "
+                   "other, a software one last, and of two alike the first; or the first whose name holds the name "
+                   "asked for: %d cases%s" % (len(cases), " (wrong: %s)" % "; ".join(wrong) if wrong else "")))
+    # demo_cards.py has the same rule as the graphics device: its order of the kinds is read here out of the C function
     device = (ROOT / "port" / "graphics" / "graphics_vulkan.c").read_text(errors="replace")
-    picks = [(name, re.search(r"static int %s\([^;{]*\)\n\{.*?\n\}\n" % name, device, re.S)) for name in forms]
-    picks = [(name, found.group(0)) for name, found in picks if found]
-    # (where both stand, one calls the other: the one with the setting in it picks)
-    whole = [name for name, text in picks if 'getenv("%s")' % demo_cards.CARD_SETTING in text and all(word in text for word in forms[name])]
-    checks.append(("PASS" if whole else "FAIL", "demo", "the graphics device still picks by those rules (%s in port/graphics)" %
-                   (", ".join(whole) or "no function that does")))
+    found = re.search(r"static int port_vk_choose\([^;{]*\)\n\{.*?\n\}\n", device, re.S)
+    text = found.group(0) if found else ""
+    kinds = {"INTEGRATED_GPU": demo_cards.CARD_PACKAGE, "DISCRETE_GPU": demo_cards.CARD_DISCRETE,
+             "CPU": demo_cards.CARD_SOFTWARE}
+    line = re.search(r"\trank = (.*?) : (\d);", text, re.S)
+    ranks = {kinds.get(kind): int(rank) for kind, rank in
+             re.findall(r"one\.type == VK_PHYSICAL_DEVICE_TYPE_(\w+) \? (\d)", line.group(1))} if line else {}
+    same = ranks == demo_cards.CARD_RANKS and int(line.group(2)) == demo_cards.CARD_OTHER_RANK and all(
+        word in text for word in ('getenv("%s")' % demo_cards.CARD_SETTING, "if (wanted && !strstr(one.name, wanted))",
+                                  "int best = -1", "if (rank > best)"))
+    checks.append(("PASS" if same else "FAIL", "demo", "the graphics device picks by the same rule (port_vk_choose in "
+                   "port/graphics; its order of the kinds: %s)" % (ranks or "not found")))
     return checks
 
 
@@ -376,18 +372,17 @@ def demo_card_runs(log, here, data, base):
     setting = "  %s=" % demo_cards.CARD_SETTING
     checks.append(("PASS" if said(p1) == "Made-up Card 9000 (a graphics card); also here: %s (a software driver: the "
                    "processor draws) (--card NAME takes another)" % soft[1] and setting not in p1.stdout and
-                   said(p2).startswith("Made-up Card 9000 (a graphics card), named for the run by demo.py: the game's "
-                                       "own choice would be Made-up Graphics; also here: ") and
-                   setting + own[1] in p2.stdout.splitlines() and
+                   said(p2).startswith("Made-up Card 9000 (a graphics card); also here: Made-up Graphics ") and
+                   setting not in p2.stdout and
                    said(p3).startswith("Made-up Graphics (a graphics card in the processor's package), by the name "
                                        "asked for") and setting + "Graphics" in p3.stdout.splitlines() and
                    said(p4).startswith("%s (a software driver: the processor draws), by the name asked for" % soft[1])
                    and said(p5).startswith("the port's own software path") and p6.returncode == 2 and
                    "goes with the default --graphics vulkan" in p6.stderr and
                    all(p.returncode == 0 for p in (p1, p2, p3, p4, p5)) else "FAIL", "demo",
-                   "demo.py's dry run says what draws the game and what else is here, names the card of its own for "
-                   "the run where the game would take another, takes --card and the environment's name, and asks no "
-                   "loader with --graphics software (where --card is refused)"))
+                   "demo.py's dry run says what draws the game and what else is here, leaves the choice between two "
+                   "cards to the game, takes --card and the environment's name, and asks no loader with --graphics "
+                   "software (where --card is refused)"))
     fresh = "no-card-%d" % os.getpid()
     p1 = run(dry + ["--card", "No Such Card"], log, env=asked(here, [own, soft]))
     p2 = run([sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy", "--seconds", "1",
