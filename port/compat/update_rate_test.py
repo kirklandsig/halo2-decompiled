@@ -36,6 +36,9 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "port"))
+from linker.link_copies import LINK_NAME_CHARS  # noqa: E402
+
 COUNTER = Path(__file__).with_name("update_rate_test_count.c")
 GUIDES = [Path(__file__).parent / "docs" / name for name in ("picture_size.md", "picture_and_clock.md")]
 KINDS = ("no game", "campaign", "several players", "menus")
@@ -110,9 +113,18 @@ def symbols(program):
 
 
 def plain(name):
-    """A function's name as the source has it: ?name~~... and ?name@@... are the compiler's."""
-    found = re.match(r"\?+(\w+)(?:~~|@@|@|~)", name)
-    return found.group(1) if found else name.lstrip("_").split("@")[0]
+    """A function's name as the source has it. The compiler writes ?name@@... or _name@8, and the link one of its
+    LINK_NAME_CHARS (port/linker/link_copies.py) for each @, "~" as a rule."""
+    found = re.match(r"\?+(\w+)[@.~#]", name)
+    return found.group(1) if found else re.split("[@~#]", name.lstrip("_"))[0]
+
+
+def plain_names():
+    """Check plain() with "@" and with each sign that the link can write in its place."""
+    names = [name.replace("@", sign) for sign in "@" + LINK_NAME_CHARS for name in ("?step@@YAXXZ", "?step@c_thing@@UAEXXZ")]
+    wrong = [name for name in names + ["_step@8", "_step~8", "step"] if plain(name) != "step"]
+    print("a function's name with each sign that the link writes for @: %s" % ("FAIL: " + ", ".join(wrong) if wrong else "ok"))
+    return not wrong
 
 
 def place_of(places, name):
@@ -283,7 +295,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # so that a run told to stop ends its game and clears up
     (ROOT / "build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="update-rate-", dir=ROOT / "build") as folder:
-        good = small_program(folder) and names_in_source()
+        good = plain_names() and small_program(folder) and names_in_source()
         if not args.tag:
             return 0 if good else 1
         program = ROOT / "build" / "port" / args.tag / "image-run.elf"

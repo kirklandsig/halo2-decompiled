@@ -14,6 +14,9 @@ from unittest import mock
 
 from testing import CHECKS, HOST_CC, OUT, ROOT, check, must, run
 
+sys.path.append(str(ROOT / "port"))
+from linker.link_copies import LINK_NAME_CHARS  # noqa: E402
+
 
 UNDEFINED_REPORT = """src/unknown_000000.cpp:12:9: runtime error: index 9 out of bounds for type 'long[8]'
     #0 0x813f966 in ?function_1000~~YIJJ~Z (/somewhere/image-run.elf+0x813f966) (BuildId: 00)
@@ -131,6 +134,16 @@ def test_reports(reports):
                              "    #1 0x8142c08 in main (/somewhere/a_test+0x8142c08) (BuildId: 00)\n")
     check([(f["function"], f["callers"]) for f in found] == [("ends", ["main"])],
           "reports: a frame that ends with its source file counts like one that ends with the program", str(found))
+
+
+def test_function_names(reports):
+    """A function's name out of an image, with "@" and with each sign that the link can write in its place."""
+    plain = {"?update@c_thing@@UAEXXZ": "c_thing::update", "?function_1000@@YIJJ@Z": "function_1000"}
+    wrong = [name for sign in "@" + LINK_NAME_CHARS for name, own in plain.items()
+             if reports.plain_function(name.replace("@", sign)) != own]
+    wrong += [name for name in ("_step@8", "@step@8", "_step~8", "~step~8", "step") if reports.plain_function(name) != "step"]
+    check(not wrong and reports.plain_function("step.8") == "step.8",
+          "reports: a function's name with each sign that the link writes for @", str(wrong))
 
 
 def test_list(reports):
