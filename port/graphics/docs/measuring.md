@@ -12,6 +12,7 @@ Set these variables in the environment before starting the program.
 | what the game set and the device did not carry out | `HALO2_PORT_PASSED_OVER` |
 | the software path's draws by shape, the visibility tests, counts of push buffer commands by writer and method | `HALO2_PORT_RASTER_CENSUS`, `HALO2_PORT_VISIBILITY_LOG`, `HALO2_PORT_PUSH_RECORD` |
 | both paths drawing everything, and each frame compared | `HALO2_PORT_GRAPHICS_CHECK=1` with Vulkan |
+| the draws whose shader was not made ahead | `HALO2_PORT_SHAPES_WHY=1` with Vulkan |
 
 Give each log or table the name of a file to write; [Settings](../../docs/settings.md) has the values of each.
 `HALO2_PORT_PASSED_OVER=1` sends its report to standard error instead.
@@ -21,6 +22,13 @@ and `HALO2_PORT_FRAME_FILE=frame.bmp`. Check that the log says "Vulkan backend o
 In `frame.bmp.txt` look for "frames checked against the memory" and "frames that differed".
 The first count should grow and the second should stay at zero. The notes also count depth
 buffers and swizzled targets. Differences of one step in colour or depth are counted separately.
+
+**To find shaders that a level's list lacks**, run the level as a first start: name a new file in
+`HALO2_PORT_SHAPES` and set `HALO2_PORT_SHAPES_WHY=1`. Each draw that had to make its own shader
+gets a line "shape at a draw". "Not on the list" in it means that [the list](shapes.md) has no such
+shape. No card is needed: `port/speed/run.py --graphics quiet`
+[stands in for one](../../speed/docs/measuring.md#one-run) that gets the whole list, and the game
+runs at its full pace.
 
 ## One frame in N drawn
 
