@@ -1,5 +1,5 @@
-/* Characters choose behaviors from the children of a group, with overrides for their character class and requests from
-   other behaviors. */
+/* Characters choose behaviors from the children of a group, with overrides for their character class and
+   requests from other behaviors. */
 
 #ifndef ACTOR_BEHAVIOR_CHOICE_H
 #define ACTOR_BEHAVIOR_CHOICE_H

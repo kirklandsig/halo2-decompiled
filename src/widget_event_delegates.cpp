@@ -1,6 +1,6 @@
 // @flags /O1 /Ob1 /arch:SSE /Gr
-/* A widget keeps lists of delegates, which others hang there to learn that it was chosen or pressed. These functions call
-   every delegate of a list. */
+/* A widget keeps lists of delegates, which others hang there to learn that it was chosen or pressed. These
+   functions call every delegate of a list. */
 
 #include "base_definitions.h"
 #include "screen_widgets.h"

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* What the marker over a player's head shows for a moment (an activity such as damage), and the name of the player that
-   somebody looks at, which fades in and out. */
+/* What the marker over a player's head shows for a moment (an activity such as damage), and the name of the
+   player that somebody looks at, which fades in and out. */
 
 #include "base_definitions.h"
 #include "player_datum.h"

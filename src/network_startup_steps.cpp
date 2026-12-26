@@ -1,6 +1,6 @@
 // @flags /O2 /Ob0 /Gr
-/* Two steps of the network's start in network_startup.cpp: the defaults of the online configuration, and the message with
-   a game's results. Inlining is disabled to match the original's code. */
+/* Two steps of the network's start in network_startup.cpp: the defaults of the online configuration, and the
+   message with a game's results. Inlining is disabled to match the original's code. */
 
 #include "base_definitions.h"
 #include "globals.h"

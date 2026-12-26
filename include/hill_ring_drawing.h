@@ -3,6 +3,8 @@
 #ifndef HILL_RING_DRAWING_H
 #define HILL_RING_DRAWING_H
 
+#include "base_definitions.h"
+
 struct point2f;
 union point3f;
 

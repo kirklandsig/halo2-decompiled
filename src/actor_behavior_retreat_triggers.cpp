@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* What makes an actor retreat: too much heat in its weapon, a surprise, pressure, a broken shield, a target too close, the
-   loss of its leader or of others, or too many enemies. Each trigger can pass the threat and a line of dialogue to the
-   retreat group. During a retreat one trigger tries to plan a grenade throw and another asks for a rally when the way is
-   blocked. */
+/* What makes an actor retreat: too much heat in its weapon, a surprise, pressure, a broken shield, a target too
+   close, the loss of its leader or of others, or too many enemies. Each trigger can pass the threat and a line
+   of dialogue to the retreat group. During a retreat one trigger tries to plan a grenade throw and another asks
+   for a rally when the way is blocked. */
 
 #include "base_definitions.h"
 #include "actor_datum.h"

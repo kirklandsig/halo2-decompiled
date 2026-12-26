@@ -1,8 +1,11 @@
-/* Walks over the units that ride on a unit, and reads or sets single things of a unit: where it aims, the ammunition of
-   its weapons, the sound of its animation, how much it boosts, and how recently its other hand fired. */
+/* Walks over the units that ride on a unit, and reads or sets single things of a unit: where it aims, the
+   ammunition of its weapons, the sound of its animation, how much it boosts, and how recently its other hand
+   fired. */
 
 #ifndef UNIT_ACCESSORS_H
 #define UNIT_ACCESSORS_H
+
+#include "base_definitions.h"
 
 union vector3f;
 

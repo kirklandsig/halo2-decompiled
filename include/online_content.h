@@ -1,4 +1,5 @@
-/* The check for new content to download. multiplayer_map_packages.h declares the walk through what is on the hard disk. */
+/* The check for new content to download. multiplayer_map_packages.h declares the walk through what is on the
+   hard disk. */
 
 #ifndef ONLINE_CONTENT_H
 #define ONLINE_CONTENT_H

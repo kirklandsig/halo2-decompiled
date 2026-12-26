@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* Asks the online service whether it has new content to download, and walks through the downloaded content on the hard
-   disk. */
+/* Asks the online service whether it has new content to download, and walks through the downloaded content on
+   the hard disk. */
 
 #include "base_definitions.h"
 #include "window_channels.h"

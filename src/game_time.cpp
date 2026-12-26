@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The clock of the game, which turns the real time of each frame into whole ticks and can run slower or
-   faster, and the random numbers: the seeds, the random directions and the spread around a direction.
-   For the clock, start at game_time_compute_frame_ticks, near the end. */
+   faster. Start at game_time_compute_frame_ticks, near the end. */
 
 #include "base_definitions.h"
 #include "globals.h"

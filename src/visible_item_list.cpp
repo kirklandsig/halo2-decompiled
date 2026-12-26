@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The lists that a visibility query fills, each with the clusters, lights, objects or pieces of geometry that it found. */
+/* The lists that a visibility query fills, each with the clusters, lights, objects or pieces of geometry that
+   it found. */
 
 #include "base_definitions.h"
 #include "visible_item_list.h"

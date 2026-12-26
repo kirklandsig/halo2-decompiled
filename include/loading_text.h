@@ -3,6 +3,8 @@
 #ifndef LOADING_TEXT_H
 #define LOADING_TEXT_H
 
+#include <stddef.h>
+
 /* Maximum line length in wide characters, excluding the terminator. */
 enum { k_loading_line_length = 62 };
 

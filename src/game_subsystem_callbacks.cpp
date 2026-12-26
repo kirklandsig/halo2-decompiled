@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The table of the parts of the game: what each one does when the program, a map or a part of a level starts and ends. */
+/* The table of the parts of the game: what each one does when the program, a map or a part of a level starts
+   and ends. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"

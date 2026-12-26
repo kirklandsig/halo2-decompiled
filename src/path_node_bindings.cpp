@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Points of a path that move with a node of an object, such as those on a lift. g_path_node_bindings lists the nodes, and
-   a point names its place in the list or is in world space. path_rebuild_node_bindings fills the list when a part of the
-   level starts. */
+/* Points of a path that move with a node of an object, such as those on a lift. g_path_node_bindings lists the
+   nodes, and a point names its place in the list or is in world space. path_rebuild_node_bindings fills the
+   list when a part of the level starts. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"

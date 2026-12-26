@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Walks over the units that ride on a unit, and reads or sets single things of a unit: where it aims, the ammunition of
-   its weapons, the sound of its animation, how much it boosts, and how recently its other hand fired. */
+/* Walks over the units that ride on a unit, and reads or sets single things of a unit: where it aims, the
+   ammunition of its weapons, the sound of its animation, how much it boosts, and how recently its other hand
+   fired. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"

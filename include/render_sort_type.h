@@ -1,4 +1,4 @@
-/* The place of a transparent material in the order of drawing. Inlining is disabled to match the original's code. */
+/* The place of a transparent material in the order of drawing. */
 
 #ifndef RENDER_SORT_TYPE_H
 #define RENDER_SORT_TYPE_H

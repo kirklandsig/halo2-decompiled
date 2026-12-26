@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// The first and the last leaf of a branch of the visibility tree, read from its command stream. A query that holds the whole
-// branch records only these two.
+// The first and the last leaf of a branch of the visibility tree, read from its command stream. A query that
+// holds the whole branch records only these two.
 
 #include <xmmintrin.h>
 #include "havok_tree_visibility.h"

@@ -3,8 +3,6 @@
 #ifndef RENDER_VIEW_SETUP_H
 #define RENDER_VIEW_SETUP_H
 
-#include <stddef.h>
-
 struct s_render_view_setup;
 struct s_render_camera_source;
 

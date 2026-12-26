@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Draws the message at the center of a player's view and the panel behind it: the betrayal prompt, a message of a script
-   or the control hint that player_hints.cpp chose. */
+/* Draws the message at the center of a player's view and the panel behind it: the betrayal prompt, a message of
+   a script or the control hint that player_hints.cpp chose. */
 
 #include "hs_game_evaluators.h"
 #include "hud_status.h"

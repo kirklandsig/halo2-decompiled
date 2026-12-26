@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* A character's next behavior: each group of behaviors chooses one of its children by tables, timers and the requests of
-   other behaviors, down to an action. The stack of the behaviors that run is in actor_behavior.cpp. Start at
-   actor_behavior_run_decision_step. */
+/* A character's next behavior: each group of behaviors chooses one of its children by tables, timers and the
+   requests of other behaviors, down to an action. The stack of the behaviors that run is in actor_behavior.cpp.
+   Start at actor_behavior_run_decision_step. */
 
 #include "bit_vector.h"
 #include <string.h>

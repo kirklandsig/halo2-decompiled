@@ -3,6 +3,8 @@
 #ifndef CHARACTER_PHYSICS_FLIGHT_H
 #define CHARACTER_PHYSICS_FLIGHT_H
 
+#include "real_math_types.h"
+
 struct s_motion_adjustment_result;
 struct s_biped_movement_input;
 struct s_flight_control_input;

@@ -3,6 +3,8 @@
 #ifndef REAL_QUANTIZATION_H
 #define REAL_QUANTIZATION_H
 
+#include "base_definitions.h"
+
 struct real_bounds;
 
 /* Encode a value in [lo, hi] without rounding it up. A range of 0.0001 or less gives zero. */

@@ -3,6 +3,8 @@
 #ifndef BOUNDING_SPHERE_H
 #define BOUNDING_SPHERE_H
 
+#include "base_definitions.h"
+
 union point3f;
 
 /* Centers a sphere between the two points farthest apart and makes its radius reach all the points. The

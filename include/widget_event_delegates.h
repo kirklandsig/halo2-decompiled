@@ -1,5 +1,5 @@
-/* A widget keeps lists of delegates, which others hang there to learn that it was chosen or pressed. These functions call
-   every delegate of a list. */
+/* A widget keeps lists of delegates, which others hang there to learn that it was chosen or pressed. These
+   functions call every delegate of a list. */
 
 #ifndef WIDGET_EVENT_DELEGATES_H
 #define WIDGET_EVENT_DELEGATES_H

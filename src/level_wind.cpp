@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The wind of a level: each source varies its strength and direction in small random steps, and noise that moves through
-   the level is added where the wind is sampled. Start at level_wind_sample_location and level_wind_update. */
+/* The wind of a level: each source varies its strength and direction in small random steps, and noise that
+   moves through the level is added where the wind is sampled. Start at level_wind_sample_location and
+   level_wind_update. */
 
 #include "base_definitions.h"
 #include "globals.h"

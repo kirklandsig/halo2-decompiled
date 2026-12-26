@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* Finds objects: one by its index and type, all of some types one after another, the parents of one, and those in a list
-   of clusters. Also finds the point of an object's bodies closest to a place. */
+/* Finds objects: one by its index and type, all of some types one after another, the parents of one, and those
+   in a list of clusters. Also finds the point of an object's bodies closest to a place. */
 
 #include "base_definitions.h"
 #include "object_datum.h"

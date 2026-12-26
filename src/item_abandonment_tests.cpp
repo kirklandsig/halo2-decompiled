@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Two tests before a match takes back an item that lies about: whether a player runs toward it, and whether it fell out
-   of the level. */
+/* Two tests before a match takes back an item that lies about: whether a player runs toward it, and whether it
+   fell out of the level. */
 
 #include "base_definitions.h"
 #include "player_datum.h"

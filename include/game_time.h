@@ -1,5 +1,5 @@
 /* The clock of the game, which turns the real time of each frame into whole ticks and can run slower or
-   faster, and the random numbers: the seeds, the random directions and the spread around a direction. */
+   faster. */
 
 #ifndef GAME_TIME_H
 #define GAME_TIME_H
