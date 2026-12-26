@@ -1,13 +1,13 @@
-/* A mix that is louder than the output can hold, for test.py: "loud_test"
-   makes the device on the test clock with the output and the channels the
-   environment names and plays 24 looped voices of one 1 kHz sine, each on
-   the front left speaker at full level and on the front right 6 dB under
-   it. The first 12 play alone for 0.5 s and add up to just under full
-   scale, then all 24 for 0.5 s, twice that, then the first 12 alone again
-   for a second. It gives the device the game's work call every 10 ms,
-   prints LOUD (the frames of each of the three parts) and DONE. test.py
-   works out the same sums, each cut flat where it is more than 16 bits
-   hold, and compares every sample. It builds for Linux. */
+/* A mix that is louder than the output can hold, for test.py's "full scale"
+   (test_numbers.py): 24 looped voices of one 1 kHz sine, each at full level on
+   the front left speaker and 6 dB lower on the front right. The first 12,
+   which add up to just under full scale, play alone for 0.5 s, then all 24 for
+   0.5 s, then the first 12 again for a second. Every sample has to be the sum,
+   cut flat where 16 bits do not hold it.
+
+   The device is on the test clock, with the output and the channels that the
+   environment names, and gets the game's work call every 10 ms. It prints LOUD
+   (the frames of each of the three parts) and DONE. It builds for Linux. */
 #include "checks.h"
 #include <math.h>
 #include <stdio.h>

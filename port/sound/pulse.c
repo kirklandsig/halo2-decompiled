@@ -1,43 +1,38 @@
-/* Optional playback (stereo, or six speakers) through the dynamically
-   loaded PulseAudio simple library, and the question to the server about
-   its default device's speakers. */
+/* The sound server of most Linux desktops (PulseAudio, or PipeWire in its
+   place) as an output, stereo or six speakers, through the library's simple
+   calls, and the question to the server how many speakers its default device
+   has. The library is loaded when it is asked for. */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
 #include "output_linux.h"
+#include "../runtime/monotonic.h"
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
-#include "../runtime/monotonic.h"
 
-/* Playback direction and signed little-endian samples in the public PulseAudio ABI. */
+/* The library's public numbers and records, as far as they are used here:
+   playback, and signed little-endian samples of 16 bits. */
 enum pulse_direction { pulse_playback = 1 };
 enum pulse_format { pulse_s16le = 3 };
 struct pulse_spec { enum pulse_format format; uint32_t rate; uint8_t channels; };
-/* The public buffer description, in bytes: the largest buffer, the target
-   fill, the fill before playback starts, the least request and the
-   recording fragment. All ones leaves a field to the server. */
+/* A buffer, in bytes: the most it holds, how full the server keeps it, the
+   fill at which playback starts, the least request and a recording's piece.
+   All ones leaves a field to the server. */
 struct pulse_buffer { uint32_t largest, target, start, request, fragment; };
-/* The public channel map: how many channels, then each one's position
-   (front left 1, front right 2, centre 3, rear left 5, rear right 6, low
-   frequency 7), for at most 32. Six speakers name theirs in output.h's
-   order; the stereo pair leaves the map to the server. */
+/* A channel map: how many channels, then each one's position. */
 struct pa_channel_map { uint8_t channels; int map[32]; };
+enum { pulse_front_left = 1, pulse_front_right = 2, pulse_centre = 3, pulse_rear_left = 5, pulse_rear_right = 6,
+       pulse_low = 7, pulse_side_left = 10, pulse_side_right = 11 };
 struct pa_simple;
-
-/* The server is asked to hold the outputs' 100 ms (sound_host_reserve), so
-   a write waits at most that long and the queue's own idle time tells when
-   the server ran dry. */
 
 static void *library;
 static struct pa_simple *connection;
 
-static int kept;
+static int kept; /* the question loaded the library, or could not: the open takes that (output_linux.h) */
 
 static int (*write_bytes)(struct pa_simple *, const void *, size_t, int *);
 static int (*drain)(struct pa_simple *, int *);
 static void (*disconnect)(struct pa_simple *);
-/* The time until the last frame written plays, in microseconds; all ones
-   on a failure. */
+/* The microseconds until the last frame written plays; all ones on a failure. */
 static uint64_t (*latency)(struct pa_simple *, int *);
 
 static int pulse_play(const int16_t *samples, unsigned frames)
@@ -47,8 +42,9 @@ static int pulse_play(const int16_t *samples, unsigned frames)
     return write_bytes(connection, samples, frames * sound_output_channels() * sizeof(*samples), NULL) >= 0;
 }
 
-/* The frames written and not played yet, from the server's latency (the
-   queue follows the device's clock with it); unknown without the call. */
+/* The frames written and not played yet, by the server's latency: the queue
+   follows the device's clock with them. Unknown without the call, or when it
+   fails. */
 static unsigned pulse_holding(void)
 {
     uint64_t us = latency ? latency(connection, NULL) : ~(uint64_t)0;
@@ -67,27 +63,21 @@ static void pulse_finish(int played)
     library = NULL;
 }
 
-/* ---- The question to the server: what speakers its default device (its
-   default sink) has. The simple library loads the server's main client
-   library, and the same handle finds that library's calls too: a main
-   loop the question turns itself, a context connected to the server
-   (never starting a server for it: flag 1), and the description of the
-   sink the server names "@DEFAULT_SINK@", read from the public description's
-   first fields. The loop is turned without waiting, a millisecond apart,
-   for at most pulse_patience_ms. */
-enum { pulse_no_autospawn = 1, pulse_ready = 4, pulse_failed = 5, pulse_ended = 6 };
+/* ---- The question to the server: which speakers has its default device?
+   The simple calls cannot ask it. They come with the server's main library,
+   whose calls the same handle finds. The question connects to the server,
+   without starting one for it, and asks for the description of the default
+   device, its "sink". The answers come as the question turns the library's
+   loop, a millisecond apart and for pulse_patience_ms at most. */
+enum { pulse_no_autospawn = 1 };
+enum { pulse_ready = 4, pulse_failed = 5, pulse_ended = 6 }; /* a connection's states */
 enum { pulse_patience_ms = 1000 };
-/* The positions the six speakers take in the public channel map (above):
-   the front pair, the centre, the low frequency, and the rear pair or the
-   side pair (10 and 11). */
-enum { pulse_front_left = 1, pulse_front_right = 2, pulse_centre = 3, pulse_rear_left = 5, pulse_rear_right = 6,
-       pulse_low = 7, pulse_side_left = 10, pulse_side_right = 11 };
 struct pulse_sink {
     const char *name;
     uint32_t index;
     const char *description;
     struct pulse_spec spec;
-    struct pa_channel_map map; /* the fields after it are not read */
+    struct pa_channel_map map; /* the library's record goes on: the rest is not read */
 };
 struct pa_mainloop;
 struct pa_mainloop_api;
@@ -103,8 +93,10 @@ static int has(const struct pa_channel_map *map, int position)
     return 0;
 }
 
-/* The server's answer, given while the loop turns: the sink, then a call
-   that says the list has ended (or failed). */
+/* The server's answer, as the loop turns: one call with the sink, then one
+   with LAST set, which ends the list or tells of a failure. A device has the
+   six speakers with the front pair, the centre, the low frequency, and a rear
+   or a side pair. */
 static void sink_described(struct pa_context *context, const struct pulse_sink *sink, int last, void *data)
 {
     struct sink_answer *answer = data;
@@ -176,6 +168,9 @@ unsigned sound_pulse_speakers(void)
 const struct sound_host sound_pulse_host = {"pulse", pulse_play, pulse_finish, sound_host_reserve, sound_host_reserve,
                                             pulse_holding};
 
+/* The server is asked to hold sound_host_reserve, 100 ms. A write waits so
+   long at most, and a queue that had nothing to give for longer knows that
+   the server ran dry. */
 int sound_pulse_open(void)
 {
     library = sound_load_library("HALO2_PORT_SOUND_PULSE_LIBRARY", "libpulse-simple.so.0", library, &kept);
@@ -193,7 +188,9 @@ int sound_pulse_open(void)
         unsigned channels = sound_output_channels();
         const struct pulse_spec format = {pulse_s16le, sound_output_rate, (uint8_t)channels};
         const struct pulse_buffer buffer = {~0u, sound_host_reserve * channels * sizeof(int16_t), ~0u, ~0u, ~0u};
-        const struct pa_channel_map speakers = {6, {1, 2, 3, 7, 5, 6}};
+        /* output.h's order. The stereo pair leaves the map to the server */
+        const struct pa_channel_map speakers = {6, {pulse_front_left, pulse_front_right, pulse_centre, pulse_low,
+                                                    pulse_rear_left, pulse_rear_right}};
         connection = connect(NULL, "Halo 2", pulse_playback, NULL, "Game sound", &format,
                              channels == 6 ? &speakers : NULL, &buffer, NULL);
         if (connection)

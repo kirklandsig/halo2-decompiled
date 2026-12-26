@@ -1,51 +1,26 @@
-/* The gains the game moves on routes that are not a placed voice's four
-   positional ones, for test.py: "levels MODE light|plain" makes the device
-   on the test clock with the output and the channels the environment
-   names, selects the game's light four-channel positional processing for
-   "light" (not for "plain"), and plays one known mono sound while the game's
-   kind of calls move its levels, at an uneven pace (the table below), with
-   the device's commit call made before every work call as the game makes
-   it every frame. MODE:
-   - "voice": a voice that is not 3D, routed to the speaker bins 0, 1, 4 and
-     5, whose bins' levels move (s_mixbin_settings::set_on_buffer: the levels alone,
-     each one a route's), one of them to nothing and back, then the voice's
-     own volume, then one route given another bin (the whole list again);
-   - "stream": a stream routed to bin 11, the input of a voice's submix
-     (a mix-in buffer that routes bins 0 and 1 at full level, as
-     sound_driver_voice_new makes its voices), whose level to bin 11 moves
-     (s_mixbin_settings::set_on_stream), to nothing and back too;
-   - "rooms": a 3D voice as the game makes its voices (bins 6, 8, 7, 9 and
-     10 at full level, no distance loss) at (0, 0, 2), with the first of the
-     device's rooms programmed as one reflection at full level 0.15 s after
-     its input and nothing else, playing a sound of 0.1 s while the level
-     of its bin 10, the rooms' input, moves: the room gives back what the
-     rooms' bin took by itself, after the sound.
-   - "impulse": the game's two impulse buffers as its start-up makes them
-     (sound_driver_create_impulse_buffer: a looping buffer of its own samples routed to bin
-     14 at full level, playing silence at no volume) and three starts of a
-     curve as sound_driver_trigger_impulse makes them (paused, rewritten through the
-     lock, resumed, sought to its first byte, given full volume): the first
-     buffer's with no frame rendered between the calls, the second's with
-     a millisecond between the seek and the volume (rendered silent, as the
-     device's clock or a call can render there), and the second's again,
-     sounding, after its volume went to -6 dB and arrived there (the game's
-     call for the same curve again: the seek and the volume alone). Each
-     start must sound at its full level from its first frame with a level.
-   - "restart": one stream on the speaker bins 0 and 1, its packets each
-     the known sound from its first sample, and each time a level's glide
-     5 ms on its way when a packet follows at the same device frame: after
-     the flush the game makes before a channel starts a sound
-     (sound_driver_begin_frame, sound_driver_reset_channel), after a timed flush with no
-     release, both with new levels (a start: its own level from its first
-     frame), and after a packet that ended by itself there (the same
-     sound's next packet: the glide goes on).
-   Every sample of the sound is known and none is zero, so each channel of
-   each frame can be checked against the device's gains. It prints LEVELS
-   (the mode, the work calls, their milliseconds and the moves; for
-   "impulse" and "restart" the starts), START for each start (its number,
-   the device's frame at the seek or the packet, the silent frames after
-   it), SPEAKERS (the device's speaker answer), ROOM (the effect and the
-   delay in frames) for "rooms", and DONE. It builds for Linux. */
+/* The gains that the game moves while a sound plays, other than a placed
+   sound's: for test.py's "gliding levels" (test_levels.py works out every
+   sample that has to come out).
+
+     levels_test levels MODE light|plain
+     levels_test centre
+
+   MODE is voice, stream, rooms, impulse or restart; each is described over
+   its table or its function below. "light" selects the game's four-channel
+   positional processing, with which the gains glide; "plain" leaves it out,
+   and they step. "centre" checks two routes by itself (mixed_centre).
+
+   The device is on the test clock, with the output and the channels that the
+   environment names. One known mono sound plays while the game's kind of
+   calls move its levels, with a commit and a work call for each frame of the
+   game's. None of its samples is zero, so every channel of every frame shows
+   the gain it was given.
+
+   It prints LEVELS (the mode, the work calls, their milliseconds and the
+   moves; for impulse and restart the starts), START for each start (its number,
+   the device's frame at the seek or the packet, the silent frames after it),
+   SPEAKERS (the device's answer for its speakers), ROOM (for rooms: the effect
+   and its delay in frames) and DONE. It builds for Linux. */
 #include "checks.h"
 #include <float.h>
 #include <stdio.h>
@@ -83,6 +58,10 @@ ENTRY(IDirectSound_Release, 4);
 
 enum { rate = sound_output_rate, after_ms = 100, room_effect = 9, room_delay = 3 * rate / 20,
        rooms_frames = rate / 10 };
+enum { full = 0, silent = -10000 }; /* levels, in hundredths of a decibel */
+
+/* Every sound here: whole samples of 16 bits, one channel. */
+static WAVEFORMATEX mono = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
 
 /* Sample I: none zero, at least 3000 from zero, the odd ones below it. */
 static int16_t sample(unsigned i)
@@ -91,8 +70,8 @@ static int16_t sample(unsigned i)
     return (int16_t)(i % 2 ? -value : value);
 }
 
-/* Each work call's milliseconds on the test clock, and the move made
-   before it (0 for none, else the number of the row of LEVELS below). The
+/* "voice" and "stream": each work call's milliseconds on the test clock, and
+   the move made before it (0 for none, else a row of the levels below). The
    first move comes 40 ms after the sound's start, the next ones 40, 20, 60,
    5 and 5 ms apart, then three after 160, 80 and 600 ms at rest (the game's
    pace, 20 ms), then three more 40, 40 and 20 ms apart. */
@@ -115,10 +94,11 @@ static const struct { unsigned short ms, move; } pace[] = {
 };
 enum { pace_steps = sizeof(pace) / sizeof(pace[0]), pace_ms = 1150, pace_moves = 12 };
 
-/* "voice": the routes' levels (bins 0, 1, 4 and 5) at the start and after
-   each move, in hundredths of a decibel. Row 7 sets the voice's own volume
-   to -600 (its levels as row 6's), and row 10 gives the fourth route bin 2
-   in place of bin 5, at another level. */
+/* "voice": a voice that is not placed, on the front and the rear speakers'
+   bins 0, 1, 4 and 5. These are its routes' levels at the start and after each
+   move, which mostly sets the levels alone (s_mixbin_settings::set_on_buffer).
+   Row 7 sets the voice's own volume in place of them, and row 10 gives the
+   whole list again, with bin 2 in place of bin 5. */
 static const LONG levels[pace_moves + 1][4] = {
     {0, -600, -1200, -10000},   /* the fourth route at nothing */
     {-300, -600, -1200, -10000},
@@ -135,17 +115,22 @@ static const LONG levels[pace_moves + 1][4] = {
     {0, 0, 0, 0},
 };
 static const DWORD voice_bins[4] = {0, 1, 4, 5};
-/* "stream": its level to bin 11 at the start and after each move: to
-   nothing and on its way back at once (moves 2 and 3, 5 and 6), and to
-   nothing to stay (move 9; move 10 leaves it there) before it comes back. */
+/* "stream": a stream on bin 11, the input of a voice's submix, which plays on
+   bins 0 and 1 at full level as sound_driver_voice_new makes it. This is the
+   stream's level to bin 11 (s_mixbin_settings::set_on_stream): to nothing and on
+   its way back at once (moves 2 and 3, 5 and 6), and to nothing to stay (move 9;
+   move 10 leaves it there) before it comes back. */
 static const LONG stream_levels[pace_moves + 1] = {0, -300, -10000, -1500, -800, -10000, -400, -1200, -600,
                                                    -10000, -10000, -2000, 0};
-enum { volume_row = 7, relist_row = 10, relisted_bin = 2 };
+enum { volume_row = 7, voice_volume = -600, relist_row = 10, relisted_bin = 2 };
 
-/* "rooms": the work calls (milliseconds, the move), and bin 10's level
-   after each move: the first 20 ms after the sound's start, the next ones
-   20, 5 and 15 ms apart, all inside the sound's 0.1 s; then the
-   reflection's time. */
+/* "rooms": a placed voice as the game makes its voices, at (0, 0, 2), whose
+   sound of 0.1 s plays while the level of its bin 10 moves, the rooms' input.
+   The first room gives back one reflection at full level 0.15 s later and
+   nothing else, so what the bin took is heard by itself, after the sound.
+   These are the work calls (milliseconds, the move) and the level after each
+   move: the first 20 ms after the sound's start, the next ones 20, 5 and 15 ms
+   apart, then the reflection's time. */
 static const struct { unsigned short ms, move; } room_pace[] = {
     REST, {20, 1}, {5, 2}, {15, 3}, {20, 4}, REST, REST, REST, REST, REST, REST, REST, REST, REST, REST,
 };
@@ -154,15 +139,33 @@ enum { room_steps = sizeof(room_pace) / sizeof(room_pace[0]), room_ms = 280, roo
 
 static int16_t sound[pace_ms * (rate / 1000) + after_ms * (rate / 1000)];
 
-/* "impulse": each buffer's samples (a second, silence until a start
-   writes the curve), the starts, and the work after each (milliseconds). */
+/* "impulse": the game's two impulse buffers as its start-up makes them
+   (sound_driver_create_impulse_buffer: a looping buffer of its own samples on
+   bin 14, playing silence at no volume), and three starts of a curve
+   (impulse_start). Each must sound at its full level from its first frame that
+   has one:
+   1. the first buffer, with no frame rendered between the calls;
+   2. the second, with a millisecond between the seek and the volume, as the
+      device's clock can render one there;
+   3. the second again while it sounds, at -6 dB that it has arrived at: the
+      game asks for the same curve again, by the seek and the volume alone.
+   These are each buffer's samples, a second, silent until a start writes the
+   curve, and the work after a start and before the third (milliseconds). */
 enum { impulse_frames = rate, impulse_starts = 3, impulse_work_ms = 60, impulse_rest_ms = 600 };
 static int16_t impulse_samples[2][impulse_frames];
 
-/* "restart": the stream's levels on bins 0 and 1 (the first sound's, the
-   ones it is moving to when it is cut off, the next sound's), the time
-   from a sound's first frame to the move and from the move to the next
-   packet, and the packet that ends there by itself. */
+/* "restart": one stream on the front speakers' bins 0 and 1. Its level is
+   5 ms into a glide when, at the same frame of the device, another packet
+   follows:
+   1. after the flush that the game makes before a channel starts a sound
+      (sound_driver_begin_frame, sound_driver_reset_channel);
+   2. after a timed flush with no release;
+   3. after a packet that ended there by itself.
+   The first two start a sound, which has its own level from its first frame. In
+   the third the same sound goes on, and so does its glide.
+   These are the levels (a first sound's, the ones it moves to when it is cut
+   off, a next sound's), the time from a sound's first frame to the move and from
+   the move to the next packet, and the frames of the packet that ends there. */
 static const LONG restart_levels[3][2] = {{0, -600}, {-1200, -300}, {-300, -1500}};
 enum { restart_starts = 3, restart_work_ms = 60, restart_glide_ms = 5,
        restart_frames = (restart_work_ms + restart_glide_ms) * (rate / 1000) };
@@ -178,8 +181,7 @@ static int room_on(void)
     return 1;
 }
 
-/* A route's levels as the game's level calls give them: every route's
-   pair, matched to the voice's routes by bin. */
+/* The pairs of a level call: each route's bin and its level in ROW. */
 static void level_pairs(const LONG *row, const DWORD *bins, unsigned count, DSMIXBINVOLUMEPAIR *pairs)
 {
     for (unsigned i = 0; i < count; ++i)
@@ -188,8 +190,7 @@ static void level_pairs(const LONG *row, const DWORD *bins, unsigned count, DSMI
 
 static int play_voice(LPDIRECTSOUND device)
 {
-    static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
-    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), 0, 0, &format, NULL, 0};
+    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), 0, 0, &mono, NULL, 0};
     DWORD bins[4];
     memcpy(bins, voice_bins, sizeof(bins));
     DSMIXBINVOLUMEPAIR pairs[4];
@@ -204,7 +205,7 @@ static int play_voice(LPDIRECTSOUND device)
     for (unsigned step = 0; step < pace_steps; ++step) {
         unsigned move = pace[step].move;
         if (move == volume_row) {
-            IDirectSoundBuffer_SetVolume(b, -600);
+            IDirectSoundBuffer_SetVolume(b, voice_volume);
         } else if (move == relist_row) {
             bins[3] = relisted_bin;
             level_pairs(levels[move], bins, 4, pairs);
@@ -225,7 +226,6 @@ static int play_voice(LPDIRECTSOUND device)
 
 static int play_stream(LPDIRECTSOUND device)
 {
-    static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
     DSMIXBINVOLUMEPAIR submix_pairs[2] = {{0, 0}, {1, 0}};
     DSMIXBINS submix_list = {2, submix_pairs};
     DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_FXIN2, 0, NULL, NULL, 11};
@@ -234,7 +234,7 @@ static int play_stream(LPDIRECTSOUND device)
         return 0;
     IDirectSoundBuffer_SetMixBins(submix, &submix_list);
     IDirectSoundBuffer_Play(submix, 0, 0, 0);
-    DSSTREAMDESC stream_desc = {0, 2, &format, NULL, NULL, 0};
+    DSSTREAMDESC stream_desc = {0, 2, &mono, NULL, NULL, 0};
     LPDIRECTSOUNDSTREAM stream = NULL;
     if (IDirectSound_CreateSoundStream(device, &stream_desc, &stream, NULL) != S_OK || !stream)
         return 0;
@@ -265,12 +265,11 @@ static int play_stream(LPDIRECTSOUND device)
 
 static int play_rooms(LPDIRECTSOUND device)
 {
-    static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
     DSMIXBINVOLUMEPAIR pairs[5] = {{6, 0}, {8, 0}, {7, 0}, {9, 0}, {10, 0}};
     DSMIXBINS list = {5, pairs};
     DSMIXBINVOLUMEPAIR room_pair = {10, 0};
     DSMIXBINS room_list = {1, &room_pair};
-    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_CTRL3D, 0, &format, NULL, 0};
+    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_CTRL3D, 0, &mono, NULL, 0};
     LPDIRECTSOUNDBUFFER b = NULL;
     DirectSoundCreateBuffer(&desc, &b);
     if (!b)
@@ -307,10 +306,10 @@ static void impulse_work(LPDIRECTSOUND device, unsigned ms)
     }
 }
 
-/* A start of the curve in B as sound_driver_trigger_impulse makes it: with REWRITE the
-   pause, the rewrite through the lock and the resume first (a new curve),
-   then the seek to the first byte and full volume, GAP_MS between those
-   two. Prints START. */
+/* A start of the curve in B as sound_driver_trigger_impulse makes it: the seek to
+   the first byte and full volume, with GAP_MS between the two. With REWRITE the
+   curve is a new one, written first: the pause, the samples through the lock,
+   the resume. Prints START. */
 static void impulse_start(LPDIRECTSOUNDBUFFER b, unsigned number, int rewrite, unsigned gap_ms)
 {
     if (rewrite) {
@@ -325,23 +324,22 @@ static void impulse_start(LPDIRECTSOUNDBUFFER b, unsigned number, int rewrite, u
     IDirectSoundBuffer_SetCurrentPosition(b, 0);
     printf("START %u %lu %u\n", number, (unsigned long)test_mix_frame(), gap_ms * (rate / 1000));
     test_advance(gap_ms);
-    IDirectSoundBuffer_SetVolume(b, 0);
+    IDirectSoundBuffer_SetVolume(b, full);
 }
 
 static int play_impulse(LPDIRECTSOUND device)
 {
-    static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
     LPDIRECTSOUNDBUFFER b[2] = {NULL, NULL};
     for (unsigned i = 0; i < 2; ++i) {
         DSMIXBINVOLUMEPAIR pair = {14, 0};
         DSMIXBINS bins = {1, &pair};
-        DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), 0, 0, &format, &bins, 0};
+        DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), 0, 0, &mono, &bins, 0};
         DirectSoundCreateBuffer(&desc, &b[i]);
         if (!b[i])
             return 0;
         IDirectSoundBuffer_SetBufferData(b[i], impulse_samples[i], sizeof(impulse_samples[i]));
         IDirectSoundBuffer_SetHeadroom(b[i], 0);
-        IDirectSoundBuffer_SetVolume(b[i], -10000);
+        IDirectSoundBuffer_SetVolume(b[i], silent);
         IDirectSoundBuffer_Play(b[i], 0, 0, 1); /* the game's flag 1: looping */
     }
     impulse_work(device, 100);
@@ -359,8 +357,8 @@ static int play_impulse(LPDIRECTSOUND device)
     return 1;
 }
 
-/* A packet of the sound's first FRAMES frames for the stream, at the
-   levels ROW gives; prints START for NUMBER. */
+/* A packet of the sound's first FRAMES frames for the stream, at the levels of
+   ROW. Prints START with NUMBER, but for the first packet, 0. */
 static int restart_packet(LPDIRECTSOUNDSTREAM stream, const LONG *row, unsigned frames, unsigned number)
 {
     static DWORD done_bytes[restart_starts + 1], status[restart_starts + 1];
@@ -393,8 +391,7 @@ static void restart_move(LPDIRECTSOUND device, LPDIRECTSOUNDSTREAM stream, const
 
 static int play_restart(LPDIRECTSOUND device)
 {
-    static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
-    DSSTREAMDESC desc = {0, 2, &format, NULL, NULL, 0};
+    DSSTREAMDESC desc = {0, 2, &mono, NULL, NULL, 0};
     LPDIRECTSOUNDSTREAM stream = NULL;
     if (IDirectSound_CreateSoundStream(device, &desc, &stream, NULL) != S_OK || !stream)
         return 0;
@@ -414,7 +411,10 @@ static int play_restart(LPDIRECTSOUND device)
     return played;
 }
 
-/* A live submix can carry different samples on its left and right sides. */
+/* "centre": sounds with two different sides on the centre and low-frequency
+   bins 2 and 3, by the routing's own functions and with no device. A submix
+   gives each bin the mean of its sides, steady and while both levels glide. A
+   voice of two channels gives one to each bin in turn. */
 static int mixed_centre(void)
 {
     enum { frames = sound_block_frames };

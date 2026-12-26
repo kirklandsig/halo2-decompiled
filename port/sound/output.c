@@ -1,5 +1,7 @@
-/* Choose the mixer width and sink. For live output, ask each available
-   host about its speakers before opening the device on its own thread. */
+/* Where the mixer's frames go, by the settings: into a wave file, to one of
+   the system's sound outputs, or nowhere; and for how many speakers. The
+   system's outputs are asked and opened on the queue's thread
+   (host_output.c), so that none can hold the game up for long. */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
 #include "wave_file.h"
@@ -7,15 +9,17 @@
 #include <stdio.h>
 #include <string.h>
 
+/* The mixer's thread sets it, others may look whether there is one. */
 static const struct sound_sink *sink;
-/* Only the mixer sets the width. Zero lets the host choose it. */
+/* The samples of a frame, 2 or 6. CHANNELS is what the setting says, and only
+   the mixer's thread sets it. 0 leaves it to the host, whose answer is in
+   DETECTED. The two are apart since a host that was given up on may still
+   answer later: that must not change a device or a file opened since. */
 static unsigned channels = 2;
 static unsigned detected = 2;
 
-/* HALO2_PORT_SOUND_CHANNELS=6 asks for six speakers and 2 for the stereo
-   pair; nothing, or auto, has a host output ask its host how many speakers
-   it has (0 here; a wave file has no host and takes the pair); anything
-   else gives the pair and is said once. */
+/* What HALO2_PORT_SOUND_CHANNELS says: 6 speakers, 2, or 0 for auto and for
+   nothing, where the host is asked. Anything else is 2, and is said once. */
 static unsigned channel_setting(void)
 {
     static int told;
@@ -32,8 +36,6 @@ static unsigned channel_setting(void)
     return 2;
 }
 
-/* The host can still answer a question after its device closed. Keep its
-   answer separate from the width of a new device or wave file. */
 unsigned sound_output_channels(void)
 {
     unsigned fixed = __atomic_load_n(&channels, __ATOMIC_RELAXED);
@@ -58,16 +60,15 @@ void sound_tell_folded(const char *output)
         fprintf(stderr, "sound: %s output: the device takes no six channels, playing them as two\n", output);
 }
 
-/* The host outputs, in the order auto tries them, each with its question
-   to the host about its speakers and the line an explicit choice prints
-   when its library cannot be used. On ELF hosts each output's file may be left
-   out of a build; its entry is then skipped. */
+/* The system's outputs, in the order auto tries them (host_output.h has what
+   each call does). A Linux program can be built without one of its two: the
+   names are then NULL, and the entry is skipped. */
 struct output_entry {
-    const char *name;
+    const char *name;               /* in HALO2_PORT_SOUND_OUTPUT */
     const struct sound_host *host;
     int (*open)(void);
-    unsigned (*speakers)(void);
-    const char *unavailable;
+    unsigned (*speakers)(void);     /* NULL: the system cannot be asked */
+    const char *unavailable;        /* said when it was asked for by name and its library cannot be used */
 };
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
 #define OUTPUT_NAMES "auto or aaudio"
@@ -108,9 +109,8 @@ static const struct output_entry outputs[] = {
 };
 #endif
 
-/* The channels an output plays when the setting asks the host: six when
-   its host says it has the six speakers, else the pair (the host has
-   fewer, or cannot say). */
+/* The channels for an output whose host is asked: six when it says that it
+   has the six speakers, else the pair (it has fewer, or gives no answer). */
 static unsigned host_channels(const struct output_entry *output)
 {
     return output->speakers && output->speakers() == 6 ? 6 : 2;
@@ -139,9 +139,9 @@ static void tell_choice(const char *choice)
     told = choice;
 }
 
-/* auto's look while it waits, on the queue's thread: the first output of
-   the table whose host opens takes the queue over, and is the one that is
-   looked for from then on, also when it is lost later. */
+/* Where the queue looks while auto waits for a host: the first output of the
+   table that opens takes the queue over. From then on only that one is looked
+   for, also when it is lost later. */
 static int open_any(void)
 {
     for (unsigned i = 0; i < sizeof(outputs) / sizeof(outputs[0]); ++i)
@@ -152,17 +152,20 @@ static int open_any(void)
     return 0;
 }
 
-static const struct output_entry *tried; /* the last output tried: the one that opened or waits, if any does */
+/* What open_wanted leaves for open_host: the last output tried, which is the
+   one that opened or waits, if any does, and the queue to it. */
+static const struct output_entry *tried;
 static const struct sound_sink *opened;
 
-/* HALO2_PORT_SOUND_OUTPUT names one output, or auto: the first of the
-   table that opens. With none open, but a library here (no sound card or
-   no sound server yet, or another program has the device), the output
-   named, or for auto the first with a library, starts all the same and
-   waits for its host, auto for any of them; only without a library there
-   is silence for good. When the channel setting asks, each output tried
-   asks its host first and opens with what it answers; with no output open
-   the device has the pair. Made on the outputs' thread. */
+/* Opens the output WANTED, or for "auto" the first of the table that opens,
+   on the queue's thread.
+   - Where the host is asked for its speakers, each output tried is asked
+     first, and opens with what it answers.
+   - None opens, but a library is there: no sound card or server yet, or
+     another program has the card. The output wanted, or for auto the first
+     with a library, then starts all the same, with the pair, and waits for
+     its host; auto takes whichever comes first.
+   - No library: nothing is opened, and there is silence for the whole run. */
 static void open_wanted(const char *wanted)
 {
     int automatic = !strcmp(wanted, "auto"), ask = !__atomic_load_n(&channels, __ATOMIC_RELAXED);
@@ -191,10 +194,11 @@ static void open_wanted(const char *wanted)
     }
 }
 
-/* The output NAME says, or NULL for silence, which is said. */
+/* The queue to the output NAME ("auto": any), or NULL for silence. Says what
+   it came to, but for an output that was asked for by name and is there. */
 static const struct sound_sink *open_host(const char *name)
 {
-    const struct sound_sink *later;
+    const struct sound_sink *later; /* a queue for a host that has not answered yet, or NULL */
     if (!sound_host_call(open_wanted, name, channels ? channels : 2, &later)) {
         if (!channels)
             __atomic_store_n(&channels, 2, __ATOMIC_RELAXED);
@@ -242,8 +246,6 @@ int sound_output_active(void)
     return __atomic_load_n(&sink, __ATOMIC_RELAXED) != NULL;
 }
 
-/* A host output plays on the host's clock (the mixer then renders on its
-   own clock too); a wave file takes the frames whenever they come. */
 int sound_output_live(void)
 {
     const struct sound_sink *current = __atomic_load_n(&sink, __ATOMIC_RELAXED);

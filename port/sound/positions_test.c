@@ -1,47 +1,40 @@
-/* The positional processing, for test.py: "positions MODE LISTENER" makes
-   the device on the test clock with the output and the channels the
-   environment names, selects the game's light four-channel positional
-   processing when MODE is "light" (not for "plain"), turns the listener
-   to face +Z ("ahead") or +X ("turned"), both with +Y up, and then plays
-   one known mono sound of 0.1 s at each of the positions below in turn, a
-   3D buffer each, routed as the game routes its 3D voices (bins 6, 8, 7, 9
-   and 10 at full level, no distance attenuation), with 0.1 s of silence
-   after each. It prints SPEAKERS (the device's speaker answer), each
-   position as POSITION I X Y Z, and DONE. Every sample of the sound is
-   known and none is zero (test.py computes them the same way), so each
-   channel of each position can be checked sample for sample against the
-   device's gains. With "room" after LISTENER the first of the device's
-   rooms is programmed before the sounds, as one reflection at full level
-   0.15 s after its input and nothing else (no late field, no loss of
-   highs, no return buffers, so it comes back on the front pair as it
-   went in), and each sound has 0.2 s of silence after it: what the rooms'
-   bin took from each position is then in the capture by itself, 0.15 s
-   after the sound's own start (ROOM names the effect and the delay in
-   frames). "lost" is the same after three sounds with an infinity each
-   (a place, a maximum distance, and the room's distance loss at no
-   distance), which must leave the others as they are. With "moving" one voice plays a sound of 0.4 s while it goes
-   through the positions, a new one every second work call (every 40 ms);
-   with "turning" it stays at one place while the listener turns to a new
-   facing every fourth work call (MOVING names the work calls and the
-   frames each renders). The mixer renders each work call's frames in
-   blocks of 256 and a rest, so test.py knows which block follows each
-   move: from there a placed voice's gains glide from the old to the new,
-   for as long as the move before is old. With
-   "restarting" the voice starts its sound again from the first frame at a
-   new position every fourth work call, with new data given while it
-   plays; with "stopping" it is stopped, moved and played on from where it
-   was: a sound that starts has its own place from its first frame, with
-   no glide from the place the buffer's last sound had. With "pacing" one
-   voice goes through the positions at an uneven pace (the table below:
-   moves 40, 20, 60, 5, 160 and 80 ms apart, then four after more than
-   half a second at rest, the last with a work call of 1 ms after it),
-   each move made as the game makes its own,
-   deferred and then committed, with the device's commit call made before
-   every work call as the game makes it every frame, so the glides'
-   lengths by the voice's pace and by the game's, their least and most,
-   and a move that comes before the last has arrived are all in one
-   capture (PACING names the work calls, their milliseconds and the
-   moves). It builds for Linux. */
+/* Placed sounds, their way to the rooms, and the glide of their gains: for
+   test.py's "positions", "room sends" and "gliding gains" (test_positions.py
+   works out every sample that has to come out).
+
+     positions_test positions light|plain ahead|turned [MODE]
+
+   "light" selects the game's four-channel positional processing, "plain"
+   leaves it out. The listener faces +Z ("ahead") or +X ("turned"), with +Y up.
+   The device is on the test clock, with the output and the channels that the
+   environment names. Each voice is a 3D buffer on the bins that the game gives
+   its own, with no loss over distance. Its sound is known and no sample of it
+   is zero, so every channel of every frame shows the gain it was given.
+
+   With no MODE a sound of 0.1 s plays at each of the positions below in turn,
+   with 0.1 s of silence after it. MODE is one of these:
+
+     room        the same with the first room on and 0.2 s of silence. The room
+                 is one reflection at full level, 0.15 s after its input, and
+                 nothing else, so what its bin took is heard by itself.
+     lost        the same after three sounds that each have an infinity: in
+                 the place, in the farthest distance, and in the room's loss
+                 with no distance. They must leave the others as they are.
+     moving      one voice goes through the positions while it plays, a new
+                 one every second work call (40 ms).
+     turning     one voice stays, and the listener faces another way every
+                 fourth work call.
+     restarting  one voice is given its sound again at a new place every
+                 fourth work call, while it plays.
+     stopping    the same, but the voice is stopped, moved, and played on from
+                 where it was. A sound that starts has its own gains from its
+                 first frame, with no glide from the last sound's.
+     pacing      one voice moves at an uneven pace (the table below).
+
+   It prints SPEAKERS (the device's answer for its speakers), ROOM (the effect
+   and the delay in frames), POSITION (its number and place), MOVING (the work
+   calls and the frames of each), PACING (the work calls, their milliseconds
+   and the moves) and DONE. It builds for Linux. */
 #include "checks.h"
 #include <float.h>
 #include <math.h>
@@ -71,6 +64,9 @@ enum { rate = sound_output_rate, frames = rate / 10, gap_ms = 100, room_gap_ms =
        room_effect = 9, room_delay = 3 * rate / 20, move_steps = 20, move_hold = 2, turn_hold = 4,
        step_frames = rate / 1000 * step_ms, after_steps = 5 };
 
+/* Every sound here: whole samples of 16 bits, one channel. */
+static WAVEFORMATEX mono = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
+
 /* The positions, the listener at the origin: ahead, to each side, behind,
    between, above, below and coincident. */
 static const float positions[][3] = {
@@ -85,8 +81,11 @@ static int16_t sample(unsigned i)
     return (int16_t)(i % 2 ? -value : value);
 }
 
-/* "pacing": each work call's milliseconds on the test clock, and whether
-   the voice moves to the next position before it. REST is 20 ms at rest. */
+/* "pacing": each work call's milliseconds on the test clock, and whether the
+   voice moves to the next position before it. REST is 20 ms at rest. The
+   table has glides by the voice's own pace and by the game's, of the least
+   and of the greatest length, and a move that comes before the one before it
+   has arrived. */
 #define REST {20, 0}
 static const struct { unsigned short ms, move; } pace[] = {
     REST, REST,                                     /* placed: 40 ms at the first position */
@@ -120,9 +119,8 @@ static int16_t sound[frames], long_sound[move_steps * step_frames], pace_sound[p
    behind and between. */
 static const float facings[][3] = {{0, 0, 1}, {1, 0, 0}, {0, 0, -1}, {-1, 0, 0}, {0.6f, 0, 0.8f}};
 
-/* The first room, as the game programs its first listener environment
-   (the effects image, then the effect's description): one reflection of
-   the room's input at full level after room_delay frames. */
+/* The first room: one reflection of its input at full level, room_delay
+   frames later. ROLLOFF is its loss over distance. */
 static void room_set(float rolloff)
 {
     test_set_room(room_effect, &(const port_dsi3dl2reverb){
@@ -138,16 +136,14 @@ static int room_on(void)
     return 1;
 }
 
-/* One position: a 3D buffer as the game makes its voices, played once
-   from its start, the device given its work call every step_ms of the
-   test clock until the sound and the GAP after it are rendered. A
-   FARTHEST distance other than the game's has the distance count. */
+/* The sound once at one position, with GAP milliseconds of silence after it.
+   With a FARTHEST distance other than the game's, FLT_MAX, the distance
+   counts. */
 static int play_at(const float *at, unsigned gap, float farthest)
 {
-    static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
     DSMIXBINVOLUMEPAIR pairs[5] = {{6, 0}, {8, 0}, {7, 0}, {9, 0}, {10, 0}};
     DSMIXBINS bins = {5, pairs};
-    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_CTRL3D, 0, &format, NULL, 0};
+    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_CTRL3D, 0, &mono, NULL, 0};
     LPDIRECTSOUNDBUFFER b = NULL;
     DirectSoundCreateBuffer(&desc, &b);
     if (!b)
@@ -167,19 +163,16 @@ static int play_at(const float *at, unsigned gap, float farthest)
     return 1;
 }
 
-/* One voice through the positions, or one voice at (1, 0, 2) while the
-   listener turns: each move is made between two work calls, so the block
-   that follows it is the first of the next work call's frames. With
-   restarting or stopping the voice begins anew at each move (every
-   turn_hold work calls). */
+/* "moving" and the three modes after it. The voice stands at (1, 0, 2) until its
+   first move. Each move is made between two work calls, so a glide begins with
+   the next work call's first block of 256 frames. */
 enum moving_kind { not_moving, moving_source, turning_listener, restarting_sound, stopping_sound };
 
 static int play_moving(LPDIRECTSOUND device, enum moving_kind kind)
 {
-    static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
     DSMIXBINVOLUMEPAIR pairs[5] = {{6, 0}, {8, 0}, {7, 0}, {9, 0}, {10, 0}};
     DSMIXBINS bins = {5, pairs};
-    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_CTRL3D, 0, &format, NULL, 0};
+    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_CTRL3D, 0, &mono, NULL, 0};
     LPDIRECTSOUNDBUFFER b = NULL;
     DirectSoundCreateBuffer(&desc, &b);
     if (!b)
@@ -217,17 +210,15 @@ static int play_moving(LPDIRECTSOUND device, enum moving_kind kind)
     return 1;
 }
 
-/* One voice through the positions (round and round) at the table's pace,
-   begun 0.1 s after the device (so the device's frame count is not the
-   voice's age: the first move is timed from the voice's first block).
-   Each move is the game's kind, a deferred position; the device's commit
-   comes before every work call, as the game's does every frame. */
+/* "pacing": one voice through the positions, round and round. It begins 0.1 s
+   after the device, so that the device's frame is not the voice's age. A move
+   is made as the game makes it, deferred, with a commit before every work
+   call. */
 static int play_pacing(LPDIRECTSOUND device)
 {
-    static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 1, rate, 2 * rate, 2, 16, 0};
     DSMIXBINVOLUMEPAIR pairs[5] = {{6, 0}, {8, 0}, {7, 0}, {9, 0}, {10, 0}};
     DSMIXBINS bins = {5, pairs};
-    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_CTRL3D, 0, &format, NULL, 0};
+    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_CTRL3D, 0, &mono, NULL, 0};
     LPDIRECTSOUNDBUFFER b = NULL;
     unsigned at = 0, total = 0, moves = 0;
     for (unsigned step = 0; step < pace_steps; ++step) {
@@ -263,6 +254,8 @@ static int play_pacing(LPDIRECTSOUND device)
     return 1;
 }
 
+/* One run on a new device. All sounds are the same samples, each as long as
+   its mode needs it. */
 static int run(int light, int turned, int room, int lost, enum moving_kind moving, int pacing)
 {
     for (unsigned i = 0; i < frames; ++i)
@@ -333,8 +326,9 @@ int main(int argc, char **argv)
     if ((argc != 4 && argc != 5) || strcmp(argv[1], "positions") ||
         (strcmp(argv[2], "light") && strcmp(argv[2], "plain")) ||
         (strcmp(argv[3], "ahead") && strcmp(argv[3], "turned")) ||
-        (argc == 5 && strcmp(argv[4], "room") && strcmp(argv[4], "lost") && strcmp(argv[4], "moving") && strcmp(argv[4], "turning") &&
-         strcmp(argv[4], "restarting") && strcmp(argv[4], "stopping") && strcmp(argv[4], "pacing"))) {
+        (argc == 5 && strcmp(argv[4], "room") && strcmp(argv[4], "lost") && strcmp(argv[4], "moving") &&
+         strcmp(argv[4], "turning") && strcmp(argv[4], "restarting") && strcmp(argv[4], "stopping") &&
+         strcmp(argv[4], "pacing"))) {
         printf("usage: positions_test positions light|plain ahead|turned "
                "[room|lost|moving|turning|restarting|stopping|pacing]\n");
         return 2;

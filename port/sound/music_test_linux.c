@@ -1,14 +1,26 @@
-/* The calls of the system's decoding library that music_linux.c finds, for
-   test.py (music_test_decoder.h). */
+/* The calls of the system's decoding library (libavcodec) that music_linux.c
+   finds: music_test_decoder.h says what they give. */
 #define _GNU_SOURCE /* dladdr */
 #include "music_test_decoder.h"
 #include <dlfcn.h>
 #define EXPORT __attribute__((visibility("default")))
+
+/* The library's records as far as music_linux.c uses them: the decoder, the
+   music's form, a block to decode and the sound of one. The real ones go on, so
+   each is made with room to spare. */
 struct codec { const char *name, *full_name; int type, id; };
 struct form { int type, id; uint32_t tag; uint8_t *settings; int settings_bytes; };
 struct block { void *owner; int64_t shown, decoded; uint8_t *data; int size; };
 struct sound { uint8_t *data[8]; int line[8]; uint8_t **planes; int width, height, samples, kind; };
-struct context { int channels, rate, bits, block, ending, opened; uint8_t settings[settings_bytes]; long held, ready; };
+enum { form_room = 256, block_room = 256, sound_room = 1024 };
+/* Its errors are the system's numbers below zero: EAGAIN, ENOMEM and EINVAL. */
+enum { no_sound_yet = -11, no_memory = -12, wrong_form = -22 };
+enum { music_kind = 0x161 }; /* the format's number in the music's header */
+
+/* An open decoder, whose record music_linux.c does not look into: the block
+   that waits for the next one, and the one whose sound can be taken (-1:
+   none). */
+struct context { int channels, rate, bits, block, opened; uint8_t settings[settings_bytes]; long held, ready; };
 
 static const struct codec codec = {"wmav2", "stand-in", 1, 86024};
 
@@ -39,7 +51,8 @@ EXPORT void avcodec_free_context(struct context **c)
     *c = NULL;
 }
 
-EXPORT struct form *avcodec_parameters_alloc(void) { return calloc(1, 256); }
+EXPORT struct form *avcodec_parameters_alloc(void) { return calloc(1, form_room); }
+
 EXPORT void avcodec_parameters_free(struct form **f)
 {
     free((*f)->settings);
@@ -49,8 +62,8 @@ EXPORT void avcodec_parameters_free(struct form **f)
 
 EXPORT int avcodec_parameters_to_context(struct context *c, const struct form *f)
 {
-    if (f->type != codec.type || f->id != codec.id || f->tag != 0x161 || f->settings_bytes != settings_bytes)
-        return -22;
+    if (f->type != codec.type || f->id != codec.id || f->tag != music_kind || f->settings_bytes != settings_bytes)
+        return wrong_form;
     memcpy(c->settings, f->settings, settings_bytes);
     return 0;
 }
@@ -83,26 +96,30 @@ EXPORT int avcodec_open2(struct context *c, const struct codec *of, void **more)
     return 0;
 }
 
-EXPORT struct block *av_packet_alloc(void) { return calloc(1, 256); }
+EXPORT struct block *av_packet_alloc(void) { return calloc(1, block_room); }
+
 EXPORT void av_packet_unref(struct block *b)
 {
     free(b->data);
     b->data = NULL;
     b->size = 0;
 }
+
 EXPORT void av_packet_free(struct block **b)
 {
     av_packet_unref(*b);
     free(*b);
     *b = NULL;
 }
+
 EXPORT int av_new_packet(struct block *b, int size)
 {
     b->data = calloc(1, (size_t)size + 64);
     b->size = size;
-    return b->data ? 0 : -12;
+    return b->data ? 0 : no_memory;
 }
 
+/* A block, or NULL at the end: the one that waited can now be taken. */
 EXPORT int avcodec_send_packet(struct context *c, const struct block *b)
 {
     if (b && (b->size != c->block || b->data[4] == 255))
@@ -112,13 +129,15 @@ EXPORT int avcodec_send_packet(struct context *c, const struct block *b)
     return 0;
 }
 
-EXPORT struct sound *av_frame_alloc(void) { return calloc(1, 1024); }
+EXPORT struct sound *av_frame_alloc(void) { return calloc(1, sound_room); }
+
 static void empty(struct sound *s)
 {
     free(s->data[0]);
     free(s->data[1]);
     s->data[0] = s->data[1] = NULL;
 }
+
 EXPORT void av_frame_free(struct sound **s)
 {
     empty(*s);
@@ -131,7 +150,7 @@ EXPORT int avcodec_receive_frame(struct context *c, struct sound *s)
     const char *kind = getenv("MUSIC_STAND_IN_KIND");
     empty(s);
     if (c->ready < 0)
-        return -11;
+        return no_sound_yet;
     s->kind = kind ? atoi(kind) : 8;
     s->samples = block_pairs;
     int apart = s->kind > 4, floats = s->kind == 3 || s->kind == 8;

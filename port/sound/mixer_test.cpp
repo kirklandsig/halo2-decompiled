@@ -1,12 +1,26 @@
-/* Drive short voices on an exact sample clock and mark the resulting stereo spans. */
+/* The mixer by short sounds on an exact clock: formats, loops and pauses, levels
+   and bins, packets that follow one another, a timed flush, places, and a sum
+   that is too loud. SPAN names each stretch of frames that was played, with its
+   first frame and its length, and test_reference.py works out what has to be in
+   it. The game's own calls are used, and CHECK judges what they answer.
+
+     mixer_test              all of it, in one recording
+     mixer_test host         only the device, 10 ms of silence and the release: HOST
+                             gives the tries to load PulseAudio's library and
+                             whether an output is open
+     mixer_test cut [samples] the program ends at once with the device there, as
+                             if it was ended from outside; with a second word
+                             after some sound */
 #include "checks.h"
 #include <string.h>
 
 extern "C" void __cdecl _Exit(int);
 
-static DWORD frame;
+static DWORD frame; /* where the test clock is */
 static LPDIRECTSOUND device;
 
+/* The clock goes on by COUNT frames, which are the span NAME. The device renders
+   them at its next call. */
 static void advance(const char *name, unsigned count)
 {
     printf("SPAN %s %lu %u\n", name, frame, count);
@@ -14,6 +28,8 @@ static void advance(const char *name, unsigned count)
     test_at_frame(frame);
 }
 
+/* The same with the game's work call, which renders them and tells the game of
+   the packets that ended. */
 static void render(const char *name, unsigned count)
 {
     advance(name, count);
@@ -37,6 +53,8 @@ static LPDIRECTSOUNDBUFFER buffer(WAVEFORMATEX *wave, void *data, unsigned bytes
     return b;
 }
 
+/* The sound once in a buffer and once in a stream, whole, with the places both
+   tell at its end. */
 static void play_both(WAVEFORMATEX *wave, BYTE *data, DWORD size, unsigned count,
                       const char *buffer_name, const char *stream_name)
 {
@@ -54,6 +72,8 @@ static void play_both(WAVEFORMATEX *wave, BYTE *data, DWORD size, unsigned count
     s->Release();
 }
 
+/* 8 and 16 bits, and the game's compressed blocks of 64 frames, two of them in
+   different levels. Each in one and in two channels. */
 static void formats()
 {
     BYTE bytes[] = {0, 255, 128, 127, 1, 254, 11, 128, 255, 127, 0, 0};
@@ -82,6 +102,9 @@ static void formats()
     }
 }
 
+/* A sound at half the output's rate, where every second frame lies between two
+   samples: looped, paused, resumed, stopped, and played once more from its
+   second sample. Then one at 44,100 a second. */
 static void transport()
 {
     WAVEFORMATEX wave = pcm(16, 1, 24000);
@@ -112,6 +135,8 @@ static void transport()
     IDirectSoundBuffer_Release(b);
 }
 
+/* The voice's volume, its headroom and a bin's: down to -64 dB, which is
+   silence. */
 static void levels()
 {
     WAVEFORMATEX wave = pcm(16, 1, 48000);
@@ -132,6 +157,9 @@ static void levels()
     device->SetMixBinHeadroom(1, 0);
 }
 
+/* Each bin alone on two speakers, lists of several as the game gives them, a send
+   into another buffer's input, and a sound of two channels, whose sides take the
+   list's bins in turn. */
 static void folds()
 {
     WAVEFORMATEX wave = pcm(16, 1, 48000);
@@ -195,6 +223,8 @@ static void folds()
     IDirectSoundBuffer_Release(b);
 }
 
+/* A stream whose callback hands on the third packet as the second ends. The
+   packets follow one another without a gap, also over a change of the pitch. */
 struct refill_log {
     LPDIRECTSOUNDSTREAM stream;
     XMEDIAPACKET refill;
@@ -234,6 +264,8 @@ static void packets()
     log.stream->Release();
 }
 
+/* Packets of a frame or two at a rate above the output's, each handed on by the
+   callback of the one before it: one can be over within an output frame. */
 struct short_queue {
     LPDIRECTSOUNDSTREAM stream;
     XMEDIAPACKET packets[5];
@@ -269,6 +301,8 @@ static void short_packets()
     queue.stream->Release();
 }
 
+/* A flush that lets the envelope fall first gives the packet back 512 frames
+   later, and one for this moment at the next call. */
 static void timed_flush()
 {
     WAVEFORMATEX wave = pcm(16, 1, 48000);
@@ -293,6 +327,9 @@ static void timed_flush()
     s->Release();
 }
 
+/* The device's own rules for places, without the game's selection of its
+   positional processing: the distance, the listener's axes, settings that wait
+   for the commit, and a stream that plays into a placed voice. */
 static void positions()
 {
     WAVEFORMATEX wave = pcm(16, 1, 48000);
@@ -352,6 +389,7 @@ static void positions()
     s->Release();
 }
 
+/* Three sounds whose sum is more than 16 bits hold, and then just within. */
 static void sum_voices()
 {
     WAVEFORMATEX wave = pcm(16, 1, 48000);

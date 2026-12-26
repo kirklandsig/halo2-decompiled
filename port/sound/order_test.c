@@ -1,29 +1,34 @@
-/* The device's start-up and shutdown order with a host output, for
-   test.py: the output opens with the device and closes with it, a device
-   made again opens it again, and the end of the process closes one that
-   was never released. "order" makes the device three times on the real
-   clock with the output the environment names:
-     1. the device, a second reference to it taken and given back (the
-        output stays as it is), a 4 s sound played and the device released
-        0.5 s in, the sound still playing; then 0.3 s with no device;
-     2. the device again, a 0.5 s sound played whole, the device released
-        0.8 s in;
-     3. the device a third time, another 4 s sound, and the program's end
-        0.4 s in with the device never released.
-   Every sample of the three sounds is known (test.py computes them the
-   same way), so each device's stream can be checked sample for sample
-   in what the output took. Prints, for test.py: THREADS (the process's
-   threads before the first device, with the first and with the third,
-   on Linux; "none" elsewhere), OPEN (each device's number, whether a
-   host output plays and how long the creation call took in
-   microseconds: under Wine the first opens the wave library), EXTRA
-   (whether it still plays after the second reference was given back),
-   RELEASED (the device's number, whether an output still plays, and how
-   long the release took in microseconds), SESSION (each device's number
-   and its time from the creation call's return to the release or to the
-   end, in microseconds: the device's clock starts inside that call,
-   after the output has opened), then DONE as the program ends. It
-   builds for Linux and, with the port's Windows command, for Windows. */
+/* The device's start-up and shutdown order: for test.py's "device order" and
+   "order in a wave file" (test_clock.py). The output opens with the device and
+   closes with it, a device made again opens it again, and the end of the process
+   closes one that was never released. "order" makes the device three times, on
+   the real clock with the output that the environment names:
+
+     1. the device, and a second reference to it that is given back at once and
+        leaves the output as it is; a sound of 4 s, and the release after 0.5 s
+        while it still plays; then 0.3 s with no device;
+     2. a sound of 0.5 s played whole, and the release after 0.8 s;
+     3. another sound of 4 s, and the program's end after 0.4 s, with the device
+        never released.
+
+   Every sample of the three sounds is known, so each device's frames can be
+   checked in what the output took. It prints:
+
+     THREADS WHEN COUNT    the process's threads before the first device, with
+                           the first and with the third; "none" but on Linux
+     OPEN DEVICE LIVE US   whether a host's output plays, and how long the call
+                           that made the device took (under Wine the first loads
+                           the wave library)
+     EXTRA LIVE            whether it still plays without the second reference
+     RELEASED DEVICE LIVE US
+                           whether one still plays, and how long the release took
+     SESSION DEVICE US     from the end of the call that made the device to its
+                           release or the program's end. The device's clock starts
+                           inside that call, once the output is open
+     DONE                  as the program ends
+
+   Times are in microseconds. It builds for Linux and, with the port's Windows
+   command, for Windows. */
 #include "checks.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -92,7 +97,7 @@ static LPDIRECTSOUNDBUFFER play(int16_t *samples, unsigned frames)
     return b;
 }
 
-/* The device, made; made is when its creation call returned. */
+/* Makes the device. MADE gets the time at which the call came back. */
 static LPDIRECTSOUND make(unsigned number, uint64_t *made)
 {
     LPDIRECTSOUND sound = NULL;
@@ -106,7 +111,7 @@ static LPDIRECTSOUND make(unsigned number, uint64_t *made)
     return sound;
 }
 
-/* The game's work call once a frame, frames of 50 ms, for a while. */
+/* The game for MS milliseconds: a work call after each frame of 50. */
 static void frames_for(unsigned ms)
 {
     for (unsigned spent = 0; spent < ms; spent += 50) {
