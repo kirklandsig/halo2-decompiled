@@ -59,7 +59,7 @@ enum
 struct s_cover_group_slot
 {
 	s_slot_header header;
-	bool unknown0c;
+	bool unknown0c; // Entering cover sets this flag. No callback reads it.
 	bool is_ready_to_regroup;
 	byte unknown0e[0x40 - 0xe];
 };

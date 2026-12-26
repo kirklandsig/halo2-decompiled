@@ -35534,3 +35534,5 @@ field	s_grs_source.playlist_slot	hopper_index
 field	s_collision_test_result.breakable_surface_index	breakable_index
 identifier	s_havok_ray_body_motion	s_havok_query_placement
 identifier	s_havok_sphere_capsule_motion	s_havok_query_placement
+field	s_actor_view.unknown444	unused_look_parameter
+field	s_actor_view.unknown446[2]	unused_retreat_flag

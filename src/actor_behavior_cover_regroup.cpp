@@ -260,7 +260,7 @@ void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *sl
 		actor->looking_mode = _actor_look_requested;
 		actor->looking_direction_type = _actor_direction_object;
 		actor->looking_target.object_index = other_unit_index;
-		actor->unknown444 = NONE;
+		actor->unused_look_parameter = NONE;
 	}
 	actor->wants_weapon_lowered = true;
 }

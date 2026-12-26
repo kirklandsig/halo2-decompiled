@@ -439,6 +439,7 @@ bool actor_try_evade_sideways(long actor_index)
 			goto done;
 		point2f heading;
 		real alignment;
+		// Only flying characters consider the target's elevation.
 		if (*(byte *)character_general_settings_get(actor->character_index) & k_character_flying_flag)
 		{
 			alignment = dot3f(&view->direction_to_object, &actor->forward);
@@ -461,6 +462,7 @@ choose_side:
 		}
 		bool is_over_drop;
 		s_path_trace_result trace;
+		// The whole dodge must fit on the chosen side.
 		if (actor_choose_evasion_direction(&heading, actor_index, unit_definition->unit.distance_of_evade_anim, (short *)&side,
 			0.0f, &is_over_drop, &trace))
 		{

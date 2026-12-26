@@ -201,7 +201,7 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 	actor->looking_mode = _actor_look_requested;
 	actor->looking_direction_type = _actor_direction_point;
 	actor->looking_target.point = point;
-	actor->unknown444 = NONE;
+	actor->unused_look_parameter = NONE;
 	actor->wants_to_fire = true;
 	actor->ignores_visibility = true;
 	actor->has_point_target = true;

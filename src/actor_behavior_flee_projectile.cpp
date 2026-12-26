@@ -350,6 +350,7 @@ bool actor_has_friend_near_point(
 					object_get_world_position(member->unit_index, &member_position);
 					vector3d_from_points3d(point, &member_position, &member_offset);
 					real distance_squared = length_sq3f(&member_offset);
+					// Friends get at least as much clearance as enemies.
 					if (is_hostile)
 					{
 						if (enemy_radius_squared > distance_squared)
@@ -367,6 +368,7 @@ bool actor_has_friend_near_point(
 		}
 	}
 
+	// Players outside the clumps can still be in danger.
 	if (!is_friend_near && !team_is_enemy(actor->team, k_ai_player_team))
 	{
 		s_record_pool_iterator player_iterator;

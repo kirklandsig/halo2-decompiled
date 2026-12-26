@@ -1558,14 +1558,14 @@ void command_script_apply_controls(long actor_index)
 			actor->looking_direction_type = _actor_direction_vector;
 			actor->looking_mode = _actor_look_requested;
 		}
-		actor->unknown444 = NONE;
+		actor->unused_look_parameter = NONE;
 	}
 	else if (cs->state == _script_state_thread_ready && !cs->allows_looking && !cs->has_aim_target)
 	{
 		actor->looking_target.vector = actor->forward;
 		actor->looking_direction_type = _actor_direction_vector;
 		actor->looking_mode = _actor_look_requested;
-		actor->unknown444 = NONE;
+		actor->unused_look_parameter = NONE;
 	}
 	// Resolve the aim point separately so the actor can look elsewhere.
 	if (cs->has_aim_target)

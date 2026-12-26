@@ -490,7 +490,7 @@ void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *
 	actor->firing_override_flags[_ignore_firing_direction] = true;
 	actor->animation_mode_flags[_request_retreat_animation] = true;
 	actor->should_crouch_at_rest = true;
-	actor->unknown446[2] = true;
+	actor->unused_retreat_flag = true;
 	actor->should_weave = true;
 	s_reference reference = state->route.destination_reference;
 
@@ -558,18 +558,21 @@ void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *
 		path_point_get_world_position(destination, &point);
 		distance_squared = actor_behavior_distance_squared3d(&actor->position, &point);
 	}
+	// Stop within one unit of the body.
 	if (state->visit.radius * state->visit.radius > distance_squared)
 		actor_hold_position(actor_index);
 	if (state->visit.prop_ref_index != NONE)
 	{
 		if (distance_squared < k_body_visit_distance_squared)
 		{
+			// Within two units, call out only once per visit.
 			if (!state->visit.vocalized)
 			{
 				ai_dialogue_request_actor_line(_dialogue_visit_ally_body, actor_index, NULL,
 					prop_node_get(state->visit.prop_ref_index)->object_index, NONE);
 				state->visit.vocalized = true;
 			}
+			// The wait can begin while the actor is still moving.
 			state->visit.arrived = true;
 			actor->aiming_mode = _actor_aim_while_moving;
 			actor->aiming_direction_type = _actor_direction_prop;
@@ -577,7 +580,7 @@ void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *
 			actor->looking_mode = _actor_look_requested;
 			actor->looking_direction_type = _actor_direction_prop;
 			actor->looking_target.prop_ref_index = state->visit.prop_ref_index;
-			actor->unknown444 = NONE;
+			actor->unused_look_parameter = NONE;
 			actor->should_crouch_at_rest = true;
 			actor->should_crouch_while_moving = false;
 			actor->wants_to_fire = false;

@@ -574,10 +574,12 @@ PRIVATE bool actor_sample_clear_direction(point3f const *origin, vector3f const 
 	vector3f best_direction = *g_real_math_forward3d;
 	real best_fraction = 0.f;
 	bool clear;
+	// Even a vertical gaze needs a horizontal pitch axis.
 	vector3f pitch_axis;
 	vector3f_assign(&pitch_axis, -forward->j, forward->i, 0.f);
 	if (actor_looking_normalize3d(&pitch_axis) == 0.f)
 		pitch_axis = *g_real_math_left3d;
+	// Without collision tests, draw all ten directions but choose none.
 	for (short attempt = 0; attempt < k_idle_direction_attempts; ++attempt)
 	{
 		clear = true;
@@ -587,6 +589,7 @@ PRIVATE bool actor_sample_clear_direction(point3f const *origin, vector3f const 
 		vector3f candidate = *forward;
 		vector3d_apply_axis_rotation(&candidate, &pitch_axis, (real)sin(pitch), (real)cos(pitch));
 		vector3d_apply_axis_rotation(&candidate, g_real_math_up3d, (real)sin(yaw), (real)cos(yaw));
+		// Take the first direction clear for three units.
 		if (test_collision)
 		{
 			s_collision_trace_buffer collision;
@@ -610,6 +613,7 @@ PRIVATE bool actor_sample_clear_direction(point3f const *origin, vector3f const 
 			}
 		}
 	}
+	// If every ray hit something, look toward the farthest hit.
 	if (!clear && best_fraction > 0.f)
 	{
 		actor_looking_normalize3d(&best_direction);

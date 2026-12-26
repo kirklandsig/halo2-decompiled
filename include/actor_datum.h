@@ -550,8 +550,9 @@ struct s_actor_view
 	short looking_direction_type;
 	byte unknown436[0x438 - 0x436];
 	u_actor_target looking_target;
-	short unknown444; /* Cleared to NONE when setting a look target. */
-	byte unknown446[0x449 - 0x446]; /* Retreat sets the last byte. */
+	short unused_look_parameter; /* Every explicit look request sets this to NONE. */
+	byte unknown446[0x448 - 0x446];
+	byte unused_retreat_flag; /* Only retreat sets this after the orders are cleared. */
 	bool should_crouch_at_rest;
 	bool should_crouch_while_moving;
 	byte animation_mode_flags[k_actor_animation_mode_flag_count]; /* Retreat, then skip idle turn. */
@@ -1105,6 +1106,8 @@ CHECK_OFFSET(s_actor_view, location_record_index, 0x3f4);
 CHECK_OFFSET(s_actor_view, location_record_owner_index, 0x3f8);
 CHECK_OFFSET(s_actor_view, location_record_update_count, 0x3fc);
 CHECK_OFFSET(s_actor_view, claimed_firing_position, 0x418);
+CHECK_OFFSET(s_actor_view, unused_look_parameter, 0x444);
+CHECK_OFFSET(s_actor_view, unused_retreat_flag, 0x448);
 CHECK_OFFSET(s_actor_view, requests_precise_facing, 0x44d);
 CHECK_OFFSET(s_actor_view, jump_direction, 0x468);
 CHECK_OFFSET(s_actor_view, horizontal_jump_speed, 0x470);

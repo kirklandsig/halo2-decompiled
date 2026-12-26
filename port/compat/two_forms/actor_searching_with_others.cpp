@@ -39,7 +39,7 @@ static void port_test(void)
 		actor_behavior_cover_regroup_control(0, 0, &list);
 		long const found[] = { actor->aiming_mode, actor->aiming_direction_type,
 			actor->wants_weapon_lowered, actor->looking_mode, actor->looking_direction_type,
-			actor->looking_target.object_index, actor->unknown444 };
+			actor->looking_target.object_index, actor->unused_look_parameter };
 		for (unsigned int j = 0; j < sizeof(found) / 4; j++)
 			port_put(none ? 'b' : 'a', false, 0, found[j]);
 	}

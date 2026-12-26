@@ -1018,6 +1018,7 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state 
 	state->has_pose = false;
 	long own_unit_index = actor->unit_index;
 	short pose_mode = UNIT_POSE(own_unit_index);
+	// A peeking actor keeps its pose and skips the history update.
 	if (pose_mode != _unit_pose_peek)
 	{
 		if (pose_mode == _unit_pose_cover)
@@ -1027,10 +1028,12 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state 
 	}
 	s_object_marker markers[k_dynamic_firing_point_limit];
 	s_cover_search_workspace workspace;
+	// Actors waiting for their squad skip cover on nearby objects.
 	if (!actor->is_awaiting_squad)
 		has_object_markers = actor_collect_object_cover_positions(actor_index,
 			&target_state->position, markers, workspace.marker_types);
 
+	// Favor approaches that stay clear of the target.
 	s_firing_position_request request;
 	memset(&request, 0, sizeof(request));
 	request.type = _firing_position_cover;
@@ -1048,6 +1051,7 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state 
 	s_reference reference = actor_find_firing_position(actor_index, &request, &workspace.candidate,
 		&previous_owner_index, scratch, &path_found);
 	s_reference no_position = g_firing_position_none;
+	// An empty search ends path updates for this tick.
 	if (REFERENCE_EQUAL(reference, no_position))
 	{
 		result = false;

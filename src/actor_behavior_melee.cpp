@@ -858,12 +858,15 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 				s_actor_object_observation *target_state = prop_state_get_from_ref((s_prop_datum *)target_prop);
 				s_prop_view_fields *target_view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)target_prop);
 				vector3f const *facing = &actor->forward;
+				// Ground attackers rule out flying targets here.
 				if ((actor->is_flying || !target_state->is_flying) && target_prop->visual_detection_level >= _detection_faint)
 				{
+					// Aggressive pursuit skips the checks for urgent strikes.
 					if (actor->is_pursuing_aggressively)
 						result = k_actor_priority_high;
 					else
 					{
+						// A rear strike or inability to fire bypasses the cooldown.
 						bool use_urgent_priority = !actor_can_fire(actor_index) || (target_view &&
 							settings->strike_range > target_prop->distance &&
 							k_rear_strike_cosine > target_view->direction_to_object.k * facing->k +
@@ -880,6 +883,7 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 								g_game_time_globals->seconds_per_tick >
 								game_get_campaign_modifier(_melee_cooldown_modifier) * settings->cooldown_time))
 						{
+							// Ordinary attacks get a fresh chance each eligible tick.
 							real attack_chance = ai_probability_per_tick(settings->attack_probability);
 							if (attack_chance > random_draw_fraction(&g_random_seeds->deterministic_seed))
 								result = k_actor_priority_high;

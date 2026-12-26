@@ -219,7 +219,7 @@ void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *volat
 		actor->aiming_direction_type = _actor_direction_target;
 		actor->looking_mode = _actor_look_requested;
 		actor->looking_direction_type = _actor_direction_target;
-		actor->unknown444 = NONE;
+		actor->unused_look_parameter = NONE;
 		if (distance_squared < k_enemy_body_fire_distance_squared)
 		{
 			s_postcombat_slot_state *state;

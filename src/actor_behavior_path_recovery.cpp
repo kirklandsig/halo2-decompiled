@@ -221,6 +221,7 @@ bool actor_recovery_scan_headings(long actor_index, s_path_search_state *path)
 	vector3f directions[k_recovery_heading_count];
 	short i;
 
+	// Keep the escape directions level even on a slope.
 	if (facing.k != 0.0f)
 	{
 		facing.k = 0.0f;
@@ -257,6 +258,7 @@ bool actor_recovery_scan_headings(long actor_index, s_path_search_state *path)
 	directions[_heading_back].j = facing.j * -1.0f;
 	directions[_heading_back].k = facing.k * -1.0f;
 
+	// Try both sides before turning farther from the original heading.
 	for (i = 0; i < k_recovery_heading_count; i++)
 	{
 		if (actor_recovery_try_direction(actor_index, &directions[i], path))
