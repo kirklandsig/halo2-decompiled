@@ -113,6 +113,9 @@ def cut(host):
             output = part.start("cut", host, tries)[0]
             last = re.search(r"^CALLS (\d+)$", output, re.M)
             ends.append(output)
+        if host == "no room":
+            # (the write by its name: a busy PC can shift the numbers. And a save that is not ended after it)
+            ends += [part.start("cut", each)[0] for each in ("in the save", host)]
         part.start("cut")                   # what the last one left
         calls, tally = int(last.group(1)) if last else 0, part.tally
         good = calls >= 8 and tries > calls    # (a slow machine's run may take a call twice that the next one does not)

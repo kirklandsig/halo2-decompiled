@@ -7,6 +7,7 @@
 /* what is watched: the calls on the save's folder and its files */
 static bool g_watch;
 static int g_calls, g_last_call;          /* counted, and the one the program ends at (0: none) */
+static bool g_end_in_the_save;            /* it ends in the first write into the save itself, whatever its number */
 static int g_renames, g_flushes, g_writes_not_flushed, g_renamed_not_flushed;
 static int g_refuse_name, g_refuse_whole; /* refusals left for the final name and .port-whole, or -1 for all */
 static bool g_refused, g_refuse_open;     /* a rename has been refused, and whether to block writes to the old file */
@@ -38,6 +39,7 @@ static void unwatch()
 {
 	g_watch = false;
 	g_last_call = 0;
+	g_end_in_the_save = false;
 	g_refuse_name = g_refuse_whole = 0;
 	g_refused = g_refuse_open = g_fail_flush = g_empty_write = g_server = g_filled = false;
 	g_room = -1;
@@ -140,7 +142,7 @@ host_write_result __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsig
 {
 	if (is_of_a_save(file))
 	{
-		if (counted("write"))
+		if (counted("write") || (g_end_in_the_save && !g_second_file[file]))
 		{
 			if (!g_second_file[file])
 				printf("CUT in the save itself\n"); /* this end can cost it */
