@@ -2,6 +2,7 @@
 // The level's physics shape uses keys to identify surfaces, geometry instances and scenery.
 // These routines enumerate children, check which are active and walk an object's collision BSPs.
 #include "object_kinds.h"
+#include "havok_shape_type_names.h"
 #include <string.h>
 #include "havok_object_base.h"
 #include "collision_model_shapes.h"
@@ -46,11 +47,6 @@ enum e_havok_memory_tag
 	_havok_memory_tag_shape = 0x22
 };
 
-enum e_havok_shape_kind
-{
-	_havok_shape_kind_empty = 0x1b
-};
-
 enum
 {
 	k_model_mapping_none = 0xff,
@@ -88,7 +84,7 @@ c_havok_empty_shape::~c_havok_empty_shape()
 // @retail 0x1efad0
 long c_havok_empty_shape::shape_kind()
 {
-	return _havok_shape_kind_empty;
+	return _havok_shape_type_empty;
 }
 
 // @retail 0x1efac0

@@ -2,6 +2,7 @@
 // The collision dispatcher needs a MOPP handler for either body order.
 // When both shapes have trees, their code sizes determine which tree the agent searches.
 #include "bounded_pair_queries.h"
+#include "havok_shape_type_names.h"
 #include "havok_agent_table.h"
 #include "havok_mopp_registration.h"
 #include "havok_tree_agent.h"
@@ -13,8 +14,6 @@
 
 enum
 {
-	_shape_type_any = -1,
-	_shape_type_mopp = 19,
 
 	_agent_handler_create = 0,
 	_agent_handler_penetrations,
@@ -74,15 +73,15 @@ void __cdecl havok_mopp_agent_register(s_havok_collision_dispatcher *dispatcher)
 	handlers.handler[_agent_handler_penetrations] = (s_havok_agent_callback)havok_mopp_query_penetrations_swapped;
 	handlers.handler[_agent_handler_closest_points] = (s_havok_agent_callback)havok_mopp_query_closest_points_swapped;
 	handlers.handler[_agent_handler_linear_cast] = (s_havok_agent_callback)havok_mopp_query_linear_cast_swapped;
-	dispatcher->havok_agent_table_register_pair(&handlers, _shape_type_mopp, _shape_type_any);
+	dispatcher->havok_agent_table_register_pair(&handlers, _havok_shape_type_mopp, _havok_shape_type_all);
 	handlers.handler[_agent_handler_create] = (s_havok_agent_callback)havok_tree_agent_create;
 	handlers.handler[_agent_handler_penetrations] = (s_havok_agent_callback)havok_tree_query_penetrations;
 	handlers.handler[_agent_handler_closest_points] = (s_havok_agent_callback)havok_tree_query_closest_points;
 	handlers.handler[_agent_handler_linear_cast] = (s_havok_agent_callback)havok_mopp_query_linear_cast;
-	dispatcher->havok_agent_table_register_pair(&handlers, _shape_type_any, _shape_type_mopp);
+	dispatcher->havok_agent_table_register_pair(&handlers, _havok_shape_type_all, _havok_shape_type_mopp);
 	handlers.handler[_agent_handler_create] = (s_havok_agent_callback)havok_mopp_pair_agent_create;
 	handlers.handler[_agent_handler_penetrations] = (s_havok_agent_callback)havok_tree_query_penetrations;
 	handlers.handler[_agent_handler_closest_points] = (s_havok_agent_callback)havok_tree_query_closest_points;
 	handlers.handler[_agent_handler_linear_cast] = (s_havok_agent_callback)havok_mopp_query_linear_cast;
-	dispatcher->havok_agent_table_register_pair(&handlers, _shape_type_mopp, _shape_type_mopp);
+	dispatcher->havok_agent_table_register_pair(&handlers, _havok_shape_type_mopp, _havok_shape_type_mopp);
 }

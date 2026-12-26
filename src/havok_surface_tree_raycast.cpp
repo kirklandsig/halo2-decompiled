@@ -4,6 +4,7 @@
 
 #include "havok_grid_commands.h"
 #include <xmmintrin.h>
+#include "havok_tree_shape.h"
 #include "havok_text_stream.h"
 #include "havok_output_streams.h"
 
@@ -40,14 +41,6 @@ struct s_havok_filtered_ray
 	}
 };
 
-// The cast returns its hit flag by value and writes hit details to the caller's buffer.
-struct s_havok_tree_cast_answer
-{
-	s_havok_tree_cast_answer() {}
-
-	bool hit;
-};
-
 // The filter and the closest-hit test both return their results by value.
 struct s_havok_ray_test_result
 {
@@ -63,10 +56,11 @@ public:
 	virtual s_havok_ray_test_result slot_0(s_havok_filtered_ray const *ray, void const *shape, long key) = 0;
 };
 
+// Both views copy the float fraction into cutoff_fraction as a whole word.
 struct s_havok_ray_callback_limit
 {
 	long field_0;
-	long early_out_fraction;
+	long fraction;
 };
 
 struct s_havok_closest_ray_hit
@@ -663,7 +657,7 @@ reached:
 		info.leaf = leaf;
 		info.key = key;
 		leaf->cast_reporting(&ray, &info, callback);
-		cutoff_fraction = ((s_havok_ray_callback_limit const *)callback)->early_out_fraction;
+		cutoff_fraction = ((s_havok_ray_callback_limit const *)callback)->fraction;
 	}
 }
 
@@ -718,7 +712,7 @@ void c_havok_tree_ray_cast::havok_tree_collect_ray_hits(void const *shape_, void
 	closest = 0;
 	body = body_;
 	callback = callback_;
-	cutoff_fraction = ((s_havok_ray_callback_limit const *)callback_)->early_out_fraction;
+	cutoff_fraction = ((s_havok_ray_callback_limit const *)callback_)->fraction;
 	s_havok_raycast_tree const *source = (s_havok_raycast_tree const *)tree_;
 	tree = source;
 	// The root commands are stored inline in the tree.

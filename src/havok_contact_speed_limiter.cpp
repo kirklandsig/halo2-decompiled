@@ -3,6 +3,7 @@
 // world destruction so it can remove both subscriptions before the world disappears.
 
 #include "havok_referenced_objects.h"
+#include "havok_shape_type_names.h"
 #include "havok_body_motion_control.h"
 #include "boundary_overlap_listener.h"
 #include "havok_components.h"
@@ -12,11 +13,6 @@
 #include "havok_reference.h"
 #include "havok_contact_listener_free.h"
 #include "havok_contact_impact.h"
-
-enum e_havok_shape_kind
-{
-	_havok_shape_kind_swept = 0x17
-};
 
 enum
 {
@@ -194,7 +190,6 @@ struct s_havok_contact_event
 	float closing_speed;
 };
 
-
 static __forceinline float havok_velocity_length_squared(hkVector4 const &vector)
 {
 	__m128 const squares = _mm_mul_ps(vector.m_quad, vector.m_quad);
@@ -229,7 +224,7 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 	{
 		return;
 	}
-	if (contact->first->shape->slot_5() == _havok_shape_kind_swept)
+	if (contact->first->shape->slot_5() == _havok_shape_type_convex_sweep)
 	{
 		hkEntity *entity = first_root->entity;
 		c_havok_sweep_distance_shape *shape = contact->first->shape;
@@ -250,7 +245,7 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 	}
 
 	// The second test sees any change to the first body's velocity. Both use the event's closing speed.
-	if (contact->second->shape->slot_5() == _havok_shape_kind_swept)
+	if (contact->second->shape->slot_5() == _havok_shape_type_convex_sweep)
 	{
 		hkEntity *entity = second_root->entity;
 		c_havok_sweep_distance_shape *shape = contact->second->shape;

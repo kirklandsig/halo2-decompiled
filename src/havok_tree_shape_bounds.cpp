@@ -17,5 +17,5 @@ struct c_havok_tree_child_bounds
 void c_havok_tree_shape::get_bounds(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &bounds) const
 {
     // The collection pointer at offset 0xc follows the four bytes of user data.
-    (*(c_havok_tree_child_bounds * const *)(user_data + 4))->get_bounds(transform, tolerance, bounds);
+    (*(c_havok_tree_child_bounds * const *)(user_data + k_havok_tree_user_bytes))->get_bounds(transform, tolerance, bounds);
 }

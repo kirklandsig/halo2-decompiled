@@ -9,6 +9,7 @@
 #include "havok_timer_marks.h"
 #include "havok_agent_queries.h"
 #include "havok_relative_bounds.h"
+#include "havok_query_transform.h"
 #include <xmmintrin.h>
 #include "havok_tree_distance_and_cast.h"
 
@@ -31,14 +32,6 @@ __forceinline void havok_timer_add_mark(char const *label)
 	}
 }
 
-// The inverse product puts the first body in the tree's frame for the bounds query.
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-	void inverse_product(const c_query_transform *a, const c_query_transform *b);
-};
-
 struct s_havok_distance_side_placement
 {
 	__m128 field_0;
@@ -48,7 +41,8 @@ struct s_havok_distance_side_placement
 
 typedef s_havok_relative_bounds s_havok_part_search_box;
 
-// The first 128 keys fit in the caller's buffer. The high bit marks storage the array must not free.
+// Slot 12 fills the same buffer as s_havok_overlap_key_array. Distance queries use a signed
+// capacity word and release the block through the base destructor.
 struct s_havok_key_array_base
 {
 	long *data;
@@ -56,22 +50,22 @@ struct s_havok_key_array_base
 	long capacity_and_flags;
 
 	s_havok_key_array_base(long *buffer, unsigned long capacity)
-		: data(buffer), size(0), capacity_and_flags(capacity | 0x80000000) {}
+		: data(buffer), size(0), capacity_and_flags(capacity | k_havok_array_unowned_flag) {}
 	~s_havok_key_array_base()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			havok_allocator()->release(data,
-				(capacity_and_flags & 0x7fffffff) * 4, 0x12);
+				(capacity_and_flags & k_havok_array_capacity_mask) * 4, k_havok_array_block_tag);
 		}
 	}
 };
 
 struct s_havok_key_array_with_buffer : s_havok_key_array_base
 {
-	long storage[128];
+	long storage[k_havok_tree_inline_key_count];
 
-	s_havok_key_array_with_buffer() : s_havok_key_array_base(storage, 128) {}
+	s_havok_key_array_with_buffer() : s_havok_key_array_base(storage, k_havok_tree_inline_key_count) {}
 };
 
 class c_havok_distance_shape_view

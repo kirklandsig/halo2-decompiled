@@ -2,20 +2,14 @@
 // A tree shape holds one reference to its child collection and another to the search tree
 // that indexes the children. It can take them separately or from a shape description.
 #include "havok_tree_shape.h"
-#include "havok_shape_base.h"
+#include "havok_tree_shape_creation.h"
 
 #include "havok_counted_tree.h"
 
-struct s_havok_tree_shape_description : s_havok_shape_description_header
-{
-	c_havok_reference_counted *child;
-	long handle;
-};
-
 __forceinline c_shape_reference::c_shape_reference(s_havok_tree_shape_description const &info)
-	: c_shape_reference_base(info), object(info.child)
+	: c_shape_reference_base(info), child(info.child)
 {
-	object->reference_count++;
+	child->reference_count++;
 }
 
 // The level supplies its surface collection and tree code separately. The user value starts at zero.

@@ -1,19 +1,12 @@
 // @flags /O2 /GL-
 // The recorder saves the labels referenced by Havok timing marks before copying the marks as a block.
 // An opening header and a closing label pointer delimit the block.
-#include "havok_growable_array.h"
+#include "havok_timing_label_store.h"
 #include "havok_timing_buffer.h"
 #include "havok_string_operations.h"
 #include "havok_memory_copy.h"
 
-struct s_havok_kept_label
-{
-	char const *text;
-	char const *key;
-};
-
-HAVOK_GROWABLE_ARRAY(s_havok_labels, s_havok_kept_label);
-HAVOK_GROWABLE_ARRAY(s_havok_bytes, char);
+enum { k_havok_timing_minimum_free_bytes = 0x400 };
 
 struct s_havok_timing_stream_header
 {
@@ -34,15 +27,6 @@ __forceinline char *havok_timing_stream_append_space(s_havok_bytes &bytes, long 
 	bytes.size = needed;
 	return start;
 }
-
-class c_havok_timing_label_store
-{
-public:
-	s_havok_labels names;
-	s_havok_bytes bytes;
-
-	void havok_timing_keep_label(char const *text, unsigned int length);
-};
 
 static char const *g_havok_timing_stream_open_label = "Ii";
 extern char const g_havok_timing_end_label[] = "Fd";
@@ -68,7 +52,7 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 	char *mark = g_havok_timing_buffer_start;
 	while (mark < end)
 	{
-		if ((bytes.capacity_and_flags & 0x7fffffff) - bytes.size < 0x400)
+		if ((bytes.capacity_and_flags & k_havok_array_capacity_mask) - bytes.size < k_havok_timing_minimum_free_bytes)
 		{
 			return;
 		}
@@ -84,7 +68,7 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 			break;
 		case 'L':
 		{
-			// An L mark points to two consecutive strings. Their combined length includes both terminators.
+			// The recorder reads a second string past the terminator even for a single literal, as in the original.
 			int total = havok_string_get_length(label);
 			total += havok_string_get_length(*(char const **)mark + total + 1) + 2;
 			havok_timing_keep_label(*(char const **)mark, total);
@@ -116,8 +100,8 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 	havok_timing_keep_label(first_label, 0);
 	havok_timing_keep_label(second_label, 0);
 
-	long room = (bytes.capacity_and_flags & 0x7fffffff) - bytes.size;
-	if (room < 0x400)
+	long room = (bytes.capacity_and_flags & k_havok_array_capacity_mask) - bytes.size;
+	if (room < k_havok_timing_minimum_free_bytes)
 	{
 		return;
 	}

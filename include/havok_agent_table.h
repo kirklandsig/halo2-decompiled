@@ -36,8 +36,6 @@ enum e_havok_agent_handler_slot
 	_havok_agent_handler_linear_cast = 3
 };
 
-enum { _havok_shape_type_all = -1 };
-
 /* Each pair supplies handlers for creation, penetration, closest points and linear casts, in that order. */
 struct s_havok_agent_callbacks
 {

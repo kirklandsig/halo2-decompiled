@@ -4,6 +4,7 @@
 #define COUNTED_REFERENCE_OBJECTS_H
 
 #include "havok_capsule_endpoints.h"
+#include "havok_shape_type_names.h"
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 
@@ -57,10 +58,6 @@ public:
 class __declspec(align(16)) c_havok_temporary_capsule : public c_valued_reference
 {
 public:
-	enum
-	{
-		_havok_shape_kind_capsule = 7
-	};
 
 	/* Copies two four-component endpoints and replaces the fourth component of each with radius. */
 	c_havok_temporary_capsule(void const *first, void const *second, real radius);
@@ -73,7 +70,7 @@ public:
 	/* The port calls through the shape's virtual table. The slots after the reference object
 	   delegate to the capsule stored in a tag (c_physics_capsule_shape). */
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return _havok_shape_kind_capsule; }
+	virtual long shape_kind() const { return _havok_shape_type_capsule; }
 	virtual void get_bounds(struct s_havok_shape_transform const &transform, float tolerance,
 		struct s_havok_shape_bounds &out) const;
 	virtual float reach(__m128 const *direction) const;

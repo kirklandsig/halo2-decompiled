@@ -10,7 +10,7 @@ void __cdecl havok_sweep_sort_start_slots(s_havok_sweep_sort_entry *entries, int
 
 __forceinline void havok_sweep_append_open_interval(s_havok_long_array &array, long value)
 {
-	if (array.size == (long)(array.capacity_and_flags & 0x7fffffff))
+	if (array.size == (long)(array.capacity_and_flags & k_havok_array_capacity_mask))
 	{
 		havok_array_double_capacity(&array, sizeof(long));
 	}
@@ -74,9 +74,9 @@ void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoin
 	{
 		long const id = endpoints->id;
 		s_havok_sweep_box const &box = elements.data[id];
-		s_havok_sweep_endpoint own = axes[0].data[box.slots[4]];
+		s_havok_sweep_endpoint own = axes[0].data[box.slots[_havok_sweep_slot_lower_x]];
 		// Bit 1 marks open intervals whose lower endpoints the sweep passes between batch boxes.
-		if (cursor != box.slots[4])
+		if (cursor != box.slots[_havok_sweep_slot_lower_x])
 		{
 			do
 			{
@@ -98,7 +98,7 @@ void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoin
 					open.data[index] = open.data[open.size];
 				}
 				cursor++;
-			} while (cursor != box.slots[4]);
+			} while (cursor != box.slots[_havok_sweep_slot_lower_x]);
 		}
 		s_havok_sweep_overlap_pair pair;
 		pair.first = (long *)box.owner;
@@ -119,7 +119,7 @@ void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoin
 			}
 		}
 		// Scan ahead without moving the sweep cursor past the next batch box.
-		for (long k = ++cursor; k < box.slots[5]; k++)
+		for (long k = ++cursor; k < box.slots[_havok_sweep_slot_upper_x]; k++)
 		{
 			s_havok_sweep_endpoint const &entry = axes[0].data[k];
 			if ((entry.value & 1) == 0)

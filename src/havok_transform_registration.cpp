@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // The collision dispatcher handles transform shapes on either side of a shape pair.
 
+#include "havok_shape_type_names.h"
 #include "havok_transform_agent.h"
 #include "havok_agent_table.h"
 #include "havok_transform_registration.h"
@@ -34,10 +35,10 @@ void __cdecl havok_transform_agent_register(s_havok_collision_dispatcher *table)
 	handlers.handler[1] = (s_havok_agent_callback)havok_transform_query_penetrations_swapped;
 	handlers.handler[2] = (s_havok_agent_callback)havok_transform_query_closest_points_swapped;
 	handlers.handler[3] = (s_havok_agent_callback)havok_transform_query_linear_cast_swapped;
-	table->havok_agent_table_register_pair(&handlers, -1, 21);
+	table->havok_agent_table_register_pair(&handlers, -1, _havok_shape_type_transform);
 	handlers.handler[0] = (s_havok_agent_callback)havok_transform_agent_create;
 	handlers.handler[1] = (s_havok_agent_callback)havok_transform_query_penetrations;
 	handlers.handler[2] = (s_havok_agent_callback)havok_transform_query_closest_points;
 	handlers.handler[3] = (s_havok_agent_callback)havok_transform_query_linear_cast;
-	table->havok_agent_table_register_pair(&handlers, 21, -1);
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_transform, -1);
 }

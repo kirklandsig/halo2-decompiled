@@ -36,7 +36,7 @@ struct c_shape_contact_listener : c_shape_contact_fields
 	}
 
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return _havok_shape_kind_contact_listener; }
+	virtual long shape_kind() const { return _havok_shape_type_contact_listener; }
 	/* Writes two zero vectors regardless of the transform and tolerance. */
 	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance, __m128 *out) const;
 	/* The projection of the zero box is zero in every direction. */

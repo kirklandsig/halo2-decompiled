@@ -78,7 +78,7 @@ public:
 
 	virtual ~c_havok_child_shape_wrapper();
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return k_havok_child_wrapper_kind; }
+	virtual long shape_kind() const { return _havok_shape_type_child_wrapper; }
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
 	virtual c_havok_ray_test_result cast_ray(
 		s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const;

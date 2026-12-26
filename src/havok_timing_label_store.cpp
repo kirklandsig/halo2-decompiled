@@ -2,18 +2,9 @@
 // The timing recorder stores one copy of each label per source address.
 // Each copy follows a three-word header containing zero, the original label address
 // and the padded byte count. Saved marks still contain the original addresses.
-#include "havok_growable_array.h"
+#include "havok_timing_label_store.h"
 #include "havok_string_operations.h"
 #include "havok_memory_copy.h"
-
-struct s_havok_kept_label
-{
-	char const *text;
-	char const *key;
-};
-
-HAVOK_GROWABLE_ARRAY(s_havok_labels, s_havok_kept_label);
-HAVOK_GROWABLE_ARRAY(s_havok_bytes, char);
 
 struct s_havok_label_record
 {
@@ -30,15 +21,6 @@ inline char *havok_byte_array_append_space(s_havok_bytes &bytes, long count)
 	bytes.size = offset + count;
 	return start;
 }
-
-class c_havok_timing_label_store
-{
-public:
-	s_havok_labels names;
-	s_havok_bytes bytes;
-
-	void havok_timing_keep_label(char const *text, unsigned int length);
-};
 
 // With zero length, the recorder measures the string through its terminating null.
 // An explicit length can cover two adjacent strings.

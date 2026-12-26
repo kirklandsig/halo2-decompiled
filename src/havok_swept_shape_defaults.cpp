@@ -1,28 +1,10 @@
 // @flags /O2 /GL- /GX
-// The type descriptor initializes the same defaults as s_havok_sweep_settings in
-// havok_swept_shape_create.cpp. The caller must supply the child before creating the shape.
+// The caller must supply the child before creating the shape.
 #include <new>
 #include "havok_swept_shape_defaults.h"
+#include "havok_sweep_settings.h"
 
-struct s_havok_shape_description
-{
-	long user_value;
-
-	s_havok_shape_description();
-};
-
-struct s_havok_convex_description : s_havok_shape_description
-{
-	s_havok_convex_description();
-};
-
-struct s_havok_radius_description : s_havok_convex_description
-{
-	float radius;
-
-	s_havok_radius_description();
-};
-
+// The descriptor builds the same five words as s_havok_sweep_settings with an inline constructor.
 struct s_havok_default_sweep_settings : s_havok_radius_description
 {
 	long child;
@@ -32,8 +14,8 @@ struct s_havok_default_sweep_settings : s_havok_radius_description
 	s_havok_default_sweep_settings()
 	{
 		child = 0;
-		speed_threshold = 20.0f;
-		speed_reduction = 5.0f;
+		speed_threshold = k_havok_default_sweep_speed_threshold;
+		speed_reduction = k_havok_default_sweep_speed_reduction;
 	}
 };
 

@@ -1001,12 +1001,6 @@ long s_model_permutations::build_node_matrices(long model_index, byte lod, trans
 
 byte g_visible_geometry_force_unbounded, g_visible_geometry_force_empty_bounds;
 
-struct s_visibility_sphere_query
-{
-	point3f center;
-	real radius;
-};
-
 __declspec(noinline) void object_render_state_set_detail_level(long object_index, signed char value);
 
 // Picks the sections of an object's model at the wanted detail level or, while those are being loaded, at the

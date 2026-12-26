@@ -3,6 +3,7 @@
 // (islands) wake or fall asleep. They also track overflow memory use during collision detection and
 // island merges. The game can walk the bodies of active islands, inactive islands or both.
 #include "havok_contact_response.h"
+#include "havok_shape_type_names.h"
 #include "havok_motion_kinds.h"
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -28,7 +29,6 @@ enum
 	_havok_memory_tag_array = 0x12,
 	_havok_deactivator_kind_shared = 1,
 	_havok_deactivator_kind_individual = 2,
-	_havok_shape_kind_surface = 0x18,
 	_havok_island_walk_active = 0,
 	_havok_island_walk_inactive = 1,
 	_havok_island_walk_all = 2
@@ -545,8 +545,8 @@ struct s_havok_triangle_vertices
 // @retail 0x2792c0
 bool havok_contact_is_face_on(s_havok_contact_alignment_test *context)
 {
-	bool first_is_surface = context->first->shape->type() == _havok_shape_kind_surface;
-	bool second_is_surface = context->second->shape->type() == _havok_shape_kind_surface;
+	bool first_is_surface = context->first->shape->type() == _havok_shape_type_surface;
+	bool second_is_surface = context->second->shape->type() == _havok_shape_type_surface;
 	bool result = true;
 	if (first_is_surface || second_is_surface)
 	{

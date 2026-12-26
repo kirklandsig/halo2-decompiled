@@ -2,6 +2,7 @@
 // The collision dispatcher handles triangles and multispheres in either order.
 
 #include "havok_agent_table.h"
+#include "havok_shape_type_names.h"
 #include "havok_multisphere_triangle_registration.h"
 #include "havok_multisphere_triangle_creation.h"
 #include "havok_triangle_multisphere_queries.h"
@@ -15,12 +16,6 @@ struct s_havok_transform_factory_table;
 class c_havok_triangle_multisphere_agent;
 struct s_havok_multisphere_triangle_corners;
 class c_havok_multisphere_triangle_agent;
-
-enum
-{
-	_shape_kind_triangle = 5,
-	_shape_kind_multisphere = 9
-};
 
 enum
 {
@@ -39,10 +34,10 @@ void __cdecl havok_multisphere_triangle_agent_register(s_havok_collision_dispatc
 	handlers.handler[_agent_callback_penetrations] = (s_havok_agent_callback)havok_triangle_multisphere_penetrations;
 	handlers.handler[_agent_callback_closest_points] = (s_havok_agent_callback)havok_triangle_multisphere_closest_points;
 	handlers.handler[_agent_callback_linear_cast] = (s_havok_agent_callback)havok_triangle_multisphere_linear_cast;
-	table->havok_agent_table_register_pair(&handlers, _shape_kind_triangle, _shape_kind_multisphere);
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_triangle, _havok_shape_type_multisphere);
 	handlers.handler[_agent_callback_create] = (s_havok_agent_callback)havok_multisphere_triangle_agent_create;
 	handlers.handler[_agent_callback_penetrations] = (s_havok_agent_callback)havok_multisphere_triangle_penetrations;
 	handlers.handler[_agent_callback_closest_points] = (s_havok_agent_callback)havok_multisphere_triangle_closest_points;
 	handlers.handler[_agent_callback_linear_cast] = (s_havok_agent_callback)havok_pair_linear_cast;
-	table->havok_agent_table_register_pair(&handlers, _shape_kind_multisphere, _shape_kind_triangle);
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_multisphere, _havok_shape_type_triangle);
 }

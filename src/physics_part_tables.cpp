@@ -2,6 +2,7 @@
 /* Biped and creature tags store collision shapes in three blocks. The game installs
    the library's shape operations in place when the map loads. */
 
+#include "havok_transform_type_get_description.h"
 #include "base_definitions.h"
 #include "physics_part_tables.h"
 #include "convex_shape_queries.h"
@@ -245,22 +246,7 @@ struct c_havok_transform_shape_kind
 	long havok_transform_shape_get_kind();
 };
 
-class c_havok_bounded_child;
-
-class c_havok_transform_shape_view
-{
-public:
-	char unknown00[sizeof(c_part)];
-	c_havok_bounded_child *target;
-	__m128 rotation_x;
-	__m128 rotation_y;
-	__m128 rotation_z;
-	__m128 translation;
-
-	void havok_transform_shape_get_bounds(s_extent_transform const *transform, long tolerance_bits, long bounds_address);
-};
-
-CHECK_LAYOUT(offsetof(c_havok_transform_shape_view, target) == offsetof(c_physics_transform_shape, owner));
+CHECK_LAYOUT(offsetof(c_havok_transform_shape_view, child) == offsetof(c_physics_transform_shape, child));
 CHECK_LAYOUT(offsetof(c_havok_transform_shape_view, rotation_x) == offsetof(c_physics_transform_shape, transform));
 
 void *c_physics_transform_shape::get_type_descriptor()

@@ -5,22 +5,10 @@
 #include "havok_axis_sweep.h"
 #include <xmmintrin.h>
 
-struct s_havok_shifted_endpoint
-{
-	unsigned short value;
-	unsigned short id;
-};
-
-struct s_havok_shifted_axis
-{
-	HAVOK_GROWABLE_ARRAY_MEMBERS(s_havok_shifted_endpoint)
-};
-
+// This view of s_havok_sweep_box copies the owner to a pointer array, including tagged grid offsets.
 struct s_havok_sweep_box_owner
 {
-	long field_0;
-	long field_4;
-	long field_8;
+	unsigned short slots[k_havok_sweep_slot_count];
 	void *owner;
 };
 
@@ -38,6 +26,7 @@ __forceinline long havok_sweep_round_shift(float value)
 	return result;
 }
 
+// The shifter reads scale by component and the box array through its owner view.
 class c_havok_endpoint_shifter
 {
 public:
@@ -46,7 +35,7 @@ public:
 	s_havok_sweep_box_owner *objects;
 	long object_count;
 	long object_capacity;
-	s_havok_shifted_axis axes[3];
+	s_havok_sweep_axis axes[3];
 
 	void havok_sweep_shift_all_endpoints(__m128 const *offset, __m128 *applied, s_havok_clamped_owner_array *clamped);
 };
@@ -72,12 +61,12 @@ void c_havok_endpoint_shifter::havok_sweep_shift_all_endpoints(__m128 const *off
 	for (k = 0; k < 3; k++)
 	{
 		long step = steps[k];
-		s_havok_shifted_axis *axis = &axes[k];
+		s_havok_sweep_axis *axis = &axes[k];
 		for (long j = 1; j < axis->size - 1; j++)
 		{
-			s_havok_shifted_endpoint *endpoint = &axis->data[j];
+			s_havok_sweep_endpoint *endpoint = &axis->data[j];
 			long value = endpoint->value;
-			if (value > 1 && value < 0xfffc)
+			if (value > 1 && value < k_havok_sweep_max_coordinate)
 			{
 				long moved = step + value;
 				if (moved < 0)
@@ -85,9 +74,9 @@ void c_havok_endpoint_shifter::havok_sweep_shift_all_endpoints(__m128 const *off
 					moved = value & 1;
 					clamped->append_copy(objects[endpoint->id].owner);
 				}
-				else if (moved >= 0xfffc)
+				else if (moved >= k_havok_sweep_max_coordinate)
 				{
-					moved = (value & 1) | 0xfffc;
+					moved = (value & 1) | k_havok_sweep_max_coordinate;
 					clamped->append_copy(objects[endpoint->id].owner);
 				}
 				endpoint->value = (unsigned short)moved;

@@ -7,12 +7,8 @@
 
 #include "havok_counted_tree.h"
 
-struct s_havok_tree_shape_description : s_havok_shape_description_header
-{
-	c_havok_reference_counted *child;
-	long handle;
-};
-
+// The factory uses the allocator on c_havok_shape_base. The constructor in havok_tree_shape_construct.cpp
+// uses c_shape_reference to retain the same child collection.
 class c_havok_tree_child_owner : public c_havok_shape_base
 {
 public:
@@ -54,16 +50,16 @@ struct s_havok_shape_description
 
 struct s_havok_empty_shape_pair : s_havok_shape_description
 {
-	long field_4;
+	long child;
 
 	s_havok_empty_shape_pair();
 };
 
 struct s_havok_empty_tree_description : s_havok_empty_shape_pair
 {
-	long tree_code;
+	long handle;
 
-	s_havok_empty_tree_description() : tree_code(0) {}
+	s_havok_empty_tree_description() : handle(0) {}
 };
 
 // All three fields start at zero. The caller must supply the child collection and tree code

@@ -11,22 +11,6 @@ enum
 	k_havok_response_type_count = 8
 };
 
-enum e_havok_shape_type
-{
-	_havok_shape_type_convex = 1,
-	_havok_shape_type_collection = 2,
-	_havok_shape_type_tree = 3,
-	_havok_shape_type_convex_hull = 8,
-	_havok_shape_type_list = 10,
-	_havok_shape_type_triangle_collection = 11,
-	_havok_shape_type_height_field = 13,
-	_havok_shape_type_sampled_height_field = 14,
-	_havok_shape_type_sphere_rep = 16,
-	_havok_shape_type_plane = 18,
-	_havok_shape_type_mopp = 19,
-	_havok_shape_type_convex_sweep = 23
-};
-
 // Each occupied slot releases one reference, even when several slots share an object.
 // @retail 0x2e6160 deleting
 // @retail 0x2e6080
@@ -64,6 +48,8 @@ void __cdecl havok_register_default_alternate_types(s_havok_collision_dispatcher
 	table->havok_dispatcher_add_alternate_type(_havok_shape_type_list, _havok_shape_type_collection);
 	table->havok_dispatcher_add_alternate_type(_havok_shape_type_mopp, _havok_shape_type_tree);
 
+	// Convex shapes also use sphere representation handlers. Planes and sampled height fields
+	// use the height field handlers.
 	table->havok_dispatcher_add_alternate_type(_havok_shape_type_convex, _havok_shape_type_sphere_rep);
 	table->havok_dispatcher_add_alternate_type(_havok_shape_type_plane, _havok_shape_type_height_field);
 	table->havok_dispatcher_add_alternate_type(_havok_shape_type_sampled_height_field, _havok_shape_type_height_field);

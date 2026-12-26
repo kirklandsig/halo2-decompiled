@@ -53,10 +53,10 @@ void __cdecl havok_sphere_welder_register(s_havok_collision_dispatcher *table)
 	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_welder_query_penetrations;
 	handlers.handler[_havok_agent_handler_closest_points] = (s_havok_agent_callback)havok_welder_query_closest_points;
 	handlers.handler[_havok_agent_handler_linear_cast] = (s_havok_agent_callback)havok_welder_linear_cast;
-	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_sphere, k_havok_child_wrapper_kind);
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_sphere, _havok_shape_type_child_wrapper);
 	handlers.handler[_havok_agent_handler_create] = (s_havok_agent_callback)havok_reversed_sphere_welder_create;
 	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_sphere_welder_reverse_penetrations;
 	handlers.handler[_havok_agent_handler_closest_points] = (s_havok_agent_callback)havok_sphere_welder_reverse_proximity;
 	handlers.handler[_havok_agent_handler_linear_cast] = (s_havok_agent_callback)havok_sphere_welder_reverse_cast;
-	table->havok_agent_table_register_pair(&handlers, k_havok_child_wrapper_kind, _havok_shape_type_sphere);
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_child_wrapper, _havok_shape_type_sphere);
 }

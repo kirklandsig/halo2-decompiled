@@ -12,11 +12,6 @@
 #include "havok_welder_reverse_overlaps.h"
 #include "havok_welder_reverse_queries.h"
 
-enum e_havok_shape_kind
-{
-	_havok_shape_kind_convex = 1
-};
-
 struct s_havok_child_query_body;
 class c_havok_convex_welder;
 class c_havok_reversed_convex_welder;
@@ -30,11 +25,11 @@ void __cdecl havok_convex_welder_register(s_havok_collision_dispatcher *table)
 	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_welder_query_penetrations;
 	handlers.handler[_havok_agent_handler_closest_points] = (s_havok_agent_callback)havok_welder_query_closest_points;
 	handlers.handler[_havok_agent_handler_linear_cast] = (s_havok_agent_callback)havok_welder_linear_cast;
-	table->havok_agent_table_register_pair(&handlers, _havok_shape_kind_convex, k_havok_child_wrapper_kind);
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_convex, _havok_shape_type_child_wrapper);
 
 	handlers.handler[_havok_agent_handler_create] = (s_havok_agent_callback)havok_reversed_convex_welder_create;
 	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_welder_reverse_penetrations;
 	handlers.handler[_havok_agent_handler_closest_points] = (s_havok_agent_callback)havok_welder_reverse_closest_points;
 	handlers.handler[_havok_agent_handler_linear_cast] = (s_havok_agent_callback)havok_welder_reverse_linear_cast;
-	table->havok_agent_table_register_pair(&handlers, k_havok_child_wrapper_kind, _havok_shape_kind_convex);
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_child_wrapper, _havok_shape_type_convex);
 }

@@ -11,7 +11,6 @@
 
 enum
 {
-	k_havok_query_volume_tag = 0x2c,
 	k_havok_query_callback_tag = 0x1a,
 	k_havok_query_callback_bytes = 8,
 	k_havok_property_size = 8
@@ -32,7 +31,7 @@ public:
 PRIVATE __forceinline void *contact_query_allocate(long size)
 {
 	void *block = ((c_contact_query_allocator *)g_havok_memory_allocator)->allocate_block(
-		size, k_havok_query_volume_tag);
+		size, k_havok_volume_allocation_tag);
 	((c_havok_reference_counted *)block)->allocation_size = (word)size;
 	return block;
 }
@@ -64,7 +63,8 @@ struct c_contact_query_bounds_info
 	}
 };
 
-/* The transform places the shape in the world. The filter uses the same packing as the box. */
+/* The game fills the settings from placed_query_shape.h with its own hkTransform and property array.
+   The filter uses the same packing as the box. */
 struct c_contact_query_transform_info
 {
 	long collision_filter;

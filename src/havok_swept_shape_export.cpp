@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // The swept shape description includes the user value and radius from the base shape,
 // the child shape, the speed threshold and the speed reduction.
-// The long fields in this view copy the floating-point values bit for bit.
+// This view of s_havok_sweep_settings copies the radius and both speeds bit for bit.
 #include "havok_shape_export.h"
 
 struct s_havok_swept_shape_values : s_havok_shape_export_values

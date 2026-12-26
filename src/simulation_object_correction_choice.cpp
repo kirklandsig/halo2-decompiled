@@ -4,6 +4,7 @@
    is needed here for a single test. */
 
 #include "object_kinds.h"
+#include "havok_shape_type_names.h"
 #include "base_definitions.h"
 #include "bit_vector.h"
 #include "globals.h"
@@ -23,8 +24,7 @@ enum
 	k_registered_name_flag = 0x8000,
 	k_reference_size_mask = 0x7fff,
 	_unit_hit_lethal_region_bit = 27,
-	_motion_from_controlling_player = 2,
-	_havok_shape_kind_capsule = 7
+	_motion_from_controlling_player = 2
 };
 
 #define k_small_error 0.2f
@@ -196,7 +196,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 			s_biped_shapes_definition_view *definition =
 				(s_biped_shapes_definition_view *)g_tag_instances[biped->definition_index & 0xffff].bytes;
 			c_shape_query_base *shape = (c_shape_query_base *)definition->part_table.get_shape(0);
-			if (shape->shape_kind() == _havok_shape_kind_capsule)
+			if (shape->shape_kind() == _havok_shape_type_capsule)
 			{
 				c_havok_temporary_capsule const *capsule_shape = (c_havok_temporary_capsule const *)shape;
 				real margin = g_havok_contact_margin + k_capsule_clearance;

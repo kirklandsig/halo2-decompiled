@@ -77,12 +77,12 @@ void __cdecl havok_shape_list_agent_register(s_havok_collision_dispatcher *table
 	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_collection_query_penetrations;
 	handlers.handler[_havok_agent_handler_closest_points] = (s_havok_agent_callback)havok_collection_query_closest_points;
 	handlers.handler[_havok_agent_handler_linear_cast] = (s_havok_agent_callback)havok_collection_query_linear_cast;
-	table->havok_agent_table_register_pair(&handlers, k_havok_list_kind, _havok_shape_type_all);
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_list, _havok_shape_type_all);
 
 	// Both registrations cover a list against a list. This second one installs the swapped handlers for it.
 	handlers.handler[_havok_agent_handler_create] = (s_havok_agent_callback)havok_shape_list_agent_create_swapped;
 	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_collection_query_penetrations_swapped;
 	handlers.handler[_havok_agent_handler_closest_points] = (s_havok_agent_callback)havok_collection_query_closest_points_swapped;
 	handlers.handler[_havok_agent_handler_linear_cast] = (s_havok_agent_callback)havok_collection_query_linear_cast_swapped;
-	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_all, k_havok_list_kind);
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_all, _havok_shape_type_list);
 }

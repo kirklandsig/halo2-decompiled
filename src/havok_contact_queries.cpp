@@ -3,6 +3,7 @@
 // Distance queries compare the bodies of two components to find their closest points.
 
 #include "base_definitions.h"
+#include "havok_shape_type_names.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "havok_components.h"
@@ -34,9 +35,6 @@ enum
 {
 	_havok_allocation_tag_array = 0x12,
 	_havok_world_object_kind_rigid_body = 1,
-	_havok_shape_kind_sphere = 4,
-	_havok_shape_kind_sphere_set = 9,
-	_havok_shape_kind_surface = 0x18,
 	k_havok_shape_kind_count = 32,
 	_havok_level_surface_kind_structure = 1,
 	_havok_level_surface_kind_instance_surface = 5,
@@ -567,7 +565,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 
 	// Accept only sphere queries outside this component, and map the sphere key to a result slot.
 	s_batch_contact_pair query_pair = batch_contact_pair_new(root_component_index, query_body->shape);
-	if (query_pair.shape->type() != _havok_shape_kind_sphere)
+	if (query_pair.shape->type() != _havok_shape_type_sphere)
 	{
 		return;
 	}
@@ -580,7 +578,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	// the query sphere's parent. The sphere key selects a slot within that group of eight.
 	long result_index = query_body->key;
 	if (query_body->parent && contact_body_shape_get(query_body->parent) &&
-		contact_body_shape_get(query_body->parent)->type() == _havok_shape_kind_sphere_set &&
+		contact_body_shape_get(query_body->parent)->type() == _havok_shape_type_multisphere &&
 		contact_shape_is_numbered(hit_body->shape))
 	{
 		result_index += query_body->parent->shape->user_data().value * k_sphere_set_result_group_size - k_sphere_set_result_group_size;
@@ -610,7 +608,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	long hit_rigid_body_index = NONE;
 
 	// For collision surfaces, verify the sphere center lies in front of the surface plane and read surface data.
-	if (hit_body->shape->type() == _havok_shape_kind_surface)
+	if (hit_body->shape->type() == _havok_shape_type_surface)
 	{
 		c_contact_shape_view *shape = hit_body->shape;
 		u_shape_user_data user_data = contact_shape_word_get(shape);

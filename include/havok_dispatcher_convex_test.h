@@ -14,7 +14,7 @@ struct s_havok_pair_test_result
 	}
 };
 
-typedef void *(__cdecl *t_havok_pair_create_callback)(long first_side, long second_side, long collision_input, long contact_manager);
+typedef void *(__cdecl *t_havok_pair_create_callback)(long first_side, long second_side, long collision_input, long contact_owner);
 
 struct s_havok_pair_create_table
 {

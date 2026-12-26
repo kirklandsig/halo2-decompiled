@@ -28,7 +28,7 @@ void c_havok_shape_export_view::havok_shape_export_common_fields(s_havok_shape_e
 
 struct s_havok_empty_shape_pair : s_havok_shape_description
 {
-	long wrapped_target;
+	long child;
 
 	s_havok_empty_shape_pair();
 };
@@ -37,5 +37,5 @@ struct s_havok_empty_shape_pair : s_havok_shape_description
 // @retail 0x2fc500
 s_havok_empty_shape_pair::s_havok_empty_shape_pair()
 {
-	wrapped_target = 0;
+	child = 0;
 }

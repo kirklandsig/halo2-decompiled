@@ -13,8 +13,12 @@
 class c_havok_transform_child_agent;
 class c_havok_part_agent;
 
-/* Queries read the address in s_havok_child_agent_entry as a pointer to the agent.
-   Filtered children share an empty agent. */
+/* The tree writes candidate keys into the caller's buffer before growing the array. */
+enum { k_havok_tree_inline_key_count = 128 };
+
+/* The tree agent keeps a key and an agent for each candidate child. Queries read the address in
+   s_havok_child_agent_entry as a pointer to the agent. Filtered children share an empty agent.
+   s_havok_overlap_agent_entry sees only the penetration query on the agent. */
 struct s_havok_part_agent_entry
 {
 	long key;

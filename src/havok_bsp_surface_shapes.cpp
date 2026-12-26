@@ -892,7 +892,7 @@ void c_physics_model_shape_tree::query_bounds(s_query_bounds const *bounds, s_su
 	((c_surface_query_library *)this)->query_bounds(bounds, keys);
 }
 
-CHECK_LAYOUT(offsetof(c_child_transform, child) == offsetof(c_physics_transform_shape, owner));
+CHECK_LAYOUT(offsetof(c_child_transform, child) == offsetof(c_physics_transform_shape, child));
 CHECK_LAYOUT(offsetof(c_child_transform, transform) == offsetof(c_physics_transform_shape, transform));
 
 float c_physics_transform_shape::reach(__m128 const &direction) const

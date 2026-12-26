@@ -2,6 +2,7 @@
 // Constructs the collision shapes that lie inside a physics model's tag data and connects them to each other,
 // finds the material of a rigid body, and reports what enters and leaves the model's phantom shapes.
 #include "base_definitions.h"
+#include "havok_shape_type_names.h"
 #include "havok_object_base.h"
 #include "havok_tree_shape.h"
 #include "havok_reference.h"
@@ -23,12 +24,7 @@ enum
 {
 	k_tag_shape_reference_count = 0x80,
 	k_shape_collection_child_buffer_vectors = 16,
-	_contact_body_rigid_body = 1,
-	_shape_kind_collection = 2,
-	k_shape_kind_collection_last = 11,
-	_shape_kind_pair = 0x11,
-	_shape_kind_tree = 0x13,
-	_shape_kind_transform = 0x15
+	_contact_body_rigid_body = 1
 };
 
 #define k_physics_model_material_size 12
@@ -126,7 +122,7 @@ struct c_havok_tree_shape_adapter : c_havok_tree_shape {};
 // @retail 0x1eb350
 c_shape_reference::~c_shape_reference()
 {
-	havok_reference_remove(object);
+	havok_reference_remove(child);
 }
 
 #include "shape_bounds_projection.h"
@@ -259,13 +255,13 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 	long result = 0;
 	// Unwrap a tree and take the first child of a collection (kinds 2, 10 and 11).
 	// For a phantom pair, follow the bounds shape. Finally unwrap its transform, if any.
-	if (shape->kind() == _shape_kind_tree)
+	if (shape->kind() == _havok_shape_type_mopp)
 	{
 		shape = shape->child;
 	}
 	long kind = shape->kind();
-	bool collection_kind = kind == _shape_kind_collection ||
-		(kind > 9 && kind <= k_shape_kind_collection_last);
+	bool collection_kind = kind == _havok_shape_type_collection ||
+		(kind > 9 && kind <= _havok_shape_type_triangle_collection);
 	if (collection_kind)
 	{
 #if GAME_BUILD
@@ -275,11 +271,11 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 #else
   shape = shape->get_child(shape->first_key(buffer));
 #endif
-		if (shape->kind() == _shape_kind_pair)
+		if (shape->kind() == _havok_shape_type_bounding_volume)
 		{
 			shape = shape->child;
 		}
-		if (shape->kind() == _shape_kind_transform)
+		if (shape->kind() == _havok_shape_type_transform)
 		{
 			shape = shape->child;
 		}
@@ -287,11 +283,11 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 	}
 	else
 	{
-		if (shape->kind() == _shape_kind_pair)
+		if (shape->kind() == _havok_shape_type_bounding_volume)
 		{
 			shape = shape->child;
 		}
-		if (shape->kind() == _shape_kind_transform)
+		if (shape->kind() == _havok_shape_type_transform)
 		{
 			shape = shape->child;
 		}

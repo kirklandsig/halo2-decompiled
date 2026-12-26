@@ -5,6 +5,7 @@
 #define PHYSICS_PART_TABLES_H
 
 #include "havok_capsule_endpoints.h"
+#include "havok_shape_type_names.h"
 #include "base_definitions.h"
 #include <xmmintrin.h>
 #include "layout_checks.h"
@@ -14,9 +15,7 @@
 
 enum
 {
-	k_part_transform_vector_count = 4,
-	_part_shape_sphere = 4,
-	_part_shape_capsule = 7
+	k_part_transform_vector_count = 4
 };
 
 struct s_extent_transform;
@@ -107,7 +106,7 @@ public:
 	}
 
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return _part_shape_sphere; }
+	virtual long shape_kind() const { return _havok_shape_type_sphere; }
 	virtual void get_bounds(
 		s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const;
 	virtual s_havok_sphere_cast_answer cast_ray(
@@ -127,11 +126,12 @@ class c_part_linked : public c_part_registry
 {
 public:
 	c_part_linked() {}
-	c_part_linked(c_part *child) : owner(child) {}
-	c_part *owner;
+	c_part_linked(c_part *child) : child(child) {}
+	c_part *child;
 };
 
-/* Places a sphere or box in the body. When restoring a tag, the default constructor leaves
+/* Places a sphere or box in the body. The tag stores the child and four columns at the same offsets
+   as c_child_transform and c_havok_transform_shape. When restoring a tag, the default constructor leaves
    the existing child pointer and transform in place. */
 class c_physics_transform_shape : public c_part_linked
 {
@@ -175,7 +175,7 @@ public:
 	};
 
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return _part_shape_capsule; }
+	virtual long shape_kind() const { return _havok_shape_type_capsule; }
 	virtual void get_bounds(
 		s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const;
 	virtual s_havok_sphere_cast_answer cast_ray(
@@ -208,7 +208,7 @@ struct s_physics_capsule_element
 	c_physics_capsule_shape capsule;
 };
 
-CHECK_OFFSET(c_physics_transform_shape, owner, 0xc);
+CHECK_OFFSET(c_physics_transform_shape, child, 0xc);
 CHECK_OFFSET(c_physics_transform_shape, transform, 0x10);
 CHECK_SIZE(c_physics_transform_shape, 0x50);
 CHECK_OFFSET(s_physics_transformed_sphere, placement, 0x30);

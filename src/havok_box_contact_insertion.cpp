@@ -4,6 +4,7 @@
 #include "havok_box_manifold_entry.h"
 #include "havok_box_contact_candidate.h"
 #include <xmmintrin.h>
+#include "havok_float_constants.h"
 #include "havok_growable_array.h"
 #include "havok_triangle_distance_queries.h"
 
@@ -16,7 +17,6 @@ enum
 #define k_havok_box_second_face_axis_base 3
 #define k_havok_box_xyz_mask 7
 #define k_havok_box_non_corner_bits_mask 0xff0f
-#define k_havok_box_float_epsilon 1.192092896e-07f
 
 struct s_havok_box_contact_transform
 {
@@ -192,7 +192,7 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 				float distance_squared;
 				_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
 					_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
-				if (distance_squared <= contact_tolerance * contact_tolerance + k_havok_box_float_epsilon)
+				if (distance_squared <= contact_tolerance * contact_tolerance + k_float_epsilon)
 				{
 					return;
 				}
@@ -295,7 +295,7 @@ void c_havok_box_contact_generator::havok_box_test_second_corners(c_havok_box_fe
 			continue;
 		}
 		feature.separation = feature.face_sign * feature.first_point.m128_f32[feature.kind] - first_extents.m128_f32[feature.kind];
-		if (feature.separation >= limit - k_havok_box_float_epsilon)
+		if (feature.separation >= limit - k_float_epsilon)
 		{
 			havok_box_add_manifold_contact(table, &feature, &corner);
 		}
@@ -333,7 +333,7 @@ void c_havok_box_contact_generator::havok_box_test_first_corners(c_havok_box_fea
 		}
 		int const axis = feature.kind - k_havok_box_second_face_axis_base;
 		feature.separation = -(feature.face_sign * feature.second_point.m128_f32[axis]) - second_extents.m128_f32[axis];
-		if (feature.separation >= limit - k_havok_box_float_epsilon)
+		if (feature.separation >= limit - k_float_epsilon)
 		{
 			havok_box_add_manifold_contact(table, &feature, &corner);
 		}

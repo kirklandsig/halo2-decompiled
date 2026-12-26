@@ -21,8 +21,8 @@ struct s_extent_transform
 
 static __forceinline bool shape_kind_is_list(long kind)
 {
-	return kind == k_havok_collection_kind ||
-		(kind > k_havok_list_kind - 1 && kind <= k_havok_triangle_collection_kind);
+	return kind == _havok_shape_type_collection ||
+		(kind > _havok_shape_type_list - 1 && kind <= _havok_shape_type_triangle_collection);
 }
 
 class c_extent_shape;

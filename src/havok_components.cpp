@@ -76,7 +76,6 @@ enum
 	_havok_shape_key_scenery_collision = 4,
 
 	_havok_collidable_rigid_body = 1,
-	_havok_shape_swept = 0x17,
 
 	_phantom_function_active = 0xa000693,
 	_phantom_function_speed_ratio = 0xd000691,
@@ -3128,7 +3127,7 @@ bool s_havok_component::havok_component_find_clear_position(point3f *clear_posit
 		hkRigidBody *rigid_body = havok_component_rigid_body_get(rigid_body_index, this);
 		c_contact_shape_view *body_shape = *(c_contact_shape_view **)((byte *)rigid_body + 0xc);
 		// A swept shape gives way to the shape inside it.
-		if (body_shape->type() == _havok_shape_swept)
+		if (body_shape->type() == _havok_shape_type_convex_sweep)
 			body_shape = *(c_contact_shape_view **)((byte *)body_shape + 0x30);
 		body_transform.set(rigid_body->m_motion->m_transform);
 		shape_info.collision_shape = body_shape;

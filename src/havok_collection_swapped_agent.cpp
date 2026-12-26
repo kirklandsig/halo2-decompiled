@@ -4,6 +4,7 @@
 // results back. The functions that create the agents for both orders and register them with the dispatcher
 // are here as well.
 #include "havok_collision_output.h"
+#include "havok_shape_type_names.h"
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 #include "havok_collection_agent.h"
@@ -24,11 +25,6 @@
 enum
 {
 	k_havok_vector_lane_count = 4
-};
-
-enum e_havok_shape_type
-{
-	_havok_shape_type_collection = 2
 };
 
 #define k_havok_float_sign_bit_mask 0x80000000

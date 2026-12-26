@@ -8,6 +8,8 @@
 
 CHECK_LAYOUT(sizeof(void *) == 4 && sizeof(long) == 4);
 
+// The factory in havok_transform_agent.h uses a typed child pointer and a placement copy constructor.
+// Queries copy the two positions separately before composing the transforms.
 struct s_havok_transform_shape
 {
 	char field_0[0xc];
@@ -24,11 +26,12 @@ struct s_havok_placement_vector
 
 struct s_havok_transform_side_placement
 {
-	s_havok_placement_vector previous_center;
-	s_havok_placement_vector current_center;
+	s_havok_placement_vector previous_position;
+	s_havok_placement_vector current_position;
 	s_extent_transform transform;
 };
 
+// Only the outer shape must be a wrapper. The child can have any shape type.
 struct s_havok_transform_query_side
 {
 	s_havok_transform_shape const *shape;
@@ -79,8 +82,8 @@ void c_havok_transform_agent_view::havok_transform_agent_collect_contacts(s_havo
 {
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
-	placement.previous_center = description->placement->previous_center;
-	placement.current_center = description->placement->current_center;
+	placement.previous_position = description->placement->previous_position;
+	placement.current_position = description->placement->current_position;
 	placement.transform.compose(
 		&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform,
 		&shape->transform);
@@ -94,8 +97,8 @@ void c_havok_transform_agent_view::havok_transform_agent_linear_cast(s_havok_tra
 {
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
-	placement.previous_center = description->placement->previous_center;
-	placement.current_center = description->placement->current_center;
+	placement.previous_position = description->placement->previous_position;
+	placement.current_position = description->placement->current_position;
 	placement.transform.compose(
 		&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform,
 		&shape->transform);
@@ -135,8 +138,8 @@ void __cdecl havok_transform_query_linear_cast(s_havok_transform_query_side cons
 {
 	s_havok_transform_shape const *shape = wrapped_body->shape;
 	s_havok_transform_side_placement placement;
-	placement.previous_center = wrapped_body->placement->previous_center;
-	placement.current_center = wrapped_body->placement->current_center;
+	placement.previous_position = wrapped_body->placement->previous_position;
+	placement.current_position = wrapped_body->placement->current_position;
 	placement.transform.compose(
 		&(*(s_havok_transform_side_placement const *const volatile *)&wrapped_body->placement)->transform,
 		&shape->transform);
@@ -153,8 +156,8 @@ void c_havok_transform_distance_view::havok_transform_agent_closest_points(
 	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)transform_body;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
-	placement.previous_center = description->placement->previous_center;
-	placement.current_center = description->placement->current_center;
+	placement.previous_position = description->placement->previous_position;
+	placement.current_position = description->placement->current_position;
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
@@ -181,8 +184,8 @@ void __cdecl havok_transform_query_closest_points(void const *wrapped_body, void
 	s_havok_transform_closest_table **dispatcher = (s_havok_transform_closest_table **)input;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
-	placement.previous_center = description->placement->previous_center;
-	placement.current_center = description->placement->current_center;
+	placement.previous_position = description->placement->previous_position;
+	placement.current_position = description->placement->current_position;
 	placement.transform.compose(
 		&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform,
 		&shape->transform);
@@ -199,8 +202,8 @@ void c_havok_transform_overlap_view::havok_transform_agent_penetrations(
 	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)transform_body;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
-	placement.previous_center = description->placement->previous_center;
-	placement.current_center = description->placement->current_center;
+	placement.previous_position = description->placement->previous_position;
+	placement.current_position = description->placement->current_position;
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
@@ -227,8 +230,8 @@ void __cdecl havok_transform_query_penetrations(void const *wrapped_body, void c
 	s_havok_transform_penetration_table **dispatcher = (s_havok_transform_penetration_table **)input;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
-	placement.previous_center = description->placement->previous_center;
-	placement.current_center = description->placement->current_center;
+	placement.previous_position = description->placement->previous_position;
+	placement.current_position = description->placement->current_position;
 	placement.transform.compose(
 		&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform,
 		&shape->transform);
@@ -245,8 +248,8 @@ void c_havok_transform_filter_view::havok_transform_agent_update_filter(
 	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)transform_body;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
-	placement.previous_center = description->placement->previous_center;
-	placement.current_center = description->placement->current_center;
+	placement.previous_position = description->placement->previous_position;
+	placement.current_position = description->placement->current_position;
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);

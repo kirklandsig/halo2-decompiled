@@ -4,6 +4,7 @@
 #define CONTACT_SHAPE_H
 
 #include "havok_components.h"
+#include "havok_shape_type_names.h"
 #include "havok_bsp_surface_shapes.h"
 
 struct s_lookup_source;
@@ -44,7 +45,6 @@ class c_contact_shape_view
 public:
 	enum
 	{
-		_havok_shape_kind_surface = 0x18,
 		k_shape_user_data_minimum_number = 1,
 		k_shape_user_data_maximum_number = 16,
 		k_no_contact_exclusion = 0xff
@@ -100,7 +100,7 @@ static __forceinline u_shape_user_data contact_shape_word_get(c_contact_shape_vi
    skip these shapes. Structure shapes and values from 0 through 16 have no material pointer. */
 static __forceinline bool contact_shape_has_contact_exclusion(s_contact_body_view const *body)
 {
-	if (body->get_shape()->type() == c_contact_shape_view::_havok_shape_kind_surface)
+	if (body->get_shape()->type() == _havok_shape_type_surface)
 		return false;
 	if (!body->get_shape()->user_data().value)
 		return false;

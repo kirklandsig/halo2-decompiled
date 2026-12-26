@@ -21,8 +21,9 @@ struct c_query_transform
 struct s_havok_turned_direction
 {
 	__m128 value;
-	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 	void rotate(const c_query_transform *matrix, const __m128 *direction);
+	/* The inverse uses the transpose, so the axes must be orthonormal. */
+	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 
 #endif

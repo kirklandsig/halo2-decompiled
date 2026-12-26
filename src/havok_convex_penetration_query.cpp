@@ -6,6 +6,7 @@
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_shape_penetration_test.h"
+#include "havok_float_constants.h"
 #include "havok_referenced_objects.h"
 #include "havok_triangle_coordinates.h"
 
@@ -14,7 +15,6 @@
 #define k_havok_array_unowned_flag 0x80000000
 #define k_havok_array_capacity_mask 0x7fffffff
 #define k_penetration_tolerance 0.001f
-#define k_float_epsilon 1.192092896e-07f
 #define k_penetration_hull_inline_vertex_capacity 55
 #define k_face_vertex_mask 7
 

@@ -19,7 +19,8 @@ public:
 	virtual long type() { return 0; }
 };
 
-/* The wrapper places its child in the local frame of the enclosing body. */
+/* The factory asks the child for its type. The query view in havok_transform_child_queries.cpp
+   holds the same address as a word and copies the two positions separately. */
 struct s_havok_transform_wrapper_view
 {
 	char field_0[0xc];
@@ -45,7 +46,8 @@ struct s_havok_transform_agent_placement
 	}
 };
 
-/* The child side points back to the body that supplied its placement and key. */
+/* The child side points back to the body that supplied its placement and key.
+   Only the parent needs a wrapper. The child shape can be any type. */
 struct s_havok_transform_agent_side
 {
 	s_havok_transform_wrapper_view const *shape;
@@ -67,13 +69,13 @@ typedef long (__cdecl *s_havok_transform_child_factory)(s_havok_transform_agent_
 	c_havok_transform_type_view **other, void *dispatcher, long pair_manager);
 
 /* The child type selects the row and the opposing type selects the column.
-   This view declares only the first row of the dispatcher's 32 by 32 table. */
+   These are the creation handlers in s_havok_collision_dispatcher::handler_tables[0]. */
 struct s_havok_transform_factory_table
 {
 	enum { k_shape_type_count = 32 };
 
 	char field_0[0x18c];
-	s_havok_transform_child_factory handlers[1][k_shape_type_count];
+	s_havok_transform_child_factory handlers[k_shape_type_count][k_shape_type_count];
 };
 
 /* Both body orders keep the contact manager of the original pair. */

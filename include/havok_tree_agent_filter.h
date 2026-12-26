@@ -79,13 +79,13 @@ typedef long (__cdecl *s_havok_tree_child_factory)(s_havok_tree_type_view **othe
 	s_havok_tree_child_body const *child, s_havok_tree_filter_context const *context, long contact_manager);
 
 /* The other shape's type selects the row and the child's type selects the column.
-   This view declares only the first row of the dispatcher's 32 by 32 factory table. */
+   These are the creation handlers in s_havok_collision_dispatcher::handler_tables[0]. */
 struct s_havok_tree_agent_dispatcher
 {
 	enum { k_shape_type_count = 32 };
 
 	char unknown0[0x18c];
-	s_havok_tree_child_factory handlers[1][k_shape_type_count];
+	s_havok_tree_child_factory handlers[k_shape_type_count][k_shape_type_count];
 };
 
 /* The filter returns true for a child that can collide with the other body. */

@@ -5,6 +5,7 @@
 // pairs of first and last leaf offsets and lists leaves reached individually in a separate array.
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
+#include "havok_tree_visibility.h"
 #include "havok_text_stream.h"
 #include "havok_output_streams.h"
 
@@ -17,7 +18,6 @@ enum e_havok_tree_box_test
 
 enum
 {
-	k_havok_maximum_plane_groups = 8,
 	k_havok_all_four_planes_mask = 0xf
 };
 
@@ -81,8 +81,8 @@ public:
 	void havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands);
 };
 
-// Where the walk stands: the offset added to that of each leaf, a value the commands set, the corner that
-// byte coordinates count from, and the shift that brings them to the tree's units (16 at the root).
+// havok_tree_visibility.cpp initializes the root. The walk copies this state on the first change.
+// Each leaf adds offset to its index. Each byte coordinate is shifted relative to the corner.
 struct s_havok_tree_walk_state
 {
 	long offset;

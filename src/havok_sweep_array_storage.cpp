@@ -7,9 +7,9 @@
 // @retail 0x2e17d0
 inline s_havok_sweep_index_array::~s_havok_sweep_index_array()
 {
-	if ((capacity & 0x80000000) == 0)
+	if ((capacity & k_havok_array_unowned_flag) == 0)
 	{
-		havok_allocator()->release(data, (capacity & 0x7fffffff) * 2, 0x12);
+		havok_allocator()->release(data, (capacity & k_havok_array_capacity_mask) * 2, k_havok_array_block_tag);
 	}
 }
 #else
@@ -25,6 +25,6 @@ s_havok_sweep_axis::s_havok_sweep_axis()
 {
 	data = 0;
 	size = 0;
-	capacity = 0x80000000;
+	capacity = k_havok_array_unowned_flag;
 }
 #endif

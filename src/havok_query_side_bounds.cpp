@@ -3,20 +3,7 @@
 // A cast also includes the space swept along the path.
 
 #include "havok_relative_bounds.h"
-
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-	void inverse_product(const c_query_transform *a, const c_query_transform *b);
-};
-
-struct s_havok_turned_direction
-{
-	__m128 value;
-	void rotate(const c_query_transform *matrix, const __m128 *direction);
-	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
-};
+#include "havok_query_transform.h"
 
 struct s_havok_bounds_side_placement
 {

@@ -5,12 +5,12 @@
 #include <xmmintrin.h>
 #include "havok_tree_visibility.h"
 
-struct s_visibility_query_list;
+#define k_havok_tree_root_span 16777216.0f
 
-// The fourth component of the centre vector holds the radius.
+// visible_geometry_parts.cpp fills a point and radius separately. The tree reads them as one vector.
 struct s_visibility_sphere_query
 {
-	__m128 centre;
+	__m128 center;
 };
 
 // The fourth component of the origin gives the number of fixed-point units per world unit.
@@ -24,22 +24,23 @@ struct s_havok_tree_header
 
 // Each branch has a base leaf index and a grid corner. At the root, the walk shifts each
 // coordinate byte left by 16 bits to place it on the fixed-point grid.
+// havok_bounds_tree_volume_queries.cpp indexes the corner as an array and copies the state without resetting it.
 struct s_havok_tree_walk_state
 {
-	long node_offset;
+	long offset;
 	long command_value;
 	long corner_x;
 	long corner_y;
 	long corner_z;
-	long coordinate_shift;
+	long shift;
 
 	s_havok_tree_walk_state()
 	{
 		corner_x = 0;
 		corner_y = 0;
 		corner_z = 0;
-		coordinate_shift = 0x10;
-		node_offset = 0;
+		shift = 0x10;
+		offset = 0;
 		command_value = 0;
 	}
 };
@@ -68,22 +69,6 @@ public:
 	void havok_tree_collect_touching_sphere(s_havok_tree_walk_state *pending, void const *root, __m128 const *root_box);
 };
 
-// The normal points out of the volume. An interior point satisfies dot(normal, point) + d < 0.
-// The frustum query negates each plane's distance before passing it here as d.
-struct s_havok_visibility_plane
-{
-	float x;
-	float y;
-	float z;
-	float d;
-};
-
-struct s_visibility_plane_query
-{
-	long count;
-	s_havok_visibility_plane const *planes;
-};
-
 static inline void havok_tree_pack_plane_terms(__m128 &vector, float a, float b, float c, float e)
 {
 	vector.m128_f32[0] = a;
@@ -100,11 +85,11 @@ struct s_havok_plane_quad
 	__m128 z;
 	__m128 d;
 
-	void set(s_havok_visibility_plane const *a, s_havok_visibility_plane const *b, s_havok_visibility_plane const *c, s_havok_visibility_plane const *e)
+	void set(plane3f const *a, plane3f const *b, plane3f const *c, plane3f const *e)
 	{
-		havok_tree_pack_plane_terms(x, a->x, b->x, c->x, e->x);
-		havok_tree_pack_plane_terms(y, a->y, b->y, c->y, e->y);
-		havok_tree_pack_plane_terms(z, a->z, b->z, c->z, e->z);
+		havok_tree_pack_plane_terms(x, a->i, b->i, c->i, e->i);
+		havok_tree_pack_plane_terms(y, a->j, b->j, c->j, e->j);
+		havok_tree_pack_plane_terms(z, a->k, b->k, c->k, e->k);
 		havok_tree_pack_plane_terms(d, a->d, b->d, c->d, e->d);
 	}
 };
@@ -128,8 +113,8 @@ public:
 	char unknown24[0xc];
 	long group_count;
 	char unknown34[0xc];
-	s_havok_plane_quad groups[8];
-	s_havok_plane_quad magnitudes[8];
+	s_havok_plane_quad groups[k_havok_maximum_plane_groups];
+	s_havok_plane_quad magnitudes[k_havok_maximum_plane_groups];
 
 	// The group pointer starts just past the last filled group. The box test uses twice the box centre,
 	// so it needs twice each plane's signed distance at the tree origin. It uses the absolute normal
@@ -174,9 +159,9 @@ void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_qu
 	s_havok_plane_quad *group = walk.groups;
 	walk.group_count = 0;
 	// The root box spans 2^24 fixed-point units along each axis.
-	root_box.upper = _mm_set_ps1(walk.scale * 16777216.0f);
+	root_box.upper = _mm_set_ps1(walk.scale * k_havok_tree_root_span);
 	long planes_packed = 0;
-	s_havok_visibility_plane const *plane = query->planes;
+	plane3f const *plane = query->planes;
 	for (; planes_packed < (count & ~3); planes_packed += 4)
 	{
 		group->set(plane, plane + 1, plane + 2, plane + 3);
@@ -184,8 +169,8 @@ void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_qu
 		plane += 4;
 		walk.group_count++;
 	}
-	s_havok_visibility_plane const *second_plane = plane + 1;
-	s_havok_visibility_plane const *third_plane = plane + 2;
+	plane3f const *second_plane = plane + 1;
+	plane3f const *third_plane = plane + 2;
 	// The cases fall through to fill unused lanes with the first plane of the last group.
 	switch (count - planes_packed)
 	{
@@ -215,14 +200,14 @@ void __cdecl havok_tree_collect_in_sphere(void *visibility_tree, s_visibility_sp
 	walk.root_lower = _mm_setzero_ps();
 	walk.leaf_indices = leaf_indices;
 	char const *const &root = tree->root;
-	walk.root_upper = _mm_set_ps1(walk.scale * 16777216.0f);
+	walk.root_upper = _mm_set_ps1(walk.scale * k_havok_tree_root_span);
 	s_havok_tree_walk_state pending;
-	__m128 const relative = _mm_sub_ps(query->centre, tree->origin);
+	__m128 const relative = _mm_sub_ps(query->center, tree->origin);
 	__m128 doubled = _mm_add_ps(relative, relative);
 	walk.centre.x = doubled.m128_f32[0];
 	walk.centre.y = doubled.m128_f32[1];
 	walk.centre.z = doubled.m128_f32[2];
-	walk.diameter = query->centre.m128_f32[3] + query->centre.m128_f32[3];
+	walk.diameter = query->center.m128_f32[3] + query->center.m128_f32[3];
 	walk.enclosed_ranges = enclosed_ranges;
 	walk.havok_tree_collect_touching_sphere(&pending, root, &walk.root_lower);
 }

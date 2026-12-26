@@ -1,10 +1,27 @@
-/* The renderer uses the visibility tree to find geometry subparts whose boxes touch a sphere. */
+/* The renderer searches the visibility tree with a sphere or a set of planes. */
 
 #ifndef HAVOK_TREE_VISIBILITY_H
 #define HAVOK_TREE_VISIBILITY_H
 
+#include "real_math_types.h"
+
+enum { k_havok_maximum_plane_groups = 8 };
+
 struct s_visibility_sphere_query;
 struct s_visibility_query_list;
+
+/* Up to 32 outward-facing planes in the geometry tree's coordinates. The renderer keeps each normal and
+   negates the plane's distance for the tree. An interior point satisfies dot(normal, point) + d < 0. */
+struct s_visibility_plane_query
+{
+	long count;
+	plane3f const *planes;
+};
+
+/* Append individual leaf indices to leaf_indices and pairs of first and last leaf indices to
+   enclosed_ranges for branches entirely inside the planes. Both counts are numbers of indices. */
+void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_query const *query,
+	s_visibility_query_list *leaf_indices, s_visibility_query_list *enclosed_ranges);
 
 /* Pass the centre in the geometry's coordinates and the original radius in the fourth component.
    The walk appends individual leaf indices to leaf_indices. For each fully enclosed branch it appends

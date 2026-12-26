@@ -17,19 +17,11 @@ enum
 	k_havok_sweep_initial_box_capacity = 0x100,
 	k_havok_sweep_initial_endpoint_capacity = 0x202,
 	k_havok_sweep_bias_search_steps = 23,
-	k_havok_sweep_sentinel_upper_value = 0xfffd,
-	_havok_sweep_slot_lower_y = 0,
-	_havok_sweep_slot_lower_z = 1,
-	_havok_sweep_slot_upper_y = 2,
-	_havok_sweep_slot_upper_z = 3,
-	_havok_sweep_slot_lower_x = 4,
-	_havok_sweep_slot_upper_x = 5
+	k_havok_sweep_sentinel_upper_value = 0xfffd
 };
 
 #define k_havok_sweep_quantized_ceiling 65532.0f
 #define k_havok_sweep_quantized_step 1.52597204e-05f
-#define k_havok_sweep_coordinate_bits 16
-#define k_havok_sweep_upper_endpoint_flag 1
 #define k_havok_sweep_grid_cell_owner_flag 1
 
 extern __declspec(align(16)) const float g_havok_sweep_quantization_bias[k_havok_sweep_vector_size] = {65536.0f, 65536.0f, 65536.0f, 65536.0f};
@@ -49,7 +41,9 @@ extern __declspec(align(16)) const float g_havok_sweep_coordinate_floor[k_havok_
 		{ \
 			if ((capacity_and_flags & k_havok_array_unowned_flag) == 0) \
 			{ \
-				g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(T), k_havok_array_block_tag); \
+				g_havok_block_allocator->release_block(data, \
+					(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(T), \
+					k_havok_array_block_tag); \
 			} \
 		} \
 	};
@@ -256,7 +250,7 @@ c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum,
 		s_havok_sweep_box &cell_box = sweep->elements.next_slot();
 		cell_box.slots[_havok_sweep_slot_lower_x] = (unsigned short)sweep->axes[0].size;
 		havok_sweep_axis_append_endpoint(x_axis, endpoint);
-		endpoint.value |= k_havok_sweep_upper_endpoint_flag;
+		endpoint.value |= (long)k_havok_sweep_upper_flag;
 		cell_box.slots[_havok_sweep_slot_upper_x] = (unsigned short)sweep->axes[0].size;
 		havok_sweep_axis_append_endpoint(x_axis, endpoint);
 		// The low bit distinguishes a byte offset into cells from an ordinary owner's address.

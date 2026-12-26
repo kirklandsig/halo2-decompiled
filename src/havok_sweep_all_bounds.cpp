@@ -7,7 +7,7 @@
 // @retail 0x2e1020
 void c_havok_axis_sweep::havok_sweep_get_all_bounds(s_havok_aabbs *out)
 {
-	if ((out->capacity_and_flags & 0x7fffffff) < elements.size)
+	if ((out->capacity_and_flags & k_havok_array_capacity_mask) < elements.size)
 	{
 		havok_array_set_capacity(out, elements.size, sizeof(s_havok_sweep_bounds));
 	}

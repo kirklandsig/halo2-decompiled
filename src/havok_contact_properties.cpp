@@ -3,6 +3,7 @@
 // and the material properties of the shape or entity it touches.
 
 #include "object_kinds.h"
+#include "havok_shape_type_names.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -19,8 +20,6 @@
 
 enum
 {
-	_havok_shape_kind_swept = 0x17,
-	_havok_shape_kind_surface = 0x18,
 	k_shape_user_data_minimum_number = 1,
 	k_shape_user_data_maximum_number = 16
 };
@@ -134,13 +133,13 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 	real *friction, real *restitution, short *material)
 {
 	// Unwrap a swept shape to inspect its inner shape.
-	if (shape->type() == _havok_shape_kind_swept)
+	if (shape->type() == _havok_shape_type_convex_sweep)
 	{
 		shape = shape->child;
 	}
 
 	// Collision surface shapes look up friction and restitution in the global materials table.
-	if (shape->type() == _havok_shape_kind_surface)
+	if (shape->type() == _havok_shape_type_surface)
 	{
 		short material_index = contact_index_of_material(shape);
 		s_material_properties *properties = 0;

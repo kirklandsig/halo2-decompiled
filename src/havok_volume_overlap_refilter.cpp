@@ -97,17 +97,19 @@ struct s_havok_overlap_candidate_array
 {
 	HAVOK_GROWABLE_ARRAY_MEMBERS(c_havok_overlap_collidable *)
 
-	s_havok_overlap_candidate_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	s_havok_overlap_candidate_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 	~s_havok_overlap_candidate_array()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(c_havok_overlap_collidable *), 0x12);
+			g_havok_block_allocator->release_block(data,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(c_havok_overlap_collidable *),
+				k_havok_array_block_tag);
 		}
 	}
 	void append(c_havok_overlap_collidable *value)
 	{
-		if (size == (capacity_and_flags & 0x7fffffff))
+		if (size == (capacity_and_flags & k_havok_array_capacity_mask))
 		{
 			havok_array_double_capacity(this, sizeof(c_havok_overlap_collidable *));
 		}

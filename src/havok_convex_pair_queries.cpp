@@ -3,6 +3,7 @@
 // A pair agent saves the search state between calls.
 
 #include "havok_convex_pair.h"
+#include "havok_shape_type_names.h"
 #include "havok_timer_marks.h"
 #include "havok_convex_pair_queries.h"
 #include "havok_contact_manifold_insertion.h"
@@ -12,7 +13,6 @@
 
 enum
 {
-	_shape_kind_triangle = 5,
 	_convex_search_result_ok = 0
 };
 
@@ -64,7 +64,7 @@ void __cdecl havok_convex_query_penetrations(void const *first_side, void const 
 	c_query_transform transform;
 	transform.inverse_product(&first_body->placement->transform, &second_body->placement->transform);
 	s_havok_convex_search_state state;
-	if (second_shape->type() == _shape_kind_triangle)
+	if (second_shape->type() == _havok_shape_type_triangle)
 	{
 		state.havok_convex_start_triangle_search(first_shape, (s_havok_pair_search_triangle const *)second_shape, &transform);
 	}
@@ -105,7 +105,7 @@ void __cdecl havok_convex_query_closest_points(void const *first_side, void cons
 	c_query_transform transform;
 	transform.inverse_product(&first_body->placement->transform, &second_body->placement->transform);
 	s_havok_convex_search_state state;
-	if (second_shape->type() == _shape_kind_triangle)
+	if (second_shape->type() == _havok_shape_type_triangle)
 	{
 		state.havok_convex_start_triangle_search(first_shape, (s_havok_pair_search_triangle const *)second_shape, &transform);
 	}

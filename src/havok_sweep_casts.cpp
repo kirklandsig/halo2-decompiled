@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // Ray and box casts find possible collisions by crossing sorted endpoints in order of travel.
 // A collector can shorten a cast after each hit.
+#include "havok_float_constants.h"
 #include "havok_sweep_quantization.h"
 #include "havok_referenced_objects.h"
 #include <math.h>
@@ -11,12 +12,14 @@ struct s_havok_byte_array
 	long size;
 	unsigned long capacity_and_flags;
 
-	s_havok_byte_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	s_havok_byte_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 	~s_havok_byte_array()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(char), 0x12);
+			g_havok_block_allocator->release_block(data,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(char),
+				k_havok_array_block_tag);
 		}
 	}
 };
@@ -88,12 +91,14 @@ struct s_havok_long_array
 	long size;
 	unsigned long capacity_and_flags;
 
-	s_havok_long_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	s_havok_long_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 	~s_havok_long_array()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
+			g_havok_block_allocator->release_block(data,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long),
+				k_havok_array_block_tag);
 		}
 	}
 };
@@ -279,7 +284,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 				float const magnitude = (float)fabs(scaled);
 				float const start = (lower_offset.m128_f32[i] + rays->start.m128_f32[i]) * scale.m128_f32[i];
 				float const finish = (end.terms[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i];
-				if (magnitude < start * 1.192092896e-07f || magnitude < 1.192092896e-07f * finish)
+				if (magnitude < start * k_float_epsilon || magnitude < k_float_epsilon * finish)
 				{
 					inverse.terms[i] = 0.0f;
 					offset.terms[i] = -2.0f;
@@ -522,7 +527,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 			}
 			float const start = (lower.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i];
 			float const finish = (box_cast->to.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i];
-			if (magnitude < 1.192092896e-07f * start || magnitude < finish * 1.192092896e-07f)
+			if (magnitude < k_float_epsilon * start || magnitude < finish * k_float_epsilon)
 			{
 				inverse.terms[i] = 0.0f;
 				low_offset.terms[i] = -2.0f;

@@ -42,7 +42,7 @@ char const *c_havok_default_error_handler::file_name(char const *path) const
 void c_havok_default_error_handler::havok_error_handler_write_text(char const *text) const
 {
 	c_havok_error_stream_source *streams = (c_havok_error_stream_source *)g_havok_output_streams;
-	havok_text_stream_flush_and_return((c_havok_flushed_text_stream *)streams->slot_2()->havok_text_stream_write_string(text));
+	havok_text_stream_flush_and_return(streams->slot_2()->havok_text_stream_write_string(text));
 }
 
 // An enabled ID can still be silenced at a particular source location.

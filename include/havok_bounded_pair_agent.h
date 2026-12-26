@@ -8,13 +8,6 @@
 #include "havok_sized_reference.h"
 #include <xmmintrin.h>
 
-#ifndef k_havok_array_unowned_flag
-#define k_havok_array_unowned_flag 0x80000000
-#endif
-#ifndef k_havok_array_capacity_mask
-#define k_havok_array_capacity_mask 0x7fffffff
-#endif
-
 /* The tree stores the agent address as a long. Queries call it through s_havok_part_agent_entry. */
 struct s_havok_child_agent_entry
 {

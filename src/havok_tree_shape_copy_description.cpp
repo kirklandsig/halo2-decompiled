@@ -6,13 +6,13 @@
 
 struct s_havok_tree_shape_values : s_havok_shape_export_values
 {
-	long tree_code;
+	long handle;
 };
 
 class c_havok_tree_shape_source_view : public c_havok_shape_export_view
 {
 public:
-	long tree_code;
+	long handle;
 
 	void havok_tree_shape_get_description(s_havok_tree_shape_values *out) const;
 };
@@ -23,5 +23,5 @@ public:
 void c_havok_tree_shape_source_view::havok_tree_shape_get_description(s_havok_tree_shape_values *out) const
 {
 	havok_shape_export_common_fields(out);
-	out->tree_code = tree_code;
+	out->handle = handle;
 }

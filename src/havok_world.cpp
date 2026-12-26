@@ -1533,6 +1533,7 @@ struct c_contact_query_bounds_info
     }
 };
 
+// As in havok_component_query_volumes.h, the game fills the placed shape settings with an hkTransform.
 struct c_contact_query_transform_info
 {
     long collision_filter;

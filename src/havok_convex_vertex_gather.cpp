@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Havok gathers convex vertices by byte offset and forwards shape queries to the concrete shape.
 
+#include "havok_shape_hit_report.h"
 #include "convex_shape_queries.h"
 #include "layout_checks.h"
 
@@ -29,11 +30,6 @@ public:
 	float radius;
 
 	float reach(__m128 const *direction) const;
-};
-
-struct s_havok_shape_cast_answer
-{
-	bool value;
 };
 
 class c_havok_castable_shape

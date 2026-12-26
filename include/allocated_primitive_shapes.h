@@ -5,15 +5,14 @@
 #define ALLOCATED_PRIMITIVE_SHAPES_H
 
 #include "allocated_hull_shape.h"
+#include "havok_shape_type_names.h"
 #include "box_shape.h"
 #include "sphere_set_shape.h"
 #include "layout_checks.h"
 
 enum
 {
-	k_havok_sphere_set_capacity = 8,
-	_havok_shape_kind_box = 6,
-	_havok_shape_kind_sphere_set = 9
+	k_havok_sphere_set_capacity = 8
 };
 
 /* The constructor copies count spheres from points without checking the capacity. */
@@ -35,7 +34,7 @@ public:
 	c_havok_allocated_sphere_set(s_havok_sphere_set_info const &info);
 
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return _havok_shape_kind_sphere_set; }
+	virtual long shape_kind() const { return _havok_shape_type_multisphere; }
 
 	/* Enclose the transformed shape with the given extra tolerance. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
@@ -65,7 +64,7 @@ public:
 	c_havok_allocated_box(s_havok_rounded_primitive_settings const &info);
 
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return _havok_shape_kind_box; }
+	virtual long shape_kind() const { return _havok_shape_type_box; }
 
 	/* Enclose the transformed shape with the given extra tolerance. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;

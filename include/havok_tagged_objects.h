@@ -12,7 +12,8 @@
 
 struct s_havok_body_description;
 
-/* The deleting destructor uses havok_entity_free_block. The constructor and destructor in
+/* The rigid body supplies the fields after the vtable in havok_body_motion_entity.h.
+   The deleting destructor uses havok_entity_free_block. The constructor and destructor in
    havok_entity_lifetime.cpp also need the base and the entity's member arrays. */
 class c_havok_physics_entity
 {

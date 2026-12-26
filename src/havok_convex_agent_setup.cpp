@@ -2,13 +2,9 @@
 // A convex pair agent keeps the search state, separating direction, distance and up to four contacts
 // between queries.
 #include "havok_convex_pair.h"
+#include "havok_shape_type_names.h"
 
 #define k_havok_no_cached_separation -1.0f
-
-enum e_havok_shape_kind
-{
-	_havok_shape_kind_triangle = 5
-};
 
 // The search starts in the first shape's frame. For a triangle on the second side,
 // start with all three corners. Otherwise start with one support vertex from each shape.
@@ -21,7 +17,7 @@ c_havok_convex_pair_agent::c_havok_convex_pair_agent(s_havok_transform_agent_sid
 	c_query_transform transform;
 	transform.inverse_product((c_query_transform const *)&first->placement->transform,
 		(c_query_transform const *)&second->placement->transform);
-	if (((c_havok_transform_type_view *)second_shape)->type() == _havok_shape_kind_triangle)
+	if (((c_havok_transform_type_view *)second_shape)->type() == _havok_shape_type_triangle)
 	{
 		state.havok_convex_start_triangle_search((c_havok_pair_support_shape const *)first_shape,
 			(s_havok_pair_search_triangle const *)second_shape, &transform);

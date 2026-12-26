@@ -2,11 +2,13 @@
 // A tree collision agent keeps one entry per child that overlaps the other shape's search box.
 // Each 12-byte entry pairs a child key with an agent. As the box moves, children that remain
 // in the box keep their agents across queries.
+#include "havok_shape_type_names.h"
 #include "bounded_pair_queries.h"
 #include "havok_tree_agent_filter.h"
 #include "havok_agent_table.h"
 #include "havok_agent_queries.h"
 #include "havok_relative_bounds.h"
+#include "havok_query_transform.h"
 #include "havok_growable_array.h"
 #include "havok_tree_agent.h"
 #include "havok_empty_agent_singleton.h"
@@ -47,20 +49,22 @@ void c_havok_reversed_bounded_agent::update_filter(s_havok_tree_body_view const 
 // This flag selects in-place updates. With the flag clear, the agent builds a temporary list.
 bool g_havok_tree_update_in_place;
 
-// Up to 128 keys fit in the array itself. The high bit marks storage the array must not free.
+// The agent sorts unsigned keys. Direct queries use signed keys in s_havok_key_array_with_buffer.
 struct s_havok_overlapping_child_keys
 {
 	unsigned long *data;
 	long size;
 	unsigned long capacity_and_flags;
-	unsigned long storage[128];
+	unsigned long storage[k_havok_tree_inline_key_count];
 
-	s_havok_overlapping_child_keys() : data(storage), size(0), capacity_and_flags(128 | 0x80000000) {}
+	s_havok_overlapping_child_keys() : data(storage), size(0), capacity_and_flags(k_havok_tree_inline_key_count | k_havok_array_unowned_flag) {}
 	~s_havok_overlapping_child_keys()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(unsigned long), 0x12);
+			g_havok_block_allocator->release_block(data,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(unsigned long),
+				k_havok_array_block_tag);
 		}
 	}
 };
@@ -142,7 +146,7 @@ __forceinline void havok_child_agents_remove(s_havok_child_agent_array *elements
 // The array at least doubles its capacity whenever it grows.
 __forceinline void havok_child_agents_reserve(s_havok_child_agent_array *elements, int request)
 {
-	int const capacity = elements->capacity_and_flags & 0x7fffffff;
+	int const capacity = elements->capacity_and_flags & k_havok_array_capacity_mask;
 	if (capacity < request)
 	{
 		int const doubled = capacity * 2;
@@ -172,7 +176,7 @@ __forceinline s_havok_child_agent_entry *havok_child_agents_open_gap(s_havok_chi
 {
 	int const new_size = count + elements->size;
 	int const tail = elements->size - index;
-	if (new_size > (int)(elements->capacity_and_flags & 0x7fffffff))
+	if (new_size > (int)(elements->capacity_and_flags & k_havok_array_capacity_mask))
 	{
 		havok_child_agents_reserve(elements, new_size);
 	}
@@ -190,22 +194,22 @@ __forceinline void havok_child_agents_resize(s_havok_child_agent_array *elements
 // The high bit marks storage owned by the caller, including temporary arrays on the allocator stack.
 __forceinline void havok_child_agents_free_storage(s_havok_child_agent_array *elements)
 {
-	if ((elements->capacity_and_flags & 0x80000000) == 0)
+	if ((elements->capacity_and_flags & k_havok_array_unowned_flag) == 0)
 	{
 		s_havok_child_agent_entry *const block = elements->data;
 		g_havok_block_allocator->release_block(block,
-			(elements->capacity_and_flags & 0x7fffffff) * sizeof(s_havok_child_agent_entry), 0x12);
+			(elements->capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_child_agent_entry), k_havok_array_block_tag);
 	}
 }
 
 // The agent pointers remain valid after the temporary array releases its storage.
 __forceinline void havok_child_agents_assign(s_havok_child_agent_array *to, s_havok_child_agent_array const *from)
 {
-	if ((int)(to->capacity_and_flags & 0x7fffffff) < from->size)
+	if ((int)(to->capacity_and_flags & k_havok_array_capacity_mask) < from->size)
 	{
 		havok_child_agents_free_storage(to);
 		to->data = (s_havok_child_agent_entry *)g_havok_block_allocator->allocate_block(
-			from->size * sizeof(s_havok_child_agent_entry), 0x12);
+			from->size * sizeof(s_havok_child_agent_entry), k_havok_array_block_tag);
 		to->capacity_and_flags = from->size;
 	}
 	to->size = from->size;
@@ -339,14 +343,6 @@ __forceinline void havok_child_agents_rebuild(c_havok_bounded_pair_agent *self, 
 	}
 	havok_child_agents_assign(&self->elements, &fresh);
 }
-
-// The inverse product expresses the second transform in the first transform's frame.
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-	void inverse_product(const c_query_transform *a, const c_query_transform *b);
-};
 
 struct s_havok_tree_side_placement
 {
@@ -518,12 +514,12 @@ void __cdecl havok_tree_agent_register(s_havok_collision_dispatcher *table)
 	handlers.handler[1] = (s_havok_agent_callback)havok_tree_query_penetrations_swapped;
 	handlers.handler[2] = (s_havok_agent_callback)havok_tree_query_closest_points_swapped;
 	handlers.handler[3] = (s_havok_agent_callback)havok_tree_query_linear_cast_swapped;
-	table->havok_agent_table_register_pair(&handlers, 3, -1);
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_tree, -1);
 	handlers.handler[0] = (s_havok_agent_callback)havok_tree_agent_create;
 	handlers.handler[1] = (s_havok_agent_callback)havok_tree_query_penetrations;
 	handlers.handler[2] = (s_havok_agent_callback)havok_tree_query_closest_points;
 	handlers.handler[3] = (s_havok_agent_callback)havok_tree_query_linear_cast;
-	table->havok_agent_table_register_pair(&handlers, -1, 3);
+	table->havok_agent_table_register_pair(&handlers, -1, _havok_shape_type_tree);
 }
 
 // @retail 0x2ebae0 destructor c_havok_reversed_bounded_agent
