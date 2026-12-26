@@ -75,27 +75,28 @@ typedef long (__stdcall *t_hs_cast_proc)(long value);
 
 extern t_hs_cast_proc g_hs_type_cast_table[k_hs_type_count * k_hs_type_count];
 
-extern bool g_467474 = true;
-extern bool g_468ca8 = true;
-extern real g_467444 = 0.03f;
-extern real g_46744c = 0.8f;
-extern real g_467450 = 2.0f;
-extern real g_467454 = 0.5f;
-extern real g_467458 = 0.05f;
-extern real g_46745c = 0.95f;
-extern real g_467460 = 0.5f;
-extern real g_467478 = 0.4f;
-extern real g_46747c = 0.8f;
-extern real g_467480 = 0.8f;
-extern real g_467488 = 30.0f;
-extern real g_46748c = 15.0f;
-extern real g_467490 = 80.0f;
+// Only scripts read and write these numbered globals.
+extern bool g_hs_external_boolean_351 = true;
+extern bool g_hs_external_boolean_1047 = true;
+extern real g_hs_external_real_343 = 0.03f;
+extern real g_hs_external_real_344 = 0.8f;
+extern real g_hs_external_real_345 = 2.0f;
+extern real g_hs_external_real_346 = 0.5f;
+extern real g_hs_external_real_348 = 0.05f;
+extern real g_hs_external_real_349 = 0.95f;
+extern real g_hs_external_real_350 = 0.5f;
+extern real g_hs_external_real_352 = 0.4f;
+extern real g_hs_external_real_353 = 0.8f;
+extern real g_hs_external_real_354 = 0.8f;
+extern real g_hs_external_real_356 = 30.0f;
+extern real g_hs_external_real_357 = 15.0f;
+extern real g_hs_external_real_358 = 80.0f;
 extern short g_hs_integer_sequence_storage[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6 };
-bool g_4e6385;
-bool g_510c38;
-bool g_510c61;
-bool g_510c8c;
-bool g_51ecb8;
+bool g_hs_external_boolean_333;
+bool g_hs_external_boolean_13;
+bool g_hs_external_boolean_992;
+bool g_hs_external_boolean_340;
+bool g_hs_external_boolean_1019;
 
 // Indexed through g_hs_builtin_global_lookup_table. A null address gives the script type's default value.
 extern s_hs_external_global g_hs_external_global_definitions_table[k_hs_engine_global_count] =
@@ -113,7 +114,7 @@ extern s_hs_external_global g_hs_external_global_definitions_table[k_hs_engine_g
 	/*   10 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*   11 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*   12 */ { _hs_type_boolean,        { 0, 0 }, 0 },
-	/*   13 */ { _hs_type_boolean,        { 0, 0 }, &g_510c38 },
+	/*   13 */ { _hs_type_boolean,        { 0, 0 }, &g_hs_external_boolean_13 },
 	/*   14 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*   15 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*   16 */ { _hs_type_boolean,        { 0, 0 }, 0 },
@@ -433,32 +434,32 @@ extern s_hs_external_global g_hs_external_global_definitions_table[k_hs_engine_g
 	/*  330 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  331 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  332 */ { _hs_type_boolean,        { 0, 0 }, 0 },
-	/*  333 */ { _hs_type_boolean,        { 0, 0 }, &g_4e6385 },
+	/*  333 */ { _hs_type_boolean,        { 0, 0 }, &g_hs_external_boolean_333 },
 	/*  334 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  335 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  336 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  337 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  338 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  339 */ { _hs_type_boolean,        { 0, 0 }, 0 },
-	/*  340 */ { _hs_type_boolean,        { 0, 0 }, &g_510c8c },
+	/*  340 */ { _hs_type_boolean,        { 0, 0 }, &g_hs_external_boolean_340 },
 	/*  341 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  342 */ { _hs_type_boolean,        { 0, 0 }, 0 },
-	/*  343 */ { _hs_type_real,           { 0, 0 }, &g_467444 },
-	/*  344 */ { _hs_type_real,           { 0, 0 }, &g_46744c },
-	/*  345 */ { _hs_type_real,           { 0, 0 }, &g_467450 },
-	/*  346 */ { _hs_type_real,           { 0, 0 }, &g_467454 },
+	/*  343 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_343 },
+	/*  344 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_344 },
+	/*  345 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_345 },
+	/*  346 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_346 },
 	/*  347 */ { _hs_type_boolean,        { 0, 0 }, &g_object_lighting_blend_enabled },
-	/*  348 */ { _hs_type_real,           { 0, 0 }, &g_467458 },
-	/*  349 */ { _hs_type_real,           { 0, 0 }, &g_46745c },
-	/*  350 */ { _hs_type_real,           { 0, 0 }, &g_467460 },
-	/*  351 */ { _hs_type_boolean,        { 0, 0 }, &g_467474 },
-	/*  352 */ { _hs_type_real,           { 0, 0 }, &g_467478 },
-	/*  353 */ { _hs_type_real,           { 0, 0 }, &g_46747c },
-	/*  354 */ { _hs_type_real,           { 0, 0 }, &g_467480 },
+	/*  348 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_348 },
+	/*  349 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_349 },
+	/*  350 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_350 },
+	/*  351 */ { _hs_type_boolean,        { 0, 0 }, &g_hs_external_boolean_351 },
+	/*  352 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_352 },
+	/*  353 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_353 },
+	/*  354 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_354 },
 	/*  355 */ { _hs_type_real,           { 0, 0 }, &g_object_lighting_steepness_limit },
-	/*  356 */ { _hs_type_real,           { 0, 0 }, &g_467488 },
-	/*  357 */ { _hs_type_real,           { 0, 0 }, &g_46748c },
-	/*  358 */ { _hs_type_real,           { 0, 0 }, &g_467490 },
+	/*  356 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_356 },
+	/*  357 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_357 },
+	/*  358 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_358 },
 	/*  359 */ { _hs_type_real,           { 0, 0 }, &g_object_lighting_fill_turn_degrees },
 	/*  360 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  361 */ { _hs_type_boolean,        { 0, 0 }, 0 },
@@ -1092,7 +1093,7 @@ extern s_hs_external_global g_hs_external_global_definitions_table[k_hs_engine_g
 	/*  989 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  990 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  991 */ { _hs_type_long_integer,   { 0, 0 }, 0 },
-	/*  992 */ { _hs_type_boolean,        { 0, 0 }, &g_510c61 },
+	/*  992 */ { _hs_type_boolean,        { 0, 0 }, &g_hs_external_boolean_992 },
 	/*  993 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  994 */ { _hs_type_short_integer,  { 0, 0 }, 0 },
 	/*  995 */ { _hs_type_long_integer,   { 0, 0 }, 0 },
@@ -1119,7 +1120,7 @@ extern s_hs_external_global g_hs_external_global_definitions_table[k_hs_engine_g
 	/* 1016 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/* 1017 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/* 1018 */ { _hs_type_long_integer,   { 0, 0 }, 0 },
-	/* 1019 */ { _hs_type_boolean,        { 0, 0 }, &g_51ecb8 },
+	/* 1019 */ { _hs_type_boolean,        { 0, 0 }, &g_hs_external_boolean_1019 },
 	/* 1020 */ { _hs_type_real,           { 0, 0 }, 0 },
 	/* 1021 */ { _hs_type_real,           { 0, 0 }, 0 },
 	/* 1022 */ { _hs_type_real,           { 0, 0 }, 0 },
@@ -1147,7 +1148,7 @@ extern s_hs_external_global g_hs_external_global_definitions_table[k_hs_engine_g
 	/* 1044 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/* 1045 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/* 1046 */ { _hs_type_boolean,        { 0, 0 }, 0 },
-	/* 1047 */ { _hs_type_boolean,        { 0, 0 }, &g_468ca8 },
+	/* 1047 */ { _hs_type_boolean,        { 0, 0 }, &g_hs_external_boolean_1047 },
 	/* 1048 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/* 1049 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/* 1050 */ { _hs_type_boolean,        { 0, 0 }, 0 },
@@ -1781,6 +1782,7 @@ extern short const g_hs_type_size_table[k_hs_type_count] =
 // @retail 0x208570
 void __stdcall hs_evaluate_numeric_comparison(short function_index, long thread_index, bool initialize)
 {
+	// The first operand sets the expected type for both.
 	s_hs_expression_node *expression = hs_expression_get(hs_thread_get(thread_index)->frame->expression_node_index);
 	s_hs_expression_node *name = hs_expression_get(expression->value);
 	s_hs_expression_node *argument = hs_expression_get(name->next_node_index);
@@ -1788,6 +1790,7 @@ void __stdcall hs_evaluate_numeric_comparison(short function_index, long thread_
 	short types[k_hs_comparison_operands];
 	types[1] = type;
 	types[0] = type;
+	// A type mismatch leaves the second slot untouched.
 	script_value *values = hs_evaluate_frame_collect_parameters(thread_index, k_hs_comparison_operands, types,
 		initialize);
 	if (values)
@@ -2136,6 +2139,7 @@ extern s_hs_builtin_signature const g_hs_conditional_branch_signature =
 // @retail 0x208310
 void __stdcall hs_evaluate_combine_numeric_operands(short function_index, long thread_index, bool initialize)
 {
+	// The frame keeps the running result across nested calls.
 	s_hs_frame *const *frame_reference = &hs_thread_get(thread_index)->frame;
 	s_hs_frame *frame = *frame_reference;
 	short *count = (short *)((byte *)frame + offsetof(s_hs_frame, data) + frame->size);
@@ -2182,6 +2186,7 @@ void __stdcall hs_evaluate_combine_numeric_operands(short function_index, long t
 		}
 		(*count)++;
 	}
+	// Even a constant enters the calculation on the next visit.
 	if (*next != NONE)
 	{
 		hs_thread_evaluate_expression(thread_index, (long *)value, *next);
@@ -2284,6 +2289,7 @@ void __stdcall hs_evaluate_delay_script_thread(short function_index, long thread
 	short *state = (short *)((byte *)frame + offsetof(s_hs_frame, data) + frame->size);
 	frame->size += sizeof(short);
 	long target_thread_index = thread_index;
+	// The first visit starts the delay expression.
 	if (initialize)
 	{
 		s_hs_expression_node *expression = hs_expression_get((*frame_reference)->expression_node_index);
@@ -2293,6 +2299,7 @@ void __stdcall hs_evaluate_delay_script_thread(short function_index, long thread
 	}
 	else
 	{
+		// A named target takes one more visit.
 		if (*state == _hs_delay_read_script)
 		{
 			s_hs_expression_node *expression = hs_expression_get((*frame_reference)->expression_node_index);
@@ -2314,12 +2321,14 @@ void __stdcall hs_evaluate_delay_script_thread(short function_index, long thread
 			long delay_value;
 			if (target_thread_index != NONE && (delay_value = *(short *)delay) >= 0)
 			{
+				// The game rounds the delay to whole ticks.
 				real seconds = (real)delay_value * k_hs_seconds_per_delay_unit;
 				long ticks = real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
 				if (ticks > 0)
 				{
 					s_hs_thread *thread = hs_thread_get(target_thread_index);
 					long until = g_game_time_globals->game_time + ticks;
+					// A delay cannot restart a finished script.
 					if (thread->sleep_until != k_hs_thread_finished)
 					{
 						if (target_thread_index != thread_index && !(thread->flags & _hs_thread_flag_sleep_overridden))
