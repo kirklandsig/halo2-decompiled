@@ -89,7 +89,8 @@ void __stdcall cutscene_title_show(short title_index, real delay_seconds)
 	if (slot_index < k_cutscene_title_slot_count)
 	{
 		state->titles[slot_index].index = title_index;
-		state->titles[slot_index].ticks = (short)-real_to_long(g_game_time_globals->ticks_per_second * delay_seconds);
+		state->titles[slot_index].ticks =
+			(short)-real_to_long(g_game_time_globals->ticks_per_second * delay_seconds);
 	}
 }
 

@@ -7,8 +7,8 @@
 struct s_havok_saved_motion_slot;
 struct s_havok_post_simulation_event;
 
-/* Listeners can clear their slots during a callback. The world closes the gaps before looking up the final
-   listener, preserving the order of the remaining entries. */
+/* Listeners can clear their slots during a callback. After closing the gaps in order, the world sends the
+   same event to its separate final listener, if present. */
 void __cdecl havok_world_notify_post_simulation(
 	s_havok_saved_motion_slot *source, s_havok_post_simulation_event *event);
 

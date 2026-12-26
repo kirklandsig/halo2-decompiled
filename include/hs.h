@@ -6,16 +6,6 @@
 
 #include "base_definitions.h"
 
-/* A script value occupies one 32-bit slot. The type determines which bytes hold the value. */
-union script_value
-{
-	dword d;
-	real r;
-	short s;
-	word w;
-	byte b;
-};
-
 enum
 {
 	k_maximum_hs_function_parameters = 8
@@ -88,17 +78,28 @@ enum e_hs_type
 	_hs_type_scenery_name
 };
 
+/* The interpreter passes each value in one 32-bit slot. Booleans use the low byte and shorts
+   the low half. A string occupies the slot as a pointer. */
+union script_value
+{
+	dword d;
+	real r;
+	short s;
+	word w;
+	byte b;
+};
+
 /* The interpreter sets initialize on the first visit to a call and clears it when the call resumes. */
 typedef void (__stdcall *hs_evaluate_proc)(short function_index, long thread_index, bool initialize);
 
-/* The original signatures store only as many parameter types as each function takes.
-   This layout has room for up to eight. */
+/* Each entry in the function table points to a signature. Only parameter_count types belong to
+   the entry. Special forms can instead describe their arguments with a usage string. */
 struct s_hs_builtin_signature
 {
-	short return_type;
+	short return_type; /* A passthrough result goes to the caller without a cast. */
 	word flags;
 	hs_evaluate_proc evaluate;
-	void const *parse;
+	void const *parse; /* Usage text for signatures with k_hs_signature_with_usage. */
 	short parameter_count;
 	short parameter_types[k_maximum_hs_function_parameters];
 };
@@ -106,6 +107,7 @@ struct s_hs_builtin_signature
 /* The table in hs_evaluation.cpp starts with g_hs_sequence_signature at function index zero. */
 extern s_hs_builtin_signature *g_hs_functions_table[];
 
+/* The caller supplies a valid built-in function index. */
 inline s_hs_builtin_signature *hs_lookup_script_function(short function_index)
 {
 	return g_hs_functions_table[function_index];

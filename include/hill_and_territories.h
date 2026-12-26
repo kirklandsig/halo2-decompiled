@@ -18,8 +18,9 @@ enum
    let the game reject distant players before it tests the edges of the polygon. */
 struct s_hill_polygon
 {
-	/* Hill indices 0 through 7 select marker types 11 through 18. NONE clears the hill. */
-	void hill_set(long index);
+	/* Hill indices 0 through 7 select marker types 11 through 18. Drop an unpaired marker.
+	   Fewer than four matches leave the old count in use. NONE clears the count. */
+	void hill_set(long hill_index);
 
 	/* Each pair of marker indices supplies one segment, in scenario order. */
 	long ids[k_hill_maximum_markers];
@@ -28,34 +29,38 @@ struct s_hill_polygon
 	/* This counts markers. A valid hill uses an even number from 4 through 16. */
 	long count;
 	point2f vertices[k_hill_polygon_vertex_count];
+	/* The center averages the outline markers in world coordinates. */
 	real center_x;
 	real center_y;
 	real center_z;
-	real radius;
+	real radius; /* Horizontal distance to the farthest outline marker. */
+	/* Inclusive heights include the height markers and padding above and below. */
 	real z_min;
 	real z_max;
-	real perimeter;
+	real perimeter; /* Sum of the horizontal edge lengths in world units. */
 };
 
 struct s_hill_state;
 
+extern s_hill_state *g_hill_game_state;
+
+/* Set all four hill colors to white when the map starts. */
 void __fastcall hill_reset_colors();
 
 /* The center marker fades in with horizontal distance, from invisible at one hill radius to fully visible
-   at two. A view without a unit gets full opacity. */
+   at two. A view without a unit gets full opacity. Skip invalid outlines. */
 void __fastcall hill_marker(long local_player, s_hill_polygon *hill);
 
-/* After the height and radius checks, a horizontal segment extends 100 units from the player. */
+/* Return false without a player unit or a valid outline. Within the height range and strictly inside
+   the radius, a horizontal segment of 100 world units must cross an odd number of edges. */
 bool __fastcall hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon);
 
 /* The render queue sorts the transparent ring by the depth of the hill center. */
 void __fastcall hill_queue_ring(s_hill_polygon *hill);
 
-/* Each team scores at whole seconds on its shared timer. Individuals use their own time inside. When bit 0
-   is set, only a single team or a lone player can score. An empty or contested hill then leaves team
-   timers untouched. */
+/* During a round, score at whole seconds on each player's or team's timer. Uncontested scoring
+   pauses team timers while the hill is empty or contested. A team awards all occupants or just the
+   longest stay, with the higher player slot winning ties. */
 void __fastcall hill_update_scores();
-
-extern s_hill_state *g_hill_game_state;
 
 #endif

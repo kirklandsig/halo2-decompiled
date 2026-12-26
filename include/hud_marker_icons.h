@@ -7,30 +7,31 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 #include "map_marker_lists.h"
+#include "interface_draw_inputs.h"
 
 /* The size of an icon on the screen at a scale of 1, in pixels. */
 #define k_marker_icon_size 32.0f
 #define k_marker_icon_half_size 16.0f
 
-/* Where a marker stands on the screen. The forward direction points down for a target inside the view and
-   outward at the edge of the view, where markers go whose target is outside. is_blocked tells that something
-   stands in the line of sight. */
+/* hud_marker_draw_list projects the target once for the pointer, icons and border. The forward
+   direction points down inside the view and outward at the edge. */
 struct s_hud_marker_icon_placement
 {
-	real forward_i, forward_j;
-	point2f position;
-	real size;
+	real forward_i;
+	real forward_j;
+	point2f position; /* Pointer tip in screen pixels. */
+	real size; /* Zero inside the view, one at the edge to double the pointer width. */
 	bool is_at_edge;
 	byte is_offscreen;
-	bool is_blocked;
+	bool is_blocked; /* The camera trace hit an obstacle before the target. */
 	bool fading;
-	real fade;
-	real camera_distance;
-	real scale;
+	real fade; /* Fraction of opacity lost. Projection starts this at zero. */
+	real camera_distance; /* World units to the target before lifting the marker. */
+	real scale; /* Shrinks from 24/32 to 16/32 over the first ten world units. */
 };
 
-/* An icon's bitmap, with a sequence for each state. Without a sequence for a target behind an obstacle, or for
-   one outside the view, the icon does not show then. */
+/* One image in the HUD globals. The normal sequence, bitmap and shader must all be present.
+   NONE in either alternate sequence hides the icon in that state. */
 struct s_hud_marker_icon_definition
 {
 	long unknown00;
@@ -49,6 +50,7 @@ CHECK_OFFSET(s_hud_marker_icon_definition, sequence_index, 0x10);
 CHECK_OFFSET(s_hud_marker_icon_definition, blocked_sequence, 0x12);
 CHECK_OFFSET(s_hud_marker_icon_definition, edge_sequence, 0x14);
 
+/* A label in the HUD globals supplies the pointer and an optional border using the same shader. */
 struct s_hud_marker_label_definition
 {
 	long unknown00;
@@ -57,7 +59,7 @@ struct s_hud_marker_label_definition
 	long shader_index;
 	short sequence_index;
 	byte unknown12[0x20 - 0x12];
-	long border_bitmap;
+	long border_bitmap; /* NONE disables the frame. */
 };
 CHECK_SIZE(s_hud_marker_label_definition, 0x24);
 CHECK_OFFSET(s_hud_marker_label_definition, bitmap_index, 0x4);
@@ -65,11 +67,9 @@ CHECK_OFFSET(s_hud_marker_label_definition, shader_index, 0xc);
 CHECK_OFFSET(s_hud_marker_label_definition, sequence_index, 0x10);
 CHECK_OFFSET(s_hud_marker_label_definition, border_bitmap, 0x20);
 
-#include "interface_draw_inputs.h"
-
-/* Draws the icons of a marker above its pointer, whose height is the offset, and returns how many it has. The
-   count includes every icon that can show in this place even if its bitmap cannot be found later. */
+/* Place icons behind the pointer using its height in pixels. Two icons share a center at the edge.
+   Return the count for the border, including eligible icons whose bitmap lookup later fails. */
 long __stdcall hud_marker_draw_icons(
-	s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset);
+	s_marker_list const *list, s_hud_marker_icon_placement const *placement, real pointer_height);
 
 #endif

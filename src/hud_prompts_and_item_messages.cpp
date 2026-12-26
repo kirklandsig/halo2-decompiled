@@ -82,9 +82,9 @@ CHECK_OFFSET(s_item_message_definition, trade_prompt, 0xf0);
 
 /* A grenade pickup adds one to the total and can change the message to its plural form. */
 // @retail 0x191e51
-void __stdcall hud_message_item_announce_single(long definition_index, long player_index)
+void __stdcall hud_message_item_announce_single(long definition_index, long local_player_index)
 {
-	if (player_index != NONE)
+	if (local_player_index != NONE)
 	{
 		s_item_message_definition *definition =
 			(s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
@@ -95,15 +95,15 @@ void __stdcall hud_message_item_announce_single(long definition_index, long play
 		plural_text[0] = 0;
 		hud_get_message_text(definition->singular_message, text);
 		hud_get_message_text(definition->plural_message, plural_text);
-		hud_message_add_count(player_index, text, plural_text, 1);
+		hud_message_add_count(local_player_index, text, plural_text, 1);
 	}
 }
 
 /* Ammunition pickups add the number of rounds taken from the other weapon. */
 // @retail 0x191ec4
-void __stdcall hud_message_item_announce_quantity(long player_index, long definition_index, short count)
+void __stdcall hud_message_item_announce_quantity(long local_player_index, long definition_index, short count)
 {
-	if (player_index != NONE)
+	if (local_player_index != NONE)
 	{
 		s_item_message_definition *definition =
 			(s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
@@ -114,15 +114,15 @@ void __stdcall hud_message_item_announce_quantity(long player_index, long defini
 		plural_text[0] = 0;
 		hud_get_message_text(definition->singular_message, text);
 		hud_get_message_text(definition->plural_message, plural_text);
-		hud_message_add_count(player_index, text, plural_text, count);
+		hud_message_add_count(local_player_index, text, plural_text, count);
 	}
 }
 
 // The old total stays visible, but the next pickup starts a new count.
 // @retail 0x191f3a
-void __stdcall hud_message_expire_item_count(long player_index, long definition_index)
+void __stdcall hud_message_expire_item_count(long local_player_index, long definition_index)
 {
-	if (player_index != NONE)
+	if (local_player_index != NONE)
 	{
 		s_item_message_definition *definition =
 			(s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
@@ -133,20 +133,20 @@ void __stdcall hud_message_expire_item_count(long player_index, long definition_
 		plural_text[0] = 0;
 		hud_get_message_text(definition->singular_message, text);
 		hud_get_message_text(definition->plural_message, plural_text);
-		hud_message_expire_count(player_index, text, plural_text);
+		hud_message_expire_count(local_player_index, text, plural_text);
 	}
 }
 
 // Tells a player what item was picked up, without a count.
 // @retail 0x191fab
-void __stdcall hud_message_show_item_pickup(long definition_index, long player_index)
+void __stdcall hud_message_show_item_pickup(long definition_index, long local_player_index)
 {
-	if (player_index != NONE)
+	if (local_player_index != NONE)
 	{
 		s_item_message_definition *definition =
 			(s_item_message_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 
-		hud_message_queue_string_id(player_index, definition->message);
+		hud_message_queue_string_id(local_player_index, definition->message);
 	}
 }
 

@@ -7,8 +7,9 @@
 
 struct s_http_upload;
 
-/* The path must be nonempty and the source must be memory (kind 1) or a file (kind 2). Reading from
-   position zero rebuilds the headers, including on a retry. */
+/* Copy up to maximum bytes and report the count in written. Position zero rebuilds the headers.
+   An empty path or a source other than memory or file returns false without setting written.
+   A file error also returns false but counts the requested bytes. Discard the buffer on failure. */
 bool __fastcall http_upload_read_next(s_http_upload *upload, byte *buffer, long maximum, long *written);
 
 #endif

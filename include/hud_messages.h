@@ -1,4 +1,4 @@
-/* Scripts and gameplay code share the flags set by one-time campaign messages. */
+/* A script turns on a campaign modifier by requesting its one-time HUD message. */
 
 #ifndef HUD_MESSAGES_H
 #define HUD_MESSAGES_H
@@ -8,13 +8,13 @@
 /* What a script can switch on for the rest of a campaign (g_campaign_modifiers_active). */
 enum e_campaign_modifier
 {
-	_campaign_modifier_camouflage_for_players = 0, /* the light button hides every player, not only character 1 */
+	_campaign_modifier_camouflage_for_players = 0, /* the light button can hide every player */
 	_campaign_modifier_grenade_on_lethal_hit, /* a hit on a lethal region sets off a grenade */
-	_campaign_modifier_hidden_enemies, /* the enemies of team 1 wear camouflage */
+	_campaign_modifier_hidden_enemies, /* enemies of the player team wear camouflage */
 	_campaign_modifier_force_substitution, /* squads always place their substitute characters */
 	_campaign_modifier_half_ammunition,
 	_campaign_modifier_rare_sounds, /* rare variations of a sound come as often as common ones do otherwise */
-	_campaign_modifier_no_hud, /* nor are the first person weapons drawn */
+	_campaign_modifier_no_hud, /* also hides first person weapons */
 	_campaign_modifier_no_hard_reactions, /* hits stagger nobody */
 	_campaign_modifier_shields_by_melee, /* shields do not recharge, but a melee kill gives a full one */
 	_campaign_modifier_grenades_without_pause, /* characters keep their grenades and throw them at once again */
@@ -27,20 +27,21 @@ enum e_campaign_modifier
 	k_campaign_modifier_message_count
 };
 
-/* By e_campaign_modifier; the last one is not used. The first request enables a modifier even if there is no text to
-   display. */
-extern bool g_campaign_modifiers_active[16];
+/* One flag per e_campaign_modifier followed by one unused slot. The last modifier has no text
+   but still triggers the flash and any configured sound. */
+extern bool g_campaign_modifiers_active[k_campaign_modifier_message_count + 1];
 
-/* Outside the campaign the query always returns false. */
+/* Return false outside the campaign or for an invalid modifier index. */
 inline bool campaign_modifier_is_active(long modifier_index)
 {
-	if (modifier_index >= 0 && modifier_index < k_campaign_modifier_message_count && g_current_game->game_type == 1)
+	if (modifier_index >= 0 && modifier_index < k_campaign_modifier_message_count &&
+		g_current_game->game_type == _game_state_campaign)
 		return g_campaign_modifiers_active[modifier_index];
 	return false;
 }
 
-/* Turns on a campaign modifier. The first request clears all local queues, sends the message to the first
-   active local player and lets the screen fade in from white. */
+/* Ignore invalid indices and repeat requests. The first request enables the modifier, clears
+   all local queues, sends any text to the first active local player and fades in from white. */
 void __fastcall hud_message_show_once(long message_index);
 
 #endif

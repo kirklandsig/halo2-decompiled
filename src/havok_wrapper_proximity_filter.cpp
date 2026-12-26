@@ -9,10 +9,13 @@
 #include "havok_tree_distance_and_cast.h"
 
 // @retail 0x2fabf0
-void __cdecl havok_welder_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector)
+void __cdecl havok_welder_query_closest_points(
+	s_havok_child_query_body const *other_body, s_havok_child_query_body const *wrapped_body,
+	s_havok_distance_query_input const *input, void *collector)
 {
-	s_havok_child_query_body child(b, b->placement, (s_havok_child_shape_wrapper const *)b->shape);
-	havok_tree_query_closest_points(a, &child, input, collector);
+	s_havok_child_query_body child(wrapped_body, wrapped_body->placement,
+		(s_havok_child_shape_wrapper const *)wrapped_body->shape);
+	havok_tree_query_closest_points(other_body, &child, input, collector);
 }
 
 // The outer wrapper contains the tree, which in turn contains the child collection.

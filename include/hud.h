@@ -5,12 +5,12 @@
 
 void __fastcall hud_allocate_all_state(void);
 
-/* Finds the map's HUD settings, marks all waypoint slots as free and clears the previous map's messages and
-   sensor readings. */
+/* Load the map's HUD settings and clear waypoints, messages and sensor readings.
+   Messages start enabled and tutorials start disabled. */
 void __fastcall hud_reset_for_map(void);
 
-/* Runs the HUD of all local players for one tick. Waypoint visibility still updates when the message display is
-   off. */
+/* Sample the motion sensor, update the HUD and restart message numbering for this tick.
+   Waypoint visibility still updates when the message display is off. */
 void __fastcall hud_tick_all_players(void);
 
 #endif

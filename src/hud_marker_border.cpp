@@ -16,8 +16,8 @@
 // Only onscreen markers can have a frame. The pointer height sets its bottom edge, and the
 // number of eligible icons sets its width even if an icon's bitmap could not be drawn.
 // @retail 0x24f0fc
-void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placement const *placement, real pointer_height,
-	long icon_count)
+void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placement const *placement,
+	real pointer_height, long icon_count)
 {
 	if (!g_hud_tag_settings || list->label_index < 0 || list->label_index >= g_hud_tag_settings->label_count ||
 		!list->has_border)

@@ -1,4 +1,5 @@
-/* At shutdown, entry 54 in g_game_subsystem_callback_table frees the script node pool. */
+/* At shutdown the script system frees the expression node pool and marks the global values
+   invalid. The game state owns the storage for those values. */
 
 #ifndef HS_NODE_DISPOSAL_H
 #define HS_NODE_DISPOSAL_H

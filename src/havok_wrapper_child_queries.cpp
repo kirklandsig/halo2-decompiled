@@ -24,11 +24,12 @@ void c_havok_tree_penetration_query::havok_welder_agent_penetrations(
 }
 
 // @retail 0x2fab70
-void __cdecl havok_welder_query_penetrations(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_welder_query_penetrations(
+	void const *other_body, void const *wrapped_body, void const *input, void *collector)
 {
-	s_havok_child_query_body const *side = (s_havok_child_query_body const *)b;
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)wrapped_body;
 	s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
-	havok_tree_query_penetrations(a, &child, input, collector);
+	havok_tree_query_penetrations(other_body, &child, input, collector);
 }
 
 // @retail 0x2fabb0

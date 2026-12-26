@@ -4,8 +4,8 @@
 #ifndef HAVOK_WORLD_STEP_H
 #define HAVOK_WORLD_STEP_H
 
-/* The component listener queues bodies that fall asleep during the step. The game requests a late update
-   for each one still asleep because the walk through active islands skips it. */
+/* Do nothing without a physics world. After the step, request updates for bodies on active islands
+   and for bodies that fell asleep during the step and are still asleep. */
 void __fastcall havok_world_step();
 
 #endif

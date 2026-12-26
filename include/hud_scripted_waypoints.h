@@ -5,14 +5,14 @@
 
 #include "base_definitions.h"
 
-/* What a waypoint marks. NONE marks a free slot. */
+/* Scripts mark either a position in the scenario or a moving object. */
 enum e_nav_point_target
 {
 	_nav_point_target_cutscene_flag = 0,
 	_nav_point_target_object
 };
 
-/* s_nav_point::occlusion: whether something stands between the player's head and the target. */
+/* The sight test runs from the player's head to the target at the scripted height. */
 enum e_nav_point_occlusion
 {
 	_nav_point_in_sight = 0,
@@ -21,14 +21,15 @@ enum e_nav_point_occlusion
 
 enum { k_nav_points_per_player = 4 };
 
+/* One slot in a local player's list of scripted waypoints. */
 struct s_nav_point
 {
-	short type;
-	short target_type : 4;
-	short occlusion : 4;
+	short type; /* Script navpoint index. Drawing uses the same icon for all types. */
+	short target_type : 4; /* e_nav_point_target or NONE for a free slot. */
+	short occlusion : 4; /* e_nav_point_occlusion after a visibility update. */
 	short unknown : 8;
-	real vertical_offset;
-	long target_index;
+	real vertical_offset; /* World units above the flag or object center. */
+	long target_index; /* Cutscene flag or object index, NONE when removed. */
 };
 
 /* The waypoints of one local player. */
@@ -37,23 +38,25 @@ struct s_nav_points
 	s_nav_point points[k_nav_points_per_player];
 };
 
+extern s_nav_points *g_hud_player_waypoints;
+
+/* Reserve space for all local players. hud_reset_for_map marks the slots free. */
 void __fastcall hud_nav_points_initialize();
 
-/* An existing target keeps its slot when its type or height changes. A new target takes the last free slot
-   and is ignored if all four slots are full. */
+/* Use the player datum to find the local slot. Ignore nonlocal players and NONE indices.
+   Update a matching target in place or use the last free slot. Ignore new targets when full. */
 void __fastcall hud_nav_set_player_waypoint(
 	long player_index, short navpoint_index, short target_type, long target_index, real vertical_offset);
 
+/* Free the first matching target for a local player. A missing target has no effect. */
 void __fastcall hud_nav_remove_player_waypoint(long player_index, short target_type, long target_index);
 
 /* While the player has a unit, the HUD checks sight lines from its head to each target at the scripted
    height. A missing object or one with a depleted body frees its slot. */
 void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index);
 
-/* Each point uses the same marker kind and the current view's HUD color. hud_marker_draw_list checks
-   visibility from the camera as needed and ignores the stored occlusion. */
+/* Drawing requires a local unit and the waypoint tag in the HUD globals. Use the current view's
+   HUD color and let the marker renderer check camera visibility independently of stored occlusion. */
 void __fastcall hud_nav_points_draw(long local_player_index);
-
-extern s_nav_points *g_hud_player_waypoints;
 
 #endif

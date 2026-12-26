@@ -1,12 +1,13 @@
-/* Builds the HUD for one local player from the unit, its seat and its weapons. */
+/* The HUD gathers one local player's unit, seat and weapon readings, multiplayer scores
+   and the most recent speaker for the widgets in that view. */
 
 #ifndef HUD_PLAYER_STATUS_H
 #define HUD_PLAYER_STATUS_H
 
 #include "base_definitions.h"
 
-/* Fills in the s_hud_player_status of a local player. A missing layout stays at NONE. Multiplayer uses the
-   second unit and seat layouts when available. */
+/* Clear the supplied s_hud_player_status and set missing layouts to NONE. A player without a unit
+   can still have a score display. Multiplayer prefers the second unit and seat layouts when present. */
 void __fastcall hud_player_status_build(byte *status_data, long local_player_index);
 
 #endif

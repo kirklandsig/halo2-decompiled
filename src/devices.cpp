@@ -1126,10 +1126,10 @@ PRIVATE inline real device_translation_distance_squared(point3f const *first, po
 }
 
 // Returns true if the named position animation starts, falling back to the default on failure.
-// The seconds parameter sets the pose blend time. An unattached device moves to the old scripted pose
+// The blend_seconds parameter sets the pose blend time. An unattached device moves to the old scripted pose
 // before switching animations. Even attached devices can carry speed over to the new animation.
 // @retail 0x107ed0
-bool __stdcall device_change_position_animation(long device_index, long name, real seconds)
+bool __stdcall device_change_position_animation(long device_index, long animation_name, real blend_seconds)
 {
 	bool result = false;
 	if (device_index != NONE)
@@ -1254,9 +1254,9 @@ bool __stdcall device_change_position_animation(long device_index, long name, re
 						}
 
 						// Start blending from the saved pose and fall back to the default animation on failure.
-						if (seconds > 0.0f && object_stores_pose(device_index))
-							object_blend_node_orientations(device_index, seconds);
-						result = device_play_position_animation(name, device_index);
+						if (blend_seconds > 0.0f && object_stores_pose(device_index))
+							object_blend_node_orientations(device_index, blend_seconds);
+						result = device_play_position_animation(animation_name, device_index);
 						if (!result)
 						{
 							device_play_position_animation(_device_string_position, device_index);

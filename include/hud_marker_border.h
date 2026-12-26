@@ -8,9 +8,10 @@
 struct s_marker_list;
 struct s_hud_marker_icon_placement;
 
-/* Draws a frame around the icons of a marker, if its list asks for one (b1). offset is the height of the
-   pointer below the icons and count the number of icons. */
+/* Frame the icons counted by hud_marker_draw_icons when has_border is set and the label has
+   a border bitmap. Skip edge markers and empty lists. The pointer height is in pixels. */
 void __fastcall hud_marker_draw_border(
-	s_marker_list const *list, s_hud_marker_icon_placement const *placement, real offset, long count);
+	s_marker_list const *list, s_hud_marker_icon_placement const *placement,
+	real pointer_height, long icon_count);
 
 #endif

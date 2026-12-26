@@ -1,4 +1,5 @@
-/* Script globals share a pool of eight-byte slots. */
+/* Script globals share a pool of eight-byte slots. Engine globals can mirror a live value,
+   while scenario globals keep their values in the pool itself. */
 
 #ifndef HS_GLOBAL_VALUES_H
 #define HS_GLOBAL_VALUES_H
@@ -14,22 +15,23 @@ enum
 	k_hs_object_referenced_flag = 1 << _hs_object_referenced_bit
 };
 
-// Engine globals occupy the first slots. Scenario indices start at zero again.
-// Pass an index without side effects. The test and the selected arm both read it.
+/* Engine globals occupy the first slots. Scenario indices start at zero again.
+   Pass an index without side effects. The test and the selected arm both read it. */
 #define HS_GLOBAL_SLOT(index) \
 	(((index) & k_hs_external_global_flag) ? ((index) & k_hs_global_index_mask) : \
 		((index) & k_hs_global_index_mask) + k_hs_engine_global_count)
 
-// The slot holds a full word even when the script type uses only one or two bytes.
+/* Each slot in g_hs_global_values holds a full script value even for booleans and shorts. */
 struct s_hs_global_value
 {
-	byte unknown00[4];
+	short salt; /* The record pool sets this to zero when it frees the slot. */
+	byte pad_02[2];
 	script_value value;
 };
 CHECK_SIZE(s_hs_global_value, 8);
 CHECK_OFFSET(s_hs_global_value, value, 4);
 
-// An unbound global has a type but no engine address.
+/* An entry in g_hs_builtin_global_lookup_table can have a type but no engine address. */
 struct s_hs_external_global
 {
 	short type;
@@ -39,13 +41,15 @@ struct s_hs_external_global
 CHECK_SIZE(s_hs_external_global, 8);
 CHECK_OFFSET(s_hs_external_global, address, 4);
 
-/* Bit 15 of the global index selects an external global. Each read refreshes its slot from the engine. */
+/* Return the full slot after refreshing it from the engine if bit 15 selects an external global. */
 long __fastcall hs_global_get_value(short global_index);
 
-/* An unbound global reads as zero, an empty string or NONE, depending on its type. */
+/* Leave scenario globals alone. Read only the bytes used by the external type, substituting
+   zero, an empty string or NONE when the engine address is null. */
 void __fastcall hs_global_refresh_external(short global_index);
 
-/* A write updates the engine if the global has external storage. */
+/* Copy the slot to its engine address if bound. For both kinds of global, mark referenced
+   objects, including list members, so deletion can clear their references. */
 void __fastcall hs_global_commit_value(short global_index);
 
 #endif

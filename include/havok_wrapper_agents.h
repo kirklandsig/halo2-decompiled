@@ -1,6 +1,6 @@
-// Havok collision agents for shape type 0x14 test the wrapper's single child against the other body.
-// The child keeps the wrapper's placement and key. If the wrapper comes second, the swapped
-// agent reverses the pair for the test and restores the original order for the caller.
+/* Havok collision agents for shape type 0x14 test the wrapper's single child against the other body.
+   The child keeps the wrapper's placement and key. If the wrapper comes second, the swapped
+   agent reverses the pair for the test and restores the original order for the caller. */
 
 #ifndef HAVOK_WRAPPER_AGENTS_H
 #define HAVOK_WRAPPER_AGENTS_H
@@ -9,57 +9,118 @@
 #include "havok_agent_table.h"
 #include "pair_agent_base.h"
 
-// Wrapper agents share the deleting destructor of c_havok_empty_pair_agent.
-// It destroys the reference before releasing the block using its stored size and tag 0x1a.
+/* Wrapper agents share the deleting destructor of c_havok_empty_pair_agent.
+   It destroys the reference before releasing the block using its stored size and tag 0x1a. */
 class c_wrapper_pair_base : public c_havok_pair_agent_base
 {
 public:
-	explicit c_wrapper_pair_base(void *manager) : c_havok_pair_agent_base(count_untouched), contact_manager(manager) {}
+	explicit c_wrapper_pair_base(
+		void *manager) : c_havok_pair_agent_base(count_untouched), contact_manager(manager) {}
 	void *contact_manager;
 };
 
-// The original table at 0x412988 handles pairs with the wrapper first.
+/* When the wrapper comes first, the pair reuses one child agent for all queries and contacts. */
 class c_havok_wrapper_agent : public c_wrapper_pair_base
 {
 	typedef c_wrapper_pair_base c_havok_agent_base;
 public:
-	c_havok_wrapper_agent(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager);
-	virtual void get_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	virtual void get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	virtual void linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
-	virtual void process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	// The original table uses havok_transform_agent_cleanup to release the child agent first.
+	c_havok_wrapper_agent(
+		s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *other_body,
+		s_havok_dispatch *const *input, void *manager);
+	virtual void get_penetrations(
+		s_havok_child_query_body const *wrapped_body, void const *other_body, void const *input,
+		void *collector);
+	virtual void get_closest_points(
+		s_havok_child_query_body const *wrapped_body, void const *other_body, void const *input,
+		void *collector);
+
+	/* start_collector may be null if the caller only needs hits along the path. */
+	virtual void linear_cast(
+		s_havok_child_query_body const *wrapped_body, void const *other_body, void const *input,
+		void *collector, void *start_collector);
+
+	/* Append contacts to the collision output. */
+	virtual void process_collision(
+		s_havok_child_query_body const *wrapped_body, void const *other_body, void const *input,
+		void *collector);
+
+	/* Release the child agent before deleting this pair. */
 	virtual void cleanup();
-	// This slot shares the code that returns false in c_havok_stream_writer::seek_supported.
+
+	/* Write false for a pair in the original order. */
 	virtual void is_swapped(bool *result);
-	virtual void update_filter(s_havok_child_query_body const *a, void const *b, void const *input);
+
+	/* Pass the new collision filter to the child agent. */
+	virtual void update_filter(
+		s_havok_child_query_body const *wrapped_body, void const *other_body, void const *input);
 
 	c_havok_child_agent *agent;
 };
 
-// The original table at 0x4129a8 handles pairs with the wrapper second.
+/* When the wrapper comes second, reverse the path for casts and return hits in the caller's order.
+   Only contacts added by this child have their normals reversed. */
 class c_havok_wrapper_agent_swapped : public c_havok_wrapper_agent
 {
 public:
-	c_havok_wrapper_agent_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager)
-		: c_havok_wrapper_agent(b, a, input, manager)
+	c_havok_wrapper_agent_swapped(
+		s_havok_child_query_body const *other_body, s_havok_child_query_body const *wrapped_body,
+		s_havok_dispatch *const *input, void *manager)
+		: c_havok_wrapper_agent(wrapped_body, other_body, input, manager)
 	{
 	}
-	virtual void get_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	virtual void get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	virtual void linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
-	virtual void process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	// This slot uses havok_pair_agent_is_swapped to report the reversed order.
+	virtual void get_penetrations(
+		s_havok_child_query_body const *other_body, void const *wrapped_body, void const *input,
+		void *collector);
+	virtual void get_closest_points(
+		s_havok_child_query_body const *other_body, void const *wrapped_body, void const *input,
+		void *collector);
+
+	/* start_collector may be null if the caller only needs hits along the path. */
+	virtual void linear_cast(
+		s_havok_child_query_body const *other_body, void const *wrapped_body, void const *input,
+		void *collector, void *start_collector);
+
+	/* Append contacts to the collision output. */
+	virtual void process_collision(
+		s_havok_child_query_body const *other_body, void const *wrapped_body, void const *input,
+		void *collector);
+
+	/* Write true for a reversed pair. */
 	virtual void is_swapped(bool *result);
-	virtual void update_filter(s_havok_child_query_body const *a, void const *b, void const *input);
+
+	/* Pass the new collision filter to the child agent. */
+	virtual void update_filter(
+		s_havok_child_query_body const *other_body, void const *wrapped_body, void const *input);
 };
 
-void __cdecl havok_wrapped_child_query_penetrations(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *collector);
-void __cdecl havok_wrapped_child_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *collector);
-void __cdecl havok_wrapped_child_query_linear_cast(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *collector, void *start_collector);
-c_havok_wrapper_agent *__cdecl havok_wrapped_child_agent_create(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager);
-void __cdecl havok_wrapped_child_query_penetrations_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector);
-void __cdecl havok_wrapped_child_query_closest_points_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, c_havok_collision_point_collector *collector);
-void __cdecl havok_wrapped_child_query_linear_cast_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector, c_havok_collision_point_collector *start_collector);
-c_havok_wrapper_agent *__cdecl havok_wrapped_child_agent_create_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager);
+/* Single queries select a handler from the two shape types without creating a pair agent.
+   A linear cast can also collect contacts at the start of the path in start_collector. */
+void __cdecl havok_wrapped_child_query_penetrations(
+	s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *other_body,
+	s_havok_dispatch *const *input, void *collector);
+void __cdecl havok_wrapped_child_query_closest_points(
+	s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *other_body,
+	s_havok_dispatch *const *input, void *collector);
+void __cdecl havok_wrapped_child_query_linear_cast(
+	s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *other_body,
+	s_havok_dispatch *const *input, void *collector, void *start_collector);
+c_havok_wrapper_agent *__cdecl havok_wrapped_child_agent_create(
+	s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *other_body,
+	s_havok_dispatch *const *input, void *manager);
+
+/* With the wrapper second, swap overlapping pairs back and move contact points to the opposite surface. */
+void __cdecl havok_wrapped_child_query_penetrations_swapped(
+	s_havok_child_query_body const *other_body, s_havok_child_query_body const *wrapped_body,
+	s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector);
+void __cdecl havok_wrapped_child_query_closest_points_swapped(
+	s_havok_child_query_body const *other_body, s_havok_child_query_body const *wrapped_body,
+	s_havok_dispatch *const *input, c_havok_collision_point_collector *collector);
+void __cdecl havok_wrapped_child_query_linear_cast_swapped(
+	s_havok_child_query_body const *other_body, s_havok_child_query_body const *wrapped_body,
+	s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector,
+	c_havok_collision_point_collector *start_collector);
+c_havok_wrapper_agent *__cdecl havok_wrapped_child_agent_create_swapped(
+	s_havok_child_query_body const *other_body, s_havok_child_query_body const *wrapped_body,
+	s_havok_dispatch *const *input, void *manager);
+
 #endif

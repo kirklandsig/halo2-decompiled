@@ -12,6 +12,8 @@
 enum
 {
 	k_hs_name_capacity = 32,
+	k_hs_frame_data_bytes = 2,
+	k_hs_thread_stack_bytes = 0x418 - 0x28,
 	k_maximum_hs_threads = 0x140,
 	k_maximum_hs_expression_nodes = 0x9000,
 	k_maximum_hs_globals = 0xc00,
@@ -28,7 +30,7 @@ enum
 
 CHECK_LAYOUT(k_hs_type_count == _hs_type_scenery_name + 1);
 
-// A scenario script's type determines when to start it and whether to run it again.
+/* A scenario script's type determines when to start it and whether to run it again. */
 enum e_level_script_kind
 {
 	_hs_script_startup = 0,
@@ -37,6 +39,7 @@ enum e_level_script_kind
 	_hs_script_command = 5
 };
 
+/* The AI checks whether to finish the command script, resume it or wait for its wake tick. */
 enum e_hs_command_result
 {
 	_hs_command_finished = 0,
@@ -95,10 +98,10 @@ enum e_hs_expression_node_flags
 struct s_hs_frame
 {
 	s_hs_frame *next;
-	long expression_node_index;
+	long expression_node_index; /* NONE in the bottom frame. */
 	long *result;
 	short size;
-	byte data[2];
+	byte data[k_hs_frame_data_bytes]; /* Local values continue into the thread stack. */
 };
 CHECK_SIZE(s_hs_frame, 0x10);
 CHECK_OFFSET(s_hs_frame, data, 0xe);
@@ -111,12 +114,12 @@ struct s_hs_thread
 	byte type;
 	byte flags;
 	long script_index;			/* Expression threads use NONE. */
-	long sleep_until;
-	long saved_sleep_until;
+	long sleep_until; /* Absolute game tick or a negative sleep state. */
+	long saved_sleep_until; /* Restored when another script wakes an overridden sleep. */
 	s_hs_frame *frame;			/* This points to the top of the stack. */
-	long result;
+	long result; /* Destination for an expression evaluated on its own. */
 	s_hs_frame stack;
-	byte stack_bytes[0x418 - 0x28];
+	byte stack_bytes[k_hs_thread_stack_bytes];
 };
 CHECK_SIZE(s_hs_thread, 0x418);
 CHECK_OFFSET(s_hs_thread, frame, 0x10);
@@ -137,29 +140,29 @@ struct s_hs_expression_node
 	byte flags;
 	byte unknown07;
 	long next_node_index;		/* Arguments form a chain ending in NONE. */
-	long source_offset;
-	long value;
+	long source_offset; /* String literals use a byte offset into scenario string data. */
+	long value; /* Literal, global index or the node naming the function in a call. */
 };
 CHECK_SIZE(s_hs_expression_node, 0x14);
 CHECK_OFFSET(s_hs_expression_node, next_node_index, 8);
 CHECK_OFFSET(s_hs_expression_node, value, 0x10);
 
-/* Scenario scripts and globals each name a root node to evaluate, either as a script body
-   or as the initial value of a global. */
+/* A scenario script starts at its root node. Its kind determines how the scheduler runs it. */
 struct s_hs_script
 {
 	char name[k_hs_name_capacity];
-	short type;
-	short return_type;
+	short type; /* e_level_script_kind */
+	short return_type; /* e_hs_type */
 	long root_node_index;
 };
 CHECK_SIZE(s_hs_script, 0x28);
 CHECK_OFFSET(s_hs_script, root_node_index, 0x24);
 
+/* Each scenario global names the expression that supplies its initial value at map start. */
 struct s_hs_global
 {
 	char name[k_hs_name_capacity];
-	short type;
+	short type; /* e_hs_type */
 	byte unknown22[2];
 	long initial_value_node_index;
 };
@@ -190,17 +193,18 @@ extern s_record_pool *g_hs_global_values;
 extern s_record_pool *g_hs_expression_nodes;
 extern bool g_hs_scheduler_active;	/* This flag enables the per-tick thread update. */
 
-// The AI can resume a command wait immediately. Timed sleeps still have to expire.
-// The return value is an e_hs_command_result.
+/* The AI can resume a command wait immediately. Timed sleeps still have to expire.
+   The return value is an e_hs_command_result. */
 short __fastcall hs_thread_run_if_due(long thread_index);
 
-/* The scheduler checks each wake time against the same game tick and skips command scripts, which the AI
-   runs on demand. After the pass it frees object lists with a reference count of zero. */
+/* While active, the scheduler checks each wake time against the same game tick and skips command scripts.
+   The AI runs those on demand. After the pass it frees object lists with a reference count of zero. */
 void __fastcall hs_scheduler_update(void);
 
-// Sleeping threads also qualify. Return NONE if the script has no thread.
+/* Sleeping threads also qualify. Return NONE if the script has no thread. */
 long __fastcall hs_thread_for_script(short script_index);
 
+/* Stop scheduling, invalidate threads and release scenario globals. Keep the engine slots. */
 void hs_scheduler_map_end(void);
 
 /* The search ignores case and skips threads without a script. It returns NONE if no name matches. */
@@ -210,7 +214,8 @@ long __stdcall hs_thread_for_script_name(char const *name);
    scheduler and invalidates both object list pools. */
 void hs_map_end(void);
 
-/* At map start the node pool uses the scenario's own records. */
+/* Attach the loaded scenario's nodes, bind string literals when needed, clear both object list
+   pools and start the scheduler. */
 void hs_map_begin(void);
 
 /* The script system creates its pools once and immediately sets up the current map. */

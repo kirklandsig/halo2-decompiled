@@ -17,7 +17,7 @@ enum { k_marker_maximum_icon_count = 2 };
 // if the second pass cannot find a bitmap. Only icons actually drawn advance to the next position.
 // @retail 0x24ecae
 long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_icon_placement const *placement,
-	real offset)
+	real pointer_height)
 {
 	/* Which icons have a sequence for where the target is. */
 	dword eligible_icons = 0;
@@ -46,11 +46,11 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 		// At the edge, half the diagonal of the icon's square clears the pointer at any angle: the root of twice the
 		// square of half its size.
 		if (placement->is_at_edge)
-			offset = (real)(sqrt(512.0) * placement->scale + offset);
+			pointer_height = (real)(sqrt(512.0) * placement->scale + pointer_height);
 		else
-			offset = placement->scale * k_marker_icon_half_size + offset + 1.0f;
-		real shift_x = -(placement->forward_i * offset);
-		real shift_y = -(placement->forward_j * offset);
+			pointer_height = placement->scale * k_marker_icon_half_size + pointer_height + 1.0f;
+		real shift_x = -(placement->forward_i * pointer_height);
+		real shift_y = -(placement->forward_j * pointer_height);
 		center.x += shift_x;
 		center.y += shift_y;
 		for (index = 0; index < list->count; ++index)
