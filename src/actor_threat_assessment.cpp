@@ -146,12 +146,12 @@ enum
 #define k_sound_type_4_scale 0.2f
 #define k_poor_visibility_hearing_scale 0.25f
 #define k_restricted_hearing_scale 0.7f
-#define k_sound_path_scale 1.3333333730697632f
+#define k_sound_path_scale 1.3333334f
 #define k_secondary_sight_scale 0.7f
 #define k_secondary_angle_scale 0.8f
 #define k_peripheral_clear_limit 3.5f
-#define k_sight_up_limit 0.5235987901687622f
-#define k_sight_segment_minimum_squared 0.002500000176951289f
+#define k_sight_up_limit 0.5235988f
+#define k_sight_segment_minimum_squared 0.0025000002f
 #define k_posture_0_sight_scale 0.3f
 #define k_posture_1_sight_scale 0.7f
 #define k_close_detection_range_squared 36.0f
@@ -161,11 +161,11 @@ enum
 #define k_direct_line_top 0.9f
 #define k_near_line_bottom -0.8f
 #define k_near_line_top 1.2f
-#define k_direct_line_radius_squared 0.36000001430511475f
-#define k_near_line_radius_squared 1.2100000381469727f
+#define k_direct_line_radius_squared 0.36f
+#define k_near_line_radius_squared 1.21f
 #define k_recent_player_shot_seconds 2.5f
 #define k_default_heavy_damage 0.25f
-#define k_negative_log_two -0.6931471824645996f
+#define k_negative_log_two -0.6931472f
 #define k_threat_rise_half_life_seconds 0.25f
 #define k_firing_line_lookahead 0.4f
 #define k_firing_line_check_radius_squared 1.0f
@@ -189,7 +189,7 @@ enum
 #define k_ignore_facing_distance 1.0f
 #define k_full_attention_distance 2.5f
 #define k_require_approach_distance 3.5f
-#define k_facing_score_scale 7.4641008377075195f
+#define k_facing_score_scale 7.464101f
 
 // The compiler combines loads in the scoring branches unless these fields use byte addresses.
 #define ASSESSMENT_FIELD(base, type, member) (*(type *)((base) + offsetof(s_actor_view, member)))

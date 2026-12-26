@@ -55,8 +55,8 @@ PRIVATE __forceinline void flock_add_steering_force(vector3f *heading, vector3f 
 
 __forceinline void object_get_forward(long object_index, vector3f *forward);
 
-// Sets a flock member's heading and speed. After wander, boundary steering and threat avoidance, the remaining
-// steering strength goes to separation, alignment, the neighbors' center and the destination, in that order.
+// Sets a flock member's requested heading and speed. After wander, boundary steering and threat avoidance, the
+// remaining steering strength goes to separation, alignment, the neighbors' center and the destination, in that order.
 // Can reposition the member or mark it for deletion.
 // @retail 0x294380
 void flock_member_update_steering(long flock_index, long member_object_index)

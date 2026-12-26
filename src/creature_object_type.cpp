@@ -1,5 +1,5 @@
 // @flags /O2 /Gr /arch:SSE
-/* The creature object type: small creatures that a swarm or a flock controls. Creates and updates them,
+/* The creature object type: small creatures that a swarm or a flock can control. Creates and updates them,
    chooses their animations, turns and moves them, and lets them strike an enemy in their path. Also gives the
    facing of any object in the world. Start at creature_update, near the end. */
 
@@ -106,7 +106,7 @@ CHECK_SIZE(s_animation_node_orientation, 1 << k_orientation_size_shift);
 #define k_creature_flight_turn_threshold 0.9f
 #define k_creature_up_acceleration_scale 2.0f
 #define k_creature_facing_dot_threshold 0.9999f
-#define k_creature_impulse_spin_radians 1.57079637f
+#define k_creature_impulse_spin_radians 1.5707964f
 #define k_creature_contact_delay_seconds 0.15f
 #define k_creature_long_contact_delay_scale 3.0f
 #define k_creature_minimum_strike_speed 0.0001f
@@ -186,7 +186,8 @@ void creature_control_set_defaults(s_creature_control_request *request)
 }
 
 // Chooses an idle or directional animation when the request allows movement animations.
-// Unattached walkers and ragdolls in the air use vertical velocity to choose between rising and falling instead.
+// Unattached walkers and ragdolls in the air use the rising animation for positive vertical velocity
+// and the airborne animation otherwise.
 // @retail 0x119500
 void creature_choose_move_animation(long object_index, long direction, s_creature_control_request *request)
 {
@@ -318,7 +319,7 @@ void creature_update_facing(long object_index)
 }
 
 // Adds the impulse to the creature's velocity. Dead creatures, flyers and surface-following creatures
-// also gain a random spin about a horizontal axis perpendicular to the impulse.
+// can also gain a random spin about a horizontal axis perpendicular to the impulse.
 // @retail 0x119020
 void creature_apply_impulse(long object_index, vector3f const *impulse)
 {
@@ -827,9 +828,9 @@ static __inline void vector3f_negate(vector3f const *vector, vector3f *result)
 	result->k = 0.0f - vector->k;
 }
 
-// Strikes the nearest biped hit while tracing along the creature's velocity toward nearby enemies.
-// Reports a hit even without a damage effect. A shield can kill the attacker.
-// Otherwise the creature attaches to the target or bounces off.
+// Strikes the nearest biped hit while tracing along the creature's velocity against nearby enemy units
+// and the objects in their collision lists. Reports a hit even without a damage effect.
+// A shield can kill the attacker. Otherwise the creature attaches to the target or bounces off.
 // @retail 0x119c10
 long creature_strike_enemy_in_path(long creature_index)
 {

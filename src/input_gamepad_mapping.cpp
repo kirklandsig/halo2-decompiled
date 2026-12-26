@@ -34,17 +34,17 @@ enum
 	k_has_mapped_state_offset = offsetof(s_player_gamepad_storage, has_mapped_state)
 };
 
-#define k_three_quarter_pi 2.356194496154785f
+#define k_three_quarter_pi 2.3561945f
 
 /* The mixed layouts fade the weaker axis with distance from the diagonal. The left stick
    reaches zero at 35 degrees. The right uses the same slope but cuts off at 10 degrees.
    The angles below are in radians. */
-#define k_left_stick_diagonal_angle 0.6108652353286743f
-#define k_right_stick_diagonal_angle 0.1745329201221466f
-#define k_diagonal_slope 1.6370222568511963f
+#define k_left_stick_diagonal_angle 0.61086524f
+#define k_right_stick_diagonal_angle 0.17453292f
+#define k_diagonal_slope 1.6370223f
 
 /* The pressure of a trigger goes from 0 to 255. */
-#define k_trigger_step 0.003921568859368563f
+#define k_trigger_step 0.003921569f
 
 /* The signs of x and y select a quadrant's diagonal angle in radians. */
 PRIVATE real const g_input_stick_diagonal_angle_table[4] =

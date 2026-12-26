@@ -173,7 +173,7 @@ bool widget_item_shows_placeholder(s_widget_item *item)
 	return TEST_FIELD_BIT(item->has_placeholder_flag) ? item->shows_placeholder : false;
 }
 
-// Sets the item's range index and shows the range icon unless the index is NONE.
+// Sets the item's range index and flags it to show the range icon unless the index is NONE.
 // @retail 0x2b01b5
 void widget_item_set_range(s_widget_item *item, short range)
 {
@@ -3365,7 +3365,8 @@ bool __stdcall dialog_callback_delete_unreadable_playlist(long controller_index)
 	return true;
 }
 
-/* Sets up matchmaking with the chosen playlist. The leader reuses the session. Other players leave and try to host.
+/* Sets up matchmaking with the chosen playlist. The party leader's machine reuses the session.
+   A machine that does not lead the party leaves and tries to host.
    The window manager saves the global preference before the session decides. A signed-in player's profile
    records the choice even if the session rejects it. */
 // @retail 0x2b2181
@@ -3677,7 +3678,7 @@ enum
 	k_player_setting_count
 };
 
-/* The pause menu saves any profile already being edited before it opens this player's settings
+/* The pause menu tries to save any profile already being edited before it opens this player's settings
    in the current window. */
 // @retail 0x2b50d9
 void c_mp_player_settings_game_list::handle_item(s_controller_reference **controller, long *item)
@@ -4374,7 +4375,7 @@ c_player_profile_edit_list::c_player_profile_edit_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-// The profile editor uses the row index to label each settings screen.
+// The profile editor uses the row index to label each settings option.
 // @retail 0x2b7990
 void c_player_profile_edit_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -5689,7 +5690,8 @@ bool online_logon_update_qos_probe(long task_index, bool *completion)
 
 void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_index, long mode);
 
-// Tries to hand squad leadership to the chosen player. Success interrupts the lobby countdown.
+// Tries to hand squad leadership to the chosen player. On success, it tries to interrupt the countdown
+// if the lobby is starting.
 // When joining a friend, the game tries the first remote player if the transfer fails, but skips both
 // attempts if the chosen slot is empty. It still tries to join the friend.
 // @retail 0x2b8497
@@ -6177,7 +6179,7 @@ void c_ui_image::update_tree()
 	previous_frame_time = now;
 }
 
-#define k_half_degree_in_radians 0.008726646192371845f
+#define k_half_degree_in_radians 0.008726646f
 #define k_least_preview_angle 1.0f
 #define k_greatest_preview_angle 359.0f
 

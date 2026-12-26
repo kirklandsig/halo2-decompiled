@@ -443,7 +443,7 @@ enum
 	_text_message_delete = 0xe0002e5
 };
 
-// Labels the row by its action number, since each message offers a different set of actions.
+// Labels the row by its action number, since the available actions can vary from message to message.
 // @retail 0x2c6dd8
 void c_xbox_live_message_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -580,7 +580,8 @@ void message_list_decline_friend_request(c_xbox_live_message_list *list, s_contr
 	screen->start_animation(_widget_animation_close);
 }
 
-/* Declines the friend request and blocks further requests from the sender once the user confirms. */
+/* Asks the online service to decline the friend request and block further requests from the sender
+   once the user confirms and the service is connected. */
 // @retail 0x2c7008
 bool __stdcall message_list_block_friend_confirmed(long controller_index)
 {
@@ -2429,7 +2430,8 @@ void c_voice_mask_list::bind_item_row(c_ui_widget *widget, long unused)
 	}
 }
 
-// Sets the profile's voice mask and applies it to the controller before returning to the previous menu.
+// Sets the profile's voice mask and tries to apply it to the controller if voice is available.
+// Then requests a return to the previous menu.
 // @retail 0x2c5e42
 void c_voice_mask_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2505,7 +2507,8 @@ void c_voice_through_tv_list::bind_item_row(c_ui_widget *widget, long unused)
 	}
 }
 
-// Sets the profile's voice output and applies it to the controller before returning to the previous menu.
+// Sets the profile's voice output and applies it to the controller if voice is available.
+// Then requests a return to the previous menu.
 // @retail 0x2c5fab
 void c_voice_through_tv_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2742,7 +2745,7 @@ void c_invert_look_settings_edit_list::bind_item_row(c_ui_widget *widget, long u
 	}
 }
 
-// Turns inverted look on or off for the profile and returns to the previous menu.
+// Turns inverted look on or off for the profile and requests a return to the previous menu.
 // @retail 0x2c6431
 void c_invert_look_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2887,7 +2890,7 @@ void c_auto_level_settings_edit_list::bind_item_row(c_ui_widget *widget, long un
 	}
 }
 
-// Turns automatic leveling on or off for the profile and returns to the previous menu.
+// Turns automatic leveling on or off for the profile and requests a return to the previous menu.
 // @retail 0x2c66b5
 void c_auto_level_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -4192,7 +4195,7 @@ void c_multiplayer_settings_edit_list::bind_item_row(c_ui_widget *widget, long u
 }
 
 // Resets the screen transition when the campaign loading screen closes. If the chosen map is queued or
-// being copied, asks for it again without a wait.
+// being copied, checks its copy priority without waiting.
 // @retail 0x2c52af
 void c_campaign_loading_screen::dispose()
 {

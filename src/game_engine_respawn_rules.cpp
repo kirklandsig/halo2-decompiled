@@ -32,7 +32,7 @@ bool player_is_out_of_lives(long player_index)
 
 // Tells whether a dead player must wait for a place under living_player_limit. Only teammates compete
 // in team games. After living players, those with lives left take places in order of death, with lower
-// player slots first on ties. The caller checks the player's own lives separately.
+// player slots first on ties. This check ignores the player's own lives.
 // @retail 0x15d770
 bool player_respawn_is_queued(long player_index)
 {

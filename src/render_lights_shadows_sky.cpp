@@ -213,7 +213,7 @@ void __stdcall camera_tumbling_axes_update(real step)
 
 /* A distance beyond all weather, and an angle of a quarter turn as 1 */
 #define k_weather_out_of_reach 32767.0f
-#define k_two_over_pi 0.6366197466850281f
+#define k_two_over_pi 0.63661975f
 
 void weather_fog_layers_initialize(byte *state);
 bool weather_particles_initialize(byte *state);
@@ -524,7 +524,8 @@ bool split_screen_has_full_detail()
 #endif
 
 // Sets the level of detail and enables or disables drawing passes according to the number of views.
-// Split screen reduces detail and disables shadows, glow, placements and the extra passes before and after lights.
+// Split screen reduces object detail and disables shadows, the bloom mask, placements and the passes
+// _render_mode_before_lights and _render_mode_after_lights.
 // @retail 0x2c490
 void render_set_split_screen_detail(long view_count)
 {
@@ -1589,7 +1590,7 @@ PRIVATE inline void camera_right_perpendicular_to_direction(vector3f const *dire
 	perpendicular->i = direction->k * cross.j - direction->j * cross.k;
 }
 
-#define k_one_over_pi 0.31830987334251404f
+#define k_one_over_pi 0.31830987f
 
 // Returns the angle of a flare on the screen times scale / pi, by its e_lens_flare_angle_mode. Two modes project
 // the camera's forward axis or the sight line onto the reversed flare direction and the perpendicular part of
@@ -1763,7 +1764,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 			animated.blue = sampled.blue;
 		}
 		if (definition->angle_curve.count > 0)
-			base_angle += tag_function_evaluate((s_tag_data *)definition->angle_curve.elements, time, 0.0f) * 3.1415927410125732f;
+			base_angle += tag_function_evaluate((s_tag_data *)definition->angle_curve.elements, time, 0.0f) * 3.1415927f;
 		// Flare strength sets each image's initial size and opacity.
 		for (long i = 0; i < definition->entry_count; ++i)
 		{
@@ -3420,7 +3421,7 @@ void beam_get_facing_stretch(byte const *group_data, byte const *request, bool i
 		if (is_first_sprite)
 		{
 			real angle = PIN(arccosine_clamped(cosine) * k_two_over_pi, 0.0f, 1.0f);
-			real lower = PIN(curve ? curve->start_angle * k_two_over_pi : 0.0f, 0.0f, 0.9998999834060669f);
+			real lower = PIN(curve ? curve->start_angle * k_two_over_pi : 0.0f, 0.0f, 0.9999f);
 			real value = PIN((angle - lower) / (1.0f - lower), 0.0f, 1.0f);
 			*strength = value;
 			if (value > 0.0f)
@@ -3567,7 +3568,7 @@ extern long g_first_person_light_count;
 void light_render(long light_tag_index, s_light_shape_view *light_shape, long light_index, s_light_frame_view *light_frame, bool casts_shadow, real light_strength);
 
 /* Weaker lights are not drawn. */
-#define k_least_light_strength 0.07000000029802322f
+#define k_least_light_strength 0.07f
 
 // Draws the ranked lights that are strong enough. Finds the geometry that each one reaches and draws its shadow
 // map if needed and its lighting passes.
@@ -3665,7 +3666,7 @@ void __stdcall overlay_object_render(void *payload)
 }
 
 /* A second color darker than this in all its parts counts as none. */
-#define k_least_second_color 0.009999999776482582f
+#define k_least_second_color 0.01f
 
 // Draws the light's shadow map if enabled and queued for a nonspherical light, then runs the
 // lighting passes selected by the light's shape, colors and flags.
@@ -3953,11 +3954,11 @@ bool screen_transition_render()
 		g_filter_buffer_storage.state.is_blur_enabled = 1;
 		g_filter_buffer_storage.state.is_distortion_enabled = 0;
 		g_filter_buffer_storage.state.color = *(color3f const *)&g_color_argb_white->red;
-		g_filter_buffer_storage.state.blend_red = 0.699999988079071f;
-		g_filter_buffer_storage.state.blend_green = 0.699999988079071f;
-		g_filter_buffer_storage.state.blend_blue = 0.699999988079071f;
-		g_filter_buffer_storage.state.zoom_step_x = 0.05000000074505806f;
-		g_filter_buffer_storage.state.zoom_step_y = 0.05000000074505806f;
+		g_filter_buffer_storage.state.blend_red = 0.7f;
+		g_filter_buffer_storage.state.blend_green = 0.7f;
+		g_filter_buffer_storage.state.blend_blue = 0.7f;
+		g_filter_buffer_storage.state.zoom_step_x = 0.05f;
+		g_filter_buffer_storage.state.zoom_step_y = 0.05f;
 		g_filter_buffer_storage.state.distortion_scale_x = 0.0f;
 		g_filter_buffer_storage.state.distortion_scale_y = 0.0f;
 		if (g_filter_storage.state.first_frame)
@@ -4003,7 +4004,7 @@ bool screen_transition_render()
 				fraction = ratio;
 		}
 		g_filter_buffer_storage.state.progress = screen_transition_smooth_progress(fraction);
-		if (g_filter_buffer_storage.state.progress > 0.15000000596046448f &&
+		if (g_filter_buffer_storage.state.progress > 0.15f &&
 			g_filter_storage.state.threshold_time.value == 0.0f)
 			g_filter_storage.state.threshold_time.value = screen_transition_get_game_time();
 		// The whole screen and the part of the rings bitmap sampled as it slides to the left
@@ -4029,10 +4030,10 @@ bool screen_transition_render()
 		g_filter_buffer_storage.state.final_fade = pow(g_filter_buffer_storage.state.progress, 3.0f) - 0.25f;
 		real c = g_filter_buffer_storage.state.progress * 2.0f - 1.0f;
 		real center = 1.0f - c * c;
-		g_filter_buffer_storage.state.initial_fade = 1.0f - center * center * 0.6600000262260437f;
+		g_filter_buffer_storage.state.initial_fade = 1.0f - center * center * 0.66f;
 		// The background, three pairs of turning layers and the rings that move to the right
 		screen_transition_draw_bitmap(first_tag, 0, rectangle, rectangle, 0, (color3f const *)&g_color_argb_white->red, 1.0f, false, false, false, false, false, false);
-		real second_alpha = fade * 0.2666666805744171f, first_alpha = fade * 0.20392157137393951f;
+		real second_alpha = fade * 0.26666668f, first_alpha = fade * 0.20392157f;
 		for (long i = 0; i < 3; ++i)
 		{
 			real phase = 0.0f;
@@ -4040,7 +4041,7 @@ bool screen_transition_render()
 			if (started != 0.0f)
 			{
 				phase = screen_transition_get_game_time() - started < 0.0f ? 0.0f : screen_transition_get_game_time() - started;
-				real period = (started - g_filter_storage.state.start.value) * 1.100000023841858f + (real)i * 0.5f;
+				real period = (started - g_filter_storage.state.start.value) * 1.1f + (real)i * 0.5f;
 				if (period > 0.0f)
 				{
 					if (period >= phase)
@@ -4051,16 +4052,16 @@ bool screen_transition_render()
 				else
 					phase *= 2.0f;
 			}
-			real size = 0.7199999690055847f / (1.0f - g_filter_buffer_storage.state.progress * 0.699999988079071f) / (1.0f + (real)i * g_filter_buffer_storage.state.progress * 2.0f);
+			real size = 0.71999997f / (1.0f - g_filter_buffer_storage.state.progress * 0.7f) / (1.0f + (real)i * g_filter_buffer_storage.state.progress * 2.0f);
 			screen_transition_draw_rotating_layers(
 				last_tag,
 				0,
 				first_alpha,
-				(phase * 0.41887903213500977f) * ((real)i + 1.0f) * 1.100000023841858f,
+				(phase * 0.41887903f) * ((real)i + 1.0f) * 1.1f,
 				size,
 				1,
 				second_alpha,
-				(phase * -0.6283185482025146f) * ((real)i + 1.0f) * 1.100000023841858f,
+				(phase * -0.62831855f) * ((real)i + 1.0f) * 1.1f,
 				size,
 				false);
 		}

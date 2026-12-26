@@ -124,8 +124,8 @@ byte matchmaking_hopper_verify_teams_party_of_team(s_matchmaking_hopper *hopper)
 }
 
 // Builds the start delay table by player count and rules out counts outside the hopper's limits.
-// Each open slot adds an equal share of the longest delay in milliseconds.
-// A full game starts without delay even when the minimum and maximum are equal.
+// The delay is proportional to the number of open slots, rounded down to whole milliseconds.
+// A full game gets a delay of zero even when the minimum and maximum are equal.
 // @retail 0x1939f0
 void matchmaking_hopper_build_player_start_delays(
 	long longest_delay, long minimum_count, long maximum_count, long *start_delays)

@@ -172,7 +172,7 @@ s_controller_input_globals g_controller_menu_directions;
 void online_get_logon_users(XONLINE_USER *users);
 
 /* Gets the slot's XUID and builds its player properties for the network session. Either output may be NULL.
-   The xuid buffer receives a full XUID. The slot updates the session's current properties or defaults.
+   The xuid buffer receives a full XUID. The slot fills in a copy of the session's current properties or defaults.
    The requested team stays NONE or is clamped to the session range. The party host applies its own team limit. */
 // @retail 0x18fd94
 void player_slot_get_session_record(long index, dword *xuid, s_player_properties *record)
@@ -266,7 +266,7 @@ void player_slot_clear_profile(long index)
 	}
 }
 
-/* Updates the slot's display name and sends the record to the session if the slot has a session user.
+/* Updates the slot's display name and stores the record in the local session interface if the slot has a session user.
    Online slots use the gamertag, numbered for guests. Other slots use the signed-in profile's name
    or an empty string. */
 // @retail 0x190eb3
@@ -1173,7 +1173,7 @@ void player_slot_clear_online_user(long index)
 	memcpy(controller->name, controller->profile.name_words, sizeof(controller->name));
 }
 
-// Signs the slot out. Clears the online user and session membership before releasing the profile and clearing the name.
+// Signs the slot out. Clears the online user and local session user before releasing the profile and clearing the name.
 // @retail 0x190d4b
 void player_slot_sign_out(long index)
 {
@@ -1463,8 +1463,8 @@ char const *player_slots_campaign_level_path(void)
 	return "";
 }
 
-// Sends status changes to friends for logged-on players who are not guests.
-// Friends see playing and joinable only with a session. The playing flag requires a multiplayer mode.
+// Requests status updates for friends of logged-on players who are not guests.
+// Sets the playing and joinable flags only with a session. The playing flag requires a multiplayer mode.
 // @retail 0x190f9b
 void player_slot_update_friends_status(long index)
 {

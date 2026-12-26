@@ -237,7 +237,8 @@ s_gamepad_rumble rumble_player_evaluate(s_player_rumble_state *player_state)
 	return result;
 }
 
-// Sets gamepad rumble levels from local players' effects, then advances their timers by unscaled frame seconds.
+// Calculates gamepad rumble levels from each local player's effects, advances the timers by unscaled frame seconds,
+// then sets the levels for that player's enabled gamepad.
 // During suspension or while the simulation waits to run, leaves timers alone and requests zero levels for every pad.
 // An ordinary game pause mutes output separately in input_send_rumble.
 // @retail 0x222a70

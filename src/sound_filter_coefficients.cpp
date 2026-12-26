@@ -16,8 +16,8 @@ enum
 #define k_filter_minimum_hz 30.0f
 #define k_filter_maximum_hz 8000.0f
 #define k_device_sample_rate_hz 48000.0f
-#define k_pi 3.14159265f
-#define k_filter_steps_per_natural_log_unit 5909.2788f
+#define k_pi 3.1415927f
+#define k_filter_steps_per_natural_log_unit 5909.279f
 #define k_filter_maximum_gain_db 22.5f
 #define k_filter_attenuation_exponent_per_db -0.115129255f
 #define k_filter_unity_coefficient 32768.0f

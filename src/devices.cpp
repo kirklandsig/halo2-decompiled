@@ -1090,7 +1090,7 @@ void device_position_motion_start(long device_index, real target, real duration,
 }
 
 // Starts motion toward the target on a device's scripted power channel.
-// The motion starts at rest but can retain velocity at the target.
+// Sets both the initial and final velocities to zero.
 // @retail 0x108670
 void device_power_motion_start(long device_index, real target, real duration, real ramp_up_time, real ramp_down_time)
 {

@@ -122,8 +122,8 @@ inline s_object_common_datum *ai_script_object_get(long object_index)
 	return (s_object_common_datum *)object_header_get(object_index)->object;
 }
 
-// Returns the actor named by an AI index, or NONE. A starting location names the squad member placed
-// there. An actor reference supplies the pool index directly and needs the current salt.
+// Returns the actor named by an AI index, or NONE. A starting location selects the first squad member
+// with the same starting location name. An actor reference supplies the pool index and gets its salt from the pool.
 // @retail 0x272b70
 long ai_index_resolve_actor(long ai_index)
 {
@@ -382,7 +382,7 @@ inline void ai_script_object_set_death_protection(long object_index, bool preven
 	}
 }
 
-// Turns death protection on or off for each selected actor's unit or every creature in its swarm.
+// Turns the script's death protection flag on or off for each selected actor's unit or every creature in its swarm.
 // @retail 0x273200
 void ai_set_death_prevention(long ai_index, bool prevent_death)
 {
@@ -674,7 +674,7 @@ void ai_kill_selected_actors(long ai_index, bool silent)
 	}
 }
 
-// Spawns the selected squads or one actor at a starting location. Records the last selection spawned,
+// Requests spawning for the selected squads or a single starting location. Records the last selection requested,
 // using the squad for a single starting location.
 // @retail 0x273480
 void ai_spawn_selection(long ai_index)
@@ -2101,9 +2101,9 @@ CHECK_SIZE(s_ai_script_joint, 0x8c);
 CHECK_SIZE(s_ai_script_scene_role, 0x10);
 CHECK_SIZE(s_ai_script_scene, 0x18);
 
-// Hands the current command script to the first selected actor unless that actor already runs it.
+// Tries to hand the current command script to the first selected actor unless it is the current actor.
 // The transfer mode replaces the queue or puts the script at the front or back.
-// The current actor's script ends even if the selection finds no new actor.
+// The current actor's script gets the order to end even if the selection finds no new actor.
 // @retail 0x276860
 void command_script_transfer_to_actor(long ai_index, short mode)
 {
@@ -2234,7 +2234,7 @@ short ai_command_script_count(long ai_index)
 	return count;
 }
 
-// Sends the current actor to a script point and has it stop there.
+// Sets an order for the current actor to move to a script point and stop there.
 // The high word names the point set and the low word names the point.
 // @retail 0x276990
 void command_script_move_to_point(long point_reference)
@@ -2249,7 +2249,7 @@ void command_script_move_to_point(long point_reference)
 	}
 }
 
-// Sends the current actor to the nearest point in the specified set, measured in world space.
+// Sets an order for the current actor to move to the nearest point in the specified set, measured in world space.
 // The point named in the reference does not matter.
 // @retail 0x2769d0
 void command_script_move_to_nearest(long point_reference)
@@ -2435,7 +2435,8 @@ void command_script_approach_object(long object_index, real stop_distance, real 
 	}
 }
 
-/* Orders the current actor to follow the nearest player within the acquisition radius and waits for arrival. */
+/* Sets an order to follow the nearest player within the acquisition radius and makes the script wait for arrival
+   or loss of the target. */
 // @retail 0x276cc0
 void command_script_approach_nearest_player(real stop_distance, real acquisition_radius, real follow_radius)
 {

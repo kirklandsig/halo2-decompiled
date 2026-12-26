@@ -101,13 +101,13 @@ enum
 #define k_default_vertical_exit_height 0.92f
 #define k_unmeasured_path_distance k_real_max
 #define k_waypoint_radius_scale 1.2f
-#define k_turn_angle_scale 0.31830987334251404f
-#define k_climb_alignment 0.8660253882408142f
+#define k_turn_angle_scale 0.31830987f
+#define k_climb_alignment 0.8660254f
 #define k_vault_alignment 0.95f
 #define k_transition_reach_scale -1.3f
 #define k_turn_minimum_radii 0.11f
 #define k_turn_full_adjustment_radii 1.3f
-#define k_turn_adjustment_span 1.189999938f
+#define k_turn_adjustment_span 1.1899999f
 #define k_following_gap 2.0f
 #define k_inverse_following_gap 0.5f
 #define k_direct_perch_distance_squared 12.25f
@@ -866,7 +866,7 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 	return result;
 }
 
-// Chooses a launch speed and tries to jump to the target. The lowest jump class on the link sets the speed,
+// Chooses a launch speed and tries to jump to the target. The lowest jump class on the link sets the initial speed,
 // up to the character's limit. A forced jump or one without a mask starts at the character's own speed.
 // Low jumps can succeed without queuing a jump.
 // @retail 0x1f8160
@@ -1083,7 +1083,7 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 		velocity.xy = object->velocity.xy;
 		planar_normalize(&velocity);
 		// Opposing velocity gives one third speed, aligned velocity gives full speed.
-		velocity_scale = (dot_product2d_stepwise(current_facing, &velocity) + 2.0f) * 0.3333333432674408f;
+		velocity_scale = (dot_product2d_stepwise(current_facing, &velocity) + 2.0f) * 0.33333334f;
 	}
 
 	// Start slowing for turns at twice the approach radius.

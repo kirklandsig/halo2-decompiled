@@ -6,7 +6,7 @@
 #include "physics_globals.h"
 #include "physics_medium_masses.h"
 
-#define k_unit_sphere_volume_litres 118613.344f
+#define k_unit_sphere_volume_litres 118613.34f
 
 real g_physics_air_unit_mass;
 real g_physics_water_unit_mass;

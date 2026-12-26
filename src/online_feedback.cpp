@@ -25,8 +25,8 @@ enum
 /* set when the online service has new content; online_tasks.cpp does so when the check has finished */
 bool g_online_offering_has_unseen_downloads;
 
-// Sends feedback about the player identified by xuid. The feedback kind selects a service code.
-// The task closes itself after sending.
+// Requests feedback delivery about the player identified by xuid. The feedback kind selects a service code.
+// The task closes itself when it finishes, even on failure.
 // @retail 0x8d3d0
 void online_feedback_send(const XUID *xuid, DWORD controller_index, long feedback_kind)
 {

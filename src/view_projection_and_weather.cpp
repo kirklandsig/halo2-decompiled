@@ -106,8 +106,8 @@ enum
 
 #define k_weather_inactive_age -1.0f
 #define k_weather_minimum_speed_squared 9.99999905104687e-09f
-#define k_weather_fade_radius_squared 0.04000000283122063f
-#define k_weather_inverse_fade_radius_squared 24.999998092651367f
+#define k_weather_fade_radius_squared 0.040000003f
+#define k_weather_inverse_fade_radius_squared 24.999998f
 #define k_weather_alpha_scale 256.0f
 #define k_weather_opaque_white 0xffffffff
 
@@ -939,7 +939,7 @@ void layered_fog_update(void)
 
 	// Staggered start times give the four sheets different frames.
 	long i = 0;
-	real offsets[k_layered_fog_sheet_count] = { 0.0f, 0.7135000228881836f, 0.34220001101493835f, 0.579800009727478f };
+	real offsets[k_layered_fog_sheet_count] = { 0.0f, 0.7135f, 0.3422f, 0.5798f };
 	for (; i < k_layered_fog_sheet_count; ++i)
 	{
 		if (definition->frame_duration > 0.0f)

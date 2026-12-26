@@ -280,7 +280,7 @@ long looping_sound_new_attached(long tag_index, long object_index, short attachm
 // Disable automatic inlining for this wrapper in the original compiler.
 #pragma auto_inline(off)
 // Creates a looping sound at the given scale, on an object or as an ambient sound.
-// The caller controls when playback stops.
+// The caller can request that playback stop.
 // @retail 0x18a5a0
 long looping_sound_create(long tag_index, long object_index, real scale)
 {

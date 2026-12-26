@@ -22,7 +22,7 @@
 
 #define k_roll_angle_steps 254
 #define k_roll_angle_steps_real 254.f
-#define k_roll_angle_step_radians 0.024736950173974037f
+#define k_roll_angle_step_radians 0.02473695f
 
 // Tells whether the stream went past the end of its data or met an error.
 // @retail 0x1946f0

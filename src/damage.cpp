@@ -1443,8 +1443,9 @@ real damage_get_rider_multiplier(long rider_index, long vehicle_index, s_damage_
 }
 
 /* Requests an outright kill with the default kill damage from the game globals unless the body is
-   already depleted. The owner can be null. An unscored outright kill also skips notifying the parent.
-   The game sets kill_option_11 on some unscored kills but does not test the resulting flag here. */
+   already depleted or the default kill damage is missing. The owner can be null. An unscored outright
+   kill also skips notifying the parent. The game sets kill_option_11 on some unscored kills but does
+   not test the resulting flag here. */
 // @retail 0xdbfb0
 void damage_apply_default_kill(long object_index, s_damage_owner const *owner, bool suppress_reaction, bool unscored,
 	bool kill_option_11)

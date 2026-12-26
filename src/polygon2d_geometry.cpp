@@ -11,7 +11,7 @@
 #include "polygon2d_geometry.h"
 
 #define k_real_epsilon 0.0001f
-#define k_convex_hull_minimum_edge_length 0.000244140625f
+#define k_convex_hull_minimum_edge_length 0.00024414062f
 #define MAXIMUM_POLYGON_POINTS 48
 #define FLAG(bit) (1 << (bit))
 #define TEST_FLAG(flags, bit) (((flags) & FLAG(bit)) != 0)

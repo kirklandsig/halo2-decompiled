@@ -36,26 +36,26 @@ extern char const g_map_campaign_shared_path_literal[] = "scenarios\\shared\\sha
 extern char const g_map_shared_path_literal[] = "scenarios\\shared\\shared\\shared";
 
 /* Constants that other files copy into globals of their own when the game starts. */
-extern real const g_real_math_two_pi = 6.28318548f;
+extern real const g_real_math_two_pi = 6.2831855f;
 extern real const g_camera_secondary_axis_scale = 0.075f;
 extern real const g_real_math_lowest_float = -3.402823466e+38f;
 extern real const g_real_math_highest_float = 3.402823466e+38f;
-extern real const g_visibility_byte_fraction_scale = 0.00392156886f;
+extern real const g_visibility_byte_fraction_scale = 0.003921569f;
 extern real const g_placement_default_leaf_radius = 4.0f;
-extern real const g_math_degrees_to_radians = 0.0174532924f;
+extern real const g_math_degrees_to_radians = 0.017453292f;
 extern real const g_placement_default_search_radius = 40.0f;
-extern real const g_particle_immediate_impact_fraction = 0.166666672f;
-extern real const g_ai_inner_radial_angle = 0.52359879f;
-extern real const g_player_look_pitch_threshold = 0.261799395f;
-extern real const g_math_real_pi = 3.14159274f;
+extern real const g_particle_immediate_impact_fraction = 0.16666667f;
+extern real const g_ai_inner_radial_angle = 0.5235988f;
+extern real const g_player_look_pitch_threshold = 0.2617994f;
+extern real const g_math_real_pi = 3.1415927f;
 extern real const g_unit_animation_weight_scale = 0.0078125f;
 extern real const g_havok_mass_ratio_floor = 0.0625f;
-extern real const g_camera_first_person_fov_limit = 1.91986215f;
-extern real const g_view_fallback_horizontal_fov = 1.22173047f;
-extern real const g_sound_milliseconds_per_unit = 8.96470642f;
-extern real const g_character_flight_rest_threshold = 0.0349065848f;
-extern real const g_ai_forward_cone_half_angle = 0.052359879f;
-extern real const g_ai_outer_radial_angle = 0.959931076f;
+extern real const g_camera_first_person_fov_limit = 1.9198621f;
+extern real const g_view_fallback_horizontal_fov = 1.2217305f;
+extern real const g_sound_milliseconds_per_unit = 8.964706f;
+extern real const g_character_flight_rest_threshold = 0.034906585f;
+extern real const g_ai_forward_cone_half_angle = 0.05235988f;
+extern real const g_ai_outer_radial_angle = 0.9599311f;
 
 s_game_time_globals *g_game_time_globals;
 s_record_pool *g_object_headers;

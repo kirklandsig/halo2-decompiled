@@ -19,12 +19,12 @@
    The packed format holds 64 samples in 36 bytes. */
 const long g_sound_sample_rate_table[k_sound_sample_rate_count] = { 22050, 44100, 32000 };	/* per second */
 const real g_sound_inverse_channel_count_table[k_sound_channel_type_count] = { 1.0f, 0.5f, 1.0f };
-const real g_sound_samples_per_byte_table[k_sound_format_count] = { 0.5f, 1.77777779f, 0.5f, 0.5f, 1.0f };
+const real g_sound_samples_per_byte_table[k_sound_format_count] = { 0.5f, 1.7777778f, 0.5f, 0.5f, 1.0f };
 const long g_sound_block_size_table[k_sound_format_count] = { 2, 36, 2, 2, 1 };	/* bytes */
 const long g_sound_channel_count_table[k_sound_channel_type_count] = { 1, 2, 1 };
 
 // Divide the natural logarithm of two by the 1200 cents in an octave.
-#define k_sound_cents_to_exponent 0.000577622675f
+#define k_sound_cents_to_exponent 0.0005776227f
 
 /* A pitch in cents as a playback rate: 0 is 1 and 1200 is 2. */
 static inline real sound_pitch_to_rate(long pitch)

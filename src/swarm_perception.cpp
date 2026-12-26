@@ -9,7 +9,7 @@
 
 #define k_swarm_creature_attached_flag 1
 #define k_swarm_attached_distance_squared_scale 2.25f
-#define k_swarm_tracked_distance_squared_scale 0.36000001430511475f
+#define k_swarm_tracked_distance_squared_scale 0.36f
 
 // prop_ref_update_tracking supplies the sight point and position of the observing actor.
 struct s_swarm_observer_context

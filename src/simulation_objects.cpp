@@ -75,11 +75,11 @@ enum
 };
 
 #define k_object_scale_limit 10.0f
-#define k_object_scale_factor 12.699999809265137f
+#define k_object_scale_factor 12.7f
 #define k_body_vitality_minimum -1.0f
 #define k_body_vitality_factor 127.0f
 #define k_shield_vitality_limit 3.0f
-#define k_shield_vitality_factor 84.66666412353516f
+#define k_shield_vitality_factor 84.666664f
 
 enum
 {
@@ -91,9 +91,9 @@ enum
 	k_unit_smooth_acceleration = 1 << _unit_smooth_acceleration_bit
 };
 
-#define k_position_snap_distance 0.05000000074505806f
-#define k_saved_position_weight 0.550000011920929f
-#define k_current_position_weight 0.44999998807907104f
+#define k_position_snap_distance 0.05f
+#define k_saved_position_weight 0.55f
+#define k_current_position_weight 0.45f
 #define k_orientation_snap_angle 0.0001f
 #define k_current_rotation_weight 0.35f
 #define k_saved_rotation_weight 0.65f
@@ -569,7 +569,7 @@ bool simulation_unit_is_local_on_client(long unit_or_player_index, long fallback
 }
 
 // Tells whether a motion correction must skip steering a biped. A death animation or a hit on a lethal
-// region rules out steering. Body depletion alone rules it out only when the biped is on the ground.
+// region rules out steering. Body depletion alone rules it out only when biped_is_airborne returns false.
 // @retail 0xaa970
 bool biped_skips_steering(long object_index)
 {
@@ -715,7 +715,7 @@ void game_engine_globals_create_entity()
 	}
 }
 
-// Creates and announces the simulation entity for a group of breakable surfaces on the host.
+// Creates the simulation entity for a group of breakable surfaces on the host and queues it for replication.
 // @retail 0xa8e90
 void breakable_surface_group_create_entity(long slot)
 {

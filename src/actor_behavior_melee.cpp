@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Actors run up to their targets and strike them or leap at them. Three triggers enable aggressive pursuit.
-   Start at actor_behavior_melee_move and actor_behavior_leap_melee_move in the second half of the file. */
+   Start at actor_behavior_melee_move and actor_behavior_leap_melee_move. */
 
 #include "unit_request_dispatch.h"
 #include "string_handles.h"
@@ -57,7 +57,7 @@ enum
 #define k_unlimited_pursuit_distance k_real_max
 #define k_rear_strike_cosine -0.4f
 #define k_close_strike_distance 0.8f
-#define k_strike_facing_cosine 0.866025388f
+#define k_strike_facing_cosine 0.8660254f
 #define k_leap_retry_speed_margin 0.03f
 #define k_relative_speed_threshold 0.7f
 #define k_leap_strike_distance 0.5f

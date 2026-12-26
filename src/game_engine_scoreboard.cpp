@@ -350,7 +350,7 @@ void game_engine_record_betrayer(long player_index, long betrayer_player_index)
 	}
 }
 
-// Tells whether a dead player can still ask to boot the betrayer and returns the betrayer's index if so.
+// Tells whether a dead player's betrayal prompt is active and returns the betrayer's index if so.
 // The first qualifying check starts the prompt. Its start time stays set even after timeout until
 // the victim respawns or the betrayer no longer qualifies.
 // @retail 0x162c50

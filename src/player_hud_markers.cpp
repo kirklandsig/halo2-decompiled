@@ -68,8 +68,9 @@ static inline long player_marker_get_font_height(long font)
 	return result;
 }
 
-// Builds a player marker for hud_marker_draw_list at the unit's head. Without a unit, it uses the last
-// death position if a death marker is available and has a nonzero duration. Otherwise it returns false.
+// Builds a player marker for hud_marker_draw_list at the unit's head or first node if the head marker is missing.
+// Without a unit, it uses the last death position if a death marker is available and has a nonzero duration.
+// Otherwise it returns false.
 // @retail 0x162550
 bool player_marker_build(long player_index, s_marker_list *list)
 {

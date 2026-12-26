@@ -2082,8 +2082,8 @@ extern s_hs_builtin_signature const g_hs_object_fade_signature =
 	{ _hs_type_object, _hs_type_real, _hs_type_real }
 };
 
-// [72] Controls whether physics runs when the object detaches.
-// The stored setting disables physics on detachment, so the argument is inverted.
+// [72] Controls whether detachment can add the object back to the physics world.
+// The stored setting skips that step, so the argument is inverted.
 // @retail 0x2a1b50
 void __stdcall hs_enable_physics_on_detach(short function_index, long thread_index, bool initialize)
 {
@@ -2331,7 +2331,7 @@ extern s_hs_builtin_signature const g_hs_missing_marker_count_signature =
 	{ _hs_type_object, _hs_type_string_id }
 };
 
-/* [84] Damages a named region by a fraction of its vitality. Region damage can delete the whole object. */
+/* [84] Damages a named region by a fraction of its vitality. Region damage can request deletion of the whole object. */
 // @retail 0x2a1f40
 void __stdcall hs_evaluate_region_damage(short function_index, long thread_index, bool initialize)
 {
@@ -7943,7 +7943,7 @@ extern s_hs_builtin_signature const g_hs_command_wait_signature =
 	{ _hs_type_real }
 };
 
-/* [403-405] Starts or stops the actor's fire with or without a target. Starting fire at an object
+/* [403-405] Sets or clears the actor's request to fire with or without a target. Requesting fire at an object
    or point other than NONE sets the aim target and clears the separate look target. */
 // @retail 0x2a76f0
 void __stdcall hs_command_set_firing(short function_index, long thread_index, bool initialize)
@@ -8207,9 +8207,9 @@ extern s_hs_builtin_signature const g_hs_command_stop_sound_signature =
 	{ _hs_type_sound }
 };
 
-/* [415, 416] Starts or stops a scripted animation on the actor's unit. Starting it waits for a multiple
-   of the animation length or zero ticks if playback fails. A negative tick count never expires.
-   Stopping the animation leaves the script free to continue. */
+/* [415, 416] Starts a scripted animation on the actor's unit or stops a scripted base animation.
+   Starting it waits for a multiple of the time left in the scripted base animation or zero ticks if playback fails.
+   A negative tick count never expires. Stopping the animation leaves the script free to continue. */
 // @retail 0x2a7c60
 void __stdcall hs_command_play_animation(short function_index, long thread_index, bool initialize)
 {
@@ -9045,7 +9045,8 @@ extern s_hs_builtin_signature const g_hs_camera_predict_point_signature =
 	{ _hs_type_cutscene_camera_point }
 };
 
-// [456] Switches the camera to the specified unit's first-person view. A missing unit leaves the camera unchanged.
+// [456] Requests the specified unit's first-person view from the scripted camera.
+// A missing unit leaves the camera unchanged.
 // @retail 0x2a8b80
 void __stdcall hs_camera_use_first_person(short function_index, long thread_index, bool initialize)
 {
@@ -9592,7 +9593,7 @@ extern s_hs_builtin_signature const g_hs_player_has_turned_right_signature =
 	_hs_type_boolean, 0, hs_player_has_turned_right, NULL, 0
 };
 
-// [495, 496] Tests whether the player has looked or moved since the last action reset.
+// [495, 496] Tests whether the game has recorded look or movement input since the last action reset.
 // Any direction counts, even if the player later reversed it.
 // @retail 0x2a9340
 void __stdcall hs_player_has_looked(short function_index, long thread_index, bool initialize)
@@ -10084,7 +10085,7 @@ extern s_hs_builtin_signature const g_hs_game_shared_campaign_signature =
 	_hs_type_boolean, 0, hs_game_is_campaign_shared, NULL, 0
 };
 
-// [570] Returns flag130 from the current game options in any game mode.
+// [570] Returns script_flag_570 from the current game options in any game mode.
 // @retail 0x2a9a70
 void __stdcall hs_game_get_script_flag(short function_index, long thread_index, bool initialize)
 {
@@ -10754,7 +10755,7 @@ extern s_hs_builtin_signature const g_hs_vehicle_fixed_motion_signature =
 	{ _hs_type_vehicle, _hs_type_boolean }
 };
 
-// [622] Returns the vehicle's unknown3ac field, or zero if there is no vehicle.
+// [622] Returns the vehicle's script_query_value field, or zero if there is no vehicle.
 // Detaching vehicle physics clears the field.
 // @retail 0x2aa4c0
 void __stdcall hs_vehicle_get_script_value(short function_index, long thread_index, bool initialize)

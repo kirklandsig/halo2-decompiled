@@ -248,8 +248,8 @@ bool simulation_view_get_connection_statistics(c_simulation_view *view,
 // Both calls stay out of line here, as in the original's code.
 #pragma inline_depth(0)
 // Sets up the player's record in the world and selects where the player's actions come from.
-// Resets the camera for a local player. A distributed client forwards its own actions and gets remote
-// controls from the host.
+// Resets a local player's camera if players control the cameras. A distributed client forwards its own
+// controls and gets remote controls from the host.
 // @retail 0x694c0
 void simulation_world_add_player(c_simulation_world_state *world, long player_index)
 {
@@ -605,8 +605,8 @@ void simulation_world_update_queue_clear(c_simulation_world_state *world)
 	world->first_queued_update = 0;
 }
 
-// Adds a copy of the tick update to the end of the queue. If allocation fails, compacts the heap
-// and tries once more. Returns false and leaves the queue unchanged if the retry fails.
+// Adds a copy of the tick update to the end of the queue. If allocation fails, asks the allocator to release
+// empty spans and tries once more. Returns false and leaves the queue unchanged if the retry fails.
 // @retail 0x6ab90
 bool simulation_world_update_queue_push(c_simulation_world_state *world, const s_simulation_block_data *data)
 {
@@ -1657,7 +1657,7 @@ bool simulation_update_read_from_buffer(void *block, byte *source, long size)
 }
 
 // Gives local players' actions to their simulation controllers or, on a synchronous client, sends them
-// to the authority. Each bit of mask selects the action at the same local user slot.
+// to the authority once synchronized. Each bit of mask selects the action at the same local user slot.
 // @retail 0x69040
 void simulation_world_submit_local_actions(c_simulation_world_state *world, s_player_action *actions, dword mask)
 {
@@ -1716,9 +1716,9 @@ static __forceinline void handle_table_enable(c_replication_entity_channel *tabl
 	table->can_send = true;
 }
 
-// Advances a client's join by starting entity replication or sending the synchronous game state.
-// Reports the join complete once the required data is delivered and the client knows every confirmed player.
-// A failed send at the retry limit fails the view.
+// Advances a client's join by enabling entity replication or queuing the synchronous game state.
+// Reports the join complete once no required entities or queued chunks remain and the client knows
+// every confirmed player. A failed attempt to queue the game state at the retry limit fails the view.
 // @retail 0x6a040
 long simulation_world_advance_view_join(c_simulation_world_state *world, c_simulation_view *view)
 {

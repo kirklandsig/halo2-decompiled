@@ -16,7 +16,7 @@ enum
 		k_spherical_harmonics_maximum_order * k_spherical_harmonics_maximum_order
 };
 
-#define k_spherical_harmonics_pi 3.14159265f
+#define k_spherical_harmonics_pi 3.1415927f
 
 #define k_directional_light_pi 3.141593f
 #define k_linear_light_normalization 0.75f

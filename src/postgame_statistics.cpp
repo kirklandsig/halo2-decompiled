@@ -186,7 +186,7 @@ enum
 
 /* the pale tone of a team's color in which the team's row is written */
 #define k_team_text_saturation 0.20833333f
-#define k_team_text_brightness 0.79166669f
+#define k_team_text_brightness 0.7916667f
 
 /* The rows in use of g_postgame_players and of g_postgame_teams. Joining a player outside the session sets
    both to 0. */
@@ -1094,8 +1094,8 @@ void c_postgame_team_standings_list::fill_row(c_ui_widget *item, long row)
 }
 
 /* Writes the player's name, place, score and the two statistics that postgame_statistics_build_rows chose
-   for the game type. Only Slayer's average life is written as minutes and seconds. The equal branches for
-   each game type are written this way to match the original's code. */
+   for the game type. Of those two statistics, only Slayer's average life is written as minutes and seconds.
+   The equal branches for each game type are written this way to match the original's code. */
 // @retail 0x2342e9
 void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 {

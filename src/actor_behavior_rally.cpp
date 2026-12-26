@@ -435,7 +435,7 @@ s_slot_handler_0 g_actor_behavior_crouch_trigger =
 static c_slot_mask_initializer actor_crouch_trigger_initialize_mask(
 	g_actor_behavior_crouch_trigger.mask, g_actor_behavior_crouch_trigger_mask);
 
-// Tries to plan a grenade throw at a target on foot after the cooldown and chance checks.
+// Tries to plan a grenade throw at a target outside a vehicle after the cooldown and chance checks.
 // Scales the chance before converting it to a per-tick probability. Frequent grenades bypass the cooldown
 // and use a fixed chance each tick.
 // @retail 0x1ae680

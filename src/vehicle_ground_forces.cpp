@@ -45,7 +45,7 @@ enum
 #define k_bank_steering_scale 0.31830987f
 #define k_bank_dead_zone 0.1f
 #define k_slope_step_threshold 0.001f
-#define k_last_point_rate_bonus 0.10000002384185791f
+#define k_last_point_rate_bonus 0.100000024f
 #define k_hover_noise_base_rate 0.9f
 #define k_hover_noise_rate 0.3f
 #define k_hover_noise_phase_step 42.0f

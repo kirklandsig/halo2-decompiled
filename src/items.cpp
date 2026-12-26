@@ -809,7 +809,7 @@ CHECK_OFFSET(s_item_impact, material_type, 0x24);
 CHECK_OFFSET(s_item_impact, normal, 0x28);
 CHECK_OFFSET(s_item_impact, breakable_index, 0x59);
 
-// Plays the material effect and the item's own impact sound, scaling both with impact speed.
+// Plays the material effect and the item's own impact sound, scaling the sounds with impact speed.
 // When two objects collide, the smaller impact sound size selects the material effect.
 // @retail 0x10c880
 void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_impact const *impact, point3f const *point)

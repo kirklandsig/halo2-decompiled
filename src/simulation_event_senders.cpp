@@ -414,7 +414,7 @@ void __stdcall simulation_event_send_vehicle_board(long unit_index)
 }
 
 // Tells the host the type, origin and direction of a grenade released by a local player's unit.
-// Checks the unit's current grenade selection but sends the type saved when the throw began.
+// Checks the unit's current grenade selection but sends the type saved when the grenade was created in hand.
 // @retail 0xa91c0
 void simulation_event_request_grenade_release(long unit_index, short grenade_type, point3f const *origin, vector3f const *direction)
 {

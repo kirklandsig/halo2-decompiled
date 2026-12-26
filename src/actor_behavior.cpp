@@ -478,8 +478,8 @@ s_slot_handler_1 g_actor_behavior_default =
 	actor_behavior_choose_prioritized, (long)NUMBEROF(g_actor_behavior_default_child_table), g_actor_behavior_default_child_table
 };
 
-// Sends the retreating actor to its firing position or holds it still without a destination.
-// If the route fails, the actor may give up its claim and ask for a different firing position.
+// Sets a firing position goal for the retreating actor when it can update its path, or requests a hold
+// without a destination. If the route fails, the actor may give up its claim and ask for a different firing position.
 // @retail 0x1b0110
 void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *slot)
 {
@@ -529,8 +529,9 @@ static inline real actor_behavior_distance_squared3d(point3f const *from, point3
 	return dz * dz + dy * dy + dx * dx;
 }
 
-// Sets the actor's controls for a visit to a fallen ally. The actor stops inside the visit radius.
-// Close to the destination, it marks arrival, faces the body and requests a line once.
+// Sets the actor's controls for a visit to a fallen ally. The actor requests a hold inside the visit radius.
+// Close to the destination, if it has a reference to the body, it marks arrival, requests aim and gaze
+// toward the body and requests a line once.
 // @retail 0x1b3c60
 void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *slot)
 {
@@ -833,6 +834,7 @@ void actor_behavior_record_deployed_weapon(long actor_index, long deployed_weapo
 }
 
 // Gives the keep distance behavior high priority when close approach is enabled.
+// In a game build the actor also needs a target.
 // @retail 0x1c1590
 short __stdcall actor_behavior_keep_distance_priority(long actor_index)
 {

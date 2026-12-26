@@ -972,9 +972,9 @@ void player_request_healing_flash(long player_index)
 			request.color.alpha = 1.0f;
 			request.type = _healing_flash;
 			request.priority = k_pickup_flash_priority;
-			request.color.rgb.i = 0.9176470041275024f;
-			request.color.rgb.j = 0.9176470041275024f;
-			request.color.rgb.k = 0.9176470041275024f;
+			request.color.rgb.i = 0.917647f;
+			request.color.rgb.j = 0.917647f;
+			request.color.rgb.k = 0.917647f;
 			player_request_screen_flash(player->user_index, &request);
 		}
 	}
@@ -2497,7 +2497,7 @@ enum
 
 #define k_outside_world_grace_seconds 0.5f
 #define k_teleporter_warning_seconds 3.0f
-#define k_teleporter_warning_scale 0.3333333432674408f
+#define k_teleporter_warning_scale 0.33333334f
 
 struct s_teleport_effect_settings
 {

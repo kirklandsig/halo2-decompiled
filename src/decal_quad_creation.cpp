@@ -115,8 +115,8 @@ long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation
 					// The vertices. lightmap_get_collision_color always returns false, so the luminance stays 1.
 					if ((definition->layer == _decal_layer_before_lights || definition->layer == _decal_layer_after_lights) &&
 						lightmap_get_collision_color(placement, &attributes.color))
-						luminance = attributes.color.red * 0.29899999499320984f + attributes.color.blue * 0.11400000005960464f +
-							attributes.color.green * 0.5870000123977661f;
+						luminance = attributes.color.red * 0.299f + attributes.color.blue * 0.114f +
+							attributes.color.green * 0.587f;
 					short point_index = 0;
 					if (point_index < polygons->vertex_count)
 					{

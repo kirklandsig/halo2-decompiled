@@ -328,7 +328,7 @@ CHECK_SIZE(s_character_idle_animation_settings, 0xc);
 CHECK_OFFSET(s_character_idle_animation_settings, minimum_delay, 4);
 CHECK_OFFSET(s_character_idle_animation_settings, maximum_delay, 8);
 
-// Requests idle animations at random intervals outside vehicles and stops an idle when it is no longer allowed.
+// Requests idle animations at random intervals outside vehicles and tries to stop an idle when it is no longer allowed.
 // An idle already playing can continue into movement with permission to idle at rest.
 // @retail 0x1f3640
 void actor_update_idle_animation(long actor_index)

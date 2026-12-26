@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The packet link routes game data and voice to connections. The message gateway uses a separate endpoint
-   for out-of-band packets. The link tracks payload bytes and estimates wire traffic in both directions.
+/* The packet link routes game data to connections and voice to the voice channels.
+   The message gateway uses a separate endpoint for out-of-band packets.
+   The link tracks payload bytes and estimates wire traffic in both directions.
    Start at network_link_receive, at the end. */
 
 #include "base_definitions.h"
@@ -557,7 +558,8 @@ void network_link_send_out_of_band(c_packet_link *link, s_bitstream const *strea
 
 // Sends game data, voice or both to the connection's peer.
 // Each end of a loopback connection sends to the other end's receiving port.
-// size_out receives the wire size estimate even if the send fails.
+// size_out receives zero if the connection is unusable or either part exceeds its buffer.
+// Otherwise it receives the wire size estimate even if the send fails.
 // @retail 0x931a0
 void network_link_send_connection_packet(c_packet_link *link, long connection_index, s_bitstream const *stream,
 	long extra_size, void const *extra, long *size_out)

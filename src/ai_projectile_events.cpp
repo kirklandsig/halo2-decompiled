@@ -38,9 +38,9 @@ struct s_ai_projectile_event_search
 
 CHECK_SIZE(s_ai_projectile_event_search, 0x34);
 
-// Alerts nearby AI to audible projectile impacts and explosions. Nearby repeats of the same kind
-// are averaged through the first second without another alert. Later repeats replace the position
-// and dispatch again. The original sound type and creation time stay fixed.
+// Dispatches projectile impacts and explosions to nearby AI with a hearing test. Nearby repeats of the same kind
+// are averaged through the first second without another dispatch. Later repeats replace the position
+// and dispatch again while the entry is live. The original sound type and creation time stay fixed.
 // @retail 0x1ca690
 void __stdcall ai_report_projectile_event(long projectile_index, point3f const *event_position,
 	short event_kind, short noise_type, long unused)

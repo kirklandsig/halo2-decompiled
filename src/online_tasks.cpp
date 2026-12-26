@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Creates, updates and closes requests to the online service and lets callers poll their status. Also keeps
+/* Allocates task slots, updates and closes online service requests and lets callers poll their status. Also keeps
    the logon status, reports the user's state and receives notifications. The wait screen gets its titles and
    descriptions here. Start at online_tasks_update, at the end. */
 

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* King of the Hill tracks who stands inside the active hill and how long each player stays.
-   The host announces changes of control and moves the hill when the variant's timer expires.
+/* King of the Hill tracks who stands inside the active hill and keeps a timer for each player.
+   The host announces changes of control and tries to move the hill when the variant's timer expires.
    Start at c_hill_game_engine::update, at the end. The polygon and scoring rules are in hill_and_territories.cpp. */
 
 #include <string.h>
@@ -124,7 +124,7 @@ bool c_hill_game_engine::initialize_for_map()
 	return true;
 }
 
-// Starts the round at the initial hill and sets the timer for the first move.
+// Selects the initial hill for the round and sets the timer for the first move.
 // The variant gives the move interval in seconds. Zero keeps the hill in place.
 // @retail 0x2bd200
 bool c_hill_game_engine::prepare_round()
@@ -201,7 +201,7 @@ void c_hill_game_engine::draw_player_hud(long local_player)
 	}
 }
 
-// Counts consecutive ticks inside the hill and resets the player's timer outside it or during the finish countdown.
+// Increments the player's timer inside the hill and resets it outside the hill or during the finish countdown.
 // Distributed clients keep the timer at zero and use the host's occupant mask.
 // @retail 0x2bd2c0
 void c_hill_game_engine::update_player(long player_index)

@@ -80,7 +80,7 @@ c_havok_page_pool_allocator::c_havok_page_pool_allocator()
 }
 
 // Reports free space on the current page and the fraction of the whole runtime pool in use.
-// Free space includes current_page_end. The fraction counts live blocks on all pages.
+// Free space includes current_page_end. The fraction counts bytes in live blocks on all pages.
 // @retail 0x22cb00
 void havok_runtime_pool_get_statistics(c_havok_abstract_allocator *memory, s_physics_pool_statistics *statistics)
 {

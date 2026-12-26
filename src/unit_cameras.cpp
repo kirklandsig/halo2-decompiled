@@ -43,7 +43,7 @@ enum
 #define k_camera_fov_blend_seconds 0.18f
 #define k_camera_follow_blend_seconds 0.5f
 #define k_camera_look_blend_seconds 0.4f
-#define k_camera_pitch_limit 1.57079637f
+#define k_camera_pitch_limit 1.5707964f
 
 #define CAMERA_SEATS(definition) ((s_unit_seat_definition *)(definition)->unit.seats.address)
 
@@ -446,8 +446,8 @@ void camera_get_follow_view(long unit_index, point3f *position, vector3f *forwar
 }
 
 // Builds the following camera command from the player's view angles and the camera track.
-// Pitch selects the track point that supplies the distance and offset. Changes to the target,
-// offset and orientation blend on separate timers.
+// Pitch selects the track point that supplies the distance and offset. Target changes use the
+// common blend timer. Offset and orientation can use separate timers.
 // @retail 0x23cbb0
 void __stdcall camera_follow_update(void *state, void *input, s_observer_command *output)
 {

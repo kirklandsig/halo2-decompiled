@@ -311,7 +311,8 @@ void player_reset_weapon_selection(long player_index)
 }
 
 // Records whether any player is dead and whether all players are dead.
-// A player waiting for an initial spawn still counts as alive.
+// A player waiting for an initial spawn still counts as alive. In the port, a player with only a kept unit
+// who is past the initial spawn counts as neither alive nor dead.
 // @retail 0x152340
 void players_update_dead_flags(void)
 {
@@ -759,7 +760,7 @@ void player_interaction_consider_vehicle(long object_index, long player_index, s
 
 // Saves each player's weapons and grenades for the next level in the loadout selected by the first starting
 // location. Seated players keep only the two most recently readied weapons and their grenades.
-// A player without a unit loses the selected loadout.
+// The port uses the kept unit if there is no current unit. A player without either loses the selected loadout.
 // @retail 0x152660
 void players_save_loadouts(s_game_options *options)
 {
@@ -944,8 +945,8 @@ static __forceinline bool unit_pickup_request(long unit_index, long weapon_index
 	return unit_request_dispatch(unit_index, &request);
 }
 
-// Requests that the target vehicle turn upright, locally or through the host. Returns false without
-// a valid flip offer and true once the request is made, even if the vehicle refuses.
+// Tries to request that the target vehicle turn upright, locally or through the host. Returns false without
+// a valid flip offer and true with one, even if the client sends no request or the vehicle refuses.
 // @retail 0x151c10
 bool player_interaction_flip_vehicle(long player_index, s_target_candidate *candidate)
 {

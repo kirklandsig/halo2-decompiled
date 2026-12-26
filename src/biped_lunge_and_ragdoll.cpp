@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// Computes a biped's melee lunge and the motion and support of a fallen body until it can become a ragdoll.
-// Start at biped_lunge_update_velocity for lunges and biped_ragdoll_update_support for fallen bodies.
+// Computes a biped's melee lunge and the motion and support of a fallen body.
+// Start at biped_lunge_update_velocity for lunges, biped_ragdoll_update_motion for fallen body motion
+// and biped_ragdoll_update_support for ground contact.
 // Also manages the map's kill volumes and tests objects against them in kill_volume_is_object_inside.
 
 #include "biped_lunge_and_ragdoll.h"

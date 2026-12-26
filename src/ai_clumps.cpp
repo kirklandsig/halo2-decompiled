@@ -69,13 +69,13 @@ enum
 #define k_heavy_loss_fraction 0.8f
 #define k_clump_default_range 50.0f
 #define k_prop_distance_limit_squared 2500.0
-#define k_known_prop_range_fraction 0.6666666865348816f
-#define k_new_prop_range_fraction 0.3333333432674408f
+#define k_known_prop_range_fraction 0.6666667f
+#define k_new_prop_range_fraction 0.33333334f
 #define k_priority_pruning_weight 5.0f
 #define k_inactive_pruning_base 8.0f
-#define k_inactive_pruning_weight 10.100000381469727f
-#define k_inactive_pruning_rate 0.0033333334140479565f
-#define k_alertness_pruning_scale 0.3333333432674408f
+#define k_inactive_pruning_weight 10.1f
+#define k_inactive_pruning_rate 0.0033333334f
+#define k_alertness_pruning_scale 0.33333334f
 #define k_alertness_pruning_weight 2.0f
 
 void clump_release_group(long clump_index);
@@ -2089,7 +2089,7 @@ void clump_on_object_deleted(long object_index)
 }
 
 // Updates the clump's props with the units' targeting flags and the latest shared observations.
-// For noticed props with shared observations, such as bodies, the clump updates the sighting for all members.
+// For noticed props with shared observations, such as bodies, the clump updates its shared sighting.
 // @retail 0x26a210
 void clump_refresh_prop_states(long clump_index)
 {

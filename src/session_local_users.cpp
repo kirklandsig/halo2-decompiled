@@ -1133,7 +1133,8 @@ extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
 // Calculates the minimum, maximum and trimmed mean latency from the remote machines' probe results.
-// Each machine contributes its median round-trip time, within limits. The mask also includes the local machine.
+// Each remote machine with a valid result contributes its median round-trip time, within limits.
+// The mask also includes the local machine.
 // @retail 0x64480
 void network_session_get_member_latency(c_network_game_session *session, s_session_member_latency *latency)
 {
@@ -1246,7 +1247,7 @@ static void network_session_interface_update_local_properties(c_network_game_ses
 #define ASSIGNED(session, index) ((const s_player_properties *)(session)->players[index].assigned_properties)
 
 // The host updates player settings when the roster or game rules change.
-// It keeps assigned names and chooses unique names for players who request a name before they have one.
+// It keeps assigned names and tries to choose unique names for players who request a name before they have one.
 // @retail 0x65cb0
 void network_session_interface_update_player_properties(c_network_game_session *session)
 {

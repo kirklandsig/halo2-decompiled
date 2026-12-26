@@ -10,8 +10,8 @@ enum
 	k_friction_result_index = 6
 };
 
-#define k_pi 3.1415927410125732f
-#define k_two_pi 6.2831854820251465f
+#define k_pi 3.1415927f
+#define k_two_pi 6.2831855f
 
 // The seven result slots cover two alignment rows, one angle limit, three pivot rows and friction.
 // @retail 0x313810

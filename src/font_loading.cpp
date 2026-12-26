@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Loads the game's fonts and decodes character pixels for the font cache. Start at fonts_initialize in
-   font_table_startup.cpp. A change of font table or language calls for a fresh copy from disc to the utility
-   drive. Background reads load the font headers and their kerning pairs. */
+   font_table_startup.cpp. A change in the font table's timestamp or the selected table's language calls for
+   a fresh copy from disc to the utility drive. Background reads load the font headers and their kerning pairs. */
 
 #include "font_loading_storage.h"
 #include "base_definitions.h"

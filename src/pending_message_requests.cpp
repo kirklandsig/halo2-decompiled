@@ -150,8 +150,8 @@ static __forceinline void request_flags_set_to(word *flags, word mask, bool is_s
 		*flags &= ~mask;
 }
 
-// Records the result of the transfer and notifies the owner. A quick retry may already be queued
-// when the owner accepts or rejects the result.
+// Records the result of the transfer and notifies the owner if the corresponding callback is present.
+// A quick retry may already be queued when the owner accepts or rejects the result.
 // @retail 0x81050
 void pending_message_request_finish(s_pending_request *request, long result)
 {

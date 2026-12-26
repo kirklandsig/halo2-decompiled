@@ -103,8 +103,8 @@ PRIVATE inline bool fixup_element_is_busy(s_fixup_element *element)
 	return busy;
 }
 
-// Tells whether the graphics device still uses any of the block's vertex buffers.
-// A single busy buffer keeps the entire block in the cache.
+// Tells whether the graphics device reports any of the block's vertex buffers as busy.
+// A single busy result keeps a recently used linked block in the cache. The port waits and reports false.
 // @retail 0x223d80
 bool fixup_group_is_busy(s_fixup_group *group, byte *base)
 {

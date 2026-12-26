@@ -52,13 +52,13 @@ enum
 	k_target_score_max_code = 15
 };
 
-#define k_yaw_step 0.00076708407f
+#define k_yaw_step 0.0007670841f
 #define k_pitch_step 0.0015343555f
 #define k_throttle_step 0.06666667f
 #define k_pressure_step 0.032258064f
 #define k_target_score_step 0.06666667f
-#define k_yaw_codes_per_radian 1303.6380615234375f
-#define k_pitch_codes_per_radian 651.739501953125f
+#define k_yaw_codes_per_radian 1303.6381f
+#define k_pitch_codes_per_radian 651.7395f
 #define k_throttle_scale 15.0f
 #define k_pressure_scale 31.0f
 #define k_target_score_scale 15.0f

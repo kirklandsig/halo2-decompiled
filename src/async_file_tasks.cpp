@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The file operations of the asynchronous task queue (async.cpp): open, read, write, copy, resize, size,
-   flush and close. Each has a callback and a function that queues it. Long transfers go in steps to leave
-   room for more urgent tasks. async_task_should_run_before orders reads within a priority for the queue. */
+   flush and close. Each has a callback and a function that queues it. Long positioned reads, writes and copies
+   go in steps to leave room for more urgent tasks. async_task_should_run_before orders reads within a priority
+   for the queue. */
 
 #include "base_definitions.h"
 #include "async.h"

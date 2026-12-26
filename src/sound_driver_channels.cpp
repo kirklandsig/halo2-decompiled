@@ -82,7 +82,7 @@ enum
 #define k_eq_exponent_per_db 0.115129255f
 #define k_eq_coefficient_scale 8192.0f
 #define k_device_pitch_steps_per_octave_real 4096.0f
-#define k_pitch_log_two 0.693147182f
+#define k_pitch_log_two 0.6931472f
 #define k_impulse_curve_step 0.001f
 #define k_impulse_sample_scale 255.0f
 #define k_lfo_pitch_scale 128.0f
@@ -106,7 +106,7 @@ enum
 	k_pitch_oscillator = 1
 };
 #define k_lfo_delay_steps_per_second 1500.0f
-#define k_lfo_steps_per_hertz 43.69066619873047f
+#define k_lfo_steps_per_hertz 43.690666f
 
 void __stdcall sound_driver_stream_callback(LPVOID stream_context, LPVOID completed_chunk, DWORD status);
 
@@ -472,7 +472,8 @@ public:
 };
 #undef c_wma_codec_release_view
 
-// Shuts down the sound driver. It stops playback before releasing the streams, voices, sound device and WMA decoder.
+// Shuts down the sound driver. It stops all channels before releasing the streams, voices and sound device.
+// Stopping a WMA channel releases its decoder.
 // @retail 0x21eae0
 void sound_driver_dispose(void)
 {
@@ -894,12 +895,12 @@ PRIVATE __forceinline long sound_submix_gain_to_volume(real gain)
 }
 
 // Sector endpoints in radians. Each speaker covers half a turn, repeated across the wrap.
-#define k_sector_45_degrees 0.785398185f
+#define k_sector_45_degrees 0.7853982f
 #define k_sector_135_degrees 2.3561945f
-#define k_sector_225_degrees 3.92699099f
-#define k_sector_315_degrees 5.49778748f
-#define k_sector_360_degrees 6.28318548f
-#define k_inverse_sector_width 0.318309873f
+#define k_sector_225_degrees 3.926991f
+#define k_sector_315_degrees 5.4977875f
+#define k_sector_360_degrees 6.2831855f
+#define k_inverse_sector_width 0.31830987f
 
 enum
 {

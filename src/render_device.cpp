@@ -3752,7 +3752,7 @@ typedef long (__stdcall *visibility_draw_callback)(s_visibility_slot *slot, byte
 void __stdcall visibility_slots_draw(long view_index, dword mask, long const *indices, long count, bool query, visibility_draw_callback draw);
 long __stdcall lens_flare_draw_test_quad(s_visibility_slot *slot, s_lens_flare_record const *record);
 
-#define k_square_root_of_two 1.4142135381698608f
+#define k_square_root_of_two 1.4142135f
 
 // Draws the quad that tests whether a lens flare is visible and returns its area in pixels.
 // @retail 0x2e540
@@ -5095,7 +5095,8 @@ enum
 /* One of the four variants of a pass, read by its offset to match the original's code */
 #define SCREEN_EFFECT_VARIANT(pass, field) (((signed char const *)(pass))[offsetof(s_screen_effect_pass, field)])
 
-// Draws a screen effect. Each usable pass draws the grid in strips with its shader, then applies its blurs.
+// Draws a screen effect. Each usable pass draws the grid in strips with its shader, then applies the blurs
+// whose required weights are nonzero.
 // Saves all four weights even without a tag. The first two weights select the shader variant.
 // The while loops match the original's code.
 // @retail 0x2d140
@@ -6065,7 +6066,7 @@ PRIVATE __forceinline void text_convert_escapes(word const *text, dword *out)
 }
 
 // Replaces a string's escapes and draws it with the given clip, scale and tint. The style supplies the shadow.
-// If supplied, position receives the final x and baseline.
+// If supplied, position receives the final x and baseline when text layout runs.
 // @retail 0x1fa50
 void text_draw_string(short_rectangle2d const *bounds, word const *string, void const *clip,
 	void const *position, long line_gap, real scale, long color, void const *shadow)
@@ -6185,7 +6186,7 @@ void lens_flare_draw_glow(long tag, point3f const *position)
 	vector3d_from_points3d(&g_frame_storage.camera.position, position, &direction);
 	vector3f_normalize_get_length(&direction);
 	real dot = dot3f_kij(&direction, &g_frame_storage.camera.forward);
-	real strength = PIN((dot - 0.7071067690849304f) * 3.4142134189605713f, 0.0f, 1.0f);
+	real strength = PIN((dot - 0.70710677f) * 3.4142134f, 0.0f, 1.0f);
 	// The square of the glow: the place of the light, moved to the far distance, on the screen
 	real scale = g_frame_storage.camera.far_distance / dot;
 	point3f projected;
@@ -6874,7 +6875,7 @@ void __stdcall screen_effects_draw(bool show_lens_flares, bool draw_bloom)
 				brightness_threshold = (g_render_view_storage.view_context.brightness_threshold - brightness_threshold) * g_render_view_storage.view_context.gamma_weight + brightness_threshold;
 				strength = (g_render_view_storage.view_context.bloom_strength - strength) * g_render_view_storage.view_context.gamma_weight + strength;
 			}
-			render_filter_bloom(3.992000102996826f, brightness_threshold, strength, 0.25f, 0.0f, true, g_frame_parameters.mode == _frame_mode_without_lens_flares);
+			render_filter_bloom(3.992f, brightness_threshold, strength, 0.25f, 0.0f, true, g_frame_parameters.mode == _frame_mode_without_lens_flares);
 		}
 	}
 	draw_filter_entries();

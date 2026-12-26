@@ -16,7 +16,7 @@ enum
 };
 
 /* Scale the high half of the seed to [0, 1] for both random values and periodic offsets. */
-#define k_object_random_scale 0.000015259021893143654f
+#define k_object_random_scale 0.000015259022f
 
 /* Requires a live object index. Writes the value and returns whether it is on. Script blends come first,
    then constants (an empty name means one, constant zero is off), type callbacks and the last matching

@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* The formation behavior gathers actors in assigned places and lets them advance together behind a leader.
+/* The formation behavior gathers actors in assigned places and lets them advance together with a leader.
    Start at actor_behavior_formation_move, at the end. */
 
 #include "base_definitions.h"

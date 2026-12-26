@@ -24,7 +24,7 @@ screen_load_proc c_progress_screen::get_load_proc()
 	return progress_screen_load;
 }
 
-// Opens a progress screen for a task and gives the poll and optional cleanup callbacks the same context.
+// Queues a progress screen for a task and gives the poll and optional cleanup callbacks the same context.
 // The screen ignores the poll's error and never displays string_handle.
 // @retail 0x2acab4
 void __stdcall progress_screen_show(long window_slot, long user_flags, long string_handle,

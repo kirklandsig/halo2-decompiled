@@ -26,7 +26,7 @@
 
 #define k_view_pitch_limit 1.4922565f
 #define k_pitch_limit_step 0.012271847f
-#define k_minimum_zoomed_angle 0.031415928f
+#define k_minimum_zoomed_angle 0.03141593f
 #define k_maximum_zoomed_angle 3.1101768f
 #define k_view_right_angle 1.5707964f
 #define k_inverse_right_angle 0.63661975f

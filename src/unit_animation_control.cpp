@@ -2167,8 +2167,8 @@ bool unit_dialogue_request_entry(short entry_index, short fallback_index, long u
 	return unit_dialogue_submit_fallback_then_entry(fallback_index, entry_index, unit_index, priority, context);
 }
 
-// Selects an injury or death cry for the unit and starts it if allowed. Death cries bypass the injury
-// timers. A severe flinch that starts a line blocks further injury cries for two seconds.
+// Selects an injury or death cry for the unit and queues it if allowed. Death cries bypass the injury
+// timers. A severe flinch that queues a line blocks further injury cries for two seconds.
 // @retail 0x1147e0
 bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real recent_body_damage,
 	real recent_shield_damage, long definition_index, bool was_lethal)
@@ -2817,8 +2817,8 @@ static inline real channel_position_seconds(c_animation_channel const *channel)
 }
 
 // Plays a flinch or death animation in response to a hit. A base change alone can succeed.
-// Only an indexed animation returns a side and variant. A light flinch must wait for the previous
-// flinch's interrupt time.
+// Only an indexed animation returns a side and variant. A light flinch must wait until an active
+// hit reaction on the overlay channel passes the light flinch interrupt time.
 // @retail 0x10ff40
 bool unit_animation_play_hit_reaction(long unit_index, long type, short side, short variant,
 	bool *played_indexed_animation, short *side_out, short *variant_out)

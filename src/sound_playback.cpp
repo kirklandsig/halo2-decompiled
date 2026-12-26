@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The core of the sound system. It starts sounds, gives them voices, updates their gain, pitch and place for
-   the nearest listener each frame, and fades and stops them. A playing sound (g_sound_sources) is heard only
-   while it has a voice (g_sound_voices), and a voice plays through a channel of the sound driver.
+   the selected listener each frame, and fades and stops them. A playing sound (g_sound_sources) uses a voice
+   (g_sound_voices) to play through a channel of the sound driver. The stream can fade out after the voice is freed.
    Start at sound_system_update, at the end. */
 
 #include "pool_storage.h"
@@ -90,7 +90,7 @@ enum
 	_sound_speakers_from_sends = 0
 };
 
-#define k_pi 3.14159274f
+#define k_pi 3.1415927f
 #define k_sound_milliseconds_per_second 1000.0f
 #define k_sound_seconds_per_millisecond 0.001f
 #define k_minimum_sound_fade_seconds 0.001f
@@ -104,7 +104,7 @@ enum
 #define k_minimum_sound_distance 0.001f
 #define k_minimum_cone_distance_gain 0.0001f
 #define k_minimum_direction_length 0.0001f
-#define k_sound_speed 111.548553f	/* world units per second */
+#define k_sound_speed 111.54855f	/* world units per second */
 #define k_minimum_doppler_denominator 0.001f
 #define k_minimum_doppler_ratio 0.125
 #define k_maximum_doppler_ratio 4.0f
@@ -2317,7 +2317,7 @@ long sound_playback_new(long tag_index, long listener_index, s_sound_play_state 
 	return sound_index;
 }
 
-// Starts a sound if it can be heard and passes its rate limit. Returns the new sound or NONE.
+// Tries to start a sound if it can be heard and passes its rate limit. Returns the new sound index or NONE.
 // Reads the request as an s_sound_play_state and may change its effect routing.
 // An unavailable system leaves the optional reason, an e_sound_start_failure, untouched.
 // @retail 0x125f70
@@ -2825,8 +2825,8 @@ static inline void sound_buffer_mark_seen(dword *seen, long index)
 }
 
 // Assigns channels to voices and gathers obstruction tests until the list fills. Stops sounds that get no channel.
-// Positioned sounds share a test per buffer. Plain sounds that need portal attenuation get a cluster test
-// per channel.
+// World sounds that need obstruction tests share a test per buffer. Plain sounds with a listener that need
+// portal attenuation in the loaded structure get a cluster test per channel.
 // @retail 0x129100
 void sound_voices_gather_obstruction_tests(s_voice_position_batch *batch, vector3f **buffers, vector3f **channels)
 {

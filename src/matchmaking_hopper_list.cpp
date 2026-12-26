@@ -245,8 +245,8 @@ bool matchmaking_hopper_has_party_teams(s_matchmaking_hopper *hopper)
 		hopper->type == _matchmaking_hopper_type_teams_party_of_team;
 }
 
-// Finds the lowest level that can play with this player. The search stops at the first lower level
-// whose upper limit excludes the player.
+// Finds the bottom of the continuous range of levels that can play with this player.
+// The search stops at the first lower level whose upper limit excludes the player.
 // @retail 0x1931a0
 long matchmaking_hopper_lowest_matched_level(long level, s_matchmaking_hopper *hopper)
 {

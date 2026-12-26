@@ -617,8 +617,8 @@ void impact_build_matrix(
 	vector3f_normalize_get_length(&matrix->left);
 }
 
-// Chooses the impulse and speed thresholds for a hit. Two free main bodies take precedence.
-// Otherwise a biped or creature on side A gets its special thresholds only if there is no friction point.
+// Returns the physics type used to choose the impulse and speed thresholds for a hit. Two free main bodies take
+// precedence. Otherwise a biped or creature on side A gets its special thresholds only if there is no friction point.
 // @retail 0x2273d0
 long impact_get_physics_type(
 	long friction_point_index,

@@ -2839,8 +2839,8 @@ void unit_drop_weapon(long unit_index, long weapon_index, bool select_next)
 #pragma inline_depth()
 
 // Gets the frame, scales and limits for measuring the unit's acceleration. A rider uses the seat marker's
-// axes at the parent's position. Returns false if the marker is missing. An unseated unit supplies
-// its own position, forward and up.
+// axes at the parent's position. Returns false if a named marker is missing. A zero marker name allows
+// the parent's first node as a fallback. An unseated unit supplies its own position, forward and up.
 // @retail 0xd1080
 bool unit_get_acceleration_frame(long unit_index, transform4x3f *matrix, s_unit_seat_acceleration *acceleration_settings)
 {
@@ -2875,7 +2875,7 @@ bool unit_get_acceleration_frame(long unit_index, transform4x3f *matrix, s_unit_
 	return result;
 }
 
-// Chooses a death animation for a fatal blow or a flinch severity for a surviving unit.
+// Chooses a death reaction for a fatal blow or a flinch severity for a surviving unit.
 // Players get at most a soft flinch.
 // @retail 0xc9770
 long __stdcall unit_choose_damage_reaction(long unit_index, bool fatal, bool strong, bool airborne_death, bool limit_to_soft, bool force_hard, real shield_damage, real body_damage)
@@ -5504,9 +5504,9 @@ done:
 	return given;
 }
 
-// Plays a flinch or death animation for the direction of the hit. A free biped can turn to fit.
-// Death sets the weapon drop delay even without an animation. A missing death animation can also
-// trigger deletion. Always returns false.
+// Plays a flinch or death animation for the direction of the hit. An unattached biped can turn to fit
+// only if its pose mode is NONE. Death sets the weapon drop delay even without an animation.
+// A missing death animation can also trigger deletion. Always returns false.
 // @retail 0xc98a0
 bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, short variant, point2f const *direction)
 {
@@ -7176,7 +7176,8 @@ CHECK_SIZE(s_unit_melee_collision, sizeof(s_collision_test_result));
 CHECK_OFFSET(s_unit_melee_collision, bsp_surface_index, 0x50);
 CHECK_OFFSET(s_unit_melee_collision, breakable_index, 0x59);
 
-/* Finds the target of a melee strike and applies the damage and the striker's response.
+/* Finds the target of a melee strike and handles the damage and the striker's response.
+   A distributed client requests damage for a local strike and can show the striker's camera effect.
    Armed strikes favor bipeds over other objects. Unarmed boarders hit the parent.
    Suppressing target damage still allows the response. Even a miss starts the player's secondary melee cooldown. */
 // @retail 0xcf3d0

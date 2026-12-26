@@ -206,7 +206,7 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 	return result;
 }
 
-// Gives ranged attack high priority when the actor can fire at a current or just-lost target.
+// Gives ranged attack high priority when the actor can fire and has a perceived or just-lost target.
 // Even a faint sighting qualifies.
 // @retail 0x1aef40
 short __stdcall actor_behavior_ranged_attack_priority(long actor_index)
@@ -301,8 +301,9 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Returns the weapon's minimum and maximum engagement ranges as real values passed in longs.
-// The style can override the weapon's default ranges with a one-based choice or its zero-based default.
+// Writes the weapon's minimum and maximum engagement ranges as real values through long pointers.
+// Returns false without weapon settings. The style can override the weapon's default ranges with a
+// one-based choice or its zero-based default.
 // @retail 0x1af530
 bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long *maximum_range)
 {
@@ -338,7 +339,8 @@ bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long 
 	return result;
 }
 
-// Runs the movement and callout timers during a ranged attack and requests the cover pose once on arrival.
+// Runs the movement and callout timers during a ranged attack and tries at most once to request the
+// chosen cover pose after arrival if the actor is not already peeking.
 // Attackers share a further delay between callouts for the same target.
 // @retail 0x1afb30
 void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)

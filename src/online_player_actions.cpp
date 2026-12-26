@@ -348,7 +348,7 @@ enum e_join_prompt
 
 // Starts or resumes joining a friend's game. For a squad spread across several machines, the join mode
 // determines whether to ask the player, leave the squad or bring it along.
-// If a game is still running, saves the join choice until the game ends.
+// If a game is still running, saves the join choice until this machine leaves the game.
 // @retail 0x2395dc
 void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_record, long controller_index, long mode)
 {
@@ -763,8 +763,8 @@ void __stdcall clan_on_leave_complete(c_online_task_screen *screen)
 	player_slot_refresh_clan(screen->get_controller_index());
 }
 
-// Leaves the user's clan to accept an invitation to another clan. Deletes the old clan if the user
-// is its last member.
+// Starts leaving the user's clan to accept an invitation to another clan. Requests deletion of the old clan
+// if the user is its last member.
 // @retail 0x23955e
 void clan_leave_for_invitation(long controller_index)
 {
@@ -861,8 +861,9 @@ bool __stdcall dialog_callback_promote_clan_leader(long controller_index)
 	return true;
 }
 
-// Changes the selected player's rank in the user's clan. NONE removes the member or cancels a pending invitation.
-// The new rank cannot exceed the user's own rank, and giving a member the leader's rank requires confirmation.
+// Requests a change to the selected player's rank in the user's clan. NONE requests removal of the member
+// or cancellation of a pending invitation. The new rank cannot exceed the user's own rank, and giving
+// a member the leader's rank requires confirmation.
 // @retail 0x2393ae
 void __stdcall clan_member_change_rank(long controller_index, long rank)
 {

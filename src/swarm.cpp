@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 // The AI's swarms, each a chain of creatures under one actor's orders. Manages swarm storage and spawn
-// slots, links creatures and actors to swarms, passes on orders and removes creatures and swarms.
+// slots, links actors to swarms and their creatures, applies steering and removes creatures and swarms.
 // Start at swarm_leader_attach for the actor's link to the creatures.
 
 #include "object_kinds.h"

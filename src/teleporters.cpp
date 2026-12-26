@@ -184,8 +184,8 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 }
 
 /* Tries to teleport the nearest player on foot within the entrance radius. If still barred, that player
-   holds up the others. The player's heading changes by the difference in marker angles. A blocked exit
-   skips four seconds of blocked ticks between messages, even if the nearest player changes. */
+   holds up the others. The unit's heading changes by the difference in marker angles. An exit that stays
+   blocked skips four seconds of blocked ticks between messages, even if the nearest player changes. */
 // @retail 0x19cf20
 void __stdcall teleporter_update(s_teleporter *teleporter)
 {

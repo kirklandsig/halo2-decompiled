@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Regroups players after a BSP switch or a respawn. A unit that cannot be placed
-   can wait out of sight for the next attempt. Start at player_teleport_near_target, at the end. */
+   can wait out of sight for the next attempt. Start at player_relocate_on_bsp_switch and player_teleport_biped. */
 
 #include <math.h>
 #include "game_loop.h"
@@ -51,14 +51,14 @@ enum e_teleport_pass
 	k_teleport_pass_count
 };
 
-#define k_teleport_lift 0.03280000016093254f
+#define k_teleport_lift 0.0328f
 #define k_vehicle_minimum_radius 2.0f
 #define k_unit_minimum_radius 0.35f
 #define k_teleport_search_radius 1.0f
 #define k_biped_radii_from_target 3.0f
-#define k_diagonal_component 0.7071067690849304f
-#define k_space_diagonal_component 0.5773502588272095f
-#define k_full_yaw_turn 6.2831854820251465f
+#define k_diagonal_component 0.70710677f
+#define k_space_diagonal_component 0.57735026f
+#define k_full_yaw_turn 6.2831855f
 #define k_wake_speed_squared 0.0001f
 
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect);
@@ -214,9 +214,9 @@ static inline void transform_offset_point(transform4x3f const *frame, real scale
 	point->z = frame->up.k * z + frame->left.k * y + frame->forward.k * x + frame->position.z;
 }
 
-// Tries to move the player's root object to a clear spot around an attached target's root or at the
-// supplied position otherwise. A spot inside a switch volume for the current BSP counts as failure.
-// A failed move reserves the unit for respawn unless the port can retry with it.
+// Tries to move the player's root object to a clear spot around an attached target's root or near the
+// supplied position otherwise. The move fails if the unit's bounds center is inside a switch volume for the current
+// BSP. A failed move reserves the unit for respawn unless the port can retry with it.
 // @retail 0x14e200
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect)
 {

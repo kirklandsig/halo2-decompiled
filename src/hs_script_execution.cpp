@@ -69,7 +69,7 @@ enum
 	k_hs_default_poll_interval = 30
 };
 
-#define k_hs_seconds_per_delay_unit 0.03333333507180214f
+#define k_hs_seconds_per_delay_unit 0.033333335f
 
 typedef long (__stdcall *t_hs_cast_proc)(long value);
 

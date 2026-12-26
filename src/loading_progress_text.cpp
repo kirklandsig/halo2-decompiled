@@ -15,9 +15,9 @@
 
 class c_text_string;
 
-#define k_loading_shadow_red 0.01568627543747425f
-#define k_loading_shadow_green 0.0235294122248888f
-#define k_loading_shadow_blue 0.03921568766236305f
+#define k_loading_shadow_red 0.015686275f
+#define k_loading_shadow_green 0.023529412f
+#define k_loading_shadow_blue 0.039215688f
 
 enum
 {

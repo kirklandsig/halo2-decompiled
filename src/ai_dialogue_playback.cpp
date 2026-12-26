@@ -48,8 +48,8 @@ inline void override_playback_label(long *playback_label, long override_label)
 		*playback_label = override_label;
 }
 
-// Plays the named line in the voice of the actor's unit if the first matching variant has a sound.
-// The script waits for the line. Without a script, the actor holds fire for at least that long.
+// Requests playback of the named line in the voice of the actor's unit if the first matching variant has a sound.
+// Sets the script's wait or extends the actor's fire inhibition as needed to cover the duration rounded to ticks.
 // A variant label takes precedence over the unit, line and global labels, in that order.
 // @retail 0x291ea0
 bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_index, real *duration_seconds)

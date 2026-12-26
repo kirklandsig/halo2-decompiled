@@ -1,5 +1,5 @@
 // The component joint builder sets a stiff spring's anchors on two rigid bodies.
-// Their initial distance in world space gives the spring its first rest length.
+// It stores their initial distance in world space in the description before substituting the model's rest length.
 #include "base_definitions.h"
 #include "havok_components.h"
 #include "havok_query_transform.h"

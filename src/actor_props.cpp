@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* What actors know of the objects around them. A prop is an object as a group of actors knows it, a
-   prop_ref is one actor's own knowledge of a prop, and a tracking is the detailed record of a prop that an
-   actor follows closely. This file makes and frees these records and holds the reactions of an actor to a
-   prop that it notices, sees, hears, loses or finds again. Start at actor_notice_prop, near the end. */
+/* What actors know of the objects around them. A prop is an object as a group of actors knows it, a prop_ref is one
+   actor's own knowledge of a prop, and a tracking is the detailed record of a prop that an actor follows closely. This
+   file sets up the pools, makes and frees tracking records and holds the reactions of an actor to a prop that it
+   notices, sees, hears, loses or finds again. Start at actor_notice_prop, near the end. */
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -120,7 +120,7 @@ enum
 #define k_unit_camouflage_threshold 0.8f
 #define k_non_enemy_player_camouflage_range 4.f
 
-#define k_surprise_facing_cosine 0.7071067690849304f
+#define k_surprise_facing_cosine 0.70710677f
 #define k_nearby_death_distance_squared 64.f
 #define k_tracking_inactive_seconds 15.0f
 #define k_prop_memory_seconds 30.f
@@ -358,7 +358,7 @@ void actor_react_to_attacker(long actor_index, long prop_ref_index, vector3f con
 	}
 }
 
-// Calls out when the current tracked target returns to view after more than two seconds out of contact.
+// Requests a callout when the current tracked target returns to view after more than two seconds out of contact.
 // In cover or on retreat the target must face the actor. Otherwise no one else on the clump's side may
 // have contact with it, and the line depends on how far the search had come.
 // @retail 0x25af70
@@ -624,8 +624,8 @@ short prop_ref_get_event_priority(long prop_ref_index)
 }
 
 #pragma inline_depth(0)
-// Ends the search for a prop. If the clump permits, the actor reports a timeout, no new place to search
-// or an unreachable position. Only an unreachable position marks failure.
+// Ends the search for a prop. If the clump permits, the actor requests a line about a timeout, no new place
+// to search or an unreachable position. Only an unreachable position marks failure.
 // The lookups and the pragma are written this way to match the original's code.
 // @retail 0x25d420
 void prop_search_finish(long prop_ref_index, short reason, long actor_index)
@@ -1332,8 +1332,9 @@ short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player
 }
 
 /* Decides whether the actor can dive away from its current hazard. An attached hazard prevents a dive
-   and prompts a callout. A unit hazard has no matching prop reference. A driverless vehicle with pending
-   damage or a hazard from the actor or an ally bypasses the character's chance to dive. */
+   and prompts a callout request if the actor has a unit. A unit hazard has no matching prop reference.
+   A driverless vehicle with pending damage or a hazard from the actor or an ally bypasses the character's
+   chance to dive. */
 // @retail 0x25b910
 void actor_set_dive_eligibility(long actor_index, long prop_ref_index)
 {
@@ -1745,8 +1746,8 @@ void __stdcall actor_on_prop_sighted(long actor_index, long prop_ref_index, bool
 }
 
 // Chooses how the actor reacts to a prop it notices. It handles a new projectile or a sighting,
-// otherwise it looks toward the unseen prop. A new enemy within the character's surprise distance
-// can start a retreat even before the actor sees it.
+// otherwise it requests a look toward the unseen prop unless a higher priority override is active.
+// A new enemy within the character's surprise distance can prompt a retreat request before the actor sees it.
 // @retail 0x25ae40
 void actor_on_prop_noticed(long actor_index, long prop_ref_index, bool is_new)
 {

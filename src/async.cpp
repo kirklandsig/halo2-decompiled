@@ -282,7 +282,7 @@ static __forceinline bool async_done_flag_read(bool volatile *done)
 	return *done;
 }
 
-// Waits until the task's done flag is set. If keeps_sound_running is true, updates the sound system meanwhile.
+// Waits until the task's done flag is set. If keeps_sound_running is true, calls sound_system_update_while_waiting.
 // @retail 0x120d50
 inline void async_wait_until_done(bool volatile *done, bool keeps_sound_running)
 {

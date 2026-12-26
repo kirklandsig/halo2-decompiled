@@ -30,7 +30,9 @@ PRIVATE __forceinline void direction_face_point(s_direction_face const *face, ve
 }
 
 /* Unpacks a direction index into a unit vector and returns its length before normalization.
-   The low bits give two coordinates on an icosahedron face. The remaining bits must name a valid face. */
+   The low bits give two coordinates on an icosahedron face. The remaining bits select the face.
+   GAME_BUILD replaces an index with an invalid face with the last valid direction index.
+   Other builds require a valid face. */
 // @retail 0x24f6b0
 real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction)
 {

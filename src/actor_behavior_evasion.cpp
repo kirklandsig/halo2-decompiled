@@ -177,9 +177,9 @@ short __stdcall actor_behavior_rally_choose(long actor_index, short level, t_slo
 	return result;
 }
 
-// Rates the priority of avoiding a nearby unattached hazard on foot outside aggressive pursuit.
-// Only danger to the actor or a crossing gives avoidance high priority. A threat to the destination
-// or a crossing adds the claimed firing position to the history, marking it only if new.
+// Rates the priority of avoiding a nearby hazard on foot outside aggressive pursuit if the hazard
+// is not attached to the actor. Only danger to the actor or a crossing gives avoidance high priority.
+// A threat to the destination or a crossing adds the claimed firing position to the history, marking it only if new.
 // @retail 0x1a92b0
 short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 {
@@ -543,8 +543,8 @@ s_actor_dive_animation g_actor_dive_animation_table[] =
 };
 
 #pragma inline_depth(0)
-// Chooses and requests a playable dive animation for a direction with enough clearance.
-// Ranks animations by alignment plus score bias and requests the facing the chosen animation needs.
+// Chooses and requests a playable dive or evade animation after checking directional clearance.
+// Ranks animations by alignment plus score bias and requests the same facing for backward and forward dives.
 // _evade_back tests clearance opposite heading but uses +heading for scoring, as in the original.
 // @retail 0x1a8a10
 bool actor_try_dive_animation(long actor_index, point2f const *heading, short side, real distance, real vertical_distance)

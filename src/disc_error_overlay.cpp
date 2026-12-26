@@ -1135,7 +1135,7 @@ void disc_error_set_overlay(void)
 #pragma inline_depth(0)
 #pragma optimize("s", on)
 #pragma optimize("y", off)
-// Unpacks the disc error image if needed and opens the dashboard if the player presses A or Start.
+// Unpacks the disc error image if needed and requests the dashboard if the player presses A or Start.
 // The first active update fixes the language. Each update waits for any needed image memory before
 // checking the gamepads. A failed unpack is retried on the next update.
 // @retail 0x2133a1

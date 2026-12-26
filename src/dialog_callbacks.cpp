@@ -96,7 +96,7 @@ bool __stdcall dialog_callback_dashboard_memory_for_minimum_storage(long control
 	return true;
 }
 
-// Ends the online logon and opens split-screen sign-in, or the initial screen if no player is active.
+// Ends the online logon and queues split-screen sign-in, or the initial screen if no player is active.
 // @retail 0x236877
 bool __stdcall dialog_callback_split_screen_sign_in(long controller)
 {
@@ -117,7 +117,7 @@ bool __stdcall dialog_callback_split_screen_sign_in(long controller)
 	return true;
 }
 
-// Ends the online logon and opens system link sign-in, or the initial screen if no player is active.
+// Ends the online logon and queues system link sign-in, or the initial screen if no player is active.
 // @retail 0x2368c1
 bool __stdcall dialog_callback_system_link_sign_in(long controller)
 {

@@ -26,7 +26,7 @@ bool __stdcall message_ping_decode(s_bitstream *stream, long size, s_network_mes
 	return stream_overflowed(stream) ? false : true;
 }
 
-// A pong echoes the ping's identifier and timestamp and supplies the responder's state.
+// A pong echoes the ping's identifier and timestamp and supplies the fixed state k_pong_state.
 // @retail 0x000ac580
 void __stdcall message_pong_encode(s_bitstream *stream, long size, s_network_message_pong *message)
 {

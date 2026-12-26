@@ -280,7 +280,7 @@ bool screen_lower_channel_window_in_use(c_ui_screen *screen)
 }
 
 // Checks for a window behind this screen in the same slot to determine background tint and blur.
-// Submenus sit in front of the keyboard. A screen can ignore underlying windows.
+// The check treats the keyboard as underlying a submenu. A screen can ignore underlying windows.
 // @retail 0x23029a
 bool screen_has_underlying_window(c_ui_screen *screen)
 {

@@ -68,7 +68,7 @@ enum
 	k_reserve_round_bits = 11
 };
 #define k_seven_bit_fraction_scale 126.0f
-#define k_battery_fraction_step 0.007936508394777775f
+#define k_battery_fraction_step 0.007936508f
 
 enum { k_object_smoothing_words = 10 };
 

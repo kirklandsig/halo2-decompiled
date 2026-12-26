@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The drawing of a frame from its views down to the passes that cover a whole view: the fog by depth and in
+/* Draws a frame from its views down to the passes that cover a whole view: the fog by depth and in
    drifting sheets, the brightness curve, the screen transition, the picture around the crosshair and copies
    between render targets. It also holds the light that the structure's light samples give to objects.
-   Start at draw_all_views for the frame and render_world_view, at the end, for the scene. */
+   Start at draw_all_views for the frame. render_player_view calls render_world_view, at the end, for the scene. */
 
 #include "depth_ramp.h"
 #include "fog_state.h"
@@ -263,9 +263,10 @@ long render_target_get_screen_copy(void);
 s_render_player_view g_render_object_camera_player_view;
 dword g_render_object_camera_view_initialized;
 
-// Draws the object camera view and returns true if a player view has a valid object camera transform.
-// Copies the result to an available target unless it replaces the player view. Only the first valid view supplies
-// the camera defaults. Outside a cutscene the camera is cleared afterward, so it must be set again each frame.
+// Requests the object camera view and returns true if a player view has a valid object camera transform.
+// Copies the screen to an available target unless the object camera replaces the player view. Only the first valid
+// view supplies the camera defaults. Outside a cutscene the camera is cleared afterward, so it must be set again each
+// frame.
 // @retail 0x25820
 bool render_object_camera_view(s_render_player_view const *source)
 {
@@ -950,7 +951,7 @@ void light_transfer_set_shader_constants(
 	}
 
 	long vectors = (count * total) / 4;
-	real constants[4] = { 1.0f, 4.0f, 10200.5f, 0.0039254902f };
+	real constants[4] = { 1.0f, 4.0f, 10200.5f, 0.00392549f };
 
 	D3DDevice_SetVertexShaderConstant(-28, &g_light_transfer_objects[entry_index].scale, 1);
 	D3DDevice_SetVertexShaderConstant(-27, constants, 1);

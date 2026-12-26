@@ -33,8 +33,8 @@ static inline long network_session_time_since(long time)
 }
 
 /* Processes queued requests to join the session. An unavailable host refuses the whole queue.
-   Otherwise it handles requests without reservations first. The client mode determines whether
-   to hold the rest, refuse them or admit the highest-scoring party and score the queue again. */
+   Otherwise it handles requests that do not reserve places first. The client mode determines whether
+   to hold the rest, refuse them or try to admit the highest-scoring party and score the queue again. */
 // @retail 0x6d4c0
 void __stdcall session_client_update_requests(void *session_client)
 {

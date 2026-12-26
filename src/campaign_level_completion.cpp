@@ -41,9 +41,9 @@ char const g_campaign_upload_content_type[] = "application/x-halo2campaign";
 
 /* The pragma keeps the calls below as calls, as in the original. */
 #pragma inline_depth(0)
-// Advances the campaign to the next map or requests the main menu if there is none. If connected,
-// tries to queue the result for upload and continues even if that fails. A local map change carries
-// the players and their loadouts over with a new random seed.
+// Prepares the next campaign map or requests the main menu if there is none. If connected,
+// tries to queue the result for upload and continues even if that fails. A local map change request
+// carries the players and their loadouts over with a new random seed.
 // @retail 0x18e960
 void campaign_advance_to_next_map(void)
 {

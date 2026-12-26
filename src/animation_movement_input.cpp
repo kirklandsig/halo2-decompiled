@@ -25,7 +25,7 @@ PRIVATE __forceinline void animation_get_average_motion(s_animation_motion_data 
 
 // Blends the fast and slow movement animations according to control strength and sets the fast clip's playback rate.
 // While awake_ticks is positive or a transition waits for its event, the blend stays and the result is false.
-// Otherwise, zero input or a failed blend restores the fast animation alone and returns false.
+// Otherwise, zero input or a failed blend sets the slow animation's weight to zero and returns false.
 // @retail 0x1cdb00
 bool __stdcall animation_blend_by_input(s_animation_state *state, long object_index, vector3f const *control)
 {

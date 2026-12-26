@@ -92,7 +92,8 @@ PRIVATE __forceinline real path_waypoint_distance(point3f const *to, point3f con
 
 // Finds a detour to a fixed firing position through a group of flight points linked to its area.
 // The search walks both ways from each group's nearest linked point. It favors the shortest sum
-// of straight distances from the start to a reachable entry, then to the exit and on to the firing position.
+// of straight distances from the start to an entry the cache rates as reachable, then to the exit
+// and on to the firing position.
 // @retail 0x29e0f0
 bool __stdcall path_find_firing_position_detour(point3f const *start_position, long ignored_object_index, s_reference firing_position,
 	s_flight_point_list *reachability, s_flight_path_result *route_out)

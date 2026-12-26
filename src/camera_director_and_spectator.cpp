@@ -216,7 +216,7 @@ extern long g_camera_free_reference_object;
 
 // Gets the director's next command from the free, orbit or scripted camera. With scripting enabled and no active
 // input, the director remembers the observer's last view for user zero. This requires a loaded level part.
-// Active input during scripting restores user zero's director state from that view and requests a cut.
+// Active input during scripting copies that view's position and facing to user zero's director and requests a cut.
 // @retail 0x23d090
 void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command)
 {

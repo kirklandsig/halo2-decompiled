@@ -415,8 +415,8 @@ ULONGLONG online_message_block_get_context(long controller_index, s_online_messa
 	return context;
 }
 
-// Creates the message on the online service with the draft's type, content flags and property count.
-// A failed creation leaves the draft in its old state, so the caller skips the send.
+// Creates a message handle with the draft's type, content flags and property count.
+// A failed creation clears the handle and leaves the send state unchanged, so the caller skips the send.
 // @retail 0x8f070
 void online_message_block_create(s_online_message_block *block, long controller_index)
 {
@@ -697,7 +697,7 @@ HRESULT online_message_block_send_game_invite(long controller_index, s_session_i
 	return E_FAIL;
 }
 
-// Sends a plain message to one or more users. Starts the transfer before the wait screen opens.
+// Starts a task to send a plain message to one or more users. Advances it before the wait screen opens.
 // @retail 0x8f8b0
 HRESULT online_message_block_send_message(long controller_index, s_online_message_block *block, const XUID *recipients,
 	long recipient_count)
@@ -814,7 +814,7 @@ long online_message_send_to_gamertag(s_online_message_block *block, long control
 	return task_index;
 }
 
-/* Sends the draft to the specified users. Friend requests and clan invitations use only the first recipient.
+/* Starts sending the draft to the specified users. Friend requests and clan invitations use only the first recipient.
    A plain message needs text or a voice recording. Returns the task index and leaves the block for
    the task screen to free. If no task starts, frees the block immediately and returns NONE. */
 // @retail 0x8eff0

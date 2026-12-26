@@ -585,7 +585,7 @@ void havok_bsp_remove_body(void)
 	havok_recover_pending_islands();
 }
 
-// Builds a physics component for an eligible object and adds it to the world if the object is active.
+// Builds a physics component for an eligible object and adds it to the world if the object's physics is active.
 // The object's root must be in a cluster and the object must be clear of the deletion flag.
 // The caller detaches any old component first. Eligible objects count even when component creation is disabled.
 // @retail 0x1c35f0
@@ -1345,7 +1345,7 @@ PRIVATE inline void contact_motion_vector(vector3f *out, hkVector4 const *value)
 }
 
 // Applies a hit's velocity change and spin to the root object's bodies, skipping fixed and keyframed bodies.
-// Both objects need components. A node on the root can select one body instead of all of them.
+// Rotation lock suppresses spin. Both objects need components. A node on the root can select one body.
 // Only a hit that reaches the main body returns true and supplies the owner and both velocities.
 // @retail 0x1c4c50
 bool __stdcall havok_object_apply_impulse(long object_index, long node_index, point3f const *point,

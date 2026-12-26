@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // Handles the team radio for voice chat. Tracks local transmissions, finds their listeners and plays
-// the radio sounds. Also sets the volume at each speaker for nearby voices according to the talker's
+// the radio sounds. Also calculates speaker volumes for nearby voices according to the talker's
 // position relative to the listener.
 
 #include "base_definitions.h"

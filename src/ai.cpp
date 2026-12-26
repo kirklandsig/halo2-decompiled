@@ -113,7 +113,7 @@ enum
 #define k_target_threat_sighting_seconds 5.0f
 
 // Builds a capsule for the friendly fire test, leaving a margin around the biped's body.
-// Records the biped's object index and its prop reference, or NONE if there is no reference.
+// Records the biped's object index and the supplied prop reference, which can be NONE.
 // @retail 0x1c8940
 inline void ai_build_biped_capsule(long prop_ref_index, long object_index, s_ai_capsule_view *capsule)
 {

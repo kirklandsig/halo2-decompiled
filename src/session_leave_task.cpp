@@ -8,7 +8,8 @@
 
 #define k_leaving_squad_text 0xd000443
 
-// Shows the leaving squad message and finishes the task when networking stops or the session manager finishes leaving.
+// Shows the leaving squad message and finishes the task when networking stops or the session manager reports no
+// session.
 // @retail 0x2523bc
 void __stdcall session_leave_task_screen_update(c_online_task_screen *screen)
 {

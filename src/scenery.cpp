@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Scenery objects use scenario placements to choose pathfinding and baked lighting for the current BSP.
-   Their callbacks also control animation and register collision surfaces.
+   Their callbacks also control animation and register scenery objects for collision surface lookups.
    Start at g_object_type_scenery for the list of callbacks. */
 
 #include "object_kinds.h"

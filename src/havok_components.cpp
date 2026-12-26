@@ -2461,7 +2461,7 @@ struct s_havok_render_node_table
 
 /* Copies rigid body transforms to unmarked model nodes, adds height_offset and marks the nodes in updated.
    Skips single-root components and keyframed bodies. The subtree pass restores unmarked ancestors
-   below the root and updates relative poses. */
+   below the root and updates relative poses if the object has orientation storage. */
 // @retail 0x1d3920
 void __stdcall havok_component_update_node_matrices(byte *component_bytes, dword *updated, real height_offset)
 {

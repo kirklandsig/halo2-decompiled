@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Actors in a joint search share the latest sighting and a time limit. Start at actor_behavior_joint_search_join.
 // Retreat triggers can pass a threat and a line of dialogue to the retreat group.
-// During a retreat, two more triggers let the actor throw a grenade or rally when retreat is blocked.
+// During a retreat, one trigger tries to plan a grenade throw and another requests a rally when retreat is blocked.
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -330,7 +330,7 @@ short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *s
 /* Inlining is off here to match the original's code. */
 #pragma inline_depth(0)
 // Picks the next joint search action in order. If the target's view requests a restart,
-// the actor tries the first action again on this same decision.
+// the actor considers the actions from the beginning on this same decision.
 // @retail 0x1b4d10
 short __stdcall actor_behavior_joint_search_choose(long actor_index, short level, long candidate_slot, long joint_address)
 {

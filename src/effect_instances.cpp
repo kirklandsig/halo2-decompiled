@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* An effect starts on an object, at given markers or at an impact and plays the events of its tag in sequence.
-   Each event has a delay and a duration, creates parts and feeds particle systems at markers.
+   Each event has a delay and a duration and can create parts and feed particle systems at markers.
    Start at effect_new_from_parameters for creation and effects_advance_tick near the end for updates. */
 
 #include "tag_groups.h"
@@ -811,7 +811,7 @@ bool effect_finish(long effect_index)
 // A separate call selects the random stream for event delays and durations to match the original's code.
 __declspec(noinline) dword *effect_choose_random_stream(long tag_index);
 
-// Returns the random seed to use for an effect. Deterministic tags use the seed shared across machines.
+// Returns a pointer to the random seed to use for an effect. Deterministic tags use the seed shared across machines.
 // @retail 0x177c20
 dword *effect_choose_random_stream(long tag_index)
 {
@@ -1933,8 +1933,9 @@ void effect_emit_particle_system(
 	}
 }
 
-// Creates a particle system for the current event if the biped and view modes allow it and the first
-// matching location passes the water test. Links the system and emits at each eligible marker with a zero time step.
+// Tries to create a particle system for the current event if the biped and view modes allow it and the first
+// matching location passes the water test. Links the system and updates its emitters at each eligible marker
+// with a zero time step.
 // @retail 0x178eb0
 s_particle_system_datum *effect_create_particle_system(long effect_index, long definition_index)
 {
@@ -2351,7 +2352,7 @@ bool effect_delete_if_finished(long effect_index)
 }
 
 // Advances one effect by a time step, updating it from its object and checking visibility and whether
-// it has finished before advancing its events. Deletion ends the step early.
+// it has finished before advancing its events. A check that reports deletion ends the step early.
 // @retail 0x179850
 void effect_advance_single(long effect_index, real dt)
 {
@@ -3066,7 +3067,7 @@ void effects_submit_visible_parts(void)
 }
 
 // Updates every effect for a game tick. Checks its attachment and visibility and deletes finished effects
-// before advancing the events of those that remain.
+// before advancing its events if none of the checks reports deletion.
 // @retail 0x176e40
 void effects_advance_tick(void)
 {

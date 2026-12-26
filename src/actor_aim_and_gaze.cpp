@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Decides where an actor points its weapon and where it looks. The requests that the actor's behaviors make
-   are turned into directions within the limits of its character, and an actor without a request glances
-   around. Start at actor_update_looking, at the end. */
+/* Decides where an actor points its weapon and where it looks. It resolves the requests that the actor's
+   behaviors make, checks aim limits when they apply and can choose idle glances without a request.
+   Start at actor_update_looking, at the end. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -98,12 +98,12 @@ enum
 #define k_idle_pitch_range 0.08726646f
 #define k_vehicle_steering_angle_scale 0.6f
 #define k_blocked_ahead_distance 1.25f
-#define k_open_direction_step 0.785398185f
+#define k_open_direction_step 0.7853982f
 #define k_open_direction_distance 5.f
 #define k_inverse_open_direction_distance 0.2f
 #define k_minimum_facing_weight 0.6f
 #define k_open_direction_cosine 0.7f
-#define k_peeking_aim_cosine 0.707106769f
+#define k_peeking_aim_cosine 0.70710677f
 #define k_perch_turn_angle 0.34906584f
 #define k_dialogue_blend_time 2.5f
 
@@ -430,8 +430,8 @@ static inline s_unit_record *actor_looking_object_get(long object_index)
 }
 
 // Gets the cosines of the actor's aim and look limits. Returns false without character looking settings.
-// Drivers take their aim limit from the character's vehicle entry, passengers from the wider side of the
-// seat's yaw range. Only the alert activity selects the moving angles.
+// Drivers with a character vehicle entry take their aim limit from it, passengers with a seat from the
+// wider side of its yaw range. Only the alert activity selects the moving angles.
 // @retail 0x2973f0
 PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real *aiming_cosine,
 	real *idle_aiming_cosine, real *idle_looking_cosine)
@@ -835,7 +835,8 @@ done:
 	return result;
 }
 
-// Updates the aim the actor keeps while moving. An aim along the movement ends with the path.
+// Updates the aim the actor keeps while moving. Losing the path resets the aim mode for an aim along
+// the path but leaves the saved movement aim unchanged.
 // @retail 0x296580
 void actor_update_movement_aim(long actor_index)
 {

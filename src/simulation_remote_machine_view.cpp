@@ -181,7 +181,8 @@ bool c_simulation_view::channel_is_backed_up(void)
 }
 
 // Checks a change of view state and announces it to the other machine. An invalid change fails the view.
-// Establishment assigns the ID. Each subsequent step must keep it and advance exactly one state.
+// Establishment accepts any nonnegative ID. A move to a state above _view_established must keep the ID
+// and advance exactly one state.
 // @retail 0x85a70
 void c_simulation_view::set_state(long new_state, long id)
 {
@@ -491,9 +492,9 @@ void c_simulation_view::set_stalling(bool stalling)
 		fail(_view_failure_stalled);
 }
 
-// Checks the client's input and tick acknowledgment and stores them only while the world is running.
-// Both sequences may repeat but cannot go backwards, and the client cannot acknowledge a future tick.
-// An out-of-sync report fails the view but returns true.
+// Checks the client's action sequence and tick acknowledgment and stores them and the input only while
+// the world is running. Both sequences may repeat but cannot go backwards, and the client cannot
+// acknowledge a future tick. An out-of-sync report fails the view but returns true.
 // @retail 0x85f50
 bool c_simulation_view::handle_player_update(bool is_out_of_sync, long action_sequence, long acknowledged_update,
 	dword user_mask, const s_simulation_player_state *states)
@@ -643,8 +644,9 @@ void c_simulation_view::update_baseline(void)
 	}
 }
 
-// Sends the client's player input and last acknowledged tick to the host once both ends have synchronized.
-// The action sequence advances with each message, even when the client has applied no further host ticks.
+// Sends the client's player input to the host and acknowledges the tick before the next expected tick
+// once both ends have synchronized. The action sequence advances with each message, even when the client
+// has applied no further host ticks.
 // @retail 0x85fc0
 void c_simulation_view::send_player_update(dword user_mask, const s_simulation_player_state *states)
 {

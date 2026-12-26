@@ -10,7 +10,7 @@
 #include "recorded_animation_version_layouts.h"
 
 #define k_recorded_animation_half_turn_units 1000
-#define k_recorded_animation_angle_to_radians 0.00314159272f
+#define k_recorded_animation_angle_to_radians 0.0031415927f
 #define k_recorded_animation_event_type_shift 2
 #define k_recorded_animation_time_mode_mask 3
 #define k_recorded_animation_event_byte_turn_base 7
@@ -98,8 +98,8 @@ struct s_recorded_animation_event_header
 	byte type_and_time;
 };
 
-// Turns the unit by a signed byte each for yaw and pitch. The event mask selects facing, aiming
-// and looking in that order. The first selected direction turns and the others selected copy it.
+// Updates the unit's control directions by a signed byte each for yaw and pitch. The event mask selects facing,
+// aiming and looking in that order. The first selected direction turns and the others selected copy it.
 // Even a zero mask consumes both bytes.
 // @retail 0x29edc0
 PRIVATE void __stdcall recorded_animation_on_byte_turn(s_recorded_animation_directions *controller,
@@ -152,7 +152,7 @@ PRIVATE void __stdcall recorded_animation_on_byte_turn(s_recorded_animation_dire
 	*cursor += k_recorded_animation_byte_turn_size;
 }
 
-// Turns the unit by a signed short each for yaw and pitch. The same masks as in
+// Updates the unit's control directions by a signed short each for yaw and pitch. The same masks as in
 // recorded_animation_on_byte_turn select the directions that share the turn.
 // A zero mask consumes both shorts without changing any direction.
 // @retail 0x29ef20

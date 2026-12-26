@@ -165,7 +165,7 @@ short __stdcall actor_behavior_vehicle_halt_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// Finds the nearest clump member on foot other than the actor and ignore_index, or returns NONE.
+// Finds the nearest clump member outside a vehicle other than the actor and ignore_index, or returns NONE.
 // @retail 0x1bc5d0
 long actor_find_nearest_ally_afoot(long actor_index, long ignore_index)
 {

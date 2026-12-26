@@ -167,7 +167,7 @@ void havok_scratch_pool_initialize(void)
 
 // Relieves high memory pressure by evicting objects and rebuilding the simulation as needed.
 // Each attempt searches fixed and inactive islands before active ones. Client copies become fixed.
-// The original passes the active flag to havok_evict_object in AL.
+// The call to havok_evict_object passes the active flag as its second argument.
 // @retail 0x146bf0
 void havok_memory_relieve_pressure(void)
 {

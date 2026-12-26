@@ -14,11 +14,11 @@ enum
 	k_octant_count = 8
 };
 
-#define k_three_quarter_pi 2.3561944961547852f
-#define k_pi 3.1415927410125732f
-#define k_five_quarter_pi 3.9269909858703613f
-#define k_three_half_pi 4.7123889923095703f
-#define k_seven_quarter_pi 5.4977874755859375f
+#define k_three_quarter_pi 2.3561945f
+#define k_pi 3.1415927f
+#define k_five_quarter_pi 3.926991f
+#define k_three_half_pi 4.712389f
+#define k_seven_quarter_pi 5.4977875f
 #define k_forward_sample_radius 0.7f
 #define k_inner_ring_radius 0.7f
 

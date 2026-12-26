@@ -271,8 +271,8 @@ void c_session_message_dispatcher::handle_peer_ready(const s_session_id *message
 }
 
 // Passes a peer's request to establish a channel to the session.
-// A peer sends its own decline and can name the host. If no session handles the request,
-// the dispatcher sends a decline with only the session ID filled in.
+// A peer queues its own decline and can name the host. If no session handles the request,
+// the dispatcher queues a decline with only the session ID filled in.
 // @retail 0x944a0
 void c_session_message_dispatcher::handle_peer_establish(const s_session_id *message, long remote_index)
 {
@@ -287,8 +287,8 @@ void c_session_message_dispatcher::handle_peer_establish(const s_session_id *mes
 	}
 }
 
-// Passes a host election proposal to the session and sends a refusal if the session is missing or returns false.
-// A true result can mean the session accepted the proposal, ignored it or sent its own host-reestablish message.
+// Passes a host election proposal to the session and queues a refusal if the session is missing or returns false.
+// A true result can mean the session accepted the proposal, ignored it or queued its own host-reestablish message.
 // @retail 0x94520
 void c_session_message_dispatcher::handle_election(const s_session_id *message, const s_network_address_and_port *address)
 {

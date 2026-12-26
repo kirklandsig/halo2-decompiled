@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* The motion sensor keeps a list of nearby objects for each local player and draws their fading blips
-   on the HUD. Player hints also use the list to check for nearby enemies and vehicles the player can board.
+   on the HUD. Player hints also use the list to check for nearby enemies and enemy vehicles with boarding seats.
    Start at motion_sensor_sample_players, at the end. */
 
 #include "object_kinds.h"
@@ -61,7 +61,7 @@ enum
 #define k_sensor_pulse_decay_end_seconds 2.0375f
 #define k_sensor_pulse_time_offset_seconds 0.0625f
 #define k_sensor_pulse_final_scale 0.4f
-#define k_blip_pulse_radians_per_second 3.14159265f
+#define k_blip_pulse_radians_per_second 3.1415927f
 #define k_blip_pulse_amplitude 0.033333335f
 #define k_boarding_distance_squared 16.0f
 #define k_boarding_speed_limit 1.5f
@@ -440,7 +440,8 @@ done:
 	return result;
 }
 
-// Tells whether an object shows on the sensor. Units firing or throwing a grenade before release always show.
+// Tells whether an object shows on the sensor. Units holding the primary or offhand fire control or throwing
+// a grenade before release always show.
 // Otherwise units need movement or reported motion and active camouflage hides them outside multiplayer.
 // Creatures need movement. The script flag g_motion_sensor_shows_all_objects overrides these restrictions.
 // @retail 0x1a20e6

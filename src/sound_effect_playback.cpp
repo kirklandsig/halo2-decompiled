@@ -560,7 +560,8 @@ bool __stdcall sound_effect_source_update(long object_index, long tag_index, s_s
 	return result;
 }
 
-// Tells the sound's original source when a voice starts, if it has an on_voice_start callback.
+// Forwards the on_voice_start callback to the sound's original source if it has one, even when the sound
+// keeps its existing voice.
 // @retail 0x21da30
 void __stdcall sound_effect_source_on_voice_start(long object_index, long tag_index, long sound_index, long marker_address)
 {

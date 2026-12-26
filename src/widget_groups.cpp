@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* The bitmaps, models, emblems and grids of widget groups that a screen's definition describes.
+/* Builds the bitmaps, texts, emblems and grids of widget groups that a screen's definition describes.
    Start at c_widget_group::place near the end to see how a group is built in its cell.
    widget_group_apply_item fills it with such things as a player's name, colors, emblem and level icon. */
 

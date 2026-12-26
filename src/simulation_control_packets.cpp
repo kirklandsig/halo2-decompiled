@@ -252,7 +252,8 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
 
 // Packs the player's action and the unit's weapon activity into a simulation control packet.
 // The unit supplies the weapon slots and zoom unless the player requests a change. A weapon choice must
-// match the unit's weapon set and use distinct slots. Reading the weapons clears their pending dry fire flags.
+// match the unit's weapon set. If both hands select the same weapon slot, the secondary choice is cleared.
+// Reading the weapons clears their pending dry fire flags.
 // @retail 0x823d0
 void simulation_control_from_player_action(s_simulation_control_packet *output, const byte *input_data, long object_index)
 {

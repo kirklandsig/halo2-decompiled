@@ -39,10 +39,10 @@ enum
 	k_hint_second_hand_flags = k_interaction_second_hand_pickup_flag | k_interaction_second_hand_swap_flag
 };
 
-#define k_half_yaw_turn 3.1415927410125732f
-#define k_full_yaw_turn 6.2831854820251465f
-#define k_hint_look_angle 0.1745329201221466f
-#define k_hint_turn_each_way 0.3490658402442932f
+#define k_half_yaw_turn 3.1415927f
+#define k_full_yaw_turn 6.2831855f
+#define k_hint_look_angle 0.17453292f
+#define k_hint_turn_each_way 0.34906584f
 #define k_hint_move_distance_squared 0.25f
 #define k_hint_low_shield 0.25f
 #define k_hint_full_shield 0.9999f

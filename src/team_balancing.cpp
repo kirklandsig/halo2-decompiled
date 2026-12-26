@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// Matchmaking places whole parties on teams, largest first. A swap wins by evening out
-// player counts, then by bringing the teams closer in total weight and at each rank.
+// Matchmaking first tries to place whole parties on teams, largest first. A swap wins by evening out
+// player counts, then by reducing the combined cost of differences in total weight and at each rank.
 // Start at balance_teams, near the end. balance_teams_can_add tests whether more players fit.
 
 #include "base_definitions.h"

@@ -82,8 +82,9 @@ __forceinline real field_of_view_current(s_camera_scripting_storage *state)
 	return current;
 }
 
-// Starts changing the scripted camera's field of view from its current angle to the given angle in degrees
-// over the given number of ticks. An invalid angle restores the default field of view.
+// Sets up a change in the scripted camera's field of view from its current angle to the given angle in degrees
+// over the given number of script ticks. The change applies only during a cutscene. An invalid angle restores
+// the default field of view.
 // @retail 0x16c740
 void __stdcall camera_scripting_set_field_of_view(real degrees, short ticks)
 {

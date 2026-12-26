@@ -38,7 +38,7 @@
 #define k_collision_surface_breakable_flag 8
 
 #define k_flight_recovery_seconds 1.5f
-#define k_pi 3.1415927410125732f
+#define k_pi 3.1415927f
 
 enum e_pathfinding_surface_type
 {
@@ -510,7 +510,7 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
 	right.i = forward->j * up->k - ((s_object_common_datum *)object)->up.j * forward->k;
 	right.j = up->i * forward->k - up->k * forward->i;
 	right.k = up->j * forward->i - up->i * forward->j;
-	real bank_scale = (facing->k * right.k + facing->j * right.j + facing->i * right.i) * 3.3333332538604736f;
+	real bank_scale = (facing->k * right.k + facing->j * right.j + facing->i * right.i) * 3.3333333f;
 	bank_scale *= control->i;
 	bank_scale -= control->j;
 	/* Only the right bank target is capped at 1.5 times the configured angle. */

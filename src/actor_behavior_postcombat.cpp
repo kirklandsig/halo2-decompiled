@@ -320,8 +320,8 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Chooses a child behavior by priority. Outside the clump's postcombat state, the group ends regardless
-// of the choice if the actor has no current child or is holding position.
+// Chooses a child behavior by priority. If the actor belongs to a clump outside its postcombat state,
+// the group ends if the child index is still unset after the choice or the next slot holds the hold position behavior.
 // @retail 0x1b3e20
 short __stdcall actor_behavior_postcombat_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {

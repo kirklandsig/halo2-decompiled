@@ -202,7 +202,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 }
 
 // Tries to start the party's game and saves its ID so that leaving the in-game state can halt only that game.
-// If the launch fails, the host returns to the lobby and the other machines leave.
+// If the launch fails on this machine, it sets the session to lobby mode if hosting or asks to leave otherwise.
 // @retail 0x6ec10
 void c_session_state::session_state_launch_game(c_network_game_session *session)
 {

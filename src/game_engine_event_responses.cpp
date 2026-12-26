@@ -1,8 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The messages and sounds with which a multiplayer game answers its events. An event names a cause (a player
-   and a team) and an effect (a player and a team). Each recipient gets the response that the multiplayer globals
-   have for the event's type and subtype and for the player's part in it: the cause, a teammate of the cause,
-   the one affected, a teammate of that one, or anyone else. Start at game_engine_event_dispatch, near the end. */
+/* The messages and sounds with which a multiplayer game answers its events. An event can name a cause (a player
+   and a team) and an effect (a player and a team). For each recipient the game looks for a response in the
+   multiplayer globals based on the event's type and subtype and the player's part in it as the cause, a teammate
+   of the cause, the one affected, a teammate of that one, or anyone else. Start at game_engine_event_dispatch,
+   near the end. */
 
 #include "base_definitions.h"
 #include "globals.h"

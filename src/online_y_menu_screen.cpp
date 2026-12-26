@@ -466,7 +466,7 @@ done:
 }
 
 /* Sets up all three tabs of the online Y menu for the user and gives the friends list initial focus.
-   Uses the first controller in the user flags, defaulting to controller 0. Reads the user's messages
+   Uses the first controller in the user flags, defaulting to controller 0. Reads the user's message summaries
    and clears the new message indicator. */
 // @retail 0x231ae9
 void c_online_y_menu_screen::load(void *parameters)

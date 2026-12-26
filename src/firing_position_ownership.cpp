@@ -27,9 +27,9 @@ enum
 #define k_squad_area_search_flag 2
 #define k_squad_area_preferred_flag 4
 
-// Claims a firing position for the actor and optionally sets it as the movement goal. Stops the supplied
-// owner first and releases the new claim if the requested goal fails. An empty reference makes the actor
-// hold its place and release its claim without adding the old position to history.
+// Claims a firing position for the actor and optionally sets it as the movement goal. Asks the supplied
+// owner to hold position first and releases the new claim if the requested goal fails. An empty reference
+// asks the actor to hold position and releases its claim without adding the old position to history.
 // @retail 0x2626b0
 s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index,
 	byte *scratch, bool has_valid_search_path, bool set_movement_goal)

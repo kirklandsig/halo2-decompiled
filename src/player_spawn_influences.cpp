@@ -236,8 +236,8 @@ void spawn_influence_add_by_type(long type, point3f const *point, s_spawn_influe
 #define SPAWN_INFLUENCE(outer) ((s_spawn_influence const *)((byte *)(outer) - offsetof(s_spawn_influence, outer_radius)))
 
 // Returns the sum of the spawn influences' weights at the point, or zero outside multiplayer games.
-// Within its height limits, each influence has full weight inside its inner radius and fades to zero at its outer
-// radius.
+// Within its height limits, each influence has full weight out to the smaller radius and fades to zero at its
+// outer radius only if the outer radius is larger than the inner radius.
 // @retail 0x23b060
 real spawn_influences_get_weight(s_spawn_influence_list *list, point3f const *point)
 {

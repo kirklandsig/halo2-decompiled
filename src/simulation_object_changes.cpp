@@ -28,9 +28,9 @@ enum { _vitality_body_depleted_bit = 2 };
 #define k_motion_maximum_angular_speed_squared 900.f
 
 // One step in each transmitted range.
-#define k_scale_step 0.07874015718698502f
-#define k_body_vitality_step 0.007874015718698502f
-#define k_shield_vitality_step 0.011811023578047752f
+#define k_scale_step 0.07874016f
+#define k_body_vitality_step 0.007874016f
+#define k_shield_vitality_step 0.011811024f
 
 CHECK_OFFSET(s_region_permutation_choice, damage_state, 1);
 

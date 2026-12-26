@@ -419,7 +419,7 @@ void projectile_update_spin(long projectile_index)
 	}
 }
 
-// Reports lifetime, tracer status, range fraction, acceleration progress or attachment to the model.
+// Reports lifetime, tracer status, range fraction, acceleration progress or attachment status.
 // A positive value means the function is active. Returns false for an unknown name.
 // @retail 0xfbe70
 bool __stdcall projectile_get_function_value(long projectile_index, long name, real *value, bool *active)
@@ -1039,7 +1039,7 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
 	return projectile_aim_straight(speed, origin, target, direction, distance, speed_out, time_out);
 }
 
-/* Finds a straight or ballistic trajectory to the target at the supplied or difficulty-adjusted launch speed.
+/* Finds a straight or ballistic trajectory to the target. The ballistic solver can change the launch speed.
    The linear output is false when the ballistic solver is called, even if it falls back to straight aim.
    Straight aim leaves minimum_speed untouched. */
 // @retail 0xfa6a0

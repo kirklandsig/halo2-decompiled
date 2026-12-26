@@ -903,9 +903,9 @@ long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool h
 				point3f &hit_point = frame.hit_point;
 				s_structure_lightmap_triangle *triangle = &frame.triangle;
 				// Start a thousandth of the ray before the point, so that a surface at the point counts.
-				start.x = point->x - direction->i * 0.0010000000474974513f;
-				start.y = point->y - direction->j * 0.0010000000474974513f;
-				start.z = point->z - direction->k * 0.0010000000474974513f;
+				start.x = point->x - direction->i * 0.001f;
+				start.y = point->y - direction->j * 0.001f;
+				start.z = point->z - direction->k * 0.001f;
 				if (lightmap_trace_triangle((bool)hits_objects, &start, direction, object_index, true, triangle, &hit_point))
 					result = surface_lighting_sample_triangle(triangle, sample, flags, hits_objects);
 				long next = frame.i + 1;

@@ -531,7 +531,7 @@ struct s_squad_order_view
 CHECK_SIZE(s_squad_order_view, 0x2c);
 CHECK_OFFSET(s_squad_order_view, order_index, 0x2a);
 
-// Starts a search of the areas in the squad's order, or its starting zone without an order.
+// Starts a search of the squad's target areas, order areas or starting zone.
 // Follows orders that borrow another squad's areas. Bit n requests order areas of type n.
 // @retail 0x204ec0
 void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, short flags, short mode)
@@ -1365,7 +1365,7 @@ struct s_squad_difficulty_values
 };
 
 // Gives the chance of substituting another character for this difficulty and squad substitution mode.
-// If enabled is set, the caller rolls against probability. Otherwise forced decides.
+// If enabled is set, the caller rolls against an adjusted probability. Otherwise forced decides.
 // The campaign modifier forces substitution even when the chances are missing.
 // @retail 0x2036c0
 void squad_get_character_substitution_chance(long definition_index, short mode, bool *enabled, bool *forced, real *probability)
@@ -1993,9 +1993,9 @@ PRIVATE __forceinline s_squad_datum *squad_datum_walk_next(s_squad_datum_walk *w
 	return squad;
 }
 
-// Wakes or suspends squads and unassigned actors. Each call advances squad timers by one second.
-// In the loaded structure BSP, an always-active squad, a keep-awake order or a member in a visible
-// cluster resets the countdown to suspension.
+// Wakes or suspends squads and unassigned actors. Squad activation timers advance in one-second steps.
+// In the loaded structure BSP, an always-active squad, a keep-awake order or a member that can activate
+// in a visible cluster resets the countdown to suspension.
 // @retail 0x201ea0
 void squad_update_activation(void)
 {

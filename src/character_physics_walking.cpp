@@ -70,8 +70,8 @@ enum
 #define k_contact_input_airborne_bit 1
 
 #define k_real_max 3.4028234663852886e+38f
-#define k_cosine_30_degrees 0.8660253882408142f
-#define k_surface_follow_turn_rate_radians_per_second 5.235987663269043f
+#define k_cosine_30_degrees 0.8660254f
+#define k_surface_follow_turn_rate_radians_per_second 5.2359877f
 #define k_ground_adhesion_speed 0.234f
 #define k_contact_moving_min_distance -0.25f
 #define k_contact_min_distance -0.1f

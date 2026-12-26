@@ -14,7 +14,7 @@
 
 /* The detail levels come from natural logarithms. They are multiplied by ln 2, where a logarithm to the base 2
    would divide by it. */
-#define k_natural_log_of_two 0.6931471824645996f
+#define k_natural_log_of_two 0.6931472f
 
 /* The detail level of a texture that is not bound yet. It is coarser than any real one, so the next use of
    the stage binds the bitmap. */

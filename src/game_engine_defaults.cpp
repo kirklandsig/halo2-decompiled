@@ -438,7 +438,7 @@ void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_se
 }
 
 // Applies the shared match settings received from the host. Receiving the finish flag starts the countdown
-// regardless of the value sent with it.
+// if it has not already started, regardless of the value sent with the flag.
 // @retail 0x24e490
 bool c_game_engine::apply_shared_settings(byte mask, s_engine_settings *settings)
 {

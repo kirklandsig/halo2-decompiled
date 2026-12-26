@@ -44,7 +44,7 @@ PRIVATE __forceinline void camera_director_get_forward(s_camera_director_state c
 #define k_orbit_blend_seconds 0.5f
 
 /* The free camera stops just short of vertical, where its yaw would lose its meaning. */
-#define k_free_maximum_pitch 1.56765485f
+#define k_free_maximum_pitch 1.5676549f
 #define k_free_blend_seconds 0.3f
 
 // Orbits the player's eye or, for some driving seats, the vehicle's center of mass. Active look input blocks controls:

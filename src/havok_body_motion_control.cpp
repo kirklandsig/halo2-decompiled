@@ -2,8 +2,8 @@
 
 #include "havok_body_motion_control.h"
 
-// Sets a rigid body's linear velocity for the contact speed limiter or applies a point impulse for a conveyor.
-// Both operations first request activation if the body's island is asleep.
+// Sets a rigid body's linear velocity for the contact speed limiter.
+// This operation and the point impulse below first request activation if the body's island is asleep.
 // A body outside an island still receives the velocity or impulse without an activation request.
 // @retail 0x1d8e40
 void s_havok_body_motion_control::havok_body_set_linear_velocity(hkVector4 const &velocity)

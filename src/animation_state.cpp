@@ -756,7 +756,7 @@ PRIVATE inline short animation_event_next(s_animation const *animation, long typ
 
 // Finds a transition to the requested mode and set. A transition tied to an event on the current base frame
 // or either of the next two takes precedence over an ordinary transition. If only events outside that window
-// match, wait_for_transition_event tells the caller it can wait.
+// match and there is no ordinary transition, wait_for_transition_event tells the caller it can wait.
 // @retail 0x1ccda0
 c_animation_in_graph s_animation_state::transition_find(long mode, long set, bool *wait_for_transition_event)
 {

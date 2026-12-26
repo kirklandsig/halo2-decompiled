@@ -1260,7 +1260,7 @@ void c_projectile_type::v31(long object_index, long flags, long state_size, long
 		object_set_physics_at_rest(object_index, update->at_rest);
 }
 
-// Compares the common object fields and battery use of two weapon states at transmission precision.
+// Compares motion, scale, vitality and battery use of two weapon states at transmission precision.
 // Clears the compared fields and smoothing in both states even on failure.
 // @retail 0xa27f0
 bool c_weapon_type::v16(long first_state, long second_state, long unused)
@@ -1288,7 +1288,7 @@ void c_device_type::v31(long object_index, long flags, long state_size, long sta
 			(bool)(((dword)flags >> k_device_group_field) & 1), update->group_position);
 }
 
-// Compares the common object fields, device position and group value of two device states at transmission precision.
+// Compares motion, scale, vitality, device position and group value of two device states at transmission precision.
 // Clears the compared fields and smoothing in both states even on failure.
 // @retail 0xa4410
 bool c_device_type::v16(long first_state, long second_state, long unused)
@@ -1442,7 +1442,7 @@ bool c_item_type::v19(long data_size, long info, long state_size, s_entity_data 
 }
 
 // Builds the initial state of a weapon with no objective slot.
-// The compiler needs the separate clear of its item state.
+// Clears its item state separately after clearing the whole weapon state.
 // @retail 0xa1f10
 bool c_weapon_type::v19(long data_size, long info, long state_size, s_entity_data *state)
 {
@@ -1534,9 +1534,8 @@ long c_device_type::v29(long data_size, s_entity_info *info, long *flags, long s
 	return index;
 }
 
-// Creates a projectile from its scenario placement or the received data. Without a placement, a known firing
-// player supplies the owner, unit and team. A target needs a local object. A scenario placement can lose
-// its old replicated object even on failure.
+// Creates a projectile from the received data. A known firing player supplies the owner, unit and team.
+// A target needs a local object. Creation from a scenario placement fails for projectile definitions.
 // @retail 0xa0c50
 long c_projectile_type::v29(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {

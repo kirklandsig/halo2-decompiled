@@ -672,7 +672,7 @@ void __stdcall object_apply_function_animations(long object_index, s_render_mode
 			else if (iterator.kind == _function_animation_value_is_weight)
 			{
 				real frame = fmod((real)(dword)(g_game_time_globals->game_time + object_index) *
-					g_game_time_globals->seconds_per_tick * 0.03333333507180214f, (real)animation->frame_count);
+					g_game_time_globals->seconds_per_tick * 0.033333335f, (real)animation->frame_count);
 				channel.set_frame_position(frame);
 				channel.sample(render_model, value, (dword const *)node_mask, node_count,
 					(real_quaternion_transform *)orientations, 0, object_index);

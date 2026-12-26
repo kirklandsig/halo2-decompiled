@@ -184,7 +184,7 @@ enum
 #define k_melee_lunge_timeout_seconds 2.0f
 #define k_airborne_strike_lead_seconds 0.22f
 #define k_ground_strike_lead_seconds 0.15f
-#define k_melee_scale_per_step 0.0039215689f
+#define k_melee_scale_per_step 0.003921569f
 #define k_flinch_fallback_fraction 0.33333334f
 #define k_flip_side_axis_pitch_threshold 0.70710677f
 #define k_interrupted_throw_min_speed 0.6f
@@ -249,7 +249,7 @@ void unit_action_interrupt(long unit_index, long request_type)
 	actions->active[request_type >> (long)k_unit_request_word_shift] &= ~(1 << (request_type & k_unit_request_bit_mask));
 }
 
-// Handles the blows in a unit's attack animations. Landing attacks and flurries cause area damage except
+// Handles the blows in a unit's attack animations. Landing attacks and flurries can cause area damage except
 // on distributed clients. A melee request ends on its last blow.
 // @retail 0xe6a20
 void unit_action_on_animation_event(long unit_index, long animation_name, long passed_events, long remaining_events)
@@ -836,7 +836,8 @@ PRIVATE __forceinline s_unit_seat_definition *unit_action_seat_get(s_unit_record
 }
 
 // Releases the held grenade by throwing it, attaching it to a boarding seat's marker or discarding it.
-// For a local unit on a client, asks the host to release it and discards the local copy, even on cancellation.
+// For a local unit on a distributed client, tries to send the host a release request and discards the local
+// copy, even on cancellation.
 // @retail 0xe7900
 void __stdcall unit_action_release_grenade(long unit_index, bool interrupted, point3f const *origin_override,
 	vector3f const *direction_override)
@@ -1247,7 +1248,7 @@ bool unit_action_holster_weapon(long unit_index, bool immediate, bool silent, bo
 void __stdcall weapon_begin_draw(long weapon_index, bool silent, bool immediate);
 
 // Restores the animations for an empty hand. A gunner who cannot steer uses the parent's
-// weapon animations instead if the parent has a weapon.
+// weapon animations instead if the parent holds a primary weapon.
 // @retail 0xe8620
 void __stdcall unit_action_reset_weapon_animations(long unit_index, bool primary)
 {
@@ -1443,7 +1444,8 @@ bool __stdcall unit_action_advance_weapon_change(long unit_index, long request_t
 	return result;
 }
 
-// Completes an interrupted weapon switch. Skips the rest of the holster animation but still plays the draw.
+// Completes an interrupted weapon switch. Skips the wait for the holster animation but still tries to draw
+// the desired weapon.
 // @retail 0xe8c10
 void __stdcall unit_action_weapon_switch_interrupted(long unit_index, long request_type)
 {
@@ -1837,7 +1839,7 @@ bool unit_action_play_facing_animation(long unit_index, long animation_name, boo
 	return result;
 }
 
-// Starts a melee attack that deals damage at the animation's melee event.
+// Starts a melee attack that can deal damage at the animation's primary event.
 // Rising and airborne attacks take precedence over the requested melee variant.
 // @retail 0xe9830
 bool __stdcall unit_action_melee(long unit_index, s_unit_request *request)
@@ -2201,7 +2203,7 @@ bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request
 	return result;
 }
 
-// Advances a melee attack, applying damage on the strike tick and starting any follow-up when the attack ends.
+// Advances a melee attack, attempting the strike on its damage tick and starting any follow-up when the attack ends.
 // A lunge can lead into the strike before the motion ends.
 // @retail 0xea090
 bool __stdcall unit_action_melee_attack_update(long unit_index, long request_type)
@@ -3035,7 +3037,7 @@ CHECK_OFFSET(s_unit_request_move, facing, offsetof(s_unit_request, vertical.faci
 CHECK_OFFSET(s_unit_request_move, immediate, offsetof(s_unit_request, vertical.immediate));
 
 /* Starts a climb at the requested point. An immediate climb drops all other actions.
-   Otherwise the unit plays an animation that leads into the climb. */
+   Otherwise the unit tries the animation that leads into the climb and falls back to idle. */
 // @retail 0xeb7e0
 bool __stdcall unit_action_enter_vertical_movement(long unit_index, s_unit_request *request)
 {
@@ -3431,9 +3433,9 @@ void __stdcall unit_action_resume_flight_finished(long unit_index, long request_
 	}
 }
 
-// Starts to smash an obstacle ahead, to the left or to the right. The blow falls at the animation event
-// or after a short delay if the clip has no event. If the clip cannot play, the unit turns to its aim
-// and strikes on the second update.
+// Starts to smash an obstacle ahead, to the left or to the right. The blow is due at the animation event
+// or after a short delay if the clip has no event. If the clip cannot play, the unit tries to face its aim
+// and the blow is due on the second update.
 // @retail 0xec380
 bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *request)
 {
@@ -3891,7 +3893,7 @@ void __stdcall unit_action_leap_on_exit(long unit_index, long request_type)
 	}
 }
 
-// Plays the animation that prepares a jump and turns the unit if the request gives a heading.
+// Plays the animation that prepares a jump and turns an unattached unit if the request gives a heading.
 // Airborne bipeds skip preparation.
 // @retail 0xecf30
 bool __stdcall unit_action_prepare_jump(long unit_index, s_unit_request *request)
@@ -4165,7 +4167,7 @@ bool __stdcall unit_action_start_flinch(long unit_index, s_unit_request *request
 	return true;
 }
 
-// Replaces or drops the unit's primary weapon when it flinches, unless it is a melee weapon.
+// Tries to replace or drop the unit's primary weapon on a flinch request, unless it is a melee weapon.
 // The unit drops the weapon if the actor's melee settings give no replacement or creation fails.
 // @retail 0xed910
 bool __stdcall unit_action_resolve_weapon_loss(long unit_index, long request_type)
@@ -4626,8 +4628,8 @@ void first_person_weapon_apply_state(long user_index, long state, long hand, lon
 	first_person_weapon_play_state(user_index, weapon_index, hand, state);
 }
 
-// Plays the weapon state in the unit's local first-person view or on the weapon itself if there is none.
-// The state selects the hand.
+// Plays the weapon state in the unit's local first-person view or tries to play it on the weapon itself
+// if there is no local user. The state selects the hand.
 // @retail 0xee7f0
 void unit_set_first_person_state(long unit_index, long state)
 {

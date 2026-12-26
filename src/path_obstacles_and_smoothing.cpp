@@ -50,7 +50,7 @@ enum
 
 #define k_pathfinding_sector_walkable_flag 1
 #define k_pathfinding_sector_breakable_flag 2
-#define k_full_turn_radians 6.2831854820251465f
+#define k_full_turn_radians 6.2831855f
 #define k_maximum_smooth_distance_squared 400.0f
 
 /* Flag bits on an object, a biped's vitality flags and an object definition that exclude an object
@@ -404,7 +404,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                     if (vector3f_normalize_get_length(&offset) > 0.0f)
                     {
                         real dot = dot3f(&offset, &other->path_direction);
-                        if (dot > magnitude3d(&other->path_direction) * 0.7071067690849304f)
+                        if (dot > magnitude3d(&other->path_direction) * 0.70710677f)
                             continue;
                     }
                 }

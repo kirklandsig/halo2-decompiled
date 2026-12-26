@@ -544,8 +544,8 @@ void simulation_aim_target_to_object(const s_aim_target_result *source, s_object
 	}
 }
 
-// Gets the actor's unit and its latest controls from the authority. Caches new controls as they arrive.
-// Returns false if no controls have arrived or the cached controls have expired.
+// Gets the actor's unit index and its latest cached controls. Caches new controls from the authority as they arrive.
+// Returns false if no controls are cached or the cached controls have expired.
 // @retail 0x8b660
 bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *actor, long *object_index, s_unit_control_input *output)
 {

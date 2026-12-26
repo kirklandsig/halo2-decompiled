@@ -7,7 +7,7 @@
 #include "sound_speaker_gains.h"
 #include "biped_airborne.h"
 
-#define k_speaker_axis_component 0.7071067690849304f
+#define k_speaker_axis_component 0.70710677f
 
 // For a positive minimum and a maximum at least 0.0001 higher, gain is 1 up to the minimum and 0 from the
 // maximum on. Between them the linear fade is multiplied by minimum / distance.

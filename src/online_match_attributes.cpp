@@ -111,7 +111,7 @@ long online_match_search_build_parameters(s_online_search_parameter *parameters,
 }
 
 /* Builds the attributes a session is listed with and returns their number. Includes the mask of party sizes
-   that still fit and the same information as separate flags for searches.
+   that still fit and separate search flags for sizes 1 through 7 and one for 8 or more.
    Clears count entries but always writes k_online_match_attribute_count attributes. */
 // @retail 0xb4b80
 long online_match_session_build_attributes(long count, s_online_session_attribute *attributes,
