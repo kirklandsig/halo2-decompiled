@@ -12,7 +12,7 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual long slot_5() { return 0; }
+	virtual long output_size() { return 0; }
 };
 
 struct s_havok_indexed_island_body
@@ -38,7 +38,7 @@ public:
 	virtual void slot_7() {}
 	virtual void slot_8() {}
 	virtual void slot_9() {}
-	virtual void slot_10(s_havok_constraint_info *description) {}
+	virtual void info(s_havok_constraint_info *description) {}
 
 	unsigned short unknown4;
 	unsigned short reference_count;
@@ -53,7 +53,7 @@ struct s_havok_owned_island_action
 };
 
 // @retail 0x316c50
-void c_havok_island_membership::havok_island_queue_pair(s_havok_pending_island_pair const *pair)
+void c_havok_island_membership::havok_island_queue_pair(s_havok_overlap_pair const *pair)
 {
 	pairs.append_copy(*pair);
 }
@@ -65,7 +65,7 @@ void c_havok_island_membership::havok_island_add_entity(s_havok_indexed_island_b
 	member->owner = this;
 	bodies.append(member);
 	member->index = bodies.size - 1;
-	slot_4(member->motion->slot_5());
+	slot_4(member->motion->output_size());
 }
 
 // The island holds a reference to the constraint and accounts for its solver requirements.
@@ -74,7 +74,7 @@ void c_havok_island_membership::havok_island_add_constraint(c_havok_owned_island
 {
 	s_havok_constraint_info solver_usage;
 	constraints.append_copy(member);
-	member->slot_10(&solver_usage);
+	member->info(&solver_usage);
 	slot_2(member, &solver_usage);
 	member->reference_count++;
 	member->owner = this;

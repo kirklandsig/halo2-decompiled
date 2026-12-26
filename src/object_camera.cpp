@@ -51,7 +51,8 @@ void object_camera_clear(void)
 	g_object_camera_replaces_view = false;
 }
 
-// The object must have a scenario name. Zero keeps the view's current field of view. NONE turns the camera off.
+// Places the object camera at a marker on a named scenario object. A field of view of zero keeps the view's
+// current field of view. Passing NONE for the object turns the camera off.
 // @retail 0x25600
 void object_camera_set(long object_index, long marker_name, real field_of_view_degrees)
 {

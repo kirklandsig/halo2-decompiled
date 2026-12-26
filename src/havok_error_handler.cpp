@@ -88,7 +88,8 @@ void c_havok_default_error_handler::count_location(char const *file, long line)
 	}
 }
 
-// A location stays silenced at zero. Only a decrement that starts at zero removes the entry.
+// Decrements the silence count for a source location. The location stays silenced at zero
+// until another decrement removes the entry.
 // @retail 0x2d86a0
 void c_havok_default_error_handler::uncount_location(char const *file, long line)
 {

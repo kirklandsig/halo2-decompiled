@@ -239,7 +239,8 @@ public:
 
 	byte unknown00[0x8];
 	hkWorld *m_world;
-	byte unknown0c[0x3c - 0xc];
+	void *m_collision_shape;
+	byte unknown10[0x3c - 0x10];
 	c_havok_body_motion_state *m_motion;
 	bool m_fixed;
 	byte unknown41[3];
@@ -251,6 +252,7 @@ public:
 	};
 };
 CHECK_OFFSET(hkRigidBody, m_world, 8);
+CHECK_OFFSET(hkRigidBody, m_collision_shape, 0xc);
 CHECK_OFFSET(hkRigidBody, m_motion, 0x3c);
 CHECK_OFFSET(hkRigidBody, m_fixed, 0x40);
 CHECK_OFFSET(hkRigidBody, m_simulation_island, 0x44);
@@ -620,6 +622,7 @@ struct s_havok_component
 		};
 	};
 	long object_index;
+	// The game never reads this value.
 	long unknown0c; // Initialized to NONE
 	long last_impact_time; // Game tick
 	real recent_impact_speed; // Peak speed in world units per second, scaled by restitution

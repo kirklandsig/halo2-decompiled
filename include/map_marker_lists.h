@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "layout_checks.h"
 
 enum
 {
@@ -27,8 +28,9 @@ enum e_hud_marker_style
 /* The marker list copies the bits of the red, green and blue components together. */
 struct s_color_bits
 {
-	dword v[k_marker_color_components];
+	color3f rgb;
 };
+CHECK_SIZE(s_color_bits, k_marker_color_components * sizeof(dword));
 
 /* One image in a HUD marker. kind selects the HUD image. For a flag or bomb, timer_fraction gives the
    fraction of the return time or fuse left. player_index selects the player's appearance and colors.

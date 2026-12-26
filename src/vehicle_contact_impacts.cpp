@@ -1,5 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
-// Friction points have individual slip effects and can share a sound.
+// Keeps track of the impacts that the vehicle's ground force update uses for slip effects and sounds.
+// Each friction point has its own effect. Points with the same pair of materials can share a sound.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -11,8 +12,9 @@
 #include "game_state_module_callbacks.h"
 #include "havok_component_impacts.h"
 
-// Reuse a matching impact or make room for one by camera distance.
-// The ground force update handles motion for sounds shared by a material pair.
+// Returns the index of an existing or new impact for a vehicle contact, or NONE if there is no room.
+// Camera distance determines which impacts make room for a new one. This updates the individual point's
+// slip effect. The ground force update handles motion for sounds shared by a material pair.
 // @retail 0x2078f0
 long vehicle_update_contact_impact(long const *object_index, s_impact_data const *contact,
 	vector3f const *slip_direction, real excess_slip_speed, bool braking_or_locked)

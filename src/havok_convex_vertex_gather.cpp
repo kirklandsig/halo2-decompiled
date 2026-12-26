@@ -2,7 +2,7 @@
 // Havok gathers convex vertices by byte offset and forwards shape queries to the concrete shape.
 
 #include "havok_shape_hit_report.h"
-#include "havok_vertex_id.h"
+#include "havok_shape_vertex_layout.h"
 #include "convex_shape_queries.h"
 
 float c_convex_shape::reach(__m128 const *direction) const

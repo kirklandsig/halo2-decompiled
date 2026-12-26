@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* Requests to copy maps from the disc to the cache files on the hard disk: which file a map name stands for,
-   whether it is in the cache, being copied or waiting, and how often its copy has failed. The copy itself is
-   in cache_copy_state_machine.cpp. */
+/* Handles requests to copy maps from the disc to the hard disk cache. Resolves map names, tracks requests
+   and failures, and borrows the copy buffer from the texture cache. Start at map_copy_request, at the end.
+   The copy itself is in cache_copy_state_machine.cpp. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -297,8 +297,8 @@ long cache_copy_priority(char const *map_name)
 	return result;
 }
 
-// Returns an e_map_location. A cached map takes precedence over the failure count, then the active and the queued
-// request are checked. The last comparison gives _map_location_queued or _map_location_none.
+// Tells whether a map is cached, has failed too often, is being copied, is waiting or has no request,
+// in that order of precedence. The last comparison gives _map_location_queued or _map_location_none.
 // @retail 0x213f10
 long map_location_get(char const *map_name)
 {
@@ -342,7 +342,7 @@ bool map_names_equal(char const *map_name, char const *other_map_name)
 	return result;
 }
 
-// Skip to cleanup so the waiting map can start once this file closes.
+// Stops the copy in progress and skips to cleanup so the waiting map can start once this file closes.
 // @retail 0x214990
 void cache_copy_abort(void)
 {
@@ -353,9 +353,9 @@ void cache_copy_abort(void)
 	}
 }
 
-// Accepts cached maps and updates the priority of existing requests. A new request loses to a higher
-// priority waiting request or is refused after too many failures. A waiting request with at least the
-// current priority stops the active copy before cleanup.
+// Requests a copy of a map at the given priority. Accepts cached maps and updates existing requests.
+// A new request loses to a higher priority waiting request or is refused after too many failures.
+// A waiting request with at least the current priority stops the active copy before cleanup.
 // @retail 0x213d20
 bool map_copy_request(char const *map_name, long priority)
 {

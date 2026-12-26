@@ -4,8 +4,9 @@
 #include "utf8_string.h"
 #include "unicode_strings.h"
 
-// Each half of a surrogate pair produces its own three bytes. If the buffer fills,
-// the terminator replaces the last byte, even in the middle of an encoded character.
+// Converts a zero-terminated UTF-16 string to UTF-8 one code unit at a time. Each half of a surrogate pair
+// produces its own three bytes. If the buffer fills, the terminator replaces the last byte, even in the
+// middle of an encoded character.
 // @retail 0x140650
 void utf16_string_to_utf8_string(const word *source, char *destination, long destination_size)
 {

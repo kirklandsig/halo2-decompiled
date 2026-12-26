@@ -269,7 +269,8 @@ bool file_ref_truncate(s_file_location *file, dword position)
 	return result;
 }
 
-// A short read returns false but keeps the bytes read and advances past them.
+// Reads from the current file position. A short read returns false but leaves the bytes in the buffer
+// and advances past them.
 // @retail 0x136ca0
 bool file_ref_read(s_file_location *file, dword size, void *buffer, bool silent)
 {

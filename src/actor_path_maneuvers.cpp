@@ -126,7 +126,7 @@ bool actor_can_evade_along_direction(long actor_index, point2f const *direction,
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	if (!actor->is_flying)
 	{
-		s_evasion_structure *structure = (s_evasion_structure *)g_loaded_level_section;
+		s_structure_bsp_tag *structure = g_loaded_level_section;
 		s_pathfinding_data *pathfinding = NULL;
 		if (structure->pathfinding_count > 0)
 			pathfinding = structure->pathfinding;
@@ -180,9 +180,9 @@ done:
 	return result;
 }
 
-// When either side will do, try the steering side first or pick one at random at rest.
-// While moving, the lateral steering component must exceed 0.5 in magnitude.
-// Return the chosen direction in mode, or NONE if blocked.
+// Tests whether the actor can evade in the requested direction relative to heading and writes the result
+// to mode, or NONE if blocked. When either side will do, it tries the steering side first or picks one
+// at random at rest. A moving actor with too little lateral steering tries neither side.
 // @retail 0x1f5390
 bool actor_choose_evasion_direction(point2f const *heading, long actor_index, real distance,
 	short *mode, real vertical_distance, bool *vertical_out, s_path_trace_result *trace)
@@ -215,6 +215,7 @@ bool actor_choose_evasion_direction(point2f const *heading, long actor_index, re
 		{
 			s_actor_moving *actor = actor_moving_get(actor_index);
 			attempts = 2;
+			// Try the side the actor is already moving toward.
 			if (((s_actor_view *)actor)->moving_flag)
 			{
 				vector2f left = { 0.0f - heading->y, heading->x };
@@ -232,10 +233,12 @@ bool actor_choose_evasion_direction(point2f const *heading, long actor_index, re
 					direction.y = 0.0f - heading->x;
 				}
 				else
+					// Too little sideways movement rules out both dodges.
 					attempts = 0;
 			}
 			else
 			{
+				// At rest, pick the first side at random.
 				dword random_bits;
 				dword *seed = &g_random_seeds->deterministic_seed;
 				random_bits = *seed * k_random_multiplier + k_random_increment;
@@ -406,7 +409,7 @@ static inline short heading_unit_get_state(s_heading_unit *unit)
 bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3f *direction)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	s_heading_unit *unit = (s_heading_unit *)((s_moving_object_header *)g_object_headers->data)[actor->unit_index & 0xffff].object;
+	s_heading_unit *unit = (s_heading_unit *)((s_object_header_view *)g_object_headers->data)[actor->unit_index & 0xffff].object;
 	bool result = false;
 
 	if (unit->object_type == _object_kind_biped)
@@ -593,7 +596,7 @@ bool actor_has_animation_mode(long actor_index, long mode)
 	return result;
 }
 
-// Prefer a requested mode over the actor's flags, pursuit and activity.
+// Chooses the unit's animation mode, taking a requested mode before the actor's flags, pursuit and activity.
 // Stationary enemies of the player team fall back to the default stance in retreat.
 // @retail 0x1f5f30
 long actor_choose_animation_mode(long actor_index)
@@ -663,7 +666,7 @@ CHECK_OFFSET(s_actor_move_request, path_entries, 0x30);
 CHECK_OFFSET(s_actor_move_request, blocking_object_index, 0xa0);
 CHECK_SIZE(s_actor_move_request, 0xc4);
 
-// Aim straight at the perch without running a path search.
+// Builds a single-step path straight to the perch without a search. Returns false if the position is missing.
 // @retail 0x1f9490
 bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_actor_move_request *request)
 {
@@ -677,15 +680,15 @@ bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_ac
 		memset(request, 0, sizeof(*request));
 		request->path_start = actor->path_location;
 		// The path point includes the firing position flags in its last two bytes.
-		request->path_destination = *(s_path_node_position *)target;
+		request->path_destination = target->point;
 		request->path_destination_sector_index = target->sector_index;
 		request->path_destination_gap = 0.0f;
 		request->is_path_complete = true;
 		request->path_count = true;
 		request->path_index_as_bool = false;
-		request->path_entries[0].unknown02 = 0;
+		request->path_entries[0].unused_step_value = 0;
 		request->path_entries[0].surface_index = NONE;
-		request->path_entries[0].point = *(s_path_node_position *)target;
+		request->path_entries[0].point = target->point;
 		request->path_entries[0].node_index = target->sector_index;
 		request->path_entries[0].type = _path_step_perch;
 		request->blocking_object_index = NONE;
@@ -826,7 +829,7 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 			request.leap.target = *target;
 			return unit_request_dispatch(actor->unit_index, &request);
 		}
-		// Leave low jumps to normal movement. Store the launch velocity for higher jumps.
+		// Normal movement handles low jumps. Higher jumps need a launch velocity.
 		if (!uses_lowest_jump)
 		{
 			real base_speed = 0.0f;
@@ -840,11 +843,11 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 			actor->horizontal_jump_speed = horizontal;
 			actor->vertical_jump_speed = vertical > k_minimum_upward_speed ? vertical : k_minimum_upward_speed;
 
-			// For a vertical launch, take the horizontal heading from the actor.
+			// A vertical launch uses the actor's horizontal heading.
 			direction.k = 0.0f;
-			if (normalize2d((point2f *)&direction) > 0.0f)
+			if (normalize2d(&direction.xy) > 0.0f)
 			{
-				actor->jump_direction = *(point2f *)&direction;
+				actor->jump_direction = direction.xy;
 			}
 			else
 			{
@@ -852,10 +855,10 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 				if (facing.k != 0.0f)
 				{
 					facing.k = 0.0f;
-					if (normalize2d((point2f *)&facing) <= 0.0f)
+					if (normalize2d(&facing.xy) <= 0.0f)
 						facing = *g_real_math_forward3d;
 				}
-				actor->jump_direction = *(point2f *)&facing;
+				actor->jump_direction = facing.xy;
 			}
 			return result;
 		}
@@ -863,8 +866,8 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 	return result;
 }
 
-// Use the lowest jump class on the link, capped by the character's ability.
-// With no mask or a forced jump, start at the character's own speed.
+// Chooses a launch speed and tries to jump to the target. The lowest jump class on the link sets the speed,
+// up to the character's limit. A forced jump or one without a mask starts at the character's own speed.
 // Low jumps can succeed without queuing a jump.
 // @retail 0x1f8160
 bool actor_try_jump_to_point(long actor_index, signed char const *jump_mask, point3f const *target, bool force)
@@ -955,7 +958,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 				actor->signed_path_index * (long)sizeof(s_actor_point_entry));
 			long surface_index = entry->surface_index;
 			if (surface_index != NONE)
-				surface = &((s_pathfinding_data *)pathfinding_get_current_block())->surfaces[surface_index];
+				surface = &pathfinding_get_current_block()->surfaces[surface_index];
 			distance = path_point_world_distance(&entry->point, &position);
 		}
 
@@ -965,7 +968,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 			direction = *g_real_math_up3d;
 		if (surface)
 		{
-			facing = ((vector3f *)((s_pathfinding_data *)pathfinding_get_current_block())->vertices)[surface->second_vertex];
+			facing = ((vector3f *)pathfinding_get_current_block()->vertices)[surface->second_vertex];
 			facing.k = 0.0f;
 			if (vector3f_normalize_get_length(&facing) == 0.0f)
 			{
@@ -1076,7 +1079,8 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 		if (dot < 0.0f)
 			dot = 0.0f;
 		facing_scale = (1.0f - minimum) * dot + minimum;
-		vector2f velocity = *(vector2f const *)&object->velocity;
+		vector2f velocity;
+		velocity.xy = object->velocity.xy;
 		planar_normalize(&velocity);
 		// Opposing velocity gives one third speed, aligned velocity gives full speed.
 		velocity_scale = (dot_product2d_stepwise(current_facing, &velocity) + 2.0f) * 0.3333333432674408f;
@@ -1393,7 +1397,7 @@ real actor_get_turn_adjustment(long actor_index, long object_index, short turn_t
 		if (sector != NONE)
 		{
 			s_avoidance_trace trace;
-			if (avoidance_trace_obstacles((s_pathfinding_data *)pathfinding_get_current_block(),
+			if (avoidance_trace_obstacles(pathfinding_get_current_block(),
 				obstacles, NONE, (point2f *)&local_origin, sector, NONE,
 				(point2f *)&local_direction, settings->clearance_radius, distance, false, false, false, &trace))
 				goto done;

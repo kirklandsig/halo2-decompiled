@@ -57,7 +57,7 @@ struct s_listener_environment_definition
 CHECK_SIZE(s_listener_environment_definition, 0x48);
 CHECK_OFFSET(s_listener_environment_definition, radius, 0x28);
 
-struct s_portal_path_bsp;
+struct s_structure_bsp_tag;
 union point3f;
 
 /* Write up to k_maximum_background_sounds background sound indices, nearest first. Several can name
@@ -67,14 +67,14 @@ union point3f;
    portals, destination clusters and the number found. Without count, fill unused entries up to the
    level's background sound count with NONE and silence. */
 void __stdcall sound_portal_find_ambient_paths(
-	s_portal_path_bsp *bsp, long cluster_index, point3f const *point, real maximum_range, long *indices,
+	s_structure_bsp_tag *bsp, long cluster_index, point3f const *point, real maximum_range, long *indices,
 	long *gains, long *portals, long *clusters, long *count);
 
 /* Use the same ordering and optional outputs for environments. Each environment's radius takes
    precedence over maximum_range. Write at most two entries, including unused entries when count
    is NULL, and never more than the level's environment count. */
 void __stdcall sound_portal_find_environment_paths(
-	s_portal_path_bsp *bsp, long cluster_index, point3f const *point, real maximum_range, long *indices,
+	s_structure_bsp_tag *bsp, long cluster_index, point3f const *point, real maximum_range, long *indices,
 	long *gains, long *portals, long *clusters, long *count);
 
 #endif

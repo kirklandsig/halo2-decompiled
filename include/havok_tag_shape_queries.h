@@ -5,7 +5,7 @@
 #define HAVOK_TAG_SHAPE_QUERIES_H
 
 #include <xmmintrin.h>
-#include "havok_capsule_endpoints.h"
+#include "havok_shape_type_names.h"
 #include "havok_shape_vertex_layout.h"
 
 struct s_havok_sphere_type;
@@ -44,7 +44,7 @@ public:
 
 struct s_havok_capsule_type;
 struct s_havok_sphere_cast_answer;
-struct s_havok_sphere_cast_segment;
+struct s_havok_segment;
 struct s_havok_sphere_ray_hit;
 
 struct c_havok_capsule_type_source
@@ -60,7 +60,7 @@ public:
 	__m128 vertices[k_capsule_endpoint_count];
 
 	s_havok_sphere_cast_answer havok_capsule_cast_segment(
-		s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit);
+		s_havok_segment const *segment, s_havok_sphere_ray_hit *hit);
 };
 
 struct s_havok_transform_shape_type;

@@ -7,6 +7,7 @@
 #include <xmmintrin.h>
 #include "pair_agent_base.h"
 #include "layout_checks.h"
+#include "havok_query_transform.h"
 
 struct s_havok_sphere_contact_shape
 {
@@ -27,13 +28,6 @@ struct s_havok_sphere_contact_body
 	s_havok_sphere_contact_motion const *motion;
 };
 
-struct s_havok_sphere_contact_input
-{
-	void *dispatcher;
-	void *filter;
-	float tolerance;
-};
-
 class c_havok_sphere_overlap_collector;
 class c_havok_sphere_contact_collector;
 struct s_havok_sphere_kept_contact;
@@ -45,7 +39,7 @@ class c_havok_sphere_contact_owner
 public:
 	virtual void slot_0() {}
 	virtual unsigned short add_contact(s_havok_sphere_contact_body const *first_body,
-		s_havok_sphere_contact_body const *second_body, s_havok_sphere_contact_input const *input,
+		s_havok_sphere_contact_body const *second_body, s_havok_contact_query_input const *input,
 		s_havok_sphere_kept_contact *contact) { return 0; }
 	virtual void release_id(unsigned short id) {}
 };
@@ -84,7 +78,7 @@ public:
 	/* Report a point on the second sphere only when the gap is below tolerance. Its fourth component
 	   holds the signed gap. The normal points toward the first centre, or along positive X at coincidence. */
 	virtual void get_closest_points(s_havok_sphere_contact_body const *first_body,
-		s_havok_sphere_contact_body const *second_body, s_havok_sphere_contact_input const *input,
+		s_havok_sphere_contact_body const *second_body, s_havok_contact_query_input const *input,
 		c_havok_sphere_contact_collector *collector);
 
 	/* Sweep the first sphere. The hit collector receives the fraction of the sweep.
@@ -97,7 +91,7 @@ public:
 
 	/* Discard a new contact if the owner refuses an ID. Release the ID when the gap reaches tolerance. */
 	virtual void process_contacts(s_havok_sphere_contact_body const *first_body,
-		s_havok_sphere_contact_body const *second_body, s_havok_sphere_contact_input const *input,
+		s_havok_sphere_contact_body const *second_body, s_havok_contact_query_input const *input,
 		s_havok_sphere_update_results *results);
 
 	/* Return any held ID and free the agent. */

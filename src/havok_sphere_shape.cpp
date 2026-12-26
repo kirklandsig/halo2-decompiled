@@ -24,7 +24,7 @@ public:
 	{
 		return ((c_radius_part const *)this)->c_radius_part::reach(direction);
 	}
-	virtual s_havok_sphere_cast_answer cast_ray(s_havok_sphere_cast_segment const *ray, s_havok_sphere_ray_hit *hit) const
+	virtual s_havok_sphere_cast_answer cast_ray(s_havok_segment const *ray, s_havok_sphere_ray_hit *hit) const
 	{
 		return ((c_physics_sphere_shape const *)this)->c_physics_sphere_shape::cast_ray(ray, hit);
 	}

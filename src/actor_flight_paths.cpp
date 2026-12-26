@@ -34,13 +34,6 @@ enum
 
 #define k_perch_approach_distance 1.5f
 
-struct s_structure_flight_paths_view
-{
-	byte unknown00[0xc4];
-	long pathfinding_count;
-	s_firing_position_flight_tables *pathfinding;
-};
-
 // Flight writes the start point and output index separately. s_path_result_view writes the whole node.
 // Like s_actor_move_request, this view starts at s_actor_view::has_valid_path.
 struct s_flight_path_result
@@ -86,7 +79,7 @@ PRIVATE __forceinline void path_initialize_world_step(s_actor_point_entry *step,
 	step->point.point = *position;
 	step->point.output_index = NONE;
 	step->node_index = NONE;
-	step->unknown02 = 0;
+	step->unused_step_value = 0;
 }
 
 PRIVATE __forceinline real path_waypoint_distance(point3f const *to, point3f const *from)
@@ -97,9 +90,9 @@ PRIVATE __forceinline real path_waypoint_distance(point3f const *to, point3f con
 	return (real)sqrt(offset_z * offset_z + offset_y * offset_y + offset_x * offset_x);
 }
 
-// The search walks both ways from each group's linked point nearest the firing position.
-// It compares straight distances from the start to a reachable entry, then to the last linked
-// point passed and on to the firing position. The shortest sum of straight distances wins.
+// Finds a detour to a fixed firing position through a group of flight points linked to its area.
+// The search walks both ways from each group's nearest linked point. It favors the shortest sum
+// of straight distances from the start to a reachable entry, then to the exit and on to the firing position.
 // @retail 0x29e0f0
 bool __stdcall path_find_firing_position_detour(point3f const *start_position, long ignored_object_index, s_reference firing_position,
 	s_flight_point_list *reachability, s_flight_path_result *route_out)
@@ -111,10 +104,10 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 	bool is_found = false;
 
 	// Only a fixed firing position in this structure can use the area links.
-	s_structure_flight_paths_view *structure = (s_structure_flight_paths_view *)g_loaded_level_section;
+	s_structure_bsp_tag *structure = g_loaded_level_section;
 	s_firing_position_flight_tables *flight_block = NULL;
 	if (structure->pathfinding_count > 0)
-		flight_block = structure->pathfinding;
+		flight_block = (s_firing_position_flight_tables *)structure->pathfinding;
 	if (flight_block && flight_block->flight_table_count > 0 &&
 		!(firing_position.block_or_type & k_dynamic_firing_position_flag) && firing_position.block_or_type >= 0)
 	{
@@ -291,17 +284,16 @@ struct s_actor_flight_request
 };
 CHECK_OFFSET(s_actor_flight_request, goal_facing, 0x2c);
 
-// Aim for the start of the perch or landing animation when it can be placed.
-// A final perch approach can override the facing in request.
-// A clear segment needs no detour. If reachability is NULL, the search builds its own cache.
-// The result says whether a route exists, even if the last step does not fit.
+// Builds a direct flight route or looks for a detour through flight points if the way is blocked.
+// Uses the perch or landing animation's start when available. A final perch approach can override the facing.
+// Returns true if a route exists, even if the last step does not fit.
 // @retail 0x29e730
 bool __stdcall path_build_flight_route(s_actor_flight_request *request, long actor_index, point3f const *start_position,
 	s_path_node_position const *requested_point, s_reference reference, s_flight_point_list *reachability,
 	long ignored_target_index, s_flight_path_result *route)
 {
 	bool has_approach_point = false;
-	// Keep both actor lookups explicit for the original compiler, including the one on failure.
+	// Both actor lookups, including the one on failure, are written out to match the original's code.
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * (long)sizeof(s_actor_view));
 
 	// Both the direct test and the detour search ignore the flying unit's root.
@@ -358,11 +350,11 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 		goto plan_route;
 	}
 
-	// Standing positions take a landing animation unless the character has k_character_flying_flag.
+	// At a standing firing position, only characters with the flying flag clear try to land.
 	if (request->goal_type == _goal_firing_position)
 	{
-		long general_settings = character_general_settings_get(actor->character_index);
-		if (!general_settings || (*(byte *)general_settings & k_character_flying_flag))
+		s_actor_creation_definition const *general_settings = character_general_settings_get(actor->character_index);
+		if (!general_settings || (general_settings->flags & k_character_flying_flag))
 			goto use_requested_point;
 		s_firing_position_definition_view *position_definition = firing_position_resolve_reference(request->firing_position_reference);
 		if (!position_definition || !((byte)position_definition->flags & k_firing_position_standing_flag))
@@ -462,7 +454,7 @@ plan_route:
 		approach_step->surface_index = NONE;
 		approach_step->point = approach_point;
 		approach_step->node_index = NONE;
-		approach_step->unknown02 = 0;
+		approach_step->unused_step_value = 0;
 	}
 	route->has_valid_path = is_found;
 	if (!is_found)

@@ -7,8 +7,9 @@
 #include "unit_player_and_surface_entities.h"
 #include "simulation_entity_create.h"
 
-// From full strength, the main fade takes four seconds at rate 1. The extended fade
-// takes three seconds regardless of rate. unit_camouflage_update runs both fades.
+// Ends a unit's active camouflage for scripts, actors and players whose camouflage has expired.
+// unit_camouflage_update runs both fades. The requested rate affects only the main fade.
+// Extended camouflage takes three seconds to fade from full strength.
 // @retail 0xd0e00
 void unit_end_active_camouflage(long unit_index, real rate)
 {

@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* In a large multiplayer match, an object's tag can suppress the objects spawned by its effects. */
+/* Tells effect creation whether the multiplayer match is large enough for an object's tag to suppress
+   the objects spawned by its effects. */
 
 #include "base_definitions.h"
 #include "globals.h"

@@ -1,8 +1,10 @@
-/* Collision queries express one shape in another's frame and rotate directions without translation. */
+/* Collision queries express one shape in another's frame. These records hold the frames, the points and
+   directions moved between them and the settings of a query. */
 
 #ifndef HAVOK_QUERY_TRANSFORM_H
 #define HAVOK_QUERY_TRANSFORM_H
 
+#include "layout_checks.h"
 #include <xmmintrin.h>
 
 enum { k_havok_query_axis_count = 3 };
@@ -57,6 +59,38 @@ struct c_query_point
 
 	/* Subtracts the translation, then projects the world point onto the three axes. */
 	void inverse_transform(const c_query_transform *matrix, const __m128 *point);
+};
+
+/* Each body's motion supplies two world centers and its current transform. A placed query keeps its
+   bounds in place of the centers. */
+struct s_havok_query_placement
+{
+	__m128 previous_position; // Fourth lane holds the distance swept by rotation.
+	__m128 current_position; // Fourth lane holds the sweep fraction.
+	c_query_transform transform;
+};
+CHECK_OFFSET(s_havok_query_placement, transform, 0x20);
+
+/* The lower and upper corners of a box along the axes of its frame. */
+struct s_havok_bounds
+{
+	__m128 lower;
+	__m128 upper;
+};
+
+/* The path of a cast, in the frame of the shape it is tested against. */
+struct s_havok_segment
+{
+	__m128 start;
+	__m128 end;
+};
+
+/* The settings of a query. A contact counts while its separation is below the tolerance. */
+struct s_havok_contact_query_input
+{
+	void *dispatcher;
+	void *filter;
+	float tolerance;
 };
 
 #endif

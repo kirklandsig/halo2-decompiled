@@ -16,7 +16,7 @@
 #include "interface.h"
 
 bool g_hud_items_disabled;
-bool g_4ee4c1;
+bool g_4ee4c1; // HUD allocation clears this flag. Nothing reads it.
 
 /* The place of the HUD's settings in the interface tag list of the globals tag. */
 enum { _interface_tag_hud_globals = 6 };

@@ -16,6 +16,7 @@
 
 enum { k_http_path_max_length = 0x7f };
 
+// Copies the next chunk of the multipart request into the caller's buffer and advances the request position.
 // The path must be nonempty and the source must be memory or a file.
 // Reading from position zero rebuilds the headers, including on a retry.
 // @retail 0xb6320

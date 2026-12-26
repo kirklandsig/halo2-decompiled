@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Builds camera commands for the observer in camera_observer_motion.cpp. The first person camera
-   starts at the unit's eye. The following camera moves along a track around the unit or its vehicle
-   as the player looks up and down. */
+/* Builds first person and following camera commands for the observer and supplies unit views for
+   aim assistance. The following camera moves along a track around the unit or its vehicle as the
+   player looks up and down. Start at camera_apply_player_look and camera_follow_update near the end. */
 
 #include "object_kinds.h"
 #include "camera_command.h"
@@ -291,7 +291,7 @@ void camera_track_sample(s_unit_definition_camera const *camera, real time, poin
 		short frame = (short)(time * (definition->count - 1));
 		short first = frame;
 		real step = 1.f / (real)(definition->count - 1);
-		// Include the preceding key when possible and keep all four keys on the track.
+		// The four keys include the preceding key when possible.
 		while (first > 0 && (first + k_camera_cubic_key_count > definition->count || first > frame - 1))
 			first--;
 		if (direction)
@@ -309,7 +309,7 @@ void camera_track_sample(s_unit_definition_camera const *camera, real time, poin
 	else
 	{
 		*direction = *g_real_math_forward3d;
-		*(vector3f *)position = *g_real_math_zero_vector3d;
+		*position = g_real_math_zero_vector3d->xyz;
 	}
 }
 
@@ -358,7 +358,8 @@ extern real const g_camera_first_person_fov_limit;
 real g_camera_minimum_field_of_view = g_math_degrees_to_radians;
 real g_camera_maximum_field_of_view = g_camera_first_person_fov_limit;
 
-// The first word of first-person state remembers the last field of view.
+// Builds the first person camera command from the local player's view angles and zoom.
+// The first word of the camera state remembers the last field of view so changes can blend separately.
 // @retail 0x23c110
 void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_observer_command *command)
 {
@@ -372,7 +373,7 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 	else
 		unit_index = NONE;
 
-	// Keep the second lookup unconditionally for the seat transform to match the original's code.
+	// The seat transform looks up the player again unconditionally to match the original's code.
 	// camera_modes_update calls this routine only for an assigned local player.
 	long player = player_get_index(((s_camera_update_input *)input)->local_player_index);
 	s_view_angles *angles = &g_player_control_globals->entries[((s_camera_update_input *)input)->local_player_index].angles;
@@ -407,8 +408,8 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 	}
 }
 
+// Gets the following camera position and the unit's aim direction for aim assistance.
 // The unit's pitch selects a track position and its yaw turns the offset around the eye.
-// The returned direction is still the unit's aim. Aim assistance uses this view.
 // @retail 0x23ca20
 void camera_get_follow_view(long unit_index, point3f *position, vector3f *forward)
 {
@@ -444,7 +445,9 @@ void camera_get_follow_view(long unit_index, point3f *position, vector3f *forwar
 	position->z += offset.z;
 }
 
-// The follow camera blends changes to its target, offset and orientation on separate timers.
+// Builds the following camera command from the player's view angles and the camera track.
+// Pitch selects the track point that supplies the distance and offset. Changes to the target,
+// offset and orientation blend on separate timers.
 // @retail 0x23cbb0
 void __stdcall camera_follow_update(void *state, void *input, s_observer_command *output)
 {
@@ -453,7 +456,7 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 	s_camera_update_input *controls = (s_camera_update_input *)input;
 	s_observer_command *command = output;
 
-	// Start at the eye or vehicle center and blend a change of unit or seat.
+	// The view starts at the eye or vehicle center and blends across changes of unit or seat.
 	player_control_get_camera(controls->local_player_index, &target);
 	// Without a unit this copies an unwritten position, as in the original.
 	command->position = target.position;
@@ -493,7 +496,7 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 
 		// The extra yaw and pitch last only while camera input is active.
 		// camera_modes_update supplies zeroed input for these controls.
-		if (*(bool *)&controls->is_active)
+		if (controls->is_active)
 		{
 			follow->yaw += controls->yaw;
 			follow->pitch += controls->pitch;
@@ -508,7 +511,7 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 			follow->yaw = 0.f;
 		}
 
-		// Match the track pitch to the combined player and camera angles.
+		// The combined player and camera pitch selects the point on the track.
 		s_player_control_view *view = &g_player_control_globals->entries[controls->local_player_index];
 		s_view_angles angles = view->angles;
 		real total_pitch = follow->pitch + angles.pitch;
@@ -520,7 +523,7 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 		camera_track_sample((s_unit_definition_camera *)target.camera, time, &offset, &direction, alternate);
 
 		// The observer turns the offset by yaw, then steps back along forward by distance.
-		// Add that step here to recover the track position at scale 1. Positive offset.j is right.
+		// Adding that step here recovers the track position at scale 1. Positive offset.j is right.
 		real final_yaw = angles.yaw + follow->yaw;
 		vector3f *forward = &command->forward;
 		direction_from_angles(forward, final_yaw, pitch);

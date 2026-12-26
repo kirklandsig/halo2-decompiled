@@ -32,7 +32,8 @@ __forceinline void swarm_transform_spawn_direction(transform4x3f const *matrix, 
 	result->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
-// With an object, the effect matrix is relative to its node. Without one it is already in world space.
+// Builds the placement of a single creature at the effect's position and facing along its forward axis.
+// The effect matrix is relative to the source object's node, or in world space without an object.
 // An invalid node returns false without writing the placement.
 // @retail 0x2907d0
 bool swarm_build_spawn_placement(long source_object_index, short node_index, transform4x3f const *matrix,

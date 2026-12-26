@@ -52,12 +52,7 @@ struct s_damage_event
 	c_surface_material_index material_index; /* This type starts at NONE to match the original. */
 	short shot_identifier;
 	void const *material_response;
-#if GAME_BUILD
-	/* The PC version uses a byte so copies preserve all eight bits of the category and its flags. */
-	byte attack_category;
-#else
-	bool attack_category;
-#endif
+	byte attack_category; /* Six bits for the damage kind and two for its modifier. */
 	byte unknown85[3];
 };
 CHECK_SIZE(s_damage_event, 0x88);

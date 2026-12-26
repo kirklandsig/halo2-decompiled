@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Oddball uses objective slots zero through two. game_engine_defaults.cpp starts and
-// stops the scoring timer on pickup and drop. This file handles each second of possession.
+// The Oddball rules for spawning and returning balls, scoring possession and giving carriers bonuses.
+// Each ball has its own objective slot. game_engine_defaults.cpp starts and stops its scoring timer
+// on pickup and drop.
 
 #include "object_placement_data.h"
 #include "object_datum.h"
@@ -165,7 +166,8 @@ void oddball_spawn_ball(long ball_index)
 	}
 }
 
-// Both spawn weights use the center of the ball's bounds. The map can override each weight separately.
+// Adds two influences on the choice of player spawn points around each ball.
+// Both use the center of the ball's bounds. The map can override each weight separately.
 // @retail 0x2bcd50
 void c_ball_possession_engine::add_spawn_influences(long player_index, long list_pointer)
 {

@@ -45,7 +45,8 @@ void s_havok_body_deactivator_slot::havok_body_set_deactivator(c_havok_reference
 
 // @retail 0x1d19d0 deleting c_havok_object_deactivator
 
-// Reads the body's index in its component from the entity's properties.
+// Constructs a motion deactivator for a game object's rigid body.
+// It reads the body's index in its component from the entity's properties.
 // @retail 0x1d1820
 c_havok_object_deactivator::c_havok_object_deactivator(hkEntity *entity, long owner_object_index)
 	: c_havok_motion_deactivator(entity), object_index(owner_object_index)
@@ -64,9 +65,9 @@ struct s_havok_deactivation_object_header
 	byte *owner_datum;
 };
 
-// A moving surface keeps the body awake only without other support. An airborne walker or a vehicle
-// with active controls that its definition says prevent sleep also stays awake. An active biped ragdoll bypasses
-// all these overrides.
+// Checks whether the game requires the body to stay awake. A moving surface without other support,
+// an airborne walker or active vehicle controls designated by the vehicle definition can prevent sleep.
+// An active biped ragdoll bypasses all these overrides.
 // @retail 0x1d1910
 char havok_body_has_sleep_override(c_havok_object_deactivator *deactivator)
 {

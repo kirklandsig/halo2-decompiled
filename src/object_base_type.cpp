@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The base object type, which every other object type builds on: the function values that all objects have
-   (vitality, heading, clock, holiday, emblem), the tint colors, the link to a network entity, the notices
-   that an object or a player goes away, and the garbage list. */
+/* The base object type supplies all object types with function values, tint colors, attachment scales,
+   links to network entities, notices that an object or player goes away, and the garbage list.
+   For the common function values, start at object_query_function_value. */
 
 #include "tag_groups.h"
 #include "object_kinds.h"
@@ -359,8 +359,9 @@ void objects_notify_player_removed(long player_index)
 	}
 }
 
-// Adding an object can postpone cleanup but never brings it forward. Exempt objects get the
-// deadline without joining the list. Only active members count towards the cleanup threshold.
+// Puts an object on the garbage list or takes it off. Adding it can postpone cleanup but never brings
+// it forward. Exempt objects get the deadline without joining the list. Only active members count
+// toward the cleanup threshold.
 // @retail 0xbb950
 void object_garbage_update(long object_index, bool add, long delay_ticks)
 {
@@ -396,7 +397,9 @@ void object_garbage_update(long object_index, bool add, long delay_ticks)
 	}
 }
 
-// A recognized name can still give an inactive value. Emblems stay active even at zero when exported.
+// Looks up a function common to all object types by name and gives its value and whether it is active.
+// Returns false for an unknown name. A recognized function is active when its value is positive.
+// Exported emblem values stay active even at zero.
 // @retail 0xbcc20
 bool __stdcall object_query_function_value(long object_index, long name, real *out, bool *active)
 {

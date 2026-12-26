@@ -39,8 +39,9 @@ enum
 s_shader_input_context g_particle_sprite_shader_context;
 s_shader_input_context g_particle_model_shader_context;
 
-// Start with the sequence named by the sprite tag. A particle can pick another at draw time.
-// A missing bitmap leaves the aspect ratio at 1. A bitmap tag with no images cancels the draw.
+// Draws the particles at a location as sprites. The sprite tag gives the initial sequence, but a particle
+// can pick another at draw time. A missing bitmap leaves the aspect ratio at 1. A bitmap tag with no images
+// cancels the draw.
 // @retail 0x2243c0
 void __stdcall particle_render_sprite_pass(s_interface_definition *definition, long system_address, long location_address,
 	long tag_index, long stage, long pass)
@@ -145,7 +146,7 @@ void __stdcall particle_render_model_pass(s_interface_definition *definition, lo
 	s_particle_model_definition *model = (s_particle_model_definition *)definition;
 	long const render_tag_index = model->render_tag_index;
 	lookup.instance = &g_tag_instances[(short)model->render_tag_index];
-	dword group = *(dword const *)lookup.instance->group_and_index;
+	dword group = lookup.instance->group_tag;
 
 	// Particle tags supply their material through the interface. Other tags store it directly.
 	if (group == _tag_code_particle_model || group == _tag_code_particle)

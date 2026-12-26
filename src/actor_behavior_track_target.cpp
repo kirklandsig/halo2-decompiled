@@ -85,9 +85,9 @@ short __stdcall actor_behavior_tracking_priority(long actor_index)
 struct s_target_tracking_state
 {
 	bool is_finished;
-	bool unknown01;
+	bool unknown01; // Tracking clears this flag and never reads it.
 	byte unknown02[8 - 2];
-	short unknown08;
+	short unknown08; // Tracking sets this to zero and never reads it.
 	short remaining_ticks;
 	short duration_ticks;
 	byte unknown0e[0x34 - 0xe];
@@ -208,7 +208,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 			s_sector_trace_result trace;
 
 			if ((real)sqrt(direction->i * direction->i + direction->j * direction->j + direction->k * direction->k) > 0.0f &&
-				(path_trace_sectors((s_pathfinding_data const *)pathfinding_get_current_block(), &observation->path_position.point,
+				(path_trace_sectors(pathfinding_get_current_block(), &observation->path_position.point,
 					observation->sector_index, NONE, direction, k_search_trace_distance, NULL, (s_path_trace_result *)&trace),
 					!trace.blocked || trace.distance > k_search_clearance))
 			{
@@ -283,11 +283,13 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 		s_character_tracking_settings *character;
 
 		actor->wants_weapon_raised = true;
+		// While moving, aim along the path toward the search area.
 		if (actor->is_moving)
 		{
 			actor->aiming_mode = _actor_aim_while_moving;
 			actor->aiming_direction_type = _actor_direction_path;
 		}
+		// At rest, both timers stay equal so aim never expires.
 		else if (state->duration_ticks - state->remaining_ticks <
 			MAX(state->duration_ticks / 3, real_to_long((real)g_game_time_globals->ticks_per_second * k_tracking_minimum_aim_seconds)))
 		{
@@ -309,8 +311,10 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 				}
 			}
 		}
+		// A mere memory of the target cannot prompt fire.
 		if (view && view->search_mode == _search_last_known_position)
 			actor->wants_to_fire = actor_get_target_threat_level(actor) >= _threat_recently_seen;
+		// Crouching takes precedence over half throttle.
 		character = (s_character_tracking_settings *)actor_get_character_tracking_settings(actor_index);
 		if (character)
 		{

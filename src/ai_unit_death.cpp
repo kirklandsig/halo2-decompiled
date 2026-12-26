@@ -21,8 +21,9 @@ enum
 	_dialogue_unit_death = 0
 };
 
-// The death line carries the team incident. A notified clump passes it to the allegiance
-// system before testing whether any individual actor can hear the line.
+// Clears the dead unit's queued speech, requests a death line and notifies the dead actor's clump.
+// The death line carries any team incident. A notified clump passes it to the allegiance system
+// before testing whether any individual actor can hear the line.
 // @retail 0x1c95d0
 void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, real amount)
 {

@@ -16,9 +16,9 @@
 enum { _damage_category_driver_credit = 9 };
 #define k_hit_attention_increase 0.2f
 
-// A fresh report carries the hit's body and shield damage. A delayed report carries the peak
-// recent damage and no direction. Both can update the attacker's knowledge and postpone
-// allegiance decay. Only a fresh hit outside the ignore-difficulty category reaches the victim's actor.
+// Reports damage to a unit to the AI. Fresh and delayed reports can update the attacker's knowledge
+// and postpone allegiance decay. Delayed reports carry peak recent damage and no direction.
+// Only a fresh hit outside the ignore-difficulty category reaches the victim's actor.
 // @retail 0x1c9c80
 void ai_on_unit_damaged(long unit_index, long attacker_index, word damage_type, real amount, long direction_address,
 	bool is_delayed_report)

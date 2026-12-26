@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /Gr
-/* Signs a local slot in with a profile and an optional online user. The waiting screen handles
-   the initial logon and changes to its users. Signing everyone out ends the logon directly. */
+/* Signs a local slot in with a profile and an optional online user and signs it out again.
+   The waiting screen handles the initial logon and changes to its users. Signing everyone out
+   ends the logon directly. Start at s_player_slot_profile::sign_in and s_player_slot_profile::sign_out. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -145,8 +146,8 @@ void s_player_slot_profile::show_dialog(player_sign_in_callback callback, long d
 		dialog_callback_sign_out_player, dialog_id);
 }
 
-/* Leaves the request pending if a dialog is open. Otherwise stops voice and opens a waiting
-   screen for the logon, or reports failure if the task cannot start. */
+/* Starts online sign-in for the slot unless an open dialog leaves the request pending.
+   Stops voice and opens a waiting screen for the logon, or reports failure if the task cannot start. */
 // @retail 0x24b824
 void s_player_slot_profile::sign_in_live()
 {
@@ -180,9 +181,9 @@ void s_player_slot_profile::sign_in_failed()
 	}
 }
 
-/* Online sign-out returns immediately if a dialog is open. If logged on with at most one signed-in
-   slot, the game signs everyone out. Otherwise it clears the profile before removing the online user
-   and returns without restarting voice or calling back if removal yields no task. */
+/* Signs the slot out locally or removes its online user. An open dialog blocks online sign-out.
+   Signing out the last active slot while logged on signs everyone out. Otherwise, if removing the
+   online user yields no task, the profile stays cleared and voice and the callback remain stopped. */
 // @retail 0x24b779
 void s_player_slot_profile::sign_out()
 {
@@ -248,8 +249,8 @@ bool __stdcall dialog_callback_sign_out_player(long controller_index)
 	return true;
 }
 
-// The waiting screen closed during a change to the users of an existing logon.
-// Treat a pending sign-in as failed and a pending sign-out as complete.
+// Fails a pending sign-in or completes a pending sign-out when the waiting screen closes
+// during a change to the users of an existing logon.
 // @retail 0x24bac5
 void player_slot_on_task_close(void *profile_argument)
 {
@@ -311,6 +312,7 @@ enum
 	_sign_out_description = 3
 };
 
+// Sets the waiting screen's title and description for sign-in or sign-out.
 // @retail 0x24ba99
 void s_player_slot_profile::show_task_text(c_online_task_screen *screen)
 {

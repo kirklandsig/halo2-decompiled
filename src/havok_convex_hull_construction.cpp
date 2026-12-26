@@ -18,8 +18,9 @@ struct s_havok_hull_creation_info
 	s_havok_hull_plane_view planes;
 };
 
-// The stride is in bytes. Copies of the last vertex fill any unused lanes in the final block.
-// Bounds read the first vertex even when count is zero.
+// Packs the hull vertices into blocks and computes the center and half extents of their bounding box.
+// Copies of the last vertex fill unused lanes in the final block. The bounds calculation reads the first
+// vertex even when count is zero.
 // @retail 0x2fdaa0
 void c_shape_arrays::havok_hull_set_vertices(float const *points, long stride_bytes, long count)
 {
@@ -44,7 +45,7 @@ void c_shape_arrays::havok_hull_set_vertices(float const *points, long stride_by
 	}
 
 	// The bounds use the original point count and stride.
-	s_havok_point_array_bounds bounds;
+	s_havok_bounds bounds;
 	havok_compute_strided_point_bounds(points, count, stride_bytes, &bounds);
 	centre.set_add(bounds.lower, bounds.upper);
 	centre.scale(0.5f);

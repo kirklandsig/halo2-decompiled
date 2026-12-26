@@ -61,7 +61,7 @@ bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix)
 	return result;
 }
 
-// Undo translation, scale and rotation in that order. A point on any face is outside.
+// Tells whether a point is inside a trigger volume. A point on any face is outside.
 // @retail 0x11c470
 bool trigger_volume_contains_point(long trigger_volume_index, point3f const *point)
 {
@@ -131,9 +131,9 @@ static inline point3f *trigger_volume_apply_point(transform4x3f const *matrix, p
 	return out;
 }
 
-// Take up to 128 objects whose bounding spheres touch the search sphere, then test their centers
-// against the box. The list stays empty if the volume cannot be placed or its center has no cluster.
-// If object_list_create returns NONE, a match still passes NONE to object_list_prepend.
+// Makes a list of objects of the requested types whose centers are inside the trigger volume.
+// The radius search limits the candidates. The list stays empty if the volume cannot be placed or its
+// center has no cluster. If object_list_create fails, a match still passes NONE to object_list_prepend.
 // @retail 0x11c5f0
 long trigger_volume_list_objects(long trigger_volume_index, long type_mask)
 {

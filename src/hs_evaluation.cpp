@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* The script interpreter looks up built-in functions here and converts their results for callers.
-   Verbose evaluation also formats values as text. A sleeping thread keeps its call stack
-   until it resumes or another script cancels its wait. */
+   Verbose evaluation formats values as text. Scripts can also wake sleeping threads here.
+   Start at hs_thread_return_value, near the end. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -1206,10 +1206,9 @@ void hs_thread_frame_pop(long thread_index)
 	thread->frame = thread->frame->next;
 }
 
-/* Finished threads ignore wake requests. Waking a thread restores an overridden wait if one exists.
-   Otherwise it clears the sleep timer and pops through the first condition wait in the top two frames.
-   The mark of an override stays when its sleep runs out, so a later wake can restore an old wait.
-   The index test also matches a call to scenario script 21. */
+/* Wakes an unfinished thread by restoring an overridden wait or clearing its sleep timer.
+   Without an override it pops through the first condition wait in the top two frames.
+   An expired override can restore an old wait. The index test also matches a call to scenario script 21. */
 // @retail 0x209c80
 void __stdcall hs_thread_wake(long thread_index)
 {

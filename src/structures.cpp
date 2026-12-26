@@ -195,7 +195,7 @@ bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s
 	bool any_corner = false;
 	point3f vertices[k_triangle_vertex_count] = {};
 #endif
-	triangle->unknown18 = 0;
+	triangle->part_lookup_zero = 0;
 	// Each triangle at the leaf that lies in the plane of the hit
 	if (section)
 	{
@@ -248,7 +248,7 @@ bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s
 				// A failed part lookup leaves part_offset unset even on a triangle hit, as in the original.
 				triangle->first_index = part_offset;
 				triangle->triangle_index = reference->triangle_index;
-				triangle->unknown18 = zero_out;
+				triangle->part_lookup_zero = zero_out;
 				triangle->part_index = part_index;
 				triangle->cluster_index = leaf->cluster_index;
 				triangle->instance_index = collision->geometry_instance_index;
@@ -273,7 +273,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 {
 	bool result = false;
 	{
-		triangle->unknown18 = NONE;
+		triangle->part_lookup_zero = NONE;
 		triangle->object_index = NONE;
 		triangle->section_index = NONE;
 		triangle->part_index = NONE;
@@ -281,7 +281,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 		triangle->triangle_index = NONE;
 		triangle->render_model_index = NONE;
 		triangle->collision_model_index = NONE;
-		s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
+		s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 		// The section: that of the permutation that the region shows, at the detail level for the light
 		byte *regions;
 		long region_count;
@@ -354,7 +354,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 			if (bsp_node >= bsp->node_count)
 				continue;
 			s_bsp3d_node *bsp_nodes = bsp->nodes;
-			if (*(word *)&bsp_nodes[bsp_node].plane != (collision->bsp_surface_reference[_bsp_link_to_plane] & k_bsp3d_plane_index_mask))
+			if ((word)bsp_nodes[bsp_node].plane != (collision->bsp_surface_reference[_bsp_link_to_plane] & k_bsp3d_plane_index_mask))
 				continue;
 			section_mesh = (s_render_model_section_geometry *)section->geometry;
 			word *indices = section_mesh->geometry.indices + reference->first_index;
@@ -369,7 +369,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 			} while (vertex < k_triangle_vertex_count);
 			if (point_is_on_triangle(&point, &vertices[0], &vertices[1], &vertices[2], &triangle->u, &triangle->v))
 			{
-				triangle->unknown18 = NONE;
+				triangle->part_lookup_zero = NONE;
 				triangle->object_index = collision->struck_object_index;
 				// The original searches while first_index is still NONE, so no part matches and part_index stays 0.
 				triangle->part_index = 0;

@@ -30,7 +30,8 @@ s_havok_sweep_sort_entry *c_havok_sweep_endpoint_search::first_not_below(s_havok
 	return begin;
 }
 
-// The batch supplies each box's lower x slot as its key. Both boundary indices are inclusive.
+// Sorts entries by ascending key, including both boundary indices.
+// The batch supplies each box's lower x slot as its key.
 // @retail 0x2dff20
 void __cdecl havok_sweep_sort_start_slots(s_havok_sweep_sort_entry *entries, int low, int high, c_havok_sweep_endpoint_search order)
 {
@@ -71,7 +72,7 @@ void __cdecl havok_sweep_sort_start_slots(s_havok_sweep_sort_entry *entries, int
 
 // The query bounds have no owner, so each result pairs a null first owner with a matching owner.
 // @retail 0x2e10b0
-void c_havok_axis_sweep::havok_sweep_query_bounds(s_havok_sweep_bounds const *bounds, s_havok_sweep_pair_array *pairs)
+void c_havok_axis_sweep::havok_sweep_query_bounds(s_havok_bounds const *bounds, s_havok_sweep_pair_array *pairs)
 {
 	long *first_owner = 0;
 	havok_sweep_find_overlap_pairs(this, *bounds, first_owner, pairs, 0, HAVOK_SWEEP_REPORT_PAIRS);
@@ -123,7 +124,7 @@ struct s_havok_overlap_endpoints
 };
 
 // Rounds lower endpoints down to even values and upper endpoints up to odd values.
-__forceinline void havok_sweep_quantize_query_bounds(c_havok_axis_sweep const *sweep, s_havok_sweep_bounds const &box, s_havok_bounds16 &out)
+__forceinline void havok_sweep_quantize_query_bounds(c_havok_axis_sweep const *sweep, s_havok_bounds const &box, s_havok_bounds16 &out)
 {
 	s_havok_quantized_corner lower;
 	s_havok_quantized_corner upper;
@@ -199,7 +200,7 @@ __forceinline void havok_sweep_filter_endpoint_candidates(c_havok_axis_sweep *sw
 
 // Like havok_sweep_find_overlap_pairs, this scans x then checks y and z. It passes
 // the slot range to the filter by pointer.
-__forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_havok_sweep_bounds const &bounds, long *first_owner,
+__forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_havok_bounds const &bounds, long *first_owner,
 	s_havok_sweep_pair_array *pairs, s_havok_long_array *found, int mode)
 {
 	int const count = sweep->elements.size;
@@ -308,7 +309,7 @@ __forceinline void havok_sweep_sort_collected_endpoints(s_havok_sweep_endpoint *
 // at zero and ends with one at 0xfffc, even after an upper endpoint at 0xfffd.
 // Grid cells contribute no endpoints. The caller supplies maximum_endpoint_bytes() bytes.
 // @retail 0x2e3370
-void c_havok_axis_sweep::havok_sweep_collect_endpoints(s_havok_sweep_bounds const *bounds, s_havok_overlap_endpoints *lists)
+void c_havok_axis_sweep::havok_sweep_collect_endpoints(s_havok_bounds const *bounds, s_havok_overlap_endpoints *lists)
 {
 	s_havok_stack_long_array found(elements.size);
 	havok_sweep_find_endpoint_boxes(this, *bounds, 0, 0, &found, HAVOK_SWEEP_COLLECT_BOXES);

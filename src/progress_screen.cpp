@@ -24,8 +24,8 @@ screen_load_proc c_progress_screen::get_load_proc()
 	return progress_screen_load;
 }
 
-// The progress screen passes the same context to the poll and optional cleanup callbacks.
-// It ignores the poll's error and never displays string_handle.
+// Opens a progress screen for a task and gives the poll and optional cleanup callbacks the same context.
+// The screen ignores the poll's error and never displays string_handle.
 // @retail 0x2acab4
 void __stdcall progress_screen_show(long window_slot, long user_flags, long string_handle,
 	progress_screen_poll progress, progress_screen_cleanup cleanup, void *context)
@@ -38,7 +38,7 @@ void __stdcall progress_screen_show(long window_slot, long user_flags, long stri
 	screen->configure(string_handle, progress, cleanup, context);
 }
 
-// The first nonnegative progress report makes the bar visible.
+// Initializes the progress screen with the bar hidden until the first nonnegative progress report.
 // @retail 0x2acaf3
 c_progress_screen::c_progress_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(_screen_progress, channel, window_slot, user_flags),
@@ -81,7 +81,8 @@ inline bool progress_fraction_visible(real const *fraction)
 	return false;
 }
 
-// Run cleanup once when the task finishes. Keep showing the last report while the screen closes.
+// Polls the task and updates the text and progress bar. When the task finishes, runs cleanup once
+// if supplied and starts closing the screen. The last report stays visible while the screen closes.
 // @retail 0x2acbc7
 void c_progress_screen::update_tree()
 {

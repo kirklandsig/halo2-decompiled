@@ -25,7 +25,7 @@ struct s_havok_shape_ray;
 struct s_havok_ray_body;
 class c_query_callback;
 struct s_havok_bounds_transform;
-struct s_havok_local_bounds;
+struct s_havok_bounds;
 struct s_surface_key_array;
 struct c_query_transform;
 struct s_query_bounds;
@@ -140,7 +140,7 @@ struct c_shape_reference : c_shape_reference_base
 	virtual void *get_type_descriptor();
 	virtual long shape_kind() { return _havok_shape_type_tree; }
 	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance,
-		s_havok_local_bounds &bounds) const = 0;
+		s_havok_bounds &bounds) const = 0;
 
 	/* Returns the dot product of direction and the farthest corner of the local bounding box.
 	   The direction need not have unit length. */
@@ -187,7 +187,7 @@ struct c_havok_tree_shape : c_shape_reference
 	virtual void add_referenced_object(dword) {}
 	virtual long shape_kind() { return k_havok_command_tree_kind; }
 	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance,
-		s_havok_local_bounds &bounds) const;
+		s_havok_bounds &bounds) const;
 	virtual float reach(__m128 const &direction) const;
 	virtual s_havok_tree_cast_answer cast_ray(void const *ray, void *output)
 	{

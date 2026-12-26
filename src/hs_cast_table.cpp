@@ -12,7 +12,7 @@
 #include "string_format_and_virtual_memory.h"
 #include "hs_scalar_casts.h"
 
-// A name in slots 0 through 639 can refer to one live object. An invalid or unassigned name returns -1.
+// Builds a list containing the object assigned to a scenario name. An invalid or unassigned name returns NONE.
 // Without a free reference, an empty list reports one object.
 // @retail 0x20a130
 long __stdcall hs_cast_name_to_list(script_value object_name)
@@ -31,7 +31,7 @@ long __stdcall hs_cast_name_to_list(script_value object_name)
 	return list_index;
 }
 
-// A missing object gives a list index of -1 without allocating an empty list.
+// Builds a list containing one object. A missing object returns NONE without allocating a list.
 // Without a free reference, an empty list reports one object.
 // @retail 0x20a170
 long __stdcall hs_cast_create_singleton_list(long object_index)
@@ -51,7 +51,8 @@ extern t_runtime_cast g_hs_type_cast_table[k_hs_type_count * k_hs_type_count];
 
 #define SCRIPT_VALUE_CONVERSION(destination, source) g_hs_type_cast_table[(destination) * k_hs_type_count + (source)]
 
-// The table starts empty. Only the listed pairs have a conversion.
+// Fills the script type conversion table for void, boolean, numeric and object list results.
+// Only the listed pairs have a conversion.
 // @retail 0x20a1a0
 void hs_cast_table_initialize(void)
 {

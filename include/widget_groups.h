@@ -9,7 +9,7 @@ class c_emblem_widget;
 struct s_emblem_block;
 struct s_widget_item;
 struct s_widget_group_definition;
-struct s_widget_point;
+struct short_point2d;
 
 /* Measure children except images and emblems excluded by their definitions. With nothing to measure,
    the initial inverted bounds survive. A negative short width or height clears only the top and left. */
@@ -24,6 +24,6 @@ void __fastcall widget_group_apply_item(s_widget_item *item, c_ui_widget *widget
 
 /* Build children relative to point. Images and emblems move up by their height. Nested groups place themselves. */
 void __fastcall widget_group_build_children(
-	c_ui_widget *widget, s_widget_group_definition *group, s_widget_point *point);
+	c_ui_widget *widget, s_widget_group_definition *group, short_point2d *point);
 
 #endif

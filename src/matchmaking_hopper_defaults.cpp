@@ -129,9 +129,9 @@ __forceinline void hopper_string_get(long tag_index, long string_handle, word *b
 		list->languages[g_game_language].count, string_handle, buffer);
 }
 
-/* With a UI string list and a loaded table, all nine slots receive the name and description in the current language.
-   The upper level limit starts five levels above the player's level. The gap grows in steps
-   to ten levels, with a ceiling of 127. */
+/* Fills in the settings common to all built-in hoppers, including level limits and start delays.
+   With a UI string list and a loaded table, every language slot receives the text in the current language.
+   The gap between a player's level and the highest permitted opponent level grows in steps up to the level cap. */
 // @retail 0x1936e0
 void matchmaking_hopper_build_common(s_built_hopper *hopper, long type, s_hopper_identifier identifier,
 	long description_string, long maximum_start_delay_milliseconds, long const *start_delays,

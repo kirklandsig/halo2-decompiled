@@ -6,6 +6,7 @@
 
 s_player_control_globals_view *g_player_control_globals;
 
+// Reserves game state memory for the local players' control state and marks it uninitialized.
 // player_control_reset_users initializes these entries when a map starts.
 // @retail 0x185ab0
 void player_control_allocate_globals(void)

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* King of the Hill tracks who stands inside the active hill and how long each player stays.
    The host announces changes of control and moves the hill when the variant's timer expires.
-   The polygon and scoring rules are in hill_and_territories.cpp. */
+   Start at c_hill_game_engine::update, at the end. The polygon and scoring rules are in hill_and_territories.cpp. */
 
 #include <string.h>
 #include "base_definitions.h"
@@ -59,7 +59,8 @@ short g_hill_available_indices[k_hill_count];
 c_hill_game_engine g_hill_engine;
 c_game_engine *g_game_engine_hill = &g_hill_engine;
 
-// Start at a random slot and wrap around the list once. A map with no other hill returns NONE.
+// Chooses a hill other than the excluded hill, or returns NONE if there is no other hill.
+// The search starts at a random slot and wraps around the list once.
 // @retail 0x2bd0b0
 long hill_choose_next(long excluded_hill)
 {
@@ -84,7 +85,8 @@ long hill_choose_next(long excluded_hill)
 	return result;
 }
 
-// Several markers outline each hill. List each hill once, in the order it first appears on the map.
+// Clears the hill state and builds the list of available hills from the map markers.
+// Each hill appears once, in the order its first marker appears on the map.
 // @retail 0x2bd140
 bool c_hill_game_engine::initialize_for_map()
 {
@@ -122,6 +124,7 @@ bool c_hill_game_engine::initialize_for_map()
 	return true;
 }
 
+// Starts the round at the initial hill and sets the timer for the first move.
 // The variant gives the move interval in seconds. Zero keeps the hill in place.
 // @retail 0x2bd200
 bool c_hill_game_engine::prepare_round()
@@ -198,7 +201,8 @@ void c_hill_game_engine::draw_player_hud(long local_player)
 	}
 }
 
-// The finish countdown clears each player's timer. Distributed clients clear it too and use the host's occupant mask.
+// Counts consecutive ticks inside the hill and resets the player's timer outside it or during the finish countdown.
+// Distributed clients keep the timer at zero and use the host's occupant mask.
 // @retail 0x2bd2c0
 void c_hill_game_engine::update_player(long player_index)
 {
@@ -241,6 +245,7 @@ long hill_get_team_mask(word player_mask)
 	return team_mask;
 }
 
+// Announces sole control of the hill or a change from sole control to a contested hill.
 // An empty hill or a change of players on the same teams needs no announcement.
 // @retail 0x2bd460
 void hill_announce_control_change(long before_players, long after_players)

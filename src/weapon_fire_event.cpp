@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Play a remote shot. simulation_item_events.cpp decodes the event. */
+/* Replays a remote shot decoded in simulation_item_events.cpp. */
 
 #include "object_kinds.h"
 #include "simulation_event_shots.h"
@@ -21,7 +21,7 @@ enum
 	_fire_event_target = 1
 };
 
-// Resolve the transmitted aim strengths and target entity on this machine.
+// Resolves the transmitted aim strengths and target entity on this machine.
 void simulation_aim_target_to_object(s_aim_target_result const *source, s_object_relevance_source *result);
 
 // The shot sender tests this same barrel flag before it includes a lock.
@@ -35,9 +35,6 @@ struct s_fire_event_barrel
 CHECK_SIZE(s_fire_event_barrel, 0xec);
 CHECK_OFFSET(s_weapon_definition, barrel_count, 0x2d0);
 CHECK_OFFSET(s_weapon_definition, barrels, 0x2d4);
-
-// The network view reads the aim flags as an unsigned word.
-#define FIRE_EVENT_AIM(unit) (*(s_object_relevance_source *)&(unit)->aim_target)
 
 /* Replays a shot if the weapon definition and barrel match. The first entity names the weapon directly
    or a living unit whose slot selects it. Only the unit path applies the sender's aim and lock target.
@@ -57,7 +54,7 @@ bool c_weapon_fire_event::v11(
 		long aim_unit_index = NONE;
 		long weapon_index = NONE;
 
-		// A shot from a unit selects its weapon by slot. Apply the aim to the gunner if present.
+		// A unit selects its weapon by slot. Its gunner receives the aim update if present.
 		if (type == _object_kind_weapon)
 		{
 			weapon_index = source_object;
@@ -82,18 +79,18 @@ bool c_weapon_fire_event::v11(
 				if (aim_unit_index != NONE)
 				{
 					s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(aim_unit_index);
-					s_object_relevance_source aim;
+					s_unit_state_tail aim;
 
-					// Rebuild the local aim target from the transmitted entity and strengths.
+					// The transmitted entity and strengths determine the local aim target.
 					aim.target_object_index = NONE;
 					aim.target_marker_index = NONE;
 					aim.aimed_player_index = NONE;
 					aim.primary_aim_strength = 0.0f;
 					aim.secondary_aim_strength = 0.0f;
 					aim.aim_flags = 0;
-					simulation_aim_target_to_object(&event->aim_target, &aim);
+					simulation_aim_target_to_object(&event->aim_target, (s_object_relevance_source *)&aim);
 					if ((aim.primary_aim_strength > 0.0f || aim.secondary_aim_strength > 0.0f) && aim.target_object_index != NONE)
-						FIRE_EVENT_AIM(unit) = aim;
+						unit->aim_target = aim;
 
 					// The weapon's stored lock has its own entity and marker, independent of the unit's aim.
 					if ((bool)((s_fire_event_barrel *)definition->barrels)[event->barrel].uses_lock_on_target &&
@@ -108,7 +105,7 @@ bool c_weapon_fire_event::v11(
 						}
 					}
 
-					// Place the node-relative aim point in the target's current pose.
+					// The aim point follows the target node in its current pose.
 					if (event->has_relative_aim_point && entities[_fire_event_target] != NONE)
 					{
 						long target_index = simulation_entity_get_object(entities[_fire_event_target]);
@@ -121,8 +118,8 @@ bool c_weapon_fire_event::v11(
 							if (event->node >= 0 && event->node < node_count)
 							{
 								transform4x3f_apply_point(&matrices[event->node], &event->point,
-									&FIRE_EVENT_AIM(unit).target_point);
-								FIRE_EVENT_AIM(unit).aim_flags |= k_aim_point_valid;
+									&unit->aim_target.target_point);
+								unit->aim_target.aim_flags |= k_aim_point_valid;
 							}
 						}
 					}
@@ -134,11 +131,11 @@ bool c_weapon_fire_event::v11(
 				weapon_barrel_begin_recovery(weapon_index, (short)event->barrel);
 				weapon_fire_pending_barrels(weapon_index);
 
-				// Clear the point flag even if the target or its node could not be resolved.
+				// The point flag expires even if the target or its node could not be resolved.
 				if (aim_unit_index != NONE && event->has_relative_aim_point)
 				{
 					s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(aim_unit_index);
-					s_object_relevance_source *relevance = &FIRE_EVENT_AIM(unit);
+					s_unit_state_tail *relevance = &unit->aim_target;
 
 					relevance->aim_flags &= ~k_aim_point_valid;
 				}

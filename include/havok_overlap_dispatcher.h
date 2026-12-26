@@ -42,8 +42,8 @@ public:
 	/* When both lists have entries, havok_broadphase_prepare_pair_list prepares each
 	   so that matching additions and removals cancel. Only additions go through the filter. */
 	void havok_broadphase_dispatch_pair_changes(
-		s_havok_stack_pair_entry const *added, long added_count,
-		s_havok_stack_pair_entry const *removed, long removed_count,
+		s_havok_overlap_pair const *added, long added_count,
+		s_havok_overlap_pair const *removed, long removed_count,
 		c_havok_pair_filter_interface *pair_filter);
 };
 

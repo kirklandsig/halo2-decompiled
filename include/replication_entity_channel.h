@@ -299,7 +299,7 @@ public:
 	/* Adds pending fields. Counts a new update only for a known entity with no pending update or deletion. */
 	void mark_entity_changed(long handle, dword mask);
 
-	byte child_index[sizeof(long)];  /* the packet client writes _packet_channel_entities here */
+	long child_index;  /* the packet client writes _packet_channel_entities here */
 	byte is_initialized;
 	byte can_send;
 	byte has_allocation_error;  /* stops writing items and makes subsequent reads fail */

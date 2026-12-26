@@ -35,7 +35,7 @@ void network_shut_down_subsystems(void)
 {
 	if (g_network_subsystems_running)
 	{
-		// Close each file transfer's task before reporting cancellation.
+		// Each transfer's task closes before the cancellation report.
 		for (long index = 0; index < k_maximum_pending_messages; index++)
 			pending_message_finish(index, _pending_message_result_canceled);
 		pending_messages_reset();
@@ -60,12 +60,12 @@ void network_shut_down_subsystems(void)
 		online_search_stop();
 		memset(&g_network_link_globals, 0, sizeof(g_network_link_globals));
 
-		// Remove each session from the shared list while its channels are still open.
+		// Each session leaves the list before its channels close.
 		for (long index = 0; index < k_network_session_count; index++)
 		{
 			c_network_game_session *session = &g_network_game_sessions[index];
-			if (*(s_network_session_list **)session->session_list)
-				(*(s_network_session_list **)session->session_list)->sessions[session->owner_index] = 0;
+			if (session->session_list)
+				session->session_list->sessions[session->owner_index] = 0;
 			if (session->state != NONE)
 				network_session_close(session);
 			session->state = NONE;
@@ -77,7 +77,7 @@ void network_shut_down_subsystems(void)
 		network_observer_dispose_channels(g_network_channel_monitor);
 		network_memory_dispose();
 
-		// Disconnect the dispatcher from the gateway, then the gateway from the link.
+		// The dispatcher detaches from the gateway before the gateway detaches from the link.
 		/* The reads through the addresses of the global pointers match the original's code. */
 		s_network_dispatch_context *handler =
 			(s_network_dispatch_context *)*(c_session_message_dispatcher *const *)&g_session_message_dispatcher;
@@ -106,7 +106,7 @@ void network_shut_down_subsystems(void)
 			gateway->is_initialized[0] = false;
 		}
 
-		// Close the connections before shutting down the packet link itself.
+		// The connections close before the packet link itself.
 		memset(g_network_message_registry, 0, sizeof(*g_network_message_registry));
 		c_packet_link *link = *(c_packet_link *const *)&g_network_packet_transport;
 		network_link_close_connections(link);

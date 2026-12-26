@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* The animation cache loads animation graph resources on demand or ahead of time. When space runs low,
-   the allocator favors spans of pages whose most recently used block is older. */
+/* The animation cache loads animation graph resources on demand or ahead of time. Start at
+   animation_cache_get_resource for a clip needed now or animation_cache_request_resource for an advance read.
+   When space runs low, the allocator favors spans of pages whose most recently used block is older. */
 
 #include <xtl.h>
 #include "base_definitions.h"
@@ -120,7 +121,8 @@ void animation_cache_memory_dispose(void)
 	}
 }
 
-// Once a resource has a block, callers follow its load record and skip the request queue.
+// Returns the index of the queued request for a resource, or NONE. Once the resource has a block,
+// callers follow its load record and skip the request queue.
 // @retail 0x123680
 long animation_cache_find_request(s_cache_resource *resource)
 {
@@ -192,8 +194,8 @@ void animation_cache_request_resource(s_cache_resource *resource, bool urgent)
 	}
 }
 
-// Take the resource out of the queue and wait for the read, starting it if necessary.
-// A short read still returns the block.
+// Returns the resource's data, starting the read if necessary and waiting for it to finish.
+// Removes any queued request for the resource. A short read still returns the block.
 // @retail 0x1237e0
 void *animation_cache_get_resource(s_cache_resource *resource, long name)
 {
@@ -293,7 +295,7 @@ void animation_cache_activate(void)
 	}
 }
 
-// Flush the blocks while their load records are still valid.
+// Stops animation streaming. Flushes the blocks before marking the load and request arrays invalid.
 // @retail 0x1233f0
 void animation_cache_deactivate(void)
 {
@@ -396,7 +398,7 @@ s_animation_cache_load *animation_cache_load_new(s_cache_resource *resource, lon
 	return result;
 }
 
-// Read whole sectors. Only an immediate request waits here.
+// Starts reading the resource into its cache block in whole sectors. Only an immediate request waits here.
 // @retail 0x1235b0
 void animation_cache_load_begin(s_animation_cache_load *load, long name, long priority)
 {
@@ -425,7 +427,7 @@ void animation_cache_load_begin(s_animation_cache_load *load, long name, long pr
 	read.priority = g_animation_cache_priorities[priority].read_priority;
 	dword location = resource->location;
 	// The resource overwrites the caller's name. The queue never receives either value.
-	name = resource->unknown00;
+	name = resource->read_tag;
 	read.tag = *name_pointer;
 	load->handle = cache_file_queue_location_read(location, size, buffer, NULL, &load->done,
 		_async_category_animations, read.priority);
@@ -438,7 +440,7 @@ void animation_cache_load_begin(s_animation_cache_load *load, long name, long pr
 		g_animation_cache_physical_memory->time - g_animation_cache_priorities[priority].age;
 }
 
-// Raise an unfinished read to immediate priority. Return true only if it needed a wait.
+// Waits for an unfinished read, raising it to immediate priority. Returns true only if it had to wait.
 // @retail 0x1237a0
 bool animation_cache_load_wait(s_animation_cache_load *load)
 {
@@ -457,6 +459,7 @@ bool animation_cache_load_wait(s_animation_cache_load *load)
 	return result;
 }
 
+// Tells the allocator whether a read into the block is still in progress.
 // @retail 0x1238b0
 bool __stdcall animation_cache_block_busy(long block_index)
 {
@@ -470,7 +473,8 @@ bool __stdcall animation_cache_block_busy(long block_index)
 	return result;
 }
 
-// Finish the read before the allocator reuses its destination pages.
+// Releases the load record and marks the resource as unloaded when the allocator frees its block.
+// Waits for the read to finish before the allocator reuses the pages.
 // @retail 0x1238f0
 void __stdcall animation_cache_block_delete(long block_index)
 {
@@ -527,10 +531,9 @@ static __forceinline byte *request_datum_iterator_next(s_data_datum_iterator *it
 	return result;
 }
 
-/* The task count includes all async work pending at the last recount plus submissions since then.
-   Above the limit, neither pass runs. Urgent requests get the first pass.
-   Each request removed counts toward k_animation_load_limit along with unfinished loads, even if its
-   resource already has a block. Requests that cannot get a block stay in the queue. */
+/* Starts queued animation reads, urgent requests first, unless the async task count exceeds its limit.
+   Unfinished loads and each request removed share the load limit, even if the resource already has a block.
+   Requests that cannot get a block stay in the queue. */
 // @retail 0x1239d0
 void animation_cache_process_requests(void)
 {

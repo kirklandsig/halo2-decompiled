@@ -157,7 +157,8 @@ bool map_load_request_get(s_map_load_request *request)
 /* The separate calls from main_loop_run_frame and map_request_and_wait match the original's code. */
 __declspec(noinline) void map_load_request_update(void);
 
-// A queued introduction can still be selected above. Leave its priority alone unless the menu lowers it.
+// Requests the next background map copy. With only_if_missing set, a queued or active copy keeps its priority.
+// The menu can clear only_if_missing to lower the introduction's priority.
 // @retail 0x163820
 void map_load_request_update(void)
 {
@@ -275,8 +276,9 @@ static inline long cache_copy_priority_inlined(char const *map_name)
 	return result;
 }
 
-// Background and soon requests return true even if refused. While waiting for a copy, show the intro or
-// a progress screen. Only a required map reports failure after the last attempt.
+// Requests a map copy at the priority set by the mode and shows the intro or a progress screen if it must wait.
+// Background and soon requests return immediately with true even if refused.
+// Only a required map reports failure after the last attempt.
 // @retail 0x163890
 bool __stdcall map_request_and_wait(char const *map_name, long mode)
 {
@@ -408,6 +410,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 	return result;
 }
 
+// Reports whether the map copy is missing, pending, ready or failed.
 // A queued copy and one already reading from disc both count as pending.
 // @retail 0x163b20
 long map_location_progress_get(char const *map_name)

@@ -60,7 +60,7 @@ void c_havok_constraint::set_entity_b(hkEntity *entity)
 // @retail 0x31b990
 void c_havok_constraint::event_2(hkEntity *entity)
 {
-	if (owner) ((s_havok_constraint_owner *)owner)->slot1(this);
+	if (owner) ((s_havok_constraint_owner *)owner)->remove_constraint(this);
 }
 
 // The constraint detaches from both bodies before the base destructor clears any registered name.

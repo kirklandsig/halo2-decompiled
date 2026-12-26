@@ -50,8 +50,8 @@ enum
 
 void game_engine_record_final_scores();
 
-// Each machine updates player markers and local views. Distributed clients leave teleporters,
-// speed changes, survivor checks and the choice of round leaders to the host.
+// Advances multiplayer play for one tick, updating the round clock, map objects, players, game type and local views.
+// Distributed clients leave teleporters, speed changes, survivor checks and the choice of round leaders to the host.
 // @retail 0x15c150
 void game_engine_tick_gameplay()
 {
@@ -179,7 +179,8 @@ PRIVATE __forceinline s_multiplayer_match_state *transition_start_time_set(s_mul
 	return globals;
 }
 
-// Show results for five seconds, then advance the round number and wait one second before play.
+// Applies the requested round state and sets up the wait for results, the next round or the start of play.
+// The game type sees the request before the current state changes.
 // @retail 0x15c550
 void game_engine_apply_round_state()
 {
@@ -318,8 +319,7 @@ PRIVATE __forceinline s_statborg *transition_statistics(s_multiplayer_match_stat
 	return result;
 }
 
-// Halving each rank drops its tie bit and leaves the number of players or teams ahead.
-// Ranking adds the last round's score again to the total.
+// Records final player and team scores, standings, completions and wins. Ranking adds the last round's score again.
 // Players who left keep their scores but get no credit for completion or a win.
 // A tie for first counts as a win unless everyone ties. A lone free-for-all player counts as a winner.
 // @retail 0x15c6f0

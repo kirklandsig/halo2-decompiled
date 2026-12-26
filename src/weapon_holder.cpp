@@ -156,7 +156,8 @@ long weapon_is_idle(long object_index)
 	return true;
 }
 
-// Use the parent, if any, when the weapon is hidden, pending deletion or has no model.
+// Gets the object that shows the weapon. Uses the parent, if any, when the weapon is hidden,
+// pending deletion or has no model.
 // @retail 0x101ec0
 long weapon_get_visible_object(long object_index)
 {
@@ -217,8 +218,8 @@ long weapon_get_inventory_slot(long object_index)
 	return result;
 }
 
-// Start with the carrier. If it inherits control from another unit, go up one more attachment.
-// Return that unit's gunner, or the unit itself if it has none. A weapon without a unit parent returns NONE.
+// Gets the unit that controls the weapon, or NONE without a unit parent. Uses the carrier or the unit
+// it inherits control from, preferring that unit's gunner if it has one.
 // Keep the volatile parent read and the separate reference to the ancestor.
 // @retail 0x101fb0
 long weapon_find_operating_unit(long object_index)
@@ -378,8 +379,8 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 	return shot_due;
 }
 
-// While charging, subtract the fraction of the charge time left. The timer is in ticks
-// and charge_build_time is in seconds. A charged trigger returns 1 and all other states return 0.
+// Gets the fraction of a full charge the trigger has built up.
+// While charging, the timer counts down in ticks and charge_build_time is in seconds.
 // @retail 0x102070
 real weapon_trigger_get_charge_fraction(long object_index, short trigger_index)
 {

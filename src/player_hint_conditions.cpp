@@ -71,6 +71,7 @@ PRIVATE __forceinline real player_hint_angle_delta(real angle, real previous)
 // Direct member access changes the generated code in both tests. Each read keeps its original width.
 #define HINT_FIELD(type, member) (*(type *)(hint_bytes + (long)offsetof(s_player_hint_state, member)))
 
+// Tests whether a control hint can start for the local player's unit.
 // Testing a new look, movement or zoom hint can reset the current goal's starting point.
 // @retail 0x1e7ab0
 bool player_hint_can_start(long local_index, long type)
@@ -297,7 +298,7 @@ bool player_hint_can_start(long local_index, long type)
 						result = true;
 				break;
 
-			// Repeated releases suggest a missed hold. For a second weapon, count switch requests instead.
+			// Repeated releases suggest a missed hold. The second weapon hint counts switch requests.
 			case _hint_use_device:
 				if (HINT_FIELD(word, interaction.type) == _interaction_control &&
 					HINT_FIELD(word, interaction.release_count) >= k_hint_release_threshold)
@@ -307,10 +308,10 @@ bool player_hint_can_start(long local_index, long type)
 				if (HINT_FIELD(word, interaction.type) == _interaction_available_seat &&
 					HINT_FIELD(word, interaction.release_count) >= k_hint_release_threshold)
 				{
-					byte *target = (byte *)object_try_get(state->interaction.object_index, k_object_vehicle_flag);
-					if (target && *(short *)(g_tag_instances[
-						*(long *)(target + (long)offsetof(s_object_common_datum, definition_index)) & 0xffff].bytes +
-						(long)offsetof(s_vehicle_tag_definition, hint_type)) != _vehicle_hint_none)
+					s_object_common_datum *target = (s_object_common_datum *)object_try_get(
+						state->interaction.object_index, k_object_vehicle_flag);
+					if (target && ((s_vehicle_tag_definition const *)g_tag_instances[
+						target->definition_index & 0xffff].bytes)->hint_type != _vehicle_hint_none)
 						result = true;
 				}
 				break;
@@ -337,7 +338,8 @@ bool player_hint_can_start(long local_index, long type)
 	return result;
 }
 
-// A kill can satisfy its goal only once. Meeting a scripted hint clears only its own pending request.
+// Tests whether the local player has met the hint's goal. A kill can satisfy its goal only once.
+// Meeting a scripted hint clears only its own pending request.
 // @retail 0x1e83c0
 bool player_hint_has_met_goal(long local_index, long type)
 {

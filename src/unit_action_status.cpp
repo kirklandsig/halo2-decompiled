@@ -5,8 +5,9 @@
 #include "unit_request_ticks.h"
 #include "unit_action_status.h"
 
-// A unit can have several active actions. Finishing, interruption or a false update result clears one bit.
-// unit_action_reset clears them all without calling the handlers.
+// Tells the unit's request handlers whether a particular action is under way. A unit can have several active
+// actions. Finishing, interruption or a false update result clears one bit. unit_action_reset clears them
+// all without calling the handlers.
 // @retail 0xe6fe0
 bool unit_action_active(long unit_index, long action_type)
 {

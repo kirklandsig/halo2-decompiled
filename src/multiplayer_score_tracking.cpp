@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Multiplayer scoring uses the victim's damage history to credit kills, assists and betrayals.
-   Player and team scores carry across rounds, and other machines receive changes by row.
+   Start at game_engine_score_unit_death. Player and team scores carry across rounds and replicate by row.
    This file also handles difficulty modifiers, loading progress and on-screen hints.
    Taking the address of an argument keeps its stack slot for later reads. */
 
@@ -137,8 +137,8 @@ void game_engine_record_death(byte damage_code, long player_index, s_statborg *s
 	game_engine_multiplayer_state()->flags |= k_scores_changed;
 }
 
-// A streak can set both player and team records. For multiple kills, chain_cutoff is the
-// earliest qualifying tick for the previous kill, exactly four seconds before this one.
+// Credits the player with a kill and updates the kill streak and multiple-kill count.
+// A streak can set both player and team records. chain_cutoff is the earliest qualifying tick for the previous kill.
 // @retail 0x1ea5b0
 void game_engine_record_kill(long player_index, s_statborg *statistics, long chain_cutoff, byte damage_code)
 {
@@ -194,8 +194,8 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long cha
 			game_results_set_statistic(NONE, team, k_longest_streak_counter, row->player.kill_streak);
 	}
 
-	// Keep the byte offsets because field access changes the generated code. The player starts
-	// four bytes into row, so last_kill_time is at 0x1c and kill_chain at 0x18.
+	// The player starts four bytes into row. The game reads last_kill_time at 0x1c
+	// and updates kill_chain at 0x18 by byte offset to match the original's code.
 	if (*(long *)((byte *)row + 0x1c) >= chain_cutoff)
 		++*(short *)((byte *)row + 0x18);
 	else
@@ -217,16 +217,16 @@ static inline bool player_list_contains(long const *players, long count, long pl
 	return false;
 }
 
-/* If the reported attacker is an enemy, only that player can get credit. Otherwise the game
-   considers the reported player and enemies active in the last six seconds. The largest damage
-   total wins, with the reported player as the fallback. The game also sets the victim's respawn delay. */
+/* Scores a unit's death, credits kills and assists, records betrayals and sets the victim's respawn delay.
+   A reported enemy has sole claim to the kill. Otherwise the largest qualifying damage total among
+   the reported player and recent enemy attackers wins, with the reported player as the fallback. */
 // @retail 0x1e9fa0
-void __stdcall game_engine_score_unit_death(void *score_table, long object_index, long reported_player,
+void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object_index, long reported_player,
 	word reported_team, byte reported_damage_code)
 {
-	if (!*(byte *)&((s_statborg *)score_table)->valid)
+	if (!score_table->valid)
 		return;
-	s_statborg *statistics = (s_statborg *)score_table;
+	s_statborg *statistics = score_table;
 	long victim = unit_get_player_index(object_index);
 	long victim_team = NONE;
 	long killer_team = NONE;
@@ -268,7 +268,7 @@ void __stdcall game_engine_score_unit_death(void *score_table, long object_index
 				continue;
 		}
 		// The unsigned cutoff excludes all normal hit times during the first six seconds.
-		if (*(dword *)&record->time > (dword)credit_cutoff && record->amount > most_damage)
+		if ((dword)record->time > (dword)credit_cutoff && record->amount > most_damage)
 		{
 			credited_slot = i;
 			most_damage = record->amount;
@@ -453,20 +453,20 @@ void game_engine_reset_player_statistics(long player_index, s_statborg_columns *
 // Round scores carry into the totals and player streaks start over. During the finish
 // countdown the last round's scores stay in the table.
 // @retail 0x1e97b0
-void game_engine_accumulate_round_scores(s_statborg_columns *table)
+void game_engine_accumulate_round_scores(s_statborg *table)
 {
-	s_statborg_columns *const *table_reference = &table;
+	s_statborg *const *table_reference = &table;
 	for (long i = 0; i < k_variant_player_limit; i++)
 	{
-		short *row = (*table_reference)->players[i];
-		row[k_kill_streak_field] = 0;
-		*(long *)&row[k_last_kill_time_field] = 0;
-		row[k_kill_chain_field] = 0;
-		if (row[k_round_score_field] != 0)
+		s_statborg_player *row = &(*table_reference)->players[i];
+		row->kill_streak = 0;
+		row->last_kill_time = 0;
+		row->kill_chain = 0;
+		if (row->round_score != 0)
 		{
-			row[k_total_score_field] += row[k_round_score_field];
+			row->total_score += row->round_score;
 			if (!g_current_game->finish_countdown_started)
-				row[k_round_score_field] = 0;
+				row->round_score = 0;
 			if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 				simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << i);
 		}
@@ -474,12 +474,12 @@ void game_engine_accumulate_round_scores(s_statborg_columns *table)
 	long team = 0;
 	do
 	{
-		short *row = (*table_reference)->teams[team];
-		if (row[k_round_score_field] != 0)
+		s_statborg_team *row = &(*table_reference)->teams[team];
+		if (row->round_score != 0)
 		{
-			row[k_total_score_field] += row[k_round_score_field];
+			row->total_score += row->round_score;
 			if (!g_current_game->finish_countdown_started)
-				row[k_round_score_field] = 0;
+				row->round_score = 0;
 			if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 				simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << (team + k_variant_player_limit));
 		}
@@ -583,6 +583,7 @@ void __stdcall game_engine_build_statistics_update(void *statistics_state, long 
 		{
 			short *destination = packet->teams[team] + k_betrayal_assists_field;
 			bool same = true;
+			// Team scores and combat totals share one row.
 			if (destination[-8] != source[-2])
 			{
 				destination[-8] = source[-2];
@@ -628,6 +629,7 @@ void __stdcall game_engine_build_statistics_update(void *statistics_state, long 
 				destination[0] = source[6];
 				same = false;
 			}
+			// A change in any column marks the whole team row.
 			if (!same)
 				changed |= 1 << (team + k_variant_player_limit);
 			else
@@ -653,6 +655,7 @@ bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long 
 			{
 				if (column == k_betrayals_field || column == k_betrayal_assists_field)
 				{
+					// The previous count tells how many incidents are new.
 					long count = packet->players[i][column] - row[column];
 					if (count > 0)
 					{
@@ -686,6 +689,7 @@ bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long 
 			}
 		}
 	}
+	// Team totals change without reporting the same betrayals again.
 	for (long team = 0; team < k_variant_team_limit; team++)
 	{
 		if (mask & (1 << (team + k_variant_player_limit)))
@@ -814,8 +818,8 @@ real game_get_allegiance_modifier(short row, short team)
 	return game_lookup_difficulty_modifier(difficulty, (short)row);
 }
 
-// The victim's prompt names the first player recorded as a betrayer. An assist can fill that slot
-// because the game processes assists before it records the death.
+// Counts a betrayal assist and records the assisting player as a betrayer.
+// The victim's prompt names the first betrayer recorded. An assist can fill that slot before the death is recorded.
 // @retail 0x1ea880
 void game_engine_record_betrayal_assist(long victim_index, long player_index, s_statborg_columns *table)
 {
@@ -838,7 +842,7 @@ void game_engine_record_betrayal_assist(long victim_index, long player_index, s_
 	}
 }
 
-void player_hint_build_quad(s_hint_screen_bounds const *bounds, point2f *points, long first_corner);
+void player_hint_build_quad(short_rectangle2d const *bounds, point2f *points, long first_corner);
 
 enum
 {
@@ -856,14 +860,14 @@ enum
 	_hint_grace_period = 3
 };
 
-// The local player's HUD style selects the panel textures. An unset shader or bitmap allows
-// text alone. If a configured texture is unavailable, the caller skips the text too.
+// Draws the hint panel in the local player's HUD style and tells the caller whether to draw the text.
+// An unset shader or bitmap allows text alone. If a configured texture is unavailable, the caller skips the text too.
 // @retail 0x1e9140
-bool __stdcall player_hint_draw_background(s_hint_screen_bounds const *bounds)
+bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 {
 	s_hud_globals_definition *definition = g_hud_tag_settings;
 	long shader_index = definition->hint_shader_index;
-	// Keep the byte base so the compiler selects offsets before loading the four tag indices.
+	// The byte base lets the compiler select offsets before loading the four tag indices to match the original's code.
 	byte *bitmaps = (byte *)definition;
 	bool result = true;
 	long diagonal, corner, edge, center;
@@ -876,8 +880,8 @@ bool __stdcall player_hint_draw_background(s_hint_screen_bounds const *bounds)
 		if (player_index != NONE)
 		{
 			s_player_datum *player = (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * (long)sizeof(s_player_datum));
-			alternate = *(byte *)&player->settings.representation_index == k_first_alternate_style_model ||
-				*(byte *)&player->settings.representation_index == k_second_alternate_style_model;
+			alternate = player->settings.representation_byte == k_first_alternate_style_model ||
+				player->settings.representation_byte == k_second_alternate_style_model;
 		}
 	}
 	if (alternate)
@@ -913,7 +917,7 @@ bool __stdcall player_hint_draw_background(s_hint_screen_bounds const *bounds)
 		if (result)
 		{
 			// Inset the text bounds and translate them into screen coordinates.
-			s_hint_screen_bounds inner;
+			short_rectangle2d inner;
 			inner.left = bounds->left + k_hint_panel_inset;
 			inner.top = bounds->top + k_hint_panel_inset;
 			inner.right = bounds->right - k_hint_panel_inset;
@@ -924,7 +928,7 @@ bool __stdcall player_hint_draw_background(s_hint_screen_bounds const *bounds)
 			inner.top += g_render_view_storage.camera.top;
 
 			// Fill the center with the whole texture.
-			s_hint_screen_bounds piece = inner;
+			short_rectangle2d piece = inner;
 			real coordinates[4];
 			coordinates[0] = 0.0f;
 			coordinates[1] = 1.0f;
@@ -994,8 +998,8 @@ bool __stdcall player_hint_draw_background(s_hint_screen_bounds const *bounds)
 	return result;
 }
 
-// Team statistics use the same limits as player statistics. The optional results counter
-// applies its own limits to the team's new total when results are enabled and unlocked.
+// Adds delta to a team statistic and marks the team's row for replication. Player and team statistics share limits.
+// The optional results counter applies its own limits to the new total when results are enabled and unlocked.
 // @retail 0x1e9df0
 void game_engine_add_team_statistic(long team, s_statborg *statistics, long column, long counter, short volatile delta)
 {
@@ -1137,14 +1141,15 @@ void player_hint_draw(long local_player_index)
 	limits.bottom = (short)(center_y + half_height);
 
 	// Wait for the panel textures before showing the message.
-	if (player_hint_draw_background((s_hint_screen_bounds const *)&limits))
+	if (player_hint_draw_background((short_rectangle2d const *)&limits))
 		text_draw_string(&limits, (word const *)text, NULL, NULL, 0, 1.0f, 0, NULL);
 }
 
-/* first_corner selects which point receives the top left corner. The remaining corners
-   follow clockwise, rotating the texture in quarter turns. The point pointers match the original's code. */
+/* Builds a rectangle for a piece of the hint panel. first_corner selects where the top left corner
+   falls in the clockwise sequence of points, rotating the texture in quarter turns.
+   The point pointers match the original's code. */
 // @retail 0x1e90b0
-void player_hint_build_quad(const s_hint_screen_bounds *bounds, point2f *points, long first_corner)
+void player_hint_build_quad(const short_rectangle2d *bounds, point2f *points, long first_corner)
 {
 	real left = (real)bounds->left;
 	real right = (real)bounds->right;

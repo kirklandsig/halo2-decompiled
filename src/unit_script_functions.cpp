@@ -1,5 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// Script commands for health, equipment, seats and animation.
+// The script evaluators in hs_game_evaluators.cpp use these functions to set health and shields,
+// check weapons, control riders and play animations. Scripts can also change camouflage, movement,
+// aiming, hit reactions and the rules for damage and dropped items.
 
 #include "unit_script_functions.h"
 #include "layout_checks.h"
@@ -221,7 +223,8 @@ void unit_list_set_delete_dropped_items(long list_index)
 	}
 }
 
-// Changing the setting in either direction stops the unit and clears a biped's airborne flag.
+// Sets or clears the unit's motion stopped flag. Either setting zeros the unit's velocity
+// and clears a biped's airborne flag.
 // @retail 0x11a770
 void unit_set_motion_stopped(long unit_index, bool stopped)
 {
@@ -239,7 +242,7 @@ void unit_set_motion_stopped(long unit_index, bool stopped)
 	}
 }
 
-// The living function reports one while the unit lives unless the script suppresses it.
+// Controls whether the living function reports that the unit is alive. Suppressing it makes it return zero.
 // @retail 0x11a7f0
 void unit_set_alive_value_exported(long unit_index, bool exported)
 {
@@ -250,7 +253,7 @@ void unit_set_alive_value_exported(long unit_index, bool exported)
 	}
 }
 
-// Limit the fade to at least one tick. Both paths scale the rate back to strength per second.
+// Fades the unit's active camouflage in or out over the given seconds, with a minimum of one tick.
 // @retail 0x11a830
 void unit_set_camouflage_over_time(long unit_index, bool enabled, real seconds)
 {
@@ -276,6 +279,7 @@ void unit_set_camouflage_over_time(long unit_index, bool enabled, real seconds)
 	}
 }
 
+// Requests the opening animation.
 // @retail 0x11a8c0
 void unit_open(long unit_index)
 {
@@ -287,6 +291,7 @@ void unit_open(long unit_index)
 	unit_request_dispatch(unit_index, &request);
 }
 
+// Requests the closing animation.
 // @retail 0x11a910
 void unit_close(long unit_index)
 {
@@ -296,6 +301,7 @@ void unit_close(long unit_index)
 	unit_request_dispatch(unit_index, &request);
 }
 
+// Tells whether a living unit has an active squad spawn request, including while it opens.
 // @retail 0x11a960
 bool unit_is_spawning_squad(long unit_index)
 {
@@ -309,7 +315,7 @@ bool unit_is_spawning_squad(long unit_index)
 	return result;
 }
 
-// The actor can fire in the raised pose.
+// Blends the unit's aim toward the raised weapon pose, in which the actor can fire.
 // @retail 0x11aac0
 void unit_aim_raise_weapon(long unit_index, short ticks)
 {
@@ -320,7 +326,8 @@ void unit_aim_raise_weapon(long unit_index, short ticks)
 	}
 }
 
-// The actor holds fire in the lowered pose. One game tick or less leaves the weapon raised.
+// Blends the unit's aim toward the lowered weapon pose, in which the actor holds fire.
+// One game tick or less leaves the weapon raised.
 // @retail 0x11ab10
 void unit_aim_lower_weapon(long unit_index, short ticks)
 {
@@ -362,7 +369,8 @@ inline long object_get_seats(long object_index, s_object_seat *seats, short maxi
 	return count;
 }
 
-// NONE matches any seat on the vehicle or its variant children.
+// Checks whether the unit occupies a seat with the given label on the vehicle or its variant children.
+// NONE matches any seat label.
 // @retail 0x11ab60
 bool unit_is_in_vehicle_seat(long vehicle_index, long label, long unit_index)
 {
@@ -427,8 +435,9 @@ bool vehicle_seat_has_unit_from_list(long vehicle_index, long label, long list_i
 	return result;
 }
 
-/* With a nonzero label, a living rider first requests immediate exit, even if no new seat fits.
-   Once detached, it requests the first free, compatible seat with that label and stops even on failure. */
+/* Requests entry into the first free, compatible seat with the given nonzero label.
+   A living rider first requests immediate exit, even if no new seat fits.
+   If the entry request fails, the unit tries no other seat. */
 // @retail 0x11ade0
 void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label)
 {
@@ -463,7 +472,8 @@ void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label)
 	}
 }
 
-// The label only needs to exist on the vehicle. The current seat determines where boarding leads.
+// Requests that the rider board the target seat specified by its current seat.
+// The given nonzero label only needs to exist somewhere on the vehicle.
 // @retail 0x11af10
 void unit_board_seat_of_current_vehicle(long unit_index, long label)
 {
@@ -489,6 +499,7 @@ void unit_board_seat_of_current_vehicle(long unit_index, long label)
 	}
 }
 
+// Requests a normal or hurried exit, or ejection with or without death.
 // Neither ejection mode initializes eject_immediately. If that byte is nonzero,
 // the handler finishes the ejection using the previously stored death request.
 // @retail 0x11af90
@@ -634,6 +645,7 @@ void local_player_force_melee(void)
 	}
 }
 
+// Controls whether a stationary biped can play its turning animations.
 // @retail 0x11b3e0
 void biped_set_stationary_turn_disabled(long unit_index, bool disabled)
 {
@@ -654,7 +666,8 @@ void vehicle_set_player_entry_allowed(long unit_index, bool allowed)
 	}
 }
 
-// In campaign this still allows damage without an owner.
+// Controls whether the unit takes damage from units outside the players' team in campaign.
+// Damage without an owner still counts.
 // @retail 0x11b460
 void unit_set_only_hurt_by_player_team(long unit_index, bool only_player_team)
 {
@@ -671,7 +684,7 @@ struct s_unit_scripted_animation
 {
 	union
 	{
-		byte flags;
+		word flags;
 		struct
 		{
 			word : _script_playback_bit;
@@ -693,9 +706,9 @@ struct s_unit_object_flags_view
 	dword : 30;
 };
 
-// Keep the unit active throughout playback. Relative animations start at the origin so
-// unit_adjust_root_matrix can place the unit in the attached object's frame.
-// A failed start can still end the previous scripted animation.
+// Starts a scripted animation and keeps the unit active throughout playback.
+// Relative animations start at the origin so unit_adjust_root_matrix can place the unit
+// in the attached object's frame. A failed start can still end the previous scripted animation.
 // @retail 0x11b520
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool interpolate,
 	long attached_object_index, bool loop)
@@ -705,10 +718,10 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 	if (unit_index != NONE && animation_graph_index != NONE)
 	{
 		s_unit_record *unit = UNIT_RECORD_AT(unit_index);
-		bool hold_last_pose = *(bool *)&g_object_globals->holds_final_pose;
+		bool hold_last_pose = g_object_globals->holds_final_pose;
 		if (unit_animation_play_from_graph(animation_graph_index, unit_index, animation_name, loop, hold_last_pose))
 		{
-			// Fetch the object flags again after changing graphs.
+			// The object flags are read again after changing graphs.
 			s_unit_record *object = UNIT_RECORD_AT(unit_index);
 			s_unit_scripted_animation *animation =
 				(s_unit_scripted_animation *)((byte *)unit + unit->animation_control_offset);
@@ -720,16 +733,16 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 				object_make_active(unit_index);
 			}
 
-			// Blend out of the previous pose only when the script requests it.
+			// The script decides whether to blend out of the previous pose.
 			if (interpolate)
 				object_blend_node_orientations(unit_index, k_script_blend_seconds);
 			else
 				object_cancel_pose_blend(unit_index);
-			*(word *)&animation->flags |= (long)k_scripted_playback_flags;
+			animation->flags |= (long)k_scripted_playback_flags;
 			animation->attached_object_index = attached_object_index;
 			if (attached_object_index != NONE)
 			{
-				// Remove the old parent and physics transform before starting relative motion.
+				// Relative motion starts without the old parent or physics transform.
 				object_detach_by_type(unit_index);
 				// The test for _unit_physics_active_bit uses a bit field to match the original's code.
 				struct s_physics_world_flags
@@ -746,7 +759,7 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 				object_change_velocities_and_wake(unit_index, g_real_math_zero_vector3d, g_real_math_zero_vector3d);
 				object_wake_with_parents(unit_index);
 
-				// Make the newly detached unit visible again.
+				// The detached unit becomes visible again.
 				s_object_default_placement_view *placed = object_default_placement_get(unit_index);
 				placed->is_placement_hidden = false;
 				if (!TEST_FIELD_BIT(placed->is_in_clusters) && g_object_globals && g_object_globals->structure_loaded)

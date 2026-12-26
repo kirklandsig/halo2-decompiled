@@ -61,8 +61,8 @@ short __stdcall actor_behavior_retreat_evaluate(long actor_index, s_slot *slot, 
 	return result;
 }
 
+// Forgets the retreat destination when firing positions are released.
 // A release of dynamic positions leaves a scenario destination intact.
-// A full release clears either kind of destination.
 // @retail 0x1b06f0
 void __stdcall actor_behavior_retreat_forget(long actor_index, s_slot *slot, bool dynamic_only)
 {
@@ -193,7 +193,8 @@ void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 	ai_scratch_buffer_release(scratch);
 }
 
-// Count only ticks without a positive dialogue priority toward the next retreat line.
+// Advances the retreat timers and periodically requests a retreat line.
+// Only ticks without a positive dialogue priority count toward the next line.
 // @retail 0x1b0020
 void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
 {

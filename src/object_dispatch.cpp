@@ -29,6 +29,7 @@ bool object_dispatch_parent_destroyed(long object_index)
 	return handled;
 }
 
+// Lets each of the object's types adjust the sampled node orientations before pose blending.
 // @retail 0x109050
 void object_dispatch_adjust_node_orientations(long object_index, long node_mask, long node_count, long orientations)
 {

@@ -3,21 +3,9 @@
 // havok_bounded_ray_find_nearest, which keeps the ray inside the box. Havok is a third-party physics library.
 #include <xmmintrin.h>
 #include "havok_bounded_ray.h"
+#include "havok_query_transform.h"
 
 class c_query_callback;
-
-// three axes and a position
-struct s_havok_ray_body_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
-struct s_havok_ray_body_motion
-{
-	char unknown0[0x20];
-	s_havok_ray_body_transform transform;
-};
 
 struct s_havok_bounded_ray_body;
 
@@ -52,7 +40,7 @@ struct s_havok_bounded_ray_body
 {
 	c_havok_bounded_ray_target const *shape;
 	long key;
-	s_havok_ray_body_motion const *motion;
+	s_havok_query_placement const *motion;
 };
 
 // the physics world, for its collision filter
@@ -63,7 +51,7 @@ struct s_havok_ray_filter_owner
 };
 
 // Takes a point into the transform's frame: subtracts the position, then applies the transposed axes.
-static __forceinline __m128 havok_ray_endpoint_to_local(s_havok_ray_body_transform const &transform, __m128 const &point)
+static __forceinline __m128 havok_ray_endpoint_to_local(c_query_transform const &transform, __m128 const &point)
 {
 	__m128 c0 = transform.axes[0];
 	__m128 c1 = transform.axes[1];
@@ -103,7 +91,7 @@ void c_havok_bounds_volume_ray_query::cast_ray(s_bounded_ray const *ray, c_query
 		c_havok_bounded_ray_target const *shape = (*body)->shape;
 		if (shape != 0)
 		{
-			s_havok_ray_body_transform const &transform = (*body)->motion->transform;
+			c_query_transform const &transform = (*body)->motion->transform;
 			local.from = havok_ray_endpoint_to_local(transform, ray->from);
 			local.to = havok_ray_endpoint_to_local(transform, ray->to);
 			shape->cast_ray(&local, *body, callback);

@@ -5,9 +5,10 @@
 #include "level_wind_lifecycle.h"
 #include "vocalization_selection.h"
 
-// Each map starts with empty wind cells and a fresh table of noise samples.
+// The level's wind state and the callbacks the game uses when it enters and leaves a map.
 s_level_wind_state g_level_wind;
 
+// Clears the wind state for a new map and fills its noise table.
 // @retail 0x11be20
 void level_wind_start_map(void)
 {
@@ -16,7 +17,7 @@ void level_wind_start_map(void)
 	level_wind_initialize_noise();
 }
 
-// The wind field stays in memory until the next map starts.
+// Marks the wind state as no longer initialized. The wind field stays in memory until the next map starts.
 // @retail 0x11be40
 void level_wind_end_map(void)
 {

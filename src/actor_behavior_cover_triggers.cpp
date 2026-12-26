@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Choose where to search after losing a target and when to break off for cover.
+// The search for a lost target, the cover group and the triggers that send an actor into cover or into melee.
+// For the search, start at actor_behavior_search_area_evaluate. For cover, start at actor_behavior_cover_group_choose.
 // A trigger returns the behavior to start, or NONE.
 
 #include "base_definitions.h"
@@ -59,7 +60,7 @@ enum
 struct s_cover_group_slot
 {
 	s_slot_header header;
-	bool unknown0c;
+	bool unknown0c; // Entering cover sets this flag. No callback reads it.
 	bool is_ready_to_regroup;
 	byte unknown0e[0x40 - 0xe];
 };
@@ -384,7 +385,7 @@ short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *
 
 PRIVATE __forceinline real actor_cover_direction_dot_product(vector3f const *first_direction, vector3f const *second_direction)
 {
-	// Keep the volatile first load for the original order of products.
+	// The volatile read preserves the order of the products to match the original's code.
 	return *(real const volatile *)&first_direction->i * second_direction->i +
 		first_direction->j * second_direction->j + first_direction->k * second_direction->k;
 }

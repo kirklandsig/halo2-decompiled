@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The host advertises party and match sessions and answers probes from other machines.
-   Online rounds report game results to the leaderboards. The game also keeps a local copy of
-   each user's ratings, levels and counters for each matchmaking hopper. */
+   Online rounds report game results to the leaderboards. Matchmaking keeps local copies of hopper
+   statistics and player settings. Start at c_session_listing::update, matchmaking_statistics_update
+   and online_round_update. */
 
 #include "transport_and_player_cache.h"
 #include <stddef.h>
@@ -434,7 +435,7 @@ struct s_match_player_rating_entry
 	   points, and the rating is NONE when it is not known. */
 	s_player_properties properties;
 	signed char standing;
-	byte unknowna1;
+	byte spare_result_byte;
 	short score;
 };
 CHECK_SIZE(s_match_player_rating_entry, 0xa4);
@@ -473,7 +474,7 @@ struct s_rating_counters_team
 struct s_match_player_rating_collection
 {
 	byte unknown00[2];
-	bool is_incomplete;                  /* the map was left before the game ended */
+	byte is_incomplete;                  /* the map was left before the game ended */
 	byte unknown03;
 	long hopper_index;
 	byte unknown08[0x12b - 8];
@@ -707,6 +708,7 @@ void session_listing_update_delete(c_session_listing *listing)
 			clear = true;
 			break;
 		case _online_task_failed:
+			// An unknown session counts as a successful deletion.
 			if (!online_task_continue_failed(listing->delete_task_index))
 				clear = true;
 			online_task_close(listing->delete_task_index);
@@ -730,6 +732,7 @@ void session_listing_update_delete(c_session_listing *listing)
 			listing->has_remote_listing = false;
 		}
 	}
+	// Retries need a connection and three seconds between attempts.
 	if (!listing->is_active && listing->has_remote_listing && listing->delete_task_index == NONE &&
 		listing->is_online && (!listing->last_delete_time ||
 			network_clock_elapsed(listing->last_delete_time) >= k_listing_deletion_retry_interval))
@@ -1209,7 +1212,7 @@ void c_session_listing::update()
 // Builds the description of the match session, laid out as s_session_description_payload: version, language,
 // id and key, the host's address, the best host candidate's bandwidth, the players and free slots, the hopper and the levels.
 // @retail 0x73530
-void matchmaking_session_build_description(c_session_listing *listing, void *description)
+void matchmaking_session_build_description(c_session_listing *listing, s_session_description_payload *description)
 {
 	c_network_game_session *session = listing->source->match_session;
 	long member = session->host_member_index;
@@ -1219,12 +1222,13 @@ void matchmaking_session_build_description(c_session_listing *listing, void *des
 	s_matchmaking_hopper *hopper = matchmaking_hopper_get(hopper_index);
 	byte *bytes = (byte *)description;
 	memset(bytes, 0, sizeof(s_session_description_payload));
-	*(word *)(bytes + offsetof(s_session_description_payload, uses_local_transport)) = 0;
-	*(long *)(bytes + offsetof(s_session_description_payload, build)) = k_game_build_number;
-	*(long *)(bytes + offsetof(s_session_description_payload, compatible_build)) = k_game_build_number;
-	*(word *)(bytes + offsetof(s_session_description_payload, version)) = k_session_description_version;
-	*(long *)(bytes + offsetof(s_session_description_payload, protocol)) = k_network_session_protocol;
-	s_session_description_payload *output = (s_session_description_payload *)description;
+	description->uses_local_transport = 0;
+	description->build = k_game_build_number;
+	description->compatible_build = k_game_build_number;
+	description->version = k_session_description_version;
+	description->protocol = k_network_session_protocol;
+	s_session_description_payload *output = description;
+	// A live session supplies its own language.
 	long language = g_game_language;
 	if (language == NONE)
 	{
@@ -1234,6 +1238,7 @@ void matchmaking_session_build_description(c_session_listing *listing, void *des
 	if (SESSION_STATE_IS_LIVE(session->state))
 		language = session->language;
 	output->language = language;
+	// Joining players need the session key and the host's address.
 	XNKEY *key = (XNKEY *)(bytes + offsetof(s_session_description_payload, session_key));
 	s_session_id *id = (s_session_id *)(bytes + offsetof(s_session_description_payload, session_id));
 	if (session->state && session->has_session_key)
@@ -1247,6 +1252,7 @@ void matchmaking_session_build_description(c_session_listing *listing, void *des
 	output->matchmaking_list_index = hopper_index;
 	long started = session->creation_time;
 	output->elapsed_time = time(NULL) - started;
+	// The roster determines which party sizes can still join.
 	long ratings[sizeof(s_matchmaking_ratings) / sizeof(long)];
 	if (matchmaking_session_rate_players(session, (s_matchmaking_ratings *)ratings))
 	{
@@ -1264,6 +1270,7 @@ void matchmaking_session_build_description(c_session_listing *listing, void *des
 		output->average_level = RATINGS_LONG(ratings, average);
 		output->signed_party_size_mask = RATINGS_LONG(ratings, add_mask);
 		output->signed_team_size_mask = RATINGS_LONG(ratings, group_mask);
+		// The playlist can raise the advertised minimum level.
 		if (minimum != NONE)
 			output->adjusted_minimum_level = minimum > matchmaking_hopper_lowest_matched_level(RATINGS_LONG(ratings,
 				maximum), hopper) ? minimum :
@@ -1271,6 +1278,7 @@ void matchmaking_session_build_description(c_session_listing *listing, void *des
 		else
 			output->adjusted_minimum_level = NONE;
 		output->available_slot_count = available;
+		// Clan IDs let parties skip matches that already include their clan.
 		output->group_count = 0;
 		if (hopper->type == _matchmaking_hopper_type_teams_party_of_team)
 		{
@@ -1377,9 +1385,8 @@ struct s_rating_summary
 #define RATED_PLAYER_USER_FLAGS(player) (*(const dword *)RATED_PLAYER_FIELD(player, xuid_flags))
 #define RESULTS_FIELD(results, field) ((byte *)(results) + (long)offsetof(s_match_player_rating_collection, field))
 
-// Clan matches report one entry per team. Other matches report individual players, even in team games.
-// Each entry goes to three leaderboards. Only player reports update the local values immediately.
-// Both paths mark all known entries for this hopper stale.
+// Builds the round's leaderboard updates for eligible teams in clan matches and individual players elsewhere.
+// Only player reports update the local values immediately. Both paths mark all known entries for this hopper stale.
 // @retail 0x741f0
 void __stdcall online_round_build_statistics(s_match_player_rating_collection *collection, s_statistics_report *report)
 {
@@ -1666,6 +1673,7 @@ void matchmaking_statistics_update(void)
 				for (long hopper_index = 0; hopper_index < k_matchmaking_hopper_count &&
 					added < k_hoppers_read_per_user; hopper_index++)
 				{
+					// Only stale statistics wait for the reread interval.
 					bool due = false;
 					if (user_statistics->hoppers[hopper_index].state == _hopper_statistics_wanted)
 						due = true;
@@ -1806,6 +1814,7 @@ void matchmaking_statistics_update(void)
 											}
 										}
 									}
+									// An incomplete set goes back in the queue.
 									if (received == k_hopper_statistic_count)
 										user_statistics->hoppers[hopper_index].state = _hopper_statistics_known;
 									else
@@ -1823,6 +1832,7 @@ void matchmaking_statistics_update(void)
 							}
 						}
 					}
+					// The same reply also refreshes cached player settings.
 					player_configuration_cache_store_read_results(g_matchmaking_statistics.read_records,
 						g_matchmaking_statistics.read_record_count);
 				}
@@ -1927,21 +1937,20 @@ void matchmaking_statistics_update(void)
 long online_round_report(XNKID const *session_id, ULONGLONG const *round_key,
 	long count, XONLINE_STAT_PROC const *procedures, bool is_local_host, bool skip_statistics);
 
-// Sends an empty report if results are missing, the hopper is unknown, the round ID differs or
-// this machine is absent from the results. Failure to start the report ends the round.
-// Skipping statistics still allows local rating changes.
+// Starts reporting this machine's results for the online round. Sends an empty report if results are missing,
+// the hopper is unknown, the round ID differs or this machine is absent from the results. Failure to start
+// the report ends the round. Skipping statistics still allows local rating changes.
 // @retail 0x73ca0
-void online_round_report_results(byte *results)
+void online_round_report_results(s_match_player_rating_collection *results)
 {
 	byte storage[k_statistics_report_size];
 	bool valid = true;
 	bool local_host = false;
 	if (results)
 	{
-		s_matchmaking_hopper *hopper = matchmaking_hopper_get(
-			*(long *)(results + offsetof(s_match_player_rating_collection, hopper_index)));
-		if (!hopper || ONLINE_ROUND->results_round_id.low != *(long *)RESULTS_FIELD(results, round_id_low) ||
-			ONLINE_ROUND->results_round_id.high != *(long *)RESULTS_FIELD(results, round_id_high))
+		s_matchmaking_hopper *hopper = matchmaking_hopper_get(results->hopper_index);
+		if (!hopper || ONLINE_ROUND->results_round_id.low != results->round_id_low ||
+			ONLINE_ROUND->results_round_id.high != results->round_id_high)
 			valid = false;
 		// The original has a loop over the players here that does nothing.
 		for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION && valid; i++)
@@ -1953,8 +1962,8 @@ void online_round_report_results(byte *results)
 				g_transport_and_bandwidth_globals.hardware_address);
 			if (local == NONE)
 				valid = false;
-			else if (!*RESULTS_FIELD(results, is_incomplete))
-				local_host = local == game_results_find_host_machine(results);
+			else if (!results->is_incomplete)
+				local_host = local == game_results_find_host_machine((byte *)results);
 		}
 	}
 	else
@@ -1964,7 +1973,7 @@ void online_round_report_results(byte *results)
 	if (valid)
 	{
 		s_statistics_report *report = (s_statistics_report *)storage;
-		online_round_build_statistics((s_match_player_rating_collection *)results, report);
+		online_round_build_statistics(results, report);
 		count = report->operation_count;
 		procedures = (const XONLINE_STAT_PROC *)report->operations;
 	}

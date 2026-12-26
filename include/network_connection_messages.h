@@ -51,7 +51,7 @@ struct s_network_message_ping
 	word identifier;
 	byte unknown02[2];
 	long timestamp;
-	bool unknown08;  /* sent after the timestamp, ignored when replying */
+	bool ignored_flag;  /* sent after the timestamp, ignored when replying */
 };
 CHECK_SIZE(s_network_message_ping, 0xc);
 

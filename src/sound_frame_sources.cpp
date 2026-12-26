@@ -31,9 +31,9 @@ struct s_sound_system_update_flags
 
 /* The pragma keeps the calls below out of line, to match the original's code. */
 #pragma inline_depth(0)
-// Runs in each frame in which game time passes; elapsed is in seconds. Selects the ambience: that of a cutscene,
-// else the one up to ducking_end_time, or NONE afterward. A detached loop requests a stop at or past its end tick.
-// Object loops update in audible root clusters. Explicitly controlled loops are freed if the object is gone.
+// Updates listeners, ambience, looping sounds and sound effects each frame that game time advances.
+// elapsed is in seconds. Cutscene ambience takes priority over ducking. Detached loops request a stop at their end
+// tick. Object loops update in audible root clusters. Explicitly controlled loops are freed if the object is gone.
 // @retail 0x18c060
 void __stdcall game_looping_sounds_update(real elapsed)
 {

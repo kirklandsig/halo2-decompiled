@@ -11,6 +11,7 @@
 #include "havok_stack_arrays.h"
 #include "layout_checks.h"
 #include "havok_overlap_dispatcher.h"
+#include "physics_allocator.h"
 
 /* A volume keeps listeners or overlapping bodies here. The high capacity bit marks borrowed storage. */
 struct s_havok_volume_pointer_array
@@ -38,10 +39,10 @@ class c_havok_broadphase_overlap_finder
 public:
 	virtual void slot_0() {}
 	/* Adding an object reports its new overlaps. */
-	virtual void slot_1(void *handle, s_havok_query_volume_bounds const *bounds, s_havok_stack_pair_array *added) {}
+	virtual void havok_sweep_add_box(void *handle, s_havok_query_volume_bounds const *bounds, s_havok_stack_pair_array *added) {}
 	virtual void slot_2() {}
 	/* Removing an object reports the overlaps that end. */
-	virtual void slot_3(void *handle, s_havok_stack_pair_array *removed) {}
+	virtual void havok_sweep_remove_box(void *handle, s_havok_stack_pair_array *removed) {}
 	virtual void slot_4() {}
 	virtual void update_bounds(void **handles, s_havok_query_volume_bounds const *bounds, long count,
 		s_havok_stack_pair_array *added, s_havok_stack_pair_array *removed) {}
@@ -153,7 +154,7 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual void *slot_5() { return 0; }
+	virtual void *kind() { return 0; }
 	virtual void get_bounds(
 		s_havok_query_transform const &transform, float tolerance, s_havok_query_volume_bounds *bounds) const {}
 };
@@ -230,7 +231,7 @@ public:
 	CONTACT_VOLUME_SLOTS
 
 	REFERENCED_NEW_WITH_RELEASE(k_havok_volume_allocation_tag,
-		s_havok_volume_allocation_header, havok_query_volume_free_block)
+		s_havok_block_header, havok_query_volume_free_block)
 
 	s_havok_volume_pointer_array bodies;
 };
@@ -247,6 +248,6 @@ public:
 };
 
 /* Puts the smaller key first in each pair and sorts the pairs by first key, then second key. */
-void __cdecl havok_broadphase_prepare_pair_list(s_havok_stack_pair_entry *pairs, long count);
+void __cdecl havok_broadphase_prepare_pair_list(s_havok_overlap_pair *pairs, long count);
 
 #endif

@@ -39,10 +39,10 @@ PRIVATE inline real dot_product2d_components(vector2f const *direction, real for
 
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
 
-// When idle or at a waypoint, the vehicle replaces path_offset with a vector two units straight ahead.
-// It turns harder for nearby points off to the side and adjusts throttle to the path speed.
-// Pass 0 saves the previous tick's turn angles and throttle for smoothing across all passes.
-// Without vehicle settings, leave both flags unchanged.
+// Steers the vehicle toward the next waypoint and adjusts throttle to the path speed.
+// When idle or at a waypoint, the vehicle replaces path_offset with a vector straight ahead.
+// The first pass saves the previous tick's turn angles and throttle. Without vehicle settings both flags stay
+// unchanged.
 // @retail 0x29ab90
 void __stdcall actor_update_forward_flight(long actor_index, long object_index, vector3f *path_offset,
 	vector3f *facing_out, short *movement_axis_out, vector3f *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)
@@ -82,9 +82,11 @@ void __stdcall actor_update_forward_flight(long actor_index, long object_index, 
 
 		// Speed control uses the original planar course even when steering around obstacles.
 		actor_update_path_location(actor_index);
-		vector2f planar_direction = *(vector2f const *)path_offset;
+		vector2f planar_direction;
+		planar_direction.xy = path_offset->xy;
 		real planar_distance = planar_normalize(&planar_direction.xy);
-		vector2f planar_forward = *(vector2f const *)current_facing;
+		vector2f planar_forward;
+		planar_forward.xy = current_facing->xy;
 		planar_normalize(&planar_forward.xy);
 		facing = *path_offset;
 		real speed_limit = 1.0f;
@@ -127,7 +129,8 @@ void __stdcall actor_update_forward_flight(long actor_index, long object_index, 
 
 		real speed_scale = settings->maximum_throttle;
 		/* The speed calculation uses the horizontal heading after avoidance but before the turn limit. */
-		vector2f planar_heading = *(vector2f const *)&desired_direction;
+		vector2f planar_heading;
+		planar_heading.xy = desired_direction.xy;
 		planar_normalize(&planar_heading.xy);
 		speed_scale *= actor_get_path_speed_scale(actor_index, object_index, (point2f const *)&position,
 			&planar_direction, &planar_heading, &planar_forward, NULL, distance, false);

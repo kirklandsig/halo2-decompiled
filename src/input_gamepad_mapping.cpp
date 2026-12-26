@@ -164,6 +164,7 @@ void input_apply_layouts(void)
 				real second_offset = second_angle - g_input_stick_diagonal_angle_table[second_quadrant];
 				real first_magnitude = (real)sqrt(first_axes.y * first_axes.y + first_axes.x * first_axes.x);
 				real second_magnitude = (real)sqrt(second_axes.y * second_axes.y + second_axes.x * second_axes.x);
+				// The left stick fades the weaker axis over 35 degrees.
 				if ((real)fabs(first_offset) < k_left_stick_diagonal_angle)
 				{
 					real first_absolute_angle = (real)fabs(first_angle);
@@ -194,6 +195,7 @@ void input_apply_layouts(void)
 				}
 				first_axes.x = input_clamp_stick_axis(first_axes.x);
 				first_axes.y = input_clamp_stick_axis(first_axes.y);
+				// The right stick cuts that fade short at 10 degrees.
 				if ((real)fabs(second_offset) < k_right_stick_diagonal_angle)
 				{
 					real second_absolute_angle = (real)fabs(second_angle);
@@ -268,6 +270,7 @@ void input_apply_layouts(void)
 				mapped->look_pitch = (invert_pitch ? -k_stick_limit : k_stick_limit) * second_axes.y;
 				break;
 			}
+			// A blank sample still counts when input is suppressed.
 			if (!(g_input_gamepad_globals + k_has_mapped_state_offset)[pad_index])
 				(g_input_gamepad_globals + k_has_mapped_state_offset)[pad_index] = true;
 		}

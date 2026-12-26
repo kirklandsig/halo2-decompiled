@@ -91,7 +91,7 @@ static inline void actor_recovery_get_probe_point(point3f const *point, vector3f
 bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *direction, s_path_search_state *path)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_evasion_structure *bsp = (s_evasion_structure *)g_loaded_level_section;
+	s_structure_bsp_tag *bsp = g_loaded_level_section;
 	s_pathfinding_data *pathfinding = NULL;
 	point3f origin;
 	real height;
@@ -174,7 +174,8 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 	return result;
 }
 
-// Finding a clearly visible tracked prop counts as an attempt even if the move fails.
+// Tries a move toward the nearest tracked prop the actor sees clearly.
+// Returns true if it finds such a prop, even if the move fails.
 // @retail 0x1c1d50
 bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_state *path)
 {
@@ -221,6 +222,7 @@ bool actor_recovery_scan_headings(long actor_index, s_path_search_state *path)
 	vector3f directions[k_recovery_heading_count];
 	short i;
 
+	// Keep the escape directions level even on a slope.
 	if (facing.k != 0.0f)
 	{
 		facing.k = 0.0f;
@@ -257,6 +259,7 @@ bool actor_recovery_scan_headings(long actor_index, s_path_search_state *path)
 	directions[_heading_back].j = facing.j * -1.0f;
 	directions[_heading_back].k = facing.k * -1.0f;
 
+	// Try both sides before turning farther from the original heading.
 	for (i = 0; i < k_recovery_heading_count; i++)
 	{
 		if (actor_recovery_try_direction(actor_index, &directions[i], path))

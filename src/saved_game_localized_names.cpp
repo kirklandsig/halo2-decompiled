@@ -7,7 +7,7 @@
 #include "saved_game_storage.h"
 #include "saved_game_localized_names.h"
 
-// The length stops at k_localized_name_limit even if the text has no terminator.
+// Returns the length of a Unicode string, stopping at k_localized_name_limit even without a terminator.
 // The inline declaration matches the original code in matchmaking_screen_update_gathering.
 // @retail 0x217b70
 inline dword unicode_string_length_bounded(word const *text)

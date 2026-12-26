@@ -2,7 +2,7 @@
 /* The statistics screen that opens after a multiplayer game, and that the lobby opens again for the last
    game. It is a tab bar over six tabs, each a screen with one list: the team standings, the player scores,
    the kills and deaths, the kills between players, the medals and the accuracy. The rows are copied from
-   the results of the game when it ends. */
+   the results of the game when it ends. Start at c_postgame_statistics_screen::load, near the end. */
 
 #include "base_definitions.h"
 #include "game_time_conversion.h"
@@ -394,6 +394,7 @@ public:
 /* The type of the game that the statistics are for (_match_engine_*). */
 long g_postgame_statistics_game_type;
 
+/* Returns screen_load_none because the tab cannot reopen as a separate screen. */
 // @retail 0x232d48
 screen_load_proc c_postgame_team_standings_tab::get_load_proc()
 {
@@ -589,6 +590,7 @@ void c_postgame_player_scores_tab::load(void *parameters)
 	heading2 = (c_label_widget_base *)find_child(_ui_widget_label, 4, false);
 	column1 = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
 	column2 = (c_label_widget_base *)find_child(_ui_widget_label, 3, false);
+	// Every game uses the same player, place and score headings.
 	if (title)
 	{
 		title->widget_text_set_from_screen(_text_report_players);
@@ -604,6 +606,7 @@ void c_postgame_player_scores_tab::load(void *parameters)
 		heading2->widget_text_set_from_screen(_text_report_score);
 		heading2->is_visible = true;
 	}
+	// The two middle headings change as a pair.
 	if (column1 && column2)
 	{
 		if (g_postgame_statistics_game_type == _match_engine_slayer)
@@ -665,6 +668,7 @@ void postgame_statistics_build_rows()
 		memset(g_postgame_teams, 0, sizeof(g_postgame_teams));
 		long player_count, team_count;
 		long players[k_postgame_row_limit], team_indices[k_postgame_row_limit];
+		// Players and teams each appear in order of standing.
 		game_results_list_players_and_teams(players, &player_count, &team_count, team_indices);
 		g_postgame_player_count = player_count;
 		g_postgame_team_count = team_count;
@@ -735,6 +739,7 @@ void postgame_statistics_build_rows()
 			}
 			unicode_string_copy(g_postgame_players[row].name, (word *)game_results_get_player_name(player),
 				k_postgame_name_length);
+			// Oddball, King of the Hill and Territories show scores as time.
 			game_engine_score_to_text(game_results_get_player_score(player), team_standing_or_player_score);
 			unicode_string_copy(g_postgame_players[row].score_text, team_standing_or_player_score,
 				k_postgame_text_length);
@@ -806,6 +811,7 @@ void postgame_statistics_build_rows()
 				g_postgame_players[row].secondary_mode_statistic =
 					game_results_get_statistic(player, NONE, _game_statistic_bomb_carriers_killed);
 			}
+			// The accuracy tab calculates hit percentage from the combined totals.
 			g_postgame_players[row].shots_fired = 0;
 			g_postgame_players[row].shots_hit = 0;
 			g_postgame_players[row].headshot_kills = 0;
@@ -1087,8 +1093,9 @@ void c_postgame_team_standings_list::fill_row(c_ui_widget *item, long row)
 	}
 }
 
-/* postgame_statistics_build_rows already chose the two statistics for each game type.
-   Keep the separate branches. Only Slayer's average life needs formatting as minutes and seconds. */
+/* Writes the player's name, place, score and the two statistics that postgame_statistics_build_rows chose
+   for the game type. Only Slayer's average life is written as minutes and seconds. The equal branches for
+   each game type are written this way to match the original's code. */
 // @retail 0x2342e9
 void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 {
@@ -1099,6 +1106,7 @@ void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 	c_ui_widget *primary_label = header->find_child(_ui_widget_label, 2, false);
 	c_ui_widget *secondary_label = header->find_child(_ui_widget_label, 3, false);
 
+	// Place and score already have their display text.
 	show_row(row, item);
 	if (name)
 	{
@@ -1112,6 +1120,7 @@ void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 	{
 		score_label->widget_get_text_buffer()->set_text(g_postgame_players[row].score_text);
 	}
+	// Unrecognized game types show zeros in both middle columns.
 	if (primary_label && secondary_label)
 	{
 		s_string_buffer format;
@@ -1158,6 +1167,7 @@ void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 			primary = g_postgame_players[row].primary_mode_statistic;
 			secondary = g_postgame_players[row].secondary_mode_statistic;
 		}
+		// The screen supplies the clock format for average life.
 		if (g_postgame_statistics_game_type == _match_engine_slayer)
 		{
 			format.load((c_widget *)get_screen(), _text_report_minutes_and_seconds);
@@ -1277,6 +1287,7 @@ void c_postgame_medals_list::fill_row(c_ui_widget *item, long row)
 	{
 		name->widget_get_text_buffer()->set_text(g_postgame_players[row].name);
 	}
+	// Repeat medals count toward the total.
 	if (count_text)
 	{
 		text[0] = 0;
@@ -1322,6 +1333,7 @@ void c_postgame_medals_list::fill_row(c_ui_widget *item, long row)
 				_text_medal_bomb_carrier_kill,
 				_text_medal_unused_23
 			};
+			// The row lists up to eight distinct medal names.
 			for (i = k_named_medal_count - 1; i >= 0 && shown < k_shown_medal_limit; i--)
 			{
 				if (g_postgame_players[row].medals & (1 << i))
@@ -1629,6 +1641,7 @@ void c_postgame_statistics_screen::load(void *parameters)
 	tab_bar.add_child(&accuracy_tab);
 	build(&layout);
 	c_ui_widget::initialize();
+	// All six tabs get headings before any list gets focus.
 	tab = &team_standings_tab;
 	tab->load(0);
 	tab = &player_scores_tab;
@@ -1641,6 +1654,7 @@ void c_postgame_statistics_screen::load(void *parameters)
 	tab->load(0);
 	tab = &accuracy_tab;
 	tab->load(0);
+	// This clock times the fade from black after a game.
 	start_time = network_clock_now();
 	if (team_standings_tab.parent)
 	{
@@ -1660,6 +1674,7 @@ void c_postgame_statistics_screen::load(void *parameters)
 	}
 	else
 	{
+		// The report closes if the first tab never attached.
 		start_animation(_widget_animation_close);
 	}
 }

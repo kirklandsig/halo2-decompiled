@@ -12,8 +12,8 @@
 struct s_havok_child_query_body;
 struct s_havok_distance_query_input;
 
-// The wrapper moves each point along its normal by the signed separation, then reverses
-// the normal and forwards the point to the caller's collector.
+// Finds closest points between the tree's children and the other body with the tree first in each result.
+// The wrapper moves each point along its normal by the signed separation, then reverses the normal.
 // @retail 0x2eb290
 void __cdecl havok_tree_query_closest_points_swapped(s_havok_child_query_body const *tree_body, s_havok_child_query_body const *other_body, s_havok_distance_query_input const *input, long point_collector)
 {
@@ -42,8 +42,9 @@ void __cdecl havok_tree_query_linear_cast_swapped(void const *tree_body, void co
 	}
 }
 
-// The agent updates its child agents along the reversed path. The optional second collector
-// receives starting contacts within tolerance, shifted by the original displacement times their signed separation.
+// Casts the other shape through the tree along the reversed path, updating the child agents along the way.
+// The optional second collector receives starting contacts within tolerance, shifted by the original
+// displacement times their signed separation.
 // @retail 0x2eb3f0
 void c_havok_reversed_bounded_agent::linear_cast(
 	void const *tree_body, void const *other_body, void const *input, void *collector, void *start_collector)

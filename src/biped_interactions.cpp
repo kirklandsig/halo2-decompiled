@@ -26,7 +26,7 @@
 #define BIPED_INTERACTION_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 #define BIPED_INTERACTION_OBJECT_GET(index) ((s_unit_record *)BIPED_INTERACTION_HEADER_GET(index)->object)
 
-// For 0.2 seconds on entry, boarding or exit, apply the rider's weight at its position each tick.
+// Applies the rider's weight at its position each tick for 0.2 seconds on entry, boarding or exit.
 // Only attached vehicles receive the push. Boarding uses the entry scale.
 // The body search can hang if the seat node and its parent both lack bodies.
 // @retail 0xe5300
@@ -52,7 +52,7 @@ void biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type)
 
 				object_get_world_position(biped_index, &position);
 
-				// Select the offset before loading the scale. Direct field reads split the load.
+				// The offset is selected before a single load of the scale to match the original's code.
 				switch (impulse_type)
 				{
 				case _seat_impulse_exit:
@@ -111,9 +111,8 @@ PRIVATE inline s_unit_record *trading_unit_get(long object_index)
 		(out_weapon) = unit_weapon_in_slot(local_unit, local_unit->current_weapon_index); \
 	} while (0)
 
-// The caller has ruled out hostile units. The two heads must be less than one world unit apart.
-// The player must stand in front of the other unit and aim within about 37 degrees of its head.
-// Each unit must be able to replace its primary weapon with the other's.
+// Tests whether a player can trade primary weapons with a nonhostile AI unit. The player must be close,
+// stand in front of the unit and aim toward its head. Each must be able to take the other's weapon.
 // Even a failed trade check can request weapon animations.
 // @retail 0xe5470
 bool __stdcall player_can_trade_weapons(long player_index, long unit_index)
@@ -136,6 +135,7 @@ bool __stdcall player_can_trade_weapons(long player_index, long unit_index)
 			vector3f direction;
 			real distance;
 
+			// The two heads must be less than one world unit apart.
 			unit_locate_head(player->unit_index, &player_position);
 			unit_locate_head(unit_index, &unit_position);
 			vector3d_from_points3d(&player_position, &unit_position, &direction);
@@ -144,16 +144,19 @@ bool __stdcall player_can_trade_weapons(long player_index, long unit_index)
 			{
 				vector3f aim;
 
+				// Aim within about 37 degrees of the actor's head.
 				unit_get_aim_direction(player->unit_index, &aim);
 				if (dot3f(&direction, &aim) > k_weapon_trade_aim_cosine)
 				{
 					vector3f forward;
 
+					// The player must stand in front of the actor.
 					object_get_facing_vector(unit_index, &forward);
 					if (dot3f(&forward, &direction) < 0.0f)
 					{
 						bool pickup_options[k_weapon_pickup_option_count];
 
+						// Each must accept the other's weapon in the primary hand.
 						if (unit_get_weapon_pickup_options(unit_index, player_weapon_index, pickup_options) &&
 							pickup_options[_pickup_replace_primary] &&
 							unit_get_weapon_pickup_options(player->unit_index, unit_weapon_index, pickup_options) &&

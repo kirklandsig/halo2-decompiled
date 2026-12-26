@@ -27,9 +27,9 @@ enum
 #define k_squad_area_search_flag 2
 #define k_squad_area_preferred_flag 4
 
-// Ask the previous owner to hold position if supplied. Release the new claim if the requested movement goal fails.
-// An empty reference requests a hold without adding the old position to history.
-// Moving actors in forward flight can pass through their current position.
+// Claims a firing position for the actor and optionally sets it as the movement goal. Stops the supplied
+// owner first and releases the new claim if the requested goal fails. An empty reference makes the actor
+// hold its place and release its claim without adding the old position to history.
 // @retail 0x2626b0
 s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index,
 	byte *scratch, bool has_valid_search_path, bool set_movement_goal)
@@ -89,7 +89,8 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 	return actor->claimed_firing_position;
 }
 
-// A new reference replaces the oldest of four entries. A repeat keeps its place and can only lose its mark.
+// Records a firing position in the actor's history. A new position replaces the oldest entry.
+// A repeat keeps its place and can only lose its mark.
 // @retail 0x262800
 void actor_remember_firing_position(long actor_index, s_reference reference, bool is_marked)
 {
@@ -121,7 +122,8 @@ void actor_remember_firing_position(long actor_index, s_reference reference, boo
 	}
 }
 
-// The high bit selects a dynamic set. Otherwise the reference names a zone and a position in that zone.
+// Returns the firing position named by the reference, or NULL. The high bit selects a dynamic set.
+// Otherwise the reference names a zone and a position in that zone.
 // @retail 0x262b40
 s_firing_position_definition_view *firing_position_resolve_reference(s_reference reference)
 {
@@ -166,7 +168,7 @@ bool firing_position_is_in_history(long actor_index, s_reference reference)
 	return result;
 }
 
-// Each scenario area covers a consecutive run of positions in one zone. Dynamic positions have no such area.
+// Tests whether the firing position belongs to the given area of the zone. Dynamic positions never do.
 // @retail 0x262640
 bool firing_position_is_in_area(short zone_index, short area_index, s_reference reference)
 {
@@ -202,8 +204,9 @@ inline long firing_position_lookup_claimant(s_reference reference)
 	return result;
 }
 
-// Tests the actor's squad areas. Even when default areas are excluded here, squad_begin_area_search restores them if
-// the order has no preferred areas. Reading exclude_default_areas through a pointer matches the original's code.
+// Tests whether the firing position belongs to one of the actor's squad areas. Even when default areas are
+// excluded here, squad_begin_area_search restores them if the order has no preferred areas.
+// Reading exclude_default_areas through a pointer matches the original's code.
 // @retail 0x262590
 bool squad_has_firing_position(long actor_index, s_reference reference, bool exclude_default_areas)
 {
@@ -267,7 +270,7 @@ void __stdcall actor_claim_firing_position(long actor_index, s_reference referen
 }
 #pragma function(_ReadWriteBarrier)
 
-// Higher priorities come first. Even a tie returns a nonzero result.
+// Compares props an actor could track, putting higher priorities first. Even a tie returns a nonzero result.
 // @retail 0x2631f0 standard
 int __cdecl prop_tracking_compare_priority(void const *first, void const *second)
 {

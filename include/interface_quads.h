@@ -5,12 +5,8 @@
 #define INTERFACE_QUADS_H
 
 #include "base_definitions.h"
+#include "real_math_types.h"
 
-struct s_bitmap_screen_position
-{
-	short x;
-	short y;
-};
 struct box2f;
 
 /* Draws two-pixel black lines between player views. With three players the second line divides only
@@ -22,7 +18,7 @@ void __fastcall split_screen_draw_dividers(void);
    Bounds are fractions of the bitmap, or NULL for all of it.
    Alpha runs from 0 for transparent to 1 for opaque. */
 void __fastcall bitmap_draw_about_origin(
-	byte const *bitmap, s_bitmap_screen_position const *screen_position, box2f const *bounds, real scale,
+	byte const *bitmap, short_point2d const *screen_position, box2f const *bounds, real scale,
 	real angle, real alpha);
 
 #endif

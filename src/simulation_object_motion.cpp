@@ -14,7 +14,7 @@
 #include "simulation_object_correction_choice.h"
 #include "object_kinds.h"
 
-// Keep the original byte addressing for the separate reads of the object's pose.
+// Byte addressing keeps the pose reads separate to match the original's code.
 #define OBJECT_HEADER_BYTES(index) (g_object_headers->data + ((index) & 0xffff) * (long)sizeof(s_object_header_datum))
 #define OBJECT_BYTES(index) (*(byte **)(OBJECT_HEADER_BYTES(index) + (long)offsetof(s_object_header_datum, object)))
 
@@ -25,7 +25,9 @@
 void simulation_object_move_at_once(long index, point3f const *position, vector3f const *forward,
 	vector3f const *up, vector3f const *linear, vector3f const *angular);
 
-// Steering needs at least one velocity. A freely moving biped skips steering but can move at once.
+// Applies the correction chosen by simulation_object_choose_correction, moving the object at once,
+// steering it or leaving it alone. Steering needs at least one velocity. A freely moving biped
+// skips steering but can move at once.
 // @retail 0xaa260
 void simulation_object_correct_motion(long selection, long object_index, vector3f const *linear, long mode,
 	point3f const *position, vector3f const *forward, vector3f const *up, vector3f const *angular)

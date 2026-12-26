@@ -108,7 +108,7 @@ float c_radius_part::reach(__m128 const *direction) const
 	return ((c_convex_shape const *)this)->c_convex_shape::reach(direction);
 }
 
-s_havok_sphere_cast_answer c_physics_sphere_shape::cast_ray(s_havok_sphere_cast_segment const *segment,
+s_havok_sphere_cast_answer c_physics_sphere_shape::cast_ray(s_havok_segment const *segment,
 	s_havok_sphere_ray_hit *hit) const
 {
 	return ((c_havok_sphere_cast_view const *)this)->havok_sphere_cast_segment(segment, hit);
@@ -154,7 +154,7 @@ void *c_physics_capsule_shape::get_type_descriptor()
 	return ((c_havok_capsule_type_source *)this)->havok_capsule_get_type();
 }
 
-s_havok_sphere_cast_answer c_physics_capsule_shape::cast_ray(s_havok_sphere_cast_segment const *segment,
+s_havok_sphere_cast_answer c_physics_capsule_shape::cast_ray(s_havok_segment const *segment,
 	s_havok_sphere_ray_hit *hit) const
 {
 	return ((c_havok_capsule_cast_view *)this)->havok_capsule_cast_segment(segment, hit);

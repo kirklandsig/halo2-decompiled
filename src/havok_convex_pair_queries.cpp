@@ -42,12 +42,12 @@ void c_havok_convex_pair_agent::havok_convex_cached_penetrations(s_havok_convex_
 	{
 		if (closest.normal_and_distance.m128_f32[3] - first_shape->radius - second_shape->radius < 0.0f)
 		{
-			collector->slot_1(first_body, second_body);
+			collector->add_pair(first_body, second_body);
 		}
 	}
 	else
 	{
-		collector->slot_1(first_body, second_body);
+		collector->add_pair(first_body, second_body);
 	}
 }
 
@@ -80,7 +80,7 @@ void __cdecl havok_convex_query_penetrations(void const *first_side, void const 
 	if (status != _convex_search_result_ok ||
 		closest.normal_and_distance.m128_f32[3] - first_shape->radius - second_shape->radius < 0.0f)
 	{
-		collector->slot_1(first_body, second_body);
+		collector->add_pair(first_body, second_body);
 	}
 }
 
@@ -156,8 +156,9 @@ struct s_havok_manifold_refresh_input;
 struct s_havok_world_contact_list;
 class c_havok_contact_id_owner;
 
-// Offer the candidate to the manifold, then discard contacts deeper than the candidate
-// by the depth margin or more. A miss clears all stored contacts.
+// Updates the convex pair's contact manifold and reports the surviving contacts.
+// After offering the candidate to the manifold, it discards contacts deeper than the candidate by the depth
+// margin or more. A miss clears all stored contacts.
 // @retail 0x2eeb40
 void c_havok_convex_pair_agent::process_contacts(s_havok_convex_query_body const *first_body, s_havok_convex_query_body const *second_body, void const *input, void *out)
 {

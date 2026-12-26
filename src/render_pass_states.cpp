@@ -22,6 +22,7 @@ PRIVATE bool test_bit(dword flags, long bit)
 
 dword g_render_cull_mode;
 byte g_render_shadow_multisample_enabled = 1;
+// The transparent pass clears both values and nothing reads them.
 long g_4c1a14;
 byte g_509416;
 // Selects the main render target and turns stippling on before the depth sorted records are drawn. It also
@@ -219,8 +220,8 @@ void material_detail_update_scales(void)
 		g_material_detail_scales[_material_detail_cutscene] *= 2.0f;
 }
 
-// Mask 1 selects border addressing for U and V instead of wrap. Mask 2 selects point filtering instead of linear for
-// magnification, minification and mip levels. Also resets anisotropy, mip settings, color sign and alpha kill.
+// Sets the sampler states of a texture stage. The flags select border addressing instead of wrap and point
+// filtering instead of linear. Also resets anisotropy, mip settings, color sign and alpha kill.
 // The flags are read through a pointer to match the original's code.
 // @retail 0x47ea0
 void texture_stage_set_sampler_flags(short stage, byte flags)

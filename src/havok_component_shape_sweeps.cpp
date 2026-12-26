@@ -44,10 +44,9 @@ struct s_havok_sweep_builder
 	c_extent_shape *havok_shape_build_swept_tree(c_extent_shape *shape, void *owner_body, real width_fraction);
 };
 
-// Rebuilds lists with swept children, preserving transforms but dropping child filters.
-// Returns a bounding volume unchanged without taking a reference.
-// The threshold speed covers half the upper width limit scaled by width_fraction, plus the
-// contact margin, in one tick.
+// Builds a swept version of a body's collision shape. Rebuilding a list preserves child transforms
+// but drops child filters. A bounding volume comes back unchanged without an extra reference.
+// The speed threshold covers half the scaled upper width limit plus the contact margin in one tick.
 // @retail 0x1d7400
 c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_shape *shape, void *owner_body, real width_fraction)
 {

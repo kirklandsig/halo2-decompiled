@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// The sphere inherits its entire eight-byte description from the rounded shape base.
-// The callback table creates spheres, reads their descriptions and writes only the user value.
+// The sphere type descriptor links spheres to their rounded shape base and supplies the description callbacks.
+// The sphere inherits its entire description from the base. The callbacks create spheres,
+// read their descriptions and write only the user value back to an existing sphere.
 #include "havok_type_descriptor.h"
 #include "havok_rounded_shape_types.h"
 #include "havok_tag_shape_queries.h"

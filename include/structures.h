@@ -19,7 +19,7 @@ struct s_structure_lightmap_triangle
 	long render_model_index;
 	long collision_model_index; // The object triangle search resets it to NONE.
 	long section_index;
-	long unknown18; // The part lookup writes zero for level geometry. Object hits set NONE.
+	long part_lookup_zero; // The part lookup writes zero for level geometry. Object hits set NONE.
 	long region_index;
 	long part_index;  /* The object search checks the parts before setting first_index, so it keeps part zero. */
 	long first_index;  /* Offset within the part for level geometry, within the section for an object. */

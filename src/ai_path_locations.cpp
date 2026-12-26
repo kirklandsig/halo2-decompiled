@@ -19,9 +19,9 @@
 #include "ai_clump_iterators.h"
 #include "actor_object_lookup.h"
 
-// A biped or vehicle supplies its own ground contact. Other objects need a probe from
-// half a unit above the bounds center. Without pathfinding data the probe is skipped and the point stays untouched.
-// Only sector_out receives the sector.
+// Finds the root object's sector and optionally its ground point. Only sector_out receives the sector.
+// A biped or vehicle supplies its own ground contact. Other objects need a downward probe.
+// Without pathfinding data the probe is skipped and the point stays untouched.
 // @retail 0x26bfa0
 void path_find_root_ground_point(long object_index, long *sector_out, s_location_view *location)
 {
@@ -85,7 +85,7 @@ void path_find_root_ground_point(long object_index, long *sector_out, s_location
 		{
 			/* The separate probe point and contact wrapper match the original's code. */
 			point3f probe_point;
-			s_evasion_structure *structure = (s_evasion_structure *)g_loaded_level_section;
+			s_structure_bsp_tag *structure = g_loaded_level_section;
 
 			if (structure->pathfinding_count > 0 && structure->pathfinding)
 			{
@@ -145,7 +145,8 @@ void actor_update_path_location(long actor_index)
 	}
 }
 
-// Only a walking biped in midair must defer the update on foot.
+// Checks whether the actor can update its path location. Only an actor on foot whose biped is in
+// walking mode and airborne must wait.
 // @retail 0x26c120
 bool actor_can_update_path_location(long actor_index)
 {
@@ -159,8 +160,9 @@ bool actor_can_update_path_location(long actor_index)
 	return true;
 }
 
-// Prefer the controlling actor's cached location. Otherwise find the ground under the vehicle or object.
-// The casts below pass only the point part of s_location_view. The observation stores its sector separately.
+// Finds the object's path location for a prop observation. Uses the controlling actor's cached location
+// if it has an actor, otherwise the ground under its vehicle or the object itself.
+// The casts pass only the point part of s_location_view. The observation stores its sector separately.
 // @retail 0x26c240
 void path_get_target_location(long object_index, s_actor_object_observation *target)
 {
@@ -182,8 +184,9 @@ void path_get_target_location(long object_index, s_actor_object_observation *tar
 	}
 }
 
-// Perceived and just-lost props refresh from the object unless a cached location exists and the
-// root cannot update ground contact. Other states probe the observed position when uncached.
+// Updates the cached path location of a prop observation. Perceived and just-lost props refresh from
+// the object unless the root cannot update ground contact and a cached location exists.
+// Other states probe the observed position only when uncached.
 // @retail 0x26c2d0
 void __stdcall prop_update_path_location(long prop_ref_index)
 {
@@ -205,7 +208,7 @@ void __stdcall prop_update_path_location(long prop_ref_index)
 	}
 	else if (!observation->is_path_location_valid)
 	{
-		s_evasion_structure *structure = (s_evasion_structure *)g_loaded_level_section;
+		s_structure_bsp_tag *structure = g_loaded_level_section;
 		// Keep the pathfinding pointer beside the collision result for the original stack layout.
 		struct
 		{

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Queries of a collision BSP, the tree of planes whose leaves lead to the surfaces of a level or a model: the
-   outline of a surface, the first surface that a segment hits, and what a sphere touches. */
+   outline of a surface, the first surface that a segment hits, and what a sphere touches.
+   Start at collision_bsp_trace_segment or collision_bsp_sphere_gather_hits near the end. */
 
 #include "base_definitions.h"
 #include "segment_sphere.h"
@@ -408,8 +409,8 @@ PRIVATE inline real point3f_distance_squared(point3f const *first_point, point3f
 /* The projection drops the coordinate along axis and uses side to order the other two. */
 real *point3f_project_along_axis(real const *point, short axis, byte side, real *out);
 
-// Skips broken surfaces. A vertex on the sphere counts, but an edge that only grazes it does not.
-// If neither test finds a hit, the projected center must lie inside the surface for it to count.
+// Records the intact surface, edges and vertices the sphere hits. A vertex on the sphere counts, but a grazing
+// edge does not. If neither test finds a hit, the projected center must lie inside the surface for it to count.
 // The volatile accesses are written this way to match the original's code.
 // @retail 0x1de2c0
 void collision_bsp_collect_surface_hits(s_bsp_sphere_query *query, long surface_index)
@@ -490,8 +491,8 @@ void collision_bsp_collect_surface_hits(s_bsp_sphere_query *query, long surface_
 	collision_bsp_record_surface(query->hits, surface_index);
 }
 
-// Every leaf reached here must name a surface.
 // Walks the two-dimensional tree of a plane and tests each surface that may lie within the sphere's radius.
+// Every leaf reached here must name a surface.
 // @retail 0x1de220
 void __stdcall collision_bsp_walk_projected_sphere(s_bsp_sphere_query *query, long node_index)
 {

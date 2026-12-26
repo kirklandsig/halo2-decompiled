@@ -44,7 +44,7 @@ public:
 
 // Comparing squared distances skips the square root for pairs outside the tolerance.
 // The first axis of the identity transform supplies the normal when the centres coincide.
-static __forceinline bool __cdecl havok_sphere_sphere_get_contact(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_sphere_contact_input const *input, s_havok_sphere_contact_point &contact)
+static __forceinline bool __cdecl havok_sphere_sphere_get_contact(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_contact_query_input const *input, s_havok_sphere_contact_point &contact)
 {
 	s_havok_sphere_contact_shape const *sphere_a = a->shape;
 	s_havok_sphere_contact_shape const *sphere_b = b->shape;
@@ -81,7 +81,7 @@ static __forceinline bool __cdecl havok_sphere_sphere_get_contact(s_havok_sphere
 }
 
 // @retail 0x2ef9a0
-void c_havok_sphere_pair_agent::get_closest_points(s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body, s_havok_sphere_contact_input const *input, c_havok_sphere_contact_collector *collector)
+void c_havok_sphere_pair_agent::get_closest_points(s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body, s_havok_contact_query_input const *input, c_havok_sphere_contact_collector *collector)
 {
 	havok_timer_try_append("TtSphereSphere");
 	s_havok_sphere_contact_point contact(first_body, second_body);
@@ -93,7 +93,7 @@ void c_havok_sphere_pair_agent::get_closest_points(s_havok_sphere_contact_body c
 }
 
 // @retail 0x2efb10
-void __cdecl havok_sphere_sphere_closest_points(s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body, s_havok_sphere_contact_input const *input, c_havok_sphere_contact_collector *collector)
+void __cdecl havok_sphere_sphere_closest_points(s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body, s_havok_contact_query_input const *input, c_havok_sphere_contact_collector *collector)
 {
 	havok_timer_try_append("TtSphereSphere");
 	s_havok_sphere_contact_point contact(first_body, second_body);

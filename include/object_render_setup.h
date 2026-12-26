@@ -88,6 +88,7 @@ struct s_object_render_request
 	s_object_render_batch batch;
 	point3f bounds_center;
 	real bounds_radius;
+	// Child and overlay requests copy this zero. Submission ignores it.
 	long unknown1a4; /* Cleared when the visibility pass builds the request. */
 	bool is_in_sky;
 	byte unknown1a9[3];

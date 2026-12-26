@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// The AI probes just above a position when choosing where to stand.
+// Finds the level cluster just above a point. The AI uses it to check positions and flocks use it
+// to check whether their spawn points are in active clusters.
 
 #include "base_definitions.h"
 #include "real_math_types.h"

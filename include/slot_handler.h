@@ -417,18 +417,6 @@ CHECK_OFFSET(s_prop_state_view, path_position, 0x48);
 
 struct s_checkpoint_unit_view;
 
-/* Behaviors use a byte pointer for the different object types. s_moving_object_header
-   in actor_path_movement.h has the same layout for path following. */
-struct s_object_header_view
-{
-	short salt;
-	byte flags;
-	byte type;
-	short cluster_index;
-	short size; /* Allocated bytes. */
-	byte *object;
-};
-
 /* The object fields read by behaviors. Fields from actor_index onward describe units. */
 struct s_slot_object_view
 {

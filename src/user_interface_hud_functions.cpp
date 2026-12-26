@@ -75,7 +75,8 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 
 s_shader_input_context g_new_hud_function_context;
 
-// HUD shaders use the view's inputs even when there is no object to shade.
+// Sets up the HUD shader context to read the view's inputs through new_hud_function_evaluate.
+// The context belongs to no object.
 // @retail 0x22a648
 void new_hud_function_context_initialize(void)
 {

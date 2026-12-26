@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The texture cache. The pixels of a bitmap come in up to three levels, at full, half and quarter size, and
-   each level is read from the map files on its own when it is needed. A level in memory has a block of
-   g_texture_cache_physical_memory and an entry with the same index in g_texture_cache_entries. The cache also
-   keeps a list of bitmaps to load ahead, and lends memory to other parts of the game. */
+/* The texture cache supplies the renderer with bitmaps at full, half or quarter size. Each level is read
+   separately from the map files and has the same index in g_texture_cache_physical_memory and
+   g_texture_cache_entries. The cache also loads bitmaps ahead and lends memory to other parts of the game.
+   Start at texture_cache_bitmap_fetch_texture, at the end. */
 
 #include "base_definitions.h"
 #include "data_array.h"
@@ -56,8 +56,7 @@ enum
 	k_texture_cache_recent_frames = 5,  /* also protected from ordinary loads */
 	k_texture_loan_long_updates = 90,
 	k_last_texture_wait_frame = 1,
-	k_shared_texture_mipmap_count = 0,
-	k_request_salt_shift = 16
+	k_shared_texture_mipmap_count = 0
 };
 
 #define k_texture_cache_page_mask 0xfffff000
@@ -285,8 +284,9 @@ void texture_cache_initialize_for_new_map(void)
 	record_pool_release_all(g_texture_cache_requests);
 }
 
-// Count busy and recently used pages. Favor smaller images when space is tight.
-// Between 70% and 85% usage, only a failed load changes the bias.
+// Adjusts the bias toward smaller bitmap levels as the cache fills or a load fails.
+// Busy and recently used pages count toward usage. Between 70% and 85% usage, only a failed load
+// changes the bias.
 // @retail 0x12c2e0
 void texture_cache_update_scale(void)
 {
@@ -448,7 +448,8 @@ bool __stdcall texture_cache_entry_busy(long datum_index)
 		return true;
 }
 
-// Wait for a pending read and its device use before detaching a level from its bitmap.
+// The allocator's callback for a block about to be freed. Waits for the read and the graphics device
+// to finish before detaching the level from its bitmap and releasing the cache entry.
 // @retail 0x12d200
 void __stdcall texture_cache_block_delete(long datum_index)
 {
@@ -663,7 +664,7 @@ void texture_cache_empty_everything(void)
 		while ((index = slot_walk_find_used(requests, index + 1)) != NONE)
 		{
 			s_texture_cache_request *request = (s_texture_cache_request *)(requests->data + requests->size * index);
-			long datum_index = (request->salt << (long)k_request_salt_shift) | index;
+			long datum_index = (request->salt << (long)k_record_pool_salt_shift) | index;
 			request->bitmap->flags &= ~k_bitmap_is_requested_flag;
 			record_pool_release(requests, datum_index);
 		}
@@ -936,9 +937,9 @@ long texture_cache_bitmap_level(s_bitmap_data const *bitmap, real scale)
 	return result;
 }
 
-/* The short and long waits update the cache on the first 30 or 90 failures. Further retries check
-   the time since the first attempt against 0.1 or 1 second. Nothing reads attempts here; it matches the
-   original's code. */
+/* Tries to borrow memory from the texture cache and returns its address or zero. The short and long waits
+   retry after cache updates before checking the time elapsed since the first attempt.
+   Nothing reads attempts here; it matches the original's code. */
 // @retail 0x12d400
 long texture_cache_borrow_memory_with_timeout(long patience, long size, long user_data, long update, long release)
 {
@@ -1125,9 +1126,9 @@ bool texture_cache_level_begin_load(s_bitmap_data *bitmap_data, long level, bool
 	return false;
 }
 
-// Without a request, marks an existing block as used and checks for a resident level. Requests of the usual
-// or a lower priority also take this path when the load limits apply, unless asked to wait. Sets waited
-// when a read needs waiting for and failed only if the allocation fails.
+// Fetches one bitmap level, starting or waiting for a read if requested. Without a request it checks
+// only the cache, as it does for ordinary or lower priority requests over the load limits unless asked
+// to wait. Sets waited when a read needs waiting for and failed only if the allocation fails.
 // @retail 0x12c990
 D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *bitmap, long level, bool request, bool wait,
 	bool urgent, long priority, bool *waited, bool *failed)

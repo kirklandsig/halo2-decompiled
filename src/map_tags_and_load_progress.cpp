@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The map loader reads the tag index from the cache and uses it to find tags by group and to
-   load each structure BSP and its lightmap. Copy progress includes the shared maps a level needs. */
+   load each structure BSP and its lightmap. Copy progress includes the shared maps a level needs.
+   Start at cache_files_load_map for tags or map_load_get_progress near the end for copy progress. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -44,7 +45,8 @@ s_cache_file_globals cache_file_globals;
 
 #define CACHE_TAG_INSTANCES ((s_cache_tag_instance *)g_tag_instances)
 
-// The cache accepts format k_cache_header_version. The loader checks the build version separately before reading tags.
+// Checks the map header's signatures, size, type, name and format version.
+// The loader checks the build version separately before reading tags.
 // @retail 0x122870
 bool cache_header_verify(s_cache_header const *header)
 {
@@ -191,8 +193,8 @@ bool cache_files_load_map(char const *map_name)
 	return result;
 }
 
-// Pending reads finish before the slot becomes available again. The caller owns the map's memory stage
-// and clears the scenario and globals pointers.
+// Waits for pending reads, releases the map's cache slot and clears the cache's tag pointers.
+// The caller owns the map's memory stage and clears the scenario and globals pointers.
 // @retail 0x122af0
 void cache_files_dispose_map(void)
 {
@@ -262,8 +264,8 @@ static inline bool cache_tag_group_is(s_cache_tag_group const *group, long group
 	return group->group_tag == group_tag || group->parent_group_tags[0] == group_tag || group->parent_group_tags[1] == group_tag;
 }
 
-// The full tag index must match the entry in the slot selected by its low 16 bits.
-// The tag's own group and either parent group qualify. A group mismatch returns NULL.
+// Returns the tag's address if the full index is valid and the requested group is the tag's own
+// group or either parent group. Otherwise it returns NULL.
 // The tag's group must exist in the group table.
 // @retail 0x122c10
 void *cache_tag_get_in_group(long group_tag, long tag_index)
@@ -386,8 +388,9 @@ enum
 	k_map_load_weight_per_second = 4
 };
 
-// mode is an e_map_load_progress_mode and type an e_map_type. A dependency that fails three times counts as
-// complete. If the requested map fails three times, the result is zero.
+// Reports the fraction copied or the weighted work left for the map and its dependencies.
+// A dependency that exhausts its copy attempts counts as complete.
+// If the requested map exhausts its attempts, both modes return zero.
 // @retail 0x122dd0
 real __stdcall map_load_get_progress(byte *map_name, long mode, long type)
 {
@@ -476,7 +479,7 @@ real __stdcall map_load_get_progress(byte *map_name, long mode, long type)
 	return progress;
 }
 
-// The estimate returns whole seconds in milliseconds.
+// Estimates the time left to copy the map and its dependencies, in whole seconds expressed as milliseconds.
 // @retail 0x122db0
 long map_load_get_remaining_time(long type, char const *map_name)
 {

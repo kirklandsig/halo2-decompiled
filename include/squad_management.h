@@ -34,7 +34,7 @@ struct s_squad_iterator
 	};
 	short flags;
 	bool uses_vehicle_areas;
-	bool unknown0b;
+	bool unknown0b; /* Area searches clear this flag and never read it. */
 	bool ignores_vehicle_filter;
 	byte unknown0d[3];
 	s_scenario_order *definition;

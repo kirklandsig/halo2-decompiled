@@ -223,7 +223,7 @@ struct s_unit_record : s_object_common_datum
 	/* Both leaving a seat and flipping a vehicle update this pair. */
 	long last_vehicle_index;
 	long last_vehicle_interaction_time;
-	byte seat_impulse_ticks;
+	char seat_impulse_ticks;
 	byte unknown259;
 	short last_squad_index;
 	real seat_power[k_unit_seat_power_count]; /* Driver then gunner, fading between 0 and 1. */
@@ -259,7 +259,7 @@ struct s_unit_record : s_object_common_datum
 	short damage_report_delay_ticks;
 	real peak_recent_damage;
 	long pending_attacker_index;
-	long unknown2d4; /* Initialized to NONE. */
+	long unknown2d4; /* Initialized to NONE. No code reads it. */
 	real wander_angle; /* Radians from actor movement, or from world forward without it. */
 	real wander_turn_rate; /* Radians per second. */
 	long death_time; /* NONE while alive before the first death. */
@@ -360,7 +360,8 @@ CHECK_SIZE(s_unit_record, 0x348);
 
 /* This view of s_object_header_datum uses an s_unit_record pointer to match the original's code.
    Scripted animation loads it once for both uses. The weapon lookups there use only definition_index,
-   which all objects share. units.cpp and unit_eye_position.cpp use their own object pointer types. */
+   which all objects share. Several firing paths in weapons.cpp keep a particular header table across callbacks.
+   units.cpp and unit_eye_position.cpp use their own object pointer types. */
 struct s_unit_header
 {
 	byte unknown00[8];

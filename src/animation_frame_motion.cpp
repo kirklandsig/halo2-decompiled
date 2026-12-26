@@ -47,8 +47,8 @@ PRIVATE __forceinline void animation_copy_movement_vector(vector3f *destination,
 	((dword *)destination)[2] = ((dword const *)source)[2];
 }
 
+// Reads the translation and turn of one frame. Missing components stay zero.
 // Movement records follow both pose data blocks and both sets of node flags.
-// The frame type determines the record size. Missing components stay zero.
 // @retail 0x20aa70
 void s_animation_motion_data::movement_get(vector3f *out, long frame, real *turn)
 {
@@ -96,6 +96,7 @@ void animation_compute_average_movement(s_animation_motion_data *clip, vector3f 
 
 	*average_movement = *g_real_math_zero_vector3d;
 	*turn = 0.0f;
+	// Missing turns and vertical movement count as zero.
 	switch (clip->frame_info_type)
 	{
 	case _animation_movement_xy:
@@ -142,6 +143,7 @@ void animation_compute_average_movement(s_animation_motion_data *clip, vector3f 
 		break;
 	}
 
+	// Average movement over frame intervals and turn over all frames.
 	if (clip->frame_count - 1 > 0)
 	{
 		average_movement->i /= (real)clip->frame_count - 1.0f;

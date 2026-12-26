@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The AI keeps a record for each campaign player, builds actors from character tags
-   and checks for threats to players and friends in the line of fire. */
+/* The AI's shared state, map setup and cleanup, campaign player records and creation of actors from character tags.
+   The game asks the AI who caused damage, whether a friend blocks a shot, whether an enemy prevents a checkpoint
+   or respawn and which actors and squads to discard. Start at ai_allocate_game_state and ai_reset_map_state. */
 
 #include "ai.h"
 #include "damage.h"
@@ -31,6 +32,7 @@
 
 #include "bipeds.h"
 #include "record_pool.h"
+#include "record_pool_slot.h"
 #include "object_queries.h"
 #include "actor_lifecycle.h"
 #include "game_allegiances.h"
@@ -110,7 +112,8 @@ enum
 #define k_unseen_threat_sighting_seconds 3.0f
 #define k_target_threat_sighting_seconds 5.0f
 
-// Leave a margin around the body when testing a shot.
+// Builds a capsule for the friendly fire test, leaving a margin around the biped's body.
+// Records the biped's object index and its prop reference, or NONE if there is no reference.
 // @retail 0x1c8940
 inline void ai_build_biped_capsule(long prop_ref_index, long object_index, s_ai_capsule_view *capsule)
 {
@@ -189,9 +192,9 @@ void ai_globals_initialize_for_new_map(void)
 	globals->vocalizations_enabled = true;
 	globals->last_spawned_index = NONE;
 	globals->last_player_shot_time = NONE;
-	globals->unknown24.clear();
-	globals->unknown2c.clear();
-	globals->unknown34.clear();
+	globals->unused_index_pair_a.clear();
+	globals->unused_index_pair_b.clear();
+	globals->unused_index_pair_c.clear();
 	ai_players_reset();
 	iterator.data = g_player_records;
 	iterator.index = NONE;
@@ -840,7 +843,8 @@ static inline s_unit_record *ai_threat_object_get(long object_index)
 void ai_spawn_swarm_from_effect(long character_index, long event_duration_ticks, long source_object_index, long node_index,
 	real minimum_speed, real maximum_speed, transform4x3f const *matrix)
 {
-	if (g_ai_shared_state->active && (*(byte *)character_general_settings_get(character_index) & k_character_swarm_flag))
+	if (g_ai_shared_state->active &&
+		(character_general_settings_get(character_index)->flags & k_character_swarm_flag))
 	{
 		swarm_request_effect_spawn(character_index, event_duration_ticks, source_object_index, node_index,
 			minimum_speed, maximum_speed, matrix);
@@ -858,7 +862,7 @@ static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *itera
 	{
 		datum = data->data + data->size * index;
 		iterator->index = index;
-		iterator->datum_index = (*(short *)datum << k_record_pool_salt_shift) | index;
+		iterator->datum_index = (((s_record_pool_slot *)datum)->salt << k_record_pool_salt_shift) | index;
 	}
 	else
 	{
@@ -1154,8 +1158,8 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 	return (short)count;
 }
 
-// Start the root behavior for this character and count it toward the group
-// assault if its inherited settings allow it. Return NONE on allocation failure.
+// Creates an actor for the character and starts its root behavior. Returns the actor's index or NONE.
+// Counts the actor toward the group assault if the character's own or inherited settings allow it.
 // @retail 0x1dfb90
 long __stdcall actor_create(long definition_index)
 {
@@ -1171,8 +1175,7 @@ long __stdcall actor_create(long definition_index)
 			// A new actor has a character but no unit or squad yet.
 			long actor_offset = (result & 0xffff) * (long)sizeof(s_actor_view);
 			s_actor_view *actor = (s_actor_view *)(pool->data + actor_offset);
-			s_actor_creation_definition *definition =
-				(s_actor_creation_definition *)character_general_settings_get(*definition_reference);
+			s_actor_creation_definition *definition = character_general_settings_get(*definition_reference);
 			actor->character_index = *definition_reference;
 			dword is_swarm = definition->flags & k_character_swarm_flag;
 			actor->is_swarm = (bool)is_swarm;
@@ -1208,7 +1211,7 @@ long __stdcall actor_create(long definition_index)
 			actor->location_record_owner_index = NONE;
 			actor->location_record_update_count = NONE;
 
-			// Keep a separate base for the history walk to preserve register allocation.
+			// The history walk uses a separate base to match the original's code.
 			// The first insertion advances the index to zero.
 			s_actor_view *actor_view = (s_actor_view *)(pool->data + actor_offset);
 			actor_view->position_history_index = k_firing_position_history_count - 1;
@@ -1262,16 +1265,14 @@ long __stdcall actor_create(long definition_index)
 			long memory_index = 0;
 			do
 			{
-				*(short *)((byte *)actor + (long)offsetof(s_actor_view, behavior_requests) +
-					memory_index * (long)sizeof(s_slot_entry) + (long)offsetof(s_slot_entry, type)) = NONE;
+				actor->behavior_requests[memory_index].type = NONE;
 				++memory_index;
 			}
 			while (memory_index < (long)NUMBEROF(actor->behavior_requests));
 			memory_index = 0;
 			do
 			{
-				*(short *)((byte *)actor + (long)offsetof(s_actor_view, joint_invitations) +
-					memory_index * (long)sizeof(s_joint_invitation) + (long)offsetof(s_joint_invitation, type)) = NONE;
+				actor->joint_invitations[memory_index].type = NONE;
 				++memory_index;
 			}
 			while (memory_index < (long)NUMBEROF(actor->joint_invitations));
@@ -1379,7 +1380,7 @@ long __stdcall actor_create(long definition_index)
 			actor->player_attention_loss_ticks = 0;
 
 			// The first general settings block in the character's parent chain decides assault eligibility.
-			// Walk the parents here so the compiler keeps the eligibility test inline.
+			// The parent walk stays inline to match the original's code.
 			dword *tag_flags = NULL;
 			byte *lookup_actor_storage = g_actors->data;
 			long tag_index = ((s_actor_view *)(lookup_actor_storage + *(long const volatile *)&actor_offset))->character_index;

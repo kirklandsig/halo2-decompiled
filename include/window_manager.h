@@ -34,7 +34,7 @@ struct s_target_clan_member_words;
 struct s_menu_user_words;
 struct s_campaign_path_entry;
 struct s_controller_event;
-struct s_short_rectangle_edges;
+struct short_rectangle2d;
 class c_render_window;
 
 /* Returns the ID of the screen with focus in the shared menu window, or NONE. */
@@ -204,7 +204,7 @@ void __stdcall window_manager_open_initial_screen(long reason);
 void window_manager_initialize();
 
 /* Fills the given screen rectangle with the packed ARGB color. */
-void __fastcall window_fill_rectangle(s_short_rectangle_edges const *window, dword color);
+void __fastcall window_fill_rectangle(short_rectangle2d const *window, dword color);
 
 /* Removes the saved file and adjusts any player slot whose profile index shifted. */
 void __stdcall saved_game_delete_and_reindex(long index);

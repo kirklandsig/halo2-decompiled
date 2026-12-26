@@ -50,8 +50,9 @@ void player_betrayal_timers_initialize(void)
 	g_player_betrayal_timers.unknown8 = NONE;
 }
 
-// The timers are shared. Check them once, using the first local player with a controller.
-// If the score falls below the threshold, clear only that controller's betrayal flag.
+// Lowers the shared betrayal score and boot count as their respective timers expire.
+// Checks both timers once, using the first active local player with a controller.
+// If the score falls below the threshold, clears only that controller's betrayal flag.
 // @retail 0x225730
 void player_betrayal_limits_update(void)
 {

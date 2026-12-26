@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* During a rename, only a different thread can update the locked file's location.
+/* The shared save lock records the thread that holds it and the file being renamed.
+   Only a different thread can update that file's location while the lock is held.
    The lock blocks location updates for every other file. */
 
 #include "base_definitions.h"

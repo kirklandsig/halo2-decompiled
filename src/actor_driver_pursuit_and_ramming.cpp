@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // A driver charges while tracking the target, then commits to a fixed heading for the ram.
+// Start at actor_behavior_vehicle_charge_evaluate, which decides when to switch from charging to ramming.
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -65,7 +66,8 @@ CHECK_SIZE(s_vehicle_ram_slot, sizeof(s_slot));
 #define vehicle_definition(object_index) \
 	((s_vehicle_tag_definition *)g_tag_instances[ai_object_get(object_index)->definition_index & 0xffff].bytes)
 
-// Ground drivers can ram a target on foot or a vehicle of equal or lower hazard rank.
+// Gives a ram high priority if a ground driver perceives or has just lost sight of a target
+// on foot or in a vehicle of equal or lower hazard rank. Otherwise gives it no priority.
 // @retail 0x1ab3d0
 short __stdcall actor_behavior_vehicle_ram_priority(long actor_index)
 {
@@ -231,8 +233,9 @@ void __stdcall actor_behavior_vehicle_charge_stop(long actor_index, s_slot *slot
 	actor_get(actor_index)->last_vehicle_charge_time = g_game_time_globals->game_time;
 }
 
-// Returns false without a target. If path updates are allowed and setting the target goal fails,
-// the driver holds position, disables further path updates for this tick and returns false.
+// Sets the charge's movement goal to the target when path updates are allowed.
+// Returns false without a target or if setting the goal fails. In the latter case the driver
+// holds position and disables further path updates for this tick.
 // @retail 0x1abfa0
 bool __stdcall actor_behavior_vehicle_charge_move(long actor_index, s_slot *slot)
 {
@@ -272,8 +275,9 @@ void __stdcall actor_behavior_vehicle_charge_update_controls(long actor_index, s
 	}
 }
 
-// Require a tracking view at any distance. Test facing only inside the predicted alignment range.
-// Continuing a charge reduces both the range and the required cosine to 80% of their starting values.
+// Tests whether the driver faces close enough to the target to charge. A tracking view is always required,
+// but facing matters only when the predicted distance falls inside the alignment range.
+// Continuing a charge reduces both the range and the required cosine.
 // @retail 0x1ab950
 bool actor_vehicle_has_charge_angle(long actor_index, long prop_ref_index, s_tag_element *settings,
 	real closing_distance, bool is_relaxed)
@@ -302,10 +306,9 @@ bool actor_vehicle_has_charge_angle(long actor_index, long prop_ref_index, s_tag
 	return result;
 }
 
-// Project both velocities onto the line to the target. The scaled difference is the closing
-// distance, negative when the gap is growing. Subtract the driver's vehicle radius and, for
-// a mounted target, its vehicle radius too. The optional output receives the closing distance alone.
-// Without a tracking view, return false and leave the output untouched.
+// Tells whether a gap remains after subtracting the vehicle radii and the predicted closing distance.
+// The optional output receives the closing distance alone, negative when the gap is growing.
+// Without a tracking view, the test fails and leaves the output untouched.
 // @retail 0x1aba50
 bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real *closing_distance_out)
 {
@@ -339,7 +342,8 @@ bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real 
 	return result;
 }
 
-// A charge needs a clear view and room to close before reaching the target.
+// Rates a charge against a reachable target by visibility, range, room to close, facing and cooldown.
+// A ground driver never charges a flying target.
 // @retail 0x1abbc0
 short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 {
@@ -428,8 +432,8 @@ short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot 
 	return result;
 }
 
-// End the drive at the next evaluation for a blocking edge marked with k_edge_stops_ram_flag
-// or a blocking jump edge inside the arrival radius.
+// The driver stops ramming at the next evaluation if an edge blocks the way and either
+// carries k_edge_stops_ram_flag or requires a jump inside the arrival radius.
 // @retail 0x1ab770
 bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 {
@@ -441,7 +445,7 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 		if (actor->path_location.sector_index != NONE)
 		{
 			real radius = actor_get_arrival_radius(actor_index);
-			s_evasion_structure *structure = (s_evasion_structure *)g_loaded_level_section;
+			s_structure_bsp_tag *structure = g_loaded_level_section;
 			s_pathfinding_data *pathfinding = NULL;
 			vector3f direction;
 			s_path_trace_result trace;
@@ -455,8 +459,8 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 			if (result->blocked && result->edge_index != k_pathfinding_invalid_index)
 			{
 				s_pathfinding_edge *edge = &pathfinding->edges[result->edge_index];
-				if ((*(word *)&edge->flags_and_surface_index & k_edge_stops_ram_flag) ||
-					((*(word *)&edge->flags_and_surface_index & k_edge_jump_transition_flag) && radius > result->distance))
+				if ((edge->flags & k_edge_stops_ram_flag) ||
+					((edge->flags & k_edge_jump_transition_flag) && radius > result->distance))
 					((s_vehicle_ram_slot *)slot)->drive_ticks = 0;
 			}
 		}

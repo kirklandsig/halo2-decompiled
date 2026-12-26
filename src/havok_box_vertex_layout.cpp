@@ -3,6 +3,7 @@
 // cast against the shape on to the function that runs it.
 
 #include "box_shape.h"
+#include "havok_query_transform.h"
 
 enum
 {
@@ -21,7 +22,7 @@ s_havok_shape_vertex_layout c_box_shape::get_descriptor() const
 s_havok_convex_ray_result c_box_shape::cast_ray(s_havok_convex_ray_input const *input, s_havok_convex_ray_output *output) const
 {
 	s_havok_box_cast_result result = ((c_havok_box_ray_query const *)this)->havok_box_cast_ray(
-		(s_havok_box_cast_segment const *)input, (s_havok_collection_ray_hit *)output);
+		(s_havok_segment const *)input, (s_havok_collection_ray_hit *)output);
 	s_havok_convex_ray_result hit = { result.value != 0 };
 	return hit;
 }

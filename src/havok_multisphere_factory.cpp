@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// The shape factory copies the sphere centers and radii without checking that they fit in eight slots.
+// The shape factory allocates a multisphere collision shape with its own copy of the sphere centers and radii.
+// The caller must keep the sphere count within the shape's capacity.
 
 #include "allocated_primitive_shapes.h"
 #include "havok_multisphere_factory.h"

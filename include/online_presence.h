@@ -92,7 +92,7 @@ void __fastcall clan_name_cache_update(s_clan_name_cache *cache);
    Matches only the 64-bit user ID. With allow_stale, accepts any age and never queues a lookup.
    Otherwise queues new or expired entries when space permits. */
 bool __stdcall clan_name_cache_find_team(
-	void *cache, long allow_stale, const XUID *user_id, void *name, XUID *team_id);
+	s_clan_name_cache *cache, long allow_stale, const XUID *user_id, wchar_t *name, XUID *team_id);
 
 /* Starts watching other players for this controller. Returns the task index or NONE on failure. */
 long __fastcall online_presence_task_new(DWORD controller_index);

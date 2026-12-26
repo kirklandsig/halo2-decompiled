@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finds detours for an actor's open-ground path steps. The search treats obstacles as circles on the
-   ground plane and keeps candidate points in a binary heap ordered by estimated total path length. */
+/* Finds detours for an actor's open-ground path steps. Start at avoidance_build_path_steps, at the end.
+   The search treats obstacles as circles on the ground plane and keeps candidate points in a binary
+   heap ordered by estimated total path length. */
 
 #include "base_definitions.h"
 #include "bit_vector.h"
@@ -316,8 +317,9 @@ done:
 	return result;
 }
 
-/* Start with one node. A goal on the rim of an expanded obstacle belongs to its group, but only a
-   goal strictly inside sets the obstacle's overlap flag. */
+/* Starts the detour search at the supplied point and marks obstacles that overlap the goal after
+   expansion by the actor's radius. A goal on the rim belongs to the obstacle's group, but only a
+   goal strictly inside sets its overlap flag. */
 // @retail 0x2c3900
 void avoidance_search_begin(s_avoidance_search *search, byte can_cross_broken_surfaces, s_obstacle_list *obstacles,
 	s_structure_bsp_tag const *level_section, real radius,
@@ -642,7 +644,7 @@ struct s_avoidance_cache
 // @retail 0x2c41b0
 bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state *state, short count,
 	s_actor_point_entry const *steps, bool force_avoidance, short *step_count_out,
-	s_actor_point_entry *steps_out, bool *complete, long *blocking_object_out, long *obstacle_action_out, bool *is_goal_blocked_out)
+	s_actor_point_entry *steps_out, bool *complete, long *blocking_object_out, short *obstacle_action_out, bool *is_goal_blocked_out)
 {
 	bool result = true;
 	s_actor_view *actor = NULL;
@@ -676,7 +678,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 		*is_goal_blocked_out = false;
 	}
 
-	// Apply the ignore priority for every actor. On foot, also test for jumps and, when alert or forced, other actions.
+	// All actors use the ignore priority. Actors on foot can jump and, when alert or forced, try other moves.
 	if (actor)
 	{
 		collection_flags = k_obstacle_collect_ignore;
@@ -699,7 +701,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 					collection_flags |= k_obstacle_collect_climb;
 				}
 
-				// Only mark targets for shooting when the behavior can run in this decision.
+				// A forced search can target destructible objects only if the shooting behavior is available.
 				if (force_avoidance &&
 					g_actor_behavior_handler_table[_behavior_shoot_obstacle]->disabled_decision_stamp !=
 						g_actor_behavior_decision_stamp &&
@@ -714,7 +716,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 		}
 	}
 
-	// Start each step where the previous detour ended.
+	// Each step starts where the previous one ended.
 	short step_index = 0;
 	if (count > 0)
 		do
@@ -747,7 +749,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 			point3f const *goal = &steps[step_index].point.point;
 			long goal_node = steps[step_index].node_index;
 
-			// Collect nearby obstacles around the start of this step in world space.
+			// The search for nearby obstacles starts in world coordinates.
 			if (steps[step_index].type == NONE)
 			{
 				short node_binding_index = steps[step_index].point.output_index;
@@ -787,7 +789,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 					&blocking, &position, search_radius, &direction,
 					actor ? &actor_forward : NULL, state->source.object_index, state->source.ignored_object_index);
 
-				// Bring both lists back into the coordinates used by this step.
+				// Both lists use the step's coordinates for the detour.
 				for (short j = 0; j < obstacles->count; j++)
 				{
 					s_obstacle *obstacle = &obstacles->obstacles[j];
@@ -831,7 +833,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				}
 			}
 
-			// Search for a detour around collected obstacles, with one retry if the first search fails.
+			// The detour search allows one retry.
 			if (steps[step_index].type == NONE && obstacles->count > 0)
 			{
 				bool found = avoidance_search(pathfinding, search, state, state->source.can_cross_broken_surfaces, obstacles,
@@ -866,7 +868,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 							}
 						}
 						retry_group = search->blocking_group;
-						// Restart from the original route, even if the last detour ended short.
+						// A forced retry starts on the original route even if the last detour ended short.
 						if (step_index > 0)
 						{
 							start = &steps[step_index - 1].point.point;
@@ -898,7 +900,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						previous_node = node->sector_index;
 					}
 
-					// Walk back through parents, stopping before the start node.
+					// The parent links lead back to the start node, which the detour omits.
 					for (short node_index = search->goal_node_index; node_index != 0;)
 					{
 						s_actor_point_entry *step = &path_steps[path_count++];
@@ -910,7 +912,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						step->point.point.z = goal->z;
 						step->type = NONE;
 						step->surface_index = NONE;
-						step->unknown02 = 0;
+						step->unused_step_value = 0;
 						step->point.output_index = steps[step_index].point.output_index;
 						node_index = node->parent;
 						if (path_count >= k_maximum_avoidance_nodes)
@@ -920,7 +922,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						}
 					}
 
-					// Reverse the detour into the space left on the actor's route.
+					// The steps go onto the route in travel order until it fills up.
 					short output_count = *step_count_out;
 					for (short j = path_count - 1; j >= 0; j--)
 					{
@@ -940,7 +942,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				}
 				else
 				{
-					// Check the last input point for overlap even when the route is incomplete.
+					// Overlap at the last input point counts even on an incomplete route.
 					if (step_index == count - 1)
 					{
 						for (short j = 0; j < obstacles->count; j++)
@@ -957,7 +959,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 			}
 			else
 			{
-				// Copy link steps and unobstructed open-ground steps straight to the output.
+				// Links and unobstructed steps pass through unchanged.
 				s_actor_point_entry *step = &steps_out[*step_count_out];
 
 				*step = steps[step_index];
@@ -966,7 +968,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				previous_node = step->node_index;
 			}
 
-			// Test as much of the retry group as fits, including destructible objects the retry ignored.
+			// The blocking list takes as much of the retry group as fits, including objects the retry ignored.
 			if (steps[step_index].type == NONE && blocking_object_out && *blocking_object_out == NONE &&
 				(blocking.count > 0 || retry_group != NONE))
 			{
@@ -990,7 +992,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 					}
 				}
 
-				// Trace only new segments. Leave a little clearance at the final destination.
+				// The traces cover only new segments and stop just short of the final goal.
 				for (short j = first_new_step; j < *step_count_out; j++)
 				{
 					if (steps_out[j].type == NONE)
@@ -1027,6 +1029,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						real distance = magnitude;
 
 						delta.k = 0.0f;
+						// Stop the trace a quarter unit short of the final destination.
 						if (final_step && j == *step_count_out - 1)
 						{
 							distance -= k_avoidance_final_segment_margin;
@@ -1042,35 +1045,35 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 							{
 								s_obstacle *obstacle = &blocking.obstacles[trace.obstacle];
 
-								// The caller reads the low short of the action. The first applicable move wins.
+								// The first applicable move wins.
 								*blocking_object_out = obstacle->object_index;
 								if (obstacle->flags & k_obstacle_flag_smashable)
 								{
-									*(short *)obstacle_action_out = _obstacle_smash;
+									*obstacle_action_out = _obstacle_smash;
 								}
 								else if (obstacle->flags & k_obstacle_flag_vaultable)
 								{
-									*(short *)obstacle_action_out = _obstacle_vault;
+									*obstacle_action_out = _obstacle_vault;
 								}
 								else if (obstacle->flags & k_obstacle_flag_jumpable)
 								{
-									*(short *)obstacle_action_out = _obstacle_jump;
+									*obstacle_action_out = _obstacle_jump;
 								}
 								else if (obstacle->flags & k_obstacle_flag_leapable)
 								{
-									*(short *)obstacle_action_out = _obstacle_leap;
+									*obstacle_action_out = _obstacle_leap;
 								}
 								else if (obstacle->flags & k_obstacle_flag_climbable)
 								{
-									*(short *)obstacle_action_out = _obstacle_climb;
+									*obstacle_action_out = _obstacle_climb;
 								}
 								else if (obstacle->flags & k_obstacle_flag_destructible)
 								{
-									*(short *)obstacle_action_out = _obstacle_shoot;
+									*obstacle_action_out = _obstacle_shoot;
 								}
 								else if (obstacle->flags & k_obstacle_flag_friendly_vehicle)
 								{
-									*(short *)obstacle_action_out = _obstacle_friendly_vehicle;
+									*obstacle_action_out = _obstacle_friendly_vehicle;
 								}
 								break;
 							}

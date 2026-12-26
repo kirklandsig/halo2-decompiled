@@ -83,7 +83,7 @@ static inline void *loop_allocate_with_retry(long size)
 
 static inline c_saved_game_request_group *quit_save_slots_construct(c_saved_game_request_group *object)
 {
-	*(dword *)&object->start_time = g_window_manager_time_ms;
+	object->start_time = g_window_manager_time_ms;
 	for (long index = 0; index < k_saved_game_batch_size; index++)
 		memset(&object->entries[index], 0, sizeof(object->entries[index]));
 	return object;

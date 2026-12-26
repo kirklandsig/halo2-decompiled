@@ -1,7 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* These menus let players edit profiles and game variants, start campaigns and manage online squads.
-   The lists handle the player's choices. Their screens use shared widgets to preview maps,
-   player models and settings as the focus moves. */
+/* These menus let players edit profiles, controller settings and game variants, start campaigns,
+   choose playlists and teams, manage squads and use the Y menu for friends, clans and messages.
+   The screens share widgets for images, emblems and player models. Online sign-in also runs its connection probe here.
+   */
 
 #include "saved_game_variant_types.h"
 #include "settings_menu_rows.h"
@@ -172,7 +173,7 @@ bool widget_item_shows_placeholder(s_widget_item *item)
 	return TEST_FIELD_BIT(item->has_placeholder_flag) ? item->shows_placeholder : false;
 }
 
-// The flag makes the range icon visible. A range of -1 hides it.
+// Sets the item's range index and shows the range icon unless the index is NONE.
 // @retail 0x2b01b5
 void widget_item_set_range(s_widget_item *item, short range)
 {
@@ -261,7 +262,7 @@ void __stdcall bitmap_widget_draw_progress_bar(c_ui_image *widget, long screen_r
 	dword color = (((alpha << 8) | red) << 8 | green) << 8 | blue;
 	short y, x;
 	ui_get_split_screen_offset((short_rectangle2d const *)screen_rect_address, &x, &y);
-	bool show_label = (*(bool *)&g_window_manager.debug_display_flags[_debug_display_widget_numbers]) &&
+	bool show_label = g_window_manager.debug_display_flags[_debug_display_widget_numbers] &&
 		widget->has_screen() && widget->get_screen_channel() != _window_channel_background;
 	// where the bar is on the screen
 	s_float_rect rectangle;
@@ -276,7 +277,7 @@ void __stdcall bitmap_widget_draw_progress_bar(c_ui_image *widget, long screen_r
 	bounds.right += x;
 	bounds.top += y;
 	bounds.bottom += y;
-	window_fill_rectangle((s_short_rectangle_edges const *)&bounds, color);
+	window_fill_rectangle((short_rectangle2d const *)&bounds, color);
 	if (show_label)
 	{
 		// the debug display: the widget's number and an outline
@@ -325,7 +326,7 @@ void __stdcall bitmap_widget_draw_bitmap(c_ui_image *widget, long screen_rect_ad
 	real alpha = widget->animation.scale;
 	short x, y;
 	ui_get_split_screen_offset((short_rectangle2d const *)screen_rect_address, &x, &y);
-	bool show_label = (*(bool *)&g_window_manager.debug_display_flags[_debug_display_widget_numbers]) &&
+	bool show_label = g_window_manager.debug_display_flags[_debug_display_widget_numbers] &&
 		widget->has_screen() && widget->get_screen_channel() != _window_channel_background;
 	if (widget->definition->tag_index != NONE)
 	{
@@ -412,8 +413,8 @@ s_bitmap_element *bitmap_widget_get_bitmap(c_ui_image *widget)
 	return result;
 }
 
-/* Passing null restores the image from the definition. The widget takes the position from the definition
-   and the size of the image it shows. */
+/* Sets the widget's image and bounds. Passing null restores the image from the definition.
+   The widget takes its position from the definition and its size from the image it shows. */
 // @retail 0x2b0a7b
 void bitmap_widget_set_bitmap(c_ui_image *widget, s_bitmap_element *bitmap)
 {
@@ -437,8 +438,8 @@ void bitmap_widget_set_bitmap(c_ui_image *widget, s_bitmap_element *bitmap)
 	widget->bounds = bounds;
 }
 
-/* The first index picks a bitmap tag from the screen. An invalid image index in that tag restores the
-   widget's own image. */
+/* Sets the widget's image from one of the screen's bitmap tags. The first index picks the tag and
+   the second picks the image. An invalid image index in that tag restores the widget's own image. */
 // @retail 0x2b0ad3
 void bitmap_widget_set_screen_bitmap(long screen_bitmap_index, c_ui_image *widget, long bitmap_index)
 {
@@ -545,7 +546,7 @@ void clan_member_privileges_screen_open(s_controller_reference **controller)
 	parameters.load(&parameters);
 }
 
-// The mode tells the message screen where the sender was chosen, in the Y menu or the postgame statistics.
+// Opens the message screen. The mode tells it whether the sender was chosen in the Y menu or the postgame statistics.
 // @retail 0x2b61ce
 c_ui_screen *xbox_live_message_display_screen_open(long user_flags, long mode)
 {
@@ -753,7 +754,9 @@ enum
 	_text_reading_saved_campaign = 0x1b000719
 };
 
-// A saved campaign adds the option to resume.
+// Builds the campaign menu from the player's saved game and recorded progress.
+// A saved campaign adds the option to resume. With neither a save nor a recorded level, the menu
+// uses the first campaign and cooperative campaign choices.
 // @retail 0x2b14dc
 c_campaign_options_list::c_campaign_options_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -805,6 +808,7 @@ void c_campaign_options_list::handle_item(s_controller_reference **controller, l
 		switch (datum->item)
 		{
 		case _campaign_option_resume:
+			// Resume ignores extra presses while it reads the save.
 			if (!reading)
 			{
 				long profile = player_slot_get_single_profile_index();
@@ -827,6 +831,7 @@ void c_campaign_options_list::handle_item(s_controller_reference **controller, l
 			return;
 		case _campaign_option_choose_level:
 		case _campaign_option_first_campaign:
+			// Solo level selection requires exactly one signed-in player.
 			if (player_slot_get_single_signed_in_slot() == NONE)
 			{
 				goto animate;
@@ -843,6 +848,7 @@ void c_campaign_options_list::handle_item(s_controller_reference **controller, l
 			goto animate;
 		case _campaign_option_play_together:
 		case _campaign_option_first_campaign_together:
+			// Cooperative play starts at the sign-in screen.
 			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0,
 				(word)(1 << (*controller)->controller_index), _window_channel_menu, k_window_channel_shared_window,
 				(long)signin_screen_load_campaign);
@@ -1174,7 +1180,7 @@ c_ui_screen *__stdcall thumbstick_settings_screen_load_in_game(s_screen_paramete
 	return screen;
 }
 
-// In the window of one controller the screen has a definition of its own.
+// Sets up the thumbstick layout menu. A single controller's window uses a separate screen definition.
 // @retail 0x2b42ff
 c_thumbstick_settings_screen::c_thumbstick_settings_screen(long channel, long window_slot, word user_flags) :
 	c_screen_with_menu(_screen_thumbstick_settings, channel, window_slot, user_flags, &list),
@@ -1187,7 +1193,7 @@ c_thumbstick_settings_screen::c_thumbstick_settings_screen(long channel, long wi
 	}
 }
 
-// The first layout is the fallback for an unknown value in the profile.
+// The menu starts on the thumbstick layout in the profile being edited, or the default layout for an unknown value.
 // @retail 0x2b434c
 void c_thumbstick_settings_screen::on_loaded()
 {
@@ -1355,6 +1361,7 @@ c_invert_look_settings_screen::c_invert_look_settings_screen(long channel, long 
 {
 }
 
+// Selects On or Off according to the invert look setting in the profile being edited.
 // @retail 0x2b453a
 void c_invert_look_settings_screen::on_loaded()
 {
@@ -1446,7 +1453,7 @@ c_ui_screen *__stdcall button_settings_screen_load_in_game(s_screen_parameters *
 	return screen;
 }
 
-// In the window of one controller the screen has a definition of its own.
+// Sets up the button layout menu. A single controller's window uses a separate screen definition.
 // @retail 0x2b45f0
 c_button_settings_screen::c_button_settings_screen(long channel, long window_slot, word user_flags) :
 	c_screen_with_menu(_screen_button_layout_choice, channel, window_slot, user_flags, &list),
@@ -1531,6 +1538,7 @@ c_auto_level_settings_screen::c_auto_level_settings_screen(long channel, long wi
 {
 }
 
+// Selects On or Off according to the auto-level setting in the profile being edited.
 // @retail 0x2b475b
 void c_auto_level_settings_screen::on_loaded()
 {
@@ -1592,6 +1600,7 @@ c_vibration_settings_screen::c_vibration_settings_screen(long channel, long wind
 {
 }
 
+// Selects On unless the profile being edited disables vibration.
 // @retail 0x2b485f
 void c_vibration_settings_screen::on_loaded()
 {
@@ -2148,7 +2157,8 @@ struct _XUID;
 /* The confirmation dialog uses this list to remember which kind of feedback to send. */
 c_feedback_list *g_online_feedback_pending_list;
 
-// The choice about the clan is there only if the name cache lists a clan for the player.
+// Builds the feedback choices for a player or a message. The player menu offers a complaint about the clan
+// only if the name cache lists a clan for the player.
 // @retail 0x2b86fa
 c_feedback_list::c_feedback_list(word user_flags, long mode) :
 	c_ui_item_list(user_flags),
@@ -2157,7 +2167,7 @@ c_feedback_list::c_feedback_list(word user_flags, long mode) :
 #pragma pack(push, 4)
 	struct s_feedback_scratch
 	{
-		byte buffer[0x20];
+		wchar_t clan_name[k_clan_name_length];
 		s_target_player_selection target;
 		XUID clan;
 	};
@@ -2167,9 +2177,10 @@ c_feedback_list::c_feedback_list(word user_flags, long mode) :
 	unsigned __int64 *xuid;
 
 	this->mode = mode;
+	// The cache can report that the player has no clan.
 	window_manager_get_target_player((s_target_player_selection *)&scratch.target);
 	xuid = feedback_target_xuid(&scratch.target);
-	if (clan_name_cache_find_team(&g_online_clan_name_cache, 0, (const XUID *)xuid, scratch.buffer, &scratch.clan) &&
+	if (clan_name_cache_find_team(&g_online_clan_name_cache, 0, (const XUID *)xuid, scratch.clan_name, &scratch.clan) &&
 		scratch.clan.qwUserID)
 	{
 		in_clan = true;
@@ -2180,6 +2191,7 @@ c_feedback_list::c_feedback_list(word user_flags, long mode) :
 	}
 	data = user_interface_data_new("feedback list", k_feedback_kind_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
+	// Only the player feedback list offers praise.
 	if (this->mode == _feedback_mode_player)
 	{
 		list_item_add(this, _feedback_good_attitude);
@@ -2211,6 +2223,7 @@ c_feedback_list::~c_feedback_list()
 
 // @retail 0x2b8670 deleting c_feedback_list
 
+// Labels each row with the kind of feedback that online_feedback_send receives.
 // @retail 0x2b88d1
 void c_feedback_list::bind_item_row(c_ui_widget *widget, long index)
 {
@@ -2551,6 +2564,7 @@ bool c_passcode_screen::handle_event(s_widget_event *event)
 {
 	switch (event->param)
 	{
+	// B and Back cancel the whole passcode.
 	case _gamepad_button_b:
 	case _gamepad_button_back:
 		start_animation(_widget_animation_close);
@@ -2590,12 +2604,14 @@ bool c_passcode_screen::handle_event(s_widget_event *event)
 
 			if (button != k_not_a_passcode_button)
 			{
+				// The indicator hides which button the player pressed.
 				if (bitmaps[entered_count])
 				{
 					bitmap_widget_set_frame((c_ui_image *)bitmaps[entered_count], 1);
 				}
 				entered_buttons[entered_count] = online_passcode_from_button(button);
 				entered_count++;
+				// The controller that finishes the code supplies the profile.
 				if (entered_count == k_passcode_length)
 				{
 					long player = event->controller_index;
@@ -2620,6 +2636,7 @@ bool c_passcode_screen::handle_event(s_widget_event *event)
 	return c_ui_screen::handle_event(event);
 }
 
+// Builds the passcode screen and finds the indicator for each button in the passcode.
 // @retail 0x2ba4c0
 void c_passcode_screen::load(void *parameters)
 {
@@ -2876,8 +2893,8 @@ c_ui_screen *__stdcall custom_game_maps_screen_load(s_screen_parameters *paramet
 	return screen;
 }
 
-// After a variant choice, picking a map asks to return to screen 0xb4 and leaves the squad's map unchanged.
-// The menu goes back only if its history contains that screen.
+// Opens the map list that follows a variant choice. Picking a map leaves the squad's map unchanged
+// and takes the menu back only if the requested screen is in its history.
 // @retail 0x2bb31d
 c_ui_screen *__stdcall custom_game_maps_screen_load_after_variant(s_screen_parameters *parameters)
 {
@@ -3011,7 +3028,7 @@ void c_profile_variant_menu::handle_item(s_controller_reference **controller, lo
 		s_screen_parameters parameters;
 
 		parameters.unused0c = 0;
-		switch (*(short *)item)
+		switch ((short)*item)
 		{
 		case _settings_row_profiles:
 			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
@@ -3113,7 +3130,7 @@ public:
 	bool includes_hoppers;
 	bool includes_saved_files;
 	bool includes_create_item;
-	long unknown_2e24c;
+	long unknown_2e24c; // The constructor sets this to NONE and nothing reads it.
 	c_list_item_handler handler;
 };
 
@@ -3165,6 +3182,7 @@ void c_playlist_saved_game_file_list::fill()
 {
 	long i;
 
+	// Clearing the indices prevents matches against stale playlist names.
 	record_pool_release_all(data);
 	for (i = 0; i < k_listed_playlist_count; i++)
 	{
@@ -3187,6 +3205,7 @@ void c_playlist_saved_game_file_list::fill()
 			{
 				byte block[k_matchmaking_hopper_map_block_size];
 
+				// The list skips hoppers whose map data cannot be read.
 				if (matchmaking_hopper_read_map_block(i, (s_matchmaking_hopper_map_block *)block))
 				{
 					long datum = record_pool_allocate(data);
@@ -3203,6 +3222,7 @@ void c_playlist_saved_game_file_list::fill()
 			}
 		}
 	}
+	// Saved rows keep file indices for later name lookups.
 	if (includes_saved_files)
 	{
 		long files[k_maximum_saved_playlists];
@@ -3280,7 +3300,8 @@ long *c_playlist_saved_game_file_list::find_playlist(byte type, long index)
 	return result;
 }
 
-/* A hopper has its name. A saved playlist stays blank until the cache has its name. */
+/* Labels the row with the hopper name, the saved playlist name or the command to create a playlist.
+   A saved playlist stays blank until the cache has its name. */
 // @retail 0x2b1f5f
 void c_playlist_saved_game_file_list::bind_item_row(c_ui_widget *widget, long index)
 {
@@ -3344,9 +3365,9 @@ bool __stdcall dialog_callback_delete_unreadable_playlist(long controller_index)
 	return true;
 }
 
-/* The leader can reuse the current session for matchmaking. Other players leave and try to host.
-   The window manager saves the global preference before the session accepts or rejects the playlist. A signed-in player's
-   profile records the choice even if the session rejects it. */
+/* Sets up matchmaking with the chosen playlist. The leader reuses the session. Other players leave and try to host.
+   The window manager saves the global preference before the session decides. A signed-in player's profile
+   records the choice even if the session rejects it. */
 // @retail 0x2b2181
 void playlist_list_choose_playlist(c_playlist_saved_game_file_list *list, long controller_index, long index)
 {
@@ -3399,7 +3420,8 @@ c_playlist_listing_screen::c_playlist_listing_screen(long channel, long window_s
 // @retail 0x230e2f deleting c_playlist_listing_screen
 // @retail 0x230e83 destructor c_playlist_listing_screen
 
-/* The preview treats every focused index except NONE as a hopper slot, even on the saved playlist screen.
+/* Updates the preview with the name and description of the hopper at the focused row's index.
+   Even the saved playlist screen treats every index except NONE as a hopper slot.
    Each failed lookup leaves the corresponding text unchanged. */
 // @retail 0x2b225a
 void c_playlist_listing_screen::update_tree()
@@ -3445,7 +3467,7 @@ void c_playlist_listing_screen::update_tree()
 	c_ui_widget::update_tree();
 }
 
-// As a submenu of the lobby the same list of the matchmaking has another screen definition.
+// Opens the list of matchmaking playlists. The lobby submenu uses a different screen definition for the same list.
 // @retail 0x230c8d
 c_ui_screen *__stdcall playlist_listing_screen_load_matchmaking(s_screen_parameters *parameters)
 {
@@ -3600,7 +3622,8 @@ void c_y_menu_player_selected_list::bind_item_row(c_ui_widget *item, long unused
 
 bool online_is_logged_on();
 
-// The menu offers invite-only access only while logged on to the online service.
+// Builds the squad privacy menu with open and closed access. It adds invite-only access while logged on
+// to the online service.
 // @retail 0x2b51ee
 c_squad_privacy_setting_list::c_squad_privacy_setting_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -3981,6 +4004,7 @@ c_mp_controller_settings_game_list::c_mp_controller_settings_game_list(word user
 	delegate_register(&item_handlers, &handler);
 }
 
+// Labels each controller setting in the pause menu by the option that opens its screen.
 // @retail 0x2b49e6
 void c_mp_controller_settings_game_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -4033,6 +4057,7 @@ c_handicap_settings_edit_list::c_handicap_settings_edit_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// Labels each row with the handicap value that the menu sends to the session.
 // @retail 0x2b4bf0
 void c_handicap_settings_edit_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -4100,6 +4125,7 @@ void c_mp_controller_settings_game_list::handle_item(s_controller_reference **co
 		long window;
 		long channel;
 
+		// The setting opens in the pause menu's window.
 		parameters.unused0c = 0;
 		window = get_screen_window_slot();
 		channel = get_screen_channel();
@@ -4126,6 +4152,7 @@ void c_mp_controller_settings_game_list::handle_item(s_controller_reference **co
 			parameters.load = vibration_settings_screen_load_in_game;
 			break;
 		}
+		// Each setting starts with a fresh copy of the player's profile.
 		if (parameters.load)
 		{
 			s_player_profile profile;
@@ -4182,6 +4209,7 @@ c_variant_editing_options_list::c_variant_editing_options_list(word user_flags) 
 	delegate_register(&item_handlers, &handler);
 }
 
+// Labels the variant settings categories the same way for every game type.
 // @retail 0x2b7581
 void c_variant_editing_options_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -4202,8 +4230,9 @@ void c_variant_editing_options_list::bind_item_row(c_ui_widget *item, long unuse
 	list_item_set_table_text(this, item, table, 0, k_variant_editing_row_count);
 }
 
-/* Each game type has its own pages for the score, the teams and the rules that only it has. The other three rows
-   open the same page for all. */
+/* Opens the selected category of variant settings. The score, teams and game rules need a page for the
+   variant's game type. If none exists, the menu stays open. Players, vehicles and weapons have pages
+   common to all game types. */
 // @retail 0x2b75e8
 void c_variant_editing_options_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -4345,6 +4374,7 @@ c_player_profile_edit_list::c_player_profile_edit_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// The profile editor uses the row index to label each settings screen.
 // @retail 0x2b7990
 void c_player_profile_edit_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -4382,8 +4412,9 @@ void c_player_profile_edit_list::bind_item_row(c_ui_widget *item, long unused)
 	}
 }
 
-/* The controller and multiplayer settings are menus of their own. The other rows open a small screen over this one:
-   that of the online visibility in the shared window, the others in the current one. */
+/* Opens the selected profile setting. Controller and multiplayer settings have menus of their own.
+   The other settings open as submenus, online visibility in the shared window and voice and subtitles
+   in the current window. */
 // @retail 0x2b79f9
 void c_player_profile_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -4477,6 +4508,7 @@ c_friends_options_list::c_friends_options_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// Labels each friends menu row by option number so the labels still fit when the menu omits game invitations.
 // @retail 0x2b2ad9
 void c_friends_options_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -4648,7 +4680,8 @@ bool __stdcall dialog_callback_leave_clan(long controller_index)
 	return true;
 }
 
-/* The menu blocks the last leader from leaving while other members remain if it recognizes the leader. */
+/* Lets the player invite someone by name, message the clan, invite it to a game or ask to leave.
+   If the menu recognizes the player as the last leader, it blocks leaving while other members remain. */
 // @retail 0x2b24ff
 void c_clan_options_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -4819,6 +4852,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 		switch (datum->item)
 		{
 		case _friends_option_add_friend:
+			// A new friend request starts with no player selected.
 			if (name)
 			{
 				window_manager_set_target_player(0, _target_player_clan_forget);
@@ -4835,6 +4869,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 			parameters.unused0c = 0;
 			if (source && source->actual_count > 0)
 			{
+				// A full or closed squad rules out invitations.
 				if (!online_squad_can_form((*controller)->controller_index))
 				{
 					break;
@@ -4915,6 +4950,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 						break;
 					}
 					member = (s_friend *)iterator.item;
+					// Ordinary messages can include offline friends and squad members.
 					if (member->xuid.qwUserID && !(member->status_flags & k_friend_open_request_flags))
 					{
 						XUID *recipient = &((XUID *)recipient_buffer)[count];
@@ -4947,6 +4983,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 			}
 			break;
 		}
+		// Voice and visibility use the same screens as profile editing.
 		case _friends_option_voice_output:
 		{
 			s_screen_parameters screen_parameters;
@@ -5034,6 +5071,7 @@ c_mp_change_teams_list::c_mp_change_teams_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// Labels each row by team number, with a separate label for playing without a team.
 // @retail 0x2b4dcd
 void c_mp_change_teams_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -5354,7 +5392,8 @@ c_y_menu_player_selected_list::c_y_menu_player_selected_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-/* The player menu stays open under the feedback dialog. The other actions close it. */
+/* Carries out the chosen action for the selected player. The player menu stays open under the feedback
+   dialog. The other actions close it. */
 // @retail 0x2b5d3b
 void c_y_menu_player_selected_list::handle_item(s_controller_reference **controller, long *datum_index)
 {
@@ -5535,7 +5574,7 @@ void model_widget_set_emblem(c_ui_model_view *widget, dword const *emblem)
 					s_object_header_datum *header =
 						&((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
 					if (header->type == _object_kind_biped)
-						*(dword *)&((s_object_common_datum *)header->object)->emblem_settings = *emblem;
+						header->object->emblem_settings = *emblem;
 				}
 			}
 		}
@@ -5650,9 +5689,9 @@ bool online_logon_update_qos_probe(long task_index, bool *completion)
 
 void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_index, long mode);
 
-// A successful transfer interrupts the lobby countdown. When joining a friend, the game tries
-// the first remote player if the transfer fails, but skips both attempts if the chosen slot is empty.
-// It still tries to join the friend.
+// Tries to hand squad leadership to the chosen player. Success interrupts the lobby countdown.
+// When joining a friend, the game tries the first remote player if the transfer fails, but skips both
+// attempts if the chosen slot is empty. It still tries to join the friend.
 // @retail 0x2b8497
 void c_potential_squad_leader_player_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -6044,8 +6083,8 @@ void c_campaign_loading_screen::update_tree()
 	}
 }
 
-// The definition selects the bitmap to draw. The widget supplies the player's range index as the HUD quantity,
-// the player's appearance for the shader colors and the animation scale for opacity.
+// Draws the player's emblem with the bitmap from the widget definition and the colors from the player's appearance.
+// The widget supplies the player's range index as the HUD quantity and the animation scale for opacity.
 // @retail 0x2b11c9
 void c_emblem_widget::render(long screen_rect_address)
 {
@@ -6210,16 +6249,16 @@ void c_ui_model_view::render(long screen_rect_address)
 			(definition->field_of_view > k_greatest_preview_angle ? k_greatest_preview_angle :
 				definition->field_of_view);
 		real angle = degrees * k_half_degree_in_radians;
-		bool show_label = (*(bool *)&g_window_manager.debug_display_flags[_debug_display_widget_numbers]) &&
+		bool show_label = g_window_manager.debug_display_flags[_debug_display_widget_numbers] &&
 			has_screen() && get_screen_channel() != _window_channel_background;
 		short y, x;
 		ui_get_split_screen_offset(screen, &x, &y);
 		// the camera, which moves with the widget's animation
-		vector3f animation_translation = *(vector3f const *)&this->animation.offset;
+		point3f animation_translation = this->animation.offset;
 		point3f position;
-		position.x = definition->camera_position.x - definition->camera_shift[0] * animation_translation.i;
-		position.y = definition->camera_position.y - definition->camera_shift[1] * animation_translation.k;
-		position.z = definition->camera_position.z - definition->camera_shift[2] * animation_translation.j;
+		position.x = definition->camera_position.x - definition->camera_shift[0] * animation_translation.x;
+		position.y = definition->camera_position.y - definition->camera_shift[1] * animation_translation.z;
+		position.z = definition->camera_position.z - definition->camera_shift[2] * animation_translation.y;
 		vector3f camera_forward = { 0.0f, 1.0f, 0.0f };
 		vector3f camera_up = { 0.0f, 0.0f, 1.0f };
 		vector3f_normalize_get_length(&camera_forward);

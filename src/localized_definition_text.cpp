@@ -1,5 +1,7 @@
 // @flags /O2 /Gr
-// Portuguese and unrecognized console settings select the English level text.
+// The interface reads campaign level names and descriptions and multiplayer map names
+// from their definitions in the current language. Portuguese and unrecognized console
+// settings select the English text.
 
 #include "language.h"
 #include "localized_definition_text.h"

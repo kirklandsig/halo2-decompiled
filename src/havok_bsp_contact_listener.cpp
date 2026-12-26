@@ -77,10 +77,9 @@ __forceinline hkEntity *s_havok_bsp_collision_body::havok_bsp_get_root_entity()
 	return body->owner_kind == _havok_collidable_owner_rigid_body ? body->entity : NULL;
 }
 
-// Material kind 1 on both bodies selects a contact constraint. A moving structure surface can then
-// request a velocity modifier if the other component allows it. The receiving entity determines the sign.
-// The solver gets the velocity from body A's HAVOK_PROPERTY_SURFACE_VELOCITY_POINTER and ignores the
-// zero vector passed here.
+// Requests a velocity modifier for contact with a moving structure surface when both bodies use contact
+// constraints and the other component allows it. The receiving entity determines the sign. The solver reads
+// body A's HAVOK_PROPERTY_SURFACE_VELOCITY_POINTER and ignores the zero vector passed here.
 // @retail 0x278370
 void c_havok_bsp_contact_listener::havok_bsp_on_contact(s_havok_bsp_contact_event *event)
 {

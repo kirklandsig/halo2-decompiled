@@ -598,6 +598,7 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 					{
 						continue;
 					}
+					// Weapon sounds fall back to the root without a matching marker.
 					if (play)
 					{
 						s_animation_frame_event notification;
@@ -635,6 +636,7 @@ long animation_events_dispatch(s_graph_tag *graph, s_animation *animation, dword
 					word effect_flags = effect->flags;
 					bool play;
 
+					// Effects can also depend on weapon hand and playback direction.
 					if ((effect_flags & k_graph_entry_plays_for_offhand_weapon_flag) && !(flags & k_channel_plays_offhand_weapon_entries_flag))
 					{
 						continue;

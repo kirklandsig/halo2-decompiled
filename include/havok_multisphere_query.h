@@ -40,13 +40,13 @@ class c_havok_child_agent
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1(void const *, void const *, void const *, void *) {}
-	virtual void slot_2(void const *, void const *, void const *, void *) {}
-	virtual void slot_3(void const *, void const *, void const *, void *, void *) {}
-	virtual void slot_4(void const *, void const *, void const *, void *) {}
-	virtual void slot_5() {}
+	virtual void get_penetrations(void const *, void const *, void const *, void *) {}
+	virtual void get_closest_points(void const *, void const *, void const *, void *) {}
+	virtual void linear_cast(void const *, void const *, void const *, void *, void *) {}
+	virtual void process_collision(void const *, void const *, void const *, void *) {}
+	virtual void cleanup() {}
 	virtual void slot_6(bool *) {}
-	virtual void slot_7(void const *, void const *, void const *) {}
+	virtual void update_filter(void const *, void const *, void const *) {}
 };
 
 /* The agent keeps the original index even when the dispatcher skips earlier spheres. */
@@ -103,21 +103,21 @@ public:
 class c_havok_multisphere_agent : public c_havok_agent_base
 {
 public:
-	c_havok_multisphere_agent(s_havok_child_query_body const *multisphere_body,
+	c_havok_multisphere_agent(s_havok_transform_agent_side const *multisphere_body,
 		s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *manager);
 
-	/* Stop after the first child whose collector requests it. */
-	virtual void havok_multisphere_agent_penetrations(s_havok_child_query_body const *multisphere_body,
-		void const *other_body, void const *input, void *collector);
-	virtual void havok_multisphere_agent_closest_points(s_havok_child_query_body const *multisphere_body,
-		void const *other_body, void const *input, void *collector);
+	/* The first child whose collector requests a stop ends the query. */
+	virtual void havok_multisphere_agent_penetrations(s_havok_transform_agent_side const *multisphere_body,
+		s_havok_transform_agent_side const *other_body, void const *input, void *collector);
+	virtual void havok_multisphere_agent_closest_points(s_havok_transform_agent_side const *multisphere_body,
+		s_havok_transform_agent_side const *other_body, void const *input, void *collector);
 
-	/* Reuse the first agent for every cast. The descending key also selects the sphere, even if setup
+	/* Every cast uses the first agent. The descending key also selects the sphere, even if setup
 	   skipped a sphere. The optional start collector receives contacts before motion. */
-	virtual void havok_multisphere_agent_linear_cast(s_havok_child_query_body const *multisphere_body,
-		void const *other_body, void const *input, void *collector, void *start_collector);
-	virtual void havok_multisphere_agent_collect_contacts(s_havok_child_query_body const *multisphere_body,
-		void const *other_body, void const *input, void *collector);
+	virtual void havok_multisphere_agent_linear_cast(s_havok_transform_agent_side const *multisphere_body,
+		s_havok_transform_agent_side const *other_body, void const *input, void *collector, void *start_collector);
+	virtual void havok_multisphere_agent_collect_contacts(s_havok_transform_agent_side const *multisphere_body,
+		s_havok_transform_agent_side const *other_body, void const *input, void *collector);
 
 	/* Release the child agents and then this agent. */
 	virtual void cleanup();
@@ -132,9 +132,10 @@ public:
 /* The query supplies a parent and placement, then fills in the shape and key for each test. */
 struct s_havok_sphere_body : s_havok_child_query_body
 {
-	s_havok_sphere_body(s_havok_child_query_body const *multisphere_body, void const *sphere_placement)
+	s_havok_sphere_body(s_havok_transform_agent_side const *multisphere_body,
+		s_havok_transform_agent_placement const *sphere_placement)
 	{
-		parent = multisphere_body;
+		parent = (s_havok_child_query_body const *)multisphere_body;
 		placement = sphere_placement;
 	}
 };

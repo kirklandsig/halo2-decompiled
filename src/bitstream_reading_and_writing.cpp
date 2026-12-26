@@ -243,8 +243,9 @@ bool logarithmic_reals_match(real value_a, real value_b, real lo, real hi, long 
 	return result;
 }
 
-// The up axes must pass quantized_equal. Both forward angles are measured around the first up
-// axis and must differ by less than 1/254 of a turn, allowing for wraparound.
+// Tells whether two orientations agree within the precision of the bit stream. The up axes must pass
+// quantized_equal. The forward angles around the first up axis must differ by less than one roll step,
+// allowing for wraparound.
 // @retail 0x195560
 bool forward_and_up_match(vector3f const *forward_a, vector3f const *up_a,
 	vector3f const *forward_b, vector3f const *up_b)

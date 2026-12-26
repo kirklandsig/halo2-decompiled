@@ -182,8 +182,8 @@ bool marker_list_build_for_item(s_marker_list *list, s_color_bits const *color, 
 	return true;
 }
 
-// Balls without a player carrier are gray. A player-carried ball uses its carrier's team color in team games
-// and the viewer's HUD style in individual games.
+// Gives the color of a ball's HUD marker. It is gray without a player carrier. Otherwise it uses the
+// carrier's team color in team games and the viewer's HUD style in individual games.
 // @retail 0x2bc5c0
 void ball_marker_color(long ball_index, s_color_bits *color)
 {
@@ -340,7 +340,7 @@ long c_game_engine::get_kill_event(long attacker_index, long victim_index, bool 
 	return NONE;
 }
 
-// The default bonuses apply to every player in the variant.
+// Tells whether a player has the requested bonus. By default the variant gives each bonus to everyone or no one.
 // @retail 0x24dda0
 bool c_game_engine::player_has_bonus(long player_index, long bonus_type)
 {
@@ -379,12 +379,13 @@ void c_game_engine::initialize_shared_settings(s_engine_settings *settings)
 	memset(&settings->team_designators, 0xff, sizeof(settings->team_designators));
 }
 
-// Compare only the requested settings. Mark each changed group for transmission.
+// Brings the requested parts of the shared match state up to date and marks each changed group for transmission.
 // @retail 0x24e360
 void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_settings *settings)
 {
 	s_multiplayer_match_state *match = g_multiplayer_match_state;
 
+	// Team changes travel with the full set of base assignments.
 	if (mask & k_match_update_teams)
 	{
 		if (settings->teams_in_play != match->teams_in_play || settings->assigned_bases != match->assigned_bases ||
@@ -401,6 +402,7 @@ void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_se
 			*changed |= k_match_update_teams;
 		}
 	}
+	// Send round changes separately from the game-over signal.
 	if (mask & k_match_update_round_state)
 	{
 		if (settings->round_state != match->round_state)
@@ -435,7 +437,8 @@ void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_se
 	}
 }
 
-// Receiving the finish flag starts the countdown regardless of the value sent with it.
+// Applies the shared match settings received from the host. Receiving the finish flag starts the countdown
+// regardless of the value sent with it.
 // @retail 0x24e490
 bool c_game_engine::apply_shared_settings(byte mask, s_engine_settings *settings)
 {
@@ -573,8 +576,9 @@ bool c_kill_scoring_engine::accepts_selector(long selector)
 	return result;
 }
 
-// Skip the base kill, betrayal or suicide score for a victim who left. The death penalty still applies.
-// Bonus points for an award and for killing a leader can stack. Distributed clients do nothing here.
+// Scores a kill, betrayal or suicide in Slayer. If the victim left, it skips the base score but still
+// applies any death penalty. Bonus points for an award and for killing a leader can stack.
+// Distributed clients do nothing here.
 // @retail 0x2bc000
 void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool kill_uncredited, long award)
 {
@@ -628,6 +632,7 @@ bool c_ball_possession_engine::initialize_for_map()
 	return true;
 }
 
+// Sends the opening Oddball message to the player who just became ready.
 // @retail 0x2bc370
 void c_ball_possession_engine::on_player_ready(long player_index)
 {
@@ -649,7 +654,7 @@ void c_ball_possession_engine::on_player_ready(long player_index)
 	}
 }
 
-// The variant changes the speed of ball carriers only.
+// Gives the player's speed multiplier. Only ball carriers use the speed set by the variant.
 // @retail 0x2bc3d0
 real c_ball_possession_engine::get_player_speed_multiplier(long player_index)
 {
@@ -769,7 +774,7 @@ void c_ball_possession_engine::update()
 	}
 }
 
-// Oddball and King of the Hill share a localized score column heading.
+// Copies the localized score column heading shared by Oddball and King of the Hill into the buffer.
 // @retail 0x2bd910
 void c_oddball_hill_engine_base::format_score_column_label(long buffer)
 {
@@ -804,6 +809,7 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 	s_color_bits color;
 	s_marker_list list;
 
+	// Modes 0 and 1 both mark loose balls.
 	for (long ball_index = 0; ball_index < ball_count; ball_index++)
 	{
 		s_game_engine_object_entry *entry = game_engine_find_objective_entry((short)ball_index);
@@ -814,6 +820,7 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 			switch (marker_mode)
 			{
 			case 0:
+				// Only mode 0 also marks enemy carriers.
 				if (entry->carrier_player_index != NONE &&
 					!game_engine_teams_are_hostile(PLAYER_DATUM_AT(entry->carrier_player_index)->team, player->team))
 				{
@@ -835,6 +842,7 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 			}
 		}
 	}
+	// Teammates keep their markers even when balls are hidden.
 	if (player_index != NONE && game_engine_is_team_variant() && player->unit_index != NONE)
 	{
 		s_player_iterator iterator;
@@ -854,6 +862,7 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 					{
 						long ball_object_index = player_find_unit_item_of_type(other_player_index, _weapon_objective_ball);
 
+						// Modes 0 through 2 add the ball to its carrier's marker.
 						if (ball_object_index != NONE && marker_mode != _ball_marker_hidden)
 						{
 							long ball_index = ((s_weapon_firing_view *)OBJECT_DATUM_AT(ball_object_index))->objective_index;

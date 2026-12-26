@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /Gr
 /* The screen that lists the variants of one game type, saved and built in, and its list. The screen has three
-   modes: to edit variants, to choose one for the lobby, and to choose one and go on to the maps. */
+   modes: to edit variants, to choose one for the lobby, and to choose one and go on to the maps.
+   Start at c_saved_variant_menu::handle_item for what happens when the player chooses a variant. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -34,7 +35,7 @@
 #include <string.h>
 
 /* Reads the last choice or a default variant and returns the file index or NONE. */
-long __stdcall global_preferences_get_game_variant(byte *buffer);
+long __stdcall global_preferences_get_game_variant(s_game_variant *variant);
 
 /* The confirmation dialog uses this file index to delete an unreadable variant. */
 long g_saved_variant_delete_index;
@@ -227,7 +228,8 @@ void c_custom_game_profile_screen::before_load()
 // @retail 0x2c9f55 deleting c_saved_variant_menu
 // @retail 0x2c9e69 destructor c_saved_variant_menu
 
-// The list's data has room for all variants and the item that makes a new one.
+// Sets up the variant list and registers the handler for the player's choice.
+// The list has room for all variants and the item that makes a new one.
 // @retail 0x2c9eb4
 c_saved_variant_menu::c_saved_variant_menu(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -262,8 +264,8 @@ void c_saved_variant_menu::initialize()
 // @retail 0x2c9fa2
 void c_saved_variant_menu::select_last_variant()
 {
-	byte buffer[sizeof(s_game_variant)];
-	long last_file_index = global_preferences_get_game_variant(buffer);
+	s_game_variant variant;
+	long last_file_index = global_preferences_get_game_variant(&variant);
 
 	if (last_file_index != NONE)
 	{
@@ -369,6 +371,7 @@ void c_saved_variant_menu::fill_and_keep_focus()
 // @retail 0x2cac1a
 screen_load_proc c_custom_game_profile_screen::get_load_proc()
 {
+	// Editing takes precedence over opening the map list.
 	if (game_type != _saved_game_type_slayer)
 	{
 		if (game_type != _saved_game_type_king_of_the_hill)
@@ -406,6 +409,7 @@ screen_load_proc c_custom_game_profile_screen::get_load_proc()
 					}
 					else
 					{
+						// Headhunter shares the Capture the Flag menu.
 						if (is_edit_mode)
 						{
 							return variant_ctf_screen_load_edit;
@@ -432,6 +436,7 @@ screen_load_proc c_custom_game_profile_screen::get_load_proc()
 			}
 			else
 			{
+				// Race shares the Oddball menu.
 				if (is_edit_mode)
 				{
 					return variant_oddball_screen_load_edit;
@@ -788,9 +793,9 @@ c_ui_screen *__stdcall variant_territories_screen_load_maps(s_screen_parameters 
 	return screen;
 }
 
-// Edit mode puts the new variant row first. Built-in variants use the string ID of a number
-// from 0 to 100 to look up their description in the screen's string list. Saved variants,
-// unreadable files and out-of-range preset indices use _text_none.
+// Fills the list with the saved and built-in variants of this game type. Edit mode puts the new variant row
+// first. A built-in variant uses its preset_text_index to look up its description in the screen's string list.
+// Saved variants, unreadable files and out-of-range preset indices use _text_none.
 // @retail 0x2ca0d9
 void c_saved_variant_menu::fill()
 {
@@ -901,6 +906,7 @@ void c_custom_game_profile_screen::update_variant_info()
 // @retail 0x2cad45
 void c_custom_game_profile_screen::update_tree()
 {
+	// The game type stays visible as the player browses variants.
 	c_label_widget_base *title = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
 	c_label_widget_base *help = (c_label_widget_base *)find_child(_ui_widget_label, 5, false);
 	c_ui_widget *bitmap = find_child(_ui_widget_image, 4, false);
@@ -1024,5 +1030,6 @@ void c_custom_game_profile_screen::update_tree()
 
 	// the variant with the focus
 	update_variant_info();
+	// The list can now refresh after an edit or deletion.
 	c_ui_widget::update_tree();
 }

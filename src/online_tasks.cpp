@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The online tasks: up to 24 requests to the online service at a time, which are created here, updated
-   once per update of the network, polled by the code that waits for them, and closed. Also the state of the
-   logon. */
+/* Creates, updates and closes requests to the online service and lets callers poll their status. Also keeps
+   the logon status, reports the user's state and receives notifications. The wait screen gets its titles and
+   descriptions here. Start at online_tasks_update, at the end. */
 
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
@@ -16,6 +16,7 @@
 #include "window_channels.h"
 #include "online_clan_name_cache.h"
 #include "record_pool.h"
+#include "record_pool_slot.h"
 #include "transport_state.h"
 #include "online_presence.h"
 #include "online_messages.h"
@@ -124,16 +125,16 @@ PRIVATE __forceinline long online_tasks_next_used_index(s_record_pool *pool, lon
 }
 
 /* Saves the slot number and the task index including its salt. Returns null at the end. */
-PRIVATE __forceinline byte *online_task_iterator_advance(s_record_pool_iterator *iterator)
+PRIVATE __forceinline s_online_operation_record *online_task_iterator_advance(s_record_pool_iterator *iterator)
 {
 	s_record_pool *pool = iterator->data;
 	long absolute_index = online_tasks_next_used_index(pool, iterator->index + 1);
-	byte *task;
+	s_online_operation_record *task;
 	if (absolute_index != NONE)
 	{
-		task = pool->data + pool->size * absolute_index;
+		task = (s_online_operation_record *)(pool->data + pool->size * absolute_index);
 		iterator->index = absolute_index;
-		iterator->datum_index = (*(short *)task << (int)k_online_task_salt_shift) | absolute_index;
+		iterator->datum_index = (task->salt << (int)k_online_task_salt_shift) | absolute_index;
 	}
 	else
 	{
@@ -154,7 +155,7 @@ long online_task_find(long type, long controller_index)
 	long result = NONE;
 
 	online_task_iterator_new(&iterator);
-	while ((task = (s_online_operation_record *)online_task_iterator_advance(&iterator)) != 0)
+	while ((task = online_task_iterator_advance(&iterator)) != 0)
 	{
 		if (task->type == type && (task->controller_index == controller_index || controller_index == NONE ||
 			controller_index == k_online_task_any_controller))
@@ -210,13 +211,13 @@ static __forceinline void online_task_iterator_begin(s_online_task_iterator *ite
 static __forceinline s_online_operation_record *online_task_iterator_step(s_online_task_iterator *iterator)
 {
 	long index = data_next_absolute_index_inlined(iterator->iterator.data, iterator->iterator.index + 1);
-	byte *result;
+	s_record_pool_slot *result;
 
 	if (index != NONE)
 	{
-		result = iterator->data->data + iterator->data->size * index;
+		result = (s_record_pool_slot *)(iterator->data->data + iterator->data->size * index);
 		iterator->iterator.index = index;
-		iterator->iterator.datum_index = (*(short *)result << (int)k_online_task_salt_shift) | index;
+		iterator->iterator.datum_index = (result->salt << (int)k_online_task_salt_shift) | index;
 	}
 	else
 	{
@@ -683,6 +684,7 @@ long online_task_get_logon_status(long task_index)
 	task = online_task_from_index(task_index);
 	if (!task)
 		return g_online_last_logon_status;
+	// User changes and failed logons keep their own status.
 	if (task->type == _online_task_type_change_users)
 		return task->result;
 	if (task->flag_bits.failed)
@@ -693,6 +695,7 @@ long online_task_get_logon_status(long task_index)
 		result = _online_logon_failed;
 		goto store_status;
 	}
+	// Without transport the game reports a lost connection immediately.
 	if (!transport_is_started())
 	{
 		task->flag_bits.failed = true;
@@ -700,6 +703,7 @@ long online_task_get_logon_status(long task_index)
 		result = _online_logon_connection_lost;
 		goto store_status;
 	}
+	// Only an established connection counts as a successful logon.
 	switch (XOnlineLogonTaskGetResults((XONLINETASK_HANDLE)handle))
 	{
 	case XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE:
@@ -921,6 +925,7 @@ bool online_notification_receive(long controller, s_channel_message *result)
 		found = XOnlineGetNotificationEx(controller, &notification, &state_flags) != FALSE;
 		if (found)
 		{
+			// Unrecognized notifications appear as plain messages.
 			switch (notification.bMessageType)
 			{
 			case _online_message_type_plain:
@@ -954,6 +959,7 @@ bool online_notification_receive(long controller, s_channel_message *result)
 			result->has_voice = (notification.dwNotifyFlags & _online_message_voice_flag) != 0;
 			result->has_service_bit_8 = (notification.dwNotifyFlags & _online_message_service_bit_8_flag) != 0;
 			result->has_service_high_flags = (notification.dwNotifyFlags & k_online_message_service_high_flags) != 0;
+			// The inbox supplies the message that matches the notification.
 			s_online_message_entry entries[k_maximum_messages];
 			long count = k_maximum_messages;
 			online_messages_enumerate(controller, entries, &count);
@@ -1101,6 +1107,7 @@ bool online_task_update_by_type(s_online_operation_record *task, long task_index
 		case _online_task_type_change_users:
 			online_change_logon_task_update(task);
 			break;
+		// The friends list restarts on errors other than disconnection.
 		case _online_task_type_friends:
 		{
 			HRESULT status = online_task_update(task);
@@ -1108,6 +1115,7 @@ bool online_task_update_by_type(s_online_operation_record *task, long task_index
 				online_friends_startup();
 		}
 			break;
+		// File transfers report their outcome to the waiting request.
 		case _online_task_type_storage_upload_from_memory:
 		case _online_task_type_storage_download_to_memory:
 		case _online_task_type_unused_43:
@@ -1130,6 +1138,7 @@ bool online_task_update_by_type(s_online_operation_record *task, long task_index
 			break;
 		}
 	}
+	// Tasks that close themselves wait one update.
 	if (task->flags & _online_task_finished_flag)
 	{
 		if (task->flags & _online_task_closes_itself_flag)

@@ -53,7 +53,7 @@ struct s_bink_movie
 extern s_bink_sound_settings *g_sound_driver_globals;
 extern dword g_attract_mode_idle_start_time;  /* window manager time in milliseconds */
 extern byte g_immediate_draw_interrupted;
-extern byte g_main_time_vblank_sync_override;
+extern bool g_main_time_vblank_sync_override;
 
 /* True when the player is initialized and the decoder is open, even if the frame texture failed. */
 bool __fastcall bink_playback_has_open_movie(void);

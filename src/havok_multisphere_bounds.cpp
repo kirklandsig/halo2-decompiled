@@ -4,23 +4,12 @@
 
 #include "sphere_set_shape.h"
 #include "havok_shape_type_names.h"
+#include "havok_query_transform.h"
 
 #define k_havok_max_float 3.40282347e+38f
 
-struct s_havok_multisphere_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
-struct s_havok_multisphere_bounds
-{
-	__m128 lower;
-	__m128 upper;
-};
-
 // @retail 0x2fc890
-void c_sphere_set_shape::get_bounds(s_havok_multisphere_transform const *transform, float tolerance, s_havok_multisphere_bounds *out) const
+void c_sphere_set_shape::get_bounds(c_query_transform const *transform, float tolerance, s_havok_bounds *out) const
 {
 	__m128 centres[k_havok_multisphere_capacity];
 	__m128 const *sphere = spheres;

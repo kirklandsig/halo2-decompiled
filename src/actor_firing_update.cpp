@@ -110,7 +110,7 @@ CHECK_OFFSET(s_combat_unit_view, crouch, 0x2c4);
 
 static inline s_combat_unit_view *combat_unit_get(long object_index)
 {
-	return (s_combat_unit_view *)((s_moving_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	return (s_combat_unit_view *)((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
@@ -187,9 +187,9 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 	// A jolt in a sensitive seat can interrupt even a burst already in progress.
 	if (unit && unit->parent_index != NONE && unit->parent_seat_index != NONE &&
-		field_bit_test(*(dword const *)&((s_unit_seat_definition *)
+		field_bit_test(((s_unit_seat_definition *)
 			((s_unit_definition *)g_tag_instances[combat_unit_get(unit->parent_index)->tag_index & 0xffff].bytes)->unit.seats.address)
-			[unit->parent_seat_index].flags, _seat_interrupt_fire_on_acceleration_bit) &&
+			[unit->parent_seat_index].flag_bits, _seat_interrupt_fire_on_acceleration_bit) &&
 		field_bit_test(combat_unit_get(actor->unit_index)->flags, _unit_acceleration_above_limit_bit))
 	{
 		actor->target_type = _actor_target_none;

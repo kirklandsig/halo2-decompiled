@@ -108,9 +108,10 @@ void ui_play_sound(long sound)
 		if (tag_index != NONE)
 		{
 			s_sound_definition *tag = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
-			if (*(byte *)&tag->flags & _sound_definition_has_language_ranges_flag)
+			if (tag->flags & _sound_definition_has_language_ranges_flag)
 			{
 				long name;
+				// The language name identifies the pitch range.
 				switch (language_get_current())
 				{
 				case _language_english:
@@ -144,6 +145,7 @@ void ui_play_sound(long sound)
 					__assume(0);
 				}
 
+				// Only the first matching range triggers playback.
 				for (long i = 0; i < tag->pitch_range_count; i++)
 				{
 					if (g_sound_globals_definition->names[g_sound_globals_definition->pitch_ranges[tag->pitch_range_base + i].name_index] == name)
@@ -262,6 +264,7 @@ void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short
 	short width = right - left;
 	short height = bottom - top;
 
+	// Side-by-side windows use the same offsets as the top quarters.
 	if (width == k_quarter_screen_width)
 	{
 		if (top == 0)
@@ -293,6 +296,7 @@ void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short
 	}
 	else if (height == k_half_screen_height)
 	{
+		// Stacked windows keep the horizontal position of each widget.
 		if (top == 0)
 		{
 			*x = 0;
@@ -455,11 +459,13 @@ void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 					{
 						definition->second_choice = group->second_choice;
 					}
+					// A zero choice leaves the group's initial focus in place.
 					definition->default_choice = group->default_choice;
 					if (entry->default_choice)
 					{
 						definition->default_choice = entry->default_choice;
 					}
+					// Either the group or the dialog can request the other screen.
 					long screen_id;
 					if ((group->flags & k_dialog_uses_other_screen_flag) ||
 						(entry->flags & k_dialog_uses_other_screen_flag))
@@ -475,6 +481,7 @@ void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 			}
 		}
 	}
+	// The fallback dialog gets just one try.
 	if (!found && dialog_id != k_fallback_dialog_id)
 	{
 		ui_definition_get_dialog(definition, k_fallback_dialog_id);
@@ -506,7 +513,7 @@ void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
 	ui_project_point(&b, screen);
 	ui_project_point(&c, screen);
 	ui_project_point(&d, screen);
-	s_screen_point points[k_rectangle_outline_point_count];
+	short_point2d points[k_rectangle_outline_point_count];
 	points[0].x = (short)a.x;
 	points[0].y = (short)a.y;
 	points[1].x = (short)c.x;
@@ -568,9 +575,9 @@ void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *tex
 	}
 }
 
-/* Samples from the image's top left using only the width and height of the source rectangle in pixels.
-   A nonzero low byte of clamp limits sampling to the right and bottom edges. A linear texture has its
-   coordinates in pixels. */
+/* Draws a sprite in the destination rectangle. Sampling starts at the image's top left and uses only the
+   width and height of the source rectangle in pixels. A nonzero low byte of clamp limits sampling to the
+   right and bottom edges. A linear texture has its coordinates in pixels. */
 // @retail 0x235e5e
 void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect *to, dword color, long clamp, long mode)
 {

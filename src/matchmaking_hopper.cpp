@@ -11,8 +11,8 @@ enum
 	k_matchmaking_hopper_maximum_identifier = 100
 };
 
-/* matchmaking_hopper_is_valid runs this check before the one for the hopper type.
-   Every level must be able to match itself, and no level can exceed 127. */
+/* Checks the type, map status, identifier and level limits common to all hoppers.
+   Each level must be able to match itself without exceeding the game's maximum level. */
 // @retail 0x193560
 bool matchmaking_hopper_verify_common(s_matchmaking_hopper *hopper)
 {
@@ -34,7 +34,7 @@ bool matchmaking_hopper_verify_common(s_matchmaking_hopper *hopper)
 	return valid;
 }
 
-// Solo and party playlists without teams set limits for the whole game.
+// Checks the minimum and maximum player counts for a game without teams, whether players join alone or in parties.
 // @retail 0x193610
 byte matchmaking_hopper_verify_players(s_matchmaking_hopper *hopper)
 {
@@ -83,7 +83,8 @@ byte matchmaking_hopper_verify_teams_party_limits(s_matchmaking_hopper *hopper)
 	return false;
 }
 
-// Without explicit party limits, teams of one are allowed.
+// Checks the team count and size limits for a hopper without explicit party limits.
+// Teams of one are allowed, but all teams at maximum size must fit in the game.
 // @retail 0x1936a0
 byte matchmaking_hopper_verify_teams(s_matchmaking_hopper *hopper)
 {
@@ -122,8 +123,9 @@ byte matchmaking_hopper_verify_teams_party_of_team(s_matchmaking_hopper *hopper)
 	return false;
 }
 
+// Builds the start delay table by player count and rules out counts outside the hopper's limits.
 // Each open slot adds an equal share of the longest delay in milliseconds.
-// A full game skips the division because the minimum and maximum can be equal.
+// A full game starts without delay even when the minimum and maximum are equal.
 // @retail 0x1939f0
 void matchmaking_hopper_build_player_start_delays(
 	long longest_delay, long minimum_count, long maximum_count, long *start_delays)

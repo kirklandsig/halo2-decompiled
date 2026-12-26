@@ -42,8 +42,8 @@ public:
 	virtual void slot_18() {}
 	virtual void slot_19() {}
 	// These slots set linear and angular velocity, respectively.
-	virtual void slot_20(__m128 const *velocity) {}
-	virtual void slot_21(__m128 const *velocity) {}
+	virtual void store_linear_velocity(__m128 const *velocity) {}
+	virtual void store_angular_velocity(__m128 const *velocity) {}
 
 	// Padding after the virtual table pointer brings the first field to offset 0x10.
 	char unknown10[0x20 - 0x10];
@@ -90,7 +90,7 @@ void __cdecl havok_body_set_velocities_to_reach(hkVector4 const *position, c_com
 		body->activate();
 	}
 	s_havok_quaternion angular_velocity;
-	((c_havok_motion_velocity_control *)body->m_motion)->slot_20(&linear_velocity);
+	((c_havok_motion_velocity_control *)body->m_motion)->store_linear_velocity(&linear_velocity);
 	{
 		s_havok_quaternion rotation_change;
 		// Target times the conjugate of the current rotation gives the turn in world coordinates.
@@ -113,5 +113,5 @@ void __cdecl havok_body_set_velocities_to_reach(hkVector4 const *position, c_com
 	{
 		body->activate();
 	}
-	((c_havok_motion_velocity_control *)body->m_motion)->slot_21(&angular_velocity.v);
+	((c_havok_motion_velocity_control *)body->m_motion)->store_angular_velocity(&angular_velocity.v);
 }

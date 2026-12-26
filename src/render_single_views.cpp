@@ -186,12 +186,12 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
 	frame.effects.exposure = NULL;
 	frame.index = NONE;
 	frame.mode = _view_mode_screen;
-	frame.flag06 = false;
+	frame.unused_view_flag = false;
 	frame.clears_target = 0;
 	memset(frame.fog_state, 0, sizeof(frame.fog_state));
 	frame.effects.flash_blend_mode = _screen_flash_off;
 	frame.effects.unknown1c = 0;
-	frame.effects.unknown28 = false;
+	frame.effects.unused_effect_flag = false;
 #if GAME_BUILD
 	/* The console leaves both fields unset. The fog flag reads as true, so the empty fog state clears
 	   the previous view's fog. The PC sets it explicitly and disables scaling. With the scaling flag

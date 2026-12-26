@@ -23,8 +23,8 @@ bool g_xbox_disc_downloader_unchecked = true;
 bool g_xbox_disc_demos_found;
 bool g_xbox_disc_downloader_found;
 
-/* Cancels the active map copy, waits for saved game storage and keeps the picture on the screen.
-   The online logon stays only for the dashboard's account management page. */
+/* Prepares the game to launch another program. Cancels the active map copy, waits for saved game storage
+   and keeps the picture on the screen. The online logon stays only for the dashboard's account management page. */
 // @retail 0x22376b
 void xbox_prepare_image_launch(long page)
 {
@@ -36,6 +36,7 @@ void xbox_prepare_image_launch(long page)
 	D3DDevice_PersistDisplay();
 }
 
+/* Tells whether the disc has the demos. Checks the disc only once. */
 // @retail 0x223784
 bool xbox_disc_has_demos(void)
 {
@@ -52,6 +53,7 @@ bool xbox_disc_has_demos(void)
 	return g_xbox_disc_demos_found;
 }
 
+/* Starts the demo menu if the disc has it. If the launch returns, tries the dashboard and waits forever. */
 // @retail 0x2237d4
 void xbox_start_disc_demo_menu(void)
 {
@@ -68,6 +70,7 @@ void xbox_start_disc_demo_menu(void)
 	}
 }
 
+/* Tells whether the disc has the content downloader. Checks the disc only once. */
 // @retail 0x22382b
 bool xbox_disc_has_downloader(void)
 {
@@ -84,7 +87,8 @@ bool xbox_disc_has_downloader(void)
 	return g_xbox_disc_downloader_found;
 }
 
-// Save the logon for the downloader before launch preparation ends it. A failed save still allows the launch.
+// Starts the content downloader if the disc has it. Saves the online logon for the downloader before launch
+// preparation ends it. A failed save still allows the launch.
 // @retail 0x22387b
 void xbox_launch_content_downloader(void)
 {

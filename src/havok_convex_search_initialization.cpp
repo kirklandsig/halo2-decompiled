@@ -107,8 +107,9 @@ inline __m128 havok_convex_seed_cross3(__m128 const &a, __m128 const &b)
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
 }
 
-// Use the line between the shapes' first vertices for the first support query.
-// From the second shape's first vertex, search back toward the support point just found.
+// Starts the closest-point search with one support vertex from each shape.
+// The first query follows the line between the shapes' first vertices. The second searches back
+// from the second shape's first vertex toward the support point just found.
 // @retail 0x2fefd0
 void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform)
 {
@@ -137,8 +138,9 @@ void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first,
 	second_vertex_limit = second->vertex_limit();
 }
 
-// Transform all three corners into the first shape's frame. Turn the triangle normal toward
-// that shape's first vertex and query support along it. Corner IDs are byte offsets.
+// Starts the closest-point search with the triangle's corners and one support vertex from the first shape.
+// The search turns the triangle normal toward that shape's first vertex and queries support along it.
+// Corner IDs are byte offsets.
 // @retail 0x2ff0c0
 void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pair_support_shape const *first, s_havok_pair_search_triangle const *triangle, c_query_transform const *transform)
 {
@@ -214,11 +216,13 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 		case 0x22:
 			commands = p + p[2] + 3;
 			continue;
+		// The second 16-bit offset leads to the last branch.
 		case 0x23:
 		case 0x24:
 		case 0x25:
 			commands = p + HAVOK_LEAF_READ_TWO_BYTES(p + 5) + 7;
 			continue;
+		// The walk skips bounds because it never tests for overlap.
 		case 0x26:
 		case 0x27:
 		case 0x28:
@@ -244,6 +248,7 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 		case 0x04:
 			commands = p + 4;
 			continue;
+		// Each branch carries its own base for leaf offsets.
 		case _tree_command_add_offset_8:
 		{
 			long const delta = p[1];
@@ -289,8 +294,8 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 			commands = p + 5;
 			break;
 		default:
-			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", opcode);
-			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();
+			g_havok_output_streams->first_stream()->havok_text_stream_write_formatted("unknown command %i\n", opcode);
+			((c_havok_text_stream_flush_view *)g_havok_output_streams->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case _tree_command_end:
@@ -311,6 +316,7 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 			sum += HAVOK_LEAF_READ_TWO_BYTES(p + 3);
 			goto found;
 		}
+		// Leaf offsets below 32 fit in the opcode.
 		case k_tree_command_inline_leaf_base: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37:
 		case 0x38: case 0x39: case 0x3a: case 0x3b: case 0x3c: case 0x3d: case 0x3e: case 0x3f:
 		case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45: case 0x46: case 0x47:
@@ -348,11 +354,13 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 		case 0x22:
 			commands = p + 3;
 			continue;
+		// The first 16-bit offset leads to the first branch.
 		case 0x23:
 		case 0x24:
 		case 0x25:
 			commands = p + HAVOK_LEAF_READ_TWO_BYTES(p + 3) + 7;
 			continue;
+		// The walk skips bounds because it never tests for overlap.
 		case 0x26:
 		case 0x27:
 		case 0x28:
@@ -378,6 +386,7 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 		case 0x04:
 			commands = p + 4;
 			continue;
+		// Each branch carries its own base for leaf offsets.
 		case _tree_command_add_offset_8:
 		{
 			long const delta = p[1];
@@ -423,8 +432,8 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 			commands = p + 5;
 			break;
 		default:
-			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", opcode);
-			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();
+			g_havok_output_streams->first_stream()->havok_text_stream_write_formatted("unknown command %i\n", opcode);
+			((c_havok_text_stream_flush_view *)g_havok_output_streams->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case _tree_command_end:
@@ -445,6 +454,7 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 			sum += HAVOK_LEAF_READ_TWO_BYTES(p + 3);
 			goto found;
 		}
+		// Leaf offsets below 32 fit in the opcode.
 		case k_tree_command_inline_leaf_base: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37:
 		case 0x38: case 0x39: case 0x3a: case 0x3b: case 0x3c: case 0x3d: case 0x3e: case 0x3f:
 		case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45: case 0x46: case 0x47:

@@ -63,7 +63,7 @@ public:
 	/* Returns true for entry fractions in [0, 1) and writes the fraction and outward normal in local space.
 	   Tangencies and starts inside miss. A miss leaves hit untouched. */
 	virtual s_havok_sphere_cast_answer cast_ray(
-		s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
+		s_havok_segment const *segment, s_havok_sphere_ray_hit *hit) const
 	{
 		return part()->c_physics_sphere_shape::cast_ray(segment, hit);
 	}

@@ -1,8 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-/* The session manager (g_session_lifecycle_state): it hosts, joins and leaves the party's session and the
-   match session and tells the rest of the game which session it is in. Its states are the
-   e_session_manager_state of session_states.h. */
+/* The session manager (g_session_lifecycle_state) hosts, joins and leaves the party's session and the
+   match session and tells the rest of the game which session it is in. It also reports matchmaking
+   progress to the lobby. Start at network_session_manager_update for the state and session listings. */
 
 #include "session_property_value.h"
 #include "base_definitions.h"
@@ -308,7 +308,8 @@ bool network_session_manager_party_is_offline(void)
 	return false;
 }
 
-// Successful matchmaking returns the start-match status, even when the party goes straight to post-match.
+// Returns the current matchmaking status. Once matchmaking succeeds, it returns the start-match
+// status even when the party goes straight to post-match.
 // @retail 0x594f0
 long network_session_manager_get_matchmaking_status(void)
 {
@@ -393,8 +394,8 @@ PRIVATE __forceinline void network_session_manager_request_lobby(c_network_game_
 		*is_requested = *(volatile bool *)is_requested;
 }
 
-// Returns true for anyone already in the pre-game lobby. Otherwise only the leader of a live party
-// can ask for the lobby mode, and the request can succeed before the host applies it.
+// Asks to return the party to the pre-game lobby. Returns true for anyone already there.
+// Otherwise only the party leader can ask, and the request can succeed before the host applies it.
 // @retail 0x59610
 bool network_session_manager_return_to_lobby(void)
 {

@@ -13,8 +13,9 @@
 void __stdcall player_slot_change_profile(long index, s_player_profile *profile, long profile_index);
 
 #pragma inline_depth(0)
-// Change the first local player's profile and request a save. A signed-out slot ignores the change, but the save
-// request still goes through. Reading the argument's address is there to match the original's code.
+// Turns inverted look on or off in the first local player's profile and requests a save.
+// A signed-out slot ignores the change, but the save request still goes through.
+// Reading the argument's address is there to match the original's code.
 // @retail 0x187df0 standard
 void __stdcall player_profile_set_invert_look(bool is_inverted)
 {

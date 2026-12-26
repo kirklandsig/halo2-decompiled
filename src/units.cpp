@@ -76,8 +76,8 @@ CHECK_OFFSET(s_unit_seats, seats, 0x1cc);
 #define UNIT_OBJECT(index) (UNIT_OBJECT_HEADER(index)->object)
 #define UNIT_DEFINITION(object) ((s_unit_seats *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
 
-// The seat must exist. A vehicle can take it without an animation check. For other riders,
-// finding the seat label in the animation graph also requests the resources for that mode.
+// Tells whether the unit can take the specified seat of the object. A vehicle can take any existing seat.
+// Other riders need an animation mode named by the seat label. Finding it also requests its resources.
 // @retail 0xc8200
 bool unit_is_seat_compatible(long unit_index, long object_index, short seat_index)
 {

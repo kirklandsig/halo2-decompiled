@@ -4,8 +4,8 @@
 #include "network_session_records.h"
 #include "network_session_leave_query.h"
 
-// A host can hand over the session and stay in it. Then it counts as leaving only if it plans to
-// leave after the handoff.
+// Tells whether this machine has begun to leave the session. A host handing over the session
+// counts as leaving only if it plans to leave after the handoff.
 // @retail 0x58d90
 inline bool network_session_has_begun_leaving(c_network_game_session *session)
 {

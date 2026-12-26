@@ -91,7 +91,7 @@ void widget_text_apply_definition(c_label_widget_base *widget, short definition_
 	widget->animation_index = definition->animation_index - 1;
 	widget->layer = definition->layer;
 	font = (definition->flags & k_text_block_typed_out_flag) ? 1 : definition->font;
-	color3f color = definition->color;
+	color3f color = definition->color.rgb;
 	buffer.load((c_widget *)screen, definition->string_handle);
 	widget->bounds = definition->bounds;
 	widget->widget_get_text_buffer()->setup(buffer.text, font, &color, (short)text_flags, NONE, justification, NONE);
@@ -111,12 +111,13 @@ void widget_text_apply_definition(c_label_widget_base *widget, short definition_
 		widget->widget_get_text_buffer()->cursor = 0;
 	}
 
-	// Request missing characters now. Drawing checks again that they are ready.
+	// Missing characters are requested here and checked again when the text is drawn.
 	text_string_is_ready(widget->widget_get_text_buffer()->widget_get_text_buffer(), font);
 }
 
-/* Applying the style clears the text and copies an uninitialized layer to the widget, as in the original.
-   The title and subtitle builders restore their text and set the layer afterwards. */
+/* Sets the appearance and bounds of a text widget. Applying the style clears the text and copies
+   an uninitialized layer to the widget, as in the original. The title and subtitle builders restore
+   their text and set the layer afterwards. */
 // @retail 0x2538a6
 void widget_text_set_style(c_label_widget_base *widget, short animation_index, short font, short flags,
 	color4f const *color, s_widget_bounds const *bounds)
@@ -126,7 +127,7 @@ void widget_text_set_style(c_label_widget_base *widget, short animation_index, s
 	definition.intro_delay = 0;
 	definition.flags = flags;
 	definition.animation_index = animation_index;
-	*(color4f *)&definition.alpha = *color;
+	definition.color = *color;
 	definition.string_handle = NONE;
 	definition.font = font;
 	definition.bounds = *bounds;
@@ -248,6 +249,7 @@ void widget_button_apply_definition(c_menu_push_button *button)
 
 		dword flags = definition->flags;
 
+		// Left alignment wins if both flags are set.
 		if (flags & k_text_block_align_left_flag)
 		{
 			justification = _text_justification_left;
@@ -260,6 +262,7 @@ void widget_button_apply_definition(c_menu_push_button *button)
 		{
 			text_flags = k_text_pulses_flag;
 		}
+		// The parent handles movement along each blocked axis.
 		if (definition->navigation_block_flags & k_button_blocks_up_and_down_flag)
 		{
 			button->navigation_block_flags |= k_button_blocks_up_and_down_flag;
@@ -282,6 +285,7 @@ void widget_button_apply_definition(c_menu_push_button *button)
 		((c_widget *)screen)->screen_get_string(definition->string_handle, buffer);
 		color = definition->color;
 		font = definition->font;
+		// The debug display uses the button's position in the first pane.
 		pane = screen->get_first_pane();
 		if (pane && button->button_index >= 0 && button->button_index < pane->button_count)
 		{
@@ -313,7 +317,7 @@ void c_menu_push_button::update_tree()
 
 		if (globals)
 		{
-			color = *(color3f const *)&globals->title_color.red;
+			color = globals->title_color.rgb;
 		}
 		else
 		{
@@ -353,6 +357,7 @@ bool c_menu_push_button::handle_event(s_widget_event *event)
 		delegate_broadcast_widget_activation(&handlers, (s_widget_event **)&event, (long *)&button_index);
 		sound = _ui_sound_choose;
 	}
+	// Both axes follow the same order among siblings.
 	else if (event->type == _widget_event_down)
 	{
 		if (navigation_block_flags & k_button_blocks_up_and_down_flag)
@@ -418,8 +423,8 @@ long c_menu_push_button::get_image_frame()
 	return 0;
 }
 
-/* A missing character keeps the old text in place. If the font itself is unavailable,
-   the readiness check succeeds without examining the characters. */
+/* Sets the widget's text when the font cache has the characters ready. Until then the old text stays.
+   If the font itself is unavailable, the readiness check succeeds without examining the characters. */
 // @retail 0x253af2
 void widget_text_set_cached_string(c_ui_widget *widget, word *string)
 {
@@ -448,7 +453,7 @@ s_text_block *widget_text_get_definition(c_ui_widget *text)
 	return result;
 }
 
-/* Treats the selected entry in the screen's value block as a string handle.
+/* Sets the label's text from the string handle in the selected entry of the screen's value block.
    A missing entry or a handle of NONE leaves the label unchanged. */
 // @retail 0x253c3a
 void widget_text_show_block_string(long block_index, long string_index, c_label_widget_base *widget)

@@ -64,8 +64,9 @@ static __forceinline bool network_session_interface_get_active_session(c_network
 	return false;
 }
 
-/* The status describes the selected map alone. The percentage includes the maps it depends on.
-   A missing map stays at _map_load_status_none on the tick that requests it. A copy counts as failed after three attempts. */
+/* Updates this machine's map load status and refreshes local player ratings for matchmaking.
+   The status describes the selected map alone. The percentage includes the maps it depends on.
+   A missing map stays at _map_load_status_none on the tick that requests it. */
 // @retail 0x65340
 void network_session_interface_update_map_status(void)
 {
@@ -82,6 +83,7 @@ void network_session_interface_update_map_status(void)
 		if (session->get_map_selection(&campaign_id, &map_id, &scenario_path) &&
 			map_id != NONE && scenario_path[0])
 		{
+			// The running game counts only if the path also matches.
 			if (game_loop_running() && g_current_game->campaign_id == campaign_id &&
 				g_current_game->map_id == map_id &&
 				!strncmp((char const *)scenario_path, g_current_game->map_path, (int)k_map_path_length))
@@ -111,6 +113,7 @@ void network_session_interface_update_map_status(void)
 				}
 			}
 		}
+		// The playlist sets the displayed level even without a selected map.
 		long session_hopper_index = NONE;
 		if (SESSION_STATE_IS_LIVE(session->state))
 			session_hopper_index = session->matchmaking_list_index;

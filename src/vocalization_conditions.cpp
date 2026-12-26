@@ -83,7 +83,7 @@ short unit_dialogue_get_fallback_entry(short fallback_index)
 		long definition_index = globals->ai_globals->dialogue_tag_index;
 		if (definition_index != NONE)
 		{
-			s_vocalization_table *table = (s_vocalization_table *)g_tag_instances[definition_index & k_dialogue_tag_index_mask].data;
+			s_vocalization_table *table = (s_vocalization_table *)g_tag_instances[definition_index & k_tag_index_mask].data;
 			if (table && fallback_index >= 0 && fallback_index < table->fallback_count)
 				result = table->fallback_entries[fallback_index].line_type;
 		}
@@ -117,11 +117,12 @@ PRIVATE __forceinline bool dialogue_unit_in_vehicle(s_unit_record *unit)
 // Dialogue compares the stored representation as an unsigned byte.
 PRIVATE __forceinline byte dialogue_player_representation(long player_index)
 {
-	return *(byte *)&((s_player_datum *)g_player_records->data)[player_index & 0xffff].settings.representation_index;
+	return ((s_player_datum *)g_player_records->data)[player_index & 0xffff].settings.representation_byte;
 }
 
-// The any-object condition multiplies the weight by 0.8 for each supplied object it matches.
-// For a missing object it is the only condition that passes, and leaves the weight unchanged.
+// Tests an object against a vocalization rule's condition. The any-object condition reduces the weight
+// for each supplied object it matches. For a missing object it is the only condition that passes,
+// and leaves the weight unchanged.
 // @retail 0x20bbb0
 bool __stdcall vocalization_is_object_match(short condition, long object_index, real *weight)
 {

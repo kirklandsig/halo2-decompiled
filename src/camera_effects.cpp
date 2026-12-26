@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The effects that change what a player sees: the fade of the whole screen to or from a color, the flash of
-   color, the kick and the shake of the camera with damage, and the shake that scripts start, with their
-   rumble. The global s_camera_effects_globals holds one s_player_camera_effects per local player. */
+/* The effects that change what a player sees: screen fades, flashes, damage indicators, the kick and shake
+   of the camera with damage, and the shake that scripts start, with their rumble. Start at camera_effects_update
+   for the effects of each tick and camera_effects_on_damage for those of a hit. */
 
 #include "object_kinds.h"
 #include "projection_storage.h"
@@ -354,8 +354,8 @@ void screen_fade_to_color(short duration_in_thirtieths, real red, real green, re
 	camera_effects->start_time = time->game_time;
 }
 
-// A whole-screen fade hides the player's flash even when the fade amount is zero.
-// With neither effect, only result->amount is set.
+// Gets the color over a local player's screen and its strength. A whole-screen fade hides the player's flash
+// even when the fade amount is zero. With neither effect, only result->amount is set.
 // @retail 0x154310
 void screen_fade_evaluate(long local_index, s_screen_fade_result *result)
 {
@@ -367,6 +367,7 @@ void screen_fade_evaluate(long local_index, s_screen_fade_result *result)
 		real t;
 
 		result->type = _screen_flash_alpha;
+		// The map's opening color can override the requested fade color.
 		if (g_screen_fade_uses_scenario_color)
 		{
 			if (g_scenario->flags & k_scenario_starts_white_flag)
@@ -383,6 +384,7 @@ void screen_fade_evaluate(long local_index, s_screen_fade_result *result)
 			result->color.rgb.xyz = g_screen_fade_color;
 		}
 		result->color.alpha = 1.0f;
+		// Ease both ends of the fade with a cosine curve.
 		if (camera_effects->duration > 0)
 		{
 			t = (real)(g_game_time_globals->game_time - camera_effects->start_time) / (real)camera_effects->duration;
@@ -400,6 +402,7 @@ void screen_fade_evaluate(long local_index, s_screen_fade_result *result)
 		{
 			t = 1.0f;
 		}
+		// For a fade from color, use the fraction remaining.
 		result->amount = t;
 		if (!camera_effects->reverse)
 		{
@@ -411,6 +414,7 @@ void screen_fade_evaluate(long local_index, s_screen_fade_result *result)
 	{
 		s_player_camera_effects *slot = camera_effects->slots + local_index;
 
+		// A new flash counts even with no ticks left.
 		if (slot->flash_ticks > 0 || (slot->flags & k_camera_new_flash_flag))
 		{
 			result->type = g_camera_effects_flash_type_table[slot->flash.type];

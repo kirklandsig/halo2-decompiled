@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Pack controls and aim targets separately from the motion of the player's unit or vehicle.
-// The receiver can steer the object, move it at once or ignore the report.
+// Reads and writes network controls and aim targets separately from the motion of a player's unit or vehicle.
+// Encodes object definitions as indices into the scenario's list. The steering routine adjusts velocities
+// to bring an object closer to its reported position and orientation.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -76,7 +77,8 @@ void scenario_definition_index_encode(long definition_index, s_bitstream *stream
 struct s_player_motion_state;
 __declspec(noinline) bool motion_state_is_valid(s_player_motion_state const *state);
 
-// Validate the full motion after reading both axes and velocities. Check stream overflow separately.
+// Reads the simulation entity identifier, position, axes and velocities of a player's object from the stream.
+// Returns false for invalid motion. The caller checks stream overflow separately.
 // @retail 0xab960
 bool simulation_read_player_motion(s_bitstream *stream, s_player_object_motion *state)
 {
@@ -147,7 +149,8 @@ PRIVATE inline void write_aim_strength(s_bitstream *stream, real strength)
 	bitstream_write_number(stream, quantized, k_aim_strength_bits);
 }
 
-// The console sends targets with positive strength. On PC two zero strengths mean tracking only.
+// Writes the optional aim target and its strengths to the stream. The console sends targets with positive
+// strength. On PC two zero strengths mean tracking only.
 // @retail 0xab5e0
 void simulation_write_aim_target(s_aim_target_result const *state, s_bitstream *stream)
 {
@@ -292,8 +295,8 @@ PRIVATE inline void write_control_axis(s_bitstream *stream, real axis, real lo, 
 	bitstream_write_number(stream, quantized, bits);
 }
 
-// Players and actors share this control format. Both hands report their triggers separately
-// and share one optional aim target.
+// Writes a player's or actor's facing, movement, buttons, weapon choices and aim target to the stream.
+// Both hands report their triggers separately and share one optional aim target.
 // @retail 0xaaef0
 void simulation_write_player_control(s_bitstream *stream, s_simulation_control_packet const *state)
 {

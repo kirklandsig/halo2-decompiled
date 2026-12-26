@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The scoreboard of a multiplayer match: it lays out the title, the rows of the teams and the rows of the
-   players, and draws them. The file also has smaller parts of the multiplayer rules, such as the activity
-   that a player's marker shows, the prompt after a betrayal, who talks on the voice chat, and the round
-   clock. */
+   players, and draws them. Start at game_engine_scoreboard_draw, at the end.
+   The file also has rules for player markers and names, betrayal prompts and boots, voice chat, the round
+   clock, HUD visibility, Assault bombs, item removal and the choice of simulation for a game variant. */
 
 #include "saved_game_variant_types.h"
 #include "game_time_conversion.h"
@@ -276,8 +276,9 @@ static inline s_player_datum *game_engine_player_get(long player_index)
 	return (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_player_datum));
 }
 
-// All machines count down the death marker. Distributed clients receive the current activity from
-// the host. Elsewhere, the queued activity takes over for half a second when the current one expires.
+// Updates the activity and death marker shown for a player. All machines count down the death marker.
+// Distributed clients receive the activity from the host. Elsewhere, the queued activity takes over
+// when the current one expires.
 // @retail 0x162a30
 void player_marker_update(long player_index)
 {
@@ -349,8 +350,9 @@ void game_engine_record_betrayer(long player_index, long betrayer_player_index)
 	}
 }
 
-// The first qualifying check starts the ten-second prompt. Keep its start time until the victim respawns
-// or the betrayer no longer qualifies, so the prompt cannot restart on the next tick.
+// Tells whether a dead player can still ask to boot the betrayer and returns the betrayer's index if so.
+// The first qualifying check starts the prompt. Its start time stays set even after timeout until
+// the victim respawns or the betrayer no longer qualifies.
 // @retail 0x162c50
 bool game_engine_has_betrayal_prompt(long player_index, long *betrayer_player_index)
 {
@@ -453,6 +455,7 @@ void voice_update_talking_ticks(void)
 
 	state.users = 0;
 
+	// Players sharing a screen may hear different voices.
 	for (user_index = local_player_next_inline(NONE); user_index != NONE; user_index = local_player_next_inline(user_index))
 	{
 		if (user_index != NONE)
@@ -480,6 +483,7 @@ void voice_update_talking_ticks(void)
 						}
 					}
 				}
+				// One silent tick breaks a talker's run.
 				for (other_index = 0; other_index < k_variant_player_limit; other_index++)
 				{
 					if (!((word)state.talking & (1 << other_index)))
@@ -491,6 +495,7 @@ void voice_update_talking_ticks(void)
 			}
 		}
 	}
+	// Forget every voice for listeners who left.
 	short (*row)[k_variant_player_limit];
 
 	for (user_index = 0, row = g_game_engine_local_state.talking_ticks; user_index < k_player_slot_count; user_index++, row++)
@@ -504,7 +509,8 @@ void voice_update_talking_ticks(void)
 
 bool g_game_engine_clock_change_announced;
 
-// With announcements enabled, update overtime and announce the first adjustment.
+// Returns the ticks left in the round after the game mode adjusts the clock for extra time.
+// With announcements enabled, the first adjustment is announced outside distributed client mode.
 // An unadjusted reading then enables the next announcement.
 // @retail 0x162470
 long game_engine_round_ticks_remaining(bool announce_changes)
@@ -624,9 +630,8 @@ void player_name_update_target_fade(long player_index)
 	}
 }
 
-// Distributed clients do nothing. Elsewhere, a third distinct activity moves the queued one into view
-// and takes its place in the queue.
-// If the current activity is a hit, it stays in view and the old queued activity is discarded.
+// Sets the activity shown on a player's marker or queues it behind the current one, except on distributed clients.
+// A third distinct activity replaces the queued one, which takes over immediately unless a hit is showing.
 // Repeating the current activity refreshes its timer unless a hit is waiting behind it.
 // @retail 0x1628f0
 void player_marker_set_activity(long player_index, char state)
@@ -638,6 +643,7 @@ void player_marker_set_activity(long player_index, char state)
 	{
 		long previous = info->waypoint_action;
 
+		// Clearing the marker also cancels the waiting activity.
 		if (state == k_no_marker_activity)
 		{
 			info->waypoint_action = k_no_marker_activity;
@@ -659,6 +665,7 @@ void player_marker_set_activity(long player_index, char state)
 				}
 				else
 				{
+					// A third activity advances the queue unless a hit is showing.
 					if (info->waypoint_action != k_marker_activity_damaged)
 					{
 						info->waypoint_action = info->next_state;
@@ -668,10 +675,12 @@ void player_marker_set_activity(long player_index, char state)
 				}
 			}
 		}
+		// Repeats extend the display unless a hit is waiting.
 		else if (state == k_marker_activity_damaged || info->next_state != k_marker_activity_damaged)
 		{
 			info->state_ticks = (byte)real_to_long(g_game_time_globals->ticks_per_second * k_marker_activity_seconds);
 		}
+		// Clients need an update only when the visible activity changes.
 		if (previous != info->waypoint_action && game_engine_get())
 		{
 			long slot = g_multiplayer_match_state->slots[(short)index];
@@ -684,7 +693,8 @@ void player_marker_set_activity(long player_index, char state)
 	}
 }
 
-// Announce the boot request before looking up the betrayer's machine. Only the host can boot the whole machine.
+// Requests that a player be booted from the session. The announcement comes before the lookup of
+// the player's machine. Only the host can carry out the boot, which removes the whole machine.
 // @retail 0x162d00
 void game_engine_boot_player(long player_index)
 {
@@ -780,7 +790,8 @@ struct s_score_row_columns
 	bool rounds_won;
 };
 
-// The team name fills the space left by the enabled columns. Dim teams with no players left.
+// Lays out a team's scoreboard row in the team color. The name fills the space left by the enabled
+// columns. Teams with no players left get dimmer text.
 // @retail 0x1600f0
 void game_engine_score_row_build(short const *position, s_score_row_columns const *columns, color3f const *color, real alpha,
 	word const *name, long place, long rounds_won, long score_value, bool dim, s_game_engine_score_row *row)
@@ -886,6 +897,7 @@ struct s_player_row_columns
 	bool player_rounds_won;
 };
 
+// Lays out a player's scoreboard row, including the player icon and optional connection indicator.
 // A player without a team keeps only the name and any connection indicator.
 // @retail 0x1603f0
 void game_engine_player_row_build(short const *position, real alpha, long player_index, word const *name, long place,
@@ -1049,12 +1061,6 @@ struct s_game_engine_scoreboard
 	long player_count;
 };
 
-struct s_short_point2d
-{
-	short x;
-	short y;
-};
-
 /* Shows the rounds won if the options have more than one round, for the players only without teams. */
 PRIVATE __forceinline void score_panel_set_score_columns(s_game_engine_scoreboard *panel)
 {
@@ -1108,7 +1114,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 	// Center the board and clamp this local player's scroll position.
 	short width = (short)(g_render_view_storage.camera.safe_area.right - g_render_view_storage.camera.safe_area.left);
 	long screen_height = (short)(g_render_view_storage.camera.safe_area.bottom - g_render_view_storage.camera.safe_area.top);
-	s_short_point2d origin;
+	short_point2d origin;
 	origin.x = (short)(width / 2 - g_render_view_storage.camera.left + g_render_view_storage.camera.safe_area.left - k_scoreboard_half_width);
 	if (height < screen_height)
 		g_game_engine_local_state.scoreboard_scroll[local_player->user_index] = 0.0f;
@@ -1117,7 +1123,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 			PIN(g_game_engine_local_state.scoreboard_scroll[local_player->user_index], 0.0f, (real)(height - screen_height));
 	origin.y = (short)(g_render_view_storage.camera.safe_area.top -
 		(long)g_game_engine_local_state.scoreboard_scroll[local_player->user_index] - g_render_view_storage.camera.top);
-	s_short_point2d row_position = origin;
+	short_point2d row_position = origin;
 	long row_number = 0;
 
 	// The local status message doubles as the title.
@@ -1157,6 +1163,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		header_color.red = 1.0f;
 		header_color.green = 1.0f;
 		header_color.blue = 1.0f;
+		// The name heading takes the space left by hidden columns.
 		long name_width = k_team_name_space -
 			(panel->rounds_won || panel->player_rounds_won ? k_rounds_column_width : 0) -
 			(panel->score_value ? k_score_column_width : 0);
@@ -1240,8 +1247,8 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		long place = display.player_ranks[player_row] / 2 + 1;
 		bool dim = false;
 
-		// In a team game the place belongs to the team. Keep byte addressing here and for
-		// appearance so the compiler forms both addresses from the same player base.
+		// In a team game the place belongs to the team. Byte offsets from the same player
+		// address locate the team and appearance to match the original's code.
 		char const &team = *(char *)((byte *)player + offsetof(s_player_datum, team));
 		if (game_engine_is_team_game() && team != NONE)
 		{
@@ -1349,7 +1356,7 @@ void game_engine_scoreboard_draw(long player_index, real alpha)
 		s_scoreboard_player_entry const *entry = &panel.players[player];
 
 		// A missing icon leaves a cell for the background to fill.
-		if (*(short const *)&entry->row.icon.text[0] == _score_icon_none)
+		if (entry->row.icon.text[0] == _score_icon_none)
 			DRAW_CELL_BACKGROUND(entry->row.icon);
 		DRAW_CELL_BACKGROUND(entry->row.place);
 		DRAW_CELL_BACKGROUND(entry->row.name);
@@ -1362,8 +1369,8 @@ void game_engine_scoreboard_draw(long player_index, real alpha)
 			score_panel_draw_row_border((s_engine_border_state const *)entry);
 	}
 
-	// Use a common font and shadow for every text cell.
-	s_default_color_view const *backdrop_tint = g_color_argb_black;
+	// All text cells share a font and shadow.
+	color4f const *backdrop_tint = (color4f const *)g_color_argb_black;
 	color4f const *label_tint = g_color_argb_white;
 	font_get(g_font_index_table[k_scoreboard_font]);
 	g_text_draw_state.font = k_scoreboard_font;
@@ -1371,7 +1378,7 @@ void game_engine_scoreboard_draw(long player_index, real alpha)
 	if (backdrop_tint)
 	{
 		g_text_draw_state.shadow = true;
-		g_text_draw_state.drop_shadow_tint = *(color4f const *)backdrop_tint;
+		g_text_draw_state.drop_shadow_tint = *backdrop_tint;
 	}
 	else
 		g_text_draw_state.shadow = false;

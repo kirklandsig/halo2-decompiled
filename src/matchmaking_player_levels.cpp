@@ -8,8 +8,9 @@
 #include "matchmaking_player_levels.h"
 #include "network_session_membership.h"
 
-// A missing level or rating for a non-guest delays the search. A roster change or a failed map check ends it.
-// The host also stops matchmaking if no player has a level once all the ratings are in.
+// Collects the party's levels and ratings for the hopper and sets the level range and average for the search.
+// The host waits for every non-guest's level and rating. A roster change, a failed map check or
+// a party with no levels once the ratings are in ends matchmaking.
 // @retail 0x72540
 void matchmaking_update_player_levels(c_session_state_matchmaking *state)
 {

@@ -8,7 +8,8 @@
 /* the calculation in progress, or INVALID_HANDLE_VALUE */
 HANDLE g_content_signature_handle = INVALID_HANDLE_VALUE;
 
-/* Returns whether the signature was written. Clears the saved handle even on failure. */
+/* Finishes the calculation and writes the signature. Returns false on failure and clears the saved handle either
+   way. */
 // @retail 0x213380
 bool signature_calculate_end(XCALCSIG_SIGNATURE *signature)
 {

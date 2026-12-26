@@ -1,7 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* Each controller has one of four local player slots in g_player_slots. Its profile and online
-   account determine what the network session and friends see. This file also turns controller
-   input into menu events and prompts players to reconnect missing controllers. */
+/* Each controller has a local player slot in g_player_slots. Its profile and online account determine
+   what the network session and friends see. The profile also records campaign progress and gamepad settings.
+   Start at controllers_update_menu_input for menu events and controller_reconnect_dialog_update for missing
+   controllers. */
 
 #include "saved_preferences.h"
 #include "base_definitions.h"
@@ -59,7 +60,6 @@ enum
 	k_first_button_frame = 1,
 	_thumbstick_left_x = 0,
 	_thumbstick_left_y = 1,
-	k_menu_axis_count = 2,
 
 	// Stick events use the first value beyond the button range.
 	k_menu_event_value_stick = k_all_gamepad_buttons_count,
@@ -67,9 +67,6 @@ enum
 	k_look_sensitivity_setting_count = k_highest_look_sensitivity - k_lowest_look_sensitivity + 1,
 	k_highest_session_team = 16
 };
-
-// The upper two bits of s_online_presence hold the multiplayer mode.
-#define PRESENCE_MULTIPLAYER_MODE_MASK 0xc0000000
 
 // The controller settings start at profile.type_flags. The rumble code reads vibration_disabled separately.
 struct s_controller_settings
@@ -156,9 +153,16 @@ inline char const *online_user_get_gamertag(XONLINE_USER const *user)
 	return gamertag;
 }
 
+struct s_menu_direction
+{
+	short x;
+	short y;
+};
+CHECK_SIZE(s_menu_direction, sizeof(dword));
+
 struct s_controller_input_globals
 {
-	short last_direction[k_player_slot_count][k_menu_axis_count];
+	s_menu_direction last_direction[k_player_slot_count];
 	dword last_time[k_player_slot_count];
 	bool active[k_player_slot_count];
 };
@@ -167,11 +171,9 @@ s_controller_input_globals g_controller_menu_directions;
 
 void online_get_logon_users(XONLINE_USER *users);
 
-/* Either output may be NULL. The xuid buffer receives a full XUID.
-   The record starts with the session's current properties or defaults.
-   The slot supplies the name, appearance, clan, handicap, betrayal limit flag and user level.
-   The requested team stays NONE or is clamped to 0 through k_highest_session_team.
-   The party host applies its own team limit when assigning teams. */
+/* Gets the slot's XUID and builds its player properties for the network session. Either output may be NULL.
+   The xuid buffer receives a full XUID. The slot updates the session's current properties or defaults.
+   The requested team stays NONE or is clamped to the session range. The party host applies its own team limit. */
 // @retail 0x18fd94
 void player_slot_get_session_record(long index, dword *xuid, s_player_properties *record)
 {
@@ -264,8 +266,9 @@ void player_slot_clear_profile(long index)
 	}
 }
 
-/* Online slots use the gamertag, numbered for guests. Other slots use the signed-in profile's name
-   or an empty string. The session receives the updated record if the slot has a session user. */
+/* Updates the slot's display name and sends the record to the session if the slot has a session user.
+   Online slots use the gamertag, numbered for guests. Other slots use the signed-in profile's name
+   or an empty string. */
 // @retail 0x190eb3
 void player_slot_update_name(long index)
 {
@@ -557,7 +560,7 @@ void player_slot_set_presence(long index, long state, long multiplayer_mode, lon
 		online_presence_build(packed_presence, &source);
 		if (memcmp(&controller->presence, packed_presence, sizeof(controller->presence)) != 0)
 		{
-			controller->presence = *(dword *)&presence;
+			controller->presence = *packed_presence;
 			controller->friends_status_changed = true;
 		}
 	}
@@ -866,21 +869,21 @@ PRIVATE __forceinline long controller_direction_sign(short axis)
 // sends an event at once, and one that is held sends another after each k_menu_repeat_milliseconds. Horizontal
 // input wins diagonals. The event identifies the pad button or the stick.
 // @retail 0x190a3d
-void controller_send_direction_event(long controller, short *direction, dword time, long direction_source)
+void controller_send_direction_event(long controller, s_menu_direction const *direction, dword time, long direction_source)
 {
-	if (direction[0] == 0 && direction[1] == 0)
+	if (direction->x == 0 && direction->y == 0)
 	{
 		g_controller_menu_directions.last_time[controller] = 0;
 	}
 	else
 	{
-		short horizontal = direction[0];
+		short horizontal = direction->x;
 
 		if ((controller_direction_magnitude(horizontal) >= k_menu_stick_threshold &&
-				controller_direction_magnitude(g_controller_menu_directions.last_direction[controller][0]) <
+				controller_direction_magnitude(g_controller_menu_directions.last_direction[controller].x) <
 					k_menu_stick_threshold) ||
-			(controller_direction_magnitude(direction[1]) >= k_menu_stick_threshold &&
-				controller_direction_magnitude(g_controller_menu_directions.last_direction[controller][1]) <
+			(controller_direction_magnitude(direction->y) >= k_menu_stick_threshold &&
+				controller_direction_magnitude(g_controller_menu_directions.last_direction[controller].y) <
 					k_menu_stick_threshold) ||
 			time - g_controller_menu_directions.last_time[controller] >= k_menu_repeat_milliseconds)
 		{
@@ -896,7 +899,7 @@ void controller_send_direction_event(long controller, short *direction, dword ti
 			}
 			else
 			{
-				short vertical = direction[1];
+				short vertical = direction->y;
 				if (controller_direction_magnitude(vertical) < k_menu_stick_threshold)
 				{
 					goto done;
@@ -909,11 +912,13 @@ void controller_send_direction_event(long controller, short *direction, dword ti
 		}
 	}
 done:
-	// Save both axes together, even when the repeat interval suppressed the event.
-	*(dword *)g_controller_menu_directions.last_direction[controller] = *(dword *)direction;
+	// The menu remembers both axes even when the repeat timer blocks the event.
+	g_controller_menu_directions.last_direction[controller] = *direction;
 }
 
-// Button events carry the gamepad button number. controller_send_direction_event handles the four pad directions.
+// Sends a button press to the menus with the gamepad button number.
+// controller_send_direction_event handles the four pad directions.
+// The switch is written this way to match the original's code.
 // @retail 0x190b65
 void controller_send_button_event(long controller, byte button)
 {
@@ -969,8 +974,9 @@ void controller_send_button_event(long controller, byte button)
 // The digital frame and hold-time arrays start with the pad, after the analog buttons.
 #define DIGITAL_BUTTON(button) ((long)(button) - (long)k_gamepad_analog_button_count)
 
-// Scan controllers in order. A new button press ends the scan, so earlier controllers
-// may already have sent directions when a later controller sends a button.
+// Sends button presses and directions from connected controllers to the menus.
+// The first new button press ends the scan. Earlier controllers may already have sent directions.
+// The stick takes priority over the directional pad.
 // @retail 0x1907d6
 void controllers_update_menu_input(dword time)
 {
@@ -992,9 +998,9 @@ void controllers_update_menu_input(dword time)
 		}
 
 		long direction_source = k_menu_event_value_stick;
-		short direction[k_menu_axis_count] = { 0 };
+		s_menu_direction direction = { 0 };
 
-		// Stop at the first new press, checking buttons in menu priority order.
+		// The first new press in menu priority order wins.
 		if (state->analog_button_frames_down[_gamepad_button_a] == k_first_button_frame)
 		{
 			controller_send_button_event(controller, _gamepad_button_a);
@@ -1056,47 +1062,47 @@ void controllers_update_menu_input(dword time)
 			return;
 		}
 
-		// Ignore each stick axis until it crosses the menu threshold.
+		// Each stick axis counts only once it reaches the menu threshold.
 		if (state->thumbsticks[_thumbstick_left_x] != 0 || state->thumbsticks[_thumbstick_left_y] != 0)
 		{
 			short horizontal = state->thumbsticks[_thumbstick_left_x];
-			direction[0] = controller_direction_magnitude(horizontal) >= k_menu_stick_threshold ? horizontal : 0;
+			direction.x = controller_direction_magnitude(horizontal) >= k_menu_stick_threshold ? horizontal : 0;
 			short vertical = state->thumbsticks[_thumbstick_left_y];
-			direction[1] = controller_direction_magnitude(vertical) >= k_menu_stick_threshold ? vertical : 0;
+			direction.y = controller_direction_magnitude(vertical) >= k_menu_stick_threshold ? vertical : 0;
 		}
 
-		// Use the pad when neither stick axis reaches the threshold.
-		if (direction[0] == 0 && direction[1] == 0)
+		// The pad takes over when neither stick axis reaches the threshold.
+		if (direction.x == 0 && direction.y == 0)
 		{
 			bool pad_pressed = true;
 
 			if (controller_button_is_repeating(state->button_frames_down[DIGITAL_BUTTON(_gamepad_button_pad_right)],
 				state->button_msec_down[DIGITAL_BUTTON(_gamepad_button_pad_right)]))
 			{
-				direction[0] = 1;
-				direction[1] = 0;
+				direction.x = 1;
+				direction.y = 0;
 				direction_source = _gamepad_button_pad_right;
 			}
 			else if (controller_button_is_repeating(state->button_frames_down[DIGITAL_BUTTON(_gamepad_button_pad_left)],
 				state->button_msec_down[DIGITAL_BUTTON(_gamepad_button_pad_left)]))
 			{
-				direction[0] = -1;
-				direction[1] = 0;
+				direction.x = -1;
+				direction.y = 0;
 				direction_source = _gamepad_button_pad_left;
 			}
 			else if (controller_button_is_repeating(state->button_frames_down[DIGITAL_BUTTON(_gamepad_button_pad_up)],
 				state->button_msec_down[DIGITAL_BUTTON(_gamepad_button_pad_up)]))
 			{
-				direction[1] = 1;
+				direction.y = 1;
 				direction_source = _gamepad_button_pad_up;
-				direction[0] = 0;
+				direction.x = 0;
 			}
 			else if (controller_button_is_repeating(state->button_frames_down[DIGITAL_BUTTON(_gamepad_button_pad_down)],
 				state->button_msec_down[DIGITAL_BUTTON(_gamepad_button_pad_down)]))
 			{
-				direction[1] = -1;
+				direction.y = -1;
 				direction_source = _gamepad_button_pad_down;
-				direction[0] = 0;
+				direction.x = 0;
 			}
 			else
 			{
@@ -1106,20 +1112,20 @@ void controllers_update_menu_input(dword time)
 			// A pad press acts like a fully deflected stick.
 			if (pad_pressed)
 			{
-				direction[0] *= (long)k_full_stick_deflection;
-				direction[1] *= (long)k_full_stick_deflection;
+				direction.x *= (long)k_full_stick_deflection;
+				direction.y *= (long)k_full_stick_deflection;
 			}
 		}
 
-		// Report a return to neutral once to reset the repeat timer.
-		if (direction[0] != 0 || direction[1] != 0)
+		// Returning to neutral resets the repeat timer once.
+		if (direction.x != 0 || direction.y != 0)
 		{
-			controller_send_direction_event(controller, direction, time, direction_source);
+			controller_send_direction_event(controller, &direction, time, direction_source);
 			g_controller_menu_directions.active[controller] = true;
 		}
 		else if (g_controller_menu_directions.active[controller])
 		{
-			controller_send_direction_event(controller, direction, time, direction_source);
+			controller_send_direction_event(controller, &direction, time, direction_source);
 			g_controller_menu_directions.active[controller] = false;
 		}
 	}
@@ -1167,7 +1173,7 @@ void player_slot_clear_online_user(long index)
 	memcpy(controller->name, controller->profile.name_words, sizeof(controller->name));
 }
 
-// Clear the online user and session membership before releasing the profile.
+// Signs the slot out. Clears the online user and session membership before releasing the profile and clearing the name.
 // @retail 0x190d4b
 void player_slot_sign_out(long index)
 {
@@ -1183,7 +1189,7 @@ void player_slot_sign_out(long index)
 	controller->session_user_index = NONE;
 	controller->flags = 0;
 	memset(&controller->xuid, 0, sizeof(controller->xuid));
-	*(long *)controller->unknown14 = NONE;
+	controller->unknown14 = NONE;
 	controller->team = 0;
 	controller->handicap = 0;
 	controller->name[0] = 0;
@@ -1299,8 +1305,9 @@ long controller_get_window_index(long controller)
 	return k_window_channel_shared_window;
 }
 
-// Only the first signed-in slot counts. With no profile file index it supplies the default level.
-// Use the global preference if no slot is signed in or that slot's saved level is NONE.
+// Gets the campaign level chosen last, or the default level if none is remembered.
+// The first signed-in slot supplies the default if it has no profile file index.
+// The global preference applies if no slot is signed in or the first slot's saved level is NONE.
 // @retail 0x1910d9
 long player_slots_get_campaign_level(void)
 {
@@ -1456,6 +1463,7 @@ char const *player_slots_campaign_level_path(void)
 	return "";
 }
 
+// Sends status changes to friends for logged-on players who are not guests.
 // Friends see playing and joinable only with a session. The playing flag requires a multiplayer mode.
 // @retail 0x190f9b
 void player_slot_update_friends_status(long index)
@@ -1485,7 +1493,7 @@ void player_slot_update_friends_status(long index)
 				*(XNKID *)controller->session_id = *session_id;
 				controller->friends_status_changed = true;
 			}
-			if (controller->presence & PRESENCE_MULTIPLAYER_MODE_MASK)
+			if (controller->presence.multiplayer_mode)
 				flags |= XONLINE_FRIENDSTATE_FLAG_PLAYING;
 			if (session_party_can_add_player())
 				flags |= XONLINE_FRIENDSTATE_FLAG_JOINABLE;

@@ -46,15 +46,15 @@ struct s_looping_sound_tag_flags
 // @retail 0x11bf30
 bool location_is_hard_to_see_in(s_location const *location)
 {
-	s_location_zone_bsp *bsp = (s_location_zone_bsp *)g_loaded_level_section;
+	s_structure_bsp_tag *bsp = g_loaded_level_section;
 	s_level_cluster *cluster = &bsp->clusters[location->cluster_index];
 	bool result = false;
-	if (cluster->sound_index != NONE && cluster->sound_index < bsp->sound_count)
+	if (cluster->sound_index != NONE && cluster->sound_index < bsp->background_sound_count)
 	{
-		s_loop_path_sound *entry = bsp->sounds + cluster->sound_index;
+		s_loop_path_sound *entry = bsp->background_sounds + cluster->sound_index;
 		if (entry->tag != NONE)
 			result = (((s_looping_sound_tag_flags const *)
-				g_tag_instances[entry->tag & k_sound_tag_index_mask].bytes)->flags &
+				g_tag_instances[entry->tag & k_tag_index_mask].bytes)->flags &
 				_looping_sound_hard_to_see_flag) != 0;
 	}
 	return result;
@@ -99,6 +99,7 @@ bool location_is_visible_to_players(s_location const *location)
 __declspec(noinline) bool location_point_is_submerged(
 	s_location const *location, point3f const *point, short *material_type);
 
+// Tests whether a point is submerged in its cluster.
 // On success the optional output receives the fog plane's material type for footsteps and impacts.
 // @retail 0x11c120
 bool location_point_is_submerged(s_location const *location, point3f const *point, short *material_type)

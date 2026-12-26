@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr /GL-
-/* A controller port shares one busy flag for voice mail playback and recording. */
+/* Tells the voice message recording screen whether a controller port is playing or recording voice mail.
+   Both operations share one busy flag. */
 
 #include "network_voice.h"
 #include "network_voice_mail.h"

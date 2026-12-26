@@ -1,7 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* The widgets that a screen's definition describes besides its buttons and lists: bitmaps, models, emblems
-   and groups of widgets laid out on a grid. Also builds the children of a group and fills them from an item,
-   such as a player's name, colors, emblem and level icon. */
+/* The bitmaps, models, emblems and grids of widget groups that a screen's definition describes.
+   Start at c_widget_group::place near the end to see how a group is built in its cell.
+   widget_group_apply_item fills it with such things as a player's name, colors, emblem and level icon. */
 
 #include "bitmap_sequences.h"
 #include "base_definitions.h"
@@ -18,7 +18,7 @@
 #include "record_pool.h"
 #include "color_conversion.h"
 
-c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point, long index,
+c_widget_group *widget_add_grid_group(c_ui_widget *parent, short_point2d *point, long index,
 	s_widget_grid_block *definition);
 
 #if !GAME_BUILD // in the PC version, a field of the window manager (globals.h)
@@ -40,9 +40,9 @@ enum e_widget_role
 #define k_item_text_saturation 0.20833333f
 #define k_item_text_brightness 0.7916667f
 
-// A progress bar starts with zero width and takes its bottom edge directly from the definition.
-// A bitmap starts with the first image's size. update_tree sizes it to the selected frame.
-// Keep the jumps, small structs and volatile pointer.
+// Makes a bitmap or progress bar widget from its definition. A bar starts with zero width and a bitmap
+// with the first image's size. update_tree sizes the bitmap to the selected frame.
+// The jumps, small structs and volatile pointer match the original's code.
 // @retail 0x2b01eb
 c_ui_image::c_ui_image(s_bitmap_block *definition) :
 	c_ui_widget(_ui_widget_image, 0),
@@ -79,6 +79,7 @@ c_ui_image::c_ui_image(s_bitmap_block *definition) :
 		static __forceinline bool enabled(c_ui_image *widget)
 		{ return (byte)bitmap_widget_is_progress_bar(widget) != 0; }
 	};
+	// Only a progress bar has a height without a bitmap.
 	if (scale_test::enabled(this))
 	{
 		bounds.right = this->definition->x;
@@ -101,6 +102,7 @@ set_bottom:
 bounds_done:
 	frame_index = 0;
 	this->bounds = bounds;
+	// A missing frame leaves the first image selected.
 	struct { s_bitmap_tag *value; } checked_group = { group };
 	if (checked_group.value && this->definition->frame_index >= 0 &&
 		this->definition->frame_index < checked_group.value->bitmap_count)
@@ -146,9 +148,9 @@ c_widget_group::c_widget_group(long index, s_widget_grid_block *definition) :
 {
 }
 
-/* Measures children even when invisible, except for bitmaps and emblems excluded by their definitions.
-   A negative width or height as a short clears only top and left. With no child to measure, both
-   differences wrap to 1, leaving the inverted starting box intact. */
+/* Gets the box around the widget's children, even invisible ones, except for bitmaps and emblems excluded
+   by their definitions. A negative width or height as a short clears only top and left. With no child to
+   measure, both differences wrap to 1, leaving the inverted starting box intact. */
 // @retail 0x2bafa4
 void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds)
 {
@@ -174,6 +176,7 @@ void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds)
 		{
 			excluded_from_bounds = false;
 		}
+		// Menu coordinates increase upwards, so the largest top value wins.
 		if (!excluded_from_bounds)
 		{
 			s_widget_bounds child_bounds;
@@ -399,11 +402,11 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 	}
 }
 
-/* Positions the group's children relative to the given point. Bitmaps and emblems also move up by
-   their height. Nested groups place themselves. The extra height adjustment for them affects only
-   a local copy of their bounds. */
+/* Builds the group's children and positions them relative to the given point. Bitmaps and emblems also
+   move up by their height. Nested groups place themselves. The extra height adjustment for them affects
+   only a local copy of their bounds. */
 // @retail 0x2bacbc
-void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition *group, s_widget_point *point)
+void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition *group, short_point2d *point)
 {
 	long i;
 
@@ -497,7 +500,7 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
    cells row by row or column by column; an index past the grid builds nothing. A row or
    column count below 1 counts as 1. */
 // @retail 0x2afdbc
-void c_widget_group::place(s_widget_point *origin)
+void c_widget_group::place(short_point2d *origin)
 {
 	if (definition->tag_index != NONE)
 	{
@@ -525,6 +528,7 @@ void c_widget_group::place(s_widget_point *origin)
 		long column;
 		long row;
 
+		// The grid order decides which coordinate changes fastest.
 		switch (definition->order)
 		{
 		case _widget_grid_by_rows:
@@ -540,10 +544,11 @@ void c_widget_group::place(s_widget_point *origin)
 		}
 		if (PIN(column, 0, columns - 1) == column && PIN(row, 0, rows - 1) == row)
 		{
-			s_widget_point point;
+			short_point2d point;
 			s_widget_bounds group_bounds;
 
-			point = *(s_widget_point *)&definition->x;
+			// The grid starts at an offset from its parent's origin.
+			point = *(short_point2d *)&definition->x;
 			point.x += definition->x_step * (short)column + origin->x;
 			point.y += definition->y_step * (short)row + origin->y;
 			widget_group_build_children(this, group, &point);
@@ -555,7 +560,7 @@ void c_widget_group::place(s_widget_point *origin)
 
 // Creates the group for one cell of a grid, adds it to the parent and builds its widgets.
 // @retail 0x2baf5d
-c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point, long index,
+c_widget_group *widget_add_grid_group(c_ui_widget *parent, short_point2d *point, long index,
 	s_widget_grid_block *definition)
 {
 	c_widget_group *widget = new c_widget_group(index, definition);

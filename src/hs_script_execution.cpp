@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The script interpreter runs scenario scripts and individual expressions. Each thread
-   saves unfinished calls on its stack so the interpreter can resume after a wait.
+/* The script interpreter runs scenario scripts and individual expressions. Start at hs_thread_run.
+   Each thread saves unfinished calls on its stack so the interpreter can resume after a wait.
    External globals give scripts access to values in the engine. */
 
 #include "game_loop.h"
@@ -75,27 +75,28 @@ typedef long (__stdcall *t_hs_cast_proc)(long value);
 
 extern t_hs_cast_proc g_hs_type_cast_table[k_hs_type_count * k_hs_type_count];
 
-extern bool g_467474 = true;
-extern bool g_468ca8 = true;
-extern real g_467444 = 0.03f;
-extern real g_46744c = 0.8f;
-extern real g_467450 = 2.0f;
-extern real g_467454 = 0.5f;
-extern real g_467458 = 0.05f;
-extern real g_46745c = 0.95f;
-extern real g_467460 = 0.5f;
-extern real g_467478 = 0.4f;
-extern real g_46747c = 0.8f;
-extern real g_467480 = 0.8f;
-extern real g_467488 = 30.0f;
-extern real g_46748c = 15.0f;
-extern real g_467490 = 80.0f;
+// Only scripts read and write these numbered globals.
+extern bool g_hs_external_boolean_351 = true;
+extern bool g_hs_external_boolean_1047 = true;
+extern real g_hs_external_real_343 = 0.03f;
+extern real g_hs_external_real_344 = 0.8f;
+extern real g_hs_external_real_345 = 2.0f;
+extern real g_hs_external_real_346 = 0.5f;
+extern real g_hs_external_real_348 = 0.05f;
+extern real g_hs_external_real_349 = 0.95f;
+extern real g_hs_external_real_350 = 0.5f;
+extern real g_hs_external_real_352 = 0.4f;
+extern real g_hs_external_real_353 = 0.8f;
+extern real g_hs_external_real_354 = 0.8f;
+extern real g_hs_external_real_356 = 30.0f;
+extern real g_hs_external_real_357 = 15.0f;
+extern real g_hs_external_real_358 = 80.0f;
 extern short g_hs_integer_sequence_storage[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6 };
-bool g_4e6385;
-bool g_510c38;
-bool g_510c61;
-bool g_510c8c;
-bool g_51ecb8;
+bool g_hs_external_boolean_333;
+bool g_hs_external_boolean_13;
+bool g_hs_external_boolean_992;
+bool g_hs_external_boolean_340;
+bool g_hs_external_boolean_1019;
 
 // Indexed through g_hs_builtin_global_lookup_table. A null address gives the script type's default value.
 extern s_hs_external_global g_hs_external_global_definitions_table[k_hs_engine_global_count] =
@@ -113,7 +114,7 @@ extern s_hs_external_global g_hs_external_global_definitions_table[k_hs_engine_g
 	/*   10 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*   11 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*   12 */ { _hs_type_boolean,        { 0, 0 }, 0 },
-	/*   13 */ { _hs_type_boolean,        { 0, 0 }, &g_510c38 },
+	/*   13 */ { _hs_type_boolean,        { 0, 0 }, &g_hs_external_boolean_13 },
 	/*   14 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*   15 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*   16 */ { _hs_type_boolean,        { 0, 0 }, 0 },
@@ -433,32 +434,32 @@ extern s_hs_external_global g_hs_external_global_definitions_table[k_hs_engine_g
 	/*  330 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  331 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  332 */ { _hs_type_boolean,        { 0, 0 }, 0 },
-	/*  333 */ { _hs_type_boolean,        { 0, 0 }, &g_4e6385 },
+	/*  333 */ { _hs_type_boolean,        { 0, 0 }, &g_hs_external_boolean_333 },
 	/*  334 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  335 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  336 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  337 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  338 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  339 */ { _hs_type_boolean,        { 0, 0 }, 0 },
-	/*  340 */ { _hs_type_boolean,        { 0, 0 }, &g_510c8c },
+	/*  340 */ { _hs_type_boolean,        { 0, 0 }, &g_hs_external_boolean_340 },
 	/*  341 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  342 */ { _hs_type_boolean,        { 0, 0 }, 0 },
-	/*  343 */ { _hs_type_real,           { 0, 0 }, &g_467444 },
-	/*  344 */ { _hs_type_real,           { 0, 0 }, &g_46744c },
-	/*  345 */ { _hs_type_real,           { 0, 0 }, &g_467450 },
-	/*  346 */ { _hs_type_real,           { 0, 0 }, &g_467454 },
+	/*  343 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_343 },
+	/*  344 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_344 },
+	/*  345 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_345 },
+	/*  346 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_346 },
 	/*  347 */ { _hs_type_boolean,        { 0, 0 }, &g_object_lighting_blend_enabled },
-	/*  348 */ { _hs_type_real,           { 0, 0 }, &g_467458 },
-	/*  349 */ { _hs_type_real,           { 0, 0 }, &g_46745c },
-	/*  350 */ { _hs_type_real,           { 0, 0 }, &g_467460 },
-	/*  351 */ { _hs_type_boolean,        { 0, 0 }, &g_467474 },
-	/*  352 */ { _hs_type_real,           { 0, 0 }, &g_467478 },
-	/*  353 */ { _hs_type_real,           { 0, 0 }, &g_46747c },
-	/*  354 */ { _hs_type_real,           { 0, 0 }, &g_467480 },
+	/*  348 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_348 },
+	/*  349 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_349 },
+	/*  350 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_350 },
+	/*  351 */ { _hs_type_boolean,        { 0, 0 }, &g_hs_external_boolean_351 },
+	/*  352 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_352 },
+	/*  353 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_353 },
+	/*  354 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_354 },
 	/*  355 */ { _hs_type_real,           { 0, 0 }, &g_object_lighting_steepness_limit },
-	/*  356 */ { _hs_type_real,           { 0, 0 }, &g_467488 },
-	/*  357 */ { _hs_type_real,           { 0, 0 }, &g_46748c },
-	/*  358 */ { _hs_type_real,           { 0, 0 }, &g_467490 },
+	/*  356 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_356 },
+	/*  357 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_357 },
+	/*  358 */ { _hs_type_real,           { 0, 0 }, &g_hs_external_real_358 },
 	/*  359 */ { _hs_type_real,           { 0, 0 }, &g_object_lighting_fill_turn_degrees },
 	/*  360 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  361 */ { _hs_type_boolean,        { 0, 0 }, 0 },
@@ -1092,7 +1093,7 @@ extern s_hs_external_global g_hs_external_global_definitions_table[k_hs_engine_g
 	/*  989 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  990 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  991 */ { _hs_type_long_integer,   { 0, 0 }, 0 },
-	/*  992 */ { _hs_type_boolean,        { 0, 0 }, &g_510c61 },
+	/*  992 */ { _hs_type_boolean,        { 0, 0 }, &g_hs_external_boolean_992 },
 	/*  993 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/*  994 */ { _hs_type_short_integer,  { 0, 0 }, 0 },
 	/*  995 */ { _hs_type_long_integer,   { 0, 0 }, 0 },
@@ -1119,7 +1120,7 @@ extern s_hs_external_global g_hs_external_global_definitions_table[k_hs_engine_g
 	/* 1016 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/* 1017 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/* 1018 */ { _hs_type_long_integer,   { 0, 0 }, 0 },
-	/* 1019 */ { _hs_type_boolean,        { 0, 0 }, &g_51ecb8 },
+	/* 1019 */ { _hs_type_boolean,        { 0, 0 }, &g_hs_external_boolean_1019 },
 	/* 1020 */ { _hs_type_real,           { 0, 0 }, 0 },
 	/* 1021 */ { _hs_type_real,           { 0, 0 }, 0 },
 	/* 1022 */ { _hs_type_real,           { 0, 0 }, 0 },
@@ -1147,7 +1148,7 @@ extern s_hs_external_global g_hs_external_global_definitions_table[k_hs_engine_g
 	/* 1044 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/* 1045 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/* 1046 */ { _hs_type_boolean,        { 0, 0 }, 0 },
-	/* 1047 */ { _hs_type_boolean,        { 0, 0 }, &g_468ca8 },
+	/* 1047 */ { _hs_type_boolean,        { 0, 0 }, &g_hs_external_boolean_1047 },
 	/* 1048 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/* 1049 */ { _hs_type_boolean,        { 0, 0 }, 0 },
 	/* 1050 */ { _hs_type_boolean,        { 0, 0 }, 0 },
@@ -1723,7 +1724,7 @@ inline s_hs_script *hs_script_get(long script_index)
 	return &g_scenario->scripts[script_index];
 }
 
-// The argument already holds the script index. Waking a missing or finished thread has no effect.
+// Wakes the named script's thread if it exists and has not finished.
 // A wake can restore an earlier sleep.
 // @retail 0x208c40
 void __stdcall hs_evaluate_wake_named_script(short function_index, long thread_index, bool initialize)
@@ -1781,6 +1782,7 @@ extern short const g_hs_type_size_table[k_hs_type_count] =
 // @retail 0x208570
 void __stdcall hs_evaluate_numeric_comparison(short function_index, long thread_index, bool initialize)
 {
+	// The first operand sets the expected type for both.
 	s_hs_expression_node *expression = hs_expression_get(hs_thread_get(thread_index)->frame->expression_node_index);
 	s_hs_expression_node *name = hs_expression_get(expression->value);
 	s_hs_expression_node *argument = hs_expression_get(name->next_node_index);
@@ -1788,6 +1790,7 @@ void __stdcall hs_evaluate_numeric_comparison(short function_index, long thread_
 	short types[k_hs_comparison_operands];
 	types[1] = type;
 	types[0] = type;
+	// A type mismatch leaves the second slot untouched.
 	script_value *values = hs_evaluate_frame_collect_parameters(thread_index, k_hs_comparison_operands, types,
 		initialize);
 	if (values)
@@ -1936,8 +1939,8 @@ extern s_hs_builtin_signature const g_hs_inequality_signature =
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-// The AI resumes the root expression through hs_thread_run_if_due. This function returns
-// the new thread index, or NONE if the script is not a command script or the thread pool is full.
+// Starts a thread for an AI command script and returns its index. The AI resumes the root expression
+// through hs_thread_run_if_due. Returns NONE if the script is not a command script or the thread pool is full.
 // @retail 0x209520
 long hs_thread_start_command_script(short script_index)
 {
@@ -2001,8 +2004,9 @@ static inline void hs_thread_stack_adjust(long thread_index)
 	pushed->size = 0;
 }
 
-// Constants and globals fill the result slot immediately. A call saves the destination in the
-// current frame and marks the thread so hs_thread_run initializes the new frame on its first visit.
+// Evaluates a constant or global immediately or pushes a new frame for a call.
+// A call saves the result destination in the caller's frame and marks the thread so hs_thread_run
+// initializes the new frame on its first visit.
 // @retail 0x2099f0
 void hs_thread_evaluate_expression(long thread_index, long *result, long expression_index)
 {
@@ -2087,20 +2091,20 @@ static inline long *hs_frame_allocate_value(long thread_index)
 void __stdcall hs_evaluate_select_conditional_branch(short function_index, long thread_index, bool initialize)
 {
 	s_hs_frame *const *frame_reference = &hs_thread_get(thread_index)->frame;
-	long *condition = hs_frame_allocate_value(thread_index);
+	script_value *condition = (script_value *)hs_frame_allocate_value(thread_index);
 	long *branch = hs_frame_allocate_value(thread_index);
 	long *value = hs_frame_allocate_value(thread_index);
 	if (initialize)
 	{
-		*condition = 0;
+		condition->long_integer = 0;
 		*branch = NONE;
 		s_hs_expression_node *expression = hs_expression_get((*frame_reference)->expression_node_index);
 		s_hs_expression_node *name = hs_expression_get(expression->value);
-		hs_thread_evaluate_expression(thread_index, condition, name->next_node_index);
+		hs_thread_evaluate_expression(thread_index, &condition->long_integer, name->next_node_index);
 	}
 	else if (*branch == NONE)
 	{
-		if (*(bool *)condition)
+		if (condition->boolean)
 		{
 			s_hs_expression_node *expression = hs_expression_get((*frame_reference)->expression_node_index);
 			s_hs_expression_node *name = hs_expression_get(expression->value);
@@ -2136,6 +2140,7 @@ extern s_hs_builtin_signature const g_hs_conditional_branch_signature =
 // @retail 0x208310
 void __stdcall hs_evaluate_combine_numeric_operands(short function_index, long thread_index, bool initialize)
 {
+	// The frame keeps the running result across nested calls.
 	s_hs_frame *const *frame_reference = &hs_thread_get(thread_index)->frame;
 	s_hs_frame *frame = *frame_reference;
 	short *count = (short *)((byte *)frame + offsetof(s_hs_frame, data) + frame->size);
@@ -2182,6 +2187,7 @@ void __stdcall hs_evaluate_combine_numeric_operands(short function_index, long t
 		}
 		(*count)++;
 	}
+	// Even a constant enters the calculation on the next visit.
 	if (*next != NONE)
 	{
 		hs_thread_evaluate_expression(thread_index, (long *)value, *next);
@@ -2226,7 +2232,7 @@ void __stdcall hs_evaluate_and_or(short function_index, long thread_index, bool 
 {
 	s_hs_thread *thread = hs_thread_get(thread_index);
 	long *next = hs_frame_allocate_value(thread_index);
-	long *value = hs_frame_allocate_value(thread_index);
+	script_value *value = (script_value *)hs_frame_allocate_value(thread_index);
 	s_hs_frame *frame = hs_thread_get(thread_index)->frame;
 	bool *result = (bool *)((byte *)frame + offsetof(s_hs_frame, data) + frame->size);
 	frame->size++;
@@ -2240,7 +2246,7 @@ void __stdcall hs_evaluate_and_or(short function_index, long thread_index, bool 
 	}
 	else
 	{
-		bool operand = *(bool *)value;
+		bool operand = value->boolean;
 		if (conjunction)
 			*result = *result && operand;
 		else
@@ -2248,7 +2254,7 @@ void __stdcall hs_evaluate_and_or(short function_index, long thread_index, bool 
 	}
 	if (*next != NONE && *result == conjunction)
 	{
-		hs_thread_evaluate_expression(thread_index, value, *next);
+		hs_thread_evaluate_expression(thread_index, &value->long_integer, *next);
 		*next = hs_expression_get(*next)->next_node_index;
 	}
 	else
@@ -2278,21 +2284,23 @@ extern s_hs_builtin_signature const g_hs_logical_or_signature =
 void __stdcall hs_evaluate_delay_script_thread(short function_index, long thread_index, bool initialize)
 {
 	s_hs_frame *const *frame_reference = &hs_thread_get(thread_index)->frame;
-	long *delay = hs_frame_allocate_value(thread_index);
-	long *script = hs_frame_allocate_value(thread_index);
+	script_value *delay = (script_value *)hs_frame_allocate_value(thread_index);
+	script_value *script = (script_value *)hs_frame_allocate_value(thread_index);
 	s_hs_frame *frame = hs_thread_get(thread_index)->frame;
 	short *state = (short *)((byte *)frame + offsetof(s_hs_frame, data) + frame->size);
 	frame->size += sizeof(short);
 	long target_thread_index = thread_index;
+	// The first visit starts the delay expression.
 	if (initialize)
 	{
 		s_hs_expression_node *expression = hs_expression_get((*frame_reference)->expression_node_index);
 		s_hs_expression_node *name = hs_expression_get(expression->value);
-		hs_thread_evaluate_expression(thread_index, delay, name->next_node_index);
+		hs_thread_evaluate_expression(thread_index, &delay->long_integer, name->next_node_index);
 		*state = _hs_delay_read_script;
 	}
 	else
 	{
+		// A named target takes one more visit.
 		if (*state == _hs_delay_read_script)
 		{
 			s_hs_expression_node *expression = hs_expression_get((*frame_reference)->expression_node_index);
@@ -2302,24 +2310,26 @@ void __stdcall hs_evaluate_delay_script_thread(short function_index, long thread
 			*state = _hs_delay_apply;
 			if (script_expression != NONE)
 			{
-				hs_thread_evaluate_expression(thread_index, script, script_expression);
+				hs_thread_evaluate_expression(thread_index, &script->long_integer, script_expression);
 				return;
 			}
-			*script = NONE;
+			script->long_integer = NONE;
 		}
 		if (*state != _hs_delay_read_script)
 		{
-			if (*(short *)script != NONE)
-				target_thread_index = hs_thread_for_script(*(short *)script);
+			if (script->short_integer != NONE)
+				target_thread_index = hs_thread_for_script(script->short_integer);
 			long delay_value;
-			if (target_thread_index != NONE && (delay_value = *(short *)delay) >= 0)
+			if (target_thread_index != NONE && (delay_value = delay->short_integer) >= 0)
 			{
+				// The game rounds the delay to whole ticks.
 				real seconds = (real)delay_value * k_hs_seconds_per_delay_unit;
 				long ticks = real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
 				if (ticks > 0)
 				{
 					s_hs_thread *thread = hs_thread_get(target_thread_index);
 					long until = g_game_time_globals->game_time + ticks;
+					// A delay cannot restart a finished script.
 					if (thread->sleep_until != k_hs_thread_finished)
 					{
 						if (target_thread_index != thread_index && !(thread->flags & _hs_thread_flag_sleep_overridden))
@@ -2348,16 +2358,15 @@ PRIVATE inline long hs_delay_ticks(long delay)
 	return real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
 }
 
-// The usage string lists only the condition and polling interval. A third argument sets a timeout.
-// Both times are in thirtieths of a second. The default is to poll once a second with no timeout.
-// After starting a test the thread schedules its next visit at least one tick later, up to the deadline.
-// It checks the result on the next visit, even if the test returned true immediately.
+// Polls a condition until it becomes true or the optional timeout expires. The interval and timeout
+// use thirtieths of a second and default to one second between tests with no timeout.
+// The thread checks each result on its next visit, even if the test returned true immediately.
 // @retail 0x2089b0
 void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_index, bool initialize)
 {
 	s_hs_thread *thread = hs_thread_get(thread_index);
-	long *condition = hs_frame_allocate_value(thread_index);
-	long *interval = hs_frame_allocate_value(thread_index);
+	script_value *condition = (script_value *)hs_frame_allocate_value(thread_index);
+	script_value *interval = (script_value *)hs_frame_allocate_value(thread_index);
 	long *timeout = hs_frame_allocate_value(thread_index);
 	long *start = hs_frame_allocate_value(thread_index);
 	s_hs_frame *frame = hs_thread_get(thread_index)->frame;
@@ -2369,15 +2378,15 @@ void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_
 	long interval_node_index = test->next_node_index;
 	if (initialize)
 	{
-		// Start the timeout before evaluating either optional argument.
-		*(bool *)condition = false;
+		// The timeout starts before either optional argument is evaluated.
+		condition->boolean = false;
 		*start = g_game_time_globals->game_time;
 		*state = _hs_wait_read_timeout;
-		*(short *)interval = k_hs_default_poll_interval;
+		interval->short_integer = k_hs_default_poll_interval;
 		*timeout = NONE;
 		if (interval_node_index != NONE)
 		{
-			hs_thread_evaluate_expression(thread_index, interval, interval_node_index);
+			hs_thread_evaluate_expression(thread_index, &interval->long_integer, interval_node_index);
 			return;
 		}
 	}
@@ -2399,16 +2408,16 @@ void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_
 	long duration = NONE;
 	if (*timeout != NONE)
 		duration = hs_delay_ticks(*timeout);
-	if (*(bool *)condition || (duration != NONE && g_game_time_globals->game_time >= *start + duration))
+	if (condition->boolean || (duration != NONE && g_game_time_globals->game_time >= *start + duration))
 		hs_thread_return_value(thread_index, 0);
 	else
 	{
 		expression = hs_expression_get(thread->frame->expression_node_index);
 		name = hs_expression_get(expression->value);
-		hs_thread_evaluate_expression(thread_index, condition, name->next_node_index);
+		hs_thread_evaluate_expression(thread_index, &condition->long_integer, name->next_node_index);
 
-		// Wake at the earlier of the next poll and the deadline.
-		long ticks = hs_delay_ticks(*(short *)interval);
+		// The thread wakes at the next poll or the deadline, whichever comes first.
+		long ticks = hs_delay_ticks(interval->short_integer);
 		thread->sleep_until = g_game_time_globals->game_time + (ticks < 1 ? 1 : ticks);
 		if (duration != NONE)
 			thread->sleep_until = *start + duration > thread->sleep_until ? thread->sleep_until : *start + duration;
@@ -2629,9 +2638,8 @@ void hs_thread_run(long thread_index)
 	g_hs_running_thread_index = NONE;
 }
 
-// The caller gets NONE if evaluation cannot start. If the expression sleeps before returning,
-// the caller gets the zero left in the result slot by record_pool_allocate.
-// The temporary thread is released in either case once allocated.
+// Evaluates an expression on a temporary thread and releases the thread without waiting for it to wake.
+// Returns NONE if evaluation cannot start or zero if the expression sleeps before returning a value.
 // @retail 0x209490
 long hs_evaluate_expression_immediately(long expression_index)
 {
@@ -2719,7 +2727,7 @@ extern s_hs_builtin_signature const g_hs_assignment_signature =
 
 extern long g_loaded_scenario_datum;
 
-// The scheduler starts empty on a distributed client or when no scenario is loaded.
+// Starts the script scheduler for the map. On a distributed client or without a scenario it starts empty.
 // Otherwise one thread evaluates the globals in order before startup, dormant and continuous scripts get threads.
 // @retail 0x2090a0
 void hs_scheduler_map_begin(void)
@@ -2779,9 +2787,9 @@ void hs_scheduler_map_begin(void)
 	}
 }
 
-// A constant or global returns its value immediately. A call returns NONE even if it finishes
-// on its first run. Only verbose expressions format values. If this starts the scheduler,
-// it also stops it before returning.
+// Starts a thread to evaluate an expression. A constant or global returns its value immediately.
+// A call returns NONE even if it finishes on its first run. Only verbose expressions format values.
+// If this starts the scheduler, it also stops it before returning.
 // @retail 0x2093d0
 long __stdcall hs_start_expression_thread(long expression_index, bool verbose)
 {
@@ -2872,9 +2880,9 @@ extern s_hs_builtin_signature const g_hs_verbose_expression_signature =
 	_hs_type_void, k_hs_signature_with_usage, hs_evaluate_verbose_expression, g_hs_usage_expression, 0, { 0 }
 };
 
-// _hs_object_referenced_bit, set by hs_global_commit_value, tells the interpreter to check globals
-// for the deleted object. Direct references become NONE. Each list global drops the first matching
-// entry. If that empties the list, the interpreter frees it and sets the global to NONE.
+// Removes references to a deleted object from script globals if hs_global_commit_value marked the object.
+// Direct references become NONE. Each list global drops the first matching entry.
+// If that empties the list, the interpreter frees it and sets the global to NONE.
 // @retail 0x2095e0
 void __stdcall hs_on_object_deleted(long object_index)
 {
@@ -2890,13 +2898,13 @@ void __stdcall hs_on_object_deleted(long object_index)
 		globals.iterator.index = NONE;
 		while ((globals.value = (s_hs_global_value *)data_iterator_next_inlined(&globals.iterator)) != NULL)
 		{
-			// Recover the global index and its external bit from the pool slot.
+			// The pool slot gives the global index and its external bit.
 			bool external = (short)globals.iterator.datum_index < k_hs_engine_global_count;
 			long index = globals.iterator.datum_index;
 			if (!external)
 				index -= k_hs_engine_global_count;
 			short global_index = (index & k_hs_global_index_mask) | (external ? k_hs_external_global_flag : 0);
-			// Byte addressing keeps the scenario type load at two bytes.
+			// Byte addressing keeps the scenario type load at two bytes to match the original's code.
 			short type = (global_index & k_hs_external_global_flag) ?
 				g_hs_builtin_global_lookup_table[global_index & k_hs_global_index_mask]->type :
 				*(short *)(g_scenario->global_data + (global_index & k_hs_global_index_mask) * (long)sizeof(s_hs_global) +
@@ -2922,11 +2930,11 @@ void __stdcall hs_on_object_deleted(long object_index)
 				{
 					if (list_index != NONE)
 					{
-						// Indexing the typed array changes the generated address calculation.
+						// The list address uses byte arithmetic to match the original's code.
 						byte *list = g_object_list_headers->data +
 							(list_index & k_record_pool_index_mask) * (long)sizeof(s_script_object_list);
 
-						// Keep a list that still has other members.
+						// A list with other members stays in use.
 						if (*(short *)(list + (long)offsetof(s_script_object_list, count)) != 0)
 							continue;
 						reference_list_free(g_object_list_references,

@@ -7,8 +7,9 @@
 // The deleting destructor returns the world's storage to the allocator with tag 0x2a.
 // @retail 0x3110d0 deleting c_havok_world
 
-// The game supplies one tick in seconds and its reciprocal. During teardown, havok_objects_detach_all
-// supplies a final 0.01-second step. The collision pass prepares the input for integration.
+// Advances the physics world by detecting collisions and then integrating the islands.
+// The collision pass prepares the input for integration. The game normally supplies one tick
+// in seconds and its reciprocal. During teardown, havok_objects_detach_all supplies a final short step.
 // @retail 0x311100
 void c_havok_world_stepper::havok_world_simulate_step(s_havok_step_timing const *timing)
 {

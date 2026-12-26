@@ -6,6 +6,7 @@
 #include "globals.h"
 #include "object_bounds.h"
 
+// Gives the center and radius of an object's bounding sphere to the HUD waypoint and shadow routines.
 // The caller receives the raw bits of the floating-point radius.
 // @retail 0x30c60
 void object_center_and_radius(dword object_index, point3f *center, long *radius_bits)

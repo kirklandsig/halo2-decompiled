@@ -7,7 +7,7 @@
 #include "object_datum.h"
 #include "object_tag_definitions.h"
 
-// A definition can keep the shadow off even when the caller asks to enable it.
+// Turns an object's shadow off or on. The object's definition can keep it off even when asked to enable it.
 // @retail 0xb9d70
 void object_set_shadow_disabled(long object_index, bool disabled)
 {

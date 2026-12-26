@@ -9,8 +9,8 @@
 #include "player_datum.h"
 #include "unit_record.h"
 
-// Walking is a physics mode. Standing still counts, as can a brief loss of ground contact
-// before biped_is_airborne's delay expires.
+// Tests whether the player's biped is on foot, in walking mode and not airborne.
+// Standing still counts, as can a brief loss of ground contact before biped_is_airborne's delay expires.
 // @retail 0x150380
 byte player_is_walking(long player_index)
 {

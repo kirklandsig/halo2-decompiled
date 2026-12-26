@@ -118,9 +118,9 @@ static __forceinline void decode_direction(long index, vector3f *direction)
 	direction->k = z * face->axes[2].k + y * face->axes[1].k + x * face->axes[0].k + face->origin.k;
 }
 
-// A single set bit represents straight up if each up component differs from world up by less than
-// 0.0001. Otherwise a clear bit precedes the direction index. The roll angle uses 254 steps per turn
-// and locates forward around the up axis as the reader will unpack it.
+// Writes an orientation as the up axis and the angle of forward around it. A single set bit stands for
+// world up when each component is within k_real_epsilon of it. Otherwise a clear bit precedes the direction
+// index. The angle is measured around the up axis as the reader will unpack it.
 // @retail 0x194d30
 void bitstream_write_forward_and_up(s_bitstream *stream, vector3f const *forward, vector3f const *up)
 {
@@ -172,9 +172,9 @@ void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, rea
 		*out = *g_real_math_zero_vector3d;
 }
 
-// Two lengths below lo always match. Otherwise the directions must pass quantized_equal and the unclamped lengths
-// must differ by less than one logarithmic step. If only one length is below lo,
-// the other must also be within one step of lo.
+// Tells whether two vectors agree within the precision of the direction and length encoding. Two lengths below
+// lo always match. Otherwise the directions must pass quantized_equal and the unclamped lengths must differ by
+// less than one logarithmic step. If only one length is below lo, the other must also be within one step of lo.
 // @retail 0x195370
 bool __fastcall vectors_match_when_encoded(vector3f const *first, vector3f const *second,
 	real lo, real hi, long length_bits)

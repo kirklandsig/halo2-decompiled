@@ -21,9 +21,9 @@ enum
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-/* All four corners use the same packed ARGB color and sample the top left of the second
-   image in the render globals' default bitmap tag. A loaded scenario must supply that tag.
-   Drawing requires a screen view. */
+/* Fills a screen rectangle with the supplied packed ARGB color. Drawing requires a screen view
+   and a loaded scenario. All four corners sample the top left of the second image in the
+   render globals' default bitmap tag. */
 // @retail 0x13c050
 void interface_rectangle_fill(short_rectangle2d const *bounds, dword color)
 {

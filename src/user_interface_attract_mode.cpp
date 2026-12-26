@@ -91,7 +91,7 @@ bool attract_mode_movie_path_by_type(long type, char *path)
 	}
 }
 
-/* The random draw advances the seed even though it always selects _disc_movie_attract.
+/* Starts the attract movie. The random draw advances the seed even though it always selects _disc_movie_attract.
    If the movie does not open, the idle time starts again. */
 // @retail 0x223a21
 void attract_mode_play_movie(void)

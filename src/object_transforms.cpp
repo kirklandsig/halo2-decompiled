@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Object placement and animation determine where an object and its nodes are in the world.
    Cluster records let the game find nearby objects. This file also sets initial placement values,
-   updates velocities and configures the two scripted lights. */
+   updates velocities and configures the two scripted lights. Start at object_nodes_build_from_pose, at the end. */
 
 #include "angles.h"
 #include "object_kinds.h"
@@ -60,6 +60,7 @@
 #include "havok_components.h"
 #include "object_base_type.h"
 #include "simulation_object_state.h"
+#include "scenario_object_placement.h"
 
 // The renderer applies the animation overlays of one unit at a time to this copy of its node transforms. The
 // unit's stored pose stays unchanged.
@@ -152,7 +153,7 @@ void object_store_velocities(long object_index, vector3f const *linear_velocity,
 // @retail 0xb8820
 long objects_are_connected_to_map()
 {
-	if (g_object_globals && *(byte *)g_object_globals)
+	if (g_object_globals && g_object_globals->structure_loaded)
 		return 1;
 	return 0;
 }
@@ -377,12 +378,6 @@ void object_placement_set_defaults(void *placement_data, long tag_index, long ob
 	placement->has_location = 0;
 }
 
-struct s_level_object_list
-{
-	long count;
-	byte *elements;
-};
-
 /* where a placement in the scenario holds its identifier */
 enum { k_scenario_object_identifier_offset = 0x28 };
 
@@ -400,7 +395,7 @@ void *__stdcall scenario_find_placed_object(s_placement_identifier const *identi
 		if (g_object_type_definition_table[type]->scenario_datums_offset != NONE)
 		{
 			long size = g_object_type_definition_table[type]->scenario_datum_size;
-			s_level_object_list *block = (s_level_object_list *)((byte *)g_scenario +
+			s_scenario_block *block = (s_scenario_block *)((byte *)g_scenario +
 				g_object_type_definition_table[type]->scenario_datums_offset);
 			for (long i = 0; i < block->count; i++)
 			{
@@ -456,12 +451,14 @@ void object_build_root_matrix(point3f const *position, vector3f const *forward, 
 	rotation.position.x = 0.0f;
 	rotation.position.y = 0.0f;
 	rotation.position.z = 0.0f;
+	// Mirroring reverses only the object's left axis.
 	if (mirrored)
 	{
 		rotation.left.i = 0.0f - rotation.left.i;
 		rotation.left.j = 0.0f - rotation.left.j;
 		rotation.left.k = 0.0f - rotation.left.k;
 	}
+	// The object's scale leaves its offset unchanged.
 	if (scale != 1.0f)
 	{
 		temporary.scale = scale;
@@ -479,6 +476,7 @@ void object_build_root_matrix(point3f const *position, vector3f const *forward, 
 		temporary.position.z = 0.0f;
 		matrix4x3_concatenate(&rotation, &temporary, &rotation);
 	}
+	// Only the offset inherits the parent's scale.
 	if (parent)
 	{
 		if (parent->scale != 1.0f || parent_mirrored)
@@ -561,6 +559,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 				if (g_object_masks_storage.marks[index] == g_object_masks_storage.stamp)
 					continue;
 				g_object_masks_storage.marks[index] = g_object_masks_storage.stamp;
+				// An object's center can lie outside the search sphere.
 				real combined = record->radius + radius;
 				real dx = record->center.x - position->x;
 				real dy = record->center.y - position->y;
@@ -577,6 +576,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 				}
 			}
 		}
+		// Objects that cannot collide still count when their spheres touch.
 		if (mask & k_search_noncollidable_objects_flag)
 		{
 			s_object_cluster_reference *record = 0;
@@ -681,7 +681,6 @@ void __stdcall object_apply_function_animations(long object_index, s_render_mode
 	}
 }
 
-
 // Turns an object's node matrices back into orientations relative to each node's parent, so that an animation
 // can go on from where physics left the nodes. node_mask is a bit vector of the nodes to do; 0 means all.
 // @retail 0xbfa40
@@ -694,7 +693,7 @@ void object_orientations_from_matrices(long object_index, long node_mask)
 	long model_index = definition->model_tag_index;
 	if (model_index == NONE)
 		return;
-	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
+	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 	if (model->render_model_index == NONE)
 		return;
 	transform4x3f *parent = 0;
@@ -768,7 +767,6 @@ void object_sample_animation_pose(long object_index, s_render_model_default_node
 	}
 }
 
-
 // Applies an impulse through the root of the attachment chain. Both objects need physics components.
 // Only a hit on the main body causes this function to wake the owner and store both velocities.
 // @retail 0xb7880
@@ -789,7 +787,6 @@ void __stdcall object_apply_impulse(long object_index, long node_index, point3f 
 		object->angular_velocity = angular;
 	}
 }
-
 
 // Moves an object. A NULL point keeps the position. A NULL forward keeps both axes, otherwise up must also be supplied.
 // A rejected position marks the object for deletion, except on a distributed client with a replication entity.
@@ -833,8 +830,6 @@ inline void object_set_position_and_axes(long object_index, point3f const *point
 	object_wake_with_parents(object_index);
 }
 
-
-
 // Returns the node matrices for drawing. Each byte of region_sections selects a section for one model region
 // (0xff for none). If a selected section needs deferred nodes, the whole deferred set is sampled.
 // Unit overlays use a copy in g_matrices_storage. Without overlays, updates go into input_matrices.
@@ -851,11 +846,11 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 		long model_index = definition->model_tag_index;
 		if (model_index != NONE)
 		{
-			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
+			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 			s_animation_state *state = (s_animation_state *)((byte *)object + object->animation_state_offset);
 			long node_count = object->orientations_size / sizeof(rigid_transform_scaled);
 			s_render_model_tag_view *render_model =
-				(s_render_model_tag_view *)g_tag_instances[model->render_model_index & k_model_tag_index_mask].bytes;
+				(s_render_model_tag_view *)g_tag_instances[model->render_model_index & k_tag_index_mask].bytes;
 			rigid_transform_scaled *object_orientations = (rigid_transform_scaled *)((byte *)object + object->orientations_offset);
 			bool sample = false;
 			dword mask[k_animation_node_mask_words];
@@ -885,6 +880,7 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 					final_matrices = input_matrices;
 				}
 			}
+			// Speech and other overlays add their nodes to the mask.
 			if (((1 << header->type) & k_object_unit_mask) &&
 				(unit_animation_periodic_layer_active(object_index) || unit_animation_channel_blend_active(object_index)))
 			{
@@ -898,6 +894,7 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 				final_matrices = g_matrices_storage.matrices;
 				orientations = g_orientations_storage.orientations;
 			}
+			// Each marked child takes its place relative to its parent.
 			if (matrices && orientations)
 			{
 				for (long node = 1; node < node_count; ++node)
@@ -911,6 +908,7 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 				}
 				result = matrices;
 			}
+			// Eye movement uses the original deferred node mask.
 			if (final_matrices && ((1 << header->type) & k_object_unit_mask))
 				unit_eyes_look_at_target(object_index, model->deferred_node_mask, node_count, (transform4x3f *)final_matrices);
 		}
@@ -939,7 +937,6 @@ void __stdcall scripted_lighting_set_secondary_light(real pitch, real yaw, real 
 	vector3f_negate(&lighting->secondary_direction, &lighting->secondary_direction);
 	real_point3d_set((point3f *)&lighting->secondary_color, red, green, blue);
 }
-
 
 // Sets the first light of the scripted lighting in the same way. Shadows fall in its direction.
 // @retail 0xbbfc0
@@ -1030,13 +1027,13 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 	long render_index = NONE;
 	if (model_index != NONE)
 	{
-		model = (s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
+		model = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 		render_index = model->render_model_index;
 	}
 	if (render_index != NONE)
 	{
 		s_render_model_tag_view *render_model =
-			(s_render_model_tag_view *)g_tag_instances[render_index & k_model_tag_index_mask].bytes;
+			(s_render_model_tag_view *)g_tag_instances[render_index & k_tag_index_mask].bytes;
 		transform4x3f const *parent = 0;
 		bool parent_mirrored = false;
 		bool root_absolute = false;

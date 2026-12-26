@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* The friends and clan lists share a presence task, with a separate group for each list.
-   The menus also look up players' clan names through a cache that handles one request at a time. */
+/* Watches what friends and clan members are doing online and caches players' clan names for the menus.
+   The lists share a presence task, with a separate group for each list. The clan name cache handles
+   one request at a time. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -27,8 +28,8 @@ static inline dword presence_cache_time(void)
 	return g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 }
 
-// Cache the first clan as soon as results arrive.
-// A failed task or an empty list leaves a cached answer with an empty name and a clan ID of zero.
+// Updates the clan name cache with the user's first clan as soon as results arrive, then tries the next
+// queued user. A failed task or an empty list leaves a cached answer with an empty name and a clan ID of zero.
 // @retail 0x8bf70
 void clan_name_cache_update(s_clan_name_cache *cache)
 {
@@ -104,22 +105,20 @@ void clan_name_cache_update(s_clan_name_cache *cache)
 	}
 }
 
-// Returns true for a cached answer, even one with no clan. With allow_stale, any age is valid and no
-// lookup is queued. Otherwise an expired answer is queued for refresh, and a new user takes the oldest
-// free or completed entry if one is available. Queued and pending lookups return false.
-// The search compares only the 64-bit user ID, but queuing a user and returning a team copy full XUIDs.
-// On failure the name is empty and team_id is untouched.
+// Looks up a user's clan name and ID in the cache. Returns true even for a cached answer with no clan.
+// With allow_stale, accepts any age and queues nothing. Otherwise tries to queue missing or expired answers.
+// A false return leaves the name empty and team_id untouched.
 // @retail 0x8c150
-bool __stdcall clan_name_cache_find_team(void *cache, long allow_stale, const XUID *user_id,
-	void *name, XUID *team_id)
+bool __stdcall clan_name_cache_find_team(s_clan_name_cache *cache, long allow_stale, const XUID *user_id,
+	wchar_t *name, XUID *team_id)
 {
-	s_clan_name_cache_entry *entries = (s_clan_name_cache_entry *)cache;
+	s_clan_name_cache_entry *entries = cache->entries;
 	bool user_in_cache = false;
 	bool answer_available = false;
 	s_clan_name_cache_entry *oldest = 0;
-	*(wchar_t *)name = 0;
+	name[0] = 0;
 
-	// While searching, remember a slot that can be reused without losing a request.
+	// Only free and completed slots can be reused without losing a request.
 	long i = 0;
 	do
 	{
@@ -142,8 +141,8 @@ bool __stdcall clan_name_cache_find_team(void *cache, long allow_stale, const XU
 						break;
 					}
 				}
-				wcsncpy((wchar_t *)name, entry->name, k_clan_name_length - 1);
-				((wchar_t *)name)[k_clan_name_length - 1] = 0;
+				wcsncpy(name, entry->name, k_clan_name_length - 1);
+				name[k_clan_name_length - 1] = 0;
 				*team_id = entry->team;
 				answer_available = true;
 			}

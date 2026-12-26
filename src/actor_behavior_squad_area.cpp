@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Move between firing positions in the areas assigned to the squad.
+// The squad area behavior moves an actor between firing positions in the areas assigned to its squad.
+// Several behaviors share the callback here that always tells them to continue.
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
@@ -23,6 +24,7 @@ enum
 #define k_pursuit_arrival_distance 1.2f
 #define k_squad_vehicle_speed 0.6f
 
+// Gives the squad area behavior minimum priority when the actor's squad has an area it can use.
 // @retail 0x1bcc90
 short __stdcall actor_behavior_squad_area_priority(long actor_index)
 {
@@ -36,10 +38,9 @@ short __stdcall actor_behavior_squad_area_priority(long actor_index)
 	return result;
 }
 
-// Remember positions the actor reaches so it can try a different one next time.
-// Taking another actor's position stops that actor first.
-// Only a search that selects no position fails this callback. If movement cannot start, remember the candidate
-// immediately in a vehicle, or once the path exclusion mask exceeds the limit on foot.
+// Looks for the next firing position in the squad's areas and tries to move the actor there.
+// Returns false only if the search finds no position. If movement cannot start, the actor remembers the
+// candidate immediately in a vehicle, or once the path exclusion mask exceeds the limit on foot.
 // @retail 0x1bcd00
 bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 {
@@ -90,6 +91,7 @@ bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 	return result;
 }
 
+// Allows the actor to pass through its goal and play idle animations, and slows it down in a vehicle.
 // @retail 0x1bce80
 void __stdcall actor_behavior_squad_area_control(long actor_index, s_slot *slot)
 {

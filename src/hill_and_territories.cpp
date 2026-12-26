@@ -173,6 +173,7 @@ struct s_hill_state
 	point3f colors[k_hill_color_count];
 };
 
+CHECK_OFFSET(s_hill_polygon, center, 0x164);
 CHECK_SIZE(s_hill_state, 0x1dc);
 CHECK_OFFSET(s_hill_state, hill_index, 0x1a0);
 CHECK_OFFSET(s_hill_state, time_to_move, 0x1a4);
@@ -526,18 +527,18 @@ void hill_build_polygon(s_hill_polygon *hill, long hill_index)
 
 	// Average the outline markers to find the hill center.
 	count = hill->count;
-	*(point3f *)&hill->center_x = *g_real_math_origin3d;
+	hill->center = *g_real_math_origin3d;
 	if (count > 0)
 	{
 		for (i = 0; i != count; i++)
 		{
-			hill->center_x = points[i].x + hill->center_x;
-			hill->center_y = points[i].y + hill->center_y;
-			hill->center_z = points[i].z + hill->center_z;
+			hill->center.x = points[i].x + hill->center.x;
+			hill->center.y = points[i].y + hill->center.y;
+			hill->center.z = points[i].z + hill->center.z;
 		}
 	}
 	real scale = 1.0f / (real)count;
-	point3f *center = (point3f *)&hill->center_x;
+	point3f *center = &hill->center;
 	center->x = center->x * scale;
 	center->y = center->y * scale;
 	center->z = center->z * scale;
@@ -559,8 +560,8 @@ void hill_build_polygon(s_hill_polygon *hill, long hill_index)
 	hill->radius = (real)sqrt(hill->radius);
 
 	// Bound the height from the outline markers and any height-bound markers.
-	hill->z_min = hill->center_z;
-	hill->z_max = hill->center_z;
+	hill->z_min = hill->center.z;
+	hill->z_max = hill->center.z;
 	count = hill->count;
 	if (count > 0)
 	{
@@ -597,9 +598,9 @@ void hill_build_polygon(s_hill_polygon *hill, long hill_index)
 	hill->z_max += k_hill_height_padding_above;
 }
 
-/* Divide the vertices among pairs of outline markers. An unpaired marker drops out.
-   Fewer than four matches leave the previous count in place and can rebuild the hill with mixed marker IDs.
-   Only NONE clears it. */
+/* Builds the hill boundary from pairs of outline markers, dropping an unpaired marker.
+   Too few matches leave the previous count in place and can rebuild the hill with mixed marker IDs.
+   Only NONE clears the count. */
 // @retail 0x2bdc70
 void s_hill_polygon::hill_set(long hill_index)
 {
@@ -689,6 +690,7 @@ void hill_color(long player_index, s_color_bits *color)
 		long occupant = NONE;
 		s_player_iterator iterator;
 
+		// Each occupant counts as friendly or hostile to the viewer.
 		iterator.data = g_player_records;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
@@ -708,6 +710,7 @@ void hill_color(long player_index, s_color_bits *color)
 				}
 			}
 		}
+		// The viewer sees gray for both sides or neither.
 		if (friendly)
 		{
 			if (enemy)
@@ -721,6 +724,7 @@ void hill_color(long player_index, s_color_bits *color)
 			*color = *(s_color_bits *)g_color_rgb_gray;
 			return;
 		}
+		// In team games the last occupant supplies the color.
 		if (hill_is_team_game())
 		{
 			color3f team_color;
@@ -770,8 +774,8 @@ void hill_marker(long local_player, s_hill_polygon *hill)
 					real distance;
 
 					object_get_world_position(player->unit_index, &position);
-					dx = hill->center_x - position.x;
-					dy = hill->center_y - position.y;
+					dx = hill->center.x - position.x;
+					dy = hill->center.y - position.y;
 					distance = dx * dx;
 					distance += dy * dy;
 					distance = (real)sqrt(distance) / hill->radius - 1.0f;
@@ -801,7 +805,7 @@ void hill_marker(long local_player, s_hill_polygon *hill)
 		list.never_fades = 1;
 		list.has_border = 0;
 		list.label_index = k_hud_marker_label_index;
-		list.position = *(point3f *)&hill->center_x;
+		list.position = hill->center;
 		list.base_height = 0.0f;
 		list.maximum_lift = k_marker_default_maximum_lift;
 		list.screen_height_offset = 0.0f;
@@ -840,8 +844,8 @@ bool hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon)
 			object_get_world_position(player->unit_index, &position);
 			if (position.z >= polygon->z_min && polygon->z_max >= position.z)
 			{
-				real dx = polygon->center_x - position.x;
-				real dy = polygon->center_y - position.y;
+				real dx = polygon->center.x - position.x;
+				real dy = polygon->center.y - position.y;
 
 				real radius_squared = polygon->radius * polygon->radius;
 				real center_distance_squared = dx * dx;
@@ -1140,9 +1144,9 @@ void c_territories_game_engine::on_player_ready(long player_index)
 	game_engine_event_send_inline(&event);
 }
 
-/* The last matching cylinder wins where territories overlap, but crossing between matches
-   resets both timers each tick. Outside all cylinders, a player with a unit loses three ticks
-   of progress per tick. Reentering the previous territory alone keeps the remaining progress. */
+/* Tracks each player's current territory and reduces capture or neutralization progress outside it.
+   Where territories overlap, the last match wins and switching between matches resets both timers
+   each tick. Reentering the previous territory alone keeps the remaining progress. */
 // @retail 0x2bfc40
 void territories_update_players()
 {
@@ -1718,7 +1722,7 @@ void c_hill_game_engine::add_spawn_influences(long player_index, long list_point
 
 	if (count >= k_hill_minimum_markers && !(count & 1))
 	{
-		point3f const *point = (point3f const *)&g_hill_game_state->polygon.center_x;
+		point3f const *point = &g_hill_game_state->polygon.center;
 
 		spawn_influence_add_by_type(_spawn_hill_second, point, (s_spawn_influence_list *)list_pointer);
 		spawn_influence_add_by_type(_spawn_hill_first, point, (s_spawn_influence_list *)list_pointer);
@@ -1921,7 +1925,7 @@ void hill_queue_ring(s_hill_polygon *hill)
 	// The hill and Assault bomb sites share the ring material in the multiplayer globals.
 	render_queue_add_surface(_render_queue_view, constants->ring_material_index, NONE, k_hill_ring_screen_size,
 		(t_record_fill)render_queue_fill_surface_record, (dword)hill_on_ring_pass,
-		hill_on_ring_draw, (void *)NONE, (point3f *)&hill->center_x);
+		hill_on_ring_draw, (void *)NONE, &hill->center);
 }
 
 // Each team scores at whole seconds on its shared timer. Individuals use their own time inside.
@@ -2044,6 +2048,7 @@ void hill_update_scores()
 	}
 }
 
+// Draws the hill boundary in the viewing player's hill color for each material pass.
 // The colored band has a fixed height independent of the scoring volume.
 // @retail 0x2be5d0
 void __stdcall hill_on_ring_pass(long tag_index, long render_context, long group, long stage,
@@ -2058,6 +2063,6 @@ void __stdcall hill_on_ring_pass(long tag_index, long render_context, long group
 			player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
 		hill_color(player_index, &color);
 		hill_ring_draw(tag_index, group, stage, pass, sort_record, hill->vertices, k_hill_polygon_vertex_count,
-			(point3f *)&hill->center_x, hill->radius, hill->perimeter, (point3f *)&color, k_hill_ring_height);
+			&hill->center, hill->radius, hill->perimeter, (point3f *)&color, k_hill_ring_height);
 	}
 }

@@ -41,20 +41,14 @@ extern color3f const g_motion_sensor_blip_color_table[k_sensor_blip_type_count] 
 };
 
 /* the motion sensor's offset in pixels from the bottom left corner of the safe area, for each layout size */
-struct s_screen_offset
-{
-	short x;
-	short y;
-};
-
-extern s_screen_offset const g_new_hud_motion_sensor_offset_table[k_hud_layout_size_count] =
+extern short_point2d const g_new_hud_motion_sensor_offset_table[k_hud_layout_size_count] =
 	{ { 41, -42 }, { 31, -31 }, { 31, -31 } };
 
 /* The original puts no function in line from here on. */
 #pragma inline_depth(0)
 
-// While textures or text are loading, the HUD draws the last fully loaded status for this player.
-// The current zoom step still determines whether to hide the motion sensor.
+// Draws the local player's HUD for the current view. While textures or text are loading, it draws the last
+// fully loaded status but still uses the current zoom step to decide whether to hide the motion sensor.
 // Hiding the HUD clears the saved status.
 // @retail 0x13954b standard
 void new_hud_render_current_view(void)
@@ -69,7 +63,7 @@ void new_hud_render_current_view(void)
 		if (!game_engine_is_active() || game_engine_can_draw_hud(player_index))
 		{
 			s_hud_player_status status;
-			hud_player_status_build((byte *)&status, user_index);
+			hud_player_status_build(&status, user_index);
 			if (new_hud_status_is_loaded(user_index, (byte *)&status))
 			{
 				new_hud_status_draw(user_index, (byte *)&status);

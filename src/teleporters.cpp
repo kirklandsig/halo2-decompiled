@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* A matching pair of entrance and exit markers makes a teleporter. A blocked exit triggers a
-   message. A successful trip starts the recharge timer. */
+/* The multiplayer teleporters take players on foot from an entrance marker to its matching exit.
+   A blocked exit triggers a message. A successful trip starts the recharge timer. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -103,7 +103,7 @@ void teleporters_initialize()
 /* The entrance radius is half a world unit. Distance tests use its square. */
 real const g_teleporter_entrance_radius_squared = 0.25f;
 
-// Only ready entrances mark players on foot.
+// Marks players on foot within the entrance radius unless the teleporter is recharging.
 // @retail 0x19ce10
 void teleporter_mark_players_near_entrance(s_teleporter *teleporter)
 {
@@ -183,9 +183,9 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 	return blocked;
 }
 
-/* Only the nearest player on foot gets a turn. If still barred, that player holds up the others.
-   The turn follows the difference in marker angles. A blocked exit triggers a message on the first tick,
-   then skips four seconds of blocked ticks before the next message, even if the nearest player changes. */
+/* Tries to teleport the nearest player on foot within the entrance radius. If still barred, that player
+   holds up the others. The player's heading changes by the difference in marker angles. A blocked exit
+   skips four seconds of blocked ticks between messages, even if the nearest player changes. */
 // @retail 0x19cf20
 void __stdcall teleporter_update(s_teleporter *teleporter)
 {

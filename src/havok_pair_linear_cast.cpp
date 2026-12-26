@@ -309,10 +309,12 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *first_bod
 	result.hit.set_normal(closest.hit.normal);
 	result.hit.take_point(closest.hit.position);
 	result.hit.set_distance(closest.hit.distance());
+	// Starting contacts still use the original tolerance.
 	if (closest.hit.distance() < input->header.tolerance && second_collector != 0)
 	{
 		second_collector->add_hit(&result);
 	}
+	// The sweep must close the gap along the normal.
 	float const approach = havok_pair_cast_dot3(closest.hit.normal, input->direction);
 	float const end_distance = closest.hit.distance() + approach;
 	if (end_distance > 0.0f)
@@ -323,6 +325,7 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *first_bod
 	{
 		return;
 	}
+	// Within cast tolerance, the first plane gives the hit fraction.
 	if (closest.hit.distance() <= input->header.config->tolerance)
 	{
 		if (closest.hit.distance() > 0.0f)
@@ -348,6 +351,7 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *first_bod
 		s_havok_placement_vectors moved(source);
 		s_havok_linear_cast_body moved_a(a, &moved);
 		moved_a.set_key(moved_a.parent->key, a->shape);
+		// Each estimate places the moving shape relative to its start.
 		for (int i = input->header.config->iterations - 1; i >= 0; i--)
 		{
 			moved_closest.reset();
@@ -360,6 +364,7 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *first_bod
 			{
 				return;
 			}
+			// The remaining travel must cover the new gap.
 			float const closing_distance = -moved_approach;
 			float const distance_already_closed = result.hit.distance() * closing_distance;
 			if (moved_closest.hit.distance() + distance_already_closed > closing_distance)
@@ -381,5 +386,6 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *first_bod
 			}
 		}
 	}
+	// The last estimate stands even when iterations run out.
 	collector->add_hit(&result);
 }

@@ -26,4 +26,12 @@ inline c_havok_allocator *havok_allocator()
 	return (c_havok_allocator *)g_havok_memory_allocator;
 }
 
+/* The allocator reclaims a block by the size that the object keeps after its virtual table. */
+struct s_havok_block_header
+{
+	void *vtable;
+	unsigned short allocation_size;
+	short reference_count;
+};
+
 #endif

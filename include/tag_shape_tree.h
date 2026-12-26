@@ -9,7 +9,7 @@
 #include "layout_checks.h"
 
 struct s_havok_bounds_transform;
-struct s_havok_local_bounds;
+struct s_havok_bounds;
 struct s_surface_key_array;
 struct c_query_transform;
 struct s_query_bounds;
@@ -45,7 +45,7 @@ struct c_physics_model_shape_tree : c_shape_tree_members
 	virtual long shape_kind() const { return k_havok_command_tree_kind; }
 
 	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance,
-		s_havok_local_bounds &bounds) const;
+		s_havok_bounds &bounds) const;
 
 	/* Return the largest dot product of direction with a corner of the local bounds.
 	   The direction need not have unit length. */

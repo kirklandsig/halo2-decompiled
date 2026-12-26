@@ -45,8 +45,8 @@ real particle_get_effect_scale(s_particle_datum const *particle)
 	return scale;
 }
 
-// Without a hit, use the particle's position and velocity with an upward normal.
-// A stationary particle points down.
+// Builds the effect markers from the impact. Without a hit, uses the particle's position and direction of
+// travel with an upward normal. A stationary particle points down.
 // @retail 0x246f10
 void particle_build_effect_markers(s_particle_datum const *particle, s_particle_impact const *impact, s_effect_marker *markers)
 {
@@ -97,8 +97,8 @@ void particle_spawn_effect(s_particle_datum const *particle, s_particle_impact c
 
 #pragma inline_depth(255)
 
-// Without an impact there is no material response. Use the particle's position for the level location.
-// The speed scales only the sounds of a material response.
+// Plays the material response for the surface the particle hit. Without an impact there is no response.
+// Uses the particle's position for the level location. The particle's speed scales only the sounds.
 // @retail 0x247070
 void particle_play_material_effects(s_particle_datum const *particle, s_particle_impact const *impact,
 	long particle_tag_index, long tag_index)

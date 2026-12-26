@@ -8,6 +8,7 @@
 #include "havok_capsule_capsule_queries.h"
 #include "havok_pair_linear_cast.h"
 
+// Registers the handlers for a pair of capsules with the collision dispatcher.
 // The linear cast uses the shared pair routine, which calls the registered closest points handler
 // at each step of the sweep.
 // @retail 0x2f42b0

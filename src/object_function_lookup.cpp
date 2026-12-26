@@ -12,10 +12,9 @@
 #include "object_interpolated_values.h"
 #include "object_function_evaluate.h"
 
-// Requires a live object index, even for constants.
-// Gets the value of an object's named function and returns whether it is on. A value that a script blends
-// comes first, then the constants 1 and 0, the values of the object's types and the functions of its
-// definition. An object that its parent's model variant created asks the parent for a name it does not have.
+// Gets an object's named function value and returns whether it is on. Requires a live object even for constants.
+// Checks script blends, constants, object types and the object's definition in that order.
+// An object created by its parent's model variant asks the parent for a name it does not have.
 // @retail 0xbab40
 bool __stdcall object_find_named_value(long object_index, long name, real *value)
 {

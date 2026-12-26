@@ -24,7 +24,6 @@
 #include "network_session_codecs.h"
 #include "record_pool.h"
 #include "network_session_leave_query.h"
-#include <stddef.h>
 
 /* The wait for a missing player uses the same network clock, in milliseconds, as the roster. */
 static inline long network_session_time_since(long time)
@@ -33,9 +32,9 @@ static inline long network_session_time_since(long time)
 	return now - time;
 }
 
-/* An unavailable host refuses the whole queue. Otherwise it handles requests without
-   reservations first. The client mode determines whether to hold the remaining requests,
-   refuse them all or admit the highest-scoring party and score the queue again. */
+/* Processes queued requests to join the session. An unavailable host refuses the whole queue.
+   Otherwise it handles requests without reservations first. The client mode determines whether
+   to hold the rest, refuse them or admit the highest-scoring party and score the queue again. */
 // @retail 0x6d4c0
 void __stdcall session_client_update_requests(void *session_client)
 {
@@ -60,7 +59,7 @@ void __stdcall session_client_update_requests(void *session_client)
 	while (request)
 	{
 		s_session_request *next = request->next;
-		if (!*(bool *)((byte *)request + offsetof(s_session_request, remote.reserves_places)))
+		if (!request->remote.reserves_places)
 		{
 			long count = request->remote.player_count;
 			long reason = _join_refusal_none;
@@ -78,9 +77,9 @@ void __stdcall session_client_update_requests(void *session_client)
 			else
 				reason = _join_refusal_no_players;
 			if (!reason)
-				reason = network_session_evaluate_join_request(client->session, (s_session_join_request *)&request->remote);
+				reason = network_session_evaluate_join_request(client->session, &request->remote);
 			network_session_reply_join_request(client->session, (long)request->sender_address,
-				(s_session_join_request *)&request->remote, reason);
+				&request->remote, reason);
 			session_client_remove_request(client, request);
 		}
 		request = next;
@@ -146,7 +145,7 @@ void __stdcall session_client_update_requests(void *session_client)
 				reason = _join_refusal_unavailable;
 			else if (!summary)
 				reason = _join_refusal_unavailable;
-			else if (*(long *)((byte *)request + offsetof(s_session_request, remote.details.join_type)) != _join_type_matchmaking)
+			else if (request->remote.details.join_type != _join_type_matchmaking)
 				reason = _join_refusal_not_from_search;
 			else if (request->remote.player_count > matchmaking_hopper_maximum_party_size(hopper))
 				reason = _join_refusal_unavailable;
@@ -160,11 +159,11 @@ void __stdcall session_client_update_requests(void *session_client)
 				session_summary_find_party_by_clan(summary, (XUID *)request->remote.details.common_group_id) != NONE)
 				reason = _join_refusal_group_already_listed;
 			else
-				reason = network_session_evaluate_join_request(client->session, (s_session_join_request *)&request->remote);
+				reason = network_session_evaluate_join_request(client->session, &request->remote);
 			if (reason)
 			{
 				network_session_reply_join_request(client->session, (long)request->sender_address,
-					(s_session_join_request *)&request->remote, reason);
+					&request->remote, reason);
 				session_client_remove_request(client, request);
 			}
 			else
@@ -201,11 +200,11 @@ void __stdcall session_client_update_requests(void *session_client)
 			/* The host tries to admit the machine even if publishing the updated roster fails. */
 			network_session_host_set_summary(client->session, &current);
 			network_session_reply_join_request(client->session, (long)best->sender_address,
-				(s_session_join_request *)&best->remote, _join_refusal_none);
+				&best->remote, _join_refusal_none);
 		}
 		else
 			network_session_reply_join_request(client->session, (long)best->sender_address,
-				(s_session_join_request *)&best->remote, _join_refusal_unavailable);
+				&best->remote, _join_refusal_unavailable);
 		session_client_remove_request(client, best);
 	}
 }

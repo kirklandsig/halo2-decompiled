@@ -32,19 +32,6 @@ enum { _vitality_body_depleted_bit = 2 };
 #define k_body_vitality_step 0.007874015718698502f
 #define k_shield_vitality_step 0.011811023578047752f
 
-/* Positions are clamped to the world bounds before comparison. */
-struct s_position_bounds
-{
-	byte unknown00[0x34];
-	real x_min;
-	real x_max;
-	real y_min;
-	real y_max;
-	real z_min;
-	real z_max;
-};
-
-CHECK_OFFSET(s_position_bounds, x_min, 0x34);
 CHECK_OFFSET(s_region_permutation_choice, damage_state, 1);
 
 // The object headers are indexed by byte offset to match the original's code.
@@ -81,6 +68,7 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 	s_object_common_datum *object = REPLICATED_OBJECT(object_index);
 	long changed = 0;
 
+	// Body depletion determines whether the object counts as dead.
 	if (flags & k_object_dead_flag)
 	{
 		bool body_depleted = (object->vitality_flags >> (long)_vitality_body_depleted_bit) & 1;
@@ -91,15 +79,17 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 		}
 	}
 
+	// Only unattached objects report their own position and orientation.
 	if (object->parent_index == NONE)
 	{
 		if (flags & k_object_position_flag)
 		{
-			s_position_bounds *bounds = (s_position_bounds *)g_loaded_level_section;
+			// Positions are clamped to the bounds of the world before comparison.
+			s_structure_bsp_tag *world = g_loaded_level_section;
 			point3f position;
-			position.x = PIN_REAL(object->position.x, bounds->x_min, bounds->x_max);
-			position.y = PIN_REAL(object->position.y, bounds->y_min, bounds->y_max);
-			position.z = PIN_REAL(object->position.z, bounds->z_min, bounds->z_max);
+			position.x = PIN_REAL(object->position.x, world->bounds[0].lo, world->bounds[0].hi);
+			position.y = PIN_REAL(object->position.y, world->bounds[1].lo, world->bounds[1].hi);
+			position.z = PIN_REAL(object->position.z, world->bounds[2].lo, world->bounds[2].hi);
 			if (!(CLOSE(state->position.x, position.x) &&
 				CLOSE(state->position.y, position.y) &&
 				CLOSE(state->position.z, position.z)))
@@ -135,7 +125,7 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 		}
 	}
 
-	// Cap speed without changing the direction of either velocity.
+	// Speed limits preserve the direction of each velocity.
 	if (flags & k_object_linear_velocity_flag)
 	{
 		vector3f vector = object->linear_velocity;
@@ -162,6 +152,7 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 		}
 	}
 
+	// Body and shield can resume recharging before their vitality changes.
 	if (flags & k_object_body_vitality_flag)
 	{
 		real vitality = PIN_REAL(object->body_vitality, k_minimum_body_vitality, k_maximum_body_vitality);
@@ -186,6 +177,7 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 		}
 	}
 
+	// A change to one region marks the whole set for transmission.
 	if (flags & k_object_regions_flag)
 	{
 		s_object_common_datum *current = REPLICATED_OBJECT(object_index);
@@ -215,7 +207,7 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 	if (flags & k_object_constraints_flag)
 	{
 		s_object_definition *object_definition =
-			(s_object_definition *)g_tag_instances[*(dword *)&object->definition_index & 0xffff].bytes;
+			(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 		long joint_count = 0;
 		if (object_definition->model_tag_index != NONE)
 		{
@@ -229,12 +221,12 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 		if (state->joint_count == joint_count)
 		{
 			word saved_breaks = state->broken_constraint_mask;
-			word current_breaks = *(word *)&object->broken_constraint_mask;
-			if (saved_breaks != current_breaks || state->loosened_constraint_mask != *(word *)&object->loosened_constraint_mask)
+			word current_breaks = object->broken_constraint_mask;
+			if (saved_breaks != current_breaks || state->loosened_constraint_mask != (word)object->loosened_constraint_mask)
 			{
 				// A difference counts even if the saved masks already include every broken or loose constraint.
 				state->broken_constraint_mask = current_breaks | saved_breaks;
-				state->loosened_constraint_mask |= *(word *)&object->loosened_constraint_mask;
+				state->loosened_constraint_mask |= (word)object->loosened_constraint_mask;
 				changed |= (long)k_object_constraints_flag;
 			}
 		}

@@ -73,21 +73,36 @@ struct s_path_source
 	real link_penalty;
 };
 
-/* the part of a character's movement settings that holds the radius of its path source */
+/* The movement flags and clearance radius at the start of the character's movement settings. */
 struct s_path_radius_block
 {
-	byte unknown00[4];
+	dword flags;
 	real radius;
 };
+CHECK_OFFSET(s_path_radius_block, flags, 0);
+
+// An ordinary crossing saves the edge index with type NONE. A special move saves
+// the surface index and its type so the actor can reconstruct the transition.
+struct s_path_link_target
+{
+	short type;
+	short unknown02;
+	long index;
+};
+
+CHECK_SIZE(s_path_link_target, k_path_saved_link_size);
 
 /* The actor saves up to three links for retries. Bit i excludes link i. The bit after the links
    lets avoidance retry without destructible obstacles in the blocking group. */
+#pragma pack(push, 2)
 struct s_path_location
 {
 	short exclusion_mask;
 	short entry_count;
-	byte saved_links[k_path_saved_link_count * k_path_saved_link_size]; /* s_path_location_entry_view in path.cpp */
+	s_path_link_target saved_links[k_path_saved_link_count];
 };
+#pragma pack(pop)
+CHECK_OFFSET(s_path_location, saved_links, 0x4);
 
 /* A node of the search, seen from its place in the heap on. The whole node (0x44 bytes) starts 0x40 bytes
    earlier. */

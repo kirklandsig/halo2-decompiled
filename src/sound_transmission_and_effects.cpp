@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Sound transmission from source to listener, and the effect parameters sent to the sound processor.
+// How walls, portals and doors affect what a listener hears, and how playback supplies filters,
+// oscillators and effect parameters to the sound driver. Start at sound_listener_test_voice_obstruction
+// at the end for transmission, and sound_playback_build_effects for playback effects.
 
 #include "base_definitions.h"
 #include "array_construction.h"
@@ -68,8 +70,8 @@ struct s_sound_transmission_view
 CHECK_OFFSET(s_sound_transmission_view, leaf_index, 0x28);
 CHECK_OFFSET(s_sound_transmission_view, cluster_index, 0x2c);
 
-/* A missing listener is unreachable. Only sounds in the world that are not ambient require two valid clusters
-   and either a shared leaf, a shared cluster or a scaled cluster distance within reach.
+/* Tests whether a sound cannot reach the listener. A missing listener is unreachable. Non-ambient world
+   sounds require two valid clusters and a shared leaf, a shared cluster or a scaled cluster distance within reach.
    sound_source_find_listener scales by the listener distance divided by the sound's maximum distance. */
 // @retail 0x221da0
 bool sound_listener_is_unreachable(long listener_index, s_sound_transmission_view const *sound, real scale)
@@ -88,7 +90,7 @@ bool sound_listener_is_unreachable(long listener_index, s_sound_transmission_vie
 				short camera_cluster = camera->cluster_index;
 				if (camera_cluster != NONE &&
 					(camera->leaf_index == sound->leaf_index || camera_cluster == cluster_index ||
-					sound_cluster_pair_distance((s_structure_bsp_view *)g_loaded_level_section,
+					sound_cluster_pair_distance(g_loaded_level_section,
 						camera_cluster, cluster_index) * scale < k_sound_out_of_reach_distance))
 					result = false;
 			}
@@ -313,8 +315,9 @@ void sound_effect_build_component_block(s_effect_component const *component, s_e
 	}
 }
 
-// Count components once even when one emits four speaker blocks.
-// Round each block up to the next 32-bit boundary without counting the padding in buffer_size.
+// Builds the buffer of effect parameters for the sound processor. The first word counts each component
+// once even when it produces a block per speaker. Each block starts on a word boundary, but buffer_size
+// excludes the padding.
 // @retail 0x2225a0
 void sound_effect_build_dsp_buffer(s_effect_overrides const *overrides, s_effect_components const *components,
 	s_effect_inputs const *inputs, long *buffer, long *buffer_size)
@@ -515,7 +518,8 @@ static inline s_effect_components *sound_effect_tag_get_components(long tag_inde
 	return ((s_sound_effect_tag_view *)g_tag_instances[tag_index & 0xffff].bytes)->components;
 }
 
-/* The selected playback can override each default filter or oscillator independently.
+/* Collects the sound's filter and oscillators and builds its effect buffer for the driver.
+   The selected playback can override each default filter or oscillator independently.
    If either playback enables an effect, the selected playback must supply it. */
 // @retail 0x222770
 void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs const *inputs,
@@ -610,9 +614,9 @@ void sound_platform_build_effect_buffer(long handle, s_sound_effect_buffer *buff
 
 // Sound through walls, portals and doors
 
-// Choose the portal whose center is nearest the listener, then measure from the source to its disk.
-// The door occlusion comes from the source cluster.
-// Without a portal, return full distance attenuation and zero door occlusion.
+// Gets the distance attenuation and door occlusion for a sound in another cluster. Measures from the source
+// to the disk of the portal whose center is nearest the listener and takes door occlusion from the source
+// cluster. Without a portal, returns full distance attenuation and zero door occlusion.
 // @retail 0x222150
 void sound_portal_get_attenuation(long listener_cluster_index, real const *cluster_occlusions,
 	point3f const *listener_position, point3f const *sound_position, long sound_cluster_index, real *result)
@@ -697,7 +701,7 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 		else if (!test->is_non_spatial && camera->cluster_index != test->cluster_index)
 		{
 			// Without traces, estimate obstruction from the detour between clusters.
-			real cluster_distance = sound_cluster_pair_distance((s_structure_bsp_view *)bsp,
+			real cluster_distance = sound_cluster_pair_distance(bsp,
 				camera->cluster_index, test->cluster_index);
 			real direct_distance = distance3d(&camera->position, &test->position);
 			blocked_fraction = 1.0f - direct_distance / ((direct_distance + cluster_distance) >
@@ -753,7 +757,7 @@ void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voic
 	s_local_camera *camera = local_camera_get(listener_index);
 	if (camera && camera->cluster_index != NONE)
 	{
-		s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
+		s_structure_bsp_tag *bsp = g_loaded_level_section;
 		s_cluster_occlusion_table occlusion_table;
 		real *cluster_occlusions = occlusion_table.clear();
 		if (bsp->audibility_count > 0)

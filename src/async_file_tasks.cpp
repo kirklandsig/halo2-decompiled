@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The file operations of the asynchronous task queue (async.cpp): open, read, write, copy, resize, size,
-   flush and close. Each one is a task callback and the function that queues it. A callback returns 1 when
-   it has finished and 0 to be called again, so that long transfers go in steps and leave room for more
-   urgent tasks. */
+   flush and close. Each has a callback and a function that queues it. Long transfers go in steps to leave
+   room for more urgent tasks. async_task_should_run_before orders reads within a priority for the queue. */
 
 #include "base_definitions.h"
 #include "async.h"
@@ -70,7 +69,7 @@ static inline char *string_next_token(char *string, char const *delimiters, char
 	return token;
 }
 
-// Return the new position or INVALID_SET_FILE_POINTER on failure.
+// Moves the file position to an offset from the start. Returns the new position or INVALID_SET_FILE_POINTER on failure.
 // @retail 0x1a08d0
 DWORD file_seek_from_start(HANDLE file, long offset)
 {
@@ -113,7 +112,8 @@ long __stdcall async_open_task_run(s_async_task *task)
 	return _async_callback_complete;
 }
 
-/* The path must remain valid until completion. */
+/* Queues a task to open a file with the requested access and creation mode. The path must remain valid
+   until completion. */
 // @retail 0x1a0b40
 long async_open_queue_task(
 	char const *path,
@@ -186,9 +186,9 @@ long async_open_queue_task(
 	return async_task_submit(priority, &task, category, async_open_task_run, done);
 }
 
-/* Seeks both files to the start, then alternates 64 KB reads and writes. The first short read ends
-   the copy after the write, even if it read zero bytes. A short write can still count as success.
-   Any old destination tail remains. */
+/* Copies the source file to the start of the destination in alternating read and write steps. The first
+   short read ends the copy after the write, even if it read zero bytes. A short write can still count
+   as success. Any old destination tail remains. */
 // @retail 0x1a0c90
 long __stdcall async_copy_file_callback(s_async_task *task)
 {
@@ -308,7 +308,8 @@ long __stdcall async_read_task_step(s_async_task *task)
 	return _async_callback_continue;
 }
 
-// The caller supplies the buffer. bytes_read receives cumulative progress and stays untouched if the first seek fails.
+// Queues a task to read from a file offset into the caller's buffer. bytes_read receives cumulative
+// progress and stays untouched if the first seek fails.
 // @retail 0x1a0f10
 long async_read_queue_task(
 	s_file_handle file,
@@ -332,8 +333,9 @@ long async_read_queue_task(
 	return async_task_submit(priority, &task, category, async_read_task_step, done);
 }
 
-// Publish the total only on the last write, including a short one. A failed seek leaves the output at zero
-// even after earlier writes and still allows a flush.
+// Writes the next part of the task's buffer to the file and flushes at the end if asked. Only the last
+// write, including a short one, reports the total. A failed seek leaves the output at zero even after
+// earlier writes and still allows a flush.
 // @retail 0x1a0fb0
 long __stdcall async_write_task_step(s_async_task *task)
 {
@@ -500,7 +502,8 @@ long async_resize_queue_task(s_file_handle file, dword size, long category, long
 	return async_task_submit(priority, &task, category, async_set_file_size_callback, done);
 }
 
-// Open, measure and read on separate turns. Report the full size even when only a prefix fits.
+// Performs one step of loading a whole file into the caller's buffer. Opens the file, gets its size
+// and reads it on separate turns. Reports the full size even when only a prefix fits.
 // @retail 0x1a13a0
 long __stdcall async_read_entire_file_callback(s_async_task *task)
 {
@@ -541,8 +544,8 @@ long __stdcall async_read_entire_file_callback(s_async_task *task)
 	return finished || !success;
 }
 
-// Keep the path and buffer alive until done. A successful read can fill only a prefix of the file.
-// size receives the full file size as soon as it is known.
+// Queues a task that reads as much of the file as fits in the buffer. The path and buffer must remain
+// valid until completion. size receives the full file size as soon as it is known.
 // @retail 0x1a1480
 long async_load_whole_queue_task(
 	char const *path,
@@ -638,9 +641,9 @@ void async_flush_file_blocking(s_file_handle file, long category)
 	async_wait_until_done(&done, false);
 }
 
-/* Higher priority wins. On a tie, positioned reads precede other tasks. Between two reads, keep the
-   existing one first if no earlier read has been compared. Otherwise compare unsigned differences in
-   handle, then offset, from the last read compared, even if that read had a higher priority. */
+/* Decides whether a new task goes ahead of a queued task. Higher priority wins, with positioned reads
+   first on a tie. Between tied reads, the existing one wins unless an earlier read was compared.
+   In that case, unsigned differences in handle, then offset, from the last read compared decide the order. */
 // @retail 0x1a1720
 bool async_task_should_run_before(
 	s_async_insert_state *state,
@@ -699,7 +702,8 @@ bool async_task_should_run_before(
 	return result;
 }
 
-// Wait for the worker before the path on the stack goes out of scope.
+// Opens or creates the file named by the file reference and waits for the worker to finish.
+// The worker uses the path on this function's stack.
 // @retail 0x1a0a70
 void async_create_file_blocking(s_file_location const *reference, dword access_flags, long disposition, dword file_flags,
 	long category, s_file_handle *file)

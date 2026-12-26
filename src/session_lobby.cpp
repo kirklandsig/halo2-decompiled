@@ -1,6 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* The lobby turns party and match state into the menus and messages players see.
-   It checks who can join, which games the party can play and when the countdown can start. */
+   It checks who can join, which games the party can play and when the countdown can start.
+   It also handles session searches, party membership, game settings and the activity shown to friends.
+   Start at session_lobby_update_screen for menu changes and session_lobby_get_status for lobby messages. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -176,6 +178,7 @@ long session_lobby_get_mode(void)
 	{
 	case _network_session_type_offline:
 	case _network_session_type_system_link:
+		// Local and System Link lobbies recognize the same game types.
 		if (campaign_id != NONE)
 		{
 			result = network_type != _network_session_type_offline ?
@@ -194,6 +197,7 @@ long session_lobby_get_mode(void)
 		}
 		break;
 	case _network_session_type_online:
+		// The lobby recognizes matchmaking even without a map or variant.
 		switch (network_session_interface_get_lobby_mode())
 		{
 		case _party_purpose_own_game:
@@ -446,8 +450,8 @@ long session_lobby_get_menu_state(void)
 	return result;
 }
 
-// For the party's own game the host adds a second whenever the timer reaches zero
-// before all machines have the map ready.
+// Tells whether the countdown is waiting for all machines to have the map ready.
+// For the party's own game the host adds a second whenever the timer reaches zero before then.
 // @retail 0x19a8ef
 bool session_countdown_is_waiting(void)
 {
@@ -620,7 +624,7 @@ void session_update_controller_presence(void)
 	{
 		player_slot_set_presence(controller, activity, multiplayer_mode, privacy_setting, (short)minutes, 0);
 	}
-	g_session_lobby_state.unknown16 = 0;
+	g_session_lobby_state.presence_session_minutes = 0;
 	g_session_lobby_state.presence_state = activity;
 	g_session_lobby_state.presence_minutes = (short)minutes;
 }
@@ -1025,7 +1029,7 @@ bool session_party_transfer_leadership(long player_index)
 /* The lobby tracks its search, the last membership it saw, player presence and reasons for leaving. */
 s_peer_list_globals g_session_lobby_state;
 
-// The browser has room for 32 sessions, found online or on the system link.
+// Opens the browser's search for sessions online or over System Link.
 // @retail 0x199b33
 void session_search_menu_open(bool is_online)
 {
@@ -1085,8 +1089,8 @@ bool session_search_menu_has_result(long index)
 	return result;
 }
 
-// The browser ignores a description with an impossible number of players.
-// An online result can appear before the host replies.
+// Gets the session description for a search result. The browser ignores a description with an impossible
+// number of players. An online result can appear before the host replies.
 // @retail 0x199bbf
 byte *session_search_menu_get_description(long index)
 {
@@ -1157,8 +1161,9 @@ void session_search_menu_join(long index)
 	session_join_status_screen_open();
 }
 
-// An invitation lets local users join a friend's private session. Joining ends an online round without statistics.
-// If nobody is signed in, only the requesting controller can answer the shared failure dialog.
+// Starts an attempt to join a friend's session with all local session users. An invitation allows a private session.
+// The attempt ends an online round without statistics. If nobody is signed in, only the requesting controller
+// can answer the shared failure dialog.
 // @retail 0x199c94
 void session_lobby_join_target(const void *friend_record, long controller, bool is_invited)
 {
@@ -1385,6 +1390,7 @@ void session_lobby_on_state_change(long focused_menu, long session_menu, long sc
 				break;
 			case _lobby_mode_system_link_campaign:
 			case _lobby_mode_system_link_custom_game:
+				// System Link prefers Find Party to the sign-in screen.
 				if (*screen_id_reference == _screen_lobby)
 				{
 					if (window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window,
@@ -1407,6 +1413,7 @@ void session_lobby_on_state_change(long focused_menu, long session_menu, long sc
 				break;
 			case _lobby_mode_matchmaking:
 			{
+				// Matchmaking leaves an open playlist screen in place.
 				long focused_screen_id = *screen_id_reference;
 
 				if (focused_screen_id == _screen_lobby)
@@ -1564,7 +1571,7 @@ void session_lobby_on_state_change(long focused_menu, long session_menu, long sc
 	}
 }
 
-// While the game runs it takes precedence over the focused screen.
+// Returns the menu state of the focused screen. A running game takes precedence over the screen.
 // Map and variant choices belong to the lobby only while it has a game mode.
 // @retail 0x19b0e1
 long session_lobby_classify_screen(long screen_id)
@@ -1637,7 +1644,7 @@ long session_lobby_classify_screen(long screen_id)
 	return result;
 }
 
-// Compare the focused screen with the menu the session needs.
+// Opens the screen the session needs when the focused menu no longer fits its state.
 // A session in play without a local game makes this machine leave both sessions.
 // @retail 0x19b1c9
 void session_lobby_sync_menu(long screen_id, long focused_menu, long session_menu)
@@ -1750,7 +1757,8 @@ void session_lobby_sync_menu(long screen_id, long focused_menu, long session_men
 	}
 }
 
-// Both the screen transition and the return path use the screen that has focus after the windows update.
+// Keeps the menus in step with the session and handles the return when the session ends.
+// Both steps use the screen that has focus after the windows update.
 // @retail 0x199b08
 void session_lobby_update_screen(void)
 {
@@ -1808,7 +1816,7 @@ void session_lobby_restore_custom_game(void)
 		map_id = level_first_multiplayer_map();
 		session_lobby_set_map(NONE, map_id);
 	}
-	if (global_preferences_get_game_variant((byte *)&variant) == NONE || !session_lobby_set_variant(&variant))
+	if (global_preferences_get_game_variant(&variant) == NONE || !session_lobby_set_variant(&variant))
 	{
 		game_variant_initialize_defaults(&variant, _variant_defaults_slayer);
 		session_lobby_set_variant(&variant);
@@ -1872,7 +1880,8 @@ long session_join_get_result(void)
 	}
 }
 
-// Return zero for messages the screen supplies itself and for a playlist refusal over a missing account.
+// Gets the default message for a lobby status. Returns zero for messages the screen supplies itself
+// and for a playlist refusal over a missing account.
 // @retail 0x19a50f
 long session_lobby_status_string(long status)
 {
@@ -2194,7 +2203,7 @@ done:
 	return result;
 }
 
-// The clock reads zero when the countdown ends or the lobby no longer shows it.
+// Returns the seconds left on the lobby countdown, or zero when it ends or the lobby no longer shows it.
 // @retail 0x19a8d0
 long session_lobby_countdown_seconds(void)
 {
@@ -2389,6 +2398,7 @@ long network_session_find_xuid(c_network_game_session *session, XUID const *xuid
 	return result;
 }
 
+// Finds a player's slot in the active session by Xbox Live ID.
 // The search uses the match from its start through its results, and otherwise the party.
 // @retail 0x19ad9c
 long session_active_find_xuid(XUID const *xuid)

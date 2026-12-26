@@ -55,7 +55,7 @@ struct s_chain_record
 {
 	short salt;
 	short unknown02;
-	byte unknown04;
+	byte unknown04;  /* Zeroed on creation, never read. */
 	bool fixed;
 	short idle_ticks;
 	long tag_index;

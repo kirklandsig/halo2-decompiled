@@ -76,7 +76,7 @@ bool __stdcall message_view_establishment_decode(s_bitstream *stream, long size,
 	return false;
 }
 
-// Omit keys for empty player slots.
+// Writes the player acknowledgment masks and the keys of the players in the player mask.
 // @retail 0xb2550
 void __stdcall message_player_acknowledge_encode(s_bitstream *stream, long size, s_player_acknowledge_message *message)
 {
@@ -129,8 +129,9 @@ bool __stdcall message_synchronous_update_decode(s_bitstream *stream, long size,
 	return false;
 }
 
-// Requires matching player masks. For each matching action before the first mismatch, the comparison
-// copies angles, movement, trigger pressures and targeting scores from the source to the destination. It ignores buttons.
+// Compares the player masks and actions of two synchronous updates, ignoring buttons.
+// For each action within tolerance before the first mismatch, it copies angles, movement,
+// trigger pressures and targeting scores from the source to the destination.
 // @retail 0xb2770
 bool __stdcall message_synchronous_update_compare(long size, s_synchronous_update_message *source,
 	s_synchronous_update_message *destination)
@@ -153,7 +154,8 @@ void __stdcall message_synchronous_actions_encode(s_bitstream *stream, long size
 	}
 }
 
-// Zero represents NONE for the last applied update. A failed action stops decoding later players.
+// Reads a synchronous actions message. Zero represents NONE for the last applied update.
+// A failed action stops decoding later players.
 // @retail 0xb2860
 bool __stdcall message_synchronous_actions_decode(s_bitstream *stream, long size, s_synchronous_actions_message *message)
 {
@@ -172,8 +174,9 @@ bool __stdcall message_synchronous_actions_decode(s_bitstream *stream, long size
 	return false;
 }
 
-// Require matching local user masks. Copy the eight fields checked by player_action_copy_if_close
-// up to the first mismatching action. The sequence, acknowledgement and sync flag are ignored.
+// Compares the local user masks and actions, ignoring the sequence, acknowledgment and sync flag.
+// With equal masks, player_action_copy_if_close copies the compared fields from the source to
+// the destination for each action within tolerance up to the first mismatch.
 // @retail 0xb2920
 bool __stdcall message_synchronous_actions_compare(long size, s_synchronous_actions_message *source,
 	s_synchronous_actions_message *destination)
@@ -217,7 +220,8 @@ void __stdcall message_synchronous_gamestate_encode(s_bitstream *stream, long si
 		bitstream_write_buffer(stream, payload, message->size * k_stream_bits_per_byte);
 }
 
-// Check that the payload fills the space after the offset and size.
+// Reads a chunk of the synchronous game state. Rejects a payload whose size does not fill
+// the space after the offset and size fields.
 // @retail 0xb2a90
 bool __stdcall message_synchronous_gamestate_decode(s_bitstream *stream, long message_size_bytes, s_synchronous_gamestate_message *message)
 {

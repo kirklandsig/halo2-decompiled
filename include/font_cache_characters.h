@@ -45,7 +45,7 @@ struct s_font_character_key
 struct s_font_character
 {
 	short salt;
-	word unknown02;
+	word unused_after_salt; /* The cache clears this word but never reads it. */
 	s_font_character_key key;
 	bool volatile header_offset_ready;
 	bool volatile header_ready;

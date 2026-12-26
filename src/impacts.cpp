@@ -1,13 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
 /* Groups physics contacts into impacts so that nearby contacts can share sounds and effects.
    A hit can produce a single burst. Sliding and rolling can keep a sound or effect going.
-   The game has room for 32 impacts and 32 lists of impacts owned by individual components. */
+   Start at impacts_update, near the end. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "model_tag.h"
 #include "globals.h"
 #include "data_array.h"
+#include "record_pool_slot.h"
 #include "real_math_types.h"
 #include "vector_products.h"
 #include "normalize3d.h"
@@ -616,8 +617,8 @@ void impact_build_matrix(
 	vector3f_normalize_get_length(&matrix->left);
 }
 
-// Two free main bodies take precedence over the special thresholds for bipeds and creatures.
-// A friction point never uses the biped or creature thresholds.
+// Chooses the impulse and speed thresholds for a hit. Two free main bodies take precedence.
+// Otherwise a biped or creature on side A gets its special thresholds only if there is no friction point.
 // @retail 0x2273d0
 long impact_get_physics_type(
 	long friction_point_index,
@@ -676,6 +677,7 @@ void impact_rigid_body_indices_get(
 	{
 		long constraint_index = NONE;
 
+		// The last matching joint supplies both bodies.
 		for (index = 0; index < component->constraints.size; index++)
 		{
 			s_havok_component_constraint *constraint = &component->constraints.data[index];
@@ -698,6 +700,7 @@ void impact_rigid_body_indices_get(
 	{
 		*rigid_body_index_a = NONE;
 		*rigid_body_index_b = NONE;
+		// Different contacts can supply the two lowest indices.
 		for (index = 0; index < component->contacts.size; index++)
 		{
 			s_havok_component_contact *contact = &component->contacts.data[index];
@@ -942,6 +945,7 @@ static inline real squared_length_kij(vector3f const *vector)
 	return sum;
 }
 
+// Classifies the impact as a hit, sliding, rolling or quiet and sets its strength.
 // A hit takes precedence over sliding and rolling. It needs both a strong enough impulse
 // and sufficient linear or angular speed.
 // @retail 0x228f30
@@ -2070,7 +2074,8 @@ void impact_update(
 	}
 }
 
-// Each joint gets its impact materials from the link between its two nodes.
+// Links an active component's joints to existing or new impacts. The link between a joint's
+// two nodes supplies the impact materials and can suppress the impact for that joint.
 // @retail 0x226a60
 void impact_bind_shape_contacts(
 	long component_index)
@@ -2191,12 +2196,10 @@ static __forceinline bool impact_component_iterator_next(s_impact_component_iter
 
 	if (index != NONE)
 	{
-		s_havok_component *address = (s_havok_component *)(pool->data + pool->size * index);
+		s_record_pool_slot *slot = (s_record_pool_slot *)(pool->data + pool->size * index);
 		iterator->iterator.index = index;
-		// Keep the short cast. Direct access makes the port compiler load four bytes.
-		iterator->iterator.datum_index =
-			(*(short *)((byte *)address + (long)offsetof(s_havok_component, identifier)) << 16) | index;
-		component = address;
+		iterator->iterator.datum_index = (slot->salt << k_record_pool_salt_shift) | index;
+		component = (s_havok_component *)slot;
 	}
 	else
 	{
@@ -2208,8 +2211,9 @@ static __forceinline bool impact_component_iterator_next(s_impact_component_iter
 	return component != NULL;
 }
 
-// Check up to 33 components per update. The first iterator call skips one component
-// or restarts the scan if it reaches the end.
+// Assigns impacts to contacts and joints that lack them, checking a few components per update.
+// A matching impact on the other body prevents a second one for the same contact.
+// The first iterator call skips one component or restarts the scan at the end.
 // @retail 0x226ce0
 void impacts_assign_component_contacts(void)
 {
@@ -2253,7 +2257,7 @@ void impacts_assign_component_contacts(void)
 					impact_index = havok_component_impact_find(component, &candidate, true);
 					if (impact_index == NONE)
 					{
-						// Avoid creating a second impact if the other body already owns one.
+						// No new impact is needed if the other body already owns one.
 						if ((!component_b || havok_component_impact_find(component_b,
 							&candidate, false) == impact_index) &&
 							impact_components_valid(candidate.component_a, candidate.component_b) &&

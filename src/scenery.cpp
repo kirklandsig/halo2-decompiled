@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Scenery objects use scenario placements to choose pathfinding and baked lighting for the current BSP.
-   Their callbacks also control animation and register collision surfaces. */
+   Their callbacks also control animation and register collision surfaces.
+   Start at g_object_type_scenery for the list of callbacks. */
 
 #include "object_kinds.h"
 #include "string_handles.h"
@@ -118,8 +119,8 @@ void __stdcall scenery_on_structure_loaded(long scenery_index)
 	scenery_find_lightmap_entry(scenery_index);
 }
 
-// Placement policy zero inherits the definition's policy. Translate the other three overrides
-// to the numbering used by the definition.
+// Resolves the scenery's pathfinding policy from its definition and any placement override.
+// The placement and the definition use different numbering for the same policies.
 // @retail 0x10a040
 short __fastcall scenery_get_pathfinding_policy(long definition_index, s_scenery_placement *placement)
 {
@@ -165,7 +166,8 @@ static inline void flags_set_bit(dword *flags, long bit, bool enabled)
 		*flags &= ~(1 << bit);
 }
 
-// Look up the pathfinding owner for the loaded BSP before refreshing the cluster record.
+// Applies the placement's pathfinding policy and refreshes the scenery's cluster record.
+// The BSP owner policy skips the obstacle even when the loaded BSP has no owner.
 // @retail 0x10a0f0
 void __stdcall scenery_apply_scenario_placement(long scenery_index, s_scenery_placement *placement)
 {
@@ -303,6 +305,7 @@ s_scenery_type_definition g_object_type_scenery =
 	{ &g_object_type_base, &g_object_type_scenery }
 };
 
+// Starts the scenery's idle loop and records whether it started successfully.
 // @retail 0x10a3f0
 void scenery_play_default_animation(long scenery_index)
 {
@@ -321,7 +324,8 @@ void scenery_play_default_animation(long scenery_index)
 	}
 }
 
-// Surface lookups use the placement mapping. Creation clears the flags even after starting the idle loop.
+// Initializes the scenery's baked lighting, physics and animation and registers it for surface
+// lookups if the placement has a mapping. Creation clears the flags even after starting the idle loop.
 // @retail 0x10a1b0
 bool __stdcall scenery_create(long scenery_index, void *placement, bool *out_of_memory)
 {
@@ -341,8 +345,8 @@ bool __stdcall scenery_create(long scenery_index, void *placement, bool *out_of_
 	return true;
 }
 
-// Disable tree agent reuse globally, even on repeated calls.
-// Wake neighboring bodies before the surface lookup loses its reference to the object.
+// Removes the scenery from the surface lookup table, waking neighboring bodies first when
+// the BSP shape collection is present. Even repeated calls disable tree agent reuse globally.
 // @retail 0x10a250
 void __stdcall scenery_unregister(long scenery_index)
 {
@@ -367,7 +371,8 @@ void __stdcall scenery_unregister(long scenery_index)
 	}
 }
 
-// A clip with more than one frame needs another update after physics.
+// Advances the scenery's animation and returns true if it requests another update after physics.
+// Clips with more than one frame need that update.
 // @retail 0x10a2f0
 bool __stdcall scenery_advance_animation(long scenery_index)
 {

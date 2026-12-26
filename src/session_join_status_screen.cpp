@@ -70,8 +70,9 @@ c_session_join_status_screen::c_session_join_status_screen(long channel, long wi
 {
 }
 
-/* Cancellation shows a dialog but skips the leader check. Success and failure both request
-   the check. The screen closes only once the session manager leaves the joining state. */
+/* Shows a dialog if the join fails or is canceled and closes the screen once the session
+   manager leaves the joining state. Success and failure both request a leader check.
+   Cancellation skips it. */
 // @retail 0x24f927
 void c_session_join_status_screen::update_tree()
 {
@@ -80,6 +81,7 @@ void c_session_join_status_screen::update_tree()
 		long dialog_id = NONE;
 		bool check_joining_leader = false;
 
+		// A pending join needs neither a dialog nor a leader check.
 		switch (session_join_get_result())
 		{
 		case _session_join_pending:
@@ -125,9 +127,11 @@ void c_session_join_status_screen::update_tree()
 			break;
 		}
 
+		// All signed-in players share the same dialog.
 		if (dialog_id != NONE)
 			dialog_ok_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window,
 				player_slots_signed_in_mask(), 0, 0);
+		// The leader check can request cancellation while the join continues.
 		if (check_joining_leader)
 			network_session_manager_check_joining_leader();
 		if (!network_session_manager_is_joining())

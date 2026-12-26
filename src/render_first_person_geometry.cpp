@@ -207,6 +207,7 @@ bool first_person_geometry_draw_lights(long mode)
 // @retail 0x3fdf0
 bool first_person_geometry_draw(long mode, bool single_pass)
 {
+	// First-person draws start after the entries already queued.
 	g_transparent_queue.first_draw_index = g_transparent_queue.count;
 	dword selection = !mode ? ~0UL :
 		mode == _depth_layer_near ? VISIBLE_ENTRY_FLAG(_visible_entry_is_behind_plane_bit) :
@@ -229,6 +230,7 @@ bool first_person_geometry_draw(long mode, bool single_pass)
 			(entry->flags & k_visible_entry_depth_group_mask) != k_visible_entry_depth_group_mask)
 			continue;
 
+		// A replacement material applies to every visible part of this section.
 		byte weight = g_material_records_storage.positions.weights[index];
 		long region_index = VISIBLE_ENTRY_REGION(entry->flags);
 		byte material_index = g_material_records_storage.positions.material_indices[index];
@@ -253,6 +255,7 @@ bool first_person_geometry_draw(long mode, bool single_pass)
 			}
 		}
 	}
+	// After lighting, only the fog pass remains.
 	if (single_pass)
 		draw_render_mode(_render_mode_fog);
 	else

@@ -33,6 +33,7 @@ void split_screen_draw_dividers(void)
 		short_rectangle2d divider;
 		if (g_render_split_screen_layout == 1)
 		{
+			// A horizontal divider separates the rows across the full screen.
 			divider.top = k_screen_middle_y - k_divider_half_width;
 			divider.left = 0;
 			divider.bottom = k_screen_middle_y + k_divider_half_width;
@@ -60,6 +61,7 @@ void split_screen_draw_dividers(void)
 		}
 		else
 		{
+			// A vertical divider runs the full height between columns.
 			divider.top = 0;
 			divider.left = k_screen_middle_x - k_divider_half_width;
 			divider.bottom = k_screen_height;
@@ -92,7 +94,7 @@ void split_screen_draw_dividers(void)
 // The bounds are fractions of the original bitmap. Null bounds draw the whole bitmap.
 // The alpha value ranges from 0 for transparent to 1 for opaque. Drawing requires a screen view.
 // @retail 0x13e703
-void bitmap_draw_about_origin(byte const *bitmap, s_bitmap_screen_position const *screen_position,
+void bitmap_draw_about_origin(byte const *bitmap, short_point2d const *screen_position,
 	box2f const *bounds, real scale, real angle, real alpha)
 {
 	box2f full_bounds = { 0.0f, 1.0f, 0.0f, 1.0f };

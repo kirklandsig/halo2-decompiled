@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* The HUD's state for each local player and the layouts it draws: opacity and fading, shield and ammunition
-   warnings with their sounds, and the conditions and input values that decide what each widget shows. */
+/* The HUD's state for each local player and the layouts it draws: opacity and fading, warning icons and
+   sounds, player colors, score text and the conditions and inputs that decide what each widget shows.
+   Start at new_hud_update at the end, or at new_hud_status_is_loaded and new_hud_status_draw for the layouts. */
 
 #include "object_kinds.h"
 #include "hud_status.h"
@@ -150,7 +151,8 @@ void new_hud_clear_all_drawn_statuses(void)
 	}
 }
 
-// Shield and lock sounds require a living player with shields and a known shield level outside cutscenes.
+// Updates the HUD warning sounds for the player's shield and the primary weapon's target lock.
+// Both require a living player with shields and a known shield level outside cutscenes.
 // Multiplayer ignores a shield that falls but is still full or higher.
 // @retail 0x13a720
 void new_hud_update_warning_sounds(long user_index, s_hud_player_status const *status)
@@ -217,15 +219,13 @@ void new_hud_status_set_target_flags(long object_index, s_hud_player_status *sta
 			if (model_index != NONE && aim->target_marker_index != NONE &&
 				aim->primary_aim_strength >= k_full_aim_strength)
 			{
-				byte *model = g_tag_instances[model_index & 0xffff].bytes;
-				if (aim->target_marker_index < ((s_model_tag_view *)model)->target_count)
+				s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+				if (aim->target_marker_index < model->target_count)
 				{
-					byte *marker =
-						*(byte **)(model + offsetof(s_model_tag_view,
-						targets)) + aim->target_marker_index * sizeof(s_model_target);
-					if (marker[offsetof(s_model_target, lock_on_flags)] & k_model_target_first_hud_mark_flag)
+					s_model_target *marker = &model->targets[aim->target_marker_index];
+					if (marker->lock_on_flags & k_model_target_first_hud_mark_flag)
 						status->target_flags |= k_hud_target_first_mark_flag;
-					if (marker[offsetof(s_model_target, lock_on_flags)] & k_model_target_second_hud_mark_flag)
+					if (marker->lock_on_flags & k_model_target_second_hud_mark_flag)
 						status->target_flags |= k_hud_target_second_mark_flag;
 				}
 			}
@@ -939,6 +939,7 @@ bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *st
 	bool success;
 	bool *const &kept = &success;
 	*kept = true;
+	// Hidden widgets make no requests this frame.
 	s_new_hud_layout_definition const *layout =
 		(s_new_hud_layout_definition const *)g_tag_instances[layout_index & 0xffff].bytes;
 	word unit_conditions = 0;
@@ -971,6 +972,7 @@ bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *st
 		}
 		while (--remaining_count);
 	}
+	// Bitmap requests continue even while an overlay loads.
 	if (layout->bitmap_widget_count > 0)
 	{
 		long widget_offset = 0;
@@ -993,6 +995,7 @@ bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *st
 		}
 		while (--remaining_count);
 	}
+	// The formatted text determines which characters the font needs.
 	if (layout->text_widget_count > 0)
 	{
 		long widget_offset = 0;
@@ -1032,6 +1035,7 @@ void new_hud_layout_draw(long layout_index, long user_index, byte const *status_
 	s_hud_weapon_record const *weapon;
 	new_hud_build_condition_masks(status_data, user_index, weapon_role, &weapon, &unit_conditions, &target_conditions,
 		&weapon_conditions, &game_conditions);
+	// Overlay effects cover the player's view behind the other widgets.
 	if (layout->overlay_widget_count > 0)
 	{
 		long widget_offset = 0;
@@ -1053,6 +1057,7 @@ void new_hud_layout_draw(long layout_index, long user_index, byte const *status_
 		}
 		while (--remaining_count);
 	}
+	// Bitmaps can take their colors from the player or rival.
 	if (layout->bitmap_widget_count > 0)
 	{
 		long widget_offset = 0;
@@ -1073,6 +1078,7 @@ void new_hud_layout_draw(long layout_index, long user_index, byte const *status_
 		}
 		while (--remaining_count);
 	}
+	// Numbers, names and messages appear over the images.
 	if (layout->text_widget_count > 0)
 	{
 		long widget_offset = 0;
@@ -1101,6 +1107,7 @@ bool new_hud_status_is_loaded(long user_index, byte *status_data)
 	s_hud_player_status *status = (s_hud_player_status *)status_data;
 	bool is_loaded = true;
 	((s_new_hud_globals *)g_new_hud_state)->current_status = status;
+	// Each weapon requests its own layout even if another is loading.
 	if (status->stowed_weapon_layout_index != NONE)
 	{
 		if (!new_hud_layout_is_loaded(status->stowed_weapon_layout_index, user_index, status_data, _hud_weapon_stowed))
@@ -1139,6 +1146,7 @@ bool new_hud_status_is_loaded(long user_index, byte *status_data)
 			is_loaded = false;
 		}
 	}
+	// Weapon inputs read as zero for score, unit and seat layouts.
 	if (status->score_layout_index != NONE)
 	{
 		if (!new_hud_layout_is_loaded(status->score_layout_index, user_index, status_data, _hud_weapon_none))
@@ -1230,7 +1238,7 @@ void __stdcall new_hud_update_local_player(long user_index)
 	byte local_status[sizeof(s_hud_player_status)];
 	s_hud_player_status *status = (s_hud_player_status *)local_status;
 	new_hud_warning_icons_update(user_index);
-	hud_player_status_build((byte *)status, user_index);
+	hud_player_status_build(status, user_index);
 	new_hud_update_warning_sounds(user_index, status);
 
 	/* Move the score lead indicator. The byte is read without its field to match the original's code. */

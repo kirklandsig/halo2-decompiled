@@ -36,8 +36,8 @@ void __stdcall biped_on_bsp_unload(long biped_index)
 	biped->ground_probe_time = NONE;
 }
 
-// A nonflying biped with a centered shape uses the lower sphere center as its origin.
-// The origin moves one radius along the placement's up axis.
+// Raises the spawn point of a nonflying biped with a centered collision shape by one radius along
+// the placement's up axis. The biped's origin is the center of its lower sphere.
 // @retail 0xdc4c0
 void __stdcall biped_offset_spawn_by_radius(s_object_placement_data *placement)
 {
@@ -55,6 +55,7 @@ void __stdcall biped_offset_spawn_by_radius(s_object_placement_data *placement)
 	}
 }
 
+// Removes the biped from the active ragdoll count if its ragdoll is still awake.
 // Freezing a ragdoll already removes it from the count.
 // @retail 0xdc550
 void __stdcall biped_on_remove(long biped_index)
@@ -75,8 +76,9 @@ void __stdcall biped_on_object_removed(long biped_index, long removed_object_ind
 		biped->melee_target_index = NONE;
 }
 
-// Flight always has a value. Stun needs time left on its timer, and speed needs
-// a positive flight limit. Leave both outputs untouched for an unavailable function.
+// Reports the magnitude and active state of the biped's flight, stun or flight speed fraction.
+// Flight always has a value. Stun needs time left on its timer, and speed needs a positive flight limit.
+// An unavailable function leaves both outputs untouched.
 // @retail 0xde3b0
 bool __stdcall biped_query_function_value(long biped_index, long function_name, real *magnitude, bool *active)
 {
@@ -126,8 +128,8 @@ store_outputs:
 	return has_value;
 }
 
-// Attached bipeds, surface followers and ragdolls may tilt. Otherwise level
-// whichever axes the caller supplied.
+// Keeps a moved biped upright by leveling its forward axis and setting its up axis to vertical.
+// Either axis may be omitted. Attached bipeds, surface followers and ragdolls may tilt.
 // @retail 0xdffa0
 void __stdcall biped_stay_upright_on_move(long biped_index, long position_address, vector3f *forward, vector3f *up)
 {

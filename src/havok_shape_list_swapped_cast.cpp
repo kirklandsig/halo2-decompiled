@@ -24,6 +24,7 @@ struct s_havok_shape_list_cast_query
 
 typedef c_havok_flip_cast_collector c_havok_shape_list_cast_flipper;
 
+// Reverses the cast to test the shape list first and reports hits in the caller's frame.
 // Both collectors shift hits along the original displacement. The optional start collector
 // scales it by the contact's signed separation instead of a cast fraction.
 // @retail 0x2ee0a0

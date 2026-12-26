@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* Save types determine the file size and the localized prefix used when available. */
+/* Finds available save names on the hard disk and formats and parses display names for saved games.
+   Save types determine the file size and the localized prefix used when available. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -18,8 +19,9 @@
 #include "localized_string_tables.h"
 #include "saved_game_localized_names.h"
 
-/* Tries Halo0001 through Halo4096 with the save type prefix if available. On the first failure to open a save,
-   the buffer receives the name without the prefix. Supply 128 wide characters. */
+/* Finds a free save name by trying numbered names with the save type prefix if available.
+   The first name that fails to open goes into the buffer without the prefix.
+   The buffer must hold k_saved_game_full_name_capacity wide characters. */
 // @retail 0x215f40
 bool __stdcall saved_game_find_free_name(long type, byte *buffer)
 {
@@ -106,7 +108,8 @@ struct s_localized_text
 	}
 };
 
-// Check for the label in the current language, then write the prefix in the requested language.
+// Prepends the localized save type and a separator to the display name when the label is available.
+// Checks for the label in the current language but writes the prefix in the requested language.
 // @retail 0x216da0
 bool saved_game_format_display_name(long type, wchar_t *full_name, wchar_t const *display_name, long language)
 {
@@ -133,8 +136,8 @@ bool saved_game_format_display_name(long type, wchar_t *full_name, wchar_t const
 	return true;
 }
 
-// Try the storage language first. Strip the first matching prefix and record its language.
-// Without a match, keep up to 16 characters from the start and leave the language at NONE.
+// Removes a recognized save type prefix from the display name and records its language.
+// Tries the storage language first. Without a match, copies from the start and leaves the language at NONE.
 // @retail 0x216e50
 void __stdcall saved_game_parse_display_name(word const *full_name, long type, char *language, word *display_name)
 {

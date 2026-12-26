@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// A view's type names the remote machine. The host has a client view for each client,
-// and a client has an authority view for the host. A synchronous join in progress sends a saved game
-// followed by ticks. A distributed game sends individual entities, events and controls.
+// The simulation world's view of another machine handles the join, player input and game results.
+// A synchronous join in progress sends a saved game followed by ticks. Distributed games exchange
+// entities, events and controls. Start at handle_establishment for the handshake and simulation_view_send_update for
+// ticks.
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -30,7 +31,7 @@
 
 enum
 {
-	// The view omits _connection_client_packets_flag. Establishment enables its client through include_all_clients.
+	// The view omits _connection_client_packets_flag. Establishment enables its client through is_established.
 	k_view_handler_flags = _connection_client_unused_flag | _connection_client_retired_flag | _connection_client_can_close_flag,
 	k_simulation_owner_flag = 1 << _simulation_channel_owner,
 	k_view_stall_timeout_ms = 2000
@@ -179,6 +180,7 @@ bool c_simulation_view::channel_is_backed_up(void)
 	return result;
 }
 
+// Checks a change of view state and announces it to the other machine. An invalid change fails the view.
 // Establishment assigns the ID. Each subsequent step must keep it and advance exactly one state.
 // @retail 0x85a70
 void c_simulation_view::set_state(long new_state, long id)
@@ -209,7 +211,7 @@ void c_simulation_view::set_state(long new_state, long id)
 	}
 }
 
-// Keep the first failure until the view opens another channel.
+// Makes the view inactive and records the first failure until the view opens another channel.
 // @retail 0x862c0
 inline void c_simulation_view::fail(long reason)
 {
@@ -261,7 +263,7 @@ void c_simulation_view::detach(void)
 	world_index = NONE;
 }
 
-// An unattached view remembers which machine it will connect to.
+// Sets up a view of the remote machine before attaching it to a world or a channel.
 // @retail 0x85540
 void c_simulation_view::initialize(long datum_index_, short type_, s_simulation_view_data *data_,
 	const s_machine_address *address_, long machine_index_)
@@ -348,7 +350,8 @@ static __forceinline bool simulation_view_is_established(const c_simulation_view
 }
 #pragma optimize("", on)
 
-// Both ends must agree on the ID. Notify the world separately about establishment and synchronization.
+// Checks whether the view is established and whether it is synchronized, and tells the world when either changes.
+// Both ends must agree on the ID and have reached the corresponding state.
 // @retail 0x861c0
 void c_simulation_view::update_established(void)
 {
@@ -402,8 +405,8 @@ static __forceinline void view_send_establishment(c_simulation_view *view)
 	view_send_message(view, _network_message_type_view_establishment, sizeof(message), &message);
 }
 
-// The host leads the handshake. A client follows the host's state once they agree on an ID.
-// Even a failed handshake can return true.
+// Handles the view state and ID reported by the other machine. The host leads the handshake,
+// and the client follows the host's state once they agree on an ID. Even a failed handshake can return true.
 // @retail 0x85b20
 bool c_simulation_view::handle_establishment(long new_state, long new_id)
 {
@@ -488,8 +491,8 @@ void c_simulation_view::set_stalling(bool stalling)
 		fail(_view_failure_stalled);
 }
 
-// Input and acknowledgements can repeat but cannot go backwards. Ignore valid input
-// while the world is not running. An acknowledgement cannot include a future tick.
+// Checks the client's input and tick acknowledgment and stores them only while the world is running.
+// Both sequences may repeat but cannot go backwards, and the client cannot acknowledge a future tick.
 // An out-of-sync report fails the view but returns true.
 // @retail 0x85f50
 bool c_simulation_view::handle_player_update(bool is_out_of_sync, long action_sequence, long acknowledged_update,
@@ -541,7 +544,8 @@ bool c_simulation_view::has_pending_entity(void)
 	return result;
 }
 
-// A distributed join waits for required entities. A synchronous join counts an empty or missing queue as delivered.
+// Tells whether the view has finished delivering join data. A distributed join waits for required entities.
+// A synchronous join counts an empty or missing queue as delivered.
 // @retail 0x85cb0
 bool c_simulation_view::join_data_is_delivered(void)
 {
@@ -639,8 +643,8 @@ void c_simulation_view::update_baseline(void)
 	}
 }
 
-// Send only after both ends have synchronized. The action sequence advances with each message,
-// even when the client has applied no further host ticks.
+// Sends the client's player input and last acknowledged tick to the host once both ends have synchronized.
+// The action sequence advances with each message, even when the client has applied no further host ticks.
 // @retail 0x85fc0
 void c_simulation_view::send_player_update(dword user_mask, const s_simulation_player_state *states)
 {
@@ -664,8 +668,8 @@ void c_simulation_view::send_player_update(dword user_mask, const s_simulation_p
 	}
 }
 
-// Only count slots with matching keys. Require every confirmed player once transfer starts,
-// or once the host reaches synchronization for a synchronous client.
+// Updates the view's player mask with slots in both incoming masks whose keys match the world and watcher.
+// Every confirmed player is required from the start of transfer, or from synchronization for a synchronous client.
 // Missing confirmed players fail the view but return true.
 // @retail 0x85d00
 bool c_simulation_view::update_player_mask(dword player_mask, dword valid_mask, const t_player_key *keys)
@@ -718,8 +722,8 @@ bool c_simulation_view::join_data_begin(long starting_update_number)
 	return result;
 }
 
-// A zero-length chunk marks the end and gives the total compressed size in offset.
-// Failure to unpack the save requests a map unload.
+// Takes a chunk of the compressed saved game for the joining client. A zero-length chunk marks the end
+// and gives the total compressed size in offset. Failure to unpack the save requests a map unload.
 // @retail 0x85ed0
 bool c_simulation_view::join_data_receive(long offset, const void *compressed_bytes, long size)
 {
@@ -907,7 +911,8 @@ static inline void view_buffer_read(c_simulation_view *view, long count, void *d
 	view_buffer_advance(view, count);
 }
 
-// Compress the saved game once. A final empty chunk tells the client the total compressed size.
+// Compresses the saved game and queues it in chunks for the joining client.
+// A final empty chunk tells the client the total compressed size.
 // @retail 0x86800
 bool simulation_view_queue_game_state(dword capacity, c_simulation_view *view, dword source_size, byte *destination)
 {
@@ -970,9 +975,8 @@ static __forceinline byte *view_allocate_buffer(long size, long owner, long rele
 		k_join_cache_pumps, k_join_buffer_timeout_seconds);
 }
 
-/* The texture cache lends 512 KiB for the join queue and 256 KiB for compression. The compression buffer
-   is returned here. The view keeps the queue until delivery, failure or a request from the cache.
-   The first header gives the next tick number before the compressed state. The ring setup and the first
+/* Starts the client's join queue with the next tick number followed by the compressed saved game.
+   The view returns the compression buffer to the texture cache but keeps the queue. The ring setup and the first
    header write are separate expressions to match the original's code. */
 // @retail 0x862e0
 bool simulation_view_start_sending_state(c_simulation_view *view)
@@ -1053,7 +1057,7 @@ bool simulation_view_queue_update(c_simulation_view *view, void *block)
 	return result;
 }
 
-// Wait until a full packet fits in the stream before removing the next chunk.
+// Sends queued join data to the client while the message stream has room for a full packet.
 // @retail 0x865d0
 void __stdcall simulation_view_send_queued_data(c_simulation_view *view)
 {

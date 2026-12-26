@@ -30,20 +30,20 @@ struct s_havok_dispatch
 };
 CHECK_LAYOUT(sizeof(((s_havok_dispatch *)0)->closest[0]) == 128);
 
-/* Test each sphere separately and use its index as the child key. */
+/* Each sphere is tested separately with its index as the child key. */
 void __cdecl havok_multisphere_query_closest_points(
-	s_havok_child_query_body const *multisphere_body, s_havok_child_query_body const *other_body,
+	s_havok_transform_agent_side const *multisphere_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *collector);
 
-/* Pass the address of the dispatcher field at the start of the full cast input.
-   Sweep every sphere along the same path. The optional start collector receives initial contacts. */
+/* The dispatcher field starts the full cast input. Every sphere follows the same path.
+   The optional start collector receives initial contacts. */
 void __cdecl havok_multisphere_query_linear_cast(
-	s_havok_child_query_body const *multisphere_body, s_havok_child_query_body const *other_body,
+	s_havok_transform_agent_side const *multisphere_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *collector, void *start_collector);
 
-/* Stop after the first sphere for which the collector sets early_out. */
+/* The query stops at the first sphere for which the collector sets early_out. */
 void __cdecl havok_multisphere_query_penetrations(
-	s_havok_child_query_body const *multisphere_body, s_havok_child_query_body const *other_body,
+	s_havok_transform_agent_side const *multisphere_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *collector);
 
 #endif

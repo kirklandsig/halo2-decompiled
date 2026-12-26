@@ -29,11 +29,9 @@ PRIVATE __forceinline real extent_length(__m128 vector)
 #define EXTENT_MIN(a, b) ((a) > (b) ? (b) : (a))
 #define EXTENT_MAX(a, b) ((a) > (b) ? (a) : (b))
 
-// A list passes each child the radius returned by the previous one. Most primitive shapes
-// replace that radius, so the final result can be smaller than an earlier child's radius.
-// Kinds 4 through 9 are sphere, triangle, box, capsule, hull and multisphere.
-// Kinds 19, 20, 21 and 23 are tree, wrapper, transform and swept shape.
-// The width limits accumulate across children even when a child replaces the radius.
+// Estimates the shape's radius from the origin and updates the width limits through nested shapes.
+// A list accumulates width limits across children, but most primitives replace the previous radius.
+// The final radius can therefore be smaller than an earlier child's radius.
 // @retail 0x182d90
 real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius,
 	s_extent_transform const *transform, real *minimum, real *maximum)
@@ -171,7 +169,7 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 					identity.columns[1].m128_f32[1] = 1.0f;
 					identity.columns[2].m128_f32[2] = 1.0f;
 					identity.columns[3] = _mm_setzero_ps();
-					s_extent_bounds bounds;
+					s_havok_bounds bounds;
 					shape->bounds(&identity, 0.0f, &bounds);
 					bounds.lower = _mm_sub_ps(bounds.upper, bounds.lower);
 					real width = EXTENT_MAX(bounds.lower.m128_f32[0], EXTENT_MAX(bounds.lower.m128_f32[1], bounds.lower.m128_f32[2]));

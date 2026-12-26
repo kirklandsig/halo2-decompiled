@@ -16,8 +16,8 @@ public:
 	virtual void slot_0(c_havok_entity_listener_view *entity) = 0;
 
 	/* Slot 1 handles destruction. Slot 2 handles removal from the world. */
-	virtual void slot_1(c_havok_entity_listener_view *entity) = 0;
-	virtual void slot_2(c_havok_entity_listener_view *entity) = 0;
+	virtual void on_entity_destroyed(c_havok_entity_listener_view *entity) = 0;
+	virtual void on_entity_removed(c_havok_entity_listener_view *entity) = 0;
 };
 
 /* Each constraint or action attached to an entity also receives its lifetime events. */

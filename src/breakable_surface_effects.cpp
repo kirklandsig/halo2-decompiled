@@ -105,9 +105,9 @@ CHECK_OFFSET(s_damage_effect_view, breaking_effect, 0xb0);
 
 inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out);
 
-// Pass the geometry instance or NONE for the structure. Starting at the hit face, follow shared edges
-// to faces with the same breakable index and material. Emit particles at grid samples inside each face
-// and play the optional sound at the center of the combined bounding box.
+// Emits particles across a shattered surface and plays its optional sound at the center of the combined bounds.
+// Follows shared edges from the hit face to faces with the same breakable index and material.
+// An instance_index of NONE selects the structure itself.
 // @retail 0x184440
 void __stdcall breakable_surface_play_effects(long instance_index, long breakable_index, s_surface_shatter_event const *event, long surface_index)
 {

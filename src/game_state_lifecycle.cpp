@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// A new map forgets both checkpoints and sets up the header for future saves.
-// Repeated quick reverts select the older checkpoint.
+// Sets up the save header when a map begins and updates it when a structure BSP begins.
+// A new map forgets both checkpoints. Repeated quick reverts select the older checkpoint.
 
 #include "base_definitions.h"
 #include "map_tags_and_load_progress.h"
@@ -30,13 +30,14 @@ static __forceinline void game_state_protect_memory(byte *base_address)
 	XPhysicalProtect(base_address + k_game_state_cpu_bytes, k_game_state_video_bytes, PAGE_READWRITE | PAGE_WRITECOMBINE);
 }
 
-// Each save starts with the memory layout, build, map and game options needed to check it on load.
+// Forgets both checkpoints from the last map and fills in the save header for the new one.
+// The header records the memory layout, build, map and game options needed to check a save on load.
 // @retail 0x123c20
 void game_state_map_begin(void)
 {
 	game_state_protect_memory(game_state_globals.base_address);
 
-	game_state_globals.flag1 = true;
+	game_state_globals.has_started_map = true;
 	game_state_globals.has_selected_save = false;
 	game_state_globals.has_previous_save = false;
 	memset(game_state_globals.saved_headers, 0, sizeof(game_state_globals.saved_headers));

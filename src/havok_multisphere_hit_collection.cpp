@@ -3,6 +3,7 @@
 // The body rotation takes the surface normal into world space.
 
 #include "sphere_set_shape.h"
+#include "havok_shape_hit_report.h"
 
 // The hit record stores the collector's cutoff fraction as a word.
 struct s_havok_multisphere_collected_hit
@@ -12,17 +13,11 @@ struct s_havok_multisphere_collected_hit
 	long fraction;
 };
 
-struct s_havok_multisphere_rotation
-{
-	char pad_0[0x20];
-	__m128 rotation[3];
-};
-
 struct s_havok_multisphere_ray_body
 {
 	long field_0;
 	long field_4;
-	s_havok_multisphere_rotation *motion;
+	s_havok_body_rotation_view *motion;
 };
 
 class c_havok_multisphere_hit_collector

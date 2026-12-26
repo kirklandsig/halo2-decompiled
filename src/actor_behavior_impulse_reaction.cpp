@@ -25,6 +25,7 @@ struct s_impulse_reaction_slot
 
 CHECK_SIZE(s_impulse_reaction_slot, sizeof(s_slot));
 
+// Gives the reaction high priority when the actor has a pending impulse.
 // @retail 0x1b7740
 short __stdcall actor_behavior_impulse_priority(long actor_index)
 {

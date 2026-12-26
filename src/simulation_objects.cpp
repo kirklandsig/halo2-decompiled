@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The link between the objects of the game and the simulation entities that stand for them in a network game:
-   creating and ending the entity of an object, writing and reading an object's creation and state, smoothing
-   the motion that a client shows, and giving units their players and actor slots. */
+/* Links game objects to their simulation entities in a network game. Reads and writes object creation and
+   state, smooths motion, assigns players and actor slots to units, and creates entities for game engine
+   globals and breakable surfaces. Start at simulation_object_create_entities. */
 
 #include "items.h"
 #include "simulation_types.h"
@@ -205,7 +205,8 @@ s_simulation_entity *simulation_entity_try_get(c_simulation_entity_database *tab
 	return result;
 }
 
-// Ownership can move to a new host. Test the current owner of the handle.
+// Returns the object's simulation entity index if this machine currently owns it, or NONE.
+// Ownership can move to a new host.
 // @retail 0xa5930
 long simulation_object_get_owned_entity(long object_index)
 {
@@ -254,7 +255,8 @@ bool simulation_object_is_client_copy(long object_index)
 	return result;
 }
 
-// The host compares the marked fields with the live object on the next flush.
+// Marks the selected fields of an object's simulation entity as changed if the host owns it.
+// The host compares them with the live object on the next flush.
 // @retail 0xa7a30
 void simulation_object_mark_changed(long object_index, dword mask)
 {
@@ -281,7 +283,7 @@ bool simulation_object_get_smoothing(long *block, long index)
 			{
 				long type = entity->handler_index;
 				s_entity_definitions *definitions = (s_entity_definitions *)g_simulation_definition_registry;
-				if (definitions->definitions[type]->v34(entity->state_size, entity->object_state, block))
+				if (definitions->definitions[type]->get_smoothing(entity->state_size, entity->object_state, block))
 					result = true;
 			}
 		}
@@ -305,7 +307,7 @@ void simulation_object_set_smoothing(long index, long *block)
 			{
 				long type = entity->handler_index;
 				s_entity_definitions *definitions = (s_entity_definitions *)g_simulation_definition_registry;
-				definitions->definitions[type]->v35(entity->state_size, entity->object_state, block);
+				definitions->definitions[type]->set_smoothing(entity->state_size, entity->object_state, block);
 			}
 		}
 	}
@@ -449,8 +451,8 @@ void simulation_unit_remove_player(long unit_index)
 	players_update_dead_flags();
 }
 
-// The distributed host sends a carried weapon's rounds and battery use as part of its unit's update. Only the host
-// (mode 5) gets past the tests, which are written this way to match the original's code.
+// Marks a carried weapon's state on its unit for an update of the round counts and battery use.
+// Only the host (mode 5) gets past the tests, which are written this way to match the original's code.
 // @retail 0xa7cd0
 void simulation_weapon_mark_ammunition_changed(long weapon_index)
 {
@@ -487,7 +489,7 @@ void simulation_object_blend_position(long index, s_object_smoothing_state *stat
 	{
 		vector3f difference;
 	} geometry;
-	// Keep byte addressing here so the inlined blend uses the same loads.
+	// The inlined blend uses byte addressing for these loads to match the original's code.
 	vector3f const *position = (vector3f const *)((byte *)object + (long)offsetof(s_object_common_datum, position));
 	vector3f *saved = &state->position;
 	vector3f &difference = geometry.difference;
@@ -508,7 +510,8 @@ void simulation_object_blend_position(long index, s_object_smoothing_state *stat
 	}
 }
 
-// In a distributed game, prefer the unit's own player, then try the requested seat.
+// Finds the player controlling a unit in a distributed game. If the unit has no player of its own,
+// tries the driver or gunner as requested. Returns false if neither supplies a player.
 // @retail 0xa7700
 bool simulation_unit_get_controlling_player(long unit_index, long fallback_seat, long *player_out)
 {
@@ -565,7 +568,8 @@ bool simulation_unit_is_local_on_client(long unit_or_player_index, long fallback
 	return result;
 }
 
-// Stop steering a dying biped. A depleted biped still in the air can keep receiving corrections.
+// Tells whether a motion correction must skip steering a biped. A death animation or a hit on a lethal
+// region rules out steering. Body depletion alone rules it out only when the biped is on the ground.
 // @retail 0xaa970
 bool biped_skips_steering(long object_index)
 {
@@ -646,8 +650,8 @@ bool simulation_object_can_create_here(s_object_placement_data *placement)
 	return true;
 }
 
-// Detach the object. Only a locally owned entity outside a chain or at its head queues deletion.
-// At the head, deletion covers the whole chain.
+// Detaches an object from its simulation entity and clears its smoothing flags. Only a locally owned
+// entity outside a chain or at its head queues deletion. At the head, deletion covers the whole chain.
 // @retail 0xa7a60
 void simulation_object_release_entity(long object_index)
 {
@@ -711,7 +715,7 @@ void game_engine_globals_create_entity()
 	}
 }
 
-// The host sends one entity for each group of 32 breakable surfaces.
+// Creates and announces the simulation entity for a group of breakable surfaces on the host.
 // @retail 0xa8e90
 void breakable_surface_group_create_entity(long slot)
 {
@@ -798,13 +802,13 @@ PRIVATE inline bool object_scalar_is_finite(real value)
 // values or a short stream. Earlier writes stand. The joint count comes from the stream once and is reloaded from the state for
 // each of the two joint masks to match the original's code.
 // @retail 0xa6d50
-bool simulation_object_read_update(long flags_address, long state_address, s_bitstream *stream, c_object_type_definition const *definition)
+bool simulation_object_read_update(dword *read_flags, long state_address, s_bitstream *stream, c_object_type_definition const *definition)
 {
 	bool result = true;
-	long *flags = (long *)flags_address;
+	dword *flags = read_flags;
 	s_simulation_object_state *state = (s_simulation_object_state *)state_address;
 
-	// Read the transform and check the axes before accepting the update.
+	// The axes must be orthonormal.
 	if (bitstream_read_flag(stream))
 	{
 		state->dead = bitstream_read_flag(stream);
@@ -970,10 +974,11 @@ PRIVATE inline void write_object_scalar(s_bitstream *stream, real value, real mi
 	bitstream_write_number(stream, real_to_long((value - minimum) * multiplier), bits);
 }
 
-// Reserve room for the presence bits and later fields first. The writer can still omit
-// individual fields that do not fit. Report only those that made it into the stream.
+// Writes the requested fields of an object's state to the stream and adds their flags to the written mask.
+// Returns false if the presence bits and reserved bits do not fit. Otherwise it skips individual fields
+// that do not fit and reports only those it wrote.
 // @retail 0xa69a0
-bool simulation_object_write_update(long is_creation, long requested_flags, long written_flags_address,
+bool simulation_object_write_update(long is_creation, long requested_flags, dword *written_flags,
 	long state_address, long stream_address, bool keep_inside_world, long reserved_bits)
 {
 	bool result = false;
@@ -1044,7 +1049,7 @@ bool simulation_object_write_update(long is_creation, long requested_flags, long
 			}
 		}
 		flags_writer_end(&writer);
-		*(dword *)written_flags_address |= writer.written;
+		*written_flags |= writer.written;
 		result = true;
 	}
 	return result;
@@ -1165,8 +1170,8 @@ bool simulation_unit_assign_actor_slot(long unit_index, long actor_slot_index)
 	return result;
 }
 
-// The host takes the first free actor slot. Even if all slots are taken, it activates the unit
-// and tries to create its entities.
+// Gives a new actor's unit the first free simulation actor slot on the host. Even if all slots are
+// taken, the host activates the unit and tries to create its entities.
 // @retail 0xa7b30
 void simulation_unit_begin_actor(long unit_index)
 {

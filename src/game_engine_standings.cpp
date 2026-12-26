@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The standings of a multiplayer game: the order of the players and teams, their ranks, and the events that
    tell who takes, loses or ties for the lead. Players and teams are compared by lists of criteria, one
-   after the other, until one tells them apart. */
+   after the other, until one tells them apart. Start at game_engine_refresh_round_leaders, at the end. */
 
 #include "base_definitions.h"
 #include "array_sort.h"
@@ -69,7 +69,8 @@ PRIVATE inline bool score_has_teams(void)
 	return result;
 }
 
-// A positive result puts the second team ahead. Only the display sort breaks ties by team index.
+// Compares two teams by one criterion. A positive result puts the second team ahead, a negative one the first.
+// Only the display sort breaks ties by team index.
 // @retail 0x23f990
 long game_engine_compare_team_criterion(long first, long second, char criterion, bool fallback)
 {
@@ -336,7 +337,8 @@ long scoreboard_get_team_rank(long mode, long team, const s_score_display *displ
 	return (tied > 0) + 2 * better;
 }
 
-// Stop at the first player this one beats. The display can break team ties by index, but this comparison does not.
+// Returns the rank of a player among those in the display. The display can break team ties by index,
+// but this comparison does not.
 // @retail 0x23fc40
 long scoreboard_get_player_rank(long mode, long player, const s_score_display *display)
 {
@@ -415,8 +417,9 @@ PRIVATE inline bool score_team_present(long team)
 	return result;
 }
 
-// With fallback set, the lower team index comes first when all earlier team criteria tie.
-// The rank calculations leave that criterion off, so tied teams still share a place.
+// Fills the display with all players and participating teams, sorted and with their ranks.
+// With fallback set, the lower team index comes first when the other team criteria tie.
+// Tied teams still share a place.
 // @retail 0x23f3e0
 void game_engine_build_standings(s_score_display *display, long mode, bool fallback)
 {
@@ -491,7 +494,8 @@ PRIVATE inline char score_player_rank(const s_score_display *display, long ident
 	return (char)rank;
 }
 
-// Compare the two sets of leaders. A missing rank in either set suppresses the announcement.
+// Sends events for players or teams that take, lose or tie for the lead.
+// A missing rank in either set of standings suppresses the announcement.
 // Distributed clients send no announcements.
 // @retail 0x23fdd0
 void __stdcall game_engine_send_lead_events(const s_score_display *previous, const s_score_display *current)

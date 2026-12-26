@@ -5,8 +5,6 @@
 
 #include "havok_shape_owner.h"
 
-#define k_havok_volume_borrowed_flag 0x80000000
-#define k_havok_volume_capacity_mask 0x7fffffff
 #define k_havok_volume_allocation_tag 0x2c
 
 /* A volume calls each registered listener before releasing its shape. */
@@ -23,14 +21,14 @@ public:
 		type *data; \
 		long size; \
 		long capacity_and_flags; \
-		name() : data(0), size(0), capacity_and_flags(k_havok_volume_borrowed_flag) {} \
+		name() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {} \
 		~name() \
 		{ \
-			if ((capacity_and_flags & k_havok_volume_borrowed_flag) == 0) \
+			if ((capacity_and_flags & k_havok_array_unowned_flag) == 0) \
 			{ \
 				type *block = data; \
 				g_havok_block_allocator->release_block(block, \
-					(capacity_and_flags & k_havok_volume_capacity_mask) * sizeof(type), \
+					(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(type), \
 					k_havok_array_block_tag); \
 			} \
 		} \
@@ -62,7 +60,6 @@ public:
 	/* A detected duplicate still reaches the listeners but is never added twice. */
 	virtual void add_body(void *body, bool check_duplicates) = 0;
 
-	/* Reports whether the body was present before removing it. */
 	virtual void remove_body(void *body) = 0;
 
 	/* The base volume does nothing on this callback. */

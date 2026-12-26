@@ -65,7 +65,7 @@ struct s_transport_and_bandwidth_globals
 	byte title_xnet_address[k_xnet_address_bytes];
 	byte field_27;
 	/* An address lookup stores the IPv4 address with port zero or leaves this field zeroed. */
-	byte title_ip_address[sizeof(s_network_address_and_port)];
+	s_network_address_and_port title_ip_address;
 	/* Holds the six bytes of the Ethernet address that identify this machine */
 	byte hardware_address[sizeof(s_machine_address)];
 	byte field_42[2];
@@ -100,6 +100,7 @@ struct s_transport_and_bandwidth_globals
 	long player_limit;
 };
 
+CHECK_OFFSET(s_transport_and_bandwidth_globals, title_ip_address, 0x28);
 CHECK_LAYOUT(offsetof(s_transport_and_bandwidth_globals, key_registry) == 0x44 &&
 	offsetof(s_transport_and_bandwidth_globals, qos_attempts) == 0x148 &&
 	offsetof(s_transport_and_bandwidth_globals, estimated_bandwidth) == 0x1d8 &&

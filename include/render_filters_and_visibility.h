@@ -5,6 +5,7 @@
 #define RENDER_FILTERS_AND_VISIBILITY_H
 
 #include "base_definitions.h"
+#include "real_math_types.h"
 #include <xtl.h>
 
 enum e_render_stencil_mode
@@ -33,11 +34,6 @@ struct s_light_sample_source;
 union vector3f;
 union point3f;
 struct color4f;
-struct s_screen_point
-{
-	short x;
-	short y;
-};
 struct hash_table;
 
 extern hash_table *g_transparent_plane_table;
@@ -146,7 +142,7 @@ bool __stdcall water_test_visibility(dword water_state);
 
 /* Draws a line strip of one color through a list of screen points. The device takes the color with red and
    blue exchanged. */
-void __fastcall immediate_draw_line_strip(color4f const *color, s_screen_point const *points, short count);
+void __fastcall immediate_draw_line_strip(color4f const *color, short_point2d const *points, short count);
 
 /* Ends the open primitive and leaves the immediate drawing mode. */
 void __fastcall immediate_draw_finish(void);

@@ -6,6 +6,7 @@
 #include <string.h>
 #include "async.h"
 
+// Calls the work function with the task's copy of its parameters and returns its result to the worker.
 // Only a return of 1 tells the worker to set done. Zero keeps the task in the queue.
 // @retail 0x1a17b0
 PRIVATE long __stdcall async_task_execute_work(s_async_task *task)
@@ -13,6 +14,7 @@ PRIVATE long __stdcall async_task_execute_work(s_async_task *task)
 	return task->work.callback(task, task->work.parameters, task->work.parameters_size);
 }
 
+// Queues a work function with a copy of its parameters and returns the task number.
 // As in the original, oversized parameters leave done untouched and return an uninitialized task number.
 // @retail 0x1a17d0
 long async_task_add_work(async_task_work_function callback, long parameters_size, void *parameters, long priority,

@@ -9,7 +9,8 @@
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
-// Only a unit change rebuilds the slots. A new character for the same unit has no effect.
+// Sets the unit whose first person view the user sees, or clears it for NONE.
+// A change of unit rebuilds both weapon slots. A new character for the same unit has no effect.
 // @retail 0x1682bf
 inline void first_person_user_set_unit(long unit_index, long user_index, long character_index)
 {

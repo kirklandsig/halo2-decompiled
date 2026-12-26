@@ -7,6 +7,7 @@
 #include "havok_tree_visibility.h"
 #include "havok_text_stream.h"
 #include "havok_output_streams.h"
+#include "havok_query_transform.h"
 
 enum e_havok_tree_box_test
 {
@@ -192,13 +193,13 @@ public:
 	char unknown14[0xc];
 	s_havok_plane_set_test test;
 
-	void havok_tree_collect_within_planes(s_havok_tree_walk_state *position, void const *root, s_havok_tree_node_box const *root_box);
+	void havok_tree_collect_within_planes(s_havok_tree_walk_state *position, void const *root, s_havok_bounds const *root_box);
 };
 
 // Walks the tree from the command at root and collects leaves whose branches the planes do not rule out.
 // root_box is the box of the first node; the walk narrows it in place.
 // @retail 0x2dc220
-void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_walk_state *position, void const *root, s_havok_tree_node_box const *root_box)
+void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_walk_state *position, void const *root, s_havok_bounds const *root_box)
 {
 	s_havok_tree_walk_state copy;
 	__m128 *box = (__m128 *)root_box;
@@ -221,7 +222,7 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 			other[0] = box[0];
 			other[1] = box[1];
 			commands += 4;
-			havok_tree_collect_within_planes(position, commands, (s_havok_tree_node_box const *)other);
+			havok_tree_collect_within_planes(position, commands, (s_havok_bounds const *)other);
 			commands += skip;
 			continue;
 		}
@@ -341,7 +342,7 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 			}
 			else
 			{
-				havok_tree_collect_within_planes(position, second, (s_havok_tree_node_box const *)other);
+				havok_tree_collect_within_planes(position, second, (s_havok_bounds const *)other);
 				commands = first;
 			}
 		}
@@ -451,8 +452,8 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 			continue;
 		// The game reports an unknown command and then stops by writing to address 0.
 		default:
-			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
-			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();
+			g_havok_output_streams->first_stream()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)g_havok_output_streams->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		// Stop at an empty branch, or decode a leaf offset and record it.
@@ -790,8 +791,8 @@ void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_t
 			continue;
 		// The game reports an unknown command and then stops by writing to address 0.
 		default:
-			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
-			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();
+			g_havok_output_streams->first_stream()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)g_havok_output_streams->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		// Stop at an empty branch, or decode a leaf offset and record it.

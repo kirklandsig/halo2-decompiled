@@ -1,8 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* The window manager places newly loaded screens in windows, draws the windows, sends them input and keeps
-   what the menus work on, such as the selected player and the edited profile. The windows are grouped in
-   channels (e_window_channel): the dialogs, the submenus and the menus have a window for each controller and a shared
-   one, and the others have only the shared one. The priority dialog is drawn last and gets the input first. */
+/* The window manager places screens in windows, draws them, routes input and keeps the menus' selections,
+   edited profiles and game variants. Dialogs, submenus and menus have shared and per-controller windows.
+   The priority dialog draws last and gets input first. Start at window_manager_update near the end. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -287,6 +286,7 @@ void window_manager_online_menu_close()
 			_dialog_quit_online_game_as_member
 		};
 
+		// Only dialog windows need a match in the list.
 		for (long i = 0; i < k_windows_per_channel; i++)
 		{
 			if (window_channel_has_screen(&g_window_manager.submenu_windows[i]))
@@ -305,6 +305,7 @@ void window_manager_online_menu_close()
 				}
 			}
 		}
+		// The back sound plays once for all these windows.
 		window_channel_close_current_screen(&g_window_manager.online_menu_window);
 		ui_play_sound(_ui_sound_go_back);
 	}
@@ -317,6 +318,7 @@ void window_manager_online_menu_close()
 // @retail 0x1486b8
 void dialog_show_online_logon_error(long error, bool keep_sessions)
 {
+	// By default, either answer signs everyone out.
 	dialog_choice_callback first = dialog_callback_sign_out_to_main_menu;
 	dialog_choice_callback second = dialog_callback_sign_out_to_main_menu;
 	bool choice = false;
@@ -364,6 +366,7 @@ void dialog_show_online_logon_error(long error, bool keep_sessions)
 		}
 		leave = true;
 		break;
+	// These two errors give the player only an OK button.
 	case _online_logon_signed_in_elsewhere:
 		dialog_id = _dialog_signed_in_elsewhere;
 		leave = true;
@@ -392,6 +395,7 @@ void dialog_show_online_logon_error(long error, bool keep_sessions)
 		break;
 	}
 
+	// In solo campaign, acknowledging a lost connection quits the game.
 	bool in_solo_campaign = game_loop_running() && g_current_game->game_type == _game_state_campaign && !game_is_cooperative();
 	if (dialog_id == _dialog_online_connection_lost && in_solo_campaign)
 	{
@@ -411,6 +415,7 @@ void dialog_show_online_logon_error(long error, bool keep_sessions)
 			dialog_ok_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window, 0xffff, first, 0);
 		}
 	}
+	// Leaving the sessions does not wait for an answer.
 	if (leave)
 	{
 		session_lobby_leave_both(true);
@@ -942,9 +947,9 @@ void __stdcall window_manager_set_target_player(s_target_player_selection *reque
 	}
 	if (request)
 	{
-		s_target_player_selection *selection = (s_target_player_selection *)&g_window_manager.target_player;
+		s_target_player_selection *selection = &g_window_manager.target_player;
 
-		g_window_manager.target_player = *(s_target_player_selection *)request;
+		g_window_manager.target_player = *request;
 		if (clan == _target_player_clan_look_up)
 		{
 			XUID *xuid = selection_get_xuid(selection);
@@ -1124,8 +1129,9 @@ void window_manager_set_focused_widget(long channel, long index, c_ui_widget *wi
 	window_channel_set_focus(window_manager_get_window(channel, index), widget);
 }
 
-/* Checks the first window ready for input in the controller's own windows. If its focus excludes this
-   controller, or no window is ready, tries the shared windows in the same channel order. */
+/* Tells whether the focused widget of a window ready for input accepts this controller's input.
+   Checks the first ready window in the controller's own windows, then the first ready shared window
+   if the controller's own windows do not accept its input. */
 // @retail 0x148e6d
 bool __stdcall window_manager_can_accept_input(long user_index)
 {
@@ -1140,6 +1146,7 @@ bool __stdcall window_manager_can_accept_input(long user_index)
 	{
 		c_window_channel *window;
 
+		// Screens still opening or closing yield to windows behind them.
 		if (index == k_window_channel_shared_window &&
 			window_channel_can_accept_input(window = &g_window_manager.priority_dialog_window))
 		{
@@ -1167,6 +1174,7 @@ bool __stdcall window_manager_can_accept_input(long user_index)
 		{
 			result = g_window_manager.menu_windows[index].window_channel_has_user(user_index);
 		}
+		// Shared windows can still accept this player's input.
 		if (index == k_window_channel_shared_window)
 		{
 			break;
@@ -1180,7 +1188,8 @@ bool __stdcall window_manager_can_accept_input(long user_index)
 	return result;
 }
 
-/* Makes the same search for a focused widget that names this controller. Only a mask of NONE requires nobody. */
+/* Tells whether a focused widget requires this controller. Searches the same windows as
+   window_manager_can_accept_input. A mask of NONE accepts every controller and requires none. */
 // @retail 0x148f36
 bool __stdcall window_manager_is_controller_required(long controller)
 {
@@ -1195,6 +1204,7 @@ bool __stdcall window_manager_is_controller_required(long controller)
 	{
 		c_window_channel *window;
 
+		// A widget open to everyone requires no particular controller.
 		if (index == k_window_channel_shared_window &&
 			window_channel_can_accept_input(window = &g_window_manager.priority_dialog_window))
 		{
@@ -1222,6 +1232,7 @@ bool __stdcall window_manager_is_controller_required(long controller)
 		{
 			result = g_window_manager.menu_windows[index].window_channel_is_controller_required(controller);
 		}
+		// A shared window can still require this controller.
 		if (index == k_window_channel_shared_window)
 		{
 			break;
@@ -1252,6 +1263,7 @@ bool __stdcall window_manager_is_input_captured(long user_index)
 		c_window_channel *window = 0;
 		bool found = false;
 
+		// Even a queued screen takes precedence over windows behind it.
 		if (index == k_window_channel_shared_window &&
 			window_channel_has_screen(&g_window_manager.priority_dialog_window))
 		{
@@ -1282,6 +1294,7 @@ bool __stdcall window_manager_is_input_captured(long user_index)
 			window = &g_window_manager.menu_windows[index];
 			found = true;
 		}
+		// A window without focus captures nobody's input.
 		if (found)
 		{
 			result = window->window_channel_has_user(user_index);
@@ -1337,6 +1350,7 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 		long index = k_window_channel_shared_window;
 		for (;;)
 		{
+			// Each pass stops at the first current or queued screen.
 			bool handled = false;
 			if (index == k_window_channel_shared_window &&
 				window_channel_has_screen(&g_window_manager.priority_dialog_window))
@@ -1371,6 +1385,7 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 			{
 				break;
 			}
+			// The player's own windows get the next chance.
 			if (index == k_window_channel_shared_window)
 			{
 				index = controller_get_window_index(message->controller_index);
@@ -1383,6 +1398,7 @@ void window_manager_dispatch_controller_event(s_controller_event *event)
 			break;
 		}
 	}
+	// Even an unhandled press postpones the attract movie.
 	g_window_manager.last_input_time = g_window_manager_time_ms;
 }
 
@@ -1532,19 +1548,10 @@ void window_manager_initialize()
 	memset(&g_window_manager.message_local_time, 0, sizeof(g_window_manager.message_local_time));
 }
 
-/* a short_rectangle2d, copied as a whole */
-struct s_short_rectangle_edges
-{
-	short top;
-	short left;
-	short bottom;
-	short right;
-};
-
 // @retail 0x147cbc
-void window_fill_rectangle(s_short_rectangle_edges const *rectangle, dword color)
+void window_fill_rectangle(short_rectangle2d const *rectangle, dword color)
 {
-	s_short_rectangle_edges bounds = *rectangle;
+	short_rectangle2d bounds = *rectangle;
 	/* The original keeps this parameter on the stack; taking the address does that here. */
 	dword const *color_reference = &color;
 	interface_rectangle_fill((short_rectangle2d const *)&bounds, *color_reference);
@@ -1554,7 +1561,7 @@ void window_fill_rectangle(s_short_rectangle_edges const *rectangle, dword color
 // @retail 0x147cdb
 void c_render_window::window_fill_background(dword color)
 {
-	s_short_rectangle_edges bounds = *(s_short_rectangle_edges const *)this;
+	short_rectangle2d bounds = *(short_rectangle2d const *)this;
 	short top = -bounds.top;
 	short left = -bounds.left;
 	bounds.top += top;
@@ -1577,7 +1584,7 @@ PRIVATE inline long saved_game_next_controller(long index)
 }
 
 // Tries to delete a saved file and adjusts later signed-in profile indices on the same storage unit even if deletion fails.
-// Keep the second read of the profile index.
+// The profile index is read twice to match the original's code.
 // @retail 0x148b27
 void __stdcall saved_game_delete_and_reindex(long index)
 {

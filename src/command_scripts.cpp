@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The command scripts, which give actors their orders. Each actor has a queue of them (g_command_scripts),
-   of which the first runs: its thread gives an order, waits until the actor has carried it out and goes on.
-   A joint command script (g_joint_command_scripts) shares one thread among several actors. */
+/* The command scripts, which give actors their orders. Each actor runs the first script in its queue
+   (g_command_scripts). A joint command script (g_joint_command_scripts) shares one thread among several actors.
+   Start at command_script_update_queue, then command_script_step_behavior and command_script_apply_controls. */
 
 #include "angles.h"
 #include "string_handles.h"
@@ -282,7 +282,7 @@ struct s_joint_cs_datum
 	long thread_index;
 	s_joint_cs_participant participants[k_maximum_joint_cs_participants];
 	short leader;
-	bool unknown8a;
+	bool unknown8a; /* Cleared at startup and never read. */
 	byte unknown8b;
 };
 
@@ -401,6 +401,7 @@ long command_script_allocate(long script_index, long thread_index)
 	{
 		s_command_script_runtime_view *cs = cs_get(cs_index);
 
+		// Joint scripts supply the same thread to every participant.
 		cs->script_index = script_index;
 		if (thread_index != NONE)
 		{
@@ -423,6 +424,7 @@ long command_script_allocate(long script_index, long thread_index)
 		cs->is_pending_removal = false;
 		cs->ends_on_alert = false;
 		cs->ends_on_damage = false;
+		// The actor needs permission to choose targets or move.
 		cs->allows_targeting = false;
 		cs->allows_looking = false;
 		cs->allows_movement = false;
@@ -578,6 +580,7 @@ bool joint_command_script_start(short scene_index, short script_index, long *act
 		needs_leader = true;
 		scene = NULL;
 
+		// The scene decides whether participants may speak.
 		if (scene_index != NONE)
 		{
 			scene = &((s_scenario_scenes_view *)g_scenario)->scenes[scene_index];
@@ -586,6 +589,7 @@ bool joint_command_script_start(short scene_index, short script_index, long *act
 		joint->participant_count = count > k_maximum_joint_cs_participants ? (short)k_maximum_joint_cs_participants : count;
 		joint->scene_index = scene_index;
 		joint->unknown8a = false;
+		// A failed push leaves later actors in their original roles.
 		for (short i = 0; i < joint->participant_count; i++)
 		{
 			long cs_index = command_script_push(actor_indices[i], script_index, joint->thread_index);
@@ -599,6 +603,7 @@ bool joint_command_script_start(short scene_index, short script_index, long *act
 				{
 					cs->suppresses_vocalizations = !TEST_FIELD_BIT(scene->flags.allows_vocalizations);
 				}
+				// Only the leader runs the shared thread.
 				if (needs_leader)
 				{
 					needs_leader = false;
@@ -977,6 +982,7 @@ void command_script_update_queue(long actor_index)
 
 		should_continue = false;
 		cs = cs_get(cs_index);
+		// Danger or damage can interrupt even a sleeping script.
 		should_finish = false;
 		if (cs->ends_on_alert)
 		{
@@ -1004,6 +1010,7 @@ void command_script_update_queue(long actor_index)
 			should_continue = true;
 			break;
 		case _script_state_finished:
+			// Finishing a joint script releases every participant.
 			if (cs->joint_index != NONE)
 			{
 				joint_command_script_destroy(cs->joint_index);
@@ -1022,6 +1029,7 @@ void command_script_update_queue(long actor_index)
 
 				if (thread_status == _hs_command_yielded)
 				{
+					// If the order cannot start, try the next one immediately.
 					short order_status = command_script_visit_participants(actor_index, command_script_start_order, cs_index);
 
 					if (order_status == _script_order_ongoing)
@@ -1056,6 +1064,7 @@ void command_script_update_queue(long actor_index)
 			break;
 		}
 	}
+	// The first script still queued controls targeting and movement.
 	if (actor->first_cs_index != NONE)
 	{
 		s_command_script_runtime_view *cs = cs_get(actor->first_cs_index);
@@ -1071,9 +1080,9 @@ void command_script_update_queue(long actor_index)
 	}
 }
 
-/* where an order that starts a behavior writes the type and the parameters of that behavior: the addresses
-   that command_script_step_behavior was given */
-long g_command_script_behavior_result;
+/* An order that starts a behavior writes its type and parameters to the addresses
+   passed to command_script_step_behavior. */
+short *g_command_script_behavior_result;
 long g_command_script_behavior_parameters;
 
 /* Updates orders until one needs more time, the script ends or it has no thread. A waiting thread selects
@@ -1084,7 +1093,7 @@ short command_script_step_behavior(long actor_index, long behavior_parameters, l
 	short outcome = _script_step_continue;
 	s_command_script_runtime_view *cs = cs_get(cs_index);
 
-	g_command_script_behavior_result = (long)behavior_type_out;
+	g_command_script_behavior_result = behavior_type_out;
 	g_command_script_behavior_parameters = behavior_parameters;
 	if (cs->is_pending_removal)
 	{
@@ -1217,6 +1226,7 @@ void command_script_update_facing(long actor_index, long object_index, s_cs_faci
 	s_actor_cs_facing_view *actor = (s_actor_cs_facing_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_cs_facing_view));
 	vector3f forward;
 
+	// Use the actor's heading for its own unit.
 	if (object_index == actor->unit_index)
 	{
 		forward = actor->forward;
@@ -1241,9 +1251,11 @@ void command_script_update_facing(long actor_index, long object_index, s_cs_faci
 		{
 			vector3f side;
 
+			// Keep sideways movement level when possible.
 			command_script_cross_product(g_real_math_up3d, &forward, &side);
 			if (vector3f_normalize_get_length(&side) == 0.f)
 			{
+				// When facing vertically, use the object's own up axis.
 				s_cs_facing_object *object = ((s_cs_facing_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 
 				cs_cross_product3d(&object->up, &forward, &side);
@@ -1558,14 +1570,14 @@ void command_script_apply_controls(long actor_index)
 			actor->looking_direction_type = _actor_direction_vector;
 			actor->looking_mode = _actor_look_requested;
 		}
-		actor->unknown444 = NONE;
+		actor->unused_look_parameter = NONE;
 	}
 	else if (cs->state == _script_state_thread_ready && !cs->allows_looking && !cs->has_aim_target)
 	{
 		actor->looking_target.vector = actor->forward;
 		actor->looking_direction_type = _actor_direction_vector;
 		actor->looking_mode = _actor_look_requested;
-		actor->unknown444 = NONE;
+		actor->unused_look_parameter = NONE;
 	}
 	// Resolve the aim point separately so the actor can look elsewhere.
 	if (cs->has_aim_target)
@@ -1599,6 +1611,7 @@ void command_script_apply_controls(long actor_index)
 			}
 			break;
 		}
+		// A scripted shot need not have a visible target.
 		if (has_aim_point)
 		{
 			if (cs->is_firing)
@@ -1673,6 +1686,7 @@ void command_script_apply_controls(long actor_index)
 			{
 				actor_reset_movement_goal(actor_index);
 			}
+			// First arrival fixes the center of the follow radius.
 			if (!cs->has_reached_target)
 			{
 				actor_update_path_location(actor_index);
@@ -1792,6 +1806,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 			order_state->ticks = (short)command->primary_argument;
 			success = true;
 			break;
+		// With retries enabled, a flight can start without a path.
 		case _script_order_fly_to_point_and_face:
 			if (!command_script_point_is_valid(cs->command.second_reference))
 			{
@@ -1851,6 +1866,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 			break;
 		case _script_order_move_by_heading:
 			{
+				// Measure progress along this heading from the starting position.
 				object_get_world_position(object_index, &order_state->origin);
 				real heading = command->secondary_argument * k_radians_per_degree;
 				order_state->direction.k = 0.f;
@@ -1922,6 +1938,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 				success = true;
 				break;
 			}
+		// Queue the animation until the actor can interrupt its current one.
 		case _script_order_play_animation:
 			cs->has_pending_animation = false;
 			switch (command->selector)
@@ -1970,6 +1987,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 			}
 			success = cs->has_pending_animation;
 			break;
+		// The script supplies a grenade before the actor prepares the throw.
 		case _script_order_throw_grenade:
 			{
 				s_character_grenade_settings *grenade_settings = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
@@ -1991,6 +2009,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 				success = true;
 				break;
 			}
+		// The script names a recording through the scenario's list.
 		case _script_order_play_recording:
 			{
 				long recording_reference = command->reference;
@@ -2022,6 +2041,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 				success = true;
 				break;
 			}
+		// The starting position limits pursuit until the actor catches up.
 		case _script_order_follow:
 			actor_update_path_location(actor_index);
 			cs->has_reached_target = false;
@@ -2138,6 +2158,7 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 			s_ai_object_iterator iterator;
 			s_handler_object_view *object;
 
+			// Each creature advances its own copy of the order.
 			iterator.next_index = swarm_get(swarm_index)->first_creature_index;
 			while ((object = cs_creature_iterator_next(&iterator)) != NULL)
 			{
@@ -2166,6 +2187,7 @@ short command_script_visit_participants(long actor_index, cs_iterate_proc proc, 
 				}
 			}
 
+			// Failures also count toward the swarm's completion threshold.
 			if ((real)(done_count + failed_count) >= (real)count * k_swarm_order_completion_fraction)
 			{
 				result = (failed_count > done_count) + (long)_script_order_done;
@@ -2234,10 +2256,9 @@ static inline real distance_squared(point3f const *a, point3f const *b)
 	return dz * dz + dy * dy + dx * dx;
 }
 
-// Returns _script_order_done when the order finishes, including a path failure without retries.
-// Otherwise updates timers and controls and returns _script_order_ongoing.
-// For jump by angle, the actor runs forward during the run-up (0.33 seconds unless already running forward)
-// and for up to 0.5 seconds after requesting the jump, ending early once airborne.
+// Advances one participant's order for a tick, updating timers and controls while the order is ongoing.
+// A path failure without retries counts as done. For a jump by angle, the actor runs forward during the
+// run-up and briefly after requesting the jump, stopping the run early once airborne.
 // @retail 0x259430
 short __stdcall command_script_update_order(long actor_index, long object_index, s_cs_state *state, long cs_index)
 {
@@ -2264,6 +2285,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 	case _script_order_fly_through:
 	case _script_order_fly_to_point_and_face:
 	case _script_order_start_move:
+		// Retry the destination when the actor can plan a path again.
 		if (!cs->has_move_goal)
 		{
 			done = false;
@@ -2284,11 +2306,13 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 			{
 				bool turning = false;
 
+				// The actor may still need to turn after arriving.
 				if (actor->has_facing_override && actor->steering_mode == _actor_steer_unit)
 				{
-					vector2f facing = *(vector2f *)&actor->goal_facing;
+					vector2f facing;
 
-					turning = normalize2d((point2f *)&facing) > 0.f && dot_product2d((vector2f *)&actor->forward, &facing) < k_goal_facing_alignment_cosine;
+					facing.xy = actor->goal_facing.xy;
+					turning = normalize2d(&facing.xy) > 0.f && dot_product2d((vector2f *)&actor->forward, &facing) < k_goal_facing_alignment_cosine;
 				}
 				if (turning)
 				{
@@ -2313,6 +2337,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		break;
 	case _script_order_move_by_heading:
 		{
+			// Only distance along the requested heading counts.
 			point3f position;
 			vector3f offset;
 
@@ -2336,6 +2361,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		done = state->ticks == 0;
 		break;
 	case _script_order_throw_grenade:
+		// A prepared throw keeps its timer alive until the action ends.
 		if (object_index == actor->unit_index)
 		{
 			if (cs->is_throw_prepared)
@@ -2365,6 +2391,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 			done = actor->alert_state >= k_actor_combat_alertness;
 			break;
 		case _script_wait_flag:
+			// A signal releases only one wait.
 			if (state->wait_flags & k_script_wait_signaled)
 			{
 				state->wait_flags &= ~(long)k_script_wait_mask;
@@ -2400,10 +2427,11 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 			slot->flags |= (long)k_entry_check_range_flag | (long)k_entry_may_switch_flag | (long)k_entry_has_vehicle_flag;
 			((s_cs_slot_4c *)g_command_script_behavior_parameters)->flags |= (long)k_entry_may_switch_flag | (long)k_entry_scripted_flag;
 			state->action_flags |= k_cs_action_behavior_started;
-			*(short *)g_command_script_behavior_result = _behavior_vehicle_enter;
+			*g_command_script_behavior_result = _behavior_vehicle_enter;
 			done = false;
 		}
 		break;
+	// A scripted formation needs both a start and a destination.
 	case _script_order_formation:
 		if (!(state->action_flags & k_cs_action_behavior_started))
 		{
@@ -2425,7 +2453,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 					slot->start_point_index = start_point;
 					slot->end_point_index = end_point;
 					state->action_flags |= k_cs_action_behavior_started;
-					*(short *)g_command_script_behavior_result = _behavior_hold_formation;
+					*g_command_script_behavior_result = _behavior_hold_formation;
 					done = false;
 				}
 			}
@@ -2438,7 +2466,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 			{
 				actor_deployment_set_script_point((s_deploy_weapon_slot_state *)g_command_script_behavior_parameters, cs->reference);
 				state->action_flags |= k_cs_action_behavior_started;
-				*(short *)g_command_script_behavior_result = _behavior_deploy_weapon;
+				*g_command_script_behavior_result = _behavior_deploy_weapon;
 				done = false;
 			}
 		}
@@ -2447,16 +2475,17 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		if (!(state->action_flags & k_cs_action_behavior_started))
 		{
 			state->action_flags |= k_cs_action_behavior_started;
-			*(short *)g_command_script_behavior_result = cs->command.selector;
+			*g_command_script_behavior_result = cs->command.selector;
 			done = false;
 		}
 		break;
 
-	// Acquire within range of the actor's current position. An approach waits for arrival.
+	// The actor acquires a target within range. An approach waits for arrival.
 	// A follow lets the thread continue, leaving command_script_apply_controls to keep the actor in range.
 	case _script_order_follow:
 		if (cs->is_follow_pending)
 		{
+			// Without a target, follow the nearest player in range.
 			if (cs->follow_target_index == NONE)
 			{
 				real nearest_distance_squared = cs->acquisition_radius_squared;
@@ -2483,6 +2512,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 						}
 					}
 				}
+				// The actor looks and aims at the chosen player.
 				if (cs->follow_target_index != NONE)
 				{
 					cs->has_aim_target = true;
@@ -2529,9 +2559,9 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 
 				if (animation != NONE)
 				{
-					vector2f facing = *(vector2f *)&actor->reference_facing;
+					point2f facing = actor->reference_facing.xy;
 
-					normalize2d((point2f *)&facing);
+					normalize2d(&facing);
 					actor_request_animation(actor_index, animation, (long const *)&facing);
 				}
 				cs->has_pending_animation = false;
@@ -2540,8 +2570,9 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 			{
 				actor->has_direct_movement = true;
 				actor->direct_movement_vector = state->direction;
-				*(short *)actor->axis_override = state->facing_mode_or_ticks;
+				actor->axis_override = state->facing_mode_or_ticks;
 			}
+			// The actor can keep running briefly after requesting the jump.
 			if (state->action_flags & k_cs_action_jumping)
 			{
 				bool should_run_forward;
@@ -2557,14 +2588,14 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 					should_run_forward = unit_animation_blocks_new_action(unit_index);
 					if (!should_run_forward)
 					{
-						vector2f facing = *(vector2f *)&actor->forward;
+						point2f facing = actor->forward.xy;
 
-						if (normalize2d((point2f *)&facing) == 0.f)
-							facing = *g_real_math_unit_i2d;
+						if (normalize2d(&facing) == 0.f)
+							facing = g_real_math_unit_i2d->xy;
 						actor->has_pending_jump = true;
 						actor->uses_preparation_animation = state->direction.i * k_jump_preparation_slope_ratio > state->direction.j;
 						actor->has_jump_direction = true;
-						*(vector2f *)&actor->jump_parameters.jump_direction.x = facing;
+						actor->jump_parameters.jump_direction = facing;
 						*(vector2f *)&actor->jump_parameters.horizontal_jump_speed = *(vector2f *)&state->direction;
 						state->action_flags |= k_cs_action_jump_requested;
 						if (!(state->action_flags & k_cs_action_jump_no_post_run))
@@ -2575,7 +2606,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 				{
 					actor->has_direct_movement = true;
 					actor->direct_movement_vector = actor->forward;
-					*(short *)actor->axis_override = _facing_axis_forward;
+					actor->axis_override = _facing_axis_forward;
 				}
 			}
 		}

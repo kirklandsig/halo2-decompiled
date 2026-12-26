@@ -214,15 +214,15 @@ inline bool search_same_position(__m128 const &first, __m128 const &second, __m1
 	return !(bits & k_vector_xyz_mask);
 }
 
-// Use the current features to seed the penetration query. Remove duplicate vertices from the result
-// and reverse the penetration direction for the separating normal.
+// The current features seed the penetration query. The separating normal points opposite
+// the penetration direction.
 // @retail 0x303dd0
 int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape, c_query_transform const *transform, s_havok_convex_search_state *state)
 {
 	// The simplex stores each support point in its own shape's frame to preserve its vertex ID.
 	// The differences use the second shape's points transformed into the first shape's frame.
-	// Start with one pair unless at least one feature has three or more vertices.
-	s_havok_convex_search_features &s = *(s_havok_convex_search_features *)this;
+	// The query starts with one pair unless a feature has at least three vertices.
+	s_havok_convex_search_features &s = *this;
 	s_havok_support_simplex simplex;
 	__m128 differences[k_simplex_max_vertex_count];
 	s_havok_penetration_result penetration;
@@ -230,6 +230,7 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 	differences[0] = _mm_sub_ps(s.a[0], s.b[0]);
 	simplex.first[0] = s.a[0];
 	simplex.second[0] = s.source_b[0];
+	// The second shape supplies the triangle whenever possible.
 	if (s.second_vertex_count >= 3)
 	{
 		differences[1] = _mm_sub_ps(s.a[0], s.b[1]);
@@ -238,6 +239,7 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 		differences[2] = _mm_sub_ps(s.a[0], s.b[2]);
 		simplex.first[2] = s.a[0];
 		simplex.second[2] = s.source_b[2];
+		// Either shape can supply the fourth vertex of the simplex.
 		if (s.second_vertex_count > 3)
 		{
 			differences[3] = _mm_sub_ps(s.a[0], s.b[3]);
@@ -257,6 +259,7 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 	}
 	else if (s.first_vertex_count >= 3)
 	{
+		// The first shape supplies the triangle if the second cannot.
 		differences[1] = _mm_sub_ps(s.a[1], s.b[0]);
 		simplex.first[1] = s.a[1];
 		simplex.second[1] = s.source_b[0];
@@ -285,10 +288,11 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 		simplex.count = 1;
 	}
 
+	// The penetration search updates the support pairs in place.
 	int status = havok_shapes_compute_penetration((long)first_shape, (long)second_shape,
 		(s_havok_penetration_transform const *)transform, (long)&simplex, (long)differences, (long)&penetration);
 
-	// Copy three pairs back even when the search returned only one.
+	// The search copies back three pairs even when it found only one.
 	int vertex_index;
 	for (vertex_index = 0; vertex_index < 3; ++vertex_index)
 	{
@@ -313,7 +317,7 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 		return status;
 	}
 
-	// Remove duplicate vertices from both features and transform the other shape into common space.
+	// The search removes duplicate vertices before transforming the second feature into the first shape's frame.
 	s.first_vertex_count = s.second_vertex_count = 3;
 	if (search_same_position(s.a[1], s.a[2], search_magnitude_mask()) ||
 		search_same_position(s.a[0], s.a[2], search_magnitude_mask()))
@@ -349,7 +353,7 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 		}
 	}
 
-	// Reduce the remaining features and negate the penetration direction for the separating normal.
+	// The two features together can keep at most four vertices.
 	if (s.second_vertex_count + s.first_vertex_count > k_feature_pair_max_vertex_count)
 	{
 		((c_havok_convex_feature_reducer *)this)->havok_convex_reduce_feature_pair();
@@ -422,14 +426,15 @@ __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &se
 	return true;
 }
 
+// Searches for the closest features of two convex shapes, starting from their cached vertices.
 // On success the result packs the unit normal and signed distance into one vector. The search saves both sets
-// of vertex IDs for the next query and returns 3 if it skips a needed penetration test.
+// of vertex IDs for the next query and reports when it skips a needed penetration test.
 // @retail 0x3048a0
 int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape, c_query_transform const *transform, s_havok_convex_search_state *state, s_havok_convex_search_result *closest)
 {
 	// Four 16-bit IDs share the cache, first shape first. Bytes 8 and 9 give the two counts.
-	// Keep the second shape's vertices in both frames so their original IDs survive the transform.
-	s_havok_convex_search_features &s = *(s_havok_convex_search_features *)this;
+	// The second shape's vertices stay in both frames so their IDs survive the transform.
+	s_havok_convex_search_features &s = *this;
 	signed char *counts = (signed char *)state;
 	unsigned short *vertex_ids = (unsigned short *)state;
 	int iteration = 0;
@@ -451,7 +456,7 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 		}
 	}
 
-	// Refine the separating normal by testing extreme vertices from each shape in turn.
+	// Extreme vertices from each shape refine the separating normal.
 	int status = _convex_search_result_ok;
 	for (;;)
 	{
@@ -492,7 +497,7 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 			break;
 		}
 
-		// Try the first shape before the second on odd iterations and after it on even ones.
+		// Odd iterations test the first shape first. Even iterations start with the second.
 		// Adding a vertex restarts the reduction immediately.
 		float threshold = length_squared * tolerance;
 		if ((iteration & 1) && s.first_vertex_count != state->first_vertex_limit && s.restricted_side != _restricted_side_first)
@@ -529,7 +534,7 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 		break;
 	}
 
-	// Normalize the separating normal, pack the signed distance, and save vertex identifiers.
+	// The fourth lane of the unit normal holds the signed distance.
 	__m128 const &normal = s.normal;
 	__m128 const projected = _mm_mul_ps(_mm_sub_ps(s.b[0], s.a[0]), normal);
 	__m128 normal_length_squared = search_sum(_mm_mul_ps(s.normal, s.normal));

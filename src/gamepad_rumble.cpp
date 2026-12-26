@@ -164,8 +164,8 @@ void rumble_player_play_effect(
 	}
 }
 
-/* Clamp the curve input to [0, 1]. The volatile writes keep the original's order: it stores 1 before it knows that
-   the fraction is smaller. */
+/* Clamps the curve input to [0, 1]. The volatile writes store 1 before testing the upper bound
+   to match the original's code. */
 PRIVATE __forceinline void rumble_clamp_motor_fraction(real *clamped_fraction, real fraction)
 {
 	if (0.0f > fraction)
@@ -237,8 +237,8 @@ s_gamepad_rumble rumble_player_evaluate(s_player_rumble_state *player_state)
 	return result;
 }
 
-// Sample effects before advancing their timers by unscaled frame seconds. If called during suspension or while
-// the simulation waits to run, freeze the timers and request zero levels for every pad.
+// Sets gamepad rumble levels from local players' effects, then advances their timers by unscaled frame seconds.
+// During suspension or while the simulation waits to run, leaves timers alone and requests zero levels for every pad.
 // An ordinary game pause mutes output separately in input_send_rumble.
 // @retail 0x222a70
 void rumble_advance_gamepad_effects(real seconds)

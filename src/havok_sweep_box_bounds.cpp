@@ -17,7 +17,7 @@ long c_havok_sweep_size_view::maximum_endpoint_bytes() const
 
 // Both corners use the lower offset. The conversion does not subtract the extra step in the upper offset.
 // @retail 0x2e0020
-void c_havok_axis_sweep::havok_sweep_get_box_bounds(s_havok_sweep_box const *element, s_havok_sweep_bounds *bounds)
+void c_havok_axis_sweep::havok_sweep_get_box_bounds(s_havok_sweep_box const *element, s_havok_bounds *bounds)
 {
 	__m128 corner;
 #if GAME_BUILD

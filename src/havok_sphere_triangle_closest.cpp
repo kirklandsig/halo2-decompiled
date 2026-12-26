@@ -23,10 +23,10 @@ class c_havok_sphere_triangle_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1(s_havok_sphere_triangle_closest_contact const *contact) {}
+	virtual void add_contact(s_havok_sphere_triangle_closest_contact const *contact) {}
 };
 
-inline void havok_sphere_triangle_place_corner(__m128 &out, s_havok_sphere_triangle_test_transform const *frame, __m128 const &p)
+inline void havok_sphere_triangle_place_corner(__m128 &out, c_query_transform const *frame, __m128 const &p)
 {
 	out = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(frame->axes[0], _mm_shuffle_ps(p, p, 0x00)),
@@ -43,7 +43,7 @@ inline __m128 havok_sphere_triangle_splat(float value)
 // A gap at or above the tolerance returns 0. A face projection returns 1 even slightly beyond
 // an edge, provided all three barycentric weights exceed -0.001. An edge or corner hit returns 2.
 // The contact lies one triangle radius along the normal from the selected point.
-__forceinline int __cdecl havok_sphere_triangle_find_closest(s_havok_sphere_triangle_test_body const *a, s_havok_sphere_triangle_test_body const *b, s_havok_sphere_triangle_test_input const *input, float const *terms, s_havok_sphere_triangle_closest_contact *contact)
+__forceinline int __cdecl havok_sphere_triangle_find_closest(s_havok_sphere_triangle_test_body const *a, s_havok_sphere_triangle_test_body const *b, s_havok_contact_query_input const *input, float const *terms, s_havok_sphere_triangle_closest_contact *contact)
 {
 	s_havok_sphere_triangle_test_shape const *sphere = a->shape;
 	s_havok_sphere_triangle_test_shape const *triangle = b->shape;
@@ -84,9 +84,9 @@ void c_havok_sphere_triangle_agent::get_closest_points(void const *sphere_body, 
 	s_havok_sphere_triangle_closest_contact contact;
 	contact.a = a;
 	contact.b = b;
-	if (havok_sphere_triangle_find_closest(a, b, (s_havok_sphere_triangle_test_input const *)query, terms, &contact))
+	if (havok_sphere_triangle_find_closest(a, b, (s_havok_contact_query_input const *)query, terms, &contact))
 	{
-		((c_havok_sphere_triangle_collector *)collector)->slot_1(&contact);
+		((c_havok_sphere_triangle_collector *)collector)->add_contact(&contact);
 	}
 	havok_timer_try_append("Et");
 }
@@ -103,9 +103,9 @@ void __cdecl havok_sphere_triangle_closest_points(void const *sphere_body, void 
 	s_havok_sphere_triangle_closest_contact contact;
 	contact.a = a;
 	contact.b = b;
-	if (havok_sphere_triangle_find_closest(a, b, (s_havok_sphere_triangle_test_input const *)query, terms, &contact))
+	if (havok_sphere_triangle_find_closest(a, b, (s_havok_contact_query_input const *)query, terms, &contact))
 	{
-		((c_havok_sphere_triangle_collector *)collector)->slot_1(&contact);
+		((c_havok_sphere_triangle_collector *)collector)->add_contact(&contact);
 	}
 	havok_timer_try_append("Et");
 }

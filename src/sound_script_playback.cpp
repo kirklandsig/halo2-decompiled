@@ -68,8 +68,9 @@ struct s_local_cameras_matrix_view
 	s_local_camera_matrix_view cameras[k_sound_listener_count];
 };
 
-/* Uses the first assigned player's camera, even if another camera is active. The angle is in degrees
-   from forward toward the left. With no assigned player, NONE indexes the memory before the cameras. */
+/* Plays a sound at its minimum distance in the first assigned player's camera coordinates if that camera
+   is active. The angle is in degrees from forward toward the left. With no assigned player, NONE indexes
+   the memory before the cameras. */
 // @retail 0x189b20
 void sound_play_at_camera_angle(long tag_index, real angle_degrees, real scale)
 {

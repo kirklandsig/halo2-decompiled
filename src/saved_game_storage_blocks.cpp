@@ -82,6 +82,7 @@ long saved_game_file_size_in_blocks(long size_bytes)
 		k_saved_game_block_size - 1) / k_saved_game_block_size;
 }
 
+// Estimates how many disk blocks a profile, game variant or playlist needs, including storage overhead.
 // Keep the size calculation here. The original compiler calls only the block conversion.
 // @retail 0x216c40
 long saved_game_file_type_size_in_blocks(long type)

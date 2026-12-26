@@ -14,19 +14,18 @@
 #include "main_map_transitions.h"
 #include "network_session_host_and_peers.h"
 #include "game_loop.h"
-#include <stddef.h>
 #if GAME_BUILD // how many players a campaign on one screen takes
 #include "campaign_players.h"
 #endif
 
-// The union gives the game defaults and the session settings the same storage. Its last member only aligns it.
+// The session writes the game ID on an eight-byte boundary.
 union s_game_options_storage
 {
 	s_game_options options;
-	byte option_bytes[sizeof(s_game_options)];
 	__int64 alignment;
 };
 
+// Checks the session's map, rules and roster and tries to start the game with those settings.
 // Matchmaking requires a playlist index. A selected difficulty means a campaign game,
 // limited to one machine and, on the console, two players.
 // @retail 0x6ec80
@@ -170,7 +169,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 				settings->network_session_type_plus_one = 1 + _network_session_type_online;
 				break;
 			}
-			*(__int64 *)(storage.option_bytes + offsetof(s_game_options, game_id)) = game_id;
+			*(__int64 *)storage.options.game_id = game_id;
 			storage.options.initial_random_state = initial_random_state;
 			if (difficulty != NONE)
 			{
@@ -190,7 +189,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 			settings->local_machine_valid = true;
 			settings->local_machine = machine;
 
-			// Let network time advance during loading, then take a fresh timestamp for the session.
+			// Network time advances during loading. The session takes a fresh timestamp afterwards.
 			g_network_time_is_fixed = false;
 			g_network_time_fixed_value = GetTickCount();
 			if (session_options_are_valid(settings) && main_change_map(settings))
@@ -202,7 +201,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 	return started;
 }
 
-// The in-game state saves the ID so that leaving it can halt only the game it started.
+// Tries to start the party's game and saves its ID so that leaving the in-game state can halt only that game.
 // If the launch fails, the host returns to the lobby and the other machines leave.
 // @retail 0x6ec10
 void c_session_state::session_state_launch_game(c_network_game_session *session)

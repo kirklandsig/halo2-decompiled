@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The session shares game rules and player profiles with other machines. Matchmaking rates
    the parties, chooses a host and packs the results into a description for searching players.
-   The transport caches the console's addresses and manages the pool of quality of service probes. */
+   The transport caches addresses, opens secure connections and manages the pool of quality of service probes. */
 
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
@@ -70,7 +70,7 @@ bool transport_title_address_update(void)
 		dword flags;
 
 		memset(g_transport_and_bandwidth_globals.title_xnet_address, 0, sizeof(XNADDR));
-		memset(g_transport_and_bandwidth_globals.title_ip_address, 0, sizeof(s_network_address_and_port));
+		memset(&g_transport_and_bandwidth_globals.title_ip_address, 0, sizeof(s_network_address_and_port));
 
 		flags = XNetGetTitleXnAddr(&xna);
 		if (flags != XNET_GET_XNADDR_PENDING)
@@ -81,13 +81,12 @@ bool transport_title_address_update(void)
 				*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address = xna;
 				if (flags & (XNET_GET_XNADDR_STATIC | XNET_GET_XNADDR_DHCP | XNET_GET_XNADDR_PPPOE))
 				{
-					((s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address)->address_length =
-						k_ipv4_address_length;
+					g_transport_and_bandwidth_globals.title_ip_address.address_length = k_ipv4_address_length;
 					// The original has the byte swap written out here, not the helper above.
-					((s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address)->ipv4_address =
+					g_transport_and_bandwidth_globals.title_ip_address.ipv4_address =
 						(((xna.ina.s_addr & 0xff0000) | (xna.ina.s_addr >> 16)) >> 8) |
 						(((xna.ina.s_addr << 16) | (xna.ina.s_addr & 0xff00)) << 8);
-					((s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address)->port = 0;
+					g_transport_and_bandwidth_globals.title_ip_address.port = 0;
 				}
 				g_transport_and_bandwidth_globals.is_title_address_resolved = true;
 			}
@@ -115,6 +114,7 @@ bool transport_security_resolve_address(const s_network_address_and_port *addres
 
 	if (address->address_length == k_ipv4_address_length && address->ipv4_address)
 	{
+		// Local sessions need only the address in network byte order.
 		if (uses_local_addresses)
 		{
 			ina = byte_swap_long(address->ipv4_address);
@@ -126,6 +126,7 @@ bool transport_security_resolve_address(const s_network_address_and_port *addres
 		{
 			IN_ADDR in_addr;
 
+			// XNet supplies the session ID for the key lookup.
 			in_addr.s_addr = ina;
 			if (XNetInAddrToXnAddr(in_addr, xnaddr_out, &kid) == 0)
 			{
@@ -146,6 +147,7 @@ bool transport_security_resolve_address(const s_network_address_and_port *addres
 			}
 		}
 	}
+	// Without a matching entry the key stays all zeros.
 	if (index_out)
 	{
 		*index_out = index;
@@ -232,7 +234,7 @@ void transport_store_hardware_address(void)
 	memcpy(g_transport_and_bandwidth_globals.hardware_address, xna.abEnet, sizeof(xna.abEnet));
 }
 
-// Clear the availability flag and pool pointer together. Startup enables the pool later.
+// Allocates the pool of quality of service lookups. Network startup makes the pool available later.
 // @retail 0x7b3e0
 void qos_attempts_initialize(void)
 {
@@ -312,6 +314,7 @@ enum
 		bitstream_write_number_checked((stream), (value), bits); \
 	}
 
+// Writes the game variant's shared rules followed by the settings for its game type.
 // An inactive variant sends only the game type.
 // @retail 0x7cc50
 void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data)
@@ -437,8 +440,8 @@ enum
 	k_payload_group_count_bits = 4
 };
 
-// A zero color or model code decodes to NONE. The emblem indices and flags use their stored values.
-// The caller checks for stream overflow.
+// Reads and validates the player's colors, model and emblem. A zero color or model code decodes to NONE.
+// The emblem indices and flags use their stored values. The caller checks for stream overflow.
 // @retail 0x7efa0
 bool player_appearance_decode(s_bitstream *stream, s_player_appearance *appearance)
 {
@@ -465,7 +468,7 @@ struct s_player_message_properties
 	byte handicap;
 	char displayed_level;
 	char highest_level;
-	bool has_reached_betrayal_limit;
+	char has_reached_betrayal_limit;
 	char access_level;
 	byte unknown82[2];
 	long matchmaking_list_index;
@@ -546,6 +549,7 @@ byte player_properties_decode(s_bitstream *stream, void *destination)
 	return false;
 }
 
+// Checks that the fields in a matchmaking session description fall within their allowed ranges.
 // Either build number may be NONE. Each slot count is checked separately.
 // session_search_result_allowed checks protocol and build compatibility later.
 // @retail 0x7da60
@@ -613,7 +617,7 @@ bool matchmaking_session_decode(s_bitstream *stream, s_session_description_paylo
 	return false;
 }
 
-// An empty or truncated probe reply fails the search check.
+// Reads a matchmaking session description from a probe reply. An empty or truncated reply fails the search check.
 // @retail 0x7e080
 bool matchmaking_session_decode_buffer(const byte *reply, long reply_size, s_session_description_payload *description)
 {
@@ -700,13 +704,13 @@ bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *add
 	if (xnaddr)
 		*xnaddr = (*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address);
 	if (address)
-		*address = (*(s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address);
+		*address = g_transport_and_bandwidth_globals.title_ip_address;
 	return g_transport_and_bandwidth_globals.has_own_address;
 }
 
-// The current host starts as the default. A replacement must reach every member, meet both
-// bandwidth minimums and improve on the best upload rate by the configured margin.
-// The upload estimate sets the player limit, subject to the configured minimum.
+// Chooses a host and sets the player limit from its upload estimate, subject to the configured minimum.
+// The current host is the default. A replacement must reach every member, meet both bandwidth minimums
+// and improve on the best upload rate by the configured margin.
 // @retail 0x7e100
 void network_session_choose_best_host(long current_host, const s_network_session_membership *membership,
 	long *host_out, long *download_out, long *upload_out, long *player_limit_out)
@@ -809,9 +813,9 @@ void matchmaking_session_encode(s_bitstream *stream, const s_session_description
 		(destination) = (type)bitstream_read_number(stream, bits); \
 	}
 
-// An inactive game type clears the whole variant. An unrecognized type fails the read.
-// Active variants rely on the caller to clear fields absent from the stream.
-// In particular, validation requires reserved_zero to be zero. The caller checks for stream overflow.
+// Reads the game variant and validates a copy of its settings. An inactive type clears the variant.
+// An unrecognized type fails the read. For active variants the caller clears fields absent from the stream,
+// including reserved_zero. The caller checks for stream overflow.
 // @retail 0x7d520
 bool game_variant_decode(s_bitstream *stream, void *variant_data)
 {
@@ -916,12 +920,14 @@ bool game_variant_decode(s_bitstream *stream, void *variant_data)
 
 #undef SESSION_READ_RANGE
 
-// The clan name travels only with a clan ID. The rated playlist has its own presence bit,
-// and its adjusted level, original level and rating can each be absent.
+// Writes a player's properties to the bit stream. The clan name travels only with a clan ID.
+// The rated playlist has its own presence bit, and its adjusted level, original level and rating
+// can each be absent.
 // @retail 0x7c5a0
 void player_properties_encode(s_bitstream *stream, const void *source)
 {
 	const s_player_message_properties *properties = (const s_player_message_properties *)source;
+	// A player's name and appearance always travel together.
 	for (long i = 0; i < k_session_player_name_length; i++)
 	{
 		word character = properties->name[i];
@@ -945,6 +951,7 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 		}
 	}
 
+	// The team and both levels can travel without a selected playlist.
 	stream_write_bit(stream, properties->team != NONE);
 	if (properties->team != NONE)
 		stream_write_checked(stream, properties->team, k_player_team_bits);
@@ -972,7 +979,7 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 
 	stream_write_checked(stream, (char)properties->handicap, k_player_handicap_bits);
 	// The original tests the stored byte as a signed value.
-	stream_write_bit(stream, *(const char *)&properties->has_reached_betrayal_limit > 0);
+	stream_write_bit(stream, properties->has_reached_betrayal_limit > 0);
 	stream_write_checked(stream, properties->access_level, k_player_access_level_bits);
 }
 

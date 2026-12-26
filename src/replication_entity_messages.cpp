@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-// Each message has a checkpoint. If it would use space reserved for the rest
-// of the packet, rewind the entire message, including all members of a chain.
+// Writes outgoing messages for the entity channel and applies received creations, deletions and updates.
+// If a message would use space reserved for the rest of the packet, the writer rewinds the whole message,
+// including all members of a chain.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -46,7 +47,7 @@ bool replication_entity_write_creation(c_replication_entity_channel *self, s_bit
 	return false;
 }
 
-/* A deletion needs only the handle of the entity. */
+/* Writes a deletion message with just the handle of the entity to delete. */
 // @retail 0x986d0
 bool replication_entity_write_deletion(c_replication_entity_channel *self, long index, s_bitstream *stream,
 	long reserved_bits)
@@ -68,7 +69,7 @@ bool replication_entity_write_deletion(c_replication_entity_channel *self, long 
 	return result;
 }
 
-// A chain fits only if all its creations and initial updates fit together.
+// Writes a single creation message for a chain of entities. All creations and initial updates must fit together.
 // @retail 0x98750
 bool replication_entity_write_chain_creation(c_replication_entity_channel *self, s_bitstream *stream, long index, long observers,
 	long reserved_bits)
@@ -160,7 +161,7 @@ bool replication_entity_write_chain_deletion(c_replication_entity_channel *self,
 	return written;
 }
 
-/* Records only the fields that the owner actually writes. */
+/* Writes an entity update and records only the fields that the owner actually writes. */
 // @retail 0x989f0
 bool replication_entity_write_update(c_replication_entity_channel *self, long index, s_bitstream *stream, long observers,
 	long reserved_bits)

@@ -56,9 +56,9 @@ public:
 };
 #undef c_havok_entity_extraction_view
 
-// The output list replaces its previous contents and preserves the order of matching constraints.
+// Removes the entity's constraints from the fixed island and saves them in order for reinsertion.
 // The constraints still name the fixed island as owner until reinsertion.
-// Once the constraints are out, the world detaches the entity or queues removal if locked.
+// The world then detaches the entity or queues removal if locked.
 // @retail 0x30fb40
 void c_havok_entity_remover::havok_entity_extract_world_constraints(c_havok_indexed_island_entity *entity, s_havok_removable_constraint_list *removed)
 {

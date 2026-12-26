@@ -39,7 +39,7 @@ void __fastcall game_engine_swap_player_statistics(long first_slot, s_statborg_c
 
 /* Round scores carry into the totals and player streaks start over. During the finish countdown the last
    round's scores stay in the table. */
-void __fastcall game_engine_accumulate_round_scores(s_statborg_columns *table);
+void __fastcall game_engine_accumulate_round_scores(s_statborg *table);
 
 /* mask_address points to a dword. Bits 0 through 15 select players and bits 16 through 23 select teams.
    Compare the first nine columns of each selected row with the previous s_score_update_packet in packet_data.

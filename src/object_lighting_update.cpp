@@ -13,9 +13,9 @@
 #include "fullscreen_passes.h"
 #include "render_lights_shadows_sky.h"
 
-/* The projected diameter in pixels sets the minimum interval between sampling attempts, from
-   4 to 61 frames. Once lit, an object at rest skips the whole update. Otherwise it can keep
-   blending even when its center is too close to the last sample to take another. */
+/* Updates the object's cached lighting by sampling its surroundings and blending toward the sample.
+   The projected diameter sets the minimum interval between attempts. A lit object at rest skips the
+   update. A moving object can keep blending even when it is too near the last sample to take another. */
 // @retail 0x3dfe0
 void object_render_state_update_lighting(long cache_index, long object_index, real screen_size)
 {

@@ -63,7 +63,7 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 			g_text_draw_state.first_line_indent = 0;
 			g_text_draw_state.hanging_indent = 0;
 
-			/* Place the text: the anchor, the offset for the layout size, then the widget's functions. */
+			/* The layout offset moves the anchor before the widget's transform applies. */
 			forward.x = 1.0f;
 			forward.y = 0.0f;
 			axis_y.x = 0.0f;
@@ -72,23 +72,23 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 			switch (layout_size)
 			{
 			case _hud_layout_full_screen:
-				origin.x += ((s_text_widget const *)widget_data)->full_x;
-				origin.y += *(short const *)(widget_data + offsetof(s_text_widget, full_y));
+				origin.x += widget->full_x;
+				origin.y += widget->full_y;
 				break;
 			case _hud_layout_half_screen:
-				origin.x += ((s_text_widget const *)widget_data)->half_x;
-				origin.y += *(short const *)(widget_data + offsetof(s_text_widget, half_y));
+				origin.x += widget->half_x;
+				origin.y += widget->half_y;
 				break;
 			case _hud_layout_quarter_screen:
-				origin.x += ((s_text_widget const *)widget_data)->quarter_x;
-				origin.y += *(short const *)(widget_data + offsetof(s_text_widget, quarter_y));
+				origin.x += widget->quarter_x;
+				origin.y += widget->quarter_y;
 				break;
 			}
 			new_hud_apply_widget_transform(&widget->transform, &origin, &forward, &axis_y);
 			origin.x -= g_render_view_storage.camera.left;
 			origin.y -= g_render_view_storage.camera.top;
 
-			/* Measure it and draw it on the side of the point that the widget asks for. */
+			/* The widget's alignment places the measured text relative to the anchor. */
 			clip.left = 0;
 			clip.top = 0;
 			clip.right = k_text_measure_size;

@@ -101,6 +101,7 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 		/* The texts and the icons. */
 		if (name)
 			name->widget_get_text_buffer()->set_text(display_name);
+		// An invitation takes precedence over the player's party status.
 		if (status)
 		{
 			if (has_game_invite)
@@ -114,6 +115,7 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 			else
 				status->widget_text_set_from_screen(_player_text_recent_player);
 		}
+		// A muted player keeps the mute icon even while speaking.
 		if (voice)
 		{
 			if (in_session && muted)
@@ -139,6 +141,7 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 			else
 				voice->is_visible = false;
 		}
+		// The party icon distinguishes players on the leader's console.
 		if (session)
 		{
 			if (is_in_party)

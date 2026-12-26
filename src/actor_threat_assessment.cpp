@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* How an actor judges its situation: how well it hears and sees, how threatening each prop is and which one
-   it targets, how alert it is, and whether it stands in a friend's line of fire. */
+   it targets, how alert it is, and whether it stands in a friend's line of fire.
+   Start at actor_assess_combat_situation, near the end. */
 
 #include "angles.h"
 #include "object_kinds.h"
@@ -253,8 +254,8 @@ void actor_call_out_attacker(long actor_index)
 	}
 }
 
-// Reject invalid targets first. Score the rest by effective range, awareness and strength.
-// Favor the current target and enemies that a player riding with the actor faces.
+// Scores a prop as a target by distance, effective range, awareness and strength. Invalid targets score zero.
+// The current target and enemies that a friendly player riding with the actor faces can get bonuses.
 // @retail 0x265d30
 real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 {
@@ -425,7 +426,7 @@ short actor_rate_audibility(long actor_index, s_actor_perception_origin const *o
 		{
 			long listener_cluster = origin->location.cluster_index;
 			long sound_cluster = location->cluster_index;
-			s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
+			s_structure_bsp_tag *bsp = g_loaded_level_section;
 			if (!sound_cluster_pair_is_blocked(bsp, sound_cluster, listener_cluster))
 			{
 				// The path through clusters counts a third extra and never less than direct distance.
@@ -462,6 +463,7 @@ void actor_interpolate_sight_ranges(long actor_index, real angle, real forward_r
 			real far_range = settings->peripheral_range * scale;
 			real near_secondary = near_range * k_secondary_sight_scale;
 			real far_secondary = far_range * k_secondary_sight_scale;
+			// Clear peripheral sight extends at most 3.5 units.
 			if (far_secondary > k_peripheral_clear_limit)
 				far_secondary = k_peripheral_clear_limit;
 			if (angle > settings->far_angle)
@@ -471,6 +473,7 @@ void actor_interpolate_sight_ranges(long actor_index, real angle, real forward_r
 			}
 			else
 			{
+				// The actor sees the full distance inside the near angle.
 				real near_angle = settings->near_angle;
 				real secondary_angle = near_angle * k_secondary_angle_scale;
 				if (angle < near_angle)
@@ -486,6 +489,7 @@ void actor_interpolate_sight_ranges(long actor_index, real angle, real forward_r
 						primary_range = (1.0f - fraction) * near_range + fraction * far_range;
 					}
 				}
+				// Clear sight starts to fade at a smaller angle.
 				if (angle < secondary_angle)
 					secondary_range = near_secondary;
 				else
@@ -636,6 +640,7 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 						primary = scaled_range;
 						secondary = scaled_range * k_secondary_sight_scale;
 					}
+					// Limited perception allows only a glimpse, even up close.
 					if (perception_mode == _perception_full && secondary * secondary > distance_squared)
 					{
 						if (distance_squared < k_close_detection_range_squared)
@@ -674,8 +679,8 @@ short g_actor_style_minimum_alertness_table[k_style_alertness_count] = { 1, 2, 3
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-// A command script can fix alertness. Otherwise the greatest threat, clump and hazards set the minimum.
-// Below 3, a squad order can raise it. If the order does not, the style can preserve a level already
+// Updates the actor's alertness from the greatest threat, its clump and nearby hazards unless a command
+// script fixes the level. A squad order can raise low alertness, or the style can preserve a level already
 // reached. A sudden alert also requests a brief wait.
 // @retail 0x2662f0
 void actor_update_alert_state(long actor_index)
@@ -842,7 +847,7 @@ void actor_change_combat_focus(long prop_ref_index, long actor_index)
 	}
 }
 
-// An attacker that just hit the actor takes priority over a visible enemy.
+// Rates the threat a prop poses to the actor. A recent attacker takes priority over a visible enemy.
 // Remembered enemies lose urgency as the search for them progresses.
 // A noticed, living enemy requires a tracking record.
 // @retail 0x267180
@@ -971,7 +976,7 @@ real unit_get_combat_strength(long object_index)
 			long primary_weapon;
 			if (actor)
 			{
-				result = ((s_actor_creation_definition *)character_general_settings_get(actor->character_index))->combat_strength;
+				result = character_general_settings_get(actor->character_index)->combat_strength;
 				primary_weapon = actor_find_active_weapon(actor_index);
 			}
 			else
@@ -1033,7 +1038,7 @@ short ai_rate_firing_line_proximity(point3f const *point, vector3f const *direct
 	if (offset)
 		*offset = *g_real_math_zero_vector3d;
 	// Optional outputs give horizontal distance from point and, inside the cone, offset toward the line.
-	point2f planar = *(point2f const *)direction;
+	point2f planar = direction->xy;
 	real magnitude = (real)sqrt(planar.x * planar.x + planar.y * planar.y);
 	if (fabs(magnitude) < k_real_epsilon)
 		magnitude = 0.0f;
@@ -1106,6 +1111,7 @@ bool prop_get_firing_direction(long actor_index, long prop_ref_index, vector3f *
 			s_ai_player *player;
 			if (object->player_index != NONE && (player = ai_player_get(object->player_index)) != NULL)
 			{
+				// A player's last recorded shot counts for 2.5 seconds.
 				if (state->has_fired_recently)
 					result = true;
 				else
@@ -1118,6 +1124,7 @@ bool prop_get_firing_direction(long actor_index, long prop_ref_index, vector3f *
 						result = true;
 				}
 				unit_get_aim_direction(node->object_index, direction);
+				// Aim within 60 degrees of a known enemy also counts.
 				if (!result && actor->hostile_prop_count > 0)
 				{
 					s_iterator iterator;
@@ -1153,15 +1160,15 @@ bool prop_get_firing_direction(long actor_index, long prop_ref_index, vector3f *
 // @retail 0x267550
 bool actor_has_high_base_strength(long actor_index)
 {
-	s_actor_creation_definition *definition = (s_actor_creation_definition *)character_general_settings_get(actor_get(actor_index)->character_index);
+	s_actor_creation_definition *definition = character_general_settings_get(actor_get(actor_index)->character_index);
 	bool result = false;
 	if (definition && g_globals_tag->ai_globals_count > 0)
 		result = definition->combat_strength >= g_globals_tag->ai_globals->actor_threshold;
 	return result;
 }
 
-// Compare the selected weapon with the global strength threshold.
-// Keep the header table load after the empty slot check.
+// Compares the selected weapon with the global strength threshold.
+// The header table is read after the empty slot check to match the original's code.
 // @retail 0x2675f0
 bool unit_weapon_is_high_threat(long object_index)
 {
@@ -1183,7 +1190,8 @@ bool unit_weapon_is_high_threat(long object_index)
 }
 
 #pragma inline_depth(0)
-// Keep the target lookup out of line. An untracked target contributes no threat.
+// Returns the threat level of the actor's current target, or no threat if the actor has no tracked target.
+// The target lookup stays out of line to match the original's code.
 // @retail 0x2684f0
 short actor_get_target_threat_level(s_actor_view *actor)
 {
@@ -1392,7 +1400,8 @@ bool prop_has_strong_actor(long prop_ref_index)
 	return result;
 }
 
-// Keep the prop lookup separate from the header read that checks the object type.
+// Checks whether the unit behind a prop has a selected weapon that meets the global strength threshold.
+// The prop lookup and the header read that checks the object type stay separate to match the original's code.
 // @retail 0x267680
 bool prop_has_powerful_weapon(long prop_ref_index)
 {
@@ -1405,7 +1414,8 @@ bool prop_has_powerful_weapon(long prop_ref_index)
 	return result;
 }
 
-// Read the unit index before looking up its selected weapon.
+// Checks whether the actor's unit has a selected weapon that meets the global strength threshold.
+// The unit index is read before the weapon lookup to match the original's code.
 // @retail 0x2676d0
 bool actor_has_powerful_weapon(long actor_index)
 {
@@ -1468,7 +1478,7 @@ void prop_ref_tick_timers(s_prop_datum *node)
 	}
 	s_actor_object_observation *state = prop_state_get_from_ref(node);
 	s_prop_tracking_view *view = countdown_prop_view(node);
-	// Keep this timer byte addressed so the compiler preserves the observation reads.
+	// The timer uses a byte offset to preserve the observation reads and match the original's code.
 	if (state->has_depleted_body)
 		++*(short *)((byte *)state + offsetof(s_actor_object_observation, depleted_body_ticks));
 	else
@@ -1606,6 +1616,7 @@ real actor_get_prop_notice_increment(long actor_index, long prop_ref_index, shor
 		case _prop_kind_5:
 		case _prop_enemy_body:
 		case _prop_ally_body:
+			// Enemies on foot and bodies use the same timing table.
 			switch (g_actor_prop_notice_rate_table[(short)actor_get_detection_tier(actor_index)][detection_level])
 			{
 			case k_notice_never:
@@ -1743,6 +1754,7 @@ void actor_assess_combat_situation(long actor_index)
 					s_actor_view *other = object->actor_index == NONE ? NULL : actor_get(object->actor_index);
 					bool close = false;
 					bool nearby = false;
+					// Distant allies fighting the same target also count as close.
 					if (node->distance < k_close_ally_distance)
 						close = true;
 					else if (state->has_combat_behavior && other &&
@@ -1756,6 +1768,7 @@ void actor_assess_combat_situation(long actor_index)
 				}
 			}
 		}
+		// A remembered enemy can still be the best target.
 		if (view && view->target_score > best_score)
 		{
 			best_target = index;
@@ -1937,13 +1950,13 @@ void actor_assess_combat_situation(long actor_index)
 	}
 }
 
-// For a swarm, use the senses of the creature nearest the given
-// point.
+// Gets the point from which the actor perceives its surroundings. For a swarm, it uses the creature
+// nearest the given point.
 // @retail 0x2641c0
 bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_origin *sample, point3f const *point)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (*(byte *)&actor->is_swarm && actor->swarm_index != NONE)
+	if (actor->is_swarm && actor->swarm_index != NONE)
 		return swarm_sample_nearest_creature(actor->swarm_index, point, sample);
 	memcpy(sample, (byte *)actor + offsetof(s_actor_view, head_position), sizeof(*sample));
 	return true;

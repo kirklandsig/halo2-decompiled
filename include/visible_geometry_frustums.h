@@ -15,12 +15,9 @@
 
 enum
 {
-	k_visibility_index_allocation = 0x12,
 	k_subpart_word_shift = 5,
 	k_subpart_bit_mask = 31
 };
-
-#define k_visibility_list_is_callers_flag 0x80000000
 
 /* The renderer reads the object pointer from each entry in g_object_headers. */
 struct s_render_object_header
@@ -54,10 +51,10 @@ template<long N> struct __declspec(align(16)) s_visibility_plane_storage
 /* Free only the replacement array, if the tree outgrew the caller's storage. */
 PRIVATE __forceinline void release_visibility_list(s_visibility_query_list *list)
 {
-	if (!(list->capacity & k_visibility_list_is_callers_flag))
+	if (!(list->capacity & k_havok_array_unowned_flag))
 		g_havok_memory_allocator->release_block((long)list->indices,
-			(list->capacity & ~k_visibility_list_is_callers_flag) * (long)sizeof(dword),
-			k_visibility_index_allocation);
+			(list->capacity & ~k_havok_array_unowned_flag) * (long)sizeof(dword),
+			k_havok_array_block_tag);
 }
 
 /* Returns the geometry of an entry by its index, or NULL if it is not loaded. */
@@ -68,7 +65,7 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(long index)
 	if (entry->tag != NONE)
 	{
 		s_render_model_tag_view *definition =
-			(s_render_model_tag_view *)g_tag_instances[entry->tag & k_model_tag_index_mask].bytes;
+			(s_render_model_tag_view *)g_tag_instances[entry->tag & k_tag_index_mask].bytes;
 		s_model_section_record *sections = definition->sections;
 		geometry = TABLE_ENTRY(s_model_section_record, sections, VISIBLE_ENTRY_SECTION(entry->flags))->geometry;
 	}
@@ -105,7 +102,7 @@ PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(s_visible_geometry
 	if (entry->tag != NONE)
 	{
 		s_render_model_tag_view *definition =
-			(s_render_model_tag_view *)g_tag_instances[entry->tag & k_model_tag_index_mask].bytes;
+			(s_render_model_tag_view *)g_tag_instances[entry->tag & k_tag_index_mask].bytes;
 		s_model_section_record *sections = definition->sections;
 		geometry = TABLE_ENTRY(s_model_section_record, sections, VISIBLE_ENTRY_SECTION(entry->flags))->geometry;
 	}

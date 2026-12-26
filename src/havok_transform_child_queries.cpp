@@ -54,13 +54,13 @@ class c_havok_transform_child_agent
 {
 public:
 	virtual void slot0() = 0;
-	virtual void slot1(s_havok_transform_query_side const *description, long a, long b, long c) = 0;
-	virtual void slot2(s_havok_transform_query_side const *description, long a, long b, long c) = 0;
-	virtual void slot3(s_havok_transform_query_side const *description, long b, long input, long cast_collector, long start) = 0;
-	virtual void slot4(s_havok_transform_query_side const *description, long b, long input, long hits) = 0;
+	virtual void get_penetrations(s_havok_transform_query_side const *description, long a, long b, long c) = 0;
+	virtual void get_closest_points(s_havok_transform_query_side const *description, long a, long b, long c) = 0;
+	virtual void linear_cast(s_havok_transform_query_side const *description, long b, long input, long cast_collector, long start) = 0;
+	virtual void process_contacts(s_havok_transform_query_side const *description, long b, long input, long hits) = 0;
 	virtual void slot5() = 0;
 	virtual void slot6() = 0;
-	virtual void slot7(s_havok_transform_query_side const *description, long a, long b) = 0;
+	virtual void update_filter(s_havok_transform_query_side const *description, long a, long b) = 0;
 };
 
 CHECK_SIZE(s_havok_transform_query_side, 0x10);
@@ -81,7 +81,7 @@ void c_havok_transform_agent_view::havok_transform_agent_collect_contacts(s_havo
 		&shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
-	target->slot4(&child, b, input, hits);
+	target->process_contacts(&child, b, input, hits);
 }
 
 // @retail 0x2ecd00
@@ -96,7 +96,7 @@ void c_havok_transform_agent_view::havok_transform_agent_linear_cast(s_havok_tra
 		&shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
-	target->slot3(&child, b, input, cast_collector, start);
+	target->linear_cast(&child, b, input, cast_collector, start);
 }
 
 class c_havok_typed_shape_view
@@ -123,8 +123,9 @@ CHECK_OFFSET(s_havok_transform_cast_table, handlers, 0x318c);
 CHECK_LAYOUT(sizeof(((s_havok_transform_cast_table *)0)->handlers[0]) == 0x80);
 CHECK_LAYOUT(sizeof(((s_havok_transform_cast_table *)0)->handlers) == 0x1000);
 
-// Without a stored agent, the child and the other shape select the cast handler.
-// The first word of the cast input points to the dispatcher. The handler gets the whole input.
+// Casts the transformed child against the other shape without a stored agent.
+// The two shape types select the cast handler. The first word of the cast input points to the dispatcher,
+// and the handler gets the whole input.
 // @retail 0x2ecd80
 void __cdecl havok_transform_query_linear_cast(s_havok_transform_query_side const *wrapped_body, c_havok_typed_shape_view **other_body, s_havok_transform_cast_table **dispatcher, long cast_collector, long start_collector)
 {
@@ -153,7 +154,7 @@ void c_havok_transform_distance_view::havok_transform_agent_closest_points(
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
-	target->slot2(&child, (long)other_body, (long)input, (long)collector);
+	target->get_closest_points(&child, (long)other_body, (long)input, (long)collector);
 }
 
 struct s_havok_transform_closest_table
@@ -199,7 +200,7 @@ void c_havok_transform_overlap_view::havok_transform_agent_penetrations(
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
-	target->slot1(&child, (long)other_body, (long)input, (long)collector);
+	target->get_penetrations(&child, (long)other_body, (long)input, (long)collector);
 }
 
 struct s_havok_transform_penetration_table
@@ -245,5 +246,5 @@ void c_havok_transform_filter_view::havok_transform_agent_update_filter(
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
-	target->slot7(&child, (long)other_body, (long)input);
+	target->update_filter(&child, (long)other_body, (long)input);
 }

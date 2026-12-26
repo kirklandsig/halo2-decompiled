@@ -8,7 +8,7 @@ class c_havok_post_collision_listener
 {
 public:
 	virtual void slot0(void *world, void *value) = 0;
-	virtual void slot1(void *world, void *value) = 0;
+	virtual void on_post_collision(void *world, void *value) = 0;
 };
 
 struct s_havok_post_collision_listeners
@@ -35,7 +35,7 @@ void __cdecl havok_world_notify_post_collision(s_havok_post_collision_world *wor
 		c_havok_post_collision_listener *listener = array.data[i];
 		if (listener)
 		{
-			listener->slot1(world, step_timing);
+			listener->on_post_collision(world, step_timing);
 		}
 	}
 	for (int k = array.size - 1; k >= 0; k--)

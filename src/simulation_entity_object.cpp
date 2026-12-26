@@ -32,7 +32,7 @@ long simulation_entity_get_object(long entity_index)
 			long type = entity->handler_index;
 			s_entity_definitions *definitions = (s_entity_definitions *)g_simulation_definition_registry;
 			c_object_type_definition *definition = definitions->definitions[type];
-			if (definition->v7(entity) && entity->object_index != NONE)
+			if (definition->has_live_object(entity) && entity->object_index != NONE)
 				object_index = entity->object_index;
 		}
 	}

@@ -26,8 +26,8 @@ enum
 	k_loading_line_top = 200 /* in pixels below the top of the safe area */
 };
 
-// The callback receives copy progress from 0 to 1. Cleanup reports 1 even after a failed copy.
-// It drops fractional percentage points and centers the line horizontally.
+// Draws the loading label and the reported copy progress as a whole percentage, centered horizontally.
+// The callback drops fractional percentage points. Cleanup reports full progress even after a failed copy.
 // @retail 0x2233a0
 void __stdcall loading_progress_on_frame_draw(real const *progress)
 {

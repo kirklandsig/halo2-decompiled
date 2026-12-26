@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Global materials determine which sounds and effects play when objects touch a surface.
-   Materials can inherit responses from their parents. This file also reads the first local
-   player's look settings and pitch. */
+   Materials can inherit responses from their parents. Start at material_effects_play, near the end.
+   This file also finds an object's damage material and reads the first local player's look inversion and pitch. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -557,7 +557,8 @@ void material_effects_select_tags(
 /* Passing NONE as the source material limits the search to the supplied tag. */
 short g_surface_material_none = NONE;
 
-// Positioned sounds and effects share a point 0.01 world units from the supplied point along the surface normal.
+// Plays the sounds and effects for an event on the material that was hit.
+// Positioned sounds and effects share a point just off the surface along its normal.
 // The impact direction pointer arrives as a long. The scale applies only to the sounds.
 // @retail 0x188180
 void material_effects_play(
@@ -610,7 +611,8 @@ void material_effects_play(
 	}
 }
 
-// Prefer the biped's living or dead material. Fall back to the first damage record on the model.
+// Finds the object's damage material. A biped uses its living or dead material if available.
+// Otherwise the first damage record on the model supplies the material, or NONE if there is no record.
 // @retail 0x1886d0
 short *object_resolve_damage_material(long object_index, short *material_index)
 {

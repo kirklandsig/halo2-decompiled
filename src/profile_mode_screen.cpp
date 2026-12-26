@@ -54,6 +54,7 @@ c_profile_mode_screen::c_profile_mode_screen(long channel, long window_slot, wor
 {
 }
 
+// Opens the screen for local sign-in.
 // As in the original, both loaders write through a null screen if allocation fails.
 // @retail 0x18f42d
 c_ui_screen *__stdcall profile_mode_screen_load(s_screen_parameters *parameters)

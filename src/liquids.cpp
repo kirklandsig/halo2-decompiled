@@ -10,6 +10,7 @@
 #include "liquids.h"
 #include "object_widgets.h"
 #include "record_pool.h"
+#include "record_pool_slot.h"
 #include "object_queries.h"
 #include "simulation_entity_create.h"
 #include "liquid_draw.h"
@@ -42,7 +43,7 @@ struct s_liquid_instance
 {
 	short salt;
 	byte flags;
-	byte field_3;
+	byte field_3;	/* Creation clears this byte. Nothing reads it. */
 	real time;
 	long tag_index;
 	long object_index;
@@ -187,7 +188,7 @@ static __forceinline long liquid_datum_get(s_record_pool *pool, long index)
 {
 	long result = NONE;
 	if (index != NONE)
-		result = (*(short *)(pool->data + index * pool->size) << 16) | index;
+		result = (((s_record_pool_slot *)(pool->data + index * pool->size))->salt << k_record_pool_salt_shift) | index;
 	return result;
 }
 
@@ -295,6 +296,7 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
 			byte weapon_view = 0;
 			s_object_marker marker;
 			long marker_count;
+			// The arc starts on the model visible to this player.
 			if (object_is_in_first_person_view(liquid->object_index))
 			{
 				long marker_name = definition->marker_name;
@@ -311,6 +313,7 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
 			}
 			if (marker_count > 0)
 			{
+				// Retargeting restarts the fade at full opacity.
 				real opacity;
 				if (definition->kind != _liquid_kind_effect_driven)
 				{

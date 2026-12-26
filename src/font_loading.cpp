@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The font files. A text file, the font table, names the fonts of the game. The table and its fonts are copied from
-   the disc (d:\maps\fonts\) to the utility drive (z:\fonts\) when the table or the language has changed. The
-   headers of the copied files, with the kerning pairs, are read in the background. The decoder of the
-   compressed character pixels is here too. */
+/* Loads the game's fonts and decodes character pixels for the font cache. Start at fonts_initialize in
+   font_table_startup.cpp. A change of font table or language calls for a fresh copy from disc to the utility
+   drive. Background reads load the font headers and their kerning pairs. */
 
 #include "font_loading_storage.h"
 #include "base_definitions.h"
@@ -62,7 +61,8 @@ static inline void file_ref_set_name(s_file_location *reference, char const *nam
 	reference->flags |= _file_reference_flag_is_file;
 }
 
-// Check the disc once for font_table_<language>.txt. English and missing translations use font_table.txt.
+// Gets the font table's file name. Checks the disc once for font_table_<language>.txt.
+// English and missing translations use font_table.txt.
 // @retail 0x121570
 char *font_table_get_name(char *buffer, long buffer_size)
 {
@@ -443,6 +443,7 @@ long __stdcall font_header_read_work(s_async_task *task)
 	return finished ? _async_callback_complete : _async_callback_continue;
 }
 
+// Queues a task to open a font file and read its header, and waits for it if asked.
 // Only a caller that waits checks the header version. A mismatch forces a fresh copy at the next start.
 // @retail 0x1223a0
 void font_header_load(long file_index, char const *name, bool wait)
@@ -605,6 +606,7 @@ long font_character_decode_pixels(long size, void const *pixels, void *destinati
 		dword type = code >> k_font_pixel_type_shift;
 		long code_bytes;
 
+		// The high bit gives the first pixel its own opacity.
 		if ((long)type > _font_pixels_solid_run)
 		{
 			if (type != _font_pixels_one_and_run)

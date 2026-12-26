@@ -241,9 +241,9 @@ struct s_collision_damage_info
 };
 CHECK_OFFSET(s_collision_damage_info, collision_category, 0x10);
 
+// Applies collision damage transferred from the striker to the hit object and credits the striker's owner.
 // The contact impulse must exceed a quarter of the strongest world impulse supplied by the caller.
-// The contact point goes unused. Both position and origin keep the zeros from damage_event_initialize.
-// A vehicle that transfers damage to a biped stuns it.
+// The event position and origin stay at zero. A vehicle that transfers damage to a biped stuns it.
 // @retail 0x1da6d0
 bool havok_collision_apply_transferred_damage(point3f const *position, long object_index, real target_speed, long striker_index,
 	real contact_impulse, real world_impulse)

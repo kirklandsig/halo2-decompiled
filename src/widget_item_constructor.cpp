@@ -3,7 +3,7 @@
 
 #include "screen_widgets.h"
 
-// The group ignores all optional values until their flags are set.
+// Starts the item with every optional field marked absent and leaves the values themselves unset.
 // @retail 0x2b0149
 s_widget_item::s_widget_item()
 {

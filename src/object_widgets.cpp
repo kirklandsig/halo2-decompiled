@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* An object links its antennas, cloth and liquids in a single list. Each widget holds a handle
-   into its own type's pool. Each type updates its widgets; antennas and cloth also submit through it. */
+/* Keeps the list of widgets attached to each object and calls their types to update and draw them.
+   Antennas, cloth and liquids share the list. Each widget holds a handle into its own type's pool. */
 
 #include "tag_groups.h"
 #include "shader_pass_records.h"
@@ -308,8 +308,9 @@ void object_widget_delete(long object_index, long handle)
 	}
 }
 
-// Use the object lightmap variant for surfaces, and the single-object shadow-caster variant
-// only for an object shadow in the small shadow map. Other stages keep the material's choice, including NONE.
+// Fills a surface's sort record with the shader variant and shader data for one material pass and stage.
+// Uses the object lightmap variant and, for an object shadow in the small shadow map, the single-object
+// shadow-caster variant. Other stages keep the material's choice, with NONE skipping the stage.
 // @retail 0xd4bc0
 bool __stdcall render_queue_fill_surface_record(long tag, long context, long detail_pass, long stage,
 	long stage_entry_index, long handle, void *record)
@@ -330,7 +331,7 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long det
 	{
 		// Particles supply the template reference through their tag interface.
 		long const *reference;
-		dword kind = *(dword *)g_tag_instances[(short)tag].group_and_index;
+		dword kind = g_tag_instances[(short)tag].group_tag;
 		if (kind == _tag_code_particle_model || kind == _tag_code_particle)
 			reference = particle_get_tag_interface(tag)->shader_reference();
 		else
@@ -350,8 +351,9 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long det
 	return result;
 }
 
-// Cloth enters the render queue at a fixed screen size. Antennas queue through their draw hook; liquids skip this path.
-// In a light's queues, use the listed object's visibility flags for its whole attachment tree.
+// Submits an object's widgets for drawing in a render group. Cloth enters the queue at a fixed screen size.
+// Antennas queue through their draw hook. Liquids skip this path. In a light's queues the listed object's
+// visibility flags apply to its whole attachment tree.
 // @retail 0xd4cf0
 void __stdcall object_widgets_submit_for_draw(long object_index, short group, dword flags)
 {

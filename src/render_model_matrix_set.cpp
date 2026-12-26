@@ -113,13 +113,14 @@ PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f c
 	}
 }
 
-// Fill in any deferred object nodes before building matrices for the selected sections.
-// This can update the supplied node matrices in place.
+// Builds the model's node and blend matrices and records the range of matrices each selected section uses.
+// Unless skip_node_completion is set, first completes any deferred object nodes, which can update the
+// supplied node matrices in place.
 // @retail 0x137800
 void render_model_build_matrix_set(long object_index, long model_index, transform4x3f const *nodes, byte const *region_sections,
 	long detail_level, bool skip_node_completion, s_render_model_matrix_set *matrix_set)
 {
-	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
+	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 	long blend_group_index = model->level_blend_groups[detail_level];
 	if (!skip_node_completion && object_index != NONE)
 		nodes = object_nodes_complete_for_rendering(object_index, region_sections, nodes);

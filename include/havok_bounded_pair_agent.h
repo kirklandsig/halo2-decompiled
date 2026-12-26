@@ -6,6 +6,7 @@
 
 #include "pair_agent_allocation.h"
 #include "havok_sized_reference.h"
+#include "physics_allocator.h"
 #include <xmmintrin.h>
 
 /* The tree stores the agent address as a long. Queries call it through s_havok_part_agent_entry. */
@@ -73,7 +74,7 @@ struct s_havok_tree_filter_context;
 class c_havok_bounded_pair_agent : public c_havok_tree_agent_base
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_pair_agent_memory_class, s_havok_pair_agent_block, havok_pair_agent_free_block)
+	REFERENCED_NEW_WITH_RELEASE(k_havok_pair_agent_memory_class, s_havok_block_header, havok_pair_agent_free_block)
 
 	s_havok_child_agent_array elements;
 	/* Both corners start at the largest float to force the first search. With reuse enabled, an overlap

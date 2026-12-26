@@ -44,10 +44,9 @@ long havok_component_impact_find(s_havok_component *component, s_impact_data con
 	return NONE;
 }
 
-// A specified body must allow impacts. NONE skips that test.
-// A full component list drops the last qualifying entry in list order, which can differ from
-// priority order. If only the global pool is full, try the last slot in the priority ranking.
-// The old impact's priority must exceed the limit. Playing sounds or effects raise its priority.
+// Tries to make room for an impact in the component list and global pool. A specified body must allow impacts.
+// A full list drops its last entry with priority above the limit, in list order. If only the pool is full,
+// only the last entry in priority order can be dropped, under the same condition.
 // @retail 0x1d5500
 bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *component, real maximum_camera_distance_squared)
 {

@@ -69,8 +69,8 @@ inline s_prop_view_fields *vehicle_board_prop_view_get(long tracking_index)
 	return view;
 }
 
-// Check the rider, speed and boarding seat. Only actors able to shoot limit
-// how far they will travel to start boarding.
+// Gives boarding high priority when the target rides in a vehicle slow enough to board and a boarding seat
+// is available. Only actors able to shoot limit how far they will travel to start boarding.
 // @retail 0x1bf990
 short __stdcall actor_behavior_vehicle_board_priority(long actor_index)
 {
@@ -360,7 +360,7 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 						result = false;
 				}
 
-				// Save the entry direction for the control callback once within horizontal aiming range.
+				// The control callback uses the entry direction within horizontal aiming range.
 				real x_offset = approach.point.x - actor->position.x;
 				real y_offset = approach.point.y - actor->position.y;
 				real distance_squared = x_offset * x_offset;
@@ -368,7 +368,7 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 				if ((real)sqrt(distance_squared) < k_boarding_aim_distance)
 				{
 					state->has_aim_direction = true;
-					state->aim_direction = *(point3f *)&approach.direction;
+					state->aim_direction = approach.direction.xyz;
 				}
 				else
 					state->has_aim_direction = false;

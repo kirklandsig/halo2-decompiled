@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /GL-
 // Hinge and ragdoll joints export their current pivots, axes and any limits for the game to save.
+// This file also handles changes to ragdoll friction and releases constraint storage.
 #include "havok_joint_descriptions.h"
 #include "havok_contact_constraint_sizes.h"
 #include "havok_joint_description_export.h"
@@ -97,8 +98,8 @@ void __cdecl havok_hinge_export_description(c_havok_hinge const *object, s_havok
 	object->export_description(description);
 }
 
-// Any nonzero friction reserves three extra solver results. Remove the old sizes from the
-// owner's totals before changing friction, then add the new sizes.
+// Sets the ragdoll joint's friction and updates its owner's solver storage totals, if it has an owner.
+// Any nonzero friction reserves three extra solver results.
 // @retail 0x312b80
 void c_havok_ragdoll::set_strength(float strength)
 {

@@ -3,9 +3,9 @@
 #ifndef HAVOK_CONTACT_LISTENER_FREE_H
 #define HAVOK_CONTACT_LISTENER_FREE_H
 
-struct s_havok_contact_listener_block;
+struct s_havok_block_header;
 
 /* Gives the block back to the allocator, with the size that the object keeps and the usage tag 0xb. */
-void __cdecl havok_contact_listener_free_block(s_havok_contact_listener_block *object);
+void __cdecl havok_contact_listener_free_block(s_havok_block_header *object);
 
 #endif

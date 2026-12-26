@@ -18,59 +18,58 @@ public:
 	virtual void slot_4() {}
 	virtual void slot_5() {}
 	// Returns the motion kind.
-	virtual int slot_6() { return 0; }
+	virtual int kind() { return 0; }
 	// Sets the mass.
-	virtual void slot_7(float mass) {}
+	virtual void set_mass(float mass) {}
 	virtual void slot_8() {}
 	virtual void slot_9() {}
 	virtual void slot_10() {}
 	// Sets the inertia matrix.
-	virtual void slot_11(void const *matrix) {}
+	virtual void set_inertia(void const *matrix) {}
 	virtual void slot_12() {}
 	virtual void slot_13() {}
 	virtual void slot_14() {}
 	// Sets the centre of mass.
-	virtual void slot_15(__m128 const *center) {}
+	virtual void set_local_centre(__m128 const *center) {}
 	virtual void slot_16() {}
 	virtual void slot_17() {}
 	virtual void slot_18() {}
 	virtual void slot_19() {}
 	// These slots set linear and angular velocity, respectively.
-	virtual void slot_20(__m128 const *velocity) {}
-	virtual void slot_21(__m128 const *velocity) {}
+	virtual void store_linear_velocity(__m128 const *velocity) {}
+	virtual void store_angular_velocity(__m128 const *velocity) {}
 
 	char unknown4[0x14 - 0x4];
 	long linear_damping;
 	long angular_damping;
 };
 
-// A fixed or keyframed body without a saved dynamic motion can refuse a change to dynamic motion.
-// Use the resulting kind to decide which settings apply. Fixed bodies take only friction and
-// restitution. Keyframed bodies skip mass, inertia and centre of mass. Before setting each velocity,
-// the body requests activation if its island is asleep.
+// Applies the description's motion settings, friction and restitution to an existing body.
+// The resulting motion kind governs which settings apply because a change to dynamic motion can fail.
+// Fixed bodies take only friction and restitution. Keyframed bodies skip mass, inertia and center of mass.
 // @retail 0x312150
 void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_motion_description const *description)
 {
 	havok_body_set_motion_type(description->dynamics_kind);
 	c_havok_motion_settings_target *motion_state = (c_havok_motion_settings_target *)motion;
-	if (motion_state->slot_6() != _havok_motion_kind_fixed)
+	if (motion_state->kind() != _havok_motion_kind_fixed)
 	{
 		hkRigidBody *body = (hkRigidBody *)this;
 		if (!body->body_is_simulating().m_bool && group)
 		{
 			body->activate();
 		}
-		((c_havok_motion_settings_target *)motion)->slot_20(&description->linear_velocity);
+		((c_havok_motion_settings_target *)motion)->store_linear_velocity(&description->linear_velocity);
 		if (!body->body_is_simulating().m_bool && group)
 		{
 			body->activate();
 		}
-		((c_havok_motion_settings_target *)motion)->slot_21(&description->angular_velocity);
-		if (((c_havok_motion_settings_target *)motion)->slot_6() != _havok_motion_kind_keyframed)
+		((c_havok_motion_settings_target *)motion)->store_angular_velocity(&description->angular_velocity);
+		if (((c_havok_motion_settings_target *)motion)->kind() != _havok_motion_kind_keyframed)
 		{
-			((c_havok_motion_settings_target *)motion)->slot_11(description->local_inertia_matrix);
-			((c_havok_motion_settings_target *)motion)->slot_15(&description->local_center_of_mass);
-			((c_havok_motion_settings_target *)motion)->slot_7(description->inertial_mass);
+			((c_havok_motion_settings_target *)motion)->set_inertia(description->local_inertia_matrix);
+			((c_havok_motion_settings_target *)motion)->set_local_centre(&description->local_center_of_mass);
+			((c_havok_motion_settings_target *)motion)->set_mass(description->inertial_mass);
 		}
 		((c_havok_motion_settings_target *)motion)->linear_damping = description->linear_damping_bits;
 		((c_havok_motion_settings_target *)motion)->angular_damping = description->angular_damping_bits;
@@ -78,7 +77,7 @@ void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_mot
 		if (query)
 		{
 			int const requested_deactivator_type = description->deactivator_type;
-			if (query->slot_7() == requested_deactivator_type)
+			if (query->kind() == requested_deactivator_type)
 			{
 				goto after_update;
 			}

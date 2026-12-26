@@ -52,7 +52,8 @@ void sound_adjust_local_player_spatialization(long object_index, char *spatializ
 	}
 }
 
-// The definition can preserve the requested spatial mode, which leaves local_player_index untouched.
+// Gets the spatialization mode of an object's sound after accounting for the local player's view.
+// The definition can preserve the requested mode, which leaves local_player_index untouched.
 // @retail 0x18d4b0
 char sound_get_object_spatialization_mode(long tag_index, char spatialization, long object_index, long *local_player_index)
 {

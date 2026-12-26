@@ -55,17 +55,6 @@ struct s_havok_part_query_side : s_havok_part_shape_and_key
 	s_havok_part_container_side const *parent;
 };
 
-struct s_havok_part_agent_array
-{
-	s_havok_part_agent_entry *data;
-	long size;
-};
-
-inline s_havok_part_agent_entry *havok_part_agents_end(s_havok_part_agent_array &array)
-{
-	return array.data + array.size;
-}
-
 // The child's key and parent identify which part of the tree produced each contact.
 // @retail 0x2ea410
 void c_havok_tree_contact_view::havok_tree_agent_collect_contacts(
@@ -74,8 +63,8 @@ void c_havok_tree_contact_view::havok_tree_agent_collect_contacts(
 	havok_timer_try_append("LtBvTree");
 	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(other_body, tree_body, input,
 		havok_create_pair_agent);
-	s_havok_part_agent_entry const *entry = entries;
-	s_havok_part_agent_entry const *const end = havok_part_agents_end(*(s_havok_part_agent_array *)&entries);
+	s_havok_part_agent_entry const *entry = children.data;
+	s_havok_part_agent_entry const *const end = havok_part_agents_end(children);
 	s_havok_part_container_side const *container_body = (s_havok_part_container_side const *)tree_body;
 	s_havok_part_query_side part;
 	part.placement = container_body->placement;
@@ -88,7 +77,7 @@ void c_havok_tree_contact_view::havok_tree_agent_collect_contacts(
 		c_havok_part_container const *shape = container->part(entry->key, buffer);
 		s_havok_part_shape_and_key const geometry = { shape, entry->key };
 		static_cast<s_havok_part_shape_and_key &>(part) = geometry;
-		entry->agent->slot_4(other_body, &part, input, collector);
+		entry->agent->process_contacts(other_body, &part, input, collector);
 	}
 	havok_timer_try_append("lt");
 }
@@ -103,8 +92,8 @@ void c_havok_tree_linear_cast::havok_tree_agent_linear_cast(
 	((c_havok_tree_swept_updater *)this)->havok_tree_agent_update_swept_overlaps(other_body, tree_body, input,
 		havok_create_pair_agent);
 	havok_timer_try_append("StNarrowPhase");
-	s_havok_part_agent_entry const *entry = entries;
-	s_havok_part_agent_entry const *const end = havok_part_agents_end(*(s_havok_part_agent_array *)&entries);
+	s_havok_part_agent_entry const *entry = children.data;
+	s_havok_part_agent_entry const *const end = havok_part_agents_end(children);
 	s_havok_part_container_side const *container_body = (s_havok_part_container_side const *)tree_body;
 	s_havok_part_query_side part;
 	part.parent = container_body;
@@ -116,7 +105,7 @@ void c_havok_tree_linear_cast::havok_tree_agent_linear_cast(
 		c_havok_part_container const *shape = container->part(entry->key, buffer);
 		s_havok_part_shape_and_key const geometry = { shape, entry->key };
 		static_cast<s_havok_part_shape_and_key &>(part) = geometry;
-		entry->agent->slot_3(other_body, &part, input, collector, start_collector);
+		entry->agent->linear_cast(other_body, &part, input, collector, start_collector);
 	}
 	havok_timer_try_append("lt");
 }

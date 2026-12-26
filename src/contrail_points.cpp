@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// A moving object leaves one ribbon behind each of up to four markers. The points move and age through
-// the states in the contrail tag. contrail_rendering.cpp draws the ribbons.
+// A contrail leaves a ribbon of points behind each of a moving object's attachment markers.
+// The points move and age through the states in the contrail tag. contrail_rendering.cpp draws the ribbons.
+// Start at contrails_advance_frame.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -252,9 +253,9 @@ void contrail_update(long contrail_index, bool detach, real dt)
 	contrail->attachment_update_time += dt;
 }
 
-/* Emission advances the countdown by the full frame time even if contrail_update already advanced it.
-   A change in emission adds a zero-scale point to taper ribbons whose width scales.
-   Detached contrails disappear when their last point expires. */
+/* Advances all contrails for one frame, emitting, aging and moving points and animating the ribbons.
+   Emission uses the full frame time even if contrail_update already advanced the countdown.
+   A change in emission adds a zero-scale point. Detached contrails disappear when their last point expires. */
 // @retail 0x17bc40
 void contrails_advance_frame(real dt)
 {

@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* Saved profiles keep a player's appearance, controls and campaign progress.
-   A guest starts with the same defaults but has no file. */
+/* Creates, finds, reads, repairs and saves player profiles. Also looks up appearance colors and
+   the player's furthest campaign progress. A guest starts with the default settings but has no file. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -91,8 +91,8 @@ void player_profile_get_highest_key(s_player_profile *profile, long *best_map_id
 	}
 }
 
-// The catalog supplies the built-in profile's localized name after this reset. The volatile stores are there to match
-// the original's code.
+// Resets a profile to the defaults and leaves its name empty. The catalog supplies the built-in profile's
+// localized name afterward. The volatile stores are there to match the original's code.
 // @retail 0x1a0750
 void player_profile_clear_to_defaults(s_player_profile *profile)
 {
@@ -145,8 +145,8 @@ void player_profile_initialize(s_player_profile *profile, long look_direction)
 	}
 }
 
-// Terminate the name and repair invalid subtitles and appearance. If the read fails,
-// apply those repairs to the caller's existing profile.
+// Reads a profile from its saved game file, terminates the name and repairs invalid subtitles and appearance.
+// If the read fails, it applies those repairs to the caller's existing profile.
 // @retail 0x1a0850
 bool player_profile_fetch(long file_index, s_player_profile *profile)
 {
@@ -193,8 +193,9 @@ bool player_profile_store(long file_index, s_player_profile *profile)
 	}
 }
 
-// Search the hard disk and built-ins, skipping memory units. Stop at the first case-insensitive
-// name match, even if loading it fails. An empty name requires settings and gives Guest without a file.
+// Finds a profile by name on the hard disk or among the built-ins and loads it if settings are requested.
+// Stops at the first case-insensitive match even if loading fails. An empty name requires settings
+// and gives Guest without a file.
 // @retail 0x1a0560
 bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings *settings, long *file_index)
 {

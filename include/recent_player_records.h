@@ -54,6 +54,7 @@ struct s_cached_player_identity
 };
 
 /* The cache copies these details from session properties or a complete statistics reply. */
+#pragma pack(push, 4)
 struct s_recent_player
 {
 	union
@@ -61,7 +62,7 @@ struct s_recent_player
 		s_cached_player_identity identity;
 		struct
 		{
-			dword xuid[sizeof(unsigned __int64) / sizeof(dword)];
+			unsigned __int64 xuid;
 			dword xuid_flags;
 		};
 	};
@@ -80,7 +81,9 @@ struct s_recent_player
 	};
 	byte unknown57;
 };
+#pragma pack(pop)
 CHECK_SIZE(s_recent_player, 0x58);
+CHECK_OFFSET(s_recent_player, xuid_flags, 0x8);
 CHECK_OFFSET(s_recent_player, name, 0xc);
 CHECK_OFFSET(s_recent_player, colors, 0x4c);
 CHECK_OFFSET(s_recent_player, highest_level, 0x56);

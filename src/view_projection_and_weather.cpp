@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The camera of a view: its field of view, its clip rectangle and its projection, and the place of each view
-   on a split screen. The file also moves the sheets of the layered fog, moves and draws the particles of the
-   weather, and holds small math helpers that many other files use. */
+/* Sets up the camera, projection and split-screen layout for each view. It also requests resources for
+   visible clusters, submits lens flares, moves layered fog, updates and draws weather particles, and
+   supplies shared math helpers. Start at view_compute_projection_matrices for the camera projection. */
 #include "bitmap_sequences.h"
 #include "view_projection_and_weather.h"
 #include "random_fraction.h"
@@ -609,7 +609,7 @@ void camera_request_visible_resources(transform4x3f const *matrix)
 	view.top = view.left = 0;
 	view.right = k_screen_width;
 	view.bottom = k_screen_height;
-	*(short_rectangle2d *)&view.safe_area.top = *(short_rectangle2d const *)&view.top;
+	view.safe_area = *(short_rectangle2d const *)&view.top;
 	view.safe_area.left = (short)(view.safe_area.left + k_resource_search_viewport_inset);
 	view.safe_area.top = (short)(view.safe_area.top + k_resource_search_viewport_inset);
 	view.safe_area.right = (short)(view.safe_area.right - k_resource_search_viewport_inset);
@@ -845,7 +845,7 @@ void layered_fog_update(void)
 {
 	if (g_frame_storage.sheets_tag_index == NONE || !g_frame_storage.sheets_tag_index)
 		return;
-	// Read the previous view before choosing which view receives this wind update.
+	// The sheet state comes from the previous view.
 	real time = (real)g_frame_parameters.time;
 	s_layered_fog_state *state = g_layered_fog_view_states + g_layered_fog_view_index;
 	s_layered_fog_sheet *records = (s_layered_fog_sheet *)g_filter_kernel_storage.rows + k_first_fog_sheet_row;
@@ -865,7 +865,7 @@ void layered_fog_update(void)
 	g_filter_kernel_storage.multiplier = definition->multiplier * (1.0f - blend) + blend;
 	g_filter_kernel_storage.cuts_sheets_separately = (definition->flags & k_layered_fog_cut_sheets_separately_flag) != 0;
 
-	// Seed the four texture offsets the first time the selected state is used.
+	// Each view starts with four random texture offsets.
 	transform4x3f identity = *g_real_math_identity_matrix4x3;
 	transform4x3f *previous = &state->previous;
 	if (!state->initialized)
@@ -875,11 +875,11 @@ void layered_fog_update(void)
 		layered_fog_randomize_point(&state->points[1]);
 		layered_fog_randomize_point(&state->points[2]);
 		layered_fog_randomize_point(&state->points[3]);
-		*previous = *(transform4x3f *)g_frame_storage.projection;
+		*previous = g_frame_storage.world_to_camera;
 		state->initialized = true;
 	}
 
-	// Combine wind and camera motion in the coordinates of the new view.
+	// Wind and camera motion combine in the new view.
 	vector3f motion;
 	layered_fog_update_wind(g_frame_storage.sheets_tag_index, time, &motion);
 	// The original load order depends on reading the first component by byte address.
@@ -889,10 +889,10 @@ void layered_fog_update(void)
 	transform4x3f relative;
 	matrix4x3_invert(previous, &relative);
 	matrix4x3_concatenate(&identity, &relative, &relative);
-	matrix4x3_concatenate((transform4x3f *)g_frame_storage.projection, &relative, &relative);
-	*previous = *(transform4x3f *)g_frame_storage.projection;
+	matrix4x3_concatenate(&g_frame_storage.world_to_camera, &relative, &relative);
+	*previous = g_frame_storage.world_to_camera;
 
-	// Use the far distance to set the texture scale for the whole stack.
+	// The far distance sets the texture scale for the whole stack.
 	real_bounds const *bounds = &g_frame_storage.sheet_distances;
 	if (!(bounds->hi > bounds->lo))
 		return;
@@ -904,7 +904,7 @@ void layered_fog_update(void)
 	real radius = (real)(definition->size * 0.5f /
 		(tan(g_frame_storage.camera.angle * 0.5f) * largest_distance * aspect));
 
-	// Turn the textures with the camera and carry forward the fractional sheet spacing.
+	// The textures turn with the camera. The phase tracks the fraction of a sheet interval.
 	vector3f forward_axis = { 1.0f, 0.0f, 0.0f };
 	vector3f heading;
 	matrix_transform_vector(&relative, &forward_axis, &heading);
@@ -919,7 +919,7 @@ void layered_fog_update(void)
 	real crossing = (real)(floor((double)stepped_phase));
 	state->phase = (real)((double)state->phase - crossing);
 
-	// Rotate the sheet order by the whole number of spacings crossed.
+	// Each whole spacing crossed rotates the sheet order by one.
 	long *ring = &state->ring;
 	*ring -= (long)crossing;
 	while (*ring < 0)
@@ -937,7 +937,7 @@ void layered_fog_update(void)
 	if (state->phase < 0.0f || state->phase >= 1.0f)
 		return;
 
-	// Stagger the four animations so the sheets show different frames.
+	// Staggered start times give the four sheets different frames.
 	long i = 0;
 	real offsets[k_layered_fog_sheet_count] = { 0.0f, 0.7135000228881836f, 0.34220001101493835f, 0.579800009727478f };
 	for (; i < k_layered_fog_sheet_count; ++i)
@@ -963,7 +963,7 @@ void layered_fog_update(void)
 		}
 	}
 
-	// Walk from near to far, fading both edges of the stack.
+	// The sheets run from near to far and fade at both ends.
 	for (long j = 0; j < k_layered_fog_sheet_count; ++j)
 	{
 		long index = (*ring + j) % k_layered_fog_sheet_count;
@@ -976,7 +976,7 @@ void layered_fog_update(void)
 		weight *= g_filter_kernel_storage.multiplier;
 		real size = definition->size / (bounds->hi < k_real_epsilon ? k_real_epsilon : bounds->hi) * distance;
 
-		// Move the texture by the displacement of the sheet center.
+		// The texture moves with the sheet center.
 		point3f center;
 		real_point3d_set(&center, 0.0f, 0.0f, 0.0f - distance);
 		real x = center.x, y = center.y, z = center.z;
@@ -1181,7 +1181,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 				// In camera space x and y span half an extent on either side of zero, z from -depth to zero.
 				// Removing whole widths or heights alone leaves wrapped false and the world position unchanged.
 				point3f local;
-				transform_point((transform4x3f const *)g_frame_storage.projection, &vertex->position, &local);
+				transform_point(&g_frame_storage.world_to_camera, &vertex->position, &local);
 				if (extent.width > k_real_epsilon && extent.height > k_real_epsilon && extent.depth > k_real_epsilon)
 				{
 					local.x /= extent.width;

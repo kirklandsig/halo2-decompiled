@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /Gr
-/* The memory and the updating of single objects: allocating and freeing them, growing their data, the garbage
-   collection that keeps room for new ones, their update before and after physics, and small functions that
-   read or set an object's flags, name, owner and attachments. */
+/* Allocates, grows and frees objects, collects garbage, requests resources and updates objects before and
+   after physics. Also handles object flags, names, owners and attachments. For garbage collection start at
+   objects_collect_garbage. For updates start at object_tick_before_physics and object_update_after_physics near the
+   end. */
 #include "object_kinds.h"
 #include "scenario_named_objects.h"
 #include "object_masks_storage.h"
@@ -181,8 +182,9 @@ struct s_garbage_object_list
 	long indices[k_object_capacity];
 };
 
-// Script requests run to completion. Automatic collection continues until the active count
-// falls or enough space opens up beyond the last block and the header high water mark.
+// Tells whether garbage collection should continue and whether the memory shortage is critical.
+// Script requests run to completion. Automatic collection checks the active garbage count or the space
+// beyond the last block and the header high water mark, according to what started collection.
 // @retail 0xbf1c0
 bool garbage_collection_must_go_on(long level, bool *critical_out)
 {
@@ -240,8 +242,8 @@ long __stdcall garbage_compact_memory(long level, void *buffer, long size, bool 
 	return 0;
 }
 
-// Even forced collection respects the expiry time. Only a forced request can reclaim
-// an object that passes the player visibility test.
+// Deletes the next garbage object on the list if its time is up and no player sees it.
+// Forced collection skips the player visibility test. Collection to limit active garbage skips inactive objects.
 // @retail 0xbf2c0
 long __stdcall garbage_delete_next_object(long level, void *buffer, long size, bool *again, void *unused, long maximum)
 {
@@ -290,8 +292,8 @@ s_object_gc_step g_object_garbage_collection_table[] =
 	{0, false, 0, 0}
 };
 
-// A script request takes precedence over a shortage of memory or a long list of active garbage.
-// Low memory can move surviving objects in memory.
+// Collects garbage on request, when memory runs low or when too many garbage objects are active.
+// A script request takes precedence. Collection for low memory can move surviving objects in memory.
 // @retail 0xbf380
 void objects_collect_garbage()
 {
@@ -420,7 +422,8 @@ bool object_definition_request_with_bitmaps(long definition_index)
 	return result;
 }
 
-// Skips bitmaps and requests only the first model detail level of each permutation. Returns whether requested resources are ready.
+// Requests an object definition's predicted resources except bitmaps and returns whether they are ready.
+// For models it requests only the first detail level of each permutation.
 // @retail 0xbbe90
 bool object_definition_request_without_bitmaps(long definition_index)
 {
@@ -574,8 +577,8 @@ void __stdcall object_wake_attached_units(long object_index)
 	}
 }
 
-// The pointer starts at the first word of an eight-byte placement identifier.
-// Return the last matching object in table order, or NONE. Only source 0 also compares the origin BSP.
+// Finds an object by its placement identifier. Returns the last matching object in table order, or NONE.
+// Only _placement_source_with_origin_bsp also compares the origin BSP.
 // @retail 0xbf760
 long object_find_by_identifier(long const *identifier_words)
 {
@@ -788,7 +791,8 @@ bool __stdcall object_is_tied_to_player(long object_index)
 	return result;
 }
 
-// A hidden object or one pending deletion ends this walk, including the remaining siblings.
+// Removes the lights of an object and its children from the map, connects them to it, or does both.
+// siblings includes the following siblings. A hidden object or one pending deletion ends that sibling walk.
 // With the ancestors known to be visible, each child needs to check only its own flags.
 // @retail 0xbef30
 void __stdcall object_relink_attached_lights(long object_index, long remove, long add, long siblings, bool parents_visible)
@@ -835,8 +839,9 @@ void __stdcall object_relink_attached_lights(long object_index, long remove, lon
 	} while (true);
 }
 
-// Most objects rebuild nodes from the pose. A machine takes its node matrices
-// from physics when the component is active and has a movable body.
+// Copies motion from physics when available and updates the object's nodes, bounds, lights and children.
+// Most objects rebuild nodes from the pose. A machine takes its node matrices from physics when the
+// component is active and has a movable body.
 // @retail 0xbc820
 void __stdcall object_update_after_physics(long object_index)
 {
@@ -883,9 +888,9 @@ void __stdcall object_update_after_physics(long object_index)
 	object_adjust_node_matrices(object_index);
 }
 
-// An awake object attached this tick returns true without ticking again. Otherwise a true
-// result keeps the object and its ancestors awake. A pending late update can keep the
-// object awake even when it returns false.
+// Ticks awake objects and their children before physics. An awake object attached this tick returns true
+// without ticking again. A true result keeps the object and its ancestors awake. A pending late update
+// can keep the object awake even when it returns false.
 // @retail 0xbc470
 bool __stdcall object_tick_before_physics(long object_index)
 {

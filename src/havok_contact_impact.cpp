@@ -61,9 +61,9 @@ static __forceinline void havok_vector_distance3(hkVector4 const &first, hkVecto
 	_mm_store_ss(length, sum);
 }
 
-/* The speed must exceed limit. For a nonfixed opponent, the lower of absolute and relative
-   speed counts. For fixed motion (kind 7), only absolute speed counts. The recorder receives
-   the excess over the speed the limiter will leave the moving body with. */
+/* Records an impact on the moving component if the contact passes the speed and biped checks.
+   The speed must exceed limit. Against a fixed body only absolute speed counts, otherwise the lower of
+   absolute and relative speed counts. The recorder receives the excess over target_speed. */
 // @retail 0x279410
 bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pair, hkEntity *moving,
 	hkEntity *opposing, real limit, real target_speed, real closing_speed)

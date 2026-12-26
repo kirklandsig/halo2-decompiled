@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* Like random_next_real in real_math_types.h, this scales the upper 16 bits of the new seed to a
-   fraction that can include both 0 and 1. It is marked inline to match the original's code in its callers. */
+/* Draws a random fraction from a seed for callers such as actor behavior and projectile creation.
+   Like random_next_real in real_math_types.h, it can return both 0 and 1.
+   It is marked inline to match the original's code in its callers. */
 
 #include "globals.h"
 

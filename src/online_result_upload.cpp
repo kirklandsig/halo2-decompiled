@@ -17,9 +17,9 @@ static __forceinline long online_result_server_count(void)
 	return count;
 }
 
-/* The failure limit is three times the server count across all attempts. Reaching it cancels the query,
-   clears the pending upload and invalidates the list without closing the connection. Without a valid list
-   the first failure is enough. */
+/* Counts a failed attempt to upload game results and gives up when the failure limit is reached.
+   Giving up cancels the query, clears the pending upload and invalidates the server list without closing
+   the connection. Without a valid list the first failure is enough. */
 // @retail 0xb4050
 void online_result_upload_record_failure(void)
 {

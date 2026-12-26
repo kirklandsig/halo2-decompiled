@@ -17,10 +17,10 @@ enum
 };
 
 class c_havok_indexed_island_constraint;
-struct s_havok_island_allocation_header;
+struct s_havok_block_header;
 
 /* Return the block using the size recorded before island construction. */
-void __cdecl havok_simulation_island_free_block(s_havok_island_allocation_header *island);
+void __cdecl havok_simulation_island_free_block(s_havok_block_header *island);
 
 /* A byte in the island state. */
 struct s_havok_island_state_flag
@@ -68,7 +68,7 @@ CHECK_SIZE(s_havok_island_agent_entry, 0x10);
 
 HAVOK_ISLAND_ARRAY(havok_island_actions, long)
 HAVOK_ISLAND_ARRAY(havok_island_agents, s_havok_island_agent_entry)
-HAVOK_ISLAND_ARRAY(island_overlap_pairs, s_havok_stack_pair_entry)
+HAVOK_ISLAND_ARRAY(island_overlap_pairs, s_havok_overlap_pair)
 
 /* The first four-byte body entry fits inside the array object. */
 struct s_havok_island_body_array
@@ -165,7 +165,7 @@ public:
 class c_havok_simulation_island : public c_havok_island_solver_usage, public c_havok_broadphase_pair_listener
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_island_memory_class, s_havok_island_allocation_header,
+	REFERENCED_NEW_WITH_RELEASE(k_havok_island_memory_class, s_havok_block_header,
 		havok_simulation_island_free_block)
 
 	/* Start awake with empty lists and accept new pairs immediately. */
@@ -182,10 +182,10 @@ public:
 	virtual void remove_motion_state_bytes(long amount);
 
 	/* Merge a new overlap in key order or defer it to the chosen island. */
-	virtual void slot_1(void const *pair);
+	virtual void pair_added(void const *pair);
 
 	/* End the cached agent or cancel a pending addition. */
-	virtual void slot_2(void const *pair);
+	virtual void pair_removed(void const *pair);
 
 	long world;
 	long list_index; /* Index in the world's active or inactive list, NONE for the fixed island. */
@@ -335,16 +335,10 @@ struct s_havok_indexed_island_body;
 struct s_havok_owned_island_action;
 class c_havok_owned_island_constraint;
 
-struct s_havok_pending_island_pair
-{
-	long first;
-	long second;
-};
-
 HAVOK_GROWABLE_ARRAY(s_havok_island_entity_array, s_havok_indexed_island_body *);
 HAVOK_GROWABLE_ARRAY(s_havok_island_action_array, s_havok_owned_island_action *);
 HAVOK_GROWABLE_ARRAY(s_havok_island_constraint_array, c_havok_owned_island_constraint *);
-HAVOK_GROWABLE_ARRAY(s_havok_island_pair_array, s_havok_pending_island_pair);
+HAVOK_GROWABLE_ARRAY(s_havok_island_pair_array, s_havok_overlap_pair);
 
 // The island takes ownership of each new member and queues pairs for its next sweep.
 class c_havok_island_membership
@@ -366,7 +360,7 @@ public:
 	char unknown64[0x74 - 0x64];
 	s_havok_island_pair_array pairs;
 
-	void havok_island_queue_pair(s_havok_pending_island_pair const *pair);
+	void havok_island_queue_pair(s_havok_overlap_pair const *pair);
 	void havok_island_add_entity(s_havok_indexed_island_body *member);
 	void havok_island_add_constraint(c_havok_owned_island_constraint *member);
 	void havok_island_add_action(s_havok_owned_island_action *member);

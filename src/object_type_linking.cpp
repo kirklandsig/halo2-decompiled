@@ -16,9 +16,9 @@
 // @retail 0x1088a0
 long object_type_find_by_tag(long tag_index)
 {
-	// The tag instance starts with the group tag. Written this way to match the original's code.
+	// The index is read through a pointer to match the original's code.
 	long const *tag_index_ptr = &tag_index;
-	dword group_tag = ((s_tag_reference *)&g_tag_instances[(short)*tag_index_ptr])->group_tag;
+	dword group_tag = g_tag_instances[(short)*tag_index_ptr].group_tag;
 
 	long result = NONE;
 

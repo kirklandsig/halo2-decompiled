@@ -136,16 +136,29 @@ struct s_actor_jump_parameters
 };
 CHECK_SIZE(s_actor_jump_parameters, 0x10);
 
+/* A slot in the pool of objects. Behaviors and movement use a byte pointer for the different object types. */
+struct s_object_header_view
+{
+	short salt;
+	byte flags;
+	byte type;
+	short cluster_index;
+	short size; /* Allocated bytes. */
+	byte *object;
+};
+
 /* What the present order keeps for the actor, or for each creature of its swarm.
    For a move by heading, direction is the travel direction and facing_mode_or_ticks the facing axis.
    For a jump, direction.i and .j hold forward and upward speeds. facing_mode_or_ticks counts down
-   the run before or after the jump request, while ticks limits the whole order. */
+   the run before or after the jump request, while ticks limits the whole order.
+   In a swarm, bit 0 of action_flags selects direction and takes precedence over bit 6, which selects
+   swarm_destination. */
 struct s_cs_state
 {
-	short ticks;
-	byte wait_flags;
+	short ticks; /* Swarm movement orders finish by distance and leave this timer unused. */
+	byte wait_flags; /* Unused by swarm orders. */
 	byte action_flags;
-	short order_result;
+	short order_result; /* 0 running, 1 done, 2 failed. */
 	byte unknown6[2];
 	union
 	{
@@ -457,7 +470,8 @@ struct s_actor_view
 	bool is_hazard_attached;
 	byte unknown35f[0x360 - 0x35f];
 	long hazard_object_index;
-	long hazard_owner_index; /* Projectile owner or vehicle driver, or NONE. Unit hazards leave both indices zero. */
+	/* Projectile owner or vehicle driver, or NONE. Unit hazards leave this and hazard_prop_ref_index zero. */
+	long hazard_owner_index;
 	long hazard_prop_ref_index;
 	union
 	{
@@ -537,15 +551,16 @@ struct s_actor_view
 	short looking_direction_type;
 	byte unknown436[0x438 - 0x436];
 	u_actor_target looking_target;
-	short unknown444; /* Cleared to NONE when setting a look target. */
-	byte unknown446[0x449 - 0x446]; /* Retreat sets the last byte. */
+	short unused_look_parameter; /* Every explicit look request sets this to NONE. */
+	byte unknown446[0x448 - 0x446];
+	byte unused_retreat_flag; /* Only retreat sets this after the orders are cleared. */
 	bool should_crouch_at_rest;
 	bool should_crouch_while_moving;
 	byte animation_mode_flags[k_actor_animation_mode_flag_count]; /* Retreat, then skip idle turn. */
 	bool requests_precise_facing;
 	byte unknown44e[0x450 - 0x44e];
 	dword requested_animation_mode; /* NONE lets the actor choose from its activity and flags. */
-	byte axis_override[sizeof(short)]; /* Facing axis, or NONE for automatic selection. */
+	short axis_override; /* Facing axis, or NONE for automatic selection. */
 	bool has_direct_movement;
 	byte unknown457[0x458 - 0x457];
 	vector3f direct_movement_vector;
@@ -855,7 +870,8 @@ struct s_actor_view
 	byte unknown715[3];
 	long burst_start_time; /* Game tick of the last burst start. NONE initially and during primary-only fire. */
 	real burst_distance; /* Head to initial target in world units, including scatter. */
-	short short_impact_count; /* Shots falling short raise it. Hits on the target lower it. Movement resets it. */
+	/* Shots falling short raise it. Target hits and shots reaching the burst distance lower it. Movement resets it. */
+	short short_impact_count;
 
 	/* The current shot can follow a prop or a point. s_actor_combat_view spells out the aim and burst fields. */
 	short target_type;
@@ -894,7 +910,7 @@ struct s_actor_view
 	/* Animation and controls sent to the unit. */
 	long last_jump_attempt_time;
 	long animation_mode;
-	long unknown800; /* Reset to NONE with the unit controls. */
+	long unknown800; /* Reset to NONE, never sent to the unit. */
 	byte unknown804[8];
 	short output_aiming_mode;
 	byte unknown80e[2];
@@ -1092,6 +1108,8 @@ CHECK_OFFSET(s_actor_view, location_record_index, 0x3f4);
 CHECK_OFFSET(s_actor_view, location_record_owner_index, 0x3f8);
 CHECK_OFFSET(s_actor_view, location_record_update_count, 0x3fc);
 CHECK_OFFSET(s_actor_view, claimed_firing_position, 0x418);
+CHECK_OFFSET(s_actor_view, unused_look_parameter, 0x444);
+CHECK_OFFSET(s_actor_view, unused_retreat_flag, 0x448);
 CHECK_OFFSET(s_actor_view, requests_precise_facing, 0x44d);
 CHECK_OFFSET(s_actor_view, jump_direction, 0x468);
 CHECK_OFFSET(s_actor_view, horizontal_jump_speed, 0x470);

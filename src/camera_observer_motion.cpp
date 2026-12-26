@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* How the camera observer moves a local player's view from one camera command to the next, keeps commands
-   within their limits and holds the follow camera clear of walls. Also the search for the clusters that a
-   camera sees: view windows spread from cluster to cluster through the portals between them. */
+/* How the camera observer moves a local player's view between commands, keeps commands within their limits
+   and holds the follow camera clear of walls. Start at camera_observer_build_view, at the end. For the search
+   for clusters a camera sees through portals, start at visibility_find_clusters_through_portals. */
 #include "collision_flags.h"
 #include "base_definitions.h"
 #include "camera_command.h"
@@ -235,8 +235,8 @@ vector3f *axes_get_rotation_between(vector3f const *first_forward, vector3f cons
 
 __declspec(noinline) void camera_observer_get_state_difference(real const *second, real const *first, real *out);
 
-/* camera_observer_advance passes the current state as second and the target as first.
-   The result is ten target-minus-current differences followed by the axis of rotation scaled by its angle.
+/* Gives the change from the camera state second to the state first. The differences between the channel
+   values are followed by the axis of rotation scaled by its angle.
    The order of the parameters and the separate pointer for the output match the original's code. */
 // @retail 0x170bb0
 void camera_observer_get_state_difference(real const *second, real const *first, real *out)
@@ -335,9 +335,11 @@ void camera_observer_step_state(long user_index)
 			}
 			else
 			{
+				// Without a new view, the camera coasts at its last velocity.
 				for (short i = 0; i < g_camera_observer_curve_stride_table[group]; ++i)
 					value[i] = -(velocity[i] * g_camera_observer_time_step);
 			}
+			// A single rotation turns the camera's forward and up vectors.
 			if (group < _camera_channel_orientation)
 			{
 				for (short i = 0; i < g_camera_observer_curve_stride_table[group]; ++i)
@@ -359,6 +361,7 @@ void camera_observer_step_state(long user_index)
 		constant += count;
 		++time;
 	}
+	// Correct any drift in the camera axes after blending.
 	vector3f *forward = (vector3f *)(state->current + _camera_state_forward);
 	if (!(camera_axis_error_is_small((forward->i * forward->i) + (forward->j * forward->j) + (forward->k * forward->k) - 1.0f) &&
 		camera_axis_error_is_small((up->i * up->i) + (up->j * up->j) + (up->k * up->k) - 1.0f) &&
@@ -743,6 +746,7 @@ bool visibility_windows_add_cluster(long *cluster_map, s_visibility_window_lists
 	long group, s_visible_cluster_collection *collection, long entry_index, long cluster_index)
 {
 	bool result = true;
+	// All cameras share one entry for each visible cluster.
 	long cluster_slot = cluster_map[cluster_index];
 	s_visible_cluster_volumes *cluster;
 	if (cluster_slot != NONE)
@@ -775,6 +779,7 @@ bool visibility_windows_add_cluster(long *cluster_map, s_visibility_window_lists
 				result = false;
 				break;
 			}
+			// Each surviving window narrows the view to its rectangle.
 			s_visibility_window *entry = &pool->entries[entry_index];
 			if (entry->merged_into_index == NONE)
 			{
@@ -788,6 +793,7 @@ bool visibility_windows_add_cluster(long *cluster_map, s_visibility_window_lists
 					volume->cluster_index = cluster_slot;
 					volume->distance = entry->distance;
 					entry->volume_index = volume_index;
+					// Keep the plane of the portal that revealed this cluster.
 					short portal_index = entry->portal_index;
 					if (portal_index != NONE)
 						volume->plane_index = geometry->portals[portal_index].plane_index;
@@ -1169,18 +1175,20 @@ s_portal_projection *portal_get_projection(long polygon_index, s_portal_projecti
 
 				if (result->state == _portal_seen_from_both_sides)
 				{
+					// From inside the portal, the whole view passes through.
 					if (inside)
 					{
 						real const &distance = result->distance;
 						result->distance = (real)(distance > k_portal_touch_distance ? k_portal_touch_distance :
 							result->distance);
 						result->bounds = cache->context.camera->volume.rectangle;
-						result->count = *(short const *)&cache->context.camera->outline.count;
+						result->count = (short)cache->context.camera->outline.count;
 						memcpy(result->points, cache->context.camera->outline.points,
 							cache->context.camera->outline.count * sizeof(point2f));
 					}
 					else
 					{
+						// Otherwise, widen the rectangle around the portal slightly.
 						bounds.x0 -= k_portal_bounds_margin;
 						bounds.x1 += k_portal_bounds_margin;
 						bounds.y0 -= k_portal_bounds_margin;
@@ -1198,6 +1206,7 @@ s_portal_projection *portal_get_projection(long polygon_index, s_portal_projecti
 						result->count = 4;
 					}
 				}
+				// Discard portals that lie entirely beyond the far plane.
 				if (cache->context.camera->has_far_plane &&
 					result->distance > cache->context.camera->far_distance)
 					result->state = _portal_not_seen;
@@ -1265,6 +1274,7 @@ bool __stdcall visibility_flood_through_portals(long camera_index, s_visibility_
 					continue;
 				if (!(((dword *)g_machine_portal_open_bits)[word_index] & bit))
 					continue;
+				// A portal visible from both sides ignores one-way restrictions.
 				if ((polygon->state == _portal_seen_from_behind &&
 					(polygon->flags & k_portal_blocks_view_from_behind_flag)) ||
 					(polygon->state == _portal_seen_from_front &&
@@ -1309,12 +1319,14 @@ bool __stdcall visibility_flood_through_portals(long camera_index, s_visibility_
 					next->volume_index = NONE;
 					next->rect = *g_real_math_empty_bounds2d;
 					next->distance = polygon->distance;
+					// Remember this crossing so the path cannot double back.
 					dword *portal_bits = (dword *)next->visited_portal_bits;
 					memcpy(portal_bits, entry->visited_portal_bits, sizeof(next->visited_portal_bits));
 					portal_bits[word_index] |= bit;
 					long const &count = next->corner_count;
 					storage->used = ((point2f *)next->corners - storage->points) + count;
 					box2f_include_points(&next->rect, (point2f *)next->corners, next->corner_count);
+					// Keep the window even if the search queue fills up.
 					short_list_table_push(lists, (short)other_cluster, (short)new_index);
 					if ((queue->index + 1) % k_visibility_window_limit != queue->head)
 						visibility_window_queue_push(queue, (short)new_index);
@@ -1323,6 +1335,7 @@ bool __stdcall visibility_flood_through_portals(long camera_index, s_visibility_
 				}
 				else
 				{
+					// Reclaim the space if clipping leaves fewer than three corners.
 					storage->used = (point2f *)next->corners - storage->points;
 					--pool->count;
 				}
@@ -1359,6 +1372,7 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, s_pla
 	collection->volume_count = 0;
 	if (cluster_index != NONE)
 	{
+		// Share the cluster map but project portals separately for each camera.
 		memset(cluster_map, 0xff, sizeof(cluster_map));
 		s_structure_bsp_tag const *structure = g_loaded_level_section;
 		for (long group = 0; group < camera_count; ++group)
@@ -1378,6 +1392,7 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, s_pla
 			cache.camera_plane.j = 0.0f;
 			cache.camera_plane.k = -1.0f;
 			cache.camera_plane.d = 0.0f;
+			// The starting cluster gets the camera's entire view.
 			queue.head = 0;
 			short index = visibility_window_add_full_view(&pool, camera,
 				(short)cluster_index, group);
@@ -1385,19 +1400,21 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, s_pla
 			queue.index = 1;
 			queue.values[0] = index;
 			visibility_flood_through_portals(group, &pool, &lists, &queue, &cache);
+			// Combine nearby windows before building this camera's view volumes.
 			visibility_windows_merge(&lists, &pool);
 			visibility_windows_add_all_clusters(&lists, &pool, cluster_map, cameras, group,
 				collection);
 		}
 	}
+	// Order the results by the level's cluster indices.
 	{
 		c_array_sorter sorter;
 		sorter.sort_4byte(collection->order, collection->cluster_count, visibility_cluster_sort_compare, collection);
 	}
 }
 
-// Writes the clear fraction on a hit and leaves it unchanged on a miss.
-// The caller sets narrow to exclude fog planes from the trace.
+// Tests the line from start to end for an obstruction to the camera. Writes the clear fraction on a hit
+// and leaves it unchanged on a miss. The caller sets narrow to exclude fog planes from the trace.
 // @retail 0x171d00
 bool camera_trace_obstruction(point3f const *start, point3f const *end, real *fraction, bool narrow)
 {
@@ -1465,7 +1482,7 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 		if (cluster->fog_reference != k_cluster_without_fog)
 		{
 			s_bsp_fog_plane *entry =
-				&((s_bsp_fog_plane *)structure->fog_planes)[cluster->fog_reference & k_fog_reference_index_mask];
+				&structure->fog_planes[cluster->fog_reference & k_fog_reference_index_mask];
 			if (entry->material_type != NONE)
 			{
 				if (cluster->fog_reference & k_fog_reference_plane_flag)
@@ -1510,6 +1527,7 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 	offsets[1].i = side.i * radius;
 	offsets[1].j = side.j * radius;
 	offsets[1].k = side.k * radius;
+	// Keep the probe with the smallest clear fraction.
 	for (short sample = 0; sample < k_wall_probe_count; ++sample)
 	{
 		s_collision_test_result collision;
@@ -1553,6 +1571,7 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 			target.z = (best_offset->k * middle) + center.z;
 			real found_fraction;
 			bool hit = camera_trace_obstruction(point, &target, &found_fraction, narrow);
+			// A similar hit puts the midpoint on the obstacle's side.
 			if (hit)
 			{
 				if (fabs(found_fraction - upper_fraction) < k_wall_edge_fraction_tolerance)
@@ -1565,6 +1584,7 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 			lower = middle;
 			lower_fraction = hit ? found_fraction : 1.0f;
 		}
+		// The blend uses signed lower offsets but absolute upper offsets.
 		real direction;
 		if (upper_fraction > lower_fraction)
 		{

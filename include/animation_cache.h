@@ -23,7 +23,7 @@ struct s_record_pool;
    allocation and can refer to a block whose read is still in progress. */
 struct s_cache_resource
 {
-	long unknown00; /* animation_cache_load_begin copies it but does not use it */
+	long read_tag; /* Replaces the clip name but never reaches the file queue. */
 	long size; /* bytes before rounding up to whole sectors */
 	dword location; /* top two bits select the cache file, low 30 bits give the byte offset */
 	long block_index;

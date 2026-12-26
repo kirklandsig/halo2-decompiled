@@ -1,5 +1,6 @@
-// The catalog lists built-in and stored saves and manages game variants. saved_game_storage.h tells how a
-// file index is made up.
+// The catalog lists built-in and stored saves, manages game variants and handles auxiliary files.
+// Start at saved_game_list_by_type for the catalog or game_variant_find_by_name for a variant.
+// saved_game_storage.h tells how a file index is made up.
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -66,7 +67,7 @@ bool saved_game_storage_add_location(long unit, c_location_record const *record,
 	return result;
 }
 
-// Removing a location shifts every later slot on the same device down by one.
+// Removes a file's location from the save cache and shifts later slots on the same device down by one.
 // A built-in index removes the corresponding disk slot.
 // @retail 0x2169e0
 void saved_game_storage_remove_location(long file_index)

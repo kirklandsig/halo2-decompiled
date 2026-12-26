@@ -26,7 +26,7 @@ bool __stdcall pause_game_restart_level_confirmed(long controller_index)
 	return true;
 }
 
-// Revert skips the confirmation dialog.
+// Asks the main loop to restore the last checkpoint and closes the pause screen without asking for confirmation.
 // @retail 0x23216c
 void pause_game_list_choose_revert(c_ui_widget *screen)
 {
@@ -34,6 +34,7 @@ void pause_game_list_choose_revert(c_ui_widget *screen)
 	screen->start_animation(_widget_animation_close);
 }
 
+// Opens the dialog that asks whether to restart the level and closes the pause screen.
 // @retail 0x23217b
 void pause_game_list_choose_restart_level(c_ui_widget *screen, s_controller_reference **controller)
 {
@@ -42,7 +43,7 @@ void pause_game_list_choose_restart_level(c_ui_widget *screen, s_controller_refe
 	screen->start_animation(_widget_animation_close);
 }
 
-// Keep the same window and give control to the player who chose Settings.
+// Closes the pause screen and opens controller settings in the same window for the player who chose Settings.
 // @retail 0x2321ab
 void pause_game_list_choose_settings(c_ui_screen *screen, s_controller_reference **controller)
 {

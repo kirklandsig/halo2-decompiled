@@ -94,7 +94,8 @@ void __stdcall actor_behavior_hold_position_control(long actor_index, s_slot *sl
 	actor->wants_weapon_lowered = true;
 }
 
-// A release of dynamic positions leaves a saved scenario position intact.
+// Clears the saved firing position when the actor releases its claims. A release of dynamic positions
+// alone leaves a saved scenario position intact.
 // @retail 0x1b22e0
 void __stdcall actor_behavior_hold_position_forget(long actor_index, s_slot *slot, bool dynamic_only)
 {
@@ -110,6 +111,7 @@ short __stdcall actor_behavior_never_trigger(long actor_index, s_slot *slot)
 	return g_actor_behavior_result_none;
 }
 
+// Sets the actor's activity mode to intermediate when standby starts.
 // @retail 0x1b2310
 bool __stdcall actor_behavior_standby_start(long actor_index, s_slot *slot)
 {

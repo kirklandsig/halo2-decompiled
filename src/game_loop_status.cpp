@@ -3,7 +3,8 @@
 #include "globals.h"
 #include "game_loop_status.h"
 
-// The main menu counts as a running game once its map starts.
+// Tells whether a game is in progress. The main menu counts as a running game once its map starts.
+// The function has a file apart from game_loop.cpp to match the original's code, which never inlines it.
 // @retail 0x138800
 bool game_loop_running()
 {

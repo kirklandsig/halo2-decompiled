@@ -51,9 +51,9 @@ struct s_point_mover_settings
 	real restitution;
 };
 
-// Mass scales with the cube of the radius and the drag coefficient with its square. Without
-// k_point_motion_use_wind_cell_flag, the point is always in air because level_wind_sample_location
-// always returns false. physics_point_motion.h describes the parameters and the result.
+// Moves a point through air or water for one time step and lets it bounce off surfaces.
+// Mass scales with the cube of the radius and the drag coefficient with its square.
+// Without k_point_motion_use_wind_cell_flag, the point is always in air. See physics_point_motion.h for the result.
 // @retail 0x211060
 long physics_move_point(dword flags, void const *mover_settings, s_location *location, long cell_slot,
 	point3f *position, vector3f *velocity, vector3f const *force, vector3f *normal, short *material_type, real radius,

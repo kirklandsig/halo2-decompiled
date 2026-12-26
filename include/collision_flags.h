@@ -165,7 +165,7 @@ enum
 	k_surface_two_sided_flag = 1,
 	k_surface_mask_2_flag = 2,
 	k_surface_breakable_flag = 1 << _surface_breakable_bit,
-	k_surface_moves_things_flag = 1 << _surface_moves_things_bit,  /* texture scrolling can move items */
+	k_surface_moves_things_flag = 1 << _surface_moves_things_bit,  /* what lies on it */
 	k_surface_without_decals_mask = k_surface_two_sided_flag | k_surface_mask_2_flag |
 		k_surface_breakable_flag | k_surface_moves_things_flag,
 };

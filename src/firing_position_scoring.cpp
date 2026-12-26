@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The rules by which an actor chooses among firing positions. Each table selects rules by search type.
+/* The rules by which an actor chooses among firing positions. Start at firing_position_score_candidates
+   and firing_position_finalize_candidate near the end. Each table selects rules by search type.
    The first scores or flags candidates before sorting. The second tests visibility and flight access
    one candidate at a time in rank order. With no candidate, its rules tell the search whether it can
    stop early and how many points a candidate can still earn. */
@@ -193,9 +194,9 @@ bool __stdcall firing_position_is_same_key(long first_key, long second_key)
 	return first_key == second_key;
 }
 
-// Flags remembered positions. Hazard checks also flag unsafe approaches. Avoiding the spheres earns
-// up to 10 points. Preferred flags and areas favored on foot can each add 4, and the preferred position
-// adds 10. Searches that favor forward movement also score the bearing to the position.
+// Applies the scoring rules common to all firing position searches. Flags remembered positions and,
+// when checking hazards, unsafe positions and approaches. Rewards clearance from spheres, preferred
+// flags and positions, areas favored on foot and, when requested, a forward bearing.
 // @retail 0x25dd50
 void __stdcall firing_position_apply_common_scores(
 	long actor_index,
@@ -501,7 +502,7 @@ void __stdcall firing_position_score_cover_edges(
 		// Find a cover corner along a scenario pathfinding edge, or validate a dynamic cover marker.
 		if (!(position->reference.block_or_type & k_dynamic_firing_position_flag))
 		{
-			s_pathfinding_data *pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
+			s_pathfinding_data *pathfinding = pathfinding_get_current_block();
 			vector3f direction;
 			s_sector_trace_result trace;
 
@@ -517,7 +518,7 @@ void __stdcall firing_position_score_cover_edges(
 					(s_path_trace_result *)&trace, pathfinding, &position->definition->position, NONE,
 					&direction, k_cover_trace_distance, 0) ||
 				!trace.blocked || trace.edge_index == k_pathfinding_edge_none ||
-				!(pathfinding->edges[trace.edge_index].flags_and_surface_index[1] & k_pathfinding_edge_cover_flag))
+				!(pathfinding->edges[trace.edge_index].flag_bytes[1] & k_pathfinding_edge_cover_flag))
 			{
 				continue;
 			}

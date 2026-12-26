@@ -12,7 +12,7 @@ class c_havok_error_stream_source
 public:
 	virtual void slot_0() = 0;
 	virtual void slot_1() = 0;
-	virtual c_havok_text_stream *slot_2() = 0;
+	virtual c_havok_text_stream *second_stream() = 0;
 };
 
 #include "havok_stream_services.h"
@@ -42,7 +42,7 @@ char const *c_havok_default_error_handler::file_name(char const *path) const
 void c_havok_default_error_handler::havok_error_handler_write_text(char const *text) const
 {
 	c_havok_error_stream_source *streams = (c_havok_error_stream_source *)g_havok_output_streams;
-	havok_text_stream_flush_and_return(streams->slot_2()->havok_text_stream_write_string(text));
+	havok_text_stream_flush_and_return(streams->second_stream()->havok_text_stream_write_string(text));
 }
 
 // An enabled ID can still be silenced at a particular source location.

@@ -20,8 +20,8 @@ void __cdecl havok_pair_dispatch_table_free(void *block);
 /* The default listener ignores both the start and the end of an overlap. */
 struct s_havok_null_pair_listener : c_havok_broadphase_pair_listener
 {
-	virtual void slot_1(void const *) {}
-	virtual void slot_2(void const *) {}
+	virtual void pair_added(void const *) {}
+	virtual void pair_removed(void const *) {}
 };
 
 /* The world selects a listener by the kinds of the first and second endpoints, in that order. */

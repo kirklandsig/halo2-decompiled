@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The script commands that change the command script being run: what its actor looks and aims at, follows
-   and fires at, how it moves, waits and stands in formation, and the speed of its vehicle. Each writes the
-   order or a setting into the script's record; command_scripts.cpp carries it out. */
+/* The script commands that change what an actor looks and aims at, follows and fires at, how it moves,
+   waits and stands in formation, its animation mode and the speed of its vehicle. The script evaluators
+   in hs_game_evaluators.cpp call these commands to set orders and settings for command_scripts.cpp. */
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -78,9 +78,9 @@ inline void command_script_set_look(bool enable, short target_type, long target_
 	}
 }
 
-// With an object, request that the actor face it and lower its weapon while waiting for it to come within the
-// acquisition radius. NONE starts a search for the nearest player instead. The volatile writes match the original's
-// code.
+// Orders the actor to follow the object and resumes the script when it comes within the acquisition radius.
+// While waiting, the actor is asked to face the object and lower its weapon. NONE selects the nearest player
+// in range instead. The volatile writes match the original's code.
 // @retail 0x276c00
 void command_script_start_object_follow(long object_index, real stop_distance, real acquisition_radius, real follow_radius)
 {
@@ -219,7 +219,7 @@ void command_script_target_object(bool enable, long object_index)
 	}
 }
 
-// The heading sets the direction of travel. The facing angle is relative to that direction.
+// Orders the actor to move the given distance along the heading. The facing angle is relative to that heading.
 // A biped faces forward within 45 degrees and right from 135 degrees on either side.
 // Between those limits positive angles face backward and negative angles face left.
 // @retail 0x277120
@@ -324,8 +324,9 @@ void command_script_set_animation_mode(short mode_index)
 	}
 }
 
-// The script points set the formation's heading and destination. The actor crouches and invites others
-// of its behavior class from ai_index or, for NONE, its squad. The order stores that index in the bits of primary_argument.
+// Orders the actor to crouch and hold the selected formation. The script points set its heading and destination.
+// The actor invites others of its behavior class from ai_index or, for NONE, its squad.
+// The order stores ai_index in the bits of primary_argument.
 // @retail 0x277620
 void command_script_set_formation(short formation_mode, long ai_index, long start_point_index, long end_point_index)
 {

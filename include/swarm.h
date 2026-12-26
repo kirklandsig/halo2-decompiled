@@ -63,29 +63,6 @@ CHECK_OFFSET(s_character_swarm_settings, scatter_duration_seconds, 0x8);
 CHECK_OFFSET(s_character_swarm_settings, wander_strength, 0x14);
 CHECK_OFFSET(s_character_swarm_settings, high_alert_threshold, 0x24);
 
-/* A command script keeps one order per creature. Bit 0 of action_flags selects direction and takes
-   precedence over bit 6, which selects swarm_destination. */
-struct s_swarm_script_order
-{
-	short ticks;                     /* swarm movement orders finish by distance and leave this timer unused */
-	byte wait_flags;                 /* unused by swarm orders */
-	byte action_flags;
-	short order_result;              /* 0 running, 1 done, 2 failed */
-	byte unknown06[2];
-	union
-	{
-		struct
-		{
-			short facing_mode_or_ticks;
-			byte unknown0a[2];
-			vector3f direction;
-		};
-		s_path_node_position swarm_destination;
-	};
-	point3f origin;
-};
-CHECK_SIZE(s_swarm_script_order, 0x24);
-
 /* Each swarm creature keeps its links, orders and next movement at ai_offset in its object. */
 struct s_object_ai_data
 {
@@ -107,7 +84,7 @@ struct s_object_ai_data
 	long index20;                     /* cleared to NONE on a position refresh or a change of structure BSP */
 	short steering_order;
 	short movement_mode_ticks;       /* reset when the steering order changes */
-	s_swarm_script_order order;
+	s_cs_state order;
 	short countdown;                  /* ticks until the creature may leap again */
 	byte unknown4e[2];
 	long goal_prop_ref;               /* the dead body that the creature goes to take over, or NONE */

@@ -9,7 +9,8 @@
 #include "new_hud_bitmap_loading.h"
 #include "new_hud_bitmap_and_sound.h"
 
-// A missing image needs no texture. Only an unavailable texture delays the widget.
+// Requests the texture a HUD bitmap widget needs for the current layout size and player style.
+// Returns false only while that texture is unavailable. A missing image needs no texture.
 // @retail 0x22af8d
 bool new_hud_bitmap_is_ready(long player_or_bitmap_index,
 	byte const *unused_status, s_new_hud_bitmap_widget const *widget)
@@ -28,7 +29,7 @@ bool new_hud_bitmap_is_ready(long player_or_bitmap_index,
 			&width, &height, &bounds);
 		if (player_or_bitmap_index != NONE)
 		{
-			s_bitmap_tag *tag = (s_bitmap_tag *)g_tag_instances[widget->bitmap_tag & k_bitmap_tag_index_mask].bytes;
+			s_bitmap_tag *tag = (s_bitmap_tag *)g_tag_instances[widget->bitmap_tag & k_tag_index_mask].bytes;
 			if (!bitmap_predict_texture((s_bitmap_data *)&tag->bitmaps[player_or_bitmap_index]))
 				result = false;
 		}

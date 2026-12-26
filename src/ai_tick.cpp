@@ -12,7 +12,8 @@
 #include "flock_iteration.h"
 #include "actor_unit_management.h"
 
-// Skip inactive AI and distributed clients. Only the first disabled tick stops the active actors.
+// Runs the AI for one game tick unless the AI is inactive or the game is a distributed client.
+// Only the first tick after the AI is disabled stops the active actors.
 // @retail 0x1c83c0
 void ai_run_tick()
 {

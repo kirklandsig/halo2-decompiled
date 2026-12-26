@@ -14,8 +14,9 @@
 
 enum { k_vehicle_actor_spawn_marker = 0x700061d };
 
-// The location can override the squad's character. A vehicle marker replaces
-// the starting position and facing, while the actor keeps the location name.
+// Creates an actor from a squad's starting location and returns its index, or NONE.
+// The location can override the squad's character. A vehicle marker replaces the starting position
+// and facing, while the actor keeps the location name.
 // @retail 0x203780
 long squad_spawn_actor_at_location(long vehicle_index, short location_index, short squad_index, bool collect_garbage)
 {

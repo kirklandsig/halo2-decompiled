@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-// Builds geometry lists for the current view, lights and shadows. Cluster visibility guides
-// resource requests, and the frame and view identify which model matrices can be reused.
+// Builds geometry lists for the current view, lights and shadows. Also requests cluster resources,
+// prepares object models and draws decals. Start at visible_geometry_collect for the lists and
+// object_render_batch_prepare near the end for the models.
 
 #include "model_tag.h"
 #include "object_datum.h"
@@ -234,9 +235,9 @@ void first_person_geometry_reset(void)
 	g_first_person_light_count = 0;
 }
 
-// The view always uses its own queue. For a light, lit geometry takes precedence over shadow casters.
-// Except in the lit-only queue, render_queue_add_visible_part queues a lit caster separately for its shadow.
-// NONE skips the entry.
+// Chooses the render queue for a visible part, or returns NONE to skip it. The view has its own queue.
+// For a light, lit geometry takes precedence over shadow casters. Except in the lit-only queue,
+// render_queue_add_visible_part queues a lit caster separately for its shadow.
 // @retail 0x40de0
 long render_queue_choose(long group, bool is_lit, bool casts_shadow)
 {
@@ -311,6 +312,7 @@ long visible_geometry_get_lightmap_kind(long object_index, long tag, long instan
 	long result = _lightmap_kind_none;
 	s_structure_bsp_tag *map;
 	s_level_lightmap *definition;
+	// The lightmap must match the current section of the level.
 	if (g_level_baked_lighting && g_level_baked_lighting->count > 0 &&
 		(map = g_loaded_level_section) != NULL &&
 		(definition = g_level_baked_lighting->lighting,
@@ -323,6 +325,7 @@ long visible_geometry_get_lightmap_kind(long object_index, long tag, long instan
 				result = _lightmap_kind_object;
 			else
 			{
+				// Baked vertex colors only fit the model they came from.
 				s_render_model_tag_view *data = (s_render_model_tag_view *)g_tag_instances[tag & 0xffff].bytes;
 				byte *tags = (byte *)definition->objects;
 				if (data->checksum == ((s_bsp_location_entry *)(tags + instance * (long)sizeof(s_bsp_location_entry)))->model_checksum)
@@ -338,6 +341,7 @@ long visible_geometry_get_lightmap_kind(long object_index, long tag, long instan
 		}
 		else if (instance != k_no_visible_instance)
 		{
+			// Each loaded instance chooses between vertex colors and a bitmap.
 			byte *mappings = (byte *)definition->instance_runs;
 			long section = ((s_lightmap_vertex_run *)(mappings + instance * (long)sizeof(s_lightmap_vertex_run)))->resource_index;
 			s_lightmap_vertex_resource *sections = definition->resources;
@@ -353,6 +357,7 @@ long visible_geometry_get_lightmap_kind(long object_index, long tag, long instan
 	}
 	else if (tag != NONE && object_index != NONE)
 	{
+		// Scripts can light objects even without a matching lightmap.
 		s_object *object = object_try_get(object_index, NONE);
 		if (object && OBJECT_IS_LIT_BY_SCRIPT(object))
 			result = _lightmap_kind_object;
@@ -507,11 +512,11 @@ bool light_allowed_in_view_mode(long index)
 	if (index != NONE)
 	{
 		s_light_datum *entry = &((s_light_datum *)g_lights->data)[index & 0xffff];
-		byte *tag = g_tag_instances[entry->tag_index & 0xffff].bytes;
+		s_light_settings *tag = (s_light_settings *)g_tag_instances[entry->tag_index & 0xffff].bytes;
 		bool in_first_person = false;
 		if (entry->attachment_index != NONE)
 			in_first_person = object_is_in_first_person_view(entry->owner_index);
-		dword flags = *(dword *)tag;
+		dword flags = tag->flags;
 		if ((!(flags & k_light_in_first_person_flag) || in_first_person) && (!(flags & k_light_in_third_person_flag) || !in_first_person))
 			result = true;
 	}
@@ -627,8 +632,8 @@ void *visible_geometry_get_section_info(short index, bool instance)
 
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
-// With load set, request the geometry and return NULL if still unavailable. The cache can skip the wait.
-// Otherwise return the section's s_draw_geometry pointer directly.
+// Returns the draw geometry of a model section, cluster or instance. With load set, requests the geometry
+// from the cache first and returns NULL if it is still unavailable. The cache can skip the wait.
 // @retail 0x449e0
 void *visible_geometry_get_section_data(short index, bool instance, bool load)
 {
@@ -756,7 +761,7 @@ void visible_clusters_mark_seen(void);
 // @retail 0x2b990
 void render_view_build_visibility(long local_player_index)
 {
-	byte const *tree = placement_table_get();
+	s_placement_table_view const *tree = placement_table_get();
 	long object_index;
 	long player_index = player_get_index(local_player_index);
 	if (player_index != NONE && !camera_get_view_type(local_player_index))
@@ -793,14 +798,14 @@ void object_get_render_model(bool uses_first_person_models, short cache_index, l
 	}
 	else
 	{
-		long offset = (object_index & 0xffff) * sizeof(s_render_object_header);
-		s_object_common_datum *object = (s_object_common_datum *)(*(byte **)(offset + (dword)g_object_headers->data + 8));
+		long offset = (object_index & 0xffff) * sizeof(s_object_header_datum);
+		s_object_common_datum *object = ((s_object_header_datum *)(g_object_headers->data + offset))->object;
 		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
 		long model_tag = model->render_model_index;
 		s_render_model_tag_view *geometry = (s_render_model_tag_view *)g_tag_instances[model_tag & 0xffff].bytes;
 		*tag = model_tag;
-		object = (s_object_common_datum *)(*(byte **)(offset + (dword)g_object_headers->data + 8));
+		object = ((s_object_header_datum *)(g_object_headers->data + offset))->object;
 		**count_reference = (dword)(long)object->node_matrices_size / sizeof(transform4x3f);
 		*transforms = (transform4x3f *)((byte *)object + object->node_matrices_offset);
 		**count_reference = geometry->unsigned_node_count;
@@ -809,8 +814,8 @@ void object_get_render_model(bool uses_first_person_models, short cache_index, l
 	}
 }
 
-// Where the parts of an entry are tested, a part needs at least one marked subpart. Otherwise it is always
-// visible.
+// Tells whether a geometry part is visible. If the entry tests individual parts, at least one subpart
+// must be marked in the mask. Otherwise every part is visible.
 // @retail 0x460d0
 bool visible_geometry_part_is_visible(dword const *mask, short index, long part_index)
 {
@@ -841,7 +846,7 @@ bool visible_geometry_part_is_visible(dword const *mask, short index, long part_
 			{
 				s_structure_geometry_instance *instances = structure->instances;
 				short definition_index = TABLE_ENTRY(s_structure_geometry_instance, instances, VISIBLE_ENTRY_INSTANCE(entry->flags))->definition_index;
-				data = (s_draw_geometry *)*(dword const *)&TABLE_ENTRY(s_structure_instance_definition, structure->instance_definitions, definition_index)->section.geometry;
+				data = TABLE_ENTRY(s_structure_instance_definition, structure->instance_definitions, definition_index)->section.geometry;
 			}
 		}
 		s_geometry_part_range *part = TABLE_ENTRY(s_geometry_part_range, data->parts, part_index);
@@ -853,9 +858,9 @@ bool visible_geometry_part_is_visible(dword const *mask, short index, long part_
 	return result;
 }
 
-// Tries the previous permutation at the same detail level if a requested section is unavailable.
-// If the previous section is also unavailable, the call fails. Without a previous permutation,
-// the region is omitted instead. Even on failure, available choices update current.
+// Chooses a loaded section for each model region at the given detail level. If the wanted section is missing,
+// tries the previous permutation and fails if that too is unavailable. With no previous permutation, omits
+// the region instead. Even on failure, available choices update current.
 // @retail 0x4c2b0
 bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed char *current, long level,
 	bool request, signed char *sections, bool *fallback)
@@ -864,6 +869,7 @@ bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed ch
 	*fallback = false;
 	word available = 0;
 	bool result = true;
+	// Only an explicit request can start loading a missing section.
 	for (long i = 0; i < definition->region_count; ++i)
 	{
 		s_render_model_region_sections *region = &definition->regions[i];
@@ -883,6 +889,7 @@ bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed ch
 			}
 		}
 	}
+	// Each marked region switches to its requested permutation.
 	for (long i = 0; i < definition->region_count; ++i)
 	{
 		s_render_model_region_sections *region = &definition->regions[i];
@@ -895,6 +902,7 @@ bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed ch
 		{
 			if (current[i] != NONE)
 			{
+				// Falling back never starts another read.
 				s_render_model_permutation_sections *permutation = &region->permutations[current[i]];
 				s_model_section_record *section = &definition->sections[permutation->section_indices[level]];
 				if (geometry_cache_block_acquire(&section->block, 0))

@@ -11,8 +11,8 @@ class c_havok_island_activation_listener
 {
 public:
 	virtual void slot_0() = 0;
-	virtual void slot_1(void *subject) = 0;
-	virtual void slot_2(void *subject) = 0;
+	virtual void on_island_activated_or_entity_deactivated(void *subject) = 0;
+	virtual void on_island_deactivated_or_entity_activated(void *subject) = 0;
 };
 
 struct s_havok_activation_listener_array
@@ -59,7 +59,7 @@ void __cdecl havok_island_notify_activation(s_havok_activation_event_world *worl
 		c_havok_island_activation_listener *listener = world->listeners.data[i];
 		if (listener)
 		{
-			listener->slot_1(group);
+			listener->on_island_activated_or_entity_deactivated(group);
 		}
 	}
 	for (long j = world->listeners.size - 1; j >= 0; j--)
@@ -77,7 +77,7 @@ void __cdecl havok_island_notify_activation(s_havok_activation_event_world *worl
 			c_havok_island_activation_listener *listener = listeners.data[i];
 			if (listener)
 			{
-				listener->slot_2(group->entities[k]);
+				listener->on_island_deactivated_or_entity_activated(group->entities[k]);
 			}
 		}
 		for (long j = listeners.size - 1; j >= 0; j--)
@@ -99,7 +99,7 @@ void __cdecl havok_island_notify_deactivation(s_havok_activation_event_world *wo
 		c_havok_island_activation_listener *listener = world->listeners.data[i];
 		if (listener)
 		{
-			listener->slot_2(group);
+			listener->on_island_deactivated_or_entity_activated(group);
 		}
 	}
 	for (long j = world->listeners.size - 1; j >= 0; j--)
@@ -117,7 +117,7 @@ void __cdecl havok_island_notify_deactivation(s_havok_activation_event_world *wo
 			c_havok_island_activation_listener *listener = listeners.data[i];
 			if (listener)
 			{
-				listener->slot_1(group->entities[k]);
+				listener->on_island_activated_or_entity_deactivated(group->entities[k]);
 			}
 		}
 		for (long j = listeners.size - 1; j >= 0; j--)

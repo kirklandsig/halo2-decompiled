@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 // The level's physics shape uses keys to identify surfaces, geometry instances and scenery.
 // These routines enumerate children, check which are active and walk an object's collision BSPs.
+// Start at c_havok_level_surface_collection::next_key near the end.
 #include "object_kinds.h"
 #include "havok_shape_type_names.h"
 #include <string.h>
@@ -26,6 +27,7 @@
 #include "matrix4x3.h"
 #include "collision_bsp_queries.h"
 #include "object_datum.h"
+#include "object_dispatch.h"
 #include "havok_bsp_shape_owner.h"
 #include "physics_model_body_assembly.h"
 #include "havok_tree_shape_key_queries.h"
@@ -182,6 +184,7 @@ bool s_collision_model_walk::advance()
 	s_permutation_physics_shapes *permutation = NULL;
 	bool search_next_region = true;
 
+	// The walk stays in this permutation until its last BSP.
 	if (bsp_key != NONE)
 	{
 		current_region = region_index;
@@ -199,6 +202,7 @@ bool s_collision_model_walk::advance()
 		}
 	}
 
+	// Each new region contributes only its chosen permutation.
 	if (search_next_region)
 	{
 		s_collision_model_regions_view *model = collision_model;
@@ -354,30 +358,6 @@ struct s_surface_list
 	s_surface_flags *surfaces;
 };
 
-/* The tag of the structure BSP (s_surface_globals) with the definitions of its geometry (s_surface_owner) and
-   their instances. */
-struct s_surface_owner
-{
-	byte field_0[0x9c];
-	s_surface_flags *surfaces;
-	byte field_a0[0xc8 - 0xa0];
-};
-
-struct s_surface_instance
-{
-	byte field_0[0x34];
-	short owner;
-	byte field_36[0x58 - 0x36];
-};
-
-struct s_surface_globals
-{
-	byte field_0[0x13c];
-	s_surface_owner *owners;
-	long count;
-	s_surface_instance *instances;
-};
-
 struct s_surface_object_header
 {
 	short salt;
@@ -387,8 +367,9 @@ struct s_surface_object_header
 	s_model_object *object;
 };
 
-/* Whole instances always count. Breakable surfaces must be intact. Scenery needs a mapped object
-   with the selected permutation and no pending deletion. The owner is unused. */
+/* Tests whether the child of the level's shape named by the key is active. Whole instances always count.
+   Breakable surfaces must be intact. Scenery needs a mapped object with the selected permutation and no
+   pending deletion. The owner is unused. */
 // @retail 0x1ef3e0
 bool havok_surface_key_is_active(void const *owner, dword key)
 {
@@ -399,9 +380,11 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 	{
 	case _level_key_kind_instance_surface:
 		{
-			s_surface_globals *structure_bsp = (s_surface_globals *)g_loaded_level_section;
-			s_surface_flags *surface = &structure_bsp->owners[structure_bsp->instances[key_index].owner].surfaces[key_part];
-			if ((surface->flags & k_collision_surface_breakable_flag) && !(byte)breakable_surface_is_intact(key_index, surface->bit))
+			s_structure_bsp_tag *structure_bsp = g_loaded_level_section;
+			s_collision_bsp_surface_view *surface = &structure_bsp->instance_definitions[
+				structure_bsp->instances[key_index].definition_index].bsp.surfaces[key_part];
+			if ((surface->flags & k_collision_surface_breakable_flag) &&
+				!(byte)breakable_surface_is_intact(key_index, surface->breakable_index))
 			{
 				result = false;
 			}
@@ -515,7 +498,7 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
 		s_physics_node_matrices transforms;
 		object_model_bind_transforms(&transforms, object_index);
 		s_model_tag_view *model = transforms.model;
-		byte *physics_model = transforms.physics_model_data;
+		s_shape_block_table *physics_model = (s_shape_block_table *)transforms.physics_model_data;
 		for (; result == NONE && region_index < model->region_count; ++region_index)
 		{
 			s_model_region_mapping *region = &model->region_mappings[region_index];
@@ -526,14 +509,13 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
 					s_model_permutation_mapping *choice = &region->permutations[choice_index];
 					if (choice->physics_index != NONE)
 					{
-						// Look up the physics_model region's permutation and check its first rigid body's level.
-						byte *physics_regions = *(byte **)(physics_model + 0xc4);
-						byte *physics_permutations = *(byte **)(physics_regions + region->physics_index * 12 + 8);
-						byte *physics_permutation = physics_permutations + choice->physics_index * 12;
-						if (*(long *)(physics_permutation + 4) > 0)
+						s_physics_model_region *regions = physics_model->regions;
+						s_physics_model_permutation *permutations = regions[region->physics_index].permutations;
+						s_physics_model_permutation *permutation = &permutations[choice->physics_index];
+						if (permutation->body_count > 0)
 						{
-							long body_index = **(short **)(physics_permutation + 8);
-							s_physics_rigid_body *bodies = ((s_shape_block_table *)physics_model)->rigid_bodies;
+							long body_index = permutation->body_indices[0];
+							s_physics_rigid_body *bodies = physics_model->rigid_bodies;
 							if (bodies[body_index].level > 1)
 							{
 								result = region_index | (choice_index << k_scenery_key_permutation_shift);
@@ -594,11 +576,10 @@ long havok_scenery_count_collision_permutations(long object_index)
 	return count;
 }
 
-// Returns the number of scenery placements in the scenario. Offset 0xa of the scenery type definition gives
-// the offset of its placement count in the scenario.
+// Returns the number of scenery placements in the scenario.
 static __forceinline long surface_object_count()
 {
-	short offset = *(short *)((byte *)g_object_type_definition_table[_object_kind_scenery] + 0xa);
+	short offset = g_object_type_definition_table[_object_kind_scenery]->scenario_datums_offset;
 	return *(long *)((byte *)g_scenario + offset);
 }
 
@@ -667,15 +648,17 @@ dword c_havok_level_surface_collection::next_key(dword key) const
 		}
 		index = NONE;
 	}
+	// One key covers all the surfaces of an instance.
 	if (kind == _level_key_kind_structure_surface || kind == _level_key_kind_instance)
 	{
-		s_surface_globals *structure_bsp = (s_surface_globals *)g_loaded_level_section;
-		if (structure_bsp->count > 0)
+		s_structure_bsp_tag *structure_bsp = g_loaded_level_section;
+		if (structure_bsp->instance_count > 0)
 		{
-			for (; index < structure_bsp->count - 1; ++index)
+			for (; index < structure_bsp->instance_count - 1; ++index)
 			{
-				s_surface_owner *owner = &structure_bsp->owners[structure_bsp->instances[index + 1].owner];
-				if (*(long *)((byte *)owner + 0x98) > 0)
+				s_structure_instance_definition *owner =
+					&structure_bsp->instance_definitions[structure_bsp->instances[index + 1].definition_index];
+				if (owner->bsp.surface_count > 0)
 				{
 					return (index + 1) | k_level_key_instance_bits;
 				}
@@ -683,6 +666,7 @@ dword c_havok_level_surface_collection::next_key(dword key) const
 		}
 		index = NONE;
 	}
+	// The current scenery object's remaining permutations come first.
 	long object_index;
 	long next_position = NONE;
 	if (index != NONE)
@@ -702,6 +686,7 @@ dword c_havok_level_surface_collection::next_key(dword key) const
 			next_position = havok_scenery_next_collision_permutation(object_index, NONE);
 		}
 	}
+	// The key records which model supplies the scenery shape.
 	if (index != NONE)
 	{
 		s_physics_node_matrices transforms;

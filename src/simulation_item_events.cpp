@@ -129,23 +129,24 @@ struct s_event_mask
 	dword mask;
 };
 
-// The codec reads the vectors of s_projectile_effect_message as components and the material as a word.
+// The codec reads the signed material of s_projectile_effect_message as a word.
 // Only material effects carry the surface normal and material.
 struct s_projectile_effect_payload
 {
 	long definition_index;
-	real position[3];
-	real direction[3];
+	point3f position;
+	vector3f direction;
 	union
 	{
 		dword flags;
 		byte low_flags;
 	};
-	real surface_normal[3];
+	vector3f surface_normal;
 	word material_index;
 };
 CHECK_SIZE(s_projectile_effect_payload, 0x30);
 CHECK_OFFSET(s_projectile_effect_payload, low_flags, 0x1c);
+CHECK_OFFSET(s_projectile_effect_payload, surface_normal, 0x20);
 
 // Entity definitions give the state and creation sizes, then the fields to send at creation.
 // @retail 0xa0260
@@ -302,7 +303,8 @@ long c_weapon_type::v5()
 	return k_object_creation_update_mask | k_item_rest_flag | k_weapon_extra_fields_mask;
 }
 
-// Weapons use the same creation fields as items. The second clear matches the original's code.
+// Fills the weapon's creation data from its object, using the same fields as for an item.
+// The second clear matches the original's code.
 // @retail 0xa1eb0
 void c_weapon_type::v26(long object_index, long data_size, s_entity_state *state)
 {
@@ -336,7 +338,7 @@ long c_device_type::v5()
 
 // A device has no smoothed motion to keep.
 // @retail 0xa4090
-bool c_device_type::v34(long state_size, s_entity_data *source, long *block)
+bool c_device_type::get_smoothing(long state_size, s_entity_data *source, long *block)
 {
 	return false;
 }
@@ -672,6 +674,7 @@ void c_device_touch_event::v8(long queued_event, long context, long maximum_dist
 	string_format_bounded(buffer, buffer_size, "device-touch: relevance %5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
+// Writes the absolute indices of the player to remove and the player who requested the removal.
 // @retail 0xa57a0
 void c_game_engine_request_boot_player_event::v9(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -777,7 +780,8 @@ void c_weapon_pickup_event::v9(long data_size, void const *payload, s_bitstream 
 	stream_write_checked(stream, event->pickup_mode, k_weapon_pickup_mode_bits);
 }
 
-// Each hand slot must be NONE or 0 to 3. All eight pickup modes decode, but v11 accepts only modes 3 to 6.
+// Reads a weapon pickup event and rejects invalid hand slots. All pickup modes decode, but v11
+// accepts only those that add or replace a primary or offhand weapon.
 // @retail 0xa33b0
 bool c_weapon_pickup_event::v10(long data_size, void *payload, s_bitstream *stream)
 {
@@ -895,12 +899,12 @@ void c_projectile_effect_event::v9(long data_size, void const *payload, s_bitstr
 	s_projectile_effect_payload const *event = (s_projectile_effect_payload const *)payload;
 	stream_write_checked(stream, event->flags, k_projectile_effect_flag_bits);
 	scenario_definition_index_encode(event->definition_index, stream);
-	simulation_write_position(stream, event->position, k_impact_position_bits, true);
-	bitstream_write_direction(stream, (vector3f const *)event->direction);
+	simulation_write_position(stream, event->position.n, k_impact_position_bits, true);
+	bitstream_write_direction(stream, &event->direction);
 	if (event->flags & k_material_effect_flag)
 	{
 		bitstream_write_buffer(stream, &event->material_index, k_impact_material_bits);
-		bitstream_write_direction(stream, (vector3f const *)event->surface_normal);
+		bitstream_write_direction(stream, &event->surface_normal);
 	}
 }
 
@@ -970,31 +974,32 @@ bool c_game_engine_event::v10(long data_size, void *payload, s_bitstream *stream
 
 extern short g_surface_material_none;
 
-// Without a material effect the material is none and the normal points up.
+// Reads a projectile detonation event. Without a material effect the material is none and the normal points up.
 // @retail 0xa1700
 bool c_projectile_effect_event::v10(long data_size, void *payload, s_bitstream *stream)
 {
 	s_projectile_effect_payload *event = (s_projectile_effect_payload *)payload;
 	event->flags = bitstream_read_number(stream, k_projectile_effect_flag_bits);
 	event->definition_index = read_event_definition_index(stream);
-	simulation_read_position(stream, event->position, k_impact_position_bits);
+	simulation_read_position(stream, event->position.n, k_impact_position_bits);
 	long packed_direction = bitstream_read_number(stream, k_direction_bits);
-	direction_unpack_unit_vector(packed_direction, (vector3f *)event->direction);
+	direction_unpack_unit_vector(packed_direction, &event->direction);
 	if (event->flags & k_material_effect_flag)
 	{
 		bitstream_read_buffer(stream, &event->material_index, k_impact_material_bits);
 		long packed_normal = bitstream_read_number(stream, k_direction_bits);
-		direction_unpack_unit_vector(packed_normal, (vector3f *)event->surface_normal);
+		direction_unpack_unit_vector(packed_normal, &event->surface_normal);
 	}
 	else
 	{
 		event->material_index = g_surface_material_none;
-		*(vector3f *)event->surface_normal = *g_real_math_up3d;
+		event->surface_normal = *g_real_math_up3d;
 	}
 	return true;
 }
 
-// Ignore effects for missing definitions and tags outside the projectile group.
+// Plays the projectile effects and sounds requested by the event. Ignores missing definitions
+// and tags outside the projectile group. Always returns true.
 // @retail 0xa17d0
 bool c_projectile_effect_event::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1003,14 +1008,13 @@ bool c_projectile_effect_event::v11(long entity_count, long const *entities, lon
 	{
 		// As in the original, an airburst plays the ordinary detonation effect here. Both use the same flag.
 		if (event->flags & (k_detonation_effect_flag | k_combined_detonation_effect_flag))
-			projectile_spawn_detonation_effect(event->definition_index, (point3f const *)event->position,
-				(vector3f const *)event->direction, 0, (event->flags & k_combined_detonation_effect_flag) != 0, false);
+			projectile_spawn_detonation_effect(event->definition_index, &event->position,
+				&event->direction, 0, (event->flags & k_combined_detonation_effect_flag) != 0, false);
 		if (event->flags & k_detonation_sound_flag)
-			projectile_play_detonation_sound(event->definition_index, (point3f const *)event->position,
-				(vector3f const *)event->direction);
+			projectile_play_detonation_sound(event->definition_index, &event->position, &event->direction);
 		if (event->flags & k_material_effect_flag)
-			projectile_play_material_effects(event->definition_index, (point3f const *)event->position,
-				(vector3f const *)event->direction, 0, event->material_index, (vector3f const *)event->surface_normal);
+			projectile_play_material_effects(event->definition_index, &event->position,
+				&event->direction, 0, event->material_index, &event->surface_normal);
 	}
 	return true;
 }
@@ -1028,15 +1032,14 @@ static inline bool event_absolute_player_to_datum_index(long index, long *player
 	return true;
 }
 
-/* The record at an absolute index, or null when the index is out of range or the record is free. It makes
-			the same test as datum_get_absolute. */
-static inline byte *event_used_datum_at(s_record_pool *pool, long index)
+// Returns the player at this slot, or null for a free or out-of-range slot.
+static inline s_player_datum *event_used_datum_at(s_record_pool *pool, long index)
 {
-	byte *result = 0;
+	s_player_datum *result = 0;
 	if (index != NONE && index >= 0 && index < pool->high_water_index)
 	{
-		byte *datum = pool->data + pool->size * index;
-		if (*(short *)datum != 0)
+		s_player_datum *datum = (s_player_datum *)(pool->data + pool->size * index);
+		if (datum->identifier != 0)
 			result = datum;
 	}
 	return result;
@@ -1132,7 +1135,7 @@ real c_projectile_effect_event::v7(long queued_event, long context, long maximum
 	s_projectile_effect_payload const *payload =
 		(s_projectile_effect_payload const *)((s_replication_event_node *)queued_event)->data;
 	return simulation_position_get_relevance((s_relevance_observers const *)context,
-		(point3f const *)&payload->position, *(real *)&maximum_distance_bits);
+		&payload->position, *(real *)&maximum_distance_bits);
 }
 
 // Rates the event by the position of the impact.
@@ -1142,7 +1145,7 @@ real c_projectile_impact_event::v7(long queued_event, long context, long maximum
 	s_projectile_impact_payload const *payload =
 		(s_projectile_impact_payload const *)((s_replication_event_node *)queued_event)->data;
 	return simulation_position_get_relevance((s_relevance_observers const *)context,
-		(point3f const *)&payload->position, *(real *)&maximum_distance_bits);
+		&payload->position.xyz, *(real *)&maximum_distance_bits);
 }
 
 // A slot of NONE identifies a shot from the weapon itself. The node and relative position describe

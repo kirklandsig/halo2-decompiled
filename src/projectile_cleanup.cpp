@@ -14,8 +14,8 @@ struct s_projectile_cleanup_iterator
 	s_object_table_cursor iterator;
 };
 
-// Only distributed clients leave deletion to the host. Synchronous clients run the same cleanup.
-// Projectiles are marked for deletion and freed later.
+// Marks every projectile for deletion. Only distributed clients leave this to the host.
+// The projectiles are freed later.
 // @retail 0xf8190
 void projectile_delete_all(void)
 {

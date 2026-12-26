@@ -15,7 +15,8 @@ c_havok_hash_table::~c_havok_hash_table()
 	havok_allocator()->release(slots, (mask + 1) * k_havok_hash_slot_bytes, k_havok_array_block_tag);
 }
 
-// Capacity must be a power of two. Reinsert each key because the new mask may change its home slot.
+// Resizes the hash table and reinserts its entries because the new mask may change each key's home slot.
+// Capacity must be a power of two.
 // @retail 0x2d94d0
 void c_havok_hash_table::havok_hash_table_resize(int capacity)
 {

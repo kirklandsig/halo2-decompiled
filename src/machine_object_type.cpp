@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Machine callbacks turn device power and position into motion for doors and gears.
-   They keep rigid bodies in step with animated nodes and update the portals that
-   control visibility and sound through doors. */
+   They bind pathfinding sectors, move rigid bodies and update portals for visibility and sound.
+   Start at machine_tick. object_play_animation_event handles animation events for objects. */
 
 #include "object_kinds.h"
 #include "string_handles.h"
@@ -211,18 +211,9 @@ struct s_machine_path_table
 CHECK_SIZE(s_machine_path_object, 0x1c);
 CHECK_OFFSET(s_machine_path_table, objects, 0x34);
 
-struct s_machine_structure_bsp_view
-{
-	byte unknown000[0x60];
-	s_structure_portal *portals;
-	byte unknown064[0x220 - 0x64];
-	s_machine_portal_references *portal_references;
-};
-
 #define MACHINE_GET(index) ((s_machine *)OBJECT_DATUM_AT(index))
 #define OBJECT_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_record_pool_index_mask])
 #define MACHINE_DEFINITION_GET(index) ((s_machine_definition *)g_tag_instances[(index) & k_tag_index_mask].bytes)
-#define MACHINE_STRUCTURE_BSP ((s_machine_structure_bsp_view *)g_loaded_level_section)
 #define MACHINE_PORTAL_SCALES (g_object_looping_sound_globals->scales)
 #define MACHINE_PORTAL_BITS ((dword *)g_machine_portal_open_bits)
 
@@ -389,7 +380,7 @@ void __stdcall machine_open_portals(long machine_index)
 
 			do
 			{
-				short portal_index = MACHINE_STRUCTURE_BSP->portal_references->portal_indices[(word)i];
+				short portal_index = g_loaded_level_section->portal_references->portal_indices[(word)i];
 
 				MACHINE_PORTAL_BITS[portal_index >> k_dword_index_shift] |= 1 << (portal_index & k_dword_bit_mask);
 				MACHINE_PORTAL_SCALES[i] = machine_round(scale);
@@ -560,7 +551,7 @@ bool __stdcall machine_tick(long machine_index)
 		// scale, with the range 0 to 1 stored as 0 to 65535.
 		for (long i = machine->first_portal_reference; i < machine->first_portal_reference + machine->portal_reference_count; i++)
 		{
-			long portal_index = MACHINE_STRUCTURE_BSP->portal_references->portal_indices[(word)i];
+			long portal_index = g_loaded_level_section->portal_references->portal_indices[(word)i];
 			real lower_bound = definition->obstruction_lower_bound;
 			real obstruction = (definition->obstruction_upper_bound - lower_bound) * machine->position + lower_bound;
 
@@ -632,7 +623,7 @@ bool __stdcall machine_test_cluster_visibility(long machine_index, dword const *
 
 	if (machine->portal_reference_count > 0)
 	{
-		s_machine_structure_bsp_view *bsp = MACHINE_STRUCTURE_BSP;
+		s_structure_bsp_tag *bsp = g_loaded_level_section;
 		long i = machine->first_portal_reference;
 		long end = machine->first_portal_reference + machine->portal_reference_count;
 
@@ -655,7 +646,7 @@ bool __stdcall machine_test_cluster_visibility(long machine_index, dword const *
 }
 
 /* Each keyframed body follows the node of its first model body, or the root if that node is NONE.
-   Snap to the transform or set velocities to reach it in one tick. */
+   The body reaches the node immediately or in one tick. */
 // @retail 0x115b10
 PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immediately)
 {
@@ -674,7 +665,7 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immedia
 		{
 			byte *physics = matrices.physics_model_data;
 			// The component can combine several model bodies. The first supplies the driving node.
-			// Keep the byte addressing of the body table for the original load order.
+			// Byte offsets preserve the load order to match the original's code.
 			short const *node_index_address = (short const *)(*(byte **)(physics +
 				(long)offsetof(s_shape_block_table, rigid_bodies)) +
 				component->rigid_bodies[i].model_body_indices[0] * (long)sizeof(s_physics_rigid_body) +

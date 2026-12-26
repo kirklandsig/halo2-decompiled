@@ -9,9 +9,9 @@
 #include "squad_management.h"
 #include "ai_clumps.h"
 
-// Choose initial orders once. A valid scenario order for the squad takes precedence.
-// Refresh the squad's BSP and statistics, then update activation and clumps globally.
-// This can remove actors marked for cleanup.
+// Sets up a squad's initial orders and updates its activity. A valid scenario order takes precedence.
+// Each call refreshes the squad's BSP binding and statistics, then updates activation and clumps
+// globally. This can remove actors marked for cleanup.
 // @retail 0x2011f0
 void squad_initialize_orders_and_activity(long squad_index)
 {

@@ -5,13 +5,6 @@
 #include "havok_relative_bounds.h"
 #include "havok_query_transform.h"
 
-struct s_havok_bounds_side_placement
-{
-	__m128 field_0;
-	__m128 field_10;
-	c_query_transform transform;
-};
-
 class c_havok_bounds_shape_view
 {
 public:
@@ -29,7 +22,7 @@ struct s_havok_bounds_query_side
 {
 	c_havok_bounds_shape_view const *shape;
 	long key;
-	s_havok_bounds_side_placement const *placement;
+	s_havok_query_placement const *placement;
 	s_havok_bounds_query_side const *parent;
 };
 

@@ -57,8 +57,8 @@ inline void *havok_stack_array_allocate(long size)
 HAVOK_OWNED_ARRAY(action_member_array, long)
 HAVOK_STACK_ARRAY(s_havok_stack_word_array, action_member_array, long)
 
-HAVOK_OWNED_ARRAY(s_havok_owned_pair_array, s_havok_stack_pair_entry)
-HAVOK_STACK_ARRAY(s_havok_stack_pair_array, s_havok_owned_pair_array, s_havok_stack_pair_entry)
+HAVOK_OWNED_ARRAY(s_havok_owned_pair_array, s_havok_overlap_pair)
+HAVOK_STACK_ARRAY(s_havok_stack_pair_array, s_havok_owned_pair_array, s_havok_overlap_pair)
 
 HAVOK_OWNED_ARRAY(s_havok_vectors, __m128)
 HAVOK_STACK_ARRAY(s_havok_stack_vector_buffer, s_havok_vectors, __m128)

@@ -98,8 +98,8 @@ struct s_variant_screen_ids_view
 	long category_id;
 };
 
-// The lobby's categories show the session variant. They include offsets 4 and 5, which
-// e_variant_settings_page_type skips. All other categories show the variant being edited.
+// Opens the settings for one category. Lobby categories show the session variant, including the categories
+// that e_variant_settings_page_type skips. All other categories show the variant being edited.
 // Keep the reference to category_id so it stays on the stack.
 // @retail 0x2c83e6 standard
 void __stdcall variant_category_screen_open(long category_id, long channel, long window_slot, word user_flags)
@@ -443,7 +443,7 @@ enum
 	_text_message_delete = 0xe0002e5
 };
 
-// The action's number finds the text, since each message has other actions.
+// Labels the row by its action number, since each message offers a different set of actions.
 // @retail 0x2c6dd8
 void c_xbox_live_message_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -510,6 +510,7 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 		}
 		else if (TEST_FIELD_BIT(this->message->flag_bits.is_game_invite))
 		{
+			// The menu hides Accept when the sender is in the party.
 			can_accept_game = sender_not_in_party;
 			can_decline_game = true;
 		}
@@ -529,6 +530,7 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 				can_reply = true;
 			}
 		}
+		// Requests and invitations offer Decline in place of Delete.
 		can_delete = !can_accept_friend && !can_decline_game && !can_accept_clan;
 		other_title = !online_title_is_this_title(this->message->title_id);
 		if (can_accept_friend)
@@ -543,6 +545,7 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 			list_item_add(this, _message_action_decline_clan_invite);
 		if (can_block_clan)
 			list_item_add(this, _message_action_block_clan_invite);
+		// Invitations to another game have their own menu entries.
 		if (can_accept_game)
 			list_item_add(this, other_title ? _message_action_accept_other_game_invite :
 				_message_action_accept_game_invite);
@@ -577,7 +580,7 @@ void message_list_decline_friend_request(c_xbox_live_message_list *list, s_contr
 	screen->start_animation(_widget_animation_close);
 }
 
-/* the user has confirmed to block the sender */
+/* Declines the friend request and blocks further requests from the sender once the user confirms. */
 // @retail 0x2c7008
 bool __stdcall message_list_block_friend_confirmed(long controller_index)
 {
@@ -1171,8 +1174,9 @@ bool c_xbox_live_message_list::handle_event(s_widget_event *event)
 
 #define k_longest_voice_mail_milliseconds 15000.0f
 
-// Moves the voice mail's meter, which is full at the longest recording. Before it opens the player actions, the
-// screen waits for the same window to be free on every lower channel. The default mode opens recent player actions.
+// Updates the message and voice mail display or returns to the player actions. Before it opens the actions,
+// the screen waits for the same window to be free on every lower channel. The default mode opens recent
+// player actions.
 // @retail 0x2c7410
 void c_xbox_live_message_display_screen::update_tree()
 {
@@ -2025,7 +2029,7 @@ screen_load_proc c_player_color_screen::get_load_proc()
 	return player_color_screen_get_loader(index);
 }
 
-// The test looks at the first color, whichever of the four the screen is for.
+// Focuses the profile's current color for this screen. The range check always looks at the first color.
 // @retail 0x2c8a3d
 void c_player_color_screen::on_loaded()
 {
@@ -2183,7 +2187,7 @@ void c_xbox_live_appear_offline_list::bind_item_row(c_ui_widget *widget, long un
 // @retail 0x2c5c63
 void c_xbox_live_appear_offline_list::handle_item(s_controller_reference **controller, long *item)
 {
-	short index = *(short *)item;
+	short index = (short)*item;
 	long controller_index = (*controller)->controller_index;
 	c_xbox_live_appear_offline_list *list = this;
 	bool end_edit = true;
@@ -2251,7 +2255,7 @@ void c_controller_settings_edit_list::handle_item(s_controller_reference **contr
 
 	if (kept)
 	{
-		short index = *(short *)item;
+		short index = (short)*item;
 		s_screen_parameters parameters;
 
 		parameters.unused0c = 0;
@@ -2329,12 +2333,13 @@ enum
 	_text_appearance_emblem_background = 0x110002fe
 };
 
+// Opens the picker for the chosen model, color, emblem foreground or emblem background.
 // @retail 0x2c8cfc
 void c_multiplayer_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
 	if (record_pool_lookup(data, *item))
 	{
-		switch (*(short *)item)
+		switch ((short)*item)
 		{
 		case _appearance_setting_model:
 			window_manager_open_submenu_screen(1 << (*controller)->controller_index, (long)player_model_screen_load);
@@ -2424,10 +2429,11 @@ void c_voice_mask_list::bind_item_row(c_ui_widget *widget, long unused)
 	}
 }
 
+// Sets the profile's voice mask and applies it to the controller before returning to the previous menu.
 // @retail 0x2c5e42
 void c_voice_mask_list::handle_item(s_controller_reference **controller, long *item)
 {
-	switch (*(short *)item)
+	switch ((short)*item)
 	{
 	case _voice_mask_none:
 		g_window_manager.profile_edit.settings.voice_mask = _voice_mask_none;
@@ -2499,10 +2505,11 @@ void c_voice_through_tv_list::bind_item_row(c_ui_widget *widget, long unused)
 	}
 }
 
+// Sets the profile's voice output and applies it to the controller before returning to the previous menu.
 // @retail 0x2c5fab
 void c_voice_through_tv_list::handle_item(s_controller_reference **controller, long *item)
 {
-	switch (*(short *)item)
+	switch ((short)*item)
 	{
 	case _voice_output_automatic:
 		g_window_manager.profile_edit.settings.voice_output = _voice_output_automatic;
@@ -2577,7 +2584,7 @@ void c_thumbstick_settings_edit_list::handle_item(s_controller_reference **contr
 {
 	byte layout;
 
-	switch (*(short *)item)
+	switch ((short)*item)
 	{
 	case _stick_layout_default:
 		layout = _stick_layout_default;
@@ -2668,11 +2675,11 @@ void c_look_sensitivity_settings_edit_list::bind_item_row(c_ui_widget *widget, l
 	}
 }
 
-// The sensitivity is one more than the index of the item.
+// Sets the profile's look sensitivity to the chosen value, within the allowed range.
 // @retail 0x2c630e
 void c_look_sensitivity_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
-	long sensitivity = *(short *)item + 1;
+	long sensitivity = (short)*item + 1;
 	byte value;
 
 	if (sensitivity < k_lowest_look_sensitivity)
@@ -2735,11 +2742,12 @@ void c_invert_look_settings_edit_list::bind_item_row(c_ui_widget *widget, long u
 	}
 }
 
+// Turns inverted look on or off for the profile and returns to the previous menu.
 // @retail 0x2c6431
 void c_invert_look_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
 	bool invert;
-	switch (*(short *)item)
+	switch ((short)*item)
 	{
 	case _setting_row_on:
 		invert = true;
@@ -2813,7 +2821,7 @@ void c_button_settings_edit_list::handle_item(s_controller_reference **controlle
 {
 	byte layout;
 
-	switch (*(short *)item)
+	switch ((short)*item)
 	{
 	case _button_layout_default:
 		layout = _button_layout_default;
@@ -2879,11 +2887,12 @@ void c_auto_level_settings_edit_list::bind_item_row(c_ui_widget *widget, long un
 	}
 }
 
+// Turns automatic leveling on or off for the profile and returns to the previous menu.
 // @retail 0x2c66b5
 void c_auto_level_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
 	bool auto_level;
-	switch (*(short *)item)
+	switch ((short)*item)
 	{
 	case _setting_row_on:
 		auto_level = true;
@@ -2945,11 +2954,12 @@ void c_vibration_settings_edit_list::bind_item_row(c_ui_widget *widget, long unu
 	}
 }
 
+// Turns controller vibration on or off for the profile and returns to the previous menu.
 // @retail 0x2c67d7
 void c_vibration_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
 	bool vibration_disabled;
-	switch (*(short *)item)
+	switch ((short)*item)
 	{
 	case _setting_row_on:
 		vibration_disabled = false;
@@ -2988,7 +2998,7 @@ c_subtitle_setting_list::c_subtitle_setting_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-// An unknown setting selects the default.
+// Focuses the profile's current subtitle setting or the default if the setting is unknown.
 // @retail 0x2c8e7d
 void c_subtitle_setting_list::initialize()
 {
@@ -3045,7 +3055,7 @@ void c_subtitle_setting_list::handle_item(s_controller_reference **controller, l
 {
 	byte subtitles = _subtitle_setting_default;
 
-	switch (*(short *)item)
+	switch ((short)*item)
 	{
 	case _subtitle_setting_default:
 		subtitles = _subtitle_setting_default;
@@ -3085,10 +3095,11 @@ c_choose_emblem_list::c_choose_emblem_list(word user_flags, long mode) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// Sets the foreground or background of the profile's emblem to the chosen image and returns to the previous menu.
 // @retail 0x2cb102
 void c_choose_emblem_list::handle_item(s_controller_reference **controller, long *item)
 {
-	short emblem = *(short *)item;
+	short emblem = (short)*item;
 
 	switch (mode)
 	{
@@ -3348,7 +3359,7 @@ c_choose_player_color_list::c_choose_player_color_list(word user_flags) :
 // @retail 0x2cb30a
 void c_choose_player_color_list::handle_item(s_controller_reference **controller, long *item)
 {
-	short chosen_color = *(short *)item;
+	short chosen_color = (short)*item;
 	long color = 0;
 
 	if (chosen_color >= NONE && chosen_color < k_player_palette_count)
@@ -3379,7 +3390,7 @@ c_choose_model_list::c_choose_model_list(word user_flags) :
 // @retail 0x2cb4a2
 void c_choose_model_list::handle_item(s_controller_reference **controller, long *item)
 {
-	g_window_manager.profile_edit.settings.model = *(byte *)item;
+	g_window_manager.profile_edit.settings.model = (byte)*item;
 	if (!player_model_is_valid(&g_window_manager.profile_edit.settings.model))
 	{
 		g_window_manager.profile_edit.settings.model = 0;
@@ -3656,7 +3667,7 @@ void c_game_engine_variant_category_list::select_variant_engine()
 {
 	s_game_variant variant;
 
-	if (global_preferences_get_game_variant((byte *)&variant) != NONE)
+	if (global_preferences_get_game_variant(&variant) != NONE)
 	{
 		s_list_item_iterator iterator;
 
@@ -3718,6 +3729,7 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 			s_game_variant variant;
 			long file_index;
 
+			// The menu and saved files number game types differently.
 			switch (row)
 			{
 			case _game_type_row_slayer:
@@ -3742,6 +3754,7 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 				file_type = _saved_game_type_territories;
 				break;
 			}
+			// The editor starts with the defaults read back from disk.
 			g_saved_game_storage_globals.last_error = _saved_game_error_none;
 			if (saved_game_find_free_name(file_type, name) &&
 				(file_index = game_variant_create_saved_file(file_type, (*controller)->controller_index,
@@ -3768,6 +3781,7 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 			long const &controller_mask = 1 << (*controller)->controller_index;
 			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, controller_mask,
 				_window_channel_menu, k_window_channel_shared_window, 0);
+			// Only the squad's variant list opens as a submenu.
 			switch (row)
 			{
 			case _game_type_row_slayer:
@@ -4051,6 +4065,7 @@ void c_controller_settings_edit_list::bind_item_row(c_ui_widget *widget, long un
 			break;
 		}
 		break;
+	// The displayed sensitivity stays between one and ten.
 	case _controller_setting_look_sensitivity:
 	{
 		byte sensitivity = g_window_manager.profile_edit.settings.look_sensitivity;
@@ -4105,6 +4120,7 @@ void c_controller_settings_edit_list::bind_item_row(c_ui_widget *widget, long un
 		value_handle = TEST_FIELD_BIT(g_window_manager.profile_edit.settings.controller_flags.auto_level) ?
 			_text_look_setting_on : _text_look_setting_off;
 		break;
+	// The profile records whether vibration is off.
 	case _controller_setting_vibration:
 		name_handle = _text_vibration;
 		value_handle = TEST_FIELD_BIT(g_window_manager.profile_edit.settings.controller_flags.vibration_disabled) ?
@@ -4115,6 +4131,7 @@ void c_controller_settings_edit_list::bind_item_row(c_ui_widget *widget, long un
 		value_handle = _string_id_none;
 		break;
 	}
+	// Either label can appear on its own.
 	if (name)
 	{
 		name->widget_text_set_from_screen(name_handle);
@@ -4174,7 +4191,8 @@ void c_multiplayer_settings_edit_list::bind_item_row(c_ui_widget *widget, long u
 	}
 }
 
-// If the map is queued or being copied, asks for it again without a wait.
+// Resets the screen transition when the campaign loading screen closes. If the chosen map is queued or
+// being copied, asks for it again without a wait.
 // @retail 0x2c52af
 void c_campaign_loading_screen::dispose()
 {

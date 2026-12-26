@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-// Record local actions, choose a control hint and save progress with the player's profile.
+// Records local players' actions, chooses which control hint to show and saves progress with each player's profile.
+// Start at player_hint_update, near the end.
 
 #include "player_hints.h"
 #include "player_hint_state.h"
@@ -162,7 +163,8 @@ void player_request_record_unit_action(long player_index, long request_type, byt
 			(short)request_type, result);
 }
 
-// Even a rejected request counts if it was made within the last age_limit ticks.
+// Tells whether the history contains a request of the given type younger than age_limit ticks.
+// Even a rejected request counts.
 // @retail 0x1e69d0
 bool player_request_is_recent(s_player_request_history_entry *entries, long request_type, long age_limit)
 {
@@ -181,7 +183,7 @@ bool player_request_is_recent(s_player_request_history_entry *entries, long requ
 	return result;
 }
 
-// Store the two bits separately so the same mask selects the hint in both words.
+// Stores a hint's progress. The low and high bits go in separate words so the same mask selects the hint in both.
 // @retail 0x1e6a00
 void player_hint_set_progress(long progress, s_hint_progress_bits *flags, long index)
 {
@@ -196,7 +198,7 @@ void player_hint_set_progress(long progress, s_hint_progress_bits *flags, long i
 		flags->high &= ~(1 << index);
 }
 
-// The two progress words hold the low and high bits for all 32 hints. Both bits set means complete.
+// Tells whether a local player has completed a hint. Both progress bits must be set.
 // Both progress queries keep byte addressing so inlining them preserves the caller's loads.
 // @retail 0x1e7a10
 bool player_hint_is_complete(long local_index, long hint_index)
@@ -229,8 +231,9 @@ long player_hint_get_progress(long local_index, long hint_index)
 	return result;
 }
 
-// Only a new interaction kind or target object resets the release count and updates target_value.
-// As in the original, a change of hand on the same weapon can leave the previous pickup flags in use.
+// Counts releases of the use button at a weapon, control or seat. Only a new interaction kind or target
+// object resets the count and updates target_value. Changing hands on the same weapon can leave the
+// previous pickup flags in use.
 // @retail 0x1e8ce0
 void player_hint_track_interaction(s_hint_interaction_state *state, s_player_action *source)
 {
@@ -255,8 +258,9 @@ void player_hint_track_interaction(s_hint_interaction_state *state, s_player_act
 	}
 }
 
-// Outside a seat, count each request for a different primary slot until two seconds pass
-// without another switch. Compare with the desired slot even while a switch is underway.
+// Saves the local player's last two actions and tracks interaction attempts and weapon switches for hints.
+// Outside a seat, each request for a primary slot other than the desired slot counts as a switch,
+// even while a switch is underway. A pause between requests resets the count.
 // @retail 0x1e6b00
 void player_hint_record_action(long player_index, s_player_action *source)
 {
@@ -282,8 +286,8 @@ void player_hint_record_action(long player_index, s_player_action *source)
 	}
 }
 
-// Progress below the completion limit pauses the hint. A limit outside 1 to 3
-// lets the hint repeat indefinitely.
+// Credits the player for meeting a hint's goal and returns whether the hint is complete.
+// An incomplete hint pauses before it can repeat. A zero limit or one too large to store lets it repeat indefinitely.
 // @retail 0x1e8d80
 bool __stdcall player_hint_advance_progress(long index, s_player_hint_state *state,
 	s_player_hint_definition *entry, s_player_hint_transition *output)
@@ -347,7 +351,8 @@ void player_hint_on_enemy_kill(long player_index, long object_index, byte kind)
 	}
 }
 
-// A driver can qualify for a specific group of hints or for any nonzero group.
+// Tells whether the unit can steer its vehicle and the vehicle belongs to the requested hint group.
+// With any_nonzero, any vehicle with a driving hint group also qualifies.
 // @retail 0x1e8eb0
 bool player_drives_vehicle_for_hint(long unit_index, long hint_type, bool any_nonzero)
 {
@@ -376,7 +381,7 @@ bool player_drives_vehicle_for_hint(long unit_index, long hint_type, bool any_no
 	return result;
 }
 
-// Restore progress for players with controllers. Signed-out players start with a blank profile.
+// Restores hint progress for players with controllers. Signed-out players start with a blank profile.
 // @retail 0x1e73b0
 void player_hint_state_load_profiles()
 {
@@ -392,7 +397,7 @@ void player_hint_state_load_profiles()
 				s_player_profile profile;
 				long profile_index;
 				s_player_slot_view *slot = (s_player_slot_view *)&g_player_slots[player->controller_index];
-				if (slot && (*(byte *)slot & _player_slot_flag_signed_in))
+				if (slot && (slot->flags & _player_slot_flag_signed_in))
 				{
 					profile = slot->profile;
 					profile_index = slot->profile_index;
@@ -406,7 +411,7 @@ void player_hint_state_load_profiles()
 					profile.hint_progress, sizeof(profile.hint_progress));
 				g_player_hint_globals->players[local_index].profile_index = profile_index;
 
-				// Restore four transitions at a time, keeping the original unrolled loop.
+				// The loop resets four hints at a time to match the original's code.
 				for (long i = 0; i < k_player_hint_count; i += 4)
 				{
 					g_player_hint_globals->players[local_index].transitions[i].ticks = 0;
@@ -435,6 +440,7 @@ void player_hint_state_load_profiles()
 	}
 }
 
+// Chooses the local player's control hint and updates hint timers and progress each tick.
 // An eligible hint with a lower index can interrupt the current hint.
 // A priority toggle request wins the tick it starts, then competes normally.
 // @retail 0x1e6bd0
@@ -609,8 +615,8 @@ void player_hint_update(long player_index)
 	}
 }
 
-// Save only to the profile we loaded. A deferred save updates the slot immediately
-// and leaves a pending write for the next flush, even if no more progress is made.
+// Saves each local player's hint progress only to the profile it came from. A deferred save updates
+// the slot immediately and leaves a pending write for the next flush, even if no more progress is made.
 // The local settings are aligned this way to match the original's code.
 // @retail 0x1e75d0 standard
 void __stdcall player_hint_state_save_profiles(dword flush)

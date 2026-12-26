@@ -1,4 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
+// An actor's boarding behavior checks whether it can take a boarding seat and chooses the best one.
 // A boarding seat may target one occupied seat or serve any other seat on the vehicle.
 
 #include "base_definitions.h"
@@ -9,8 +10,9 @@
 
 #define k_untargeted_boarding_score_scale 0.5f
 
-// Score available seats with entry animations. A general boarding seat gets half its
-// score, including bonuses. Equal scores favor the first seat in the tag.
+// Returns the best boarding seat the actor can enter for target_seat_index, or NONE. Only seats with entry
+// animations count. A general boarding seat gets half its score, including bonuses. Equal scores favor
+// the first seat in the tag.
 // @retail 0x1bf890
 short vehicle_choose_boarding_seat(long actor_index, long object_index, short target_seat_index, bool vertical)
 {
@@ -43,6 +45,7 @@ short vehicle_choose_boarding_seat(long actor_index, long object_index, short ta
 	return result;
 }
 
+// Tells whether the actor can take a boarding seat for target_seat_index or a general boarding seat.
 // The availability test skips the entry animation and score checks.
 // @retail 0x1bf7f0
 bool vehicle_has_boarding_seat(long actor_index, short target_seat_index, long object_index)

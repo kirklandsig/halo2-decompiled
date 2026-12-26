@@ -78,7 +78,7 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual int slot_8() { return 0; }
+	virtual int kind() { return 0; }
 };
 
 struct s_havok_island_constraint_list
@@ -160,7 +160,7 @@ static void __cdecl havok_world_collect_noncontact_constraints(s_havok_object_po
 		long constraint_count = constraints->size;
 		for (long constraint_index = 0; constraint_index < constraint_count; constraint_index++)
 		{
-			if (((c_havok_enumerated_constraint *)constraints->data[constraint_index])->slot_8() != 11)
+			if (((c_havok_enumerated_constraint *)constraints->data[constraint_index])->kind() != 11)
 			{
 				out->append_copy(constraints->data[constraint_index]);
 			}
@@ -174,7 +174,7 @@ static void __cdecl havok_world_collect_noncontact_constraints(s_havok_object_po
 		long constraint_count = constraints->size;
 		for (long constraint_index = 0; constraint_index < constraint_count; constraint_index++)
 		{
-			if (((c_havok_enumerated_constraint *)constraints->data[constraint_index])->slot_8() != 11)
+			if (((c_havok_enumerated_constraint *)constraints->data[constraint_index])->kind() != 11)
 			{
 				out->append_copy(constraints->data[constraint_index]);
 			}

@@ -41,7 +41,8 @@ static inline bool actor_data_iterator_next(s_actor_iterator *iterator)
 	return datum != NULL;
 }
 
-// When AI is off the iterator stays where it is. An active-only walk skips sleeping actors.
+// Returns the next actor, skipping sleeping actors if active_only is set, or NULL at the end.
+// While AI is off it returns NULL without advancing the iterator.
 // @retail 0x1e46c0
 void *actor_iterator_advance(s_actor_iterator *iterator)
 {

@@ -15,7 +15,7 @@ public:
 	long tolerance;
 	char unknownc[4];
 	__m128 direction;
-	char minimum_approach[4];
+	long minimum_approach;
 	float extra_tolerance;
 
 	void set(__m128 const *displacement, long tolerance_bits);

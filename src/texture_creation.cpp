@@ -160,8 +160,9 @@ void placeholder_textures_dispose(void)
 long g_lightmap_stage_palette_indices[k_texture_stage_count];
 long g_lightmap_active_palette_index = NONE;
 long g_lightmap_palette_count;
-dword **g_407488;
+dword **g_407488; // No game code reads or writes this pointer.
 
+// Creates an empty flat texture in the requested format and tells whether it worked.
 // For all three texture shapes, levels counts the mipmaps below full size. The device counts full size too.
 // @retail 0x158f0
 bool texture_create_2d(

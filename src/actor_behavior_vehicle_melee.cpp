@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// The Sentinel's replacement for ordinary melee. It approaches a vehicle or rider from above
-// and can request another strike each time its animation permits.
+// A flying actor attacks a vehicle or rider from above in place of ordinary melee.
+// It can request another strike each time its animation permits.
 
 #include "collision_flags.h"
 #include "unit_request_dispatch.h"
@@ -137,9 +137,9 @@ short __stdcall actor_behavior_vehicle_melee_priority(long actor_index)
 	return result;
 }
 
-// Requires the same target and both markers. A blocking animation postpones the vehicle and limit checks.
-// Pursuit range and approach time apply only before the attack starts. The attack has a four-second limit.
-// Ending rules out vehicle melee for the rest of this decision. The volatile read matches the original's code.
+// Decides whether to continue vehicle melee against the same target. Both markers must still be present.
+// A blocking animation postpones the vehicle and limit checks. Ending rules out vehicle melee for the rest
+// of this decision. The volatile read matches the original's code.
 // @retail 0x1c04f0
 short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -153,6 +153,7 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_state_view *prop = prop_node_state(node);
 
+		// Wait for the animation before checking the vehicle and timers.
 		long own_unit_index = actor->unit_index;
 		if (unit_animation_blocks_new_action(own_unit_index))
 		{
@@ -165,6 +166,7 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 			real horizontal_distance = distance2d((point2f const *)&prop->position, (point2f *)&actor->position);
 
 			result = g_actor_behavior_result_continue;
+			// Reaching striking range replaces both pursuit limits with a four-second timer.
 			if (started)
 			{
 				int now = g_game_time_globals->game_time;
@@ -189,6 +191,7 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 			}
 		}
 	}
+	// Ending the attack rules it out for this decision.
 	if (result == g_actor_behavior_result_none)
 	{
 		g_actor_behavior_handler_table[_behavior_vehicle_melee]->disabled_decision_stamp = g_actor_behavior_decision_stamp;
@@ -330,7 +333,7 @@ void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *sl
 			actor_vehicle_melee_offset2d((point2f const *)&actor->position, (point2f const *)&prop->position, &direction);
 			if (point2f_normalize_succeeds(&direction))
 			{
-				facing = *(point2f *)&actor->forward;
+				facing = actor->forward.xy;
 				if (point2f_normalize_succeeds(&facing) &&
 					direction.y * facing.y + direction.x * facing.x > k_vehicle_melee_boost_cosine)
 				{

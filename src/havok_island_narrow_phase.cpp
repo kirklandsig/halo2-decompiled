@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// The ordinary narrow phase sends only nonempty contact lists to the pair's handler.
-// The alternative pass in havok_contact_time_search.cpp also delivers empty results.
+// The narrow phase tests overlapping pairs for contacts. The ordinary pass sends only nonempty
+// contact lists to the pair's handler. The world can also request a search for the time of contact.
+// Start at havok_island_detect_collisions, at the end.
 #include "havok_contact_stack_storage.h"
 #include "havok_timer_marks.h"
 #include "havok_island_step.h"
@@ -70,8 +71,8 @@ struct s_havok_narrow_phase_settings
 	bool uses_contact_time_search;
 };
 
-// This pass skips pairs without agents and tests the others at their current poses.
-// All pairs reuse one 16-byte aligned output record and a buffer initially holding 64 contacts.
+// Finds contacts at the bodies' current poses and sends each nonempty list to the pair's handler.
+// Skips pairs without agents and reuses the same contact buffer for all pairs.
 // @retail 0x317c00
 void c_havok_island_collision_detection::havok_narrow_phase_collide_pairs(void const *input)
 {

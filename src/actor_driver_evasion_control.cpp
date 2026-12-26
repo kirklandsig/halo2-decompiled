@@ -19,8 +19,9 @@
 #define k_evasion_boost_cosine 0.8f
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
-// A strafing driver predicts its own position half a second ahead to choose an escape direction. Inlining is off and
-// the sum of squares spans the store to has_direct_movement to match the original's code.
+// Steers a strafing vehicle out of the way of a hazard. The driver uses its predicted position to choose
+// an escape direction. Inlining is off and the sum of squares spans the store to has_direct_movement
+// to match the original's code.
 #pragma inline_depth(0)
 // Steer away from slow hazards and across the path of fast ones.
 // @retail 0x1a9760

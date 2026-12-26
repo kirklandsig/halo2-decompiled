@@ -65,10 +65,9 @@ void s_havok_penetration_hull_face::havok_hull_compute_face_plane()
 	distance = plane_distance;
 }
 
-// Clear the face marks and horizon edges. Cross the first edge whose side value is below -0.0001,
-// skipping the entry edge.
-// If the starting face has positive distance, each neighbor must retain at least 90 percent
-// of that starting distance. Return the first face revisited or the face with no qualifying edge.
+// Walks the hull toward the projection of the origin, crossing edges that the origin projects outside.
+// For a positive starting distance, the walk skips neighbors too far below that distance.
+// It returns the first face revisited or the face with no qualifying edge.
 // @retail 0x30aac0
 s_havok_penetration_hull_face *c_havok_penetration_hull::havok_hull_walk_to_projection(s_havok_penetration_hull_face *start)
 {
@@ -122,9 +121,9 @@ s_havok_penetration_hull_face *c_havok_penetration_hull::havok_hull_walk_to_proj
 	return face;
 }
 
-// Project the new point's displacement from each face onto that face's normal.
-// The starting face must exceed the plane margin. All later tests share the interval
-// narrowed by the faces already visited. The search can discard faces even on failure.
+// Finds the horizon around the faces to replace when adding the new point to the hull.
+// The point must lie beyond the starting face's plane margin. Each plane test can narrow the interval
+// for later tests. The search can discard faces even on failure.
 // @retail 0x30abe0
 int c_havok_penetration_hull::havok_hull_find_horizon(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point)
 {

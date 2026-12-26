@@ -3,7 +3,6 @@
 // contacts between them, and the search for those contacts, which also serves a capsule and a segment.
 
 #include "havok_segment_closest_points.h"
-#include "havok_capsule_endpoints.h"
 #include "havok_shape_type_names.h"
 #include "havok_bounded_pair_agent.h"
 #include "array_construction.h"
@@ -13,6 +12,7 @@
 #include <xmmintrin.h>
 #include "havok_capsule_capsule_contacts.h"
 #include "havok_default_construction.h"
+#include "havok_query_transform.h"
 
 enum
 {
@@ -34,7 +34,6 @@ enum
 #define k_parallel_sine_squared_limit 0.2f
 
 struct s_havok_capsule_segment_body;
-struct s_havok_capsule_capsule_update_input;
 struct s_havok_capsule_capsule_results;
 
 class c_havok_capsule_capsule_agent : public c_havok_tree_agent_base
@@ -52,7 +51,7 @@ public:
 		indices[2] = k_havok_contact_id_none;
 	}
 
-	void havok_capsule_capsule_agent_update(s_havok_capsule_segment_body const *first_body, s_havok_capsule_segment_body const *second_body, s_havok_capsule_capsule_update_input const *input, s_havok_capsule_capsule_results *results);
+	void havok_capsule_capsule_agent_update(s_havok_capsule_segment_body const *first_body, s_havok_capsule_segment_body const *second_body, s_havok_contact_query_input const *input, s_havok_capsule_capsule_results *results);
 
 #if GAME_BUILD
 	// The PC version calls the agents through their virtual table, so it needs the seven entries that follow
@@ -60,7 +59,7 @@ public:
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
 	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *start);
-	virtual void process_collision(s_havok_capsule_segment_body const *a, s_havok_capsule_segment_body const *b, s_havok_capsule_capsule_update_input const *input, s_havok_capsule_capsule_results *results);
+	virtual void process_collision(s_havok_capsule_segment_body const *a, s_havok_capsule_segment_body const *b, s_havok_contact_query_input const *input, s_havok_capsule_capsule_results *results);
 	// Releases the active contact IDs and deletes the agent.
 	virtual void cleanup();
 	virtual void is_swapped(bool *result);
@@ -78,14 +77,8 @@ c_havok_capsule_capsule_agent *__cdecl havok_capsule_capsule_agent_create(long f
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
-struct s_havok_capsule_segment_frame
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
 // Transforms a point from body space to world space.
-inline __m128 havok_capsule_segment_place_point(s_havok_capsule_segment_frame const *frame, __m128 const *point)
+inline __m128 havok_capsule_segment_place_point(c_query_transform const *frame, __m128 const *point)
 {
 	__m128 local_point = *point;
 	__m128 const *axes = frame->axes;
@@ -99,7 +92,7 @@ struct s_havok_capsule_segment_placement
 {
 	__m128 field_0;
 	__m128 field_10;
-	s_havok_capsule_segment_frame frame;
+	c_query_transform frame;
 };
 
 struct s_havok_capsule_segment_shape
@@ -127,13 +120,6 @@ struct s_havok_capsule_segment_contact
 	__m128 point;
 	__m128 normal;
 	__m128 field_20;
-};
-
-struct s_havok_capsule_capsule_update_input
-{
-	long field_0;
-	long field_4;
-	float tolerance;
 };
 
 // The fourth component of the saved point holds the separation.
@@ -206,7 +192,7 @@ __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_b
 	s_havok_capsule_segment_shape const *capsule = body->shape;
 	__m128 ends[k_capsule_endpoint_count];
 	{
-		s_havok_capsule_segment_frame const *frame = &body->placement->frame;
+		c_query_transform const *frame = &body->placement->frame;
 		__m128 const *end = capsule->ends;
 		__m128 *placed = ends;
 		for (int count = k_capsule_endpoint_count; count != 0; count--)
@@ -453,26 +439,27 @@ void __cdecl havok_capsule_segment_get_contacts(s_havok_capsule_segment_body con
 	havok_capsule_segment_find_contacts(body, segment, radius, points);
 }
 
-
 // Each slot keeps its ID while its separation stays strictly below the tolerance and releases it
 // otherwise. Only contacts with an ID from the contact manager enter the results.
 // @retail 0x2f3030
 void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 	s_havok_capsule_segment_body const *first_body, s_havok_capsule_segment_body const *second_body,
-	s_havok_capsule_capsule_update_input const *input, s_havok_capsule_capsule_results *results)
+	s_havok_contact_query_input const *input, s_havok_capsule_capsule_results *results)
 {
 	havok_timer_try_append("TtCapsCaps");
 	s_havok_capsule_segment_shape const *capsule = second_body->shape;
 	s_havok_capsule_segment_contact points[k_capsule_contact_slot_count];
+	// Untouched slots stay exactly at the separation limit.
 	float const tolerance = input->tolerance;
 	points[0].point.m128_f32[3] = tolerance;
 	points[1].point.m128_f32[3] = tolerance;
 	points[2].point.m128_f32[3] = tolerance;
+	// The contact test needs the second capsule's endpoints in world space.
 	{
 		__m128 segment[k_capsule_endpoint_count];
 		vector_constructor_iterator(segment, sizeof(__m128), k_capsule_endpoint_count, havok_noop_constructor);
 		{
-			s_havok_capsule_segment_frame const *frame = &second_body->placement->frame;
+			c_query_transform const *frame = &second_body->placement->frame;
 			__m128 const *end = capsule->ends;
 			__m128 *placed = segment;
 			for (int count = k_capsule_endpoint_count; count != 0; count--)
@@ -490,6 +477,7 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 	{
 		if (point->point.m128_f32[3] < input->tolerance)
 		{
+			// Only new contacts need the manager's approval.
 			if (*id == k_havok_contact_id_none)
 			{
 				*id = ((c_havok_capsule_capsule_contact_owner *)contact_manager)->add_contact(
@@ -540,7 +528,7 @@ void c_havok_capsule_capsule_agent::linear_cast(void const *a, void const *b, vo
 	((c_havok_pair_cast_agent *)this)->havok_pair_agent_linear_cast(a, b, input, collector, start);
 }
 
-void c_havok_capsule_capsule_agent::process_collision(s_havok_capsule_segment_body const *a, s_havok_capsule_segment_body const *b, s_havok_capsule_capsule_update_input const *input, s_havok_capsule_capsule_results *results)
+void c_havok_capsule_capsule_agent::process_collision(s_havok_capsule_segment_body const *a, s_havok_capsule_segment_body const *b, s_havok_contact_query_input const *input, s_havok_capsule_capsule_results *results)
 {
 	havok_capsule_capsule_agent_update(a, b, input, results);
 }

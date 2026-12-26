@@ -150,6 +150,7 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 			object_get_world_position(actor->unit_index, &position);
 			unit = object_get(actor->unit_index);
 			vector3f forward;
+			// For an attached unit, include the parent node's rotation.
 			long parent_index = ((s_object_common_datum *)unit)->parent_index;
 			if (parent_index == NONE)
 				forward = ((s_object_common_datum *)unit)->forward;
@@ -176,6 +177,7 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 		}
 	}
 
+	// Claim the firing position once the approach succeeds.
 	if (actor_set_point_goal(actor_index, &approach_point, sector, NONE, false))
 	{
 		actor->is_cover_goal = true;
@@ -382,9 +384,9 @@ void actor_estimate_braking_travel(long actor_index, real *stopping_distance, re
 	}
 }
 
-// Rebuild the goal when the prop moves more than the goal radius from the previous destination.
-// Flyers measure to the torso. Ground actors also reset when the sector or path node changes.
-// A reset clears the requested pass-through flag. Both cases still call actor_plan_path.
+// Sets a prop as the actor's movement goal and plans a path to it. Rebuilds the goal when the prop moves
+// beyond the goal radius. Flyers measure to the torso. Ground actors also reset on a sector or path node change.
+// A reset clears the requested pass-through flag.
 // @retail 0x1f4810
 bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real distance, bool can_pass_through)
 {

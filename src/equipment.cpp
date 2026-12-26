@@ -62,8 +62,9 @@ struct s_scenario_equipment_view
 #define EQUIPMENT_GET(index) (((s_equipment_header_view *)g_object_headers->data)[(index) & 0xffff].object)
 #define EQUIPMENT_DEFINITION_GET(index) ((s_pickup_equipment_tag *)g_tag_instances[(index) & 0xffff].bytes)
 
-// Placement exempts equipment from garbage collection and disables its shadow. Unless does_accelerate
-// is set, it ignores impulses until pickup. Equipment placed awake starts 0.05 world units higher.
+// Applies the scenario's placement flags to equipment. Placed equipment casts no shadow and is exempt
+// from garbage collection. Unless does_accelerate is set, it ignores impulses until pickup.
+// Equipment placed awake starts slightly higher.
 // @retail 0xf8090
 void __stdcall equipment_apply_scenario_placement(long equipment_index, s_scenario_equipment_view *placement)
 {

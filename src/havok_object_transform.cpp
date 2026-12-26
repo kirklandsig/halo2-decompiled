@@ -26,10 +26,9 @@ struct s_havok_transform_flags
 	byte field_8[sizeof(s_havok_component) - 8];
 };
 
-// The caller sets position_omitted only when no position is supplied. A rejected move leaves it false.
-// Moving a component constrained to the world rebuilds its bodies.
-// Machines require force. Even a forced update skips point-tracked bodies and rotation-only changes on components
-// with locked rotation. The repeated test for blocked matches the original code.
+// Moves the rigid bodies to the object's current placement, rebuilding them if constrained to the world.
+// Machines require force. Point tracking always blocks the move, as does locked rotation when position_omitted
+// is true. A rejected position leaves it false. The repeated test for blocked matches the original code.
 // @retail 0x1c4a80
 void havok_object_sync_body_placement(long object_index, bool position_omitted, bool force)
 {

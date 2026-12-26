@@ -69,6 +69,7 @@ s_recent_globals g_game_event_sounds;
 void game_event_sound_enqueue(long sound_index, short delay_ticks);
 s_hash_entry *game_event_sound_get_history(s_hash_key *key);
 
+// Plays an event sound immediately or queues it with its delay in ticks if there is room.
 // Respawn cues can repeat. Other sounds must claim a free slot in the event's history.
 // Immediate playback ignores the queue delay.
 // @retail 0x23ef80

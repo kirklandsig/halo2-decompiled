@@ -97,6 +97,7 @@ static inline long mixbin_from_address(dword address, dword first, dword last)
 	return result;
 }
 
+// Creates a voice that reads the input mix bin of _image_effect_1. The other effects in the table get no voice.
 // The input addresses are valid only for the expected effects image.
 // @retail 0x191420
 void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound)

@@ -57,7 +57,7 @@ CHECK_SIZE(s_prop_sighting, 0x18);
 CHECK_OFFSET(s_sighting_view, search_target, 0x70);
 CHECK_OFFSET(s_sighting_view, search_direction, 0x94);
 
-// Keep separate times because a newer report may have no direction.
+// The sighting and direction have separate times because a newer report may have no direction.
 struct s_shared_sighting_joint
 {
 	short salt;
@@ -105,17 +105,16 @@ long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slo
 			iterator.reference.entry_index = NONE;
 			for (entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
 			{
-				// Both invitation calls take a short, so only entry_index reaches them.
-				long invitation_reference = *(long *)&iterator.reference;
+				s_reference invitation = iterator.reference;
 				if (joint_index == NONE &&
 					joint_state_get(entry->joint_index)->target.partner_or_object_index == node->object_index &&
-					joint_accept_invitation(actor_index, invitation_reference, (s_joint_behavior_state *)slot))
+					joint_accept_invitation(actor_index, invitation.entry_index, (s_joint_behavior_state *)slot))
 				{
 					joint_index = entry->joint_index;
 				}
 				else
 				{
-					joint_decline(actor_index, invitation_reference);
+					joint_decline(actor_index, invitation.entry_index);
 				}
 			}
 

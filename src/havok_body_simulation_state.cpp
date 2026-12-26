@@ -10,8 +10,8 @@ struct s_havok_body_island_activity
 	char active;
 };
 
+// Tells whether the body is awake from the activity of its simulation island. A body in no island counts as asleep.
 // The caller supplies storage for the one-byte result through a hidden pointer.
-// The island knows whether its bodies are awake. A body in no island counts as asleep.
 // @retail 0x30bc40
 hkBool hkRigidBody::body_is_simulating(void) const
 {

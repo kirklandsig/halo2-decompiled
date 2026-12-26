@@ -6,10 +6,9 @@
 #include "havok_timer_marks.h"
 #include "havok_shape_penetration_test.h"
 
-// Status 0 means success, including an early return when the first support pair is at most
-// 0.001 units apart. Status 1 means the hull filled up but still supplied a contact.
-// Status 2 means simplex growth stalled or the hull failed 20 times. A stalled simplex
-// can return without writing a direction, point or distance to penetration.
+// Searches for the penetration direction, contact point and distance between two convex shapes.
+// Status 0 means success. Status 1 means the hull filled up but still supplied a contact.
+// Status 2 means the hull exhausted its retries or the simplex stalled, which can leave the output untouched.
 // @retail 0x30a6b0
 long __cdecl havok_shapes_compute_penetration(
 	long first_shape, long second_shape, s_havok_penetration_transform const *transform,

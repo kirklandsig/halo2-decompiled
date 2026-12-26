@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// Scripts select a squad, a group of squads, one actor or a starting location.
-// Command scripts give orders to the actor currently running the script.
+// Lets scripts spawn, kill, move, order and query squads and actors, change teams and put actors into vehicles.
+// An AI index selects a squad, a squad group, an actor or a starting location. Scripts can also queue command
+// scripts, which direct the current actor's movement, targeting and animation.
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -8,7 +9,7 @@
 #include "tag_links.h"
 #include "scenario_squads.h"
 #include "base_definitions.h"
-#include "script_time.h"
+#include "game_time_conversion.h"
 #include "object_datum.h"
 #include "globals.h"
 #include "squads.h"
@@ -121,8 +122,8 @@ inline s_object_common_datum *ai_script_object_get(long object_index)
 	return (s_object_common_datum *)object_header_get(object_index)->object;
 }
 
-// A starting location names the squad member placed there. An actor reference
-// supplies the pool index directly, so look up its current salt.
+// Returns the actor named by an AI index, or NONE. A starting location names the squad member placed
+// there. An actor reference supplies the pool index directly and needs the current salt.
 // @retail 0x272b70
 long ai_index_resolve_actor(long ai_index)
 {
@@ -211,7 +212,8 @@ void ai_squad_iterator_new(long ai_index, s_ai_squad_iterator *iterator)
 	}
 }
 
-// Resolve single actors up front. For a squad group, start with its first squad.
+// Starts a walk over the actors in a squad or squad group, or the one actor named by an actor
+// or starting location index. Resolves a single actor up front.
 // @retail 0x272d90
 void ai_actor_iterator_new(long ai_index, s_ai_actor_iterator *iterator)
 {
@@ -380,7 +382,7 @@ inline void ai_script_object_set_death_protection(long object_index, bool preven
 	}
 }
 
-// Death protection applies to a unit or to every creature in a swarm.
+// Turns death protection on or off for each selected actor's unit or every creature in its swarm.
 // @retail 0x273200
 void ai_set_death_prevention(long ai_index, bool prevent_death)
 {
@@ -454,6 +456,7 @@ struct s_ai_script_unit_flags
 };
 CHECK_SIZE(s_ai_script_unit_flags, 0x138);
 
+// Makes the AI ignore the units in a script object list or lets it notice them again.
 // @retail 0x275160
 void ai_set_units_ignored(long list_index, bool ignore)
 {
@@ -473,6 +476,7 @@ void ai_set_units_ignored(long list_index, bool ignore)
 	}
 }
 
+// Gives the units in a script object list higher priority as targets or removes the bonus.
 // @retail 0x275270
 void ai_set_target_priority_bonus(long list_index, bool give_bonus)
 {
@@ -656,7 +660,8 @@ void ai_set_close_approach(long ai_index, bool allow_approach)
 // Scripts can run during this actor's update.
 long g_ai_current_actor_index = NONE;
 
-// Keep the actor currently being updated until its update finishes.
+// Requests death for the selected actors' units and swarms, silently if requested.
+// Releases each actor immediately except the one currently being updated.
 // @retail 0x273670
 void ai_kill_selected_actors(long ai_index, bool silent)
 {
@@ -669,7 +674,8 @@ void ai_kill_selected_actors(long ai_index, bool silent)
 	}
 }
 
-// A spawn at a single location records its squad as the last selection spawned.
+// Spawns the selected squads or one actor at a starting location. Records the last selection spawned,
+// using the squad for a single starting location.
 // @retail 0x273480
 void ai_spawn_selection(long ai_index)
 {
@@ -1043,7 +1049,8 @@ void ai_set_squad_team(long ai_index, short team)
 	}
 }
 
-// Only squads and squad groups can satisfy a named trigger.
+// Checks whether the selected squad or squad group satisfies the named trigger.
+// Returns false for an unknown trigger or any other kind of selection.
 // @retail 0x275d10
 bool ai_named_trigger_is_true(char const *name, long ai_index)
 {
@@ -1061,14 +1068,16 @@ bool ai_named_trigger_is_true(char const *name, long ai_index)
 	return result;
 }
 
-// A single actor must have a unit and counts once in any mode. For squads the mode filters the unit
-// count only. Average vitality weights each squad member, including a swarm, once.
+// Returns the selected unit count and optionally the actor count and average vitality.
+// A single actor must have a unit and counts once in any mode. For squads the mode filters only
+// the unit count. Each squad member, including a swarm, counts once toward average vitality.
 // @retail 0x273f30
 long ai_get_population_statistics(long ai_index, short population_mode, long *actor_count, real *average_vitality)
 {
 	long unit_total = 0;
 	long actor_total = 0;
 	real total_vitality = 0.0f;
+	// A single actor needs a unit and counts in every mode.
 	if ((short)(ai_index_get_type(ai_index) & k_ai_type_low_bits) == _ai_index_type_actor ||
 		(short)(ai_index_get_type(ai_index) & k_ai_type_low_bits) == _ai_index_type_starting_location)
 	{
@@ -1088,6 +1097,7 @@ long ai_get_population_statistics(long ai_index, short population_mode, long *ac
 		s_squad_datum *squad;
 		while ((squad = ai_squad_iterator_next(&iterator)) != NULL)
 		{
+			// The script can count swarm creatures separately or exclude them.
 			switch (population_mode)
 			{
 			case _population_all_units:
@@ -1101,6 +1111,7 @@ long ai_get_population_statistics(long ai_index, short population_mode, long *ac
 					0 : squad->unit_count - squad->swarm_creature_count;
 				break;
 			}
+			// Each swarm contributes once to average vitality in every mode.
 			actor_total += squad->actor_count;
 			total_vitality += squad->actor_count * squad->average_vitality;
 		}
@@ -1358,7 +1369,7 @@ void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool 
 	}
 }
 
-// Without a filter, ask all selected riders to leave their seats.
+// Asks selected riders to leave their vehicles. A seat filter limits the request to riders in matching seats.
 // @retail 0x274da0
 void ai_exit_vehicles(long ai_index, long filter_range)
 {
@@ -1490,7 +1501,8 @@ void ai_squads_set_always_active(long ai_index, bool always_active)
 	}
 }
 
-// Leaving the unassigned list clears this setting.
+// Sets or clears unassigned_actor_flag on the unit's actor only while it is on the unassigned list.
+// Leaving the list clears the flag.
 // @retail 0x275ad0
 void ai_set_unassigned_actor_flag(long unit_index, bool enabled)
 {
@@ -1827,7 +1839,8 @@ static inline byte *player_iterator_next(s_record_pool_iterator *iterator)
 	return record;
 }
 
-// Prefer the nearest player the actor has noticed, including remembered players.
+// Finds a player unit for the actor to watch, preferring the nearest player it has noticed or remembers.
+// Otherwise compares distances between heads. Returns NONE if no player unit is found.
 // @retail 0x276dd0
 long actor_find_player_to_watch(long actor_index)
 {
@@ -1891,7 +1904,8 @@ PRIVATE inline bool unit_request_cover_from_peek(long unit_index)
 	return unit_request_dispatch(unit_index, &request);
 }
 
-// Only a single actor whose unit is peeking can accept the request.
+// Asks the selected actor's unit to take a cover pose and returns whether it accepts.
+// The selection must name a single actor whose unit is peeking.
 // @retail 0x276380
 bool ai_request_cover_pose(long ai_index)
 {
@@ -2087,8 +2101,9 @@ CHECK_SIZE(s_ai_script_joint, 0x8c);
 CHECK_SIZE(s_ai_script_scene_role, 0x10);
 CHECK_SIZE(s_ai_script_scene, 0x18);
 
-// End the current script even if the selection finds no new actor.
+// Hands the current command script to the first selected actor unless that actor already runs it.
 // The transfer mode replaces the queue or puts the script at the front or back.
+// The current actor's script ends even if the selection finds no new actor.
 // @retail 0x276860
 void command_script_transfer_to_actor(long ai_index, short mode)
 {
@@ -2169,7 +2184,7 @@ bool ai_is_command_script_running(long ai_index, long script_definition_index)
 	return result;
 }
 
-// An active script also counts as queued.
+// Checks whether any selected actor has the named command script in its queue, including a running script.
 // @retail 0x276770
 bool ai_has_command_script_queued(long ai_index, long script_definition_index)
 {
@@ -2197,7 +2212,7 @@ bool ai_has_command_script_queued(long ai_index, long script_definition_index)
 	return result;
 }
 
-// Only a single actor has a queue. Squad and group selections return zero.
+// Counts the command scripts in the selected actor's queue. Squad and group selections return zero.
 // @retail 0x2767f0
 short ai_command_script_count(long ai_index)
 {
@@ -2219,7 +2234,8 @@ short ai_command_script_count(long ai_index)
 	return count;
 }
 
-// Stop at the point named by the low word in the set named by the high word.
+// Sends the current actor to a script point and has it stop there.
+// The high word names the point set and the low word names the point.
 // @retail 0x276990
 void command_script_move_to_point(long point_reference)
 {
@@ -2233,7 +2249,8 @@ void command_script_move_to_point(long point_reference)
 	}
 }
 
-// Use only the set from the reference. Choose its closest point in world space.
+// Sends the current actor to the nearest point in the specified set, measured in world space.
+// The point named in the reference does not matter.
 // @retail 0x2769d0
 void command_script_move_to_nearest(long point_reference)
 {
@@ -2418,7 +2435,7 @@ void command_script_approach_object(long object_index, real stop_distance, real 
 	}
 }
 
-/* Wait for the actor to reach the nearest player in the acquisition radius. */
+/* Orders the current actor to follow the nearest player within the acquisition radius and waits for arrival. */
 // @retail 0x276cc0
 void command_script_approach_nearest_player(real stop_distance, real acquisition_radius, real follow_radius)
 {

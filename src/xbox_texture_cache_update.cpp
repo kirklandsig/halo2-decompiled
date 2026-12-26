@@ -10,8 +10,8 @@
 #include "bitmap_texture_fetch.h"
 #include "texture_cache_bitmaps.h"
 
-// When the frame counter wraps to zero, clear the cached bitmap references and restart at frame 4.
-// The page cache has its own clock.
+// Counts a frame of the texture cache and advances the page cache's clock. When the frame counter wraps
+// to zero, clears the cached bitmaps' texture references and restarts the count.
 // @retail 0x12c5b0
 void texture_cache_advance_frame(void)
 {

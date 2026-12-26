@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// The shared deactivator keeps bodies awake and has no settings of its own.
+// The type registry uses this callback to construct the empty description of the shared deactivator,
+// which keeps bodies awake.
 #include "havok_contact_constraint_sizes.h"
 #include "havok_deactivator_description.h"
 #include <new>

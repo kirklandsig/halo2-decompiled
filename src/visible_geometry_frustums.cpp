@@ -67,13 +67,13 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short clu
 		// Neither list is passed to the collector.
 		s_visibility_plane_storage<k_visibility_plane_scratch_capacity> scratch_b, scratch_a;
 		enclosed_ranges.list.indices = enclosed_ranges.indices;
-		enclosed_ranges.list.capacity = (long)(k_visibility_plane_result_capacity | k_visibility_list_is_callers_flag);
+		enclosed_ranges.list.capacity = (long)(k_visibility_plane_result_capacity | k_havok_array_unowned_flag);
 		leaf_indices.list.indices = leaf_indices.indices;
-		leaf_indices.list.capacity = (long)(k_visibility_plane_result_capacity | k_visibility_list_is_callers_flag);
+		leaf_indices.list.capacity = (long)(k_visibility_plane_result_capacity | k_havok_array_unowned_flag);
 		scratch_b.list.indices = scratch_b.indices;
-		scratch_b.list.capacity = (long)(k_visibility_plane_scratch_capacity | k_visibility_list_is_callers_flag);
+		scratch_b.list.capacity = (long)(k_visibility_plane_scratch_capacity | k_havok_array_unowned_flag);
 		scratch_a.list.indices = scratch_a.indices;
-		scratch_a.list.capacity = (long)(k_visibility_plane_scratch_capacity | k_visibility_list_is_callers_flag);
+		scratch_a.list.capacity = (long)(k_visibility_plane_scratch_capacity | k_havok_array_unowned_flag);
 		query.planes = planes;
 		enclosed_ranges.list.count = 0;
 		leaf_indices.list.count = 0;
@@ -124,7 +124,7 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short clu
 		// Move each sphere center from the model's default pose to the current pose. Its radius stays unchanged.
 		transform4x3f transforms[k_visibility_node_transform_limit];
 		s_render_model_tag_view *model =
-			(s_render_model_tag_view *)g_tag_instances[entry->tag & k_model_tag_index_mask].bytes;
+			(s_render_model_tag_view *)g_tag_instances[entry->tag & k_tag_index_mask].bytes;
 		dword *visible_bits = VISIBLE_ENTRY_SUBPARTS(entry);
 		long object_index = VISIBLE_ENTRY_OBJECT(entry)->object_index;
 		s_object_common_datum *object =

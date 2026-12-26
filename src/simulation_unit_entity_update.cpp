@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* A biped's creation data carries its appearance and team. An update can accompany creation
-   or arrive later. It adds control, seating, aim, equipment and camouflage to the common object
-   fields. c_unit_type::v27 in simulation_unit_events.cpp collects the changes. */
+/* Network games use these methods of c_unit_type to create bipeds and keep their state in sync.
+   Creation data carries appearance and team. Updates add control, seating, aim, equipment and camouflage
+   to the common object fields. c_unit_type::v27 in simulation_unit_events.cpp collects the changes. */
 
 #include "tag_groups.h"
 #include "object_kinds.h"
@@ -117,7 +117,8 @@ void c_unit_type::v12(long data_size, s_entity_info *info, long observers, s_bit
 		stream_write_checked(stream, team_index, k_unit_team_bits);
 }
 
-// The unit starts unarmed and on foot. It aims forward and gets grenades from its definition.
+// Builds the initial state of a unit. It starts unarmed and on foot, aims forward and gets grenades
+// from its definition.
 // @retail 0x9d360
 bool c_unit_type::v19(long data_size, long info, long state_size, s_entity_data *state)
 {
@@ -148,7 +149,7 @@ bool c_unit_type::v19(long data_size, long info, long state_size, s_entity_data 
 			short grenade_type = definition->unit.grenade_type;
 			// The tag holds a short, but the update carries only its low byte.
 			if (grenade_type >= 0 && grenade_type < k_unit_grenade_type_count && definition->unit.grenade_count >= 0)
-				update->grenade_counts[grenade_type] = *(byte const *)&definition->unit.grenade_count;
+				update->grenade_counts[grenade_type] = (byte)definition->unit.grenade_count;
 		}
 		result = true;
 	}
@@ -209,10 +210,10 @@ inline bool vector3f_is_unit_length(vector3f const *vector);
 // v31 checks whether the vehicle actually has that seat. Both hands may be empty, but they
 // cannot select the same weapon slot.
 // @retail 0x9e520
-bool c_unit_type::v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream)
+bool c_unit_type::v15(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream)
 {
 	bool is_valid = simulation_object_read_update(read_flags, state, stream, this) != 0;
-	dword *flags = (dword *)read_flags;
+	dword *flags = read_flags;
 	s_unit_entity_update *update = (s_unit_entity_update *)state;
 
 	// A unit may have a player or an actor, never both.
@@ -384,17 +385,17 @@ static __forceinline void stream_append_bit(s_bitstream *stream, bool value)
 // The limit on inlining matches the original's code.
 #pragma inline_depth(1)
 
-// Write the common object fields first, reserving 14 presence bits for the unit fields.
-// Add only the groups that fit to written_flags. Defer the seat assignment until the receiver
-// knows the vehicle entity. Can succeed without writing any requested group.
+// Writes as much of the requested unit update as fits and adds the groups written to written_flags.
+// Writes the common object fields first and defers the seat assignment until the receiver knows
+// the vehicle entity. Can succeed without writing any requested group.
 // @retail 0x9dfc0
-bool c_unit_type::v14(long is_creation, long requested_flags, long written_flags, long state_size,
+bool c_unit_type::v14(long is_creation, long requested_flags, dword *written_flags, long state_size,
 	long state, long observers, long output_stream, long reserved_bits)
 {
 	bool result = false;
 	long object_reserved_bits = reserved_bits + k_unit_extra_field_count;
 	if (simulation_object_write_update(is_creation, requested_flags & k_object_update_mask, written_flags,
-		state, output_stream, v33(), object_reserved_bits))
+		state, output_stream, should_keep_position_inside_world(), object_reserved_bits))
 	{
 		s_flags_writer writer;
 		s_bitstream *stream = (s_bitstream *)output_stream;
@@ -488,7 +489,7 @@ bool c_unit_type::v14(long is_creation, long requested_flags, long written_flags
 			flags_writer_end(&writer);
 
 			// Report only the groups that fit and were kept.
-			*(dword *)written_flags |= writer.written;
+			*written_flags |= writer.written;
 			result = true;
 		}
 	}

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* How an actor keeps up with the objects around it (its props, see props.h): which ones it checks for sight,
-			when it notices, loses, remembers and forgets them, and how it selects up to eight to track closely.
-			It picks one hazard at a time from units, projectiles and moving or damaged vehicles. */
+/* How an actor notices, loses, remembers and forgets the objects around it (its props, see props.h).
+   It selects props to track closely and picks one hazard at a time from units, projectiles and vehicles.
+   Start at actor_refresh_sight_and_memory, which actor_run_behavior_tick calls before the actor acts. */
 
 #include "object_kinds.h"
 #include "string_handles.h"
@@ -105,8 +105,9 @@ bool __stdcall actor_consider_vehicle_hazard(long actor_index, long prop_ref_ind
 bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_ref_index);
 __declspec(noinline) long unit_animation_get_overlay_name(long object_index);
 
-// Keep a sphere around the predicted path while the object and its prop reference still exist.
-// Moving vehicles can slow down below the entry speed before the actor stops avoiding them.
+// Updates the actor's current hazard and the sphere around its predicted path.
+// Drops the hazard if its object or prop reference is gone. Moving vehicles can slow down
+// below the entry speed before the actor stops avoiding them.
 // @retail 0x265680
 void __stdcall actor_update_tracked_hazard(long actor_index)
 {
@@ -124,7 +125,7 @@ void __stdcall actor_update_tracked_hazard(long actor_index)
 	vector3f &velocity = actor->hazard_velocity;
 	velocity = object->linear_velocity;
 	point3f &midpoint = actor->hazard_midpoint;
-	// Measure both the object and the previous midpoint before replacing the prediction.
+	// The midpoint distance still uses the previous prediction.
 	s_actor_perception_origin context;
 	if (actor_get_perception_origin(actor_index, &context, &position))
 	{
@@ -164,14 +165,14 @@ void __stdcall actor_update_tracked_hazard(long actor_index)
 	case _hazard_projectile:
 		if (actor->unit_index != NONE && object->parent_index == actor->unit_index)
 			attached = true;
-		// Estimate the ticks until detonation, or use NONE if the timer is unknown.
+		// An unknown detonation time gives a tick count of NONE.
 		if (projectile->lifetime_fraction > 0.0f && projectile->lifetime_step > 0.0f)
 			actor->hazard_ticks =
 				(short)real_to_long((1.0f - projectile->lifetime_fraction) / projectile->lifetime_step);
 		else
 			actor->hazard_ticks = NONE;
 		// The actor requests a callout once when the projectile sticks to it.
-		if (attached && !*(byte *)&actor->is_hazard_attached)
+		if (attached && !actor->is_hazard_attached)
 			ai_dialogue_request_actor_line(_dialogue_projectile_attached, actor_index, NULL, actor->hazard_object_index, NONE);
 		break;
 	case _hazard_damaged_vehicle:
@@ -233,17 +234,17 @@ void __stdcall actor_update_tracked_hazard(long actor_index)
 			actor->override_direction_type = _actor_direction_hazard;
 			actor->override_priority = k_hazard_look_priority;
 		}
-		// Refresh knowledge of friendly, self-fired or attached hazards even without direct perception.
+		// The actor tracks friendly, self-fired or attached hazards even out of sight.
 		if (actor->hazard_allegiance != _hazard_hostile_or_unassigned || attached)
 			actor_update_object_knowledge(actor_index, actor->hazard_object_index, _knowledge_silent,
 				actor->hazard_prop_ref_index, NONE, NONE);
 	}
 finished:
-	*(byte *)&actor->is_hazard_attached = attached;
+	actor->is_hazard_attached = attached;
 	if (attached)
 	{
 		// Diving cannot carry the actor away from a projectile stuck to it.
-		*(byte *)&actor->can_dive = 0;
+		actor->can_dive = false;
 		actor_behavior_queue_request(actor_index, _behavior_threat_aggression, k_flee_request_ticks,
 			k_flee_request_priority, _behavior_top, NONE, _default_insertion_mode);
 		actor_behavior_queue_request(actor_index, _behavior_flee_projectile, k_flee_request_ticks,
@@ -251,6 +252,7 @@ finished:
 	}
 }
 
+// Considers a nearby projectile as a hazard, replacing a unit hazard or a farther projectile.
 // The actor can follow its own and friendly projectiles even after losing sight.
 // @retail 0x265050
 void actor_consider_projectile_hazard(long actor_index, long prop_ref_index)
@@ -295,8 +297,8 @@ void actor_consider_projectile_hazard(long actor_index, long prop_ref_index)
 	}
 }
 
-// Actors sharing a prop share the first acknowledgment of a nearby nonhostile player's glance.
-// Each actor then times how long the player stares directly at it.
+// Checks whether a nearby nonhostile player is looking at the actor and requests a remark at the first glance.
+// Actors sharing a prop share that acknowledgment. Each then tracks whether the player stares directly at it.
 // @retail 0x264940
 void actor_update_player_gaze(long actor_index, long prop_ref_index)
 {
@@ -362,7 +364,7 @@ void actor_update_player_gaze(long actor_index, long prop_ref_index)
 	}
 }
 
-// Refresh the observation, then judge motion, danger and target value from what the actor knows.
+// The actor updates its observation before judging motion, danger and target value.
 // A swarm reference can switch to another creature.
 // @retail 0x264330
 void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s_actor_perception_origin *context,
@@ -470,7 +472,7 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 			categories->approach_category = _prop_approaching_moderately;
 		else
 			categories->approach_category = _prop_approaching_fast;
-		if (*(char *)&categories->approach_category < _prop_approaching_slowly)
+		if ((char)categories->approach_category < _prop_approaching_slowly)
 		{
 			view->is_approaching = false;
 			view->approach_ticks = 0;
@@ -485,15 +487,15 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 			}
 		}
 		if (reference->distance < k_close_distance)
-			*(byte *)&categories->distance_category = _prop_distance_immediate;
+			categories->distance_category = _prop_distance_immediate;
 		else if (reference->distance < k_medium_distance)
-			*(byte *)&categories->distance_category = _prop_distance_close;
+			categories->distance_category = _prop_distance_close;
 		else if (reference->distance < k_far_distance)
-			*(byte *)&categories->distance_category = _prop_distance_medium;
+			categories->distance_category = _prop_distance_medium;
 		else if (reference->distance < k_distant_distance)
-			*(byte *)&categories->distance_category = _prop_distance_far;
+			categories->distance_category = _prop_distance_far;
 		else
-			*(byte *)&categories->distance_category = _prop_distance_distant;
+			categories->distance_category = _prop_distance_distant;
 		vector3f facing;
 		if (unit)
 			unit_get_aim_direction(reference->object_index, &facing);
@@ -501,7 +503,7 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 			facing = object->forward;
 		view->facing_category = (char)prop_classify_facing(direction, &facing, reference->distance);
 	}
-	// Check the vehicle as a hazard even when only its driver was sampled.
+	// The actor checks the vehicle for danger even when it sampled only the driver.
 	if (known_state->drives_collision_hazard)
 	{
 		long vehicle_ref_index = actor_resolve_object_prop(known_state->vehicle_index, actor_index, false);
@@ -534,9 +536,9 @@ void __stdcall actor_select_tracked_props(long actor_index);
 void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 	s_actor_perception_origin *sample, s_prop_motion_sample *motion);
 
-// When sight checks are enabled, the first prop meeting the previous threshold uses the tick's one chance.
-// Even a failed sample or a prop exempt from perception tests uses that chance.
-// Every prop still gets its awareness update.
+// Updates what the actor perceives and remembers about each prop. When sight checks are enabled,
+// the first prop meeting the previous priority threshold gets the tick's only sight check.
+// A failed sample or an exemption from perception tests still uses that chance.
 // @retail 0x262ba0
 void actor_refresh_sight_and_memory(long actor_index)
 {
@@ -758,8 +760,8 @@ void actor_refresh_sight_and_memory(long actor_index)
 	actor->sight_check_threshold = next_threshold;
 }
 
-// Rebuild the candidate list from shared priorities. Existing trackings need positive priority
-// to stay on the list, while newly noticed props can enter with zero priority.
+// Selects the props the actor tracks closely by their shared priorities.
+// Already tracked props need positive priority to stay on the list, while newly noticed props can enter with zero.
 // @retail 0x263210
 void __stdcall actor_select_tracked_props(long actor_index)
 {
@@ -773,7 +775,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 	s_prop_motion_sample motion;
 	s_actor_perception_origin sample;
 	s_actor_prop_view *actor = actor_prop_view_get(actor_index);
-	// Mark existing objects before walking the full list of prop references.
+	// The marks distinguish tracked objects from new candidates.
 	++g_object_masks_storage.stamp;
 	g_object_masks_storage.active = true;
 	long *tracked = actor->tracked_prop_ref_indices;
@@ -808,7 +810,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 	}
 	while (--slots_remaining);
 	s_prop_datum *reference;
-	// Add noticed objects that do not yet have a slot.
+	// New candidates have no tracking slot yet.
 	while ((reference = (s_prop_datum *)actor_advance_contact_walk(&iterator)) != NULL)
 	{
 		if (reference->state >= _prop_perceived)
@@ -830,7 +832,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 		}
 	}
 	g_object_masks_storage.active = false;
-	// Sort only when some candidates must be left out.
+	// Priority decides which candidates fit when there are too few slots.
 	if (count > k_actor_tracked_prop_limit)
 		qsort(candidates, count, sizeof(s_tracking_candidate), prop_tracking_compare_priority);
 	while (active_count < k_actor_tracked_prop_limit && current < count)
@@ -840,7 +842,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 		if (reference->tracking_index == NONE)
 		{
 			reference->tracking_index = record_pool_allocate(g_prop_trackings);
-			// Try to recover inactive records at most once per selection.
+			// Each selection gets one attempt to reclaim inactive records.
 			if (reference->tracking_index == NONE && !reclaimed)
 			{
 				if (prop_tracking_reclaim_inactive())
@@ -857,7 +859,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 					(s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 				// A swarm observes from its nearest creature.
 				bool sampled = true;
-				if (*(byte *)&actor_record->is_swarm && actor_record->swarm_index != NONE)
+				if (actor_record->is_swarm && actor_record->swarm_index != NONE)
 					sampled = swarm_sample_nearest_creature(actor_record->swarm_index, &motion.position,
 						&sample);
 				else
@@ -872,7 +874,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 			actor->tracked_prop_ref_indices[active_count++] = index;
 		current++;
 	}
-	// Clear unused slots and forget tracked props that lost their place.
+	// Unused slots become empty and the actor forgets displaced props.
 	for (; active_count < k_actor_tracked_prop_limit; active_count++)
 		actor->tracked_prop_ref_indices[active_count] = NONE;
 	for (; current < count; current++)
@@ -883,7 +885,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 	}
 }
 
-// Rate this sighting and update the actor's memory of its last contact with the prop.
+// Rates this sighting and updates the actor's memory of its last contact with the prop.
 // @retail 0x264b50
 void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 	s_actor_perception_origin *sample, s_prop_motion_sample *motion)
@@ -927,6 +929,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 		}
 		if (driver_ref_index != NONE)
 		{
+			// The driver can detect a prop without tracking it.
 			s_prop_datum *driver_ref = prop_ref_get(driver_ref_index);
 			s_prop_tracking_view *driver_view = prop_view_get_from_node((s_prop_datum *)driver_ref);
 			reference->detection_level = driver_ref->detection_level;
@@ -972,12 +975,13 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 			root_index = object_get_controlling_parent(unit->parent_index);
 		else
 			root_index = object_get_controlling_parent(reference->object_index);
-		// Keep the cluster load byte-relative. Direct access changes register allocation.
+		// The cluster index uses a byte offset to match the original's code. Direct access changes register allocation.
 		// Only the current target needs the nearest blocker.
 		short sight = ai_rate_line_of_sight(sample->location.cluster_index, (point3f const *)sample,
 			&motion->sight_point, *(short *)((byte *)motion + (long)offsetof(s_prop_motion_sample, location.cluster_index)),
 			root_index, prop->is_player_controlled && prop->is_hostile ? _sight_probe_offset_target : _sight_probe_center,
 			false, actor->vehicle_index != NONE, !is_target, is_target ? &actor->sight_blocker_index : NULL);
+		// The clump counts partial sight of a nearby player as contact.
 		if (actor->clump_index != NONE && prop->is_player_controlled && k_player_contact_range > reference->distance &&
 			(sight == _perception_full || sight == _perception_limited))
 			clump_record_player_contact(actor->clump_index);
@@ -991,7 +995,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 			bool out_of_range;
 			short visual_detection = (short)prop_rate_visibility(actor_index, prop_ref_index, prop->is_player_controlled, sight,
 				sample, (byte *)motion, (long)&out_of_range);
-			// While remembering or rediscovering a prop, also check its last known position.
+			// The actor also checks the last known position of a remembered or rediscovered prop.
 			if (reference->state >= _prop_remembered && view)
 			{
 				s_actor_object_observation *state = prop_state_get_from_ref(reference);
@@ -1055,7 +1059,8 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 	prop_state_get_from_ref(reference)->has_perception_update = 1;
 }
 
-// A dying unit or one making a melee attack uses the observer's vitality settings for its danger radius.
+// Returns true if a unit that has just died or is making a melee attack becomes the actor's hazard.
+// The danger radius comes from the observer's vitality settings.
 // As in the original, the zero prop reference prevents a dive and the next update drops the hazard.
 // @retail 0x265550
 bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_ref_index)
@@ -1089,7 +1094,8 @@ bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_ref_index)
 	return result;
 }
 
-// A driverless vehicle with pending damage takes precedence over a moving vehicle.
+// Returns true if the vehicle becomes the actor's hazard. A driverless vehicle with pending damage
+// takes precedence over a moving vehicle.
 // @retail 0x265290
 bool __stdcall actor_consider_vehicle_hazard(long actor_index, long prop_ref_index)
 {

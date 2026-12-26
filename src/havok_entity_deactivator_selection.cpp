@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// The shared deactivator rejects both sleep tests. The motion deactivator tests
-// changes in the entity's position and rotation to decide when it can sleep.
+// An entity can use the shared deactivator or have its own motion deactivator.
+// The shared deactivator rejects both sleep tests. The motion deactivator tests changes in the entity's
+// position and rotation to decide when it can sleep.
 
 #include "havok_reference.h"
 #include "havok_shared_deactivator.h"

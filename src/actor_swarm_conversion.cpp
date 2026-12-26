@@ -32,8 +32,9 @@ PRIVATE inline bool unit_request_revival_hold(long unit_index, short hold_ticks,
 	return unit_request_dispatch(unit_index, &request);
 }
 
-// Keep an allied unit's character when possible. Otherwise the biped tag chooses the
-// character for the new actor. The unit can revive even if no actor is created.
+// Revives the unit and returns its new actor index or NONE. A unit on the given team or an allied team
+// keeps its character if it has one. Otherwise the biped tag supplies the character.
+// The unit can revive even if no actor is created.
 // @retail 0x1e0dc0
 long actor_initialize_parent(short creature_team, long unit_index, short animation_variant, short squad_index)
 {

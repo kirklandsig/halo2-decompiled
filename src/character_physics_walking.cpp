@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The physics of walking characters, bipeds and creatures alike: which contacts carry a character, how it
    moves along with a platform or another body it stands on, and its velocity, upright direction and ground
-   surface in each tick. */
+   surface in each tick. Start at character_physics_update_ground_contact for support and
+   character_physics_step_walker for movement. */
 
 #include "object_kinds.h"
 #include "character_physics_records.h"
@@ -90,7 +91,7 @@ struct s_shape_state
 	long support_component_index;
 	long support_rigid_body_index;
 	transform4x3f matrix;
-	long unknown58;
+	long unknown58; // Walkers clear this to NONE with the material and never read it.
 	long support_object_index;
 	short material;
 	byte walk_ticks;
@@ -277,6 +278,7 @@ bool character_physics_track_support_body(s_biped_movement_input const *contact,
 	long count = component->contacts.size;
 	long best_contact_index = NONE;
 	real best_dot = -k_real_max;
+	// Find the closest match to the ground normal within 30 degrees.
 	for (long i = 0; i < count; i++)
 	{
 		s_havok_component_contact *entry = (s_havok_component_contact *)((byte *)component->contacts.data + i * (long)sizeof(s_havok_component_contact));
@@ -303,6 +305,7 @@ bool character_physics_track_support_body(s_biped_movement_input const *contact,
 			s_havok_component *other = (s_havok_component *)(components + (component_index & 0xffff) * (long)sizeof(s_havok_component));
 			transform4x3f matrix;
 			other->rigid_body_matrix_get(entry->signed_rigid_body_index_b, &matrix);
+			// Follow the same support unless its parking brake is fully engaged.
 			if (component_index == movement_input->support_component_index)
 			{
 				long object_index = entry->object_index_b;
@@ -321,6 +324,7 @@ bool character_physics_track_support_body(s_biped_movement_input const *contact,
 					result = true;
 				}
 			}
+			// Remember the support even if it didn't carry the character.
 			state->matrix = matrix;
 			state->support_component_index = component_index;
 			state->support_object_index = entry->object_index_b;
@@ -349,6 +353,7 @@ void character_physics_compute_support_normal(byte const *request, bool moving,
 	long overhang_index = NONE;
 	s_havok_component *component = (s_havok_component *)(g_havok_components->data +
 		(((s_biped_physics_input const *)request)->havok_component_index & 0xffff) * (long)sizeof(s_havok_component));
+	// Find the most downward-facing reachable overhang, excluding nearly flat ceilings.
 	for (long i = 0; i < count; i++)
 	{
 		s_havok_component_contact *entry = (s_havok_component_contact *)((byte *)component->contacts.data + indices[i] * (long)sizeof(s_havok_component_contact));
@@ -372,6 +377,7 @@ void character_physics_compute_support_normal(byte const *request, bool moving,
 	{
 		vector3f const *first_normal = &((s_havok_component_contact *)((byte *)component->contacts.data + indices[0] * (long)sizeof(s_havok_component_contact)))->normal;
 		vector3f const *second_normal = &((s_havok_component_contact *)((byte *)component->contacts.data + indices[1] * (long)sizeof(s_havok_component_contact)))->normal;
+		// Project the other surface's normal onto the overhang.
 		if (overhang_index != NONE)
 		{
 			vector3f const *normal = &((s_havok_component_contact *)((byte *)component->contacts.data + indices[overhang_index] * (long)sizeof(s_havok_component_contact)))->normal;
@@ -384,6 +390,7 @@ void character_physics_compute_support_normal(byte const *request, bool moving,
 		}
 		else
 		{
+			// Prefer the average unless the first normal opposes the search more.
 			vector3f average;
 			average.i = second_normal->i + first_normal->i;
 			average.j = second_normal->j + first_normal->j;
@@ -399,6 +406,7 @@ void character_physics_compute_support_normal(byte const *request, bool moving,
 		break;
 	}
 	case 3:
+		// With three contacts, project world up onto any overhang.
 		if (overhang_index != NONE)
 		{
 			vector3f const *normal = &((s_havok_component_contact *)((byte *)component->contacts.data + indices[overhang_index] * (long)sizeof(s_havok_component_contact)))->normal;

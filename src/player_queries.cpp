@@ -29,8 +29,8 @@ enum e_score_warning_event
 	_score_warning_team_ten = 0x30
 };
 
-// Skip players who have left the game; a player waiting for a unit still counts.
-// The first search calls the pool lookup; skipping a departed player uses the inline search.
+// Steps to the next player who has not left the game, including one waiting for a unit.
+// Returns false when there are no more.
 // @retail 0x19f240
 bool player_iterator_next(long *iterator_storage)
 {

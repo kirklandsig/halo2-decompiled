@@ -22,8 +22,8 @@ enum
 #define k_filter_attenuation_exponent_per_db -0.115129255f
 #define k_filter_unity_coefficient 32768.0f
 
-// The device stores the logarithm of 2 sin(pi f / sample rate) in 4096 steps per octave.
-// Below the range use the most negative 16-bit code. Above it use zero.
+// Converts a cutoff frequency in hertz to the sound device's logarithmic filter coefficient.
+// Below the supported range it returns the most negative 16-bit code. Above it, it returns zero.
 // @retail 0x21e270
 long sound_filter_frequency_coefficient(real frequency)
 {
@@ -41,7 +41,8 @@ long sound_filter_frequency_coefficient(real frequency)
 		k_filter_steps_per_natural_log_unit) & k_filter_coefficient_mask;
 }
 
-// A positive gain reduces the level. The unsigned coefficient can represent factors just below two.
+// Converts a gain in decibels to the sound device's filter gain coefficient. A positive gain reduces
+// the level. The unsigned coefficient can represent factors just below two.
 // @retail 0x21e2d0
 dword sound_filter_gain_coefficient(real decibels)
 {

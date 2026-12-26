@@ -25,7 +25,7 @@ void map_construct_physics_shapes()
 	long tag_index = cache_list_find_next(&iterator);
 	while (tag_index != NONE)
 	{
-		switch (*(dword *)g_tag_instances[(short)tag_index].group_and_index)
+		switch (g_tag_instances[(short)tag_index].group_tag)
 		{
 		case _tag_code_biped:
 			((s_part_table *)(g_tag_instances[tag_index & k_tag_index_mask].bytes +

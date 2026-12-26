@@ -31,9 +31,9 @@ PRIVATE __forceinline real visible_object_get_distance(point3f const *first_poin
 
 // The two pragmas around the function match the original's code.
 #pragma inline_depth(0)
-// Moves models with light transfer to the front of the object list. If a light pass selects first-person models,
-// revisit the same entry for the
-// ordinary model's shadow. The first-person models themselves cast no shadow.
+// Submits the objects found by the query for drawing, starting with models that have light transfer data.
+// If a light pass selects first-person models, it revisits the object for the ordinary model's shadow.
+// The first-person models themselves cast no shadow.
 // @retail 0x133720
 void visibility_submit_objects(s_bit_vector_pool *query, bool includes_children)
 {

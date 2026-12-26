@@ -35,8 +35,9 @@ real sound_definition_get_audible_radius(long definition_index)
 }
 #pragma inline_depth(255)
 
-/* Both gain limits add the class and playback values in decibels. Each class gain is copied as a whole
-   to match the original's code. The returned long holds the bits of the floating-point sum. */
+/* Returns a sound's lower gain limit in decibels. Both gain limits add the class and playback values.
+   The returned long holds the bits of the floating-point sum. Each class gain is copied as a whole
+   to match the original's code. */
 // @retail 0x218d70
 long sound_definition_gain_lower(s_sound_definition const *definition)
 {

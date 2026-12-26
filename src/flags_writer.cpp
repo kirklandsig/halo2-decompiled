@@ -6,7 +6,9 @@
 #include "bitstream.h"
 #include "flags_writer.h"
 
-// Save the position before the presence bit. Even a skipped field needs flags_writer_end.
+// Starts an optional field and saves the stream position before its presence bit.
+// If the field was requested, it sets the bit and returns true so the caller can write the field.
+// Even a skipped field needs flags_writer_end.
 // @retail 0xb56e0
 bool flags_writer_begin(s_flags_writer *writer, long index, char const *name)
 {

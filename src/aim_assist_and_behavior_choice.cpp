@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Aim assistance rates targets in a cone around the player's view by angle and distance. The best visible
-   candidate guides the player's turn and can draw shots toward it. AI actors choose a child behavior for
-   each group using tables, timers and requests. The running behaviors form a stack in actor_behavior.cpp. */
+/* Aim assistance rates targets by angle and distance to guide the player's turn and shots.
+   AI actors choose child behaviors using tables, timers and requests. The behavior stack is in actor_behavior.cpp.
+   Start at player_find_aim_target near the end for aiming and actor_behavior_run_decision_step for behavior. */
 #include "collision_flags.h"
 #include "object_kinds.h"
 #include "object_masks_storage.h"
@@ -25,6 +25,7 @@
 #include "actor_behavior_command_script.h"
 #include "bipeds.h"
 #include "actor_behavior.h"
+#include "character_tag_accessors.h"
 #include "command_scripts.h"
 #include "object_queries.h"
 #include "simulation_entity_create.h"
@@ -169,8 +170,8 @@ struct s_definition_view
 	byte unknown8c[0xd4 - 0x8c];
 };
 
-/* A style: the set of behavior types it allows. A command script (style_tag_index), a character's entry for a
-   vehicle (tag_index) and the character itself (at offset 0x20) can each name one. */
+/* A command script, a character's vehicle entry and the character itself can each name a style
+   that limits the allowed behavior types. */
 struct s_type_mask_definition
 {
 	byte unknown00[0x38];
@@ -343,6 +344,7 @@ int __cdecl aim_assist_candidate_compare(s_sort_element const *a, s_sort_element
 	real score_a = a->primary_score;
 	real score_b = b->primary_score;
 
+	// Penalize targets the primary weapon cannot track.
 	if (g_aim_assist_sort_settings)
 	{
 		dword flags = g_aim_assist_sort_settings->flags;
@@ -363,6 +365,7 @@ int __cdecl aim_assist_candidate_compare(s_sort_element const *a, s_sort_element
 		}
 	}
 
+	// Shot assistance takes priority over help turning the view.
 	if (score_a > score_b)
 		return -1;
 	if (score_b > score_a)
@@ -375,6 +378,7 @@ int __cdecl aim_assist_candidate_compare(s_sort_element const *a, s_sort_element
 		return -1;
 	if (b->scaled_score > a->scaled_score)
 		return 1;
+	// Prefer closer targets, then smaller turns, then enemies.
 	if (b->distance > a->distance)
 		return -1;
 	if (a->distance > b->distance)
@@ -426,6 +430,7 @@ short actor_behavior_merge_children(s_action_node **out, s_candidate_list *list,
 	{
 		s_candidate_entry *entry = 0;
 
+		// Only the next class override can claim this position.
 		if (override_index < count)
 		{
 			entry = &list->entries[override_index];
@@ -434,6 +439,7 @@ short actor_behavior_merge_children(s_action_node **out, s_candidate_list *list,
 			case _insertion_first:
 				break;
 			case _insertion_before:
+				// This override blocks itself and all later overrides.
 				entry = 0;
 				break;
 			case _insertion_after:
@@ -463,6 +469,7 @@ short actor_behavior_merge_children(s_action_node **out, s_candidate_list *list,
 		}
 		else
 		{
+			// Later overrides can follow the last original child kept.
 			if (node_index >= node_count)
 				break;
 			out[out_count] = &nodes[node_index];
@@ -513,6 +520,7 @@ short actor_behavior_evaluate_child(long owner_index, short slot_index, long arg
 		s_slot_handler *handler = g_actor_behavior_handler_table[child_slot->type];
 		short evaluation_result;
 
+		// Without a decision from its handler, the child continues.
 		if (handler->evaluate_argument)
 			evaluation_result = handler->evaluate_argument(owner_index, child_slot, argument);
 		else
@@ -525,6 +533,7 @@ short actor_behavior_evaluate_child(long owner_index, short slot_index, long arg
 		}
 		else
 		{
+			// The child stops even if its replacement cannot run.
 			child_slot->state = _slot_stopped;
 			if (ACTION_ID_VALID(evaluation_result))
 			{
@@ -542,6 +551,7 @@ short actor_behavior_evaluate_child(long owner_index, short slot_index, long arg
 			else
 			{
 				slot->child_index = NONE;
+				// An ordinary stop leaves the group free to choose again.
 				if (evaluation_result == g_actor_behavior_result_abort)
 					result = evaluation_result;
 				else
@@ -604,6 +614,7 @@ bool actor_behavior_link_requests(short count, short group_type, s_action_node *
 		result = true;
 		short reset_index;
 
+		// Discard request links left by earlier decisions.
 		for (reset_index = 0; reset_index < count; reset_index++)
 			list[reset_index]->next = 0;
 
@@ -614,6 +625,7 @@ bool actor_behavior_link_requests(short count, short group_type, s_action_node *
 			s_candidate_entry *entry = &g_actor_behavior_requests[row].entries[group_type];
 			s_action_node *node = &entry->node;
 
+			// Requests to go first or last need no match.
 			if (entry->kind == _insertion_first)
 			{
 				behavior_node_insert_after(list[0], node);
@@ -626,6 +638,7 @@ bool actor_behavior_link_requests(short count, short group_type, s_action_node *
 			{
 				short child_index;
 
+				// Only the first matching child gets the request.
 				for (child_index = 0; child_index < count; child_index++)
 				{
 					s_action_node *element = list[child_index];
@@ -811,6 +824,7 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 
 	s_slot_handler *handler = g_actor_behavior_handler_table[id];
 
+	// Respect earlier refusals, the actor's state and its style.
 	if (g_actor_behavior_handler_table[id]->disabled_decision_stamp == g_actor_behavior_decision_stamp ||
 		(g_actor_behavior_state_mask & handler->mask) != g_actor_behavior_state_mask ||
 		!(g_actor_behavior_allowed_types[id >> (long)k_behavior_type_word_shift] &
@@ -821,6 +835,7 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 	short timer = request->timer;
 	s_game_time_globals *time = g_game_time_globals;
 
+	// Timers limit checks to group startup or enforce a delay.
 	if (timer != NONE)
 	{
 		if (timer == _behavior_timer_group_start_tick && context->time == time->game_time)
@@ -839,6 +854,7 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 		}
 	}
 
+	// A trigger proposes another behavior at high priority.
 	if (handler->kind == _behavior_handler_trigger)
 	{
 		short result = ((s_slot_handler_0 *)handler)->query(owner_index, argument);
@@ -858,6 +874,7 @@ void actor_behavior_get_child_priority(long owner_index, s_action_request *reque
 			*out_priority = _behavior_priority_none;
 	}
 
+	// Even a losing child restarts its timer.
 	timer = request->timer;
 	if (timer >= 0 && timer < k_actor_behavior_timer_count)
 		owner->times[timer] = g_game_time_globals->game_time;
@@ -916,11 +933,12 @@ void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 		}
 	}
 
-	byte *character_definition = tags[owner->character_index & 0xffff].bytes;
+	s_character_definition *character_definition = (s_character_definition *)tags[owner->character_index & 0xffff].bytes;
 
-	if (*(long *)(character_definition + 0x20) != NONE)
+	if (character_definition->style_tag_index != NONE)
 	{
-		bit_vector_intersect(result->words, result->words, ((s_type_mask_definition *)tags[*(long *)(character_definition + 0x20) & 0xffff].bytes)->enabled_types, k_slot_type_count);
+		bit_vector_intersect(result->words, result->words,
+			((s_type_mask_definition *)tags[character_definition->style_tag_index & 0xffff].bytes)->enabled_types, k_slot_type_count);
 	}
 }
 
@@ -986,6 +1004,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 		s_slot_handler *handler = g_actor_behavior_handler_table[type];
 		s_slot *current = level < k_behavior_stack_depth ? slot : NULL;
 
+		// Give the parent another choice when this behavior cannot run.
 		if (!ACTION_HANDLER_ENABLED(type))
 		{
 			level--;
@@ -998,6 +1017,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 		}
 		else if (handler->kind == _behavior_handler_action)
 		{
+			// Skip a refused action for the rest of this decision.
 			t_slot_start decision_check = ((s_slot_handler_2 *)handler)->on_decision;
 
 			if (!decision_check || decision_check(actor_index, current))
@@ -1013,6 +1033,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 		}
 		else
 		{
+			// A group can keep its child or choose another.
 			s_slot candidate_slot;
 			memset(&candidate_slot, 0, sizeof(candidate_slot));
 			short choice = ((short (__stdcall *)(long, short, s_slot *))((s_slot_handler_1 *)handler)->choose)(actor_index, level, &candidate_slot);
@@ -1052,6 +1073,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 				continue;
 			}
 
+			// A new child may need a parent higher up.
 			short start_level = actor_behavior_get_insert_level(choice, (s_slot_owner_entry *)owner, level);
 
 			if (start_level != NONE && actor_behavior_start_at_level(actor_index, choice, &candidate_slot, start_level))
@@ -1064,6 +1086,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			(start_level < k_behavior_stack_depth ? &owner->slots[start_level] : NULL)->state = _slot_failed;
 		}
 	}
+	// Request timers advance only after an action accepts.
 	if (started)
 	{
 		actor_behavior_tick_requests(actor_index);
@@ -1095,6 +1118,7 @@ short actor_behavior_choose_best_child(long actor_index, s_action_node **nodes, 
 		short result;
 		short score;
 
+		// Consider requests that precede or replace this child.
 		if (has_requests)
 		{
 			request = nodes[node_index]->next;
@@ -1123,6 +1147,7 @@ short actor_behavior_choose_best_child(long actor_index, s_action_node **nodes, 
 					request = request->next;
 				}
 				while (request);
+				// A replacement also rules out requests after this child.
 				if (replaced)
 					continue;
 			}
@@ -1130,6 +1155,7 @@ short actor_behavior_choose_best_child(long actor_index, s_action_node **nodes, 
 
 		s_action_node *node = nodes[node_index];
 
+		// Stop at the selected behavior before considering later children.
 		if (selected_type == node->type)
 		{
 			slot->child_index = node_index;
@@ -1147,6 +1173,7 @@ short actor_behavior_choose_best_child(long actor_index, s_action_node **nodes, 
 					goto done;
 			}
 		}
+		// Requests after a skipped child still get a turn.
 		for (; request; request = request->next)
 		{
 			actor_behavior_get_child_priority(actor_index, (s_action_request *)request, &result, &score, (s_action_context *)slot, argument);
@@ -1225,9 +1252,9 @@ short actor_behavior_choose_looping(long actor_index, long candidate_slot, short
 	return result;
 }
 
-/* An earlier child needs priority above 1 to override the running child's decision to continue or hand
-   over to another behavior. The caller passes the new slot's address in candidate_slot, so it is read
-   as a long. */
+/* Chooses the next behavior of a group whose children compete by priority. An earlier child needs more than
+   the minimum priority to override the running child's decision to continue or hand over to another behavior.
+   The caller passes the new slot's address in candidate_slot, so it is read as a long. */
 // @retail 0x1a79e0
 short __stdcall actor_behavior_choose_prioritized(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
@@ -1473,6 +1500,7 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom_level, s_aim_assis
 				s_aim_assist_weapon_definition *definition = (s_aim_assist_weapon_definition *)g_tag_instances[WEIGHT_OBJECT_HEADER(weapon_index)->object->definition_index & 0xffff].bytes;
 				if (zoom_level != NONE || !(bool)((definition->flags >> k_weapon_aim_assist_requires_zoom_bit) & 1))
 				{
+					// Zoom narrows the aim angles and extends the ranges.
 					real scale = weapon_zoom_level_to_scale(weapon_index, zoom_level);
 					real inverse_scale = 1.0f / scale;
 					weights->primary_angle = definition->primary_angle * inverse_scale;
@@ -1481,6 +1509,7 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom_level, s_aim_assis
 					weights->scaled_range = definition->scaled_range * scale;
 					real outer_angle = WEIGHT_MAX(definition->outer_angle, definition->primary_angle) * inverse_scale;
 					weights->outer_angle = outer_angle;
+					// An idle lock-on trigger takes precedence over active tracking.
 					weights->flags = 0;
 					weights->maximum_distance = 0.0f;
 					if (weapon_is_ready_to_track(weapon_index))
@@ -1504,6 +1533,7 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom_level, s_aim_assis
 							weights->maximum_distance = weights->primary_range;
 						}
 					}
+					// The second weapon can extend the reach of turn assistance.
 					unit = (s_aim_assist_unit_weapons *)WEIGHT_OBJECT_HEADER(unit_index)->object;
 					short secondary_slot = unit->secondary_weapon_index;
 					if (secondary_slot != NONE && unit->weapons[secondary_slot] != NONE)
@@ -1512,6 +1542,7 @@ bool aim_assist_get_weapon_limits(long unit_index, short zoom_level, s_aim_assis
 						definition = (s_aim_assist_weapon_definition *)g_tag_instances[WEIGHT_OBJECT_HEADER(secondary_index)->object->definition_index & 0xffff].bytes;
 						scale = weapon_zoom_level_to_scale(secondary_index, zoom_level);
 						inverse_scale = 1.0f / scale;
+						// Its shots always use the unzoomed limits.
 						weights->secondary_angle = definition->primary_angle;
 						weights->secondary_range = definition->primary_range;
 						weights->scaled_angle = WEIGHT_MAX(weights->scaled_angle, definition->scaled_angle * inverse_scale);
@@ -1731,6 +1762,7 @@ bool aim_assist_candidate_build(long object_index, bool is_nonhostile, long mark
 	candidate->flags = 0;
 	if (marker_index == NONE)
 	{
+		// Only bipeds supply an aim point without a marker.
 		if (!((1 << object->type) & k_object_biped_flag))
 			goto done;
 		if (!aim_assist_get_biped_point(object_index, origin, direction, &candidate->point))
@@ -1751,6 +1783,7 @@ bool aim_assist_candidate_build(long object_index, bool is_nonhostile, long mark
 	}
 	else
 	{
+		// Two markers stretch the target sphere into a capsule.
 		if (second)
 		{
 			vector3f axis;
@@ -1775,6 +1808,7 @@ bool aim_assist_candidate_build(long object_index, bool is_nonhostile, long mark
 	}
 	if (result)
 	{
+		// Measure the turn from the current aim to that point.
 		vector3d_from_points3d(origin, &candidate->point, &candidate->offset);
 		candidate->direction = candidate->offset;
 		candidate->distance = vector3f_normalize_get_length(&candidate->direction);
@@ -1793,6 +1827,7 @@ done:
 bool aim_assist_candidate_score(s_sort_candidate_view *candidate, s_aim_assist_weapon_limits const *weights, real scale)
 {
 	bool result = true;
+	// Some markers only count when facing the player.
 	if (candidate->maximum_facing_angle > 0.0f)
 	{
 		vector3f reversed_direction;
@@ -1808,6 +1843,7 @@ bool aim_assist_candidate_score(s_sort_candidate_view *candidate, s_aim_assist_w
 	{
 		if (scale != 0.0f)
 		{
+			// Only lock-on rejects the whole target beyond tracking range.
 			if (weights->flags & k_aim_limits_tracking_lock_on_flag)
 			{
 				if (!(candidate->flags & k_candidate_can_lock_on_flag) || candidate->distance >
@@ -1819,6 +1855,7 @@ bool aim_assist_candidate_score(s_sort_candidate_view *candidate, s_aim_assist_w
 				candidate->flags &= ~k_candidate_can_home_flag;
 			if (result)
 			{
+				// Rate each weapon's shots and the player's turn separately.
 				if (!candidate->is_nonhostile)
 				{
 					candidate->score = aim_assist_get_falloff(candidate->angle, weights->primary_angle, candidate->distance, weights->primary_range);
@@ -1829,6 +1866,7 @@ bool aim_assist_candidate_score(s_sort_candidate_view *candidate, s_aim_assist_w
 				}
 				else
 				{
+					// Nonhostile targets require full primary strength but contribute no assistance.
 					real score = aim_assist_get_falloff(candidate->angle, weights->primary_angle, candidate->distance, weights->primary_range);
 					candidate->score = 0.0f;
 					candidate->secondary_score = 0.0f;
@@ -1991,6 +2029,7 @@ long __stdcall aim_assist_collect_candidates(s_aim_assist_weapon_limits const *w
 	if (!(maximum_range > 0.0f && cone_angle > 0.0f))
 		goto done;
 	{
+		// Gather collidable objects from clusters the cone reaches.
 		real cone_sine = sin(cone_angle);
 		real cone_cosine = cos(cone_angle);
 		long cluster_count = structure_flood_from_cone(cluster_index, cone_cosine, origin, direction,
@@ -1998,6 +2037,7 @@ long __stdcall aim_assist_collect_candidates(s_aim_assist_weapon_limits const *w
 		long object_count = objects_find_in_clusters(k_object_partition_colliding_mask,
 			cluster_count, clusters, k_maximum_objects, object_indices);
 
+		// Players riding together add their vehicle only once.
 		s_record_pool_iterator player_iterator;
 		g_object_masks_storage.active = true;
 		player_iterator.data = g_player_records;
@@ -2025,6 +2065,7 @@ long __stdcall aim_assist_collect_candidates(s_aim_assist_weapon_limits const *w
 			}
 		}
 		g_object_masks_storage.active = false;
+		// Look for aim points on these objects and their children.
 		long object_list_index = 0;
 		if (object_count > 0)
 		{
@@ -2074,18 +2115,6 @@ byte aim_assist_line_is_clear(real radius, point3f const *origin, point3f const 
 	return !collision_trace_line(k_collision_sight_line_mask, origin, &sight_line, excluded_root_index, target_root_index, (s_collision_test_result *)&collision);
 }
 
-struct s_leaf_cluster_view
-{
-	short cluster_index;
-	byte field_2[6];
-};
-
-struct s_structure_leaf_table
-{
-	byte field_0[0x30];
-	s_leaf_cluster_view *bsp_leaf_entries;
-};
-
 // Finds the best aiming candidate that nothing hides from the origin; false when there is none.
 // @retail 0x1a5370
 bool __stdcall aim_assist_find_best_target(s_aim_assist_weapon_limits const *weights, point3f const *origin,
@@ -2096,7 +2125,7 @@ bool __stdcall aim_assist_find_best_target(s_aim_assist_weapon_limits const *wei
 	long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)origin);
 	if (leaf_index != NONE)
 	{
-		short origin_cluster = ((s_structure_leaf_table *)g_loaded_level_section)->bsp_leaf_entries[leaf_index].cluster_index;
+		short origin_cluster = g_loaded_level_section->leaves[leaf_index].cluster_index;
 		if (origin_cluster != NONE)
 		{
 			long candidate_count = aim_assist_collect_candidates(weights, origin_cluster, origin, direction, excluded_index, team, candidates);
@@ -2191,6 +2220,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 	aim_target->flags = 0;
 	if (view_type == _camera_view_first_person || view_type == _camera_view_following)
 	{
+		// The player's weapon and zoom determine the search cone.
 		long player_handle = NONE;
 
 		if (user_index != NONE)
@@ -2218,6 +2248,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 			if (user_index != NONE)
 				view_player_handle = g_local_player_assignments->entries[user_index];
 
+			// A vehicle seat can tilt the player's line of sight.
 			s_view_angles const *view_angles = &g_player_control_globals->entries[user_index].angles;
 			real pitch_cosine = (real)cos(view_angles->pitch);
 			s_aim_player *view_player = &((s_aim_player *)g_player_records->data)[view_player_handle & 0xffff];
@@ -2229,6 +2260,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 			if (view_player->unit_index != NONE)
 				unit_seat_transform_look_vector(view_player->unit_index, &aim_direction);
 
+			// The best visible target supplies both weapons' scores.
 			s_sort_candidate_view candidate;
 
 			if (aim_assist_find_best_target(&weights, camera_position, &aim_direction, excluded_index, player->team, &candidate))
@@ -2241,6 +2273,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 					turn_rates->k = 0.0f;
 #endif
 
+				// Follow the target's motion relative to the player.
 				vector3f own_velocity;
 				vector3f target_velocity;
 
@@ -2252,6 +2285,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 
 				vector3d_from_points3d((point3f const *)&own_velocity, (point3f const *)&target_velocity, &relative_velocity);
 
+				// Turn assistance stops when the target is overhead or underfoot.
 				real planar_distance_squared = offset->i * offset->i + offset->j * offset->j;
 
 				if (planar_distance_squared > k_minimum_aim_planar_distance_squared)
@@ -2269,6 +2303,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 					turn_rates->i = 0.0f;
 					turn_rates->j = 0.0f;
 				}
+				// Keep nonhostile targets even when neither shot gets assistance.
 				if (aim_target->primary_score > 0.0f || aim_target->secondary_score > 0.0f || candidate.is_nonhostile)
 				{
 					aim_target->object_index = candidate.object_index;

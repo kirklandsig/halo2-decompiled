@@ -4,7 +4,6 @@
 // The free functions compute them on each call. Each query marks its start and end when the timing
 // buffer has room.
 #include "havok_segment_closest_points.h"
-#include "havok_capsule_endpoints.h"
 #include "havok_shape_type_names.h"
 #include "havok_agent_queries.h"
 #include "array_construction.h"
@@ -41,15 +40,8 @@ static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {
 // corner indices: the corner before a corner at [i], and after it at [i + 2]
 static const signed char g_havok_triangle_neighbor_table[5] = {2, 0, 1, 2, 0};
 
-// three axes and a position
-struct s_havok_capsule_triangle_frame
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
 // Converts a local point to the coordinate system in which the frame is defined.
-inline __m128 havok_capsule_triangle_place_point(s_havok_capsule_triangle_frame const *frame, __m128 const *point)
+inline __m128 havok_capsule_triangle_place_point(c_query_transform const *frame, __m128 const *point)
 {
 	__m128 local_point = *point;
 	__m128 z = _mm_add_ps(_mm_mul_ps(frame->axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), frame->position);
@@ -63,7 +55,7 @@ struct s_havok_capsule_triangle_placement
 {
 	__m128 field_0;
 	__m128 field_10;
-	s_havok_capsule_triangle_frame frame;
+	c_query_transform frame;
 };
 
 // Like s_havok_capsule_query_triangle, but the same view also reads a capsule's two endpoints.
@@ -83,14 +75,6 @@ struct s_havok_capsule_triangle_body
 	long key;
 	s_havok_capsule_triangle_placement const *placement;
 	s_havok_capsule_triangle_body const *parent;
-};
-
-// The settings of a query. A contact counts while its separation is below the tolerance.
-struct s_havok_capsule_triangle_input
-{
-	long field_0;
-	long field_4;
-	float tolerance;
 };
 
 // takes the pairs a query finds
@@ -197,7 +181,6 @@ struct s_havok_capsule_triangle_candidate
 struct s_havok_capsule_segment_contact;
 struct s_havok_capsule_segment_body;
 
-
 // Finds up to two contacts between capsule_body and triangle_body. Always supply three slots.
 // Each point includes the triangle's radius.
 // The normal points out from the triangle and negative separation means overlap.
@@ -211,7 +194,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 	__m128 direction;
 	// Transform both shapes into world space and build the triangle's edge and face planes.
 	{
-		s_havok_capsule_triangle_frame const *frame = &((s_havok_capsule_triangle_body const *)capsule_body)->placement->frame;
+		c_query_transform const *frame = &((s_havok_capsule_triangle_body const *)capsule_body)->placement->frame;
 		__m128 const *end = capsule->vertices;
 		__m128 *placed = ends;
 		for (int count = k_capsule_endpoint_count; count != 0; count--)
@@ -223,7 +206,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 	}
 	{
 		__m128 const *corner = triangle->vertices;
-		s_havok_capsule_triangle_frame const *frame = &((s_havok_capsule_triangle_body const *)triangle_body)->placement->frame;
+		c_query_transform const *frame = &((s_havok_capsule_triangle_body const *)triangle_body)->placement->frame;
 		__m128 *placed = corners;
 		for (int count = k_triangle_corner_count; count != 0; count--)
 		{
@@ -241,7 +224,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 	heights[0] = _mm_sub_ps(ends[0], corners[0]);
 	heights[1] = _mm_sub_ps(ends[1], corners[0]);
 	{
-		s_havok_capsule_triangle_frame const *frame = (s_havok_capsule_triangle_frame const *)&planes;
+		c_query_transform const *frame = (c_query_transform const *)&planes;
 		__m128 *height = heights;
 		for (int count = k_capsule_endpoint_count; count != 0; count--)
 		{
@@ -250,7 +233,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 		}
 	}
 	float const radius = capsule->radius + triangle->radius;
-	float const reach = radius + ((s_havok_capsule_triangle_input const *)input)->tolerance;
+	float const reach = radius + ((s_havok_contact_query_input const *)input)->tolerance;
 	// Unused slots keep the largest float or the tolerance itself. Callers test for strictly less.
 	contacts[0].point(3) = k_float_max;
 	contacts[1].point(3) = k_float_max;
@@ -372,7 +355,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 			if (edges_as_segments)
 			{
 				// each edge that both ends lie outside of, taken as a segment with the triangle's radius
-				float const tolerance = ((s_havok_capsule_triangle_input const *)input)->tolerance;
+				float const tolerance = ((s_havok_contact_query_input const *)input)->tolerance;
 				contacts[0].point(3) = tolerance;
 				contacts[1].point(3) = tolerance;
 				contacts[2].point(3) = tolerance;
@@ -552,7 +535,7 @@ void c_havok_capsule_triangle_update::havok_capsule_triangle_agent_update(void c
 	havok_capsule_triangle_find_contacts(capsule_body, triangle_body, input, &agent->measures, _outside_edge_mode_segments, points);
 	for (int i = 0; i < k_capsule_triangle_contact_count; i++)
 	{
-		if (points[i].point(3) < ((s_havok_capsule_triangle_input const *)input)->tolerance)
+		if (points[i].point(3) < ((s_havok_contact_query_input const *)input)->tolerance)
 		{
 			if (agent->ids[i] == k_havok_contact_id_none)
 			{
@@ -591,7 +574,7 @@ __forceinline bool havok_capsule_triangle_get_closest(void const *capsule_body, 
 	havok_capsule_triangle_find_contacts(capsule_body, triangle_body, input, measures, _outside_edge_mode_closest, contacts);
 	if (contacts[0].point(3) < contacts[1].point(3))
 	{
-		if (contacts[0].point(3) < ((s_havok_capsule_triangle_input const *)input)->tolerance)
+		if (contacts[0].point(3) < ((s_havok_contact_query_input const *)input)->tolerance)
 		{
 			out->point = contacts[0].point.value;
 			out->normal = contacts[0].normal.value;
@@ -599,7 +582,7 @@ __forceinline bool havok_capsule_triangle_get_closest(void const *capsule_body, 
 		}
 		return false;
 	}
-	if (contacts[1].point(3) < ((s_havok_capsule_triangle_input const *)input)->tolerance)
+	if (contacts[1].point(3) < ((s_havok_contact_query_input const *)input)->tolerance)
 	{
 		out->point = contacts[1].point.value;
 		out->normal = contacts[1].normal.value;

@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Updates the sound layer and the blend of 13 named channels on each tick. The unit also uses this
-   code to reset its overlay channels and check which animations are playing. */
+/* Updates the unit's sound layer and channel blend on each tick, resets overlays and checks which
+   animations are playing. Also reads the node flags for animated positions. Start at
+   unit_animation_advance_channels in unit_animation_control.cpp for the two layer updates. */
 
 #include "unit_animation_layers.h"
 #include "unit_animation_access.h"
@@ -208,9 +209,8 @@ static inline void sound_animation_key_read(s_sound_animation_curves const *curv
 	}
 }
 
-// Curve n weights frame n of the periodic animation. After blending with the previous sample,
-// keep up to twelve curves with the largest absolute weights.
-// Missing or unsupported data leaves the previous weights in place.
+// Samples the sound curves at time in seconds and blends their frame weights with the previous sample.
+// Keeps the largest absolute weights. Missing or unsupported data leaves the previous weights in place.
 // The loop over curves assumes the sound has at most k_lipsync_curve_limit channels.
 // @retail 0x10de40
 void unit_animation_sound_curves_blend(s_sound_animation_curve_set *set, s_unit_animation_periodic_layer *layer,
@@ -421,8 +421,8 @@ void unit_animation_channel_blend_set(long object_index, short channel, real tar
 	}
 }
 
-// Each tick applies the elapsed fraction of the blend to the weights left by the previous tick.
-// Returns false when no blend is running.
+// Advances the blend toward the selected channel by one tick. Applies the elapsed fraction of the
+// blend to the weights left by the previous tick. Returns false when no blend is running.
 // @retail 0x10eaf0
 bool unit_animation_channel_blend_update(long object_index)
 {
@@ -496,7 +496,7 @@ bool unit_animation_channel_blend_active(long object_index)
 // Like animation_node_sampling.cpp, round each set of node bits up to whole dwords.
 #define NODE_FLAGS_SIZE(node_count) ((((node_count) + 0x1F) >> 3) & ~3)
 
-// The animated position bits follow the animated rotation bits.
+// Returns the bits that tell which nodes have animated positions. They follow the animated rotation bits.
 // @retail 0x10ee70
 byte *s_animation_data::get_animated_position_flags()
 {

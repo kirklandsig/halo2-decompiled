@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* Restricts a shadow pass to one caster and its receivers. For a scene in the interface, supplies the
-   lights and objects to draw and removes the level geometry. */
+/* Adjusts the lists from a visibility query before drawing. A shadow pass keeps one caster and its
+   receivers. A scene in the interface gets its own lights and objects and drops the level geometry. */
 
 #include "base_definitions.h"
 #include "object_tag_definitions.h"

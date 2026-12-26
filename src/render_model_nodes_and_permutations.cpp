@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Nodes describe the pose. Each region selects at most one visible permutation, which can
-// change with damage or with a state flag on the object.
+// Finds model nodes by name, supplies their default pose and builds their matrices. Chooses which permutation
+// each region of an object shows and updates the choice when damage or a state flag changes.
+// Start at render_model_choose_permutations and object_change_region_permutations, at the end.
 
 #include "model_tag.h"
 #include "render_model_tag.h"
@@ -27,7 +28,7 @@ enum
 
 static inline s_model_tag_view *model_get_tag(long model_index)
 {
-	return (s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
+	return (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 }
 
 // The noinline declarations keep these lookups as calls in the original compiler.
@@ -120,7 +121,7 @@ __declspec(noinline) void *model_get_render_model(long model_index);
 // @retail 0x16ddf0
 void *model_get_render_model(long model_index)
 {
-	return g_tag_instances[model_get_tag(model_index)->render_model_index & k_model_tag_index_mask].bytes;
+	return g_tag_instances[model_get_tag(model_index)->render_model_index & k_tag_index_mask].bytes;
 }
 
 /* Uses the given position and axes as the parent transform for the root's local pose.
@@ -356,7 +357,7 @@ static inline void permutation_choice_add_default(s_permutation_choice *choice, 
 void render_model_choose_permutations(long model_index, long variant_index, char *permutation_indices,
 	s_region_permutation_choice *region_choices, dword fixed_region_mask)
 {
-	s_model_tag_view *definition = (s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
+	s_model_tag_view *definition = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 	long region_index;
 
 	// Clear both the visible selection and the state used for later changes.
@@ -384,7 +385,7 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 			if (model_index != NONE && variant_index != NONE && region_index != NONE)
 			{
 				// Keep the separate tag read for the original load order.
-				variant_region_index = ((s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes)->
+				variant_region_index = ((s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes)->
 					variants[variant_index].region_indices[region_index];
 			}
 			if (variant_region_index != NONE)
@@ -440,14 +441,15 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 
 __declspec(noinline) void effect_parameters_initialize(s_effect_parameters *parameters);
 
-// Return whether any selected region matched, even after dropping the requested flags.
-// A region filter of NONE selects all regions. A damage state of NONE keeps each region at its current damage level.
+// Changes the permutations of the selected regions to suit the requested damage state and flags.
+// Returns true if any region matches, even after dropping the flags. A region filter of NONE selects all regions.
+// A damage state of NONE keeps each region at its current damage level. Only force allows a lower level.
 // @retail 0x16d660
 bool object_change_region_permutations(long object_index, long model_index, long variant_index, long region_filter,
 	long damage_state, bool force, long bit_index, short bit_mask, char *permutation_indices,
 	s_region_permutation_choice *region_choices)
 {
-	s_model_tag_view *definition = (s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
+	s_model_tag_view *definition = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 	bool result = false;
 	long region_index;
 
@@ -493,7 +495,7 @@ bool object_change_region_permutations(long object_index, long model_index, long
 			if (model_index != NONE && variant_index != NONE && region_index != NONE)
 			{
 				// Keep the separate tag read for the original load order.
-				variant_region_index = ((s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes)->
+				variant_region_index = ((s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes)->
 					variants[variant_index].region_indices[region_index];
 			}
 			count = 0;

@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Lights objects from the level's baked lighting: finds the surface under or around an object, samples its
-   colors and normal at that point (or the sky's lights), and builds the lights the object is drawn with. Also
-   holds the walk over the units attached to a unit, and a few small helpers for units. */
+/* Samples nearby surfaces or the sky and builds the lights the renderer draws an object with.
+   Start at object_lighting_sample_environment and object_lighting_build_record. Also looks up bitmap
+   textures, walks the units attached to a unit and holds helpers for unit aim, animation and weapons. */
 #include "angles.h"
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -80,6 +80,7 @@ long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f cons
 			real strength = 0.0f;
 			if (sky->light_count > 0)
 			{
+				// Power affects the color but never scales a light's direction.
 				for (long i = 0; i < sky->light_count; ++i)
 				{
 					s_sky_light *light = TABLE_ENTRY(s_sky_light, sky->lights, i);
@@ -105,6 +106,7 @@ long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f cons
 						}
 					}
 				}
+				// The ray tests whether the sky lights reach this point.
 				vector3f_normalize_get_length(&direction);
 				vector3f ray;
 				vector3f_scale(&direction, 100.0f, &ray);
@@ -120,6 +122,7 @@ long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f cons
 				direction.i = direction.j = direction.k = -1.0f;
 				vector3f_normalize_get_length(&direction);
 			}
+			// The sky lights a gray surface in the sample.
 			sample->surface_color = 0xff555555;
 			sample->direction = direction;
 			if (color.red < 0.0f)
@@ -249,6 +252,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 {
 	bool result = false;
 
+	// The root's own riders come first.
 	if (iterator->root == iterator->current)
 	{
 		while (iterator->next != NONE)
@@ -267,6 +271,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 		}
 		if (!result)
 		{
+			// A second pass finds units supplied by the model variant.
 			long index = OBJECT_FROM_INDEX(iterator->root)->first_child_index;
 			while (index != NONE)
 			{
@@ -284,6 +289,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 		}
 	}
 
+	// Each of those units can carry riders of its own.
 	if (iterator->root != iterator->current)
 	{
 		while (iterator->current != NONE)
@@ -469,8 +475,9 @@ struct s_rgb24
 	byte r, g, b;
 };
 
-// Sets the color stream's byte offsets to the first vertex of the instance or of the selected model section.
-// An instance has one run of vertices, an object one per section. Returns null if the colors are unavailable.
+// Finds the stream of baked vertex colors or returns null if the colors are unavailable. Sets its byte offsets
+// to the first vertex of the instance or of the selected model section. An instance has one run of vertices,
+// an object one per section.
 // @retail 0xd35a0
 s_geometry_stream *lightmap_get_vertex_color_block(long index, s_level_lightmap *lightmap, bool instance, long section_index)
 {
@@ -565,6 +572,7 @@ void lightmap_interpolate_uv(s_draw_geometry *geometry, long triangle_index, rea
 		s_geometry_stream const *stream = geometry->streams + i;
 		s_geometry_stream const *found;
 
+		// The first matching stream determines how coordinates are stored.
 		do
 		{
 			found = stream;
@@ -580,6 +588,7 @@ void lightmap_interpolate_uv(s_draw_geometry *geometry, long triangle_index, rea
 		}
 		while (i < geometry->stream_count);
 
+		// The weights u and v belong to corners B and C.
 		s_triangle *triangle = (s_triangle *)geometry->indices + triangle_index;
 
 		if (!is_packed)
@@ -599,6 +608,7 @@ void lightmap_interpolate_uv(s_draw_geometry *geometry, long triangle_index, rea
 			byte *data = found->description.data;
 			point2f a, b, c;
 
+			// Packed coordinates expand to the range from -1 to 1.
 			unpack_point(data, triangle->a, &a);
 			unpack_point(data, triangle->b, &b);
 			unpack_point(data, triangle->c, &c);
@@ -724,6 +734,7 @@ bool surface_interpolate_mesh_color(s_draw_geometry *geometry, long triangle_ind
 		s_geometry_stream const *found;
 		color3f a, b, c;
 
+		// Each corner's color occupies four bytes or three when packed.
 		do
 		{
 			found = stream;
@@ -767,6 +778,7 @@ bool surface_interpolate_mesh_color(s_draw_geometry *geometry, long triangle_ind
 			c.blue = (real)pc.b * (1.0f / 255.0f);
 		}
 
+		// The point's position sets each corner's share of the color.
 		out->red = (c.red - a.red) * v + (b.red - a.red) * u + a.red;
 		out->green = (c.green - a.green) * v + (b.green - a.green) * u + a.green;
 		out->blue = (c.blue - a.blue) * v + (b.blue - a.blue) * u + a.blue;
@@ -854,10 +866,9 @@ extern vector3f const g_surface_lighting_ray_table[5] =
 };
 extern vector3f const g_surface_lighting_default_ray = { 0.0f, 0.0f, -10.0f };
 
-// Try rays in order until a sample returns something other than _light_sample_without_surface.
-// Besides level geometry, the rays can hit scenery and machines. hits_objects admits other object types
-// with lightmap models too. The trace ignores object_index. Returns an e_light_sample_result.
-// A surface that skips lightmapping can count as sampled without changing the sample.
+// Traces rays from a point to sample the light on a surface. Only _light_sample_without_surface tries another
+// ray. The rays ignore object_index and can hit level geometry, scenery and machines. hits_objects admits other
+// types with lightmap models too. A surface that skips lightmapping can count as sampled without changing the sample.
 // @retail 0xd2a50
 long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool hits_objects, s_light_sample *sample,
 	long supplied_direction, point3f const *point)
@@ -1320,6 +1331,7 @@ long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, 
 				bitmap_get_full_texture((s_bitmap_view *)bitmap);
 			if (bitmap)
 			{
+				// Without a texture, the bitmap's own pixels can still supply color.
 				if (!bitmap_get_texture_at_bias(bitmap, 0.0f))
 				{
 					if (!((s_bitmap_element *)bitmap)->base_address)
@@ -1334,6 +1346,7 @@ long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, 
 					result = _light_sample_taken;
 				else
 				{
+					// A smaller texture can stand in while full resolution loads.
 					bitmap_request_full_texture(bitmap);
 					if (bitmap_from_surface((D3DSurface *)bitmap_get_texture_at_bias(bitmap, 0.0f), temporary))
 					{
@@ -1344,6 +1357,7 @@ long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, 
 						bitmap = NULL;
 				}
 			}
+			// Some lightmaps store a palette index at each pixel.
 			if (result != _light_sample_not_loaded && bitmap)
 			{
 				point2f uv = { u, v };
@@ -1438,7 +1452,7 @@ bool lightmap_sample_triangle(s_structure_lightmap_triangle const *triangle, col
 				bitmap_index = entry->bitmap_index;
 			}
 
-			color3f color = *(color3f *)g_color_rgb_gray;
+			color3f color = *g_color_rgb_gray;
 			lightmap_interpolate_uv(geometry, triangle->triangle_index, triangle->u, triangle->v, &u, &v);
 			if (lightmap_sample_bitmap(0, bitmap_index, palette_index, u, v, &color) == _light_sample_taken)
 			{
@@ -1585,7 +1599,7 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sam
 		if (section_index != NONE)
 		{
 			s_render_model_tag_view *definition =
-				(s_render_model_tag_view *)g_tag_instances[triangle->render_model_index & k_model_tag_index_mask].bytes;
+				(s_render_model_tag_view *)g_tag_instances[triangle->render_model_index & k_tag_index_mask].bytes;
 			s_draw_geometry *geometry = TABLE_ENTRY(s_model_section_record, definition->sections, section_index)->geometry;
 			word const *corners = geometry->indices + triangle->first_index;
 			// Only light transfer changes the return code. Mesh colors alone can fill the sample while the result

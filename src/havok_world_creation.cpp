@@ -120,11 +120,11 @@ void havok_world_create()
  c_havok_bsp_collision_filter *filter = new c_havok_bsp_collision_filter;
  s_havok_world_settings settings;
  settings.gravity_vector.m_quad = _mm_setzero_ps();
- real const *bsp_bounds = (real const *)((byte *)g_loaded_level_section + 0x1ec);
+ s_structure_bsp_tag const *level = g_loaded_level_section;
  hkVector4 padding;
  padding.set(64.0f, 64.0f, 64.0f);
- settings.bounds_minimum.set(bsp_bounds[0], bsp_bounds[1], bsp_bounds[2]);
- settings.bounds_maximum.set(bsp_bounds[3], bsp_bounds[4], bsp_bounds[5]);
+ settings.bounds_minimum.set(level->physics_lower.x, level->physics_lower.y, level->physics_lower.z);
+ settings.bounds_maximum.set(level->physics_upper.x, level->physics_upper.y, level->physics_upper.z);
  settings.bounds_minimum.m_quad = _mm_sub_ps(settings.bounds_minimum.m_quad, padding.m_quad);
  settings.bounds_maximum.m_quad = _mm_add_ps(settings.bounds_maximum.m_quad, padding.m_quad);
  settings.solver_error_scale = 0.6f;

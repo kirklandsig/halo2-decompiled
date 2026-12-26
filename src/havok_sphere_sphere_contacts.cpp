@@ -33,7 +33,7 @@ struct s_havok_sphere_update_results
 // The contact lies halfway between the two surfaces along the line of centres.
 // If the owner returns 0xffff for a new contact, the agent discards the result.
 // @retail 0x2efe60
-void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body, s_havok_sphere_contact_input const *input, s_havok_sphere_update_results *results)
+void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body, s_havok_contact_query_input const *input, s_havok_sphere_update_results *results)
 {
 	havok_timer_try_append("TtSphereSphere");
 	s_havok_sphere_contact_shape const *a_shape = first_body->shape;
@@ -45,11 +45,13 @@ void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_contact_body con
 	float distance_squared;
 	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
 		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	// A small gap can still count as contact.
 	float const reach = input->tolerance + b_shape->radius + a_shape->radius;
 	if (distance_squared < reach * reach)
 	{
 		s_havok_sphere_kept_contact &contact = results->contacts->next_slot();
 		float gap;
+		// Distinct centres give the direction from the second to the first.
 		if (distance_squared > 0.0f)
 		{
 			float inverse = 1.0f / (float)sqrt(distance_squared);
@@ -65,6 +67,7 @@ void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_contact_body con
 		__m128 along = _mm_set_ss(gap * 0.5f + b_shape->radius);
 		contact.position = _mm_add_ps(b_position, _mm_mul_ps(_mm_shuffle_ps(along, along, 0), contact.normal));
 		contact.position_and_distance[3] = gap;
+		// The same ID follows the contact as the spheres move.
 		if (id == k_havok_contact_id_none)
 		{
 			id = owner->add_contact(first_body, second_body, input, &contact);

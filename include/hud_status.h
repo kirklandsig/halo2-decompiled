@@ -386,6 +386,7 @@ struct s_new_hud_globals
 	short quantity; /* Starts at NONE. The shader reads this divided by 64. */
 	bool is_visible;
 	/* Both flags start true on a new map. */
+	/* The game never reads either flag. */
 	bool unknown1d3;
 	bool unknown1d4;
 	byte unknown1d5[0x1d8 - 0x1d5];

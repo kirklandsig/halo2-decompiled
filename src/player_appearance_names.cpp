@@ -27,6 +27,7 @@ long player_color_get_string_id(s_player_color color)
 	return result;
 }
 
+// Returns the string id for an entry in the emblem list. The list starts with the names of the player colors.
 // These lookups take the address of the byte index to keep it on the stack.
 // @retail 0x14990f
 long player_emblem_list_get_string_id(byte index)
@@ -76,7 +77,8 @@ long player_emblem_foreground_get_string_id(byte index)
 	return result;
 }
 
-/* The foreground limit admits indices 32 through 63, past the end of this 32-entry table. */
+/* Returns the string id for an emblem background. The range check uses the foreground limit,
+   so it admits indices past the end of the shorter background table. */
 // @retail 0x149da5
 long player_emblem_background_get_string_id(byte index)
 {

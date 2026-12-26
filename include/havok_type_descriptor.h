@@ -42,17 +42,17 @@ struct s_havok_type_member
 CHECK_SIZE(s_havok_type_member, 16);
 
 struct s_havok_descriptor_own_type;
-struct s_havok_type_descriptor_block;
+struct s_havok_block_header;
 
 /* Returns the block with its recorded size if construction fails. */
-void __cdecl havok_type_descriptor_free_block(s_havok_type_descriptor_block *object);
+void __cdecl havok_type_descriptor_free_block(s_havok_block_header *object);
 
 /* The descriptor shares its lists with the settings record. Items and members have separate indices.
    Each list starts with inherited entries in order from the root, followed by this type's own entries. */
 class c_havok_type_descriptor : public c_havok_typed_reference_base
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_type_descriptor_tag, s_havok_type_descriptor_block,
+	REFERENCED_NEW_WITH_RELEASE(k_havok_type_descriptor_tag, s_havok_block_header,
 		havok_type_descriptor_free_block)
 
 	/* Requires a name. Returns its full byte length and terminates the copy only if size exceeds that length. */

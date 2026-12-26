@@ -22,6 +22,7 @@ enum e_hopper_statistic
 
 class c_session_listing;
 struct s_session_id;
+struct s_match_player_rating_collection;
 
 /* When the party should advertise, copies a changed listing ID or clears it for an inactive listing. */
 void __fastcall session_listing_store_id(c_session_listing *listing);
@@ -52,7 +53,7 @@ void __fastcall matchmaking_statistics_update(void);
 /* Pass the results starting at g_game_results.valid, or NULL to report without statistics.
    An unknown hopper, a different game ID or a missing local machine also gives an empty report.
    Failure to start the report ends the round. */
-void __fastcall online_round_report_results(byte *results);
+void __fastcall online_round_report_results(s_match_player_rating_collection *results);
 
 /* While signed in, polls registration and reporting and requests an extension after each third
    of the registration period. Reports an empty result when the round must end early. */

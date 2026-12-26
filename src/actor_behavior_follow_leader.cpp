@@ -83,8 +83,8 @@ bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Return both radii squared. The leader proximity bonus starts falling at the inner radius,
-// 10 units or 4 when both are on foot. Catch-up starts beyond the outer radius, half as far again.
+// Gives the squared distances to the leader at which the proximity bonus starts falling and beyond
+// which the actor tries to catch up. Both distances are shorter when both are on foot.
 // @retail 0x1b0710
 void actor_follow_squared_distances(long actor_index, long object_index, real *distance_squared, real *maximum_distance_squared)
 {

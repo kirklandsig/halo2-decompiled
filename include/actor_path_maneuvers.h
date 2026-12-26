@@ -50,16 +50,6 @@ enum
 
 struct s_pathfinding_data;
 
-/* Evasion and ramming read the pathfinding block of the current structure BSP, if present. */
-struct s_evasion_structure
-{
-	byte unknown00[0xc4];
-	long pathfinding_count;
-	s_pathfinding_data *pathfinding;
-};
-CHECK_OFFSET(s_evasion_structure, pathfinding_count, 0xc4);
-CHECK_OFFSET(s_evasion_structure, pathfinding, 0xc8);
-
 struct point2f;
 struct s_path_trace_result;
 union vector3f;

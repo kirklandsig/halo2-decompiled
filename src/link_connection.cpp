@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* A connection exchanges sequence numbers with another machine, then shares each packet
-   among its streams and simulation clients. The owner controls when to send and how much
-   data fits. A timeout or a client request can close the connection. */
+/* A connection exchanges sequence numbers with another machine, then shares each packet among its streams
+   and simulation clients. The owner controls when to send and how much data fits. A timeout or a client
+   request can close the connection. Start at link_connection_update, at the end. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -146,8 +146,8 @@ bool link_connection_flags_valid(dword flags)
 	return valid;
 }
 
-/* Only an established connection tells the peer why it closed. The replacement
-   close reason suppresses that notice. */
+/* Closes the connection, removes its route and records the reason.
+   Only an established connection tells the peer why it closed, and replacement suppresses that notice. */
 // @retail 0x88650
 void link_connection_close(s_link_connection *connection, long reason)
 {
@@ -323,6 +323,7 @@ void link_connection_send_acknowledge(s_link_connection *connection, bool first_
 	}
 }
 
+// Records the peer's sequence number on the first handshake and answers the connection request.
 // A connection with a message stream waits for a packet acknowledgement before becoming established.
 // @retail 0x88360
 void link_connection_establish(s_link_connection *connection, long remote_sequence)
@@ -503,6 +504,7 @@ bool link_connection_next_client(s_link_connection *connection, s_connection_cli
 	return iterator->index != NONE;
 }
 
+// Reports packet delivery and loss to the connection's clients and owner.
 // Delivery confirms the connection. An early delivery gets a second notification in send order.
 // @retail 0x88db0
 void link_connection_update_acknowledgement_stream(s_link_connection *connection)

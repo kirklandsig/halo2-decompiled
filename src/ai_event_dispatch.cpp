@@ -44,7 +44,7 @@ dword *ai_event_get_audible_clusters(short cluster_index)
 {
 	if (cluster_index != g_ai_event_audible_source_cluster)
 	{
-		s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
+		s_structure_bsp_tag *bsp = g_loaded_level_section;
 		short listener_cluster;
 
 		memset(g_ai_event_audible_clusters, 0, (long)sizeof(dword) *
@@ -62,8 +62,9 @@ dword *ai_event_get_audible_clusters(short cluster_index)
 	return g_ai_event_audible_clusters;
 }
 
-// The listener must receive updates, have a cluster in the loaded structure and differ from the source.
-// A NULL clusters mask skips only the mask test. The actor still has to hear the sound.
+// Tests whether an actor can hear the event. The listener must receive updates, have a cluster in
+// the loaded structure and differ from the source. A NULL clusters mask skips only the mask test.
+// The actor still has to hear the sound.
 // @retail 0x1fba10
 bool ai_event_actor_can_hear(long actor_index, long source_index, s_location const *location,
 	s_ai_unit_event const *event, dword const *clusters, point3f const *point)
@@ -86,6 +87,7 @@ bool ai_event_actor_can_hear(long actor_index, long source_index, s_location con
 	return result;
 }
 
+// Has an actor react to a message and returns whether it handled the message.
 // The hostility test uses the listener's own team on both sides.
 // Two message types count as handled without changing the actor.
 // @retail 0x1fc160
@@ -150,6 +152,7 @@ void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 	}
 }
 
+// Has an awake actor in the loaded structure react to an event unless its squad is deaf.
 // Deaf squads ignore even unfiltered messages. A projectile impact alone causes no reaction here.
 // @retail 0x1fbff0
 void ai_event_deliver_to_actor(long actor_index, long source_index, long object_index, long prop_ref_index,
@@ -162,6 +165,7 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 
 	if (*prop_reference != NONE)
 		node = prop_ref_get(*prop_reference);
+	// Deaf squads ignore even messages that bypass the hearing test.
 	bool blocked = false;
 	if (actor->squad_index != NONE)
 	{
@@ -186,6 +190,7 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 				observation->has_perception_update = true;
 				if (tracking)
 					tracking->object_priority = k_prop_high_priority;
+				// A stronger event keeps its own timer.
 				short *recent_event_type = &node->recent_event_type;
 				if (*recent_event_type == NONE || *recent_event_type <= _prop_event_fired)
 				{
@@ -193,6 +198,7 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 					node->event_remaining_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
 				}
 			}
+			// Gunfire ends a close approach even without a known shooter.
 			actor_on_hearing_gunfire(actor_index, *prop_reference, source_index);
 			break;
 		case _ai_stimulus_projectile_impact:
@@ -207,9 +213,9 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 	}
 }
 
+// Delivers an event to awake members of a clump, optionally testing their hearing. If the clump has
+// a prop for the source, only actors with a reference to it qualify, and none if the prop is ignored.
 // Team incidents go straight to the allegiance system, before any hearing test.
-// For other events, visit the actors with a reference to the source prop, even if they
-// have yet to notice it. With no such prop, visit the whole clump.
 // @retail 0x1fbe00
 void __stdcall ai_event_notify_clump(long clump_index, long source_index, long object_index,
 	bool test_hearing, dword const *clusters, s_ai_unit_event const *event)
@@ -278,14 +284,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 	}
 }
 
-/* The iterator skips all clumps while the AI is inactive. */
-struct s_clump_walk
-{
-	s_data_datum_iterator iterator;
-	long clump_index;
-};
-
-static inline void clump_walk_begin(s_clump_walk *iterator)
+static inline void clump_walk_begin(s_clump_datum_walk *iterator)
 {
 	if (g_ai_shared_state->active)
 	{
@@ -295,7 +294,7 @@ static inline void clump_walk_begin(s_clump_walk *iterator)
 	}
 }
 
-static inline s_clump *clump_walk_step(s_clump_walk *iterator)
+static inline s_clump *clump_walk_step(s_clump_datum_walk *iterator)
 {
 	s_clump *clump = NULL;
 
@@ -374,7 +373,7 @@ void __stdcall ai_event_dispatch(long actor_index, long source_object_index, sho
 	else if (dispatch_mode >= _ai_dispatch_nearby_nonhostile)
 	{
 		// Allow for members up to one clump radius beyond the center.
-		s_clump_walk iterator;
+		s_clump_datum_walk iterator;
 		s_clump *clump;
 
 		clump_walk_begin(&iterator);

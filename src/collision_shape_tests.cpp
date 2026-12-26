@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
-/* Tests points and lines against a collection of collision shapes: spheres, cylinders and prisms. The file
-   also places particle emitters and reads a few of their settings. */
+/* Tests points and lines against a collection of collision shapes: spheres, cylinders and prisms.
+   Start at collision_find_deepest_penetration for points or collision_trace_shapes for lines.
+   The file also places particle emitters and reads a few of their settings. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -31,8 +32,9 @@ PRIVATE void prism_project(real const *point, short axis, byte side, point2f *ou
 	out->y = point[g_projection_axis_order_table[side + axis * (long)k_prism_projection_side_count][1]];
 }
 
-// Includes the flat ends but excludes the curved side. Depth and the tangent plane refer to the curved
-// side. Within 0.0001 of the axis the normal defaults to straight up and depth is the full radius.
+// Tells whether a point lies inside the cylinder, including its flat ends but excluding its curved side.
+// Depth and the tangent plane refer to the curved side. Near the axis the normal defaults to straight up
+// and depth is the full radius.
 // @retail 0x245bd0
 bool collision_point_is_in_cylinder(
 	point3f const *point,
@@ -88,8 +90,8 @@ PRIVATE inline real shape_cross2d(point2f const *first, point2f const *second)
 	return first->x * second->y - first->y * second->x;
 }
 
-// The base and polygon edges count as inside. The outer face itself is excluded.
-// A hit returns the outer plane and the depth below it.
+// Tells whether a point lies inside the prism. The base and polygon edges count as inside, but the outer
+// face itself is excluded. A hit returns the outer plane and the depth below it.
 // @retail 0x245d80
 bool collision_point_is_in_prism(
 	s_prism_shape const *prism,
@@ -260,8 +262,8 @@ PRIVATE inline real shape_dot_reverse(vector3f const *first, vector3f const *sec
 	return first->k * second->k + first->j * second->j + first->i * second->i;
 }
 
-// A start inside or on the sphere counts immediately. The normal points from the center toward the hit,
-// with straight up as the fallback when that distance is less than 0.0001.
+// Finds the first hit on a sphere as a fraction of the segment. A start inside or on the sphere counts
+// immediately. The normal points from the center toward the hit and defaults to straight up near the center.
 // @retail 0x2461a0
 bool collision_trace_sphere(
 	s_sphere_shape const *sphere,
@@ -321,8 +323,9 @@ bool collision_trace_sphere(
 	return result;
 }
 
-// A segment parallel to the axis misses if the denominator rounds to zero. Even for entry through an end, the normal points
-// radially outward. At less than 0.0001 from the axis it defaults to positive X.
+// Finds the first hit on a cylinder as a fraction of the segment. A segment parallel to the axis misses
+// if the denominator rounds to zero. Even for entry through an end, the normal points radially outward
+// and defaults to positive X near the axis.
 // @retail 0x246360
 bool collision_trace_cylinder(
 	vector3f const *direction,

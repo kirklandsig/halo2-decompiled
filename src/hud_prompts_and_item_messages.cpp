@@ -1,6 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
 /* The HUD offers actions for nearby objects, suggests a weapon change and reports pickups.
-   Each local view draws its own prompts, messages and markers. */
+   Each local view draws its own prompts, messages and markers.
+   Start at hud_draw_for_current_player, near the end. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -78,7 +79,8 @@ void __stdcall hud_message_item_announce_single(long definition_index, long loca
 	}
 }
 
-/* Ammunition pickups add the number of rounds the weapon receives. */
+/* Adds the quantity picked up to the player's item message and selects the singular or plural text.
+   Ammunition pickups add the number of rounds the weapon receives. */
 // @retail 0x191ec4
 void __stdcall hud_message_item_announce_quantity(long local_player_index, long definition_index, short count)
 {
@@ -396,6 +398,7 @@ void hud_update_action_prompt(long user_index)
 				}
 				else
 				{
+					// With no hand action flagged, the pickup prompt stays silent.
 					message = *(long *)(definition + offsetof(s_item_definition, pickup_prompt));
 					has_sound = false;
 				}
@@ -404,6 +407,7 @@ void hud_update_action_prompt(long user_index)
 			}
 			else
 			{
+				// The main hand determines which offhand prompt appears.
 				if (flags & k_interaction_pickup_flag)
 				{
 					message = *(long *)(definition + offsetof(s_item_definition, pickup_or_second_hand_prompt));
@@ -460,7 +464,7 @@ void hud_draw_teammate_marker(long player_index)
 			bitmap_tag_get_sequence_bitmap(interface_globals_tag_at(_interface_tag_teammate_marker), 0, 0);
 		if (bitmap_request_texture((s_bitmap_view *)bitmap, 0.0f))
 		{
-			s_bitmap_screen_position screen;
+			short_point2d screen;
 			screen.x = (short)(real_to_long(projected.x) - g_render_view_storage.camera.left);
 			screen.y = (short)(real_to_long(projected.y) - g_render_view_storage.camera.top);
 			real fraction = 1.0f - ((-transformed.z - g_render_view_storage.camera.near_distance) *
@@ -478,8 +482,9 @@ void hud_draw_teammate_marker(long player_index)
 	}
 }
 
-// draw_items updates the prompt in any view. Only first person or following views with a unit draw markers.
-// draw_messages draws the prompt with the messages. The new HUD checks its own visibility.
+// Draws the HUD for the current local view. draw_items updates the prompt in any view, but only first person
+// or following views with a unit draw markers. draw_messages draws the prompt with the messages.
+// The new HUD checks its own visibility.
 // @retail 0x1917eb
 void hud_draw_for_current_player(void)
 {

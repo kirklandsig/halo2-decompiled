@@ -40,7 +40,8 @@ void __stdcall network_link_on_transport_startup(long unused)
 	}
 }
 
-// The link drops all routes but can leave some connections open. The observer stops controlling bandwidth.
+// Closes the network link and stops the observer's bandwidth control when the transport shuts down.
+// The link drops all routes but can leave some connections open.
 // @retail 0x8e0b0 standard
 void __stdcall network_link_on_transport_shutdown(long unused)
 {

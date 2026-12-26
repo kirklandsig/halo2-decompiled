@@ -43,7 +43,8 @@ void c_havok_placed_query_shape::havok_query_shape_get_description(s_havok_place
 	description->transform.translation = transform.translation;
 }
 
-// The shape must belong to a world. Its collision tolerance expands the bounds for the broad phase.
+// Sets the query shape's pose and updates its bounds and overlaps in the broad phase.
+// The shape must belong to a world, whose collision tolerance expands the bounds.
 // @retail 0x3126f0
 void c_havok_placed_query_shape::query_shape_set_transform(hkTransform const &transform)
 {
@@ -56,7 +57,8 @@ void c_havok_placed_query_shape::query_shape_set_transform(hkTransform const &tr
 	self->havok_volume_update_overlaps(&bounds);
 }
 
-// The shape must belong to a world. The bounds include its collision tolerance.
+// Computes the query shape's bounds at its current pose. The shape must belong to a world,
+// whose collision tolerance expands the bounds.
 // @retail 0x312760
 void c_havok_placed_query_shape::havok_query_shape_get_bounds(s_havok_query_volume_bounds *bounds_out) const
 {

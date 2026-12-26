@@ -25,6 +25,7 @@ class c_havok_triangle_capsule_agent;
 struct s_havok_capsule_query_triangle;
 class c_havok_capsule_triangle_agent;
 
+// Registers the collision handlers for a capsule and a triangle in either order with the dispatcher.
 // The triangle-first handlers exchange the shapes and turn the results back.
 // With the capsule first, the dispatcher can use the ordinary pair cast.
 // @retail 0x2f7a70

@@ -4,6 +4,7 @@
 #include "havok_capsule_triangle.h"
 #include "havok_capsule_triangle_creation.h"
 
+// Creates the collision agent for a capsule and a triangle, in that order.
 // The agent caches the inverse edge lengths, twice the triangle's area and its reciprocal.
 // contact_manager assigns and reclaims the pair's contact IDs.
 // @retail 0x2f42f0

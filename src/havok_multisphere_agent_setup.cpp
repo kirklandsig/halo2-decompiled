@@ -7,7 +7,8 @@
 #include "havok_growable_array.h"
 
 // @retail 0x2e8a40
-c_havok_multisphere_agent::c_havok_multisphere_agent(s_havok_child_query_body const *multisphere_body, s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *manager) : c_havok_agent_base(manager)
+c_havok_multisphere_agent::c_havok_multisphere_agent(s_havok_transform_agent_side const *multisphere_body,
+	s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *manager) : c_havok_agent_base(manager)
 {
 	s_havok_entry_storage &array = agents;
 	s_havok_multisphere const *shape = (s_havok_multisphere const *)multisphere_body->shape;
@@ -16,7 +17,7 @@ c_havok_multisphere_agent::c_havok_multisphere_agent(s_havok_child_query_body co
 	if (capacity < count)
 		havok_array_set_capacity(&array, count >= capacity * 2 ? count : capacity * 2, sizeof(s_havok_sphere_entry));
 	c_havok_sphere_shape sphere(0.0f);
-	s_havok_transform_agent_placement placement(*(s_havok_transform_agent_placement const *)multisphere_body->placement);
+	s_havok_transform_agent_placement placement(*multisphere_body->placement);
 	s_havok_sphere_body child(multisphere_body, &placement);
 	__m128 const *point = shape->spheres;
 	for (long i = 0; i < count; ++point, ++i)
@@ -24,9 +25,8 @@ c_havok_multisphere_agent::c_havok_multisphere_agent(s_havok_child_query_body co
 		__m128 rotated;
 		havok_rotate(rotated, placement.transform, *point);
 		// Each centre is relative to the parent body, so translations never accumulate between spheres.
-		havok_set_add(placement.transform.columns[3],
-			((s_havok_transform_agent_placement const *)multisphere_body->placement)->transform.columns[3], rotated);
-		sphere.radius = ((float const *)point)[3];
+		havok_set_add(placement.transform.columns[3], multisphere_body->placement->transform.columns[3], rotated);
+		sphere.radius = point->m128_f32[3];
 		child.shape = &sphere;
 		child.key = i;
 		s_havok_dispatch *table = *input;

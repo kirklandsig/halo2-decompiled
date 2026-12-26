@@ -41,13 +41,6 @@ __forceinline void havok_welder_mark_time(char const *label)
 	}
 }
 
-struct s_havok_weld_placement
-{
-	__m128 field_0;
-	__m128 field_10;
-	c_query_transform transform;
-};
-
 // A wrapper stores its child in the fourth word.
 class c_havok_weld_shape
 {
@@ -76,7 +69,7 @@ struct s_havok_weld_body
 {
 	c_havok_weld_shape const *shape;
 	long key;
-	s_havok_weld_placement const *placement;
+	s_havok_query_placement const *placement;
 	s_havok_weld_body const *parent;
 
 	s_havok_weld_body() {}
@@ -115,11 +108,11 @@ public:
 	virtual void slot_1() {}
 	virtual void slot_2() {}
 	virtual void slot_3() {}
-	virtual void slot_4(void const *first_body, void const *second_body, void const *input, void *collector) {}
+	virtual void process_contacts(void const *first_body, void const *second_body, void const *input, void *collector) {}
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual s_havok_contact_found_flag slot_8(void const *first_body, void const *second_body, void const *input, s_havok_convex_part_contact *contact) { return false; }
+	virtual s_havok_contact_found_flag find_contact(void const *first_body, void const *second_body, void const *input, s_havok_convex_part_contact *contact) { return false; }
 
 	char unknown4[0x11];
 	char second_vertex_count;
@@ -211,7 +204,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 			{
 				c_havok_weld_part_agent *agent = entry->agent;
 				s_havok_convex_part_contact contact;
-				s_havok_contact_found_flag const found = agent->slot_8(first_body, &part, input, &contact);
+				s_havok_contact_found_flag const found = agent->find_contact(first_body, &part, input, &contact);
 				welded.havok_weld_entry_append();
 				welded.data[welded.size - 1].agent = agent;
 				long const key = entry->key;
@@ -235,7 +228,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 			}
 			else
 			{
-				entry->agent->slot_4(first_body, &part, input, collector);
+				entry->agent->process_contacts(first_body, &part, input, collector);
 			}
 		}
 	}

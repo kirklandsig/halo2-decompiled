@@ -4,6 +4,7 @@
 #define HAVOK_GRID_SWEEP_H
 
 #include "layout_checks.h"
+#include "havok_query_transform.h"
 #include <xmmintrin.h>
 
 struct s_havok_sweep_grid;
@@ -67,12 +68,6 @@ struct s_havok_grid_sweep_state
 	long values[1];
 };
 
-struct s_havok_grid_sweep_segment
-{
-	__m128 start;
-	__m128 end;
-};
-
 struct s_havok_sweep_grid_basis;
 struct s_havok_sweep_hit_limit;
 struct s_havok_tree_cast_input;
@@ -92,7 +87,7 @@ public:
 	s_havok_tree_cast_input const *input;
 
 	float cell_scale() const { return world_units_per_grid_unit; }
-	void havok_grid_walk_sweep_cells(s_havok_grid_sweep_state *walk, char const *cells, s_havok_grid_sweep_segment const *segment);
+	void havok_grid_walk_sweep_cells(s_havok_grid_sweep_state *walk, char const *cells, s_havok_segment const *segment);
 };
 
 CHECK_SIZE(c_havok_grid_sweep_traversal, 0x30);

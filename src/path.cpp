@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The path search explores sectors in order of estimated cost and turns the route into a few
-   steps an actor follows. An optional repeller raises the cost of nearby segments. */
+   steps an actor follows. An optional repeller raises the cost of nearby segments.
+   Start at path_search_run for the search and path_finalize_actor_route for the steps. */
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "path.h"
@@ -113,15 +114,6 @@ struct s_path_destination_view
 	real destination_radius;
 };
 
-// An ordinary crossing saves the edge index with type NONE. A special move saves
-// the surface index and its type so the actor can reconstruct the transition.
-struct s_path_link_target
-{
-	short type;
-	short unknown02;
-	long index;
-};
-
 /* A node of the search: a sector, the point where the path enters it and the costs so far. The table is
    hashed by node_index, the sector. s_path_node_heap_view in path.h begins at heap_index instead. */
 struct s_path_node_key_view
@@ -163,27 +155,6 @@ struct s_path_lookup_view
 CHECK_OFFSET(s_path_search_state, last_node_heap_index, 0x110ac);
 CHECK_OFFSET(s_path_lookup_view, heap_count, offsetof(s_path_search_state, heap_count));
 CHECK_OFFSET(s_path_lookup_view, hash_table, 0x120b6);
-
-// Reconstruction copies link targets here for later attempts.
-struct s_path_location_entry_view
-{
-	short link_type;
-	short unknown02;
-	long edge_or_surface_index;
-};
-
-CHECK_SIZE(s_path_location_entry_view, sizeof(s_path_link_target));
-
-/* Each set link bit excludes its saved link. The bit after the last link lets avoidance retry
-   without destructible obstacles in the blocking group. */
-struct s_path_location_view
-{
-	short exclusion_mask;
-	short entry_count;
-	s_path_location_entry_view entries[k_path_saved_link_count];
-};
-
-CHECK_SIZE(s_path_location_view, sizeof(s_path_location));
 
 /* A link gives the next sector and the segment along which the search can enter it. */
 struct s_path_link_view
@@ -258,7 +229,7 @@ struct s_path_result_view
 	long blocking_object_index;
 	short obstacle_action;
 	bool is_goal_obstructed;
-	s_path_location_view location;
+	s_path_location location;
 };
 CHECK_OFFSET(s_path_result_view, path_entries, 0x30);
 CHECK_SIZE(s_path_result_view, 0xc4);
@@ -272,7 +243,7 @@ PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path
 
 PRIVATE void path_heap_sift_up(s_path_search_state *state, short index);
 PRIVATE void path_heap_push(s_path_search_state *state, short node_index, short cost);
-// The original compiler must keep sampling out of line in path_estimate_distance.
+// Sampling stays out of line in path_estimate_distance to match the original's code.
 PRIVATE __declspec(noinline) void path_repeller_sample_segment(point3f const *repeller,
 	point3f const *start, point3f const *end, point3f *out);
 
@@ -303,12 +274,12 @@ void path_source_configure_influence(s_path_source *source, point3f const *point
 // @retail 0x270600
 PRIVATE bool path_location_has_blocked_edge(long edge_index, s_path_location const *location)
 {
-	s_path_location_view const *view = (s_path_location_view const *)location;
+	s_path_location const *view = location;
 	bool result = false;
 	for (short i = 0; i < view->entry_count; i++)
 	{
-		if (view->entries[i].link_type == NONE &&
-			view->entries[i].edge_or_surface_index == edge_index && (view->exclusion_mask & (1 << i)))
+		if (view->saved_links[i].type == NONE &&
+			view->saved_links[i].index == edge_index && (view->exclusion_mask & (1 << i)))
 		{
 			result = true;
 			break;
@@ -455,7 +426,7 @@ bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target 
 PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,
 	s_actor_point_entry *steps, bool *complete_out, short *link_count_out,
-	s_path_location_entry_view *links, short maximum_links)
+	s_path_link_target *links, short maximum_links)
 {
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
 	s_path_input_view const *input = (s_path_input_view *)&state->source;
@@ -472,7 +443,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 		edge_indices[i] = NONE;
 		steps[i].type = NONE;
 		steps[i].surface_index = NONE;
-		steps[i].unknown02 = 0;
+		steps[i].unused_step_value = 0;
 	}
 
 	// Walk parents back to the start, saving excludable links and filling steps in route order.
@@ -524,8 +495,6 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 				s_path_node_key_view *parent = &lookup->nodes[node->parent];
 				steps[node->depth - 1].type = node->target.type;
 				steps[node->depth - 1].surface_index = (short)node->target.index;
-				// The end goes into the reserved step. The start replaces this node's entry point
-				// so the next pass through the loop copies it into the parent's step.
 				// The end goes into the reserved step. The start replaces this node's entry point
 				// so the next pass through the loop copies it into the parent's step.
 				path_build_transition_endpoints(actor_index, &node->entry_point, state, (s_pathfinding_data *)state->pathfinding,
@@ -638,10 +607,10 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 	s_path_closest_view const *closest = (s_path_closest_view *)state;
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
 	result->has_valid_path = false;
-	result->location = *(s_path_location_view *)&state->location;
+	result->location = state->location;
 	result->is_goal_obstructed = false;
 
-	// Pick the goal sector if reached, or the closest fallback point strictly inside the goal radius.
+	// The search prefers the goal sector to a fallback point inside the goal radius.
 	if (destination->destination_valid)
 	{
 		short index = path_find_search_node(state, destination->destination_node_index);
@@ -660,10 +629,10 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 		}
 		if (index != NONE)
 		{
-			// Smooth the reconstructed route into at most four steps.
+			// Smoothing reduces the route to at most four steps.
 			s_actor_point_entry reconstructed_route[k_path_reconstructed_maximum_steps],
 				simplified_route[k_actor_path_step_count], final_steps[k_actor_path_step_count];
-			s_path_location_entry_view links[k_path_maximum_collected_links];
+			s_path_link_target links[k_path_maximum_collected_links];
 			short smoothed_count = 0, final_count = 0, link_count = 0;
 			bool complete = true, success = true;
 			short raw_count = path_reconstruct_steps(actor_index, state, result, index, k_path_reconstructed_maximum_steps,
@@ -684,13 +653,13 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 				if (!force_avoidance && result->location.exclusion_mask > 0)
 					force_avoidance = (result->location.exclusion_mask / (1 << (byte)result->location.entry_count)) % 2 == 1;
 				success = avoidance_build_path_steps(actor_index, state, smoothed_count, simplified_route, force_avoidance,
-					&final_count, final_steps, &complete, &object_index, &obstacle_action, &result->is_goal_obstructed);
+					&final_count, final_steps, &complete, &object_index, (short *)&obstacle_action, &result->is_goal_obstructed);
 				if (success)
 				{
 					result->blocking_object_index = object_index;
 					result->obstacle_action = (short)obstacle_action;
 
-					// Give the actor a short chance to shoot through the obstruction.
+					// The actor gets a short chance to shoot through the obstruction.
 					if (object_index != NONE && actor_index != NONE && (short)obstacle_action == _obstacle_shoot)
 					{
 						real duration = (real)g_game_time_globals->ticks_per_second * k_shoot_obstacle_request_seconds;
@@ -708,17 +677,17 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 				}
 			}
 
-			// With no exclusions yet, save the first, last and middle links among the eligible
-			// links collected in reverse order (up to ten).
+			// With no exclusions, the actor saves the first, last and middle links from the
+			// eligible links collected in reverse order (up to ten).
 			if (result->location.exclusion_mask == 0)
 			{
-				s_path_location_view *location = &result->location;
+				s_path_location *location = &result->location;
 				if (link_count > 0)
-					location->entries[0] = links[0];
+					location->saved_links[0] = links[0];
 				if (link_count > 1)
-					location->entries[1] = links[link_count - 1];
+					location->saved_links[1] = links[link_count - 1];
 				if (link_count > 2)
-					location->entries[2] = links[link_count / 2];
+					location->saved_links[2] = links[link_count / 2];
 				location->entry_count = link_count < 0 ? 0 :
 					link_count > k_path_saved_link_count ? k_path_saved_link_count : link_count;
 			}
@@ -959,7 +928,7 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 	s_path_destination_view *destination = (s_path_destination_view *)state;
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
 	s_path_closest_view *closest = (s_path_closest_view *)state;
-	s_path_location_view *location = (s_path_location_view *)&state->location;
+	s_path_location *location = &state->location;
 	real radius = k_path_minimum_clearance_radius > input->radius ? k_path_minimum_clearance_radius : input->radius;
 	// The no-goal return value stays in memory across the search loop to match the original's code.
 	bool volatile result = true;
@@ -1010,8 +979,8 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 				for (short j = 0; j < location->entry_count; ++j)
 				{
 					if ((location->exclusion_mask & (1 << j)) &&
-						link->target.type == location->entries[j].link_type &&
-						link->target.index == location->entries[j].edge_or_surface_index)
+						link->target.type == location->saved_links[j].type &&
+						link->target.index == location->saved_links[j].index)
 					{
 						blocked = true;
 						break;
@@ -1186,7 +1155,8 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 	return result;
 }
 
-// Slot zero is unused. At the limit the node stays in the hash table without a heap entry.
+// Adds a node to the heap of open nodes in order of cost. If the heap is full, the node stays
+// in the hash table without a heap entry.
 // @retail 0x271fd0
 PRIVATE void path_heap_push(s_path_search_state *state, short node_index, short cost)
 {
@@ -1212,7 +1182,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 	long node_index = node->node_index;
 	short output_index = node->entry_point.output_index;
 
-	// Visit special exits first. The settings select allowed surface types by bit.
+	// Special exits come first. The settings select allowed surface types by bit.
 	short surface_index = nodes[node_index].first_surface;
 	if (pathfinding->surface_count > 0 && surface_index != NONE)
 	{
@@ -1230,8 +1200,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 				{
 				case _path_surface_edge:
 				{
-					// For an ordinary edge these two words must be read together as one index.
-					long edge_index = *(long const *)&surface->edge_index_words;
+					long edge_index = surface->edge_index;
 					s_path_edge_view const *edge = (s_path_edge_view const *)&pathfinding->edges[edge_index];
 					word next_node = edge->nodes[node_index != edge->nodes[1]];
 					if ((long)next_node != NONE && next_node != (word)NONE)
@@ -1514,9 +1483,9 @@ static inline real squared_length_kij(vector3f const *vector)
 	return sum;
 }
 
-// The repeller adds its full weight at the center, falling to zero at its radius.
-// distance_out gets the distance, or FLT_MAX at or beyond the radius. The projection has the same
-// reversed sign as in path_repeller_sample_segment. The end is treated as a world point.
+// Returns the repeller's weight for the segment's cost, falling from full weight at the center to zero
+// at the radius. distance_out gets the distance, or FLT_MAX at or beyond the radius. The end is a world
+// point and the projection has the same reversed sign as in path_repeller_sample_segment.
 // @retail 0x272810
 PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path_node_position const *start,
 	point3f const *end, real *distance_out)

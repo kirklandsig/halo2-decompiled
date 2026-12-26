@@ -1,4 +1,5 @@
-// A stiff spring description starts at zero rest length. Setting the anchors measures their distance.
+// The component joint builder sets a stiff spring's anchors on two rigid bodies.
+// Their initial distance in world space gives the spring its first rest length.
 #include "base_definitions.h"
 #include "havok_components.h"
 #include "havok_query_transform.h"

@@ -1,7 +1,7 @@
 // @flags /O1 /Ob1 /arch:SSE /Gr
-/* Each local player has an action prompt, a queue of four messages and a timed event line.
-   The players share the tutorial, timed message and countdown. This file also dispatches
-   widget events to registered delegates. */
+/* Each local player has an action prompt, a message queue and a timed event line. The players share
+   the tutorial, timed message and countdown. This file also dispatches widget events to registered delegates.
+   Start at hud_draw_player_messages, at the end. */
 
 #include "hud_status.h"
 #include "game_time_conversion.h"
@@ -79,7 +79,7 @@ enum { k_timed_hud_element_type = 1 };
 struct s_hud_tag_data
 {
 	byte unknown00[0xc];
-	word (*flags)[1];
+	byte (*flags)[sizeof(word)];
 	byte unknown10[4];
 	s_hud_element *elements;
 };
@@ -176,7 +176,7 @@ void hud_start_timed_message(short message_index)
 		s_hud_tag_data *data = (s_hud_tag_data *)g_tag_instances[tag_index & 0xffff].bytes;
 		s_hud_element *element = data->elements + message_index;
 
-		if (element->type == k_timed_hud_element_type && *(byte *)(data->flags + element->flag_index) == 0)
+		if (element->type == k_timed_hud_element_type && data->flags[element->flag_index][0] == 0)
 		{
 			s_hud_globals_definition *settings = g_hud_tag_settings;
 			s_hud_state *hud = g_hud_state;
@@ -227,8 +227,8 @@ void hud_timer_set_paused(bool is_paused)
 	}
 }
 
-// Enabling a prompt clears its old text. Changes in visibility made here stay recorded
-// until a message is added to the queue.
+// Shows or hides a local player's action prompt. Enabling it clears its old text.
+// Changes in visibility made here stay recorded until a message is added to the queue.
 // @retail 0x24c98c
 void hud_prompt_set_visible(long local_player_index, bool is_visible)
 {
@@ -253,8 +253,9 @@ static inline s_hud_player *hud_player_get(long player_index)
 	return &g_hud_state->players[player_index];
 }
 
-// A change of key restarts the flash. Sound requires the previous key to have been NONE
-// for over a quarter second. Hiding a prompt alone does not clear its key.
+// Sets the text of a local player's action prompt and makes it visible. A change of key restarts the flash.
+// Sound requires the previous key to have been NONE for over a quarter second.
+// Hiding a prompt alone does not clear its key.
 // @retail 0x24ca1d
 void hud_prompt_set_text(long local_player_index, word const *text, long prompt_key, long sound_tag_index)
 {
@@ -539,7 +540,7 @@ void hud_draw_player_messages(long local_player_index)
 		long line_height = font_table_entry_line_spacing(font);
 		point2f origin;
 		short top;
-		s_widget_point position;
+		short_point2d position;
 		short_rectangle2d bounds;
 		short_rectangle2d text_bounds;
 		word text[k_hud_message_text_length];
@@ -586,16 +587,16 @@ void hud_draw_player_messages(long local_player_index)
 			}
 			else
 			{
-				unpack_color3f(g_hud_tag_settings->message_color, (color3f *)&color.red);
+				unpack_color3f(g_hud_tag_settings->message_color, &color.rgb);
 				color.alpha = 1.0f;
 			}
 
 			// The player's marker color and HUD opacity replace the colors selected above.
-			*(s_color_bits *)&color.red = *player_get_marker_color(local_player_index);
+			color.rgb = player_get_marker_color(local_player_index)->rgb;
 			color.alpha = new_hud_get_opacity(local_player_index);
 			long fade_ticks = g_game_time_globals->ticks_per_second / k_prompt_quiet_fraction;
 			color3f const *black = (color3f *)g_color_rgb_black;
-			*(color3f *)&shadow_color.red = *black;
+			shadow_color.rgb = *black;
 			shadow_color.alpha = color.alpha;
 
 			/* A new prompt flashes white and swells for a quarter of a second. */
@@ -673,7 +674,7 @@ void hud_draw_player_messages(long local_player_index)
 
 			real age = (real)(game_time - message->time) * g_game_time_globals->seconds_per_tick;
 
-			*(s_color_bits *)&color.red = *player_get_marker_color(local_player_index);
+			color.rgb = player_get_marker_color(local_player_index)->rgb;
 			color.alpha = new_hud_get_opacity(local_player_index);
 			color4f const *shadow = (color4f *)g_color_argb_black;
 			shadow_color = *shadow;
@@ -734,7 +735,7 @@ void hud_draw_player_messages(long local_player_index)
 		long game_time = g_game_time_globals->game_time;
 		long status_top =
 			g_render_view_storage.camera.safe_area.bottom - g_render_view_storage.camera.top - k_event_line_bottom_offset;
-		*(s_color_bits *)&color.red = *player_get_marker_color(local_player_index);
+		color.rgb = player_get_marker_color(local_player_index)->rgb;
 		bounds.left = g_render_view_storage.camera.safe_area.left - g_render_view_storage.camera.left;
 		bounds.right = g_render_view_storage.camera.safe_area.right - g_render_view_storage.camera.left;
 		bounds.bottom = status_top + line_height * k_message_box_line_count;
@@ -758,7 +759,7 @@ void hud_draw_player_messages(long local_player_index)
 		bounds.bottom += k_status_line_offset;
 		status_top += k_status_line_offset;
 		bounds.top = status_top;
-		*(s_color_bits *)&color.red = *player_get_marker_color(local_player_index);
+		color.rgb = player_get_marker_color(local_player_index)->rgb;
 		color.alpha = new_hud_get_opacity(local_player_index);
 		shadow_color.alpha = new_hud_get_opacity(local_player_index);
 

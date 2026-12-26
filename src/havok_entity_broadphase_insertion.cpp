@@ -24,13 +24,7 @@ struct s_havok_insertion_motion
 	char transform[0x40];
 };
 
-struct s_havok_new_collision_pair
-{
-	long first;
-	long second;
-};
-
-HAVOK_GROWABLE_ARRAY(s_havok_added_pair_array, s_havok_new_collision_pair);
+HAVOK_GROWABLE_ARRAY(s_havok_added_pair_array, s_havok_overlap_pair);
 
 // The insertion pass reads the links in s_havok_island_pair_queue as pairs of longs.
 struct s_havok_island_pending_additions
@@ -98,7 +92,7 @@ void c_havok_entity_inserter::havok_broadphase_insert_entity(s_havok_world_entit
 	c_havok_broadphase_insertion_shape *const shape = collidable->get_shape();
 	float const tolerance_value = tolerance->value;
 	shape->get_bounds(collidable->motion->transform, tolerance_value * 0.5f, &bounds);
-	pair_finder->slot_1(&collidable->handle, &bounds, &added);
+	pair_finder->havok_sweep_add_box(&collidable->handle, &bounds, &added);
 	if (added.size > 0)
 	{
 		if (member->immovable())
@@ -113,7 +107,7 @@ void c_havok_entity_inserter::havok_broadphase_insert_entity(s_havok_world_entit
 			{
 				s_havok_island_pending_additions *group = (s_havok_island_pending_additions *)recorder.values.data[i];
 				((c_havok_island_pair_collector *)group)->havok_island_update_pairs(
-					(s_havok_stack_pair_entry *)group->pending.data, group->pending_count(), 0, 0);
+					(s_havok_overlap_pair *)group->pending.data, group->pending_count(), 0, 0);
 				group->pending.resize(0);
 			}
 		}

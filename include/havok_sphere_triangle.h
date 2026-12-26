@@ -9,6 +9,7 @@
 #include "havok_shape_type_names.h"
 #include <xmmintrin.h>
 #include "havok_triangle_distance_queries.h"
+#include "havok_query_transform.h"
 
 // Both shapes supply a radius. Only the triangle supplies corners.
 struct s_havok_sphere_triangle_test_shape
@@ -18,32 +19,12 @@ struct s_havok_sphere_triangle_test_shape
 	__m128 corners[k_havok_triangle_corner_count];
 };
 
-struct s_havok_sphere_triangle_test_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
-struct s_havok_sphere_triangle_test_placement
-{
-	__m128 field_0;
-	__m128 field_10;
-	s_havok_sphere_triangle_test_transform transform;
-};
-
 struct s_havok_sphere_triangle_test_body
 {
 	s_havok_sphere_triangle_test_shape const *shape;
 	long key;
-	s_havok_sphere_triangle_test_placement const *placement;
+	s_havok_query_placement const *placement;
 	s_havok_sphere_triangle_test_body const *parent;
-};
-
-struct s_havok_sphere_triangle_test_input
-{
-	void *dispatcher;
-	void *filter;
-	float tolerance;
 };
 
 /* The sphere agent reads the corners in the triangle frame. */

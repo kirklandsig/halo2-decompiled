@@ -98,9 +98,9 @@ public:
 	virtual ~c_havok_volume_pair_notifier();
 
 	/* Tells each volume about the new pair without checking for a duplicate. */
-	virtual void slot_1(void const *overlap);
+	virtual void pair_added(void const *overlap);
 	/* Reports removal even if a listener refused the body on entry. */
-	virtual void slot_2(void const *overlap);
+	virtual void pair_removed(void const *overlap);
 };
 
 class c_havok_overlap_query_volume;

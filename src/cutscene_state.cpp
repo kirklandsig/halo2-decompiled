@@ -120,6 +120,7 @@ void cutscene_update(void)
 	if (state)
 	{
 		s_scenario_titles_view *scenario = (s_scenario_titles_view *)g_scenario;
+		// The same fade controls bar height and opacity.
 		if (state->shows_letterbox || state->letterbox_fade > 0.0f)
 		{
 			real fade;
@@ -144,6 +145,7 @@ void cutscene_update(void)
 			state->letterbox_fade = fade;
 		}
 
+		// Delayed titles count up from negative ticks.
 		s_title_state *title = state->titles;
 		long count = k_cutscene_title_slot_count;
 		do
@@ -154,6 +156,7 @@ void cutscene_update(void)
 			{
 				s_cutscene_title_definition *definition = &scenario->titles[index];
 				title->ticks++;
+				// Free the slot when the title finishes fading out.
 				real duration = definition->fade_out_time + definition->fade_out_start_time;
 				if (title->ticks * game_time->seconds_per_tick >= duration)
 				{
@@ -244,8 +247,8 @@ static inline s_player_slot_view *subtitle_slot_get(long index)
 	return index != NONE ? (s_player_slot_view *)&g_player_slots[index] : NULL;
 }
 
-// One signed-in player is enough. On always requests subtitles. Default requests them when the
-// game and map languages differ. The map language defaults to English.
+// Returns whether any signed-in player wants subtitles. On always requests them. Default requests them
+// when the game and map languages differ. The map language defaults to English.
 // get_current_language initializes g_game_language if it is still NONE.
 // @retail 0x13cbf0
 bool cutscene_subtitles_are_wanted(void)

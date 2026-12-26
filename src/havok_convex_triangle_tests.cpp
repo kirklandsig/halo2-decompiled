@@ -66,10 +66,9 @@ inline __m128 havok_convex_segment_lerp(__m128 const &from, __m128 const &to, __
 	return _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_vector_ones, fraction), from), _mm_mul_ps(fraction, to));
 }
 
-// Bits 0, 1 and 2 test the edges opposite corners 0, 1 and 2. A mask of 7 means the point projects
-// inside the triangle. Always replace the saved edge dots. If requested, save the normal
-// and reverse an enclosing triangle whose normal
-// points against the vector from a[0] to b[0].
+// Returns a mask of the triangle edges that enclose the projected point, with each bit opposite its corner.
+// Always replaces the saved edge dots. If requested, saves the normal and reverses an enclosing triangle
+// whose normal points against the vector from a[0] to b[0].
 // @retail 0x303360
 int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient)
 {

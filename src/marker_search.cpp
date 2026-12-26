@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Search scenario markers in table order. Flag goals have a base and a goal number.
-   Teleporters pair an entrance and exit by marker number. */
+/* The game rules and teleporters search the scenario's markers in table order.
+   Flag goals have a base and a goal number. Teleporters pair an entrance and exit by marker number. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -10,9 +10,9 @@
 #include "fullscreen_passes.h"
 #include "marker_accessors.h"
 
-/* Each key of NONE acts as a wildcard. With a point, a nonnegative radius limits the 3D distance
-   and a positive height limits the vertical distance. The search returns the number of indices
-   stored, up to maximum_count. */
+/* Finds scenario markers by type, team and number and returns the count of indices stored, up to maximum_count.
+   NONE accepts any value for that key. With a point, a nonnegative radius limits the 3D distance
+   and a positive height limits the vertical distance. */
 // @retail 0x19ec40
 long marker_find_matching(
 	point3f const *point,

@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* Scripts place the camera at a scenario point, pan between points, play an animation or look through
    a unit's eyes. This file starts the first three modes and turns all four into camera observer commands.
-   camera_scripting_view.cpp supplies the first-person unit and field of view controls. */
+   It also finds the camera's cluster and requests resources for camera points and animation frames.
+   camera_scripting_view.cpp supplies the first-person unit and field of view controls.
+   Start at camera_scripting_on_director_update, at the end. */
 
 #include "object_kinds.h"
 #include "projection_storage.h"
@@ -65,9 +67,9 @@ static inline void camera_cross3f(vector3f const *a, vector3f const *b, vector3f
 	out->k = k;
 }
 
-// Start and end rates are multiples of the peak rate. A value of 1 needs no speed change at that end.
-// The peak rate scales the pan to cover the full distance. The function returns false and leaves the
-// profile invalid if the rounded total duration is under one tick or twice the unscaled distance is at most 0.001.
+// Builds a speed profile for a camera pan from its duration, acceleration and deceleration times and end rates.
+// Start and end rates are multiples of the peak rate needed to cover the full distance.
+// Returns false and leaves the profile invalid if the rounded duration or unscaled distance is too small.
 // @retail 0x16bd10
 bool camera_velocity_profile_new(s_camera_velocity_profile *profile, real total_seconds, real acceleration_seconds,
 	real deceleration_seconds, real start_rate, real end_rate)
@@ -285,7 +287,7 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 				vector3f *offset = &camera->point.offset;
 				vector3f *right;
 
-				*offset = *(vector3f *)&matrix.position;
+				offset->xyz = matrix.position;
 				right = offset + 1;
 				vector3f const *up = &camera->up;
 				vector3f const *forward = &camera->forward;
@@ -299,7 +301,7 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 		}
 		camera->object_index = object_index;
 		camera_modes_update(0);
-		// A zero step accepts the command but skips camera_observer_advance.
+		// A small step lets the observer advance as soon as it accepts the command.
 		camera_observer_update_all(0.0001f);
 	}
 }
@@ -503,18 +505,6 @@ bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_
 	return result;
 }
 
-struct s_camera_leaf
-{
-	short cluster_index;
-	byte unknown02[6];
-};
-
-struct s_camera_leaves_view
-{
-	byte unknown00[0x30];
-	s_camera_leaf *leaves;
-};
-
 static __forceinline long camera_cluster_from_point(point3f *point)
 {
 	long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, point);
@@ -522,7 +512,7 @@ static __forceinline long camera_cluster_from_point(point3f *point)
 
 	if (leaf_index != NONE)
 	{
-		result = ((s_camera_leaves_view *)g_loaded_level_section)->leaves[leaf_index].cluster_index;
+		result = g_loaded_level_section->leaves[leaf_index].cluster_index;
 	}
 	else
 	{
@@ -620,6 +610,7 @@ void __stdcall camera_scripting_on_director_update(long unused_camera_state, lon
 				{
 					break;
 				}
+				// The point type decides which movements the camera follows.
 				object_get_root_matrix(object_index, &command->object_matrix);
 				switch (camera->point.type)
 				{
@@ -656,6 +647,7 @@ void __stdcall camera_scripting_on_director_update(long unused_camera_state, lon
 				}
 				command->flags |= k_camera_command_uses_object_matrix_flag;
 			}
+			// Slower game speeds stretch the trip to the camera point.
 			command->timer = time_scale != 0.0f ? game_ticks_to_seconds(camera->ticks) / time_scale : 0.0f;
 			command->forward = camera->forward;
 			command->up = camera->up;
@@ -696,6 +688,7 @@ void __stdcall camera_scripting_on_director_update(long unused_camera_state, lon
 		break;
 	case _camera_scripting_mode_pan:
 		{
+			// The same fraction controls both travel and turn during a pan.
 			real t = camera_velocity_profile_evaluate(&camera->pan.profile, g_game_time_globals->game_time - camera->pan.start_time);
 			quaternionf rotation;
 
@@ -724,6 +717,7 @@ void __stdcall camera_scripting_on_director_update(long unused_camera_state, lon
 		break;
 	case _camera_scripting_mode_animation:
 		{
+			// Follow the animated path even through walls.
 			transform4x3f matrix;
 			real seconds;
 
@@ -741,6 +735,7 @@ void __stdcall camera_scripting_on_director_update(long unused_camera_state, lon
 		break;
 	case _camera_scripting_mode_first_person:
 		{
+			// A vehicle seat can override the unit's view.
 			long object_index = camera_scripting_get_first_person_unit();
 
 			if (object_index != NONE)

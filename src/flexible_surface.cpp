@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Cloths: grids of up to 128 vertices that hang from markers of an object and move with it, pulled by gravity
-// and the wind. They are one of the widget types an object can have. cloth_pool.cpp has their pool.
+// Cloths are object widgets that hang from markers and move with the object, pulled by gravity and the wind.
+// Start at cloths_update for the simulation and cloth_draw_transparent_layers for drawing.
+// cloth_pool.cpp has their pool.
 
 #include "square_root_estimate.h"
 #include "tag_groups.h"
@@ -100,7 +101,7 @@ struct s_surface_record
 {
 	short salt, unknown02;
 	long tag_index, object_index;
-	real unknown0c;
+	real unknown0c;  /* Zeroed on creation and before each update, never read. */
 	point3f origin;
 	real speed;
 	s_surface_vertex vertices[k_cloth_vertex_limit];
@@ -511,9 +512,9 @@ void vector3f_limit_steepness(vector3f const *input, vector3f *output, real angl
 	output->j *= horizontal;
 }
 
-// All cloths share a wind direction that turns by up to 0.15 radians about a random axis at most once per
-// render frame. Each turn keeps it at least 20 degrees from vertical. Each call adjusts the shared
-// strength with a time wave and scales the result for this cloth.
+// Computes the wind that acts on this cloth. The shared wind direction turns about a random axis at most
+// once per render frame and stays away from vertical after each turn. Each call adjusts the shared strength
+// with a time wave and scales the result for this cloth.
 // @retail 0x117dd0
 void cloth_get_wind(long index, vector3f *wind)
 {
@@ -679,7 +680,7 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long sta
 	// Particle tags supply the same material data through their interface.
 	long material_index = tag_index == NONE ? render_globals_get()->default_material.tag_index : tag_index;
 	s_material_shader_data const *reference;
-	dword kind = *(dword *)g_tag_instances[(short)material_index].group_and_index;
+	dword kind = g_tag_instances[(short)material_index].group_tag;
 	if (kind == _tag_code_particle_model || kind == _tag_code_particle)
 	{
 		c_particle_tag_interface *provider = particle_get_tag_interface(material_index);

@@ -143,7 +143,7 @@ bool main_time_is_synced_to_vblank(void)
 		}
 		if (g_main_time_vblank_sync_overridden)
 		{
-			result = *(bool *)&g_main_time_vblank_sync_override;
+			result = g_main_time_vblank_sync_override;
 		}
 	}
 	return result;

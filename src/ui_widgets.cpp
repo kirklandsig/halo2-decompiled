@@ -1,7 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* The base of all user interface widgets: the tree of parents and children, the focus, the bounds and the
-   animations. Also the drawing of text, the constructors of the text, list, list item and screen widgets, and
-   the linked lists in which widgets keep the handlers (delegates) that they call. */
+/* The base of all user interface widgets, including the widget tree, focus, bounds, animations and handlers.
+   Also the widget constructors, text measurement and drawing, and how list items update and handle input.
+   Start at c_ui_widget::update_tree, where the window manager's update reaches the widget tree. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -101,12 +101,6 @@ void widget_text_measure_prefix(c_ui_text_base *text, short_rectangle2d const *b
 #if !GAME_BUILD // in the PC version, a field of the window manager (globals.h)
 extern dword g_window_manager_time_ms;
 #endif
-
-/* a widget's bounds, to copy them as a whole */
-struct s_screen_bounds
-{
-	short bounds[4];
-};
 
 #include "camera_storage.h"
 
@@ -241,6 +235,7 @@ void c_ui_widget::update(dword time)
 			}
 			else if (frame == animation.keyframe_count)
 			{
+				// A closing screen stops here even if its animation repeats.
 				dispose = (playback_flags & (1 << _animation_closing_bit)) && type == _ui_widget_screen;
 				if (dispose)
 				{
@@ -289,6 +284,7 @@ finished_advancing:
 			vector3f delta;
 			real t;
 
+			// A single trip back stops at the first keyframe.
 			if (next < 0)
 			{
 				switch (animation.loop_mode)
@@ -311,6 +307,7 @@ finished_advancing:
 			}
 			else if (next == animation.keyframe_count)
 			{
+				// Both reversing modes turn around at the last keyframe.
 				switch (animation.loop_mode)
 				{
 				case _animation_loop_none:
@@ -330,6 +327,7 @@ finished_advancing:
 					break;
 				}
 			}
+			// Interpolation counts at least one millisecond toward the next keyframe.
 			if (elapsed < 1)
 			{
 				elapsed = 1;
@@ -827,6 +825,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		animation->direction = 1;
 		animation->kind_flags = 0;
 		animation->delay = 0;
+		// Only opening animations use the widget's intro delay.
 		if (type > _widget_animation_open_on_return)
 		{
 			/* The closing and idle masks are 2 and 4 respectively. */
@@ -847,6 +846,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		animation->scale = 1.0f;
 		if (is_menu_background)
 		{
+			// Every background animation uses the same two opacity keys.
 			long cycle_time;
 			short playback_sign;
 			short frames;
@@ -875,6 +875,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 		{
 			s_widget_animation_definition *definition = &globals->animations[index];
 
+			// Returning to a screen plays both transitions backward.
 			switch (type)
 			{
 			case _widget_animation_open:
@@ -904,6 +905,7 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 				animation->cycle_time = definition->replacing.playback_time;
 				break;
 			case _widget_animation_idle:
+				// The idle animation has its own loop mode.
 				animation->keyframes = definition->idle_keyframes;
 				animation->keyframe_count = definition->idle_keyframe_count;
 				animation->direction = 1;
@@ -1044,7 +1046,8 @@ void list_remove(s_list_head *list, s_list_node *node)
 	}
 }
 
-/* Opening and closing animations take precedence over a list item's focus animations. */
+/* Tells whether the widget is opening or closing. These animations take precedence over a list item's
+   focus animations. */
 // @retail 0x22f0ff
 inline bool widget_is_transitioning(c_widget *widget)
 {
@@ -1080,6 +1083,7 @@ c_ui_text_base::c_ui_text_base()
 	color.red = 1.0f;
 }
 
+// Sets the string and how the widget draws it.
 // @retail 0x22cd0a
 void c_ui_text_base::setup(word *text, long font, color3f const *color, short flags, long style, long justification,
 	long unused24)
@@ -1209,7 +1213,7 @@ c_ui_screen::c_ui_screen(long screen_id, long channel, long window_slot, word us
 	type = _ui_widget_screen;
 	unique_id = ++last_widget_id;
 	is_drawable = true;
-	*(s_screen_bounds *)&bounds = *(s_screen_bounds *)&g_render_display_setup.screen_rectangles.safe_area;
+	bounds = *(s_widget_bounds const *)&g_render_display_setup.screen_rectangles.safe_area;
 }
 
 // @retail 0x2c883c deleting c_ui_screen
@@ -1557,7 +1561,7 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 			color4f color;
 			color4f shadow;
 			color.alpha = alpha;
-			*(color3f *)&color.red = text->color;
+			color.rgb = text->color;
 			shadow.alpha = text->flags & k_text_no_shadow_flag ? 0.0f : alpha;
 			shadow.blue = 0.0f;
 			shadow.green = 0.0f;

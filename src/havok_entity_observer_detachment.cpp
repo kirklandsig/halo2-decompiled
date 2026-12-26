@@ -38,8 +38,8 @@ void c_physics_body_island_view::entity_observer_detach(c_havok_entity_observer 
 	listeners.data[index] = 0;
 }
 
-// Start with an empty property list. The world object appends its properties before
-// the entity supplies its material kind and contact report delay.
+// Copies the entity's world object settings, material kind and contact report delay into a description.
+// The description must start with an empty property list because the world object appends its properties.
 // @retail 0x30bd90
 void c_havok_entity_configuration::havok_entity_get_description(s_havok_entity_description *description) const
 {

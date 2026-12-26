@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The geometry of view frustums: building one behind a rectangle of a camera, and projecting spheres, line
    segments and other frustums onto a view. The file also holds the cells of the scoreboard
-   and the item list of the visibility query. */
+   and the item list of the visibility query. For the projection of a frustum, start at frustum_project_onto_view. */
 
 #include "angles.h"
 #include "projection_storage.h"
@@ -82,8 +82,8 @@ enum
 #define k_frustum_plane_tolerance 0.01f
 #define k_real_epsilon 0.0001f
 
-// The scoreboard stores an icon code in text[0] and the player whose colors to use in icon_player_index.
-// _score_icon_player and _score_icon_dead each select a shader and bitmap from the multiplayer globals.
+// Draws the icon in a scoreboard row at the widget's opacity, in the colors of icon_player_index.
+// In text[0], _score_icon_player and _score_icon_dead each select a shader and bitmap from the multiplayer globals.
 // Other codes draw nothing. The widget bounds are relative to the camera's rectangle.
 // @retail 0x163400
 void score_row_draw_icon(s_text_widget_a const *widget)
@@ -117,8 +117,9 @@ s_text_buffer *text_buffer_format(s_text_buffer *buffer, const word *format, ...
 	return buffer;
 }
 
-// The four kinds of scoreboard cell differ only in their text capacity. The copy limit includes the
-// terminating zero. Text is left-aligned unless centered is set.
+// Sets up a scoreboard cell with its bounds, background and text colors, text and alignment.
+// The kinds of cell differ only in their text capacity. The copy limit includes the terminating zero.
+// Text is left-aligned unless centered is set.
 // @retail 0x163140
 void s_text_widget_a::initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, const word *text, long copy_limit, bool centered)
 {
@@ -202,7 +203,8 @@ c_entry_list::c_entry_list(long maximum_count)
 	cluster_mask_indices = new short[maximum_count];
 }
 
-// Leaves the last slot free.
+// Adds an item to the visibility query's list. Returns false if only the reserved last slot remains or the list is
+// full.
 // @retail 0x163c80
 bool c_entry_list::add(long item_index, short flags, long unused_value, short cluster_mask_index)
 {
@@ -540,18 +542,6 @@ struct s_projection_clip_bounds
 	real margin;
 };
 
-struct s_structure_plane_block_view
-{
-	byte unknown00[0xc];
-	s_plane *planes;
-};
-
-struct s_structure_planes_view
-{
-	byte unknown00[0x18];
-	s_structure_plane_block_view *block;
-};
-
 /* Returns the signed distance in units of the ray direction, or zero for a parallel ray. */
 PRIVATE inline real ray_get_plane_distance(point3f const *origin, vector3f const *direction,
 	s_plane const *plane)
@@ -597,7 +587,7 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_vie
 	long edge_count;
 	if (source->plane_index != NONE)
 	{
-		s_plane const *plane = &((s_structure_planes_view *)g_loaded_level_section)->block->planes[source->plane_index];
+		s_plane const *plane = (s_plane const *)&g_loaded_level_section->bsp->planes[source->plane_index];
 		for (long i = 0; i < k_frustum_corner_count; i++)
 		{
 			real fraction = ray_get_plane_distance(&source->corners[_pyramid_tip], &source->edges[i], plane);
@@ -631,7 +621,7 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_vie
 		projected, &projected_count, &bounds, true, true);
 
 	result->bounds = *g_real_math_empty_bounds3d;
-	result->unknown18 = *g_real_math_empty_bounds3d;
+	result->unused_bounds = *g_real_math_empty_bounds3d;
 	result->hull_count = 0;
 	if (projected_count >= k_frustum_minimum_projected_points)
 	{
@@ -711,6 +701,7 @@ bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, con
 			plane = &planes[_clip_plane_far];
 		}
 
+		// Count endpoints on the plane as inside.
 		long i;
 		for (i = 0; i < point_count; i++)
 		{
@@ -718,6 +709,7 @@ bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, con
 				plane->n.j * local_points[i].y - plane->d > -k_real_epsilon ? 1 : 0;
 		}
 
+		// Discard outside pairs and trim crossings at the plane.
 		long segment_count = point_count / 2;
 		long segment = 0;
 		if (segment_count > 0)
@@ -770,6 +762,7 @@ bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, con
 					projected_point.z = camera_point.z;
 					if (projected_points)
 						*out = projected_point;
+					// Even callers that skip the points get their bounds.
 					if (bounds->x0 > projected_point.x)
 						bounds->x0 = projected_point.x;
 					if (projected_point.x > bounds->x1)
@@ -827,6 +820,7 @@ void connection_widget_draw(s_text_widget_c const *widget)
 		{
 			bar_count = widget->text[0];
 		}
+		// The black background fades with the scoreboard text.
 		color = *(color4f *)g_color_argb_black;
 		bounds.left = widget->bounds.left + k_connection_border_inset;
 		bounds.right = widget->bounds.right - k_connection_border_inset;
@@ -839,6 +833,7 @@ void connection_widget_draw(s_text_widget_c const *widget)
 		bounds.right = widget->bounds.right - k_connection_border_inset;
 		bounds.top = widget->bounds.bottom - k_connection_first_bar_top_offset;
 		bounds.bottom = widget->bounds.bottom - k_connection_border_inset;
+		// Connection quality sets one color for the whole stack.
 		if (bar_count >= k_connection_good_bars)
 		{
 			color = *g_color_argb_green;
@@ -852,6 +847,7 @@ void connection_widget_draw(s_text_widget_c const *widget)
 			color = *g_color_argb_red;
 		}
 		color.alpha = widget->text_color.alpha;
+		// Stack the bars from the bottom with one pixel between them.
 		for (i = bar_count; i > 0; i--)
 		{
 			solid_rectangle_draw(&bounds, &color);

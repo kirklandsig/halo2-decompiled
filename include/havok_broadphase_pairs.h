@@ -22,7 +22,7 @@ struct s_havok_broadphase_endpoint
 /* Orders pairs by the first object ID, then by the second. */
 struct s_havok_pair_key_order
 {
-	bool operator()(s_havok_stack_pair_entry const &left, s_havok_stack_pair_entry const &right) const
+	bool operator()(s_havok_overlap_pair const &left, s_havok_overlap_pair const &right) const
 	{
 		unsigned long first = ((s_havok_broadphase_endpoint *)left.first)->object_id;
 		unsigned long second = ((s_havok_broadphase_endpoint *)right.first)->object_id;

@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* Packs the results of a game (the 'grs' record) and of a finished campaign level (the 'clc' record) for
-   upload to the online service. The packed fields have no padding. Matching begin and end tags enclose
-   each upload and many of its sections. */
+/* Packs game results and campaign level completions for upload to the online service. The fields have no
+   padding. Matching begin and end tags enclose each upload and many of its sections. Start at packed_grs_write
+   at the end for game results or packed_clc_write for a campaign level completion. */
 
 #include "base_definitions.h"
 #include "languages.h"
@@ -121,7 +121,7 @@ struct s_pgd_source
 	byte unknown0e[2];
 	s_pcn_source configuration;
 	byte standing;
-	byte unknowna1;
+	byte spare_result_byte;  /* Full player updates carry this byte unchanged. */
 	short score;
 };
 
@@ -224,7 +224,7 @@ struct s_packed_pgd
 	s_result_unaligned_identity identity;
 	s_packed_pcn configuration;
 	byte standing;
-	byte unknowna9;
+	byte spare_result_byte;
 	short score;
 	dword end;
 };
@@ -278,7 +278,7 @@ static inline void packed_pap_clear(s_packed_pap *packed)
 	packed->end = 'epap';
 }
 
-// The variant contains a separate uvr section for round limits, respawning and weapons.
+// Packs the rules of the game variant. Round limits, respawning and weapons have a separate 'uvr' section.
 // @retail 0x1c5e10
 void packed_vr_write(s_vr_source const *source, s_packed_vr *packed)
 {
@@ -369,7 +369,7 @@ void packed_pgd_write(s_pgd_source const *source, s_packed_pgd *packed)
 	packed->identity = source->identity;
 	packed_pcn_write(&source->configuration, &packed->configuration);
 	packed->standing = source->standing;
-	packed->unknowna9 = source->unknowna1;
+	packed->spare_result_byte = source->spare_result_byte;
 	packed->score = source->score;
 	packed->end = 'egpd';
 }
@@ -467,7 +467,7 @@ PRIVATE __forceinline long player_slot_copy_active_profile(s_result_profile_slot
 	return copied_index;
 }
 
-// A campaign completion contains a tagged profile for every controller, even an empty slot.
+// Packs a campaign level completion with a tagged profile for every controller, even an empty slot.
 // @retail 0x1c5ca0
 void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 {
@@ -580,7 +580,8 @@ static inline void packed_shorts_write(long *packed_count, short *packed, short 
 	}
 }
 
-// Copy each counter as a whole short, including its flag bit, and record how many shorts were copied.
+// Packs player statistics and medals, kills and deaths for each pair of players, and team statistics.
+// Copies each counter as a whole short, including its flag bit, and records how many shorts were copied.
 // @retail 0x1c6010
 void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 {
@@ -650,7 +651,7 @@ struct s_grs_mac_source
 	byte connected;
 	byte is_host;
 	byte was_initial_host;
-	byte unknown0a;
+	byte extra_machine_flag;  /* The host sends this bit after the two host flags. */
 };
 
 // Like s_match_player_rating_collection, the upload starts at g_game_results.valid.
@@ -680,10 +681,10 @@ struct s_grs_source
 	byte has_end_time;
 	byte unknown0379[3];
 	long end_time;
-	byte unknown0380;
-	byte unknown0381;
-	byte unknown0382;
-	byte unknown0383;
+	byte first_record_prefix_0;
+	byte first_record_prefix_1;
+	byte first_record_prefix_2;
+	byte first_record_prefix_3;  /* The upload omits this byte. */
 	s_pgd_source players[k_results_slot_count];
 	s_grs_entry_source teams[k_results_slot_count];
 	s_sta_source statistics;
@@ -711,7 +712,7 @@ struct s_packed_mac
 	byte has_connection;
 	byte hosts_game;
 	byte was_initial_host;
-	byte unknown0e;
+	byte extra_machine_flag;
 	dword end;
 };
 
@@ -735,9 +736,9 @@ struct s_packed_grs
 	long start_time;
 	byte has_end_time;
 	long end_time;
-	byte unknown02b9;
-	byte unknown02ba;
-	byte unknown02bb;
+	byte first_record_prefix_0;
+	byte first_record_prefix_1;
+	byte first_record_prefix_2;
 	s_packed_pgd players[k_results_slot_count];
 	s_packed_grs_entry teams[k_results_slot_count];
 	s_packed_sta statistics;
@@ -759,7 +760,9 @@ CHECK_OFFSET(s_grs_source, events, offsetof(s_game_results, samples) - offsetof(
 CHECK_OFFSET(s_grs_source, machines, offsetof(s_game_results, addresses) - offsetof(s_game_results, valid));
 CHECK_SIZE(s_packed_grs, k_packed_grs_size);
 
-// Spare player and team statistic slots retain the fill pattern. Damage category copies overwrite some spare slots.
+// Packs the results of a game for upload, including the playlist, rules, players, teams, statistics, events,
+// local controller settings and machines. Spare statistic slots retain the fill pattern except where the
+// damage category copies overwrite them.
 // @retail 0x1c59a0
 void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 {
@@ -801,9 +804,9 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 
 	// The first player view starts four bytes into the first player record.
 	// The upload keeps the first three of those bytes and skips the fourth.
-	packed->unknown02b9 = source->unknown0380;
-	packed->unknown02ba = source->unknown0381;
-	packed->unknown02bb = source->unknown0382;
+	packed->first_record_prefix_0 = source->first_record_prefix_0;
+	packed->first_record_prefix_1 = source->first_record_prefix_1;
+	packed->first_record_prefix_2 = source->first_record_prefix_2;
 
 	// Keep every player and team slot so the statistics still refer to the same participants.
 	for (index = 0; index < k_results_slot_count; index++)
@@ -867,7 +870,7 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 		mac->has_connection = mac_source->connected;
 		mac->hosts_game = mac_source->is_host;
 		mac->was_initial_host = mac_source->was_initial_host;
-		mac->unknown0e = mac_source->unknown0a;
+		mac->extra_machine_flag = mac_source->extra_machine_flag;
 		mac->end = 'emac';
 	}
 	packed->end = 'egrs';

@@ -59,7 +59,8 @@ CHECK_OFFSET(s_inspection_slot, inspection.point, 0x20);
 
 bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot);
 
-// A chosen investigation point still needs a visit after the last known position has been checked.
+// With close approach disabled, gives inspection high priority for a lost target whose last known
+// position is unchecked. A separate investigation point qualifies even after that position has been checked.
 // @retail 0x1b84a0
 short __stdcall actor_behavior_inspect_priority(long actor_index)
 {
@@ -97,7 +98,7 @@ bool __stdcall actor_behavior_inspect_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// On arrival, try the peek only once, even if the unit refuses it.
+// Finishes the inspection on arrival, allowing one request to peek first even if the unit refuses it.
 // Checking the last sighting can end the search early unless there is a separate investigation point.
 // @retail 0x1b89d0
 void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
@@ -139,8 +140,9 @@ void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 		state->is_finished = true;
 }
 
-// Only an obstruction near the actor counts down the delay before looking along the path.
-// Every other sight rating resets it to one second. Near the goal, keep watching the search point.
+// Looks toward the target or investigation point unless the actor can look ahead along the path.
+// Only an obstruction near the actor counts down the delay before looking ahead. Near the goal,
+// the actor keeps watching the search point.
 // @retail 0x1b8ae0
 void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_slot *slot)
 {
@@ -196,6 +198,7 @@ void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_sl
 	}
 }
 
+// Ends the inspection once its finished flag is set.
 // @retail 0x1b8c60
 short __stdcall actor_behavior_inspect_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -256,7 +259,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 					markers, marker_types);
 			}
 
-			// Keep the investigation sector. For a point attached to an object, find its cluster anew in world space.
+			// An attached point keeps its sector, but its world position determines its current cluster.
 			memset(&request, 0, sizeof(request));
 			request.type = _firing_position_search_inspect;
 			if (view && view->search_mode == _search_investigation_point)
@@ -299,7 +302,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 		request.uses_target_repeller = true;
 		request.repeller_radius = (real)minimum_distance;
 		request.allows_traversing_repeller = true;
-		*(bool *)&request.allows_perches = crouch_flags && (*crouch_flags & k_allow_perches_flag);
+		request.allows_perches = crouch_flags && (*crouch_flags & k_allow_perches_flag);
 		s_object_marker *request_markers = has_markers ? markers : NULL;
 		request.cover_markers = request_markers;
 		if (state->maximum_distance != 0.0f)

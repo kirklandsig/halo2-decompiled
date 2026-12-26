@@ -106,9 +106,9 @@ point3f *object_get_center_of_mass(long object_index, point3f *result)
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-// A living biped without a parent uses its eyes. Other units without parents use a seat or head
-// marker. A seated unit can use a camera marker on its parent. A missing marker in any of these
-// lookups gives the first node's position.
+// Finds the unit's viewpoint. A living biped without a parent uses its eyes. Other units without parents
+// use a seat or head marker. A seated unit can use a camera marker on its parent.
+// A missing marker gives the first node's position.
 // @retail 0xcafc0
 void unit_get_eye_position(long unit_index, point3f *position)
 {

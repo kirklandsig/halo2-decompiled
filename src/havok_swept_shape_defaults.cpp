@@ -1,4 +1,5 @@
 // @flags /O2 /GL- /GX
+// The swept shape type descriptor initializes the default speed threshold and speed reduction.
 // The caller must supply the child before creating the shape.
 #include <new>
 #include "havok_swept_shape_defaults.h"

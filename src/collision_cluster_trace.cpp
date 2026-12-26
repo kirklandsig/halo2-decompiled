@@ -33,9 +33,9 @@ public:
 	s_collision_test_result *hit_output;
 };
 
-// The node supplies the instance index. Ignore the marker's hit fraction and test the geometry
-// once per line trace, even if the instance spans clusters. An any-hit query sets the tree's
-// cutoff to zero while hit_output keeps the actual hit fraction.
+// Tests the line against the node's geometry instance once per trace, even if the instance spans clusters.
+// A hit shortens the remaining search. An any-hit query sets the tree's cutoff to zero while hit_output
+// keeps the actual hit fraction.
 // @retail 0x244c10
 void c_collision_instance_query::query(s_node *node, s_query_hit const *hit)
 {
@@ -77,15 +77,16 @@ struct s_havok_ray_body
 	long key;
 	s_havok_body_placement *placement;
 	long parent;
-	long field_10;
+	long sweep_box_index;
 	long broadphase_key;
 	long broadphase_type;
 	long collision_filter;
 	long owner;
 };
 
-// Start with the nearest hit already recorded. Return true only if this cluster improves the result.
-// Advance current_instance_stamp once per line trace, before the first cluster.
+// Tests a line against the instances of the level's geometry in one cluster. Returns true only for a hit
+// nearer than the one already recorded. The caller advances current_instance_stamp once per line trace,
+// before the first cluster.
 // @retail 0x244980
 bool collision_trace_cluster_instances(long cluster_index, point3f const *point, vector3f const *vector,
 	dword flags, dword test_flags, s_collision_test_result *result)
@@ -106,7 +107,7 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
 		ray.filter = 0;
 		body.parent = 0;
 		body.key = NONE;
-		body.field_10 = 0;
+		body.sweep_box_index = 0;
 		body.broadphase_type = 0;
 		body.broadphase_key = 0;
 		body.collision_filter = 0;

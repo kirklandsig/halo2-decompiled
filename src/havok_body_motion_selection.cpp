@@ -34,27 +34,27 @@ public:
 	virtual void slot_4() {}
 	virtual void slot_5() {}
 	// Returns the motion kind.
-	virtual int slot_6() { return 0; }
+	virtual int kind() { return 0; }
 	// Sets the mass.
-	virtual void slot_7(float value) {}
+	virtual void set_mass(float value) {}
 	virtual void slot_8() {}
 	// Copies the inertia matrix to the caller.
-	virtual void slot_9(void *matrix) {}
+	virtual void inertia(void *matrix) {}
 	virtual void slot_10() {}
 	// Sets the inertia matrix.
-	virtual void slot_11(void const *matrix) {}
+	virtual void set_inertia(void const *matrix) {}
 	virtual void slot_12() {}
 	virtual void slot_13() {}
 	virtual void slot_14() {}
 	// Sets the centre of mass.
-	virtual void slot_15(void const *vector) {}
+	virtual void set_local_centre(void const *vector) {}
 	virtual void slot_16() {}
 	virtual void slot_17() {}
 	virtual void slot_18() {}
 	virtual void slot_19() {}
 	// These slots set linear and angular velocity, respectively.
-	virtual void slot_20(void const *value) {}
-	virtual void slot_21(void const *value) {}
+	virtual void store_linear_velocity(void const *value) {}
+	virtual void store_angular_velocity(void const *value) {}
 	virtual void slot_22() {}
 	virtual void slot_23() {}
 	virtual void slot_24() {}
@@ -65,10 +65,10 @@ public:
 	virtual void slot_29() {}
 	// Copies the pose, sweep and transform into another motion, leaving its mass and damping intact.
 	// Fixed motion writes zero velocities. Other motions copy their velocities.
-	virtual void slot_30(c_havok_body_motion *other) {}
+	virtual void snapshot_into(c_havok_body_motion *other) {}
 	// Saves the dynamic motion and copies its sweep radius and centres, keeping inverse mass zero.
 	// Passing zero clears the saved pointer and leaves the copied values in place.
-	virtual void slot_31(c_havok_body_motion *other) {}
+	virtual void set_source(c_havok_body_motion *other) {}
 
 	// Deletes the motion without a test for null. Written this way to match the original's code.
 	void havok_body_motion_destroy() { delete this; }
@@ -90,9 +90,9 @@ struct s_havok_body_inertia_matrix
 	float columns[3][4];
 };
 
-// Keyframed motion ignores mass, inertia and centre of mass. Any-dynamic motion selects sphere motion if
-// the sum of absolute pairwise differences of the diagonal terms is below 10% of their sum. Otherwise it
-// selects diagonal inertia.
+// Creates the requested kind of motion at the given position and rotation. Keyframed motion ignores
+// mass, inertia and center of mass. Any-dynamic motion selects sphere motion if the diagonal inertia
+// terms are sufficiently close together and diagonal inertia otherwise.
 // @retail 0x311940
 static c_havok_body_motion *__cdecl havok_body_create_motion(int kind, void const *position, void const *rotation,
 	float mass, s_havok_body_inertia_matrix const *inertia_matrix, void const *local_center_of_mass)
@@ -140,9 +140,9 @@ static c_havok_body_motion *__cdecl havok_body_create_motion(int kind, void cons
 	}
 	if (kind != _havok_motion_kind_keyframed)
 	{
-		motion->slot_11(inertia_matrix);
-		motion->slot_15(local_center_of_mass);
-		motion->slot_7(mass);
+		motion->set_inertia(inertia_matrix);
+		motion->set_local_centre(local_center_of_mass);
+		motion->set_mass(mass);
 	}
 	return motion;
 }
@@ -173,9 +173,9 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 			description->inertial_mass, (s_havok_body_inertia_matrix const *)&description->local_inertia_matrix,
 			&description->local_center_of_mass);
 		havok_body_activate_if_inactive();
-		motion->slot_20(&description->linear_velocity);
+		motion->store_linear_velocity(&description->linear_velocity);
 		havok_body_activate_if_inactive();
-		motion->slot_21(&description->angular_velocity);
+		motion->store_angular_velocity(&description->angular_velocity);
 		motion->linear_damping = description->linear_damping;
 		motion->angular_damping = description->angular_damping;
 		placement = (char *)motion + k_havok_collision_motion_offset;
@@ -203,16 +203,15 @@ static inline bool havok_motion_is_dynamic(int kind)
 	return !(kind == _havok_motion_kind_fixed || kind == _havok_motion_kind_keyframed);
 }
 
-// Fixed and keyframed bodies can resume dynamic motion only if they saved a dynamic motion.
-// Any-dynamic motion accepts any current or saved dynamic kind. Other dynamic kinds reuse or convert that motion.
-// When fixed status changes, the world adjusts constraints and reinserts the body at once, even if it is locked
-// and has only queued the detachment.
+// Changes a rigid body's kind of motion. Fixed and keyframed bodies need a saved motion to resume
+// dynamic motion. Any-dynamic accepts any current or saved dynamic kind. When fixed status changes,
+// the world adjusts constraints and reinserts the body even if detachment is still queued.
 // @retail 0x311e40
 void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 {
 	// Skip when the motion kind already matches or cannot resume dynamic motion.
 	c_havok_rigid_body *body = (c_havok_rigid_body *)this;
-	int const current = body->motion->slot_6();
+	int const current = body->motion->kind();
 	if (current == kind)
 	{
 		return;
@@ -250,10 +249,10 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 			{
 				c_havok_body_motion *old = body->motion;
 				s_havok_saved_inertia inertia;
-				old->slot_9(&inertia);
+				old->inertia(&inertia);
 				c_havok_body_motion *created = havok_body_create_motion(kind, old->position, old->rotation,
 					((s_mass_holder const *)old)->get_body_mass(), (s_havok_body_inertia_matrix const *)&inertia, old->local_center_of_mass);
-				old->slot_30(created);
+				old->snapshot_into(created);
 				created->linear_damping = old->linear_damping;
 				created->angular_damping = old->angular_damping;
 				body->motion = created;
@@ -264,11 +263,11 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 		{
 			c_havok_body_motion *old = body->motion;
 			body->motion = (c_havok_body_motion *)((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion();
-			if (body->motion->slot_6() != kind && kind != _havok_motion_kind_any_dynamic)
+			if (body->motion->kind() != kind && kind != _havok_motion_kind_any_dynamic)
 			{
 				s_havok_saved_inertia inertia;
 				c_havok_body_motion *saved_motion = body->motion;
-				saved_motion->slot_9(&inertia);
+				saved_motion->inertia(&inertia);
 				c_havok_body_motion *created = havok_body_create_motion(kind, saved_motion->position, saved_motion->rotation,
 					((s_mass_holder const *)saved_motion)->get_body_mass(),
 					(s_havok_body_inertia_matrix const *)&inertia, saved_motion->local_center_of_mass);
@@ -281,8 +280,8 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 			// from the motion being replaced, then clear its saved pointer before destroying it.
 			// replacement, previous and placed are written this way to match the original's code.
 			c_havok_body_motion *const replacement = body->motion;
-			old->slot_30(replacement);
-			old->slot_31(0);
+			old->snapshot_into(replacement);
+			old->set_source(0);
 			old->havok_body_motion_destroy();
 		}
 	}
@@ -301,7 +300,7 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 		if (current_is_dynamic)
 		{
 			c_havok_body_motion *const previous = body->motion;
-			created->slot_31(previous);
+			created->set_source(previous);
 			body->motion = created;
 		}
 		else
@@ -309,8 +308,8 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 			c_havok_body_motion *old = body->motion;
 			if (((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion())
 			{
-				old->slot_30((c_havok_body_motion *)((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion());
-				created->slot_31((c_havok_body_motion *)((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion());
+				old->snapshot_into((c_havok_body_motion *)((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion());
+				created->set_source((c_havok_body_motion *)((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion());
 			}
 			body->motion = created;
 			delete old;

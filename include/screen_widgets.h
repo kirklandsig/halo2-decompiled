@@ -251,6 +251,7 @@ typedef c_ui_screen *(__stdcall *screen_load_proc)(s_screen_parameters *paramete
    record takes precedence over the widget ID because scrolling can change its row. */
 struct s_screen_focus
 {
+	/* The screen ignores this value when restoring focus. */
 	long unknown00; /* save_focus writes zero. */
 	long widget_id; /* NONE without a focused descendant. */
 	long datum; /* NONE without a focused list record. */
@@ -316,13 +317,13 @@ struct s_text_block
 	short intro_delay; /* Milliseconds. */
 	short value08;
 	short font;
-	real alpha;
-	color3f color;
+	color4f color;
 	s_widget_bounds bounds;
 	long string_handle;
 	short layer;
 	byte unknown2a[2];
 };
+CHECK_OFFSET(s_text_block, color, 0xc);
 
 /* The definition of a button. flags are those of a text (k_text_block_*). */
 struct s_button_block
@@ -379,13 +380,6 @@ struct s_widget_group_definition
 	s_emblem_block *emblems;
 	long widget_grid_count;
 	s_widget_grid_block *widget_grids;
-};
-
-/* Builders place each group relative to this pixel origin. */
-struct s_widget_point
-{
-	short x;
-	short y;
 };
 
 /* A screen builds the buttons or list first, then the other widgets in this pane. */
@@ -1273,7 +1267,7 @@ public:
 	virtual void initialize();
 
 	/* Build children relative to origin. Skip a missing group tag or an index outside the grid. */
-	void place(s_widget_point *origin);
+	void place(short_point2d *origin);
 
 	long index;
 	s_widget_grid_block *definition;

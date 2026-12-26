@@ -33,9 +33,9 @@ void s_havok_quaternion::havok_quaternion_get_difference(s_havok_quaternion cons
 	v.m128_f32[3] = scalar;
 }
 
-// The vector part must have nonzero length. The body drive skips this call for a negligible turn.
-// Scale all four components by the inverse length of the vector part alone.
-// A negative scalar reverses the sign of all four so the axis follows the shorter rotation.
+// Extracts the unit axis of the shorter rotation. The vector part must have nonzero length.
+// Its inverse length scales all four components, and a negative scalar reverses all four signs.
+// The body drive skips this call for a negligible turn.
 // @retail 0x2db6f0
 void s_havok_quaternion::havok_quaternion_get_axis(s_havok_quaternion &out) const
 {

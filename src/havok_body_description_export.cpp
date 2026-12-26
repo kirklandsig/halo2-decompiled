@@ -13,8 +13,9 @@ enum
 // Gives the body's block back to the allocator with the tag 0x28.
 // @retail 0x311570 deleting c_havok_rigid_body
 
-// The motion keeps the inverse mass in the fourth component of its centre of mass. An inverse mass of 0 is
-// described as the mass 0. A body without a deactivator is described with the shared deactivator type.
+// Fills the description with the body's entity settings, pose and motion settings.
+// Zero inverse mass gives zero mass. A body without a deactivator gets the shared deactivator type
+// in the description.
 // @retail 0x3115a0
 void c_havok_body_motion_view::havok_body_get_description(s_havok_body_motion_description *description) const
 {
@@ -23,8 +24,8 @@ void c_havok_body_motion_view::havok_body_get_description(s_havok_body_motion_de
 	description->orientation = motion->orientation;
 	description->linear_velocity = motion->linear_velocity;
 	description->angular_velocity = motion->angular_velocity;
-	description->dynamics_kind = motion->slot_6();
-	motion->slot_9(description->local_inertia_matrix);
+	description->dynamics_kind = motion->kind();
+	motion->inertia(description->local_inertia_matrix);
 	float inverse_mass = motion->center_and_inverse_mass.m128_f32[3];
 	description->inertial_mass = inverse_mass == 0.0f ? 0.0f : 1.0f / inverse_mass;
 	description->local_center_of_mass = motion->center_and_inverse_mass;
@@ -36,7 +37,7 @@ void c_havok_body_motion_view::havok_body_get_description(s_havok_body_motion_de
 	int allowed;
 	if (deactivator)
 	{
-		allowed = deactivator->slot_7();
+		allowed = deactivator->kind();
 	}
 	else
 	{

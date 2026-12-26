@@ -6,6 +6,7 @@
 
 void *g_first_person_orientation_memory;
 
+// Reserves the first person state of the local users and the node orientations of their weapons.
 // Each slot keeps its current pose followed by the pose saved for blending.
 // @retail 0x165cc3
 void first_person_weapons_allocate(void)

@@ -7,16 +7,9 @@ enum
 	_allocation_tag_motion = 0x29
 };
 
-struct s_havok_motion_allocation
-{
-	void *vtable;
-	unsigned short allocation_size;
-	short reference_count;
-};
-
-// Deletion uses the same allocation tag as creation.
+// Returns a motion object's storage to the physics allocator using its recorded size and allocation tag.
 // @retail 0x3114b0
-void __cdecl havok_motion_free_storage(s_havok_motion_allocation *object)
+void __cdecl havok_motion_free_storage(s_havok_block_header *object)
 {
 	havok_allocator()->release(object, object->allocation_size, _allocation_tag_motion);
 }

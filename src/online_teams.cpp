@@ -198,7 +198,8 @@ long online_team_member_remove(long controller_index, XUID const *team, XUID con
 	return task_index;
 }
 
-// The caller supplies the capacity in count and gets back the number of teams available so far.
+// Gets the teams a user belongs to as soon as the task has results. The caller supplies the capacity in count
+// and gets back the number of teams found so far.
 // @retail 0xabd00
 void online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *teams)
 {
@@ -218,7 +219,7 @@ void online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *tea
 	*count = result_count;
 }
 
-// Team details are available with the first results, even before the task finishes.
+// Gets a team's details as soon as the task has results, even before it finishes. Until then it clears details.
 // @retail 0xabdb0
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details)
 {
@@ -236,7 +237,7 @@ void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *de
 	}
 }
 
-// The founding member gets every privilege.
+// Creates a team with the user as its first member and grants that member every privilege.
 // @retail 0xabe60
 long online_team_create(long controller_index, XONLINE_TEAM_PROPERTIES const *properties)
 {
@@ -270,8 +271,9 @@ long online_team_create(long controller_index, XONLINE_TEAM_PROPERTIES const *pr
 	return task_index;
 }
 
-/* Use the returned task index for online_team_members_enumerate_get_results and
-   online_team_member_get_details. Both read results only once it is finished. */
+/* Starts the task that lists a team's members and returns its index or NONE.
+   online_team_members_enumerate_get_results and online_team_member_get_details use that index
+   once the task finishes successfully. */
 // @retail 0xac110
 long online_team_members_enumerate(long controller_index, XUID const *team)
 {
@@ -301,7 +303,8 @@ long online_team_members_enumerate(long controller_index, XUID const *team)
 	return task_index;
 }
 
-// The caller supplies the capacity in count and gets back zero until enumeration finishes.
+// Gets a team's members once the task finishes successfully. The caller supplies the capacity in count
+// and gets back the number of members found, or zero until then.
 // @retail 0xac1b0
 void online_team_members_enumerate_get_results(long task_index, DWORD *count, XUID *members)
 {
@@ -316,8 +319,9 @@ void online_team_members_enumerate_get_results(long task_index, DWORD *count, XU
 	*count = result_count;
 }
 
-// A failed lookup leaves the member blank. On success dwPrivileges holds the clan rank.
-// All five low privileges qualify a leader, even though setting the rank grants every privilege.
+// Gets a team member's details after enumeration finishes, with the clan rank in dwPrivileges.
+// A failed lookup leaves the member blank. All five low privileges qualify a leader, even though
+// setting the rank grants every privilege.
 // @retail 0xac250
 void online_team_member_get_details(long task_index, XUID const *user_id, XONLINE_TEAM_MEMBER *member)
 {

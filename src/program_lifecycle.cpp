@@ -34,8 +34,8 @@ enum
 /* Base virtual address of the game's physical memory range (0x61000 with the high bit set). */
 #define k_physical_memory_virtual_base 0x80061000
 
-// Mount the utility drive and allocate the static memory pool. The demo launch check always
-// returns true. Without a render device, return false before starting input and sound.
+// Sets up the game's memory, caches and devices. The demo launch check always returns true.
+// Without a render device, returns false before starting input and sound.
 // @retail 0x12000
 bool program_initialize()
 {
@@ -109,8 +109,8 @@ extern "C" void __stdcall MmFreeContiguousMemory(void *base);
 
 #include "physical_memory_stages.h"
 
-// Start a nested memory stage with the whole reserved range. If initialization fails,
-// skip the main loop and device shutdown but still release the physical memory.
+// Reserves physical memory, initializes the game, runs the main loop and shuts down the game.
+// If initialization fails, skips the main loop and device shutdown but still releases the memory.
 // @retail 0x12190
 void program_run()
 {

@@ -5,6 +5,7 @@
 #include "weapon_definition.h"
 #include "weapon_objective_type.h"
 
+// Gets the multiplayer objective type from the weapon's definition.
 // Type 0 is a plain weapon, 1 is a flag or Assault bomb, and 2 is a ball.
 // @retail 0x101280
 short weapon_get_special_kind(long object_index)

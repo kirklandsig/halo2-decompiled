@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // A scenario can vary a named value over time, feed it into another ramp or use it to scale the output.
+// Scripts start ramps with interpolator_start. The game advances them each frame in interpolators_update.
 // Successful lookups, even reads, select the next ramp to toggle.
 
 #include "base_definitions.h"
@@ -96,8 +97,9 @@ __forceinline real interpolator_sample(s_interpolator_state *state, real fractio
 	return (1.0f - fraction) * state->start_value + state->target_value * fraction;
 }
 
-// The next three samplers leave the ramp's clock alone. Tag evaluation uses the accumulated
-// input and scale as they stand now. Keep the copies back into the argument slots.
+// Samples the ramp at a given fraction of the transition from its start value to its target.
+// All three samplers leave the ramp's clock alone and use the current input and scale for tag evaluation.
+// Keep the copies back into the argument slots.
 // @retail 0x135530
 real interpolator_value_at_fraction(long name, real fraction, bool evaluate)
 {

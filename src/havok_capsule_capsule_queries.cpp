@@ -4,7 +4,7 @@
 // Each query records start and end times when the timing buffer has room.
 
 #include "havok_segment_closest_points.h"
-#include "havok_capsule_endpoints.h"
+#include "havok_shape_type_names.h"
 #include "havok_timer_marks.h"
 #include <math.h>
 #include <xmmintrin.h>
@@ -26,13 +26,6 @@ inline __m128 havok_capsule_capsule_place_point(c_query_transform const *transfo
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-struct s_havok_capsule_capsule_placement
-{
-	__m128 field_0;
-	__m128 field_10;
-	c_query_transform transform;
-};
-
 struct s_havok_capsule_capsule_shape
 {
 	void const *table;
@@ -47,7 +40,7 @@ struct s_havok_capsule_capsule_body
 {
 	s_havok_capsule_capsule_shape const *shape;
 	long key;
-	s_havok_capsule_capsule_placement const *placement;
+	s_havok_query_placement const *placement;
 	s_havok_capsule_capsule_body const *parent;
 };
 
@@ -72,14 +65,6 @@ class c_havok_capsule_capsule_collector
 public:
 	virtual void slot_0() {}
 	virtual void add_contact(s_havok_capsule_capsule_contact const *contact) {}
-};
-
-// The tolerance is the largest gap the closest points query accepts.
-struct s_havok_capsule_capsule_input
-{
-	long field_0;
-	long field_4;
-	float tolerance;
 };
 
 // The cross product uses x, y and z.
@@ -175,7 +160,7 @@ __forceinline void havok_capsule_capsule_report_contact(void const *first_body, 
 
 	// Skip the pair if the segment distance exceeds the combined radii plus tolerance.
 	float const radius = capsule_a->radius + capsule_b->radius;
-	float const reach = radius + ((s_havok_capsule_capsule_input const *)input)->tolerance;
+	float const reach = radius + ((s_havok_contact_query_input const *)input)->tolerance;
 	// The negated comparison also admits a NaN distance.
 	if (!(closest.distance_squared > reach * reach))
 	{

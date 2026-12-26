@@ -61,7 +61,7 @@ struct s_havok_world_settings
 	float contact_slide_limit;
 	float weld_plane_tolerance;
 	float weld_alignment_limit;
-	s_havok_world_setting_flag flag_78;
+	s_havok_world_setting_flag collision_step_flag; // This flag defaults to true and survives export.
 	char unknown79[3];
 	float cast_tolerance;
 	long cast_iteration_count;

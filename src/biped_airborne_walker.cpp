@@ -7,7 +7,7 @@
 #include "biped_airborne.h"
 #include "unit_record.h"
 
-// The general airborne test also accepts ragdolls.
+// Tests whether the biped is in walking physics mode and airborne. biped_is_airborne alone also accepts ragdolls.
 // @retail 0xe5240
 bool biped_walker_is_airborne(long object_index)
 {

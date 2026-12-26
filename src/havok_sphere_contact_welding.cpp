@@ -124,7 +124,7 @@ public:
 	virtual void slot_1() {}
 	virtual void slot_2() {}
 	virtual void slot_3() {}
-	virtual void slot_4(void const *a, void const *b, void const *input, void *collector) {}
+	virtual void process_collision(void const *a, void const *b, void const *input, void *collector) {}
 
 	unsigned short size_and_flags;
 	unsigned short reference_count;
@@ -166,7 +166,6 @@ struct s_havok_sphere_weld_hit
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_sphere_weld_hits, s_havok_sphere_weld_hit);
 
 struct s_havok_sphere_triangle_test_body;
-struct s_havok_sphere_triangle_test_input;
 
 class c_havok_sphere_triangle_agent;
 
@@ -224,7 +223,7 @@ static __forceinline s_havok_transform_child_factory havok_sphere_welder_get_fac
 // signed separation first so each retained contact can rule out redundant hits at that distance or farther.
 // @retail 0x2fb150
 void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
-	void const *sphere_body, void const *wrapper_body, void const *collision_input, void *collector)
+	void const *sphere_body, void const *wrapper_body, void const *collision_input, s_havok_collision_output *collector)
 {
 	s_havok_sphere_weld_body const *a = (s_havok_sphere_weld_body const *)sphere_body;
 	s_havok_sphere_weld_body const *b = (s_havok_sphere_weld_body const *)wrapper_body;
@@ -261,20 +260,20 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 			contacts.data[index].agent = agent;
 			contacts.data[index].part = shape;
 			contacts.data[index].key = entry->key;
-			// A miss leaves the distance untouched. Sort it after all hits but keep its agent for cleanup.
+			// A miss leaves the distance at its maximum, so it sorts after all hits.
 			contacts.data[index].point.value.m128_f32[3] = k_real_max;
 			s_havok_triangle_contact_candidate *contact = &contacts.data[index];
 			contact->found = havok_sphere_triangle_get_contact(
 				(s_havok_sphere_triangle_test_body const *)a, (s_havok_sphere_triangle_test_body const *)&part,
-				(s_havok_sphere_triangle_test_input const *)input, agent->terms, (s_havok_sphere_triangle_test_contact *)contact);
+				(s_havok_contact_query_input const *)input, agent->terms, (s_havok_sphere_triangle_test_contact *)contact);
 		}
 		else
 		{
-			((c_havok_triangle_part_agent *)entry->agent)->slot_4(a, &part, input, collector);
+			((c_havok_triangle_part_agent *)entry->agent)->process_collision(a, &part, input, collector);
 		}
 	}
 
-	// Move redundant edge and vertex hits past the active range so their IDs can be released later.
+	// Redundant edge and vertex hits move past the active range.
 	long active_count = contacts.size;
 	for (long i = 0; i < active_count; i++)
 	{
@@ -305,12 +304,12 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 		}
 	}
 
-	// Visit the discarded entries too. The manager needs their IDs back.
+	// Discarded entries return their IDs to the manager.
 	for (long k = 0; k < contacts.size; k++)
 	{
 		if (contacts.data[k].found)
 		{
-			s_havok_sphere_weld_hit *hit = &(*(s_havok_sphere_weld_hits **)collector)->next_slot();
+			s_havok_sphere_weld_hit *hit = &((s_havok_sphere_weld_hits *)collector->points)->next_slot();
 			s_havok_triangle_contact_candidate const *kept = &contacts.data[k];
 			hit->point = kept->point;
 			hit->normal = kept->normal;
@@ -318,7 +317,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 			{
 				part.parent = b;
 				part.placement = b->placement;
-				// Fetch the part again because later queries may have reused its temporary buffer.
+				// The part is fetched again because later queries may have reused its buffer.
 				c_havok_sphere_weld_shape const *shape = container->child->part(contacts.data[k].key, buffer);
 				s_havok_triangle_contact_candidate *added = &contacts.data[k];
 				part.set_shape(shape, added->key);
@@ -331,7 +330,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 			}
 			else
 			{
-				(*(s_havok_sphere_weld_hits **)collector)->size--;
+				collector->points->count--;
 			}
 		}
 		else

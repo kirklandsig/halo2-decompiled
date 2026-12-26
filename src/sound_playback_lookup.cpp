@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* A handle of NONE selects the sound tag's default platform playback. Otherwise the top
-   two bits select the sound itself (0), the globals (1), the scenario (2) or no settings (3).
-   For the globals and scenario, the low 30 bits index the entry found by label. */
+/* Looks up platform playback settings by label and handle for sound effects. Also tells looping sounds
+   whether a music track calls for playback detached from the object. A handle of NONE selects the sound's
+   defaults. Other handles name the sound, the globals, the scenario or no settings at all. */
 
 #include "looping_sounds.h"
 #include "tag_groups.h"
@@ -88,8 +88,9 @@ static __forceinline s_sound_platform_playback_settings *sound_lookup_default_pl
 	return result;
 }
 
-// If the normal loop sound of any track is music or cinematic music, looping_sound_start_by_tag
-// detaches the whole loop from its object. sounds_after_load can preserve these classes.
+// Checks whether the normal loop sound of any track is music or cinematic music.
+// If so, looping_sound_start_by_tag detaches the whole loop from its object.
+// sounds_after_load can preserve these classes.
 // @retail 0x18d360
 bool looping_sound_has_detached_track(long tag_index)
 {
@@ -170,8 +171,8 @@ long sound_platform_playback_from_label(long label)
 	return result;
 }
 
-// NONE and source zero select the sound's default settings. Source zero requires a valid tag index.
-// Source three falls through to NULL.
+// Resolves a playback handle to its platform playback settings, or NULL if there are none.
+// NONE and a handle that names the sound select its defaults. The latter requires a valid tag index.
 // @retail 0x18d090
 void *sound_get_platform_playback(long tag_index, long handle)
 {

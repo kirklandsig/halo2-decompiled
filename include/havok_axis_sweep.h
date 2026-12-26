@@ -8,6 +8,7 @@
 #include "layout_checks.h"
 #include "havok_growable_array.h"
 #include "havok_sized_reference.h"
+#include "havok_query_transform.h"
 
 #define k_havok_sweep_coordinate_bits 16
 /* Largest even coordinate. The upper sentinel on the full axis is one step higher. */
@@ -138,14 +139,7 @@ struct s_havok_sweep_overlap_pair
 
 HAVOK_GROWABLE_ARRAY(s_havok_sweep_pair_array, s_havok_sweep_overlap_pair);
 
-/* World-space corners supplied by a box owner or returned by the sweep. */
-struct s_havok_sweep_bounds
-{
-	__m128 lower;
-	__m128 upper;
-};
-
-HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_aabbs, s_havok_sweep_bounds);
+HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_aabbs, s_havok_bounds);
 
 /* A bounds search fills one list of matching endpoints per axis. */
 struct s_havok_overlap_endpoints;
@@ -221,11 +215,11 @@ public:
 	float quantization_bias;
 
 	/* Convert both endpoints to world coordinates, retaining the extra step at the upper end. */
-	void havok_sweep_get_box_bounds(s_havok_sweep_box const *element, s_havok_sweep_bounds *bounds);
+	void havok_sweep_get_box_bounds(s_havok_sweep_box const *element, s_havok_bounds *bounds);
 
 	/* Write the box index to owner and append new overlaps. */
 	virtual void havok_sweep_add_box(
-		long *owner, s_havok_sweep_bounds const *bounds, s_havok_sweep_pair_array *pairs);
+		long *owner, s_havok_bounds const *bounds, s_havok_sweep_pair_array *pairs);
 
 	/* Pair each owner with the bounds at the same index. An empty batch adds nothing. */
 	virtual void insert_boxes(
@@ -241,7 +235,7 @@ public:
 	/* Move count boxes in the supplied order. Append new overlaps to added and lost overlaps to removed.
 	   A pair can appear in both lists as the boxes move. */
 	virtual void havok_sweep_move_boxes(
-		long *const *owners, s_havok_sweep_bounds const *bounds, long count, s_havok_sweep_pair_array *added,
+		long *const *owners, s_havok_bounds const *bounds, long count, s_havok_sweep_pair_array *added,
 		s_havok_sweep_pair_array *removed);
 
 	/* Sort by lower x, keeping the sentinel first and updating owner indices. */
@@ -251,10 +245,10 @@ public:
 	virtual void havok_sweep_get_all_bounds(s_havok_aabbs *out);
 
 	/* Read the current box number through the owner index and return its world bounds. */
-	virtual void havok_sweep_get_owner_bounds(long const *index, s_havok_sweep_bounds *bounds);
+	virtual void havok_sweep_get_owner_bounds(long const *index, s_havok_bounds *bounds);
 
 	/* Append matching owner pairs with a null first owner for the query box. */
-	virtual void havok_sweep_query_bounds(s_havok_sweep_bounds const *bounds, s_havok_sweep_pair_array *pairs);
+	virtual void havok_sweep_query_bounds(s_havok_bounds const *bounds, s_havok_sweep_pair_array *pairs);
 
 	/* Write the rounded shift in world units to applied before clamping individual endpoints.
 	   Each clamp appends an owner to clamped, possibly the same owner again or a tagged grid offset. */
@@ -273,7 +267,7 @@ public:
 	/* Build sorted endpoint lists for casts through matching boxes, omitting grid cells.
 	   The caller supplies one block for the headers and endpoints. maximum_endpoint_bytes() gives its maximum size. */
 	virtual void havok_sweep_collect_endpoints(
-		s_havok_sweep_bounds const *bounds, s_havok_overlap_endpoints *lists);
+		s_havok_bounds const *bounds, s_havok_overlap_endpoints *lists);
 
 	/* Report initial overlaps and face crossings up to the stopping fraction. A box can recur. */
 	virtual void havok_sweep_cast_box(

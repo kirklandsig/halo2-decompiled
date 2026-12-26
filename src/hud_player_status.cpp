@@ -26,6 +26,7 @@
 #include "game_engine_scoreboard.h"
 #include "game_loop.h"
 #include "local_player_lookup.h"
+#include "multiplayer_starting_weapons.h"
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
@@ -38,20 +39,13 @@ enum
 	_unit_lends_weapon_to_parent_bit = 26
 };
 
-/* The score layout in the part of the multiplayer globals that matches use. */
-enum
-{
-	k_multiplayer_globals_match_block_offset = 0xc,
-	k_match_globals_score_layout_offset = 0x544
-};
-
 /* Fills in what the HUD of a local player shows: the layouts of the unit, its seat, its weapons and the score
    display, and the values that their widgets read. A missing layout stays at NONE. Multiplayer uses the second
    unit and seat layouts when available. */
 // @retail 0x13992a
-void hud_player_status_build(byte *status_data, long local_player_index)
+void hud_player_status_build(s_hud_player_status *status, long local_player_index)
 {
-	s_hud_player_status *status = (s_hud_player_status *)status_data;
+	byte *status_data = (byte *)status;
 	memset(status, 0, sizeof(s_hud_player_status));
 	status->unit_layout_index = NONE;
 	status->seat_layout_index = NONE;
@@ -206,15 +200,15 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 		/* The score display and the voice indicator of a multiplayer game. */
 		if (game_engine_is_active())
 		{
-			byte const *multiplayer_globals =
-				*(byte **)(g_tag_instances[g_globals_tag->index & 0xffff].bytes + k_multiplayer_globals_match_block_offset);
+			s_multiplayer_globals_data const *multiplayer_globals =
+				((s_multiplayer_globals const *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->data;
 			/* _hud_game_mode_teams follows _hud_game_mode_free_for_all. */
 			status->game_mode = (long)_hud_game_mode_free_for_all + (game_engine_is_team_game() ? 1 : 0);
 			s_player_score_display display;
 			if (game_engine_build_score_display(local_player_index, &display))
 			{
 				status->show_score = true;
-				status->score_layout_index = *(long *)(multiplayer_globals + k_match_globals_score_layout_offset);
+				status->score_layout_index = multiplayer_globals->score_layout_index;
 				status->timer = display.timer;
 				unicode_string_copy(status->timer_text, display.timer_text, sizeof(status->timer_text) / sizeof(word));
 				status->teams = display.teams;
@@ -243,10 +237,8 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 				status->zone_count = display.zone_count;
 				for (long zone_index = 0; zone_index < status->zone_count; zone_index++)
 				{
-					*(dword *)(status_data + offsetof(s_hud_player_status, zone_colors) + zone_index * sizeof(dword)) =
-						display.zone_colors[zone_index];
-					*(real *)(status_data + offsetof(s_hud_player_status, zone_progress) + zone_index * sizeof(real)) =
-						display.zone_progress[zone_index];
+					*(status->zone_colors + zone_index) = display.zone_colors[zone_index];
+					*(status->zone_progress + zone_index) = display.zone_progress[zone_index];
 				}
 			}
 			else

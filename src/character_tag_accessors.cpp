@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-// A character inherits settings from its parent. Simple lookups, including the boarding
-// settings in vehicle_settings, stop at the first nonempty block. Weapons, firing patterns,
-// grenades and vehicle_entries search the parent chain for a matching key.
+// Looks up settings for actors and squads in a character tag and its parents. Simple lookups,
+// including the boarding settings in vehicle_settings, stop at the first nonempty block.
+// Weapons, firing patterns, grenades and vehicle_entries search the parent chain for a matching key.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -60,12 +60,12 @@ enum
 #define _perception_situation_high_alert 2
 #define _perception_situation_low_alert 3
 
-// These seven lookups return a block address as a long, or zero if the whole chain lacks it.
-// The general settings start with the character flags, including k_character_flying_flag.
+// Returns the character's general settings, which start with the character flags, including k_character_flying_flag.
+// Like the next six lookups, it returns a block, or zero if the whole chain lacks it. The last six give its address as a long.
 // @retail 0x1e4990
-long character_general_settings_get(long character_index)
+s_actor_creation_definition *character_general_settings_get(long character_index)
 {
-	long result = 0;
+	s_actor_creation_definition *result = NULL;
 	if (character_index != NONE)
 	{
 		do
@@ -73,7 +73,7 @@ long character_general_settings_get(long character_index)
 			s_character_definition *character = character_definition_get(character_index);
 			if (character->general_settings.count > 0)
 			{
-				result = (long)character->general_settings.address;
+				result = (s_actor_creation_definition *)character->general_settings.address;
 				break;
 			}
 			character_index = character->parent_index;
@@ -211,9 +211,9 @@ long character_taunt_settings_get(long character_index)
 	return result;
 }
 
-// For these ten blocks a nonzero style choice counts from one. Zero uses the
-// style's default index, which counts from zero. Without a style or when the
-// choice is too high, the actor uses the first entry of the first nonempty block.
+// Gets the actor's swarm settings from the first nonempty block in the character's parent chain, or returns NULL.
+// For these ten lookups a nonzero style choice counts from one. Zero uses the style's zero-based default index.
+// Without a style or when the choice is too high, the actor uses the first entry.
 // @retail 0x1e4b50
 void *actor_get_character_swarm_settings(long actor_index)
 {
@@ -555,7 +555,8 @@ void *actor_get_idle_animation_settings(long actor_index)
 	return result;
 }
 
-// Firing patterns have their own weapon table and can come from a different parent.
+// Returns the firing patterns of the actor's character for a weapon tag, or NULL.
+// Firing patterns have their own weapon table and can come from a different parent than the weapon settings.
 // @retail 0x1e5300
 void *actor_get_character_firing_pattern_settings(long actor_index, long weapon_tag_index)
 {
@@ -621,7 +622,7 @@ done:
 	return result;
 }
 
-// The unit selects a grenade type. The character supplies the throwing rules for it.
+// Returns the character's throwing rules for the grenade type the actor's unit has selected, or NULL.
 // @retail 0x1e5380
 void *actor_get_current_grenade_settings(long actor_index)
 {
@@ -685,8 +686,8 @@ s_actor_looking_properties *character_looking_settings_get(long character_index)
 	return result;
 }
 
-// In each block try the vehicle entry first, then the current alert level.
-// Even a single default entry takes precedence over all of the parent's settings.
+// Gets the actor's perception settings for its current situation. The vehicle entry takes precedence
+// over the alert level entry. Even a single default entry takes precedence over all of the parent's settings.
 // @retail 0x1e51a0
 void *actor_get_character_perception_settings(long actor_index)
 {
@@ -726,8 +727,7 @@ void *actor_get_character_perception_settings(long actor_index)
 	return result;
 }
 
-// Search this actor's character and its parents for the vehicle definition.
-// Different characters can supply different settings for the same vehicle.
+// Returns the first settings for the given vehicle definition in the actor's character or its parents, or NULL.
 // @retail 0x1e5450
 s_tag_element *actor_get_character_vehicle_entry(long actor_index, long definition_index)
 {

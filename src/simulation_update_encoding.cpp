@@ -99,9 +99,9 @@ bool player_action_copy_if_close(s_player_action *new_action, s_player_action *a
 	return result;
 }
 
-// Every update carries a player slot and key. Adding or reconfiguring a player carries
-// its configuration, adding one still in the game also carries its machine, user slot and
-// gamepad, and a swap identifies both slots, with a zero key for an empty slot.
+// Writes a player update to a bit stream. Adding or reconfiguring a player includes the configuration.
+// Adding a player still in the game also includes the machine, user slot and gamepad.
+// A swap identifies both slots, with a zero key for an empty slot.
 // @retail 0x87930
 void simulation_player_update_encode(s_bitstream *stream, const s_simulation_player_update *update)
 {
@@ -265,8 +265,8 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
 			result->target_marker_index = bitstream_read_number(stream, k_target_marker_bits);
 	}
 
-	// Only the slot crosses the network. Rebuild the player index with the local record's
-	// 16-bit identifier in the high half. A direct field read widens the local identifier load.
+	// Only the slot crosses the network. The local identifier supplies the high half of the index.
+	// The identifier is read as a short to match the original's code. A direct field read widens the load.
 	if (bitstream_read_flag(stream))
 	{
 		long player_slot = bitstream_read_number(stream, k_session_index_bits);
@@ -280,7 +280,7 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
 	return player_action_input_has_valid_values(action) != false;
 }
 
-// Keep both x87 instructions here so the encoded values use the current rounding mode.
+// The x87 conversion uses the current rounding mode.
 static __forceinline long action_round(real value)
 {
 	long result;
@@ -396,8 +396,9 @@ void simulation_update_encode(s_bitstream *stream, void *message)
 	stream_write_checked(stream, block->random_seed, k_long_bits);
 }
 
-// After a failed action, machine list or player update, skip the remaining decoder calls.
-// The individual flags, counts and final tick fields are still read. Discard the tick on failure.
+// Reads a tick update from a bit stream and returns false if the update is invalid or incomplete.
+// After an action, machine list or player update fails to decode, skips the remaining decoder calls
+// but still reads the individual flags, counts and final tick fields.
 // @retail 0x87e90
 bool simulation_update_decode(s_bitstream *stream, void *message)
 {

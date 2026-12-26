@@ -4,8 +4,8 @@
 #include "havok_swept_shape.h"
 #include "shape_user_value.h"
 
-// The swept pair agent compares squared speed with the full threshold squared.
-// The shape also stores the square of the threshold minus the reduction.
+// Updates the swept shape's user value, speed threshold and speed reduction.
+// Stores the squares of the full and reduced thresholds. The swept pair agent tests the full one against squared speed.
 // @retail 0x2dbcf0
 void c_havok_swept_shape::havok_swept_shape_set_settings(s_havok_sweep_settings const *settings)
 {

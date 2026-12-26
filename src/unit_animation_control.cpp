@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The base animation supplies the pose. Actions, weapons, flinches, speech and aiming
-   add layers before the hands reach their markers. A request can keep any of the
-   current mode, weapon class, weapon type and set with _string_id_current. */
+/* Starts and advances the base animation and overlays of bipeds and vehicles, adjusts the pose for
+   aiming, looking and holding objects, and manages the lines a unit speaks. Start at
+   unit_animation_advance_channels near the end. A request can keep any of the current mode,
+   weapon class, weapon type and set with _string_id_current. */
 
 #include "unit_animation_control.h"
 #include "object_script_values.h"
@@ -293,7 +294,8 @@ CHECK_OFFSET(s_unit_record, eye_target_point, 0x1a4);
 bool g_unit_player_animation_transitions_enabled;
 bool g_unit_eye_tracking_enabled = true;
 
-// Seat entry and the listed sets default to idle when checked for a repeat. Looping scripts bypass this check.
+// Tells whether the unit's base animation can repeat. Seat entry and the listed sets default to idle
+// without a request for another set. Looping scripts bypass this check.
 // @retail 0x111010
 bool unit_animation_state_can_repeat(long unit_index)
 {
@@ -543,8 +545,8 @@ const long g_unit_animation_mirror_table[k_mirrored_move_count][k_mirror_pair_si
 void unit_animation_channel_blend_reset(long object_index);
 void unit_animation_periodic_layer_reset(long object_index);
 
-// Either the base animation or the action overlay can suppress a layer.
-// Keep the two-byte read starting at the playback flags.
+// Tells whether both the base animation and the action overlay allow the requested layer.
+// Each test reads two bytes starting at the playback flags to match the original's code.
 // @retail 0x111590
 bool unit_animation_allows_layer(long unit_index, long bit)
 {
@@ -591,6 +593,7 @@ void __stdcall unit_animation_pull_limbs_to_object(long object_index, long targe
 			for (;;)
 			{
 				bool found;
+				// Only weapon grips take the weapon class into account.
 				if (alternate)
 					found = state->pairs_iterate(iterator);
 				else
@@ -602,6 +605,7 @@ void __stdcall unit_animation_pull_limbs_to_object(long object_index, long targe
 				}
 				if (!found)
 					break;
+				// A missing target leaves the node available for another pair.
 				long target_name = iterator->target_marker_name;
 				if (target_name != NONE && target_name && iterator->marker_name != NONE && iterator->marker_name)
 				{
@@ -628,7 +632,8 @@ void __stdcall unit_animation_pull_limbs_to_object(long object_index, long targe
 bool unit_animation_state_finished(s_animation_state *state);
 long unit_animation_get_event_phase(long object_index, bool first);
 
-// Requires an unfrozen base animation. Tests whether the transition, if any, or else the base is running.
+// Tells whether the unit has an unfrozen base animation whose transition, if any, is still running.
+// Without a transition, tests the base animation itself.
 // @retail 0x113e40
 bool unit_animation_base_is_unfinished(long unit_index)
 {
@@ -817,7 +822,7 @@ void unit_animation_fades_reset(long unit_index)
 
 #include "channel_start_out_of_line.h"
 
-// The default overlay occupies the third channel between flinches.
+// Starts the default overlay on the channel it shares with flinches.
 // @retail 0x114330
 void unit_animation_start_default_overlay(long unit_index)
 {
@@ -878,6 +883,7 @@ void unit_animation_find_overlays(long unit_index)
 			raised_set = _animation_aim_raised;
 			lowered_set = _animation_aim_lowered;
 			break;
+		// Attached units skip both aiming poses during entry and exit.
 		case _animation_exit:
 		case _animation_enter:
 			if (unit->parent_index == NONE)
@@ -957,8 +963,8 @@ void unit_animation_refresh_channels(long unit_index)
 	state->channel_refresh(&control->secondary_action_channel, _animation_dual_weapon_class, control->weapon_type);
 }
 
+// Returns the time in seconds to blend into the new base animation, at least minimum.
 // Landings blend in half the usual time unless the mode or weapon changes.
-// The caller can require a longer blend.
 // @retail 0x1137b0
 real unit_animation_get_blend_time(bool weapon_changed, real minimum, bool mode_changed, long set, long current_set)
 {
@@ -1031,10 +1037,9 @@ void unit_animation_restore_model_graph(long unit_index)
 	}
 }
 
-// Without a transition, the same set keeps its progress and a mirrored set starts at one minus
-// that fraction. A mode change refreshes running channels. A mode or set change looks up the
-// overlays again and requests at least blend seconds of blending if allowed. force does both.
-// Requesting both current names succeeds without changing weapons.
+// Changes the unit's base animation and updates the overlays for a new mode or set. Without a transition,
+// the same set keeps its progress and a mirrored set starts at one minus that fraction.
+// Passing _string_id_current for both mode and set succeeds without changing weapons.
 // @retail 0x10f430
 bool __stdcall unit_animation_base_change(long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend,
 	bool force, long flags)
@@ -1198,6 +1203,7 @@ long unit_animation_get_name(long unit_index)
 	return result;
 }
 
+// Changes the animation for the primary weapon or adds or drops the offhand weapon's animation.
 // Switching to two weapons saves the original class but returns false. Dropping the offhand weapon
 // restores it. A dead unit reports success without changing weapons.
 // @retail 0x10fd40
@@ -1263,7 +1269,8 @@ bool unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_cl
 	return result;
 }
 
-// The clip type selects the action overlay or the base. Only a base animation can hold the final pose.
+// Plays a scripted animation from the requested graph as an action overlay or base animation,
+// according to the clip type. Only a base animation can hold the final pose.
 // A failed graph change can end the previous scripted animation.
 // @retail 0x1101e0
 bool unit_animation_play_from_graph(long animation_graph_index, long unit_index, long animation_name, bool loop, bool hold_last_pose)
@@ -1276,6 +1283,7 @@ bool unit_animation_play_from_graph(long animation_graph_index, long unit_index,
 
 		if (graph)
 		{
+			// A missing clip leaves the current scripted animation alone.
 			c_animation_in_graph first_id = graph->animation_by_name(animation_name);
 			if (first_id.index == NONE)
 				goto return_play_result;
@@ -1285,6 +1293,7 @@ bool unit_animation_play_from_graph(long animation_graph_index, long unit_index,
 			s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 			s_animation_state *state = UNIT_ANIMATION_STATE(unit);
 
+			// The previous script releases the unit before the graph changes.
 			unit_end_scripted_animation(unit_index, _string_id_current);
 			if (state->graph_tag_index != animation_graph_index &&
 				!state->initialize(animation_graph_index, definition->model_tag_index, true))
@@ -1292,6 +1301,7 @@ bool unit_animation_play_from_graph(long animation_graph_index, long unit_index,
 				goto return_play_result;
 			}
 
+			// Playback uses the clip from the unit's active graph.
 			c_animation_in_graph animation_id = GRAPH_GET(state->graph_tag_index)->animation_by_name(animation_name);
 			unit_animation_reset(unit_index);
 
@@ -1423,6 +1433,7 @@ bool unit_animation_can_hold_weapon(long unit_index)
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
+	// Only these actions let the unit keep its grip.
 	switch (control->action_channel.set_id)
 	{
 	case NONE:
@@ -1457,6 +1468,7 @@ bool unit_animation_can_hold_weapon(long unit_index)
 		result = false;
 		break;
 	}
+	// The base animation can still prevent a grip.
 	if (unit_animation_is_seat_entry(unit_index))
 		result = false;
 	else
@@ -1564,6 +1576,7 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 		case _animation_on_live_biped:
 			result = !interruptible;
 			break;
+		// Weapon timers decide when players can interrupt these actions.
 		case _animation_melee:
 		case _animation_draw:
 		case _animation_melee_rising:
@@ -1631,6 +1644,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 	byte cleared = false;
 	bool weapons_ready = cleared;
 	bool interruptible = cleared;
+	// A busy offhand weapon can delay a player's next action.
 	if (unit->player_index != NONE)
 	{
 		long first = unit_action_pool_hand_weapon_get(first_objects, unit_index, _unit_hand_primary);
@@ -1677,6 +1691,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 			if (requested != _animation_hard_flinch)
 				result = interruptible;
 			break;
+		// Melee and draw animations yield when the player's weapons are ready.
 		case _animation_melee:
 		case _animation_draw:
 		case _animation_melee_rising:
@@ -1699,6 +1714,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 			result = interruptible;
 			break;
 		case _animation_hard_flinch:
+			// A hard flinch gives way immediately to death or landing.
 			switch (requested)
 			{
 			case _animation_indexed_death:
@@ -1733,6 +1749,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 		case _animation_evade_right:
 			result = interruptible;
 			break;
+		// The caller decides whether these poses can return to idle.
 		case _animation_open:
 		case _animation_close:
 		case _animation_squad_spawn:
@@ -1780,6 +1797,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 			break;
 		}
 		break;
+	// Melee and grenade overlays still allow movement and landings.
 	case _animation_melee:
 	case _animation_melee_rising:
 	case _animation_melee_variant_1:
@@ -1822,7 +1840,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 
 bool unit_is_playing_hit_reaction(long object_index);
 
-// Keep this declaration here so the original compiler inlines the test below.
+// This declaration lets the compiler inline the test below to match the original's code.
 PRIVATE __forceinline bool unit_channel_has_animation(c_animation_channel const *channel);
 
 PRIVATE __forceinline bool aim_angle_is_near_zero(real value)
@@ -1881,7 +1899,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 		TAG_BYTES(((s_unit_animation_model *)TAG_BYTES(definition->object.model_tag_index))->render_model_tag_index);
 	c_animation_channel channel;
 	dword flags;
-	// Layer the two actions before the seat scales any reaction.
+	// Both actions play before the seat scales the flinch.
 	if (unit_channel_has_animation(&control->action_channel))
 		control->action_channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
 	if (unit_channel_has_animation(&control->secondary_action_channel))
@@ -1922,8 +1940,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 					if (id.valid())
 					{
 						// Acceleration from -1 to 1 selects the overlay position.
-						real ratio = *(real *)((byte *)unit + (long)offsetof(s_unit_record, smoothed_ride_acceleration) +
-							i * (long)sizeof(real)) * k_ride_overlay_midpoint;
+						real ratio = ((s_unit_record *)unit)->smoothed_ride_acceleration.n[i] * k_ride_overlay_midpoint;
 						ratio += k_ride_overlay_midpoint;
 						if (ratio < 0.0f)
 							ratio = 0.0f;
@@ -1934,7 +1951,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 					}
 				}
 			}
-			// Project aim and look into the same frame so the head can turn relative to the weapon.
+			// Aim and look share a frame so the head can turn relative to the weapon.
 			if (!bit_vector_test(&definition->unit.flags, _unit_skip_aim_update_bit))
 			{
 				vector2f angles;
@@ -1978,7 +1995,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 							{
 								if (raised_screen && lowered_screen)
 								{
-									// Split the aim weight between the raised and lowered poses.
+									// The raised and lowered poses share the aim weight.
 									real raised_weight = (1.0f - blend) * weight;
 									real lowered_weight = blend * weight;
 									if (k_real_epsilon > raised_weight)
@@ -2044,7 +2061,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 			}
 		}
 	}
-	// Apply grips last, after the arm poses have been aimed.
+	// Grips adjust the arms after aiming.
 	if ((unit_weapon_view_get(unit_index)->current_weapon_index != NONE &&
 		unit_weapon_view_get(unit_index)->secondary_weapon_index != NONE) == false)
 	{
@@ -2150,8 +2167,8 @@ bool unit_dialogue_request_entry(short entry_index, short fallback_index, long u
 	return unit_dialogue_submit_fallback_then_entry(fallback_index, entry_index, unit_index, priority, context);
 }
 
-// Death cries bypass the injury timers. A severe flinch that starts a line
-// blocks further injury cries for two seconds.
+// Selects an injury or death cry for the unit and starts it if allowed. Death cries bypass the injury
+// timers. A severe flinch that starts a line blocks further injury cries for two seconds.
 // @retail 0x1147e0
 bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real recent_body_damage,
 	real recent_shield_damage, long definition_index, bool was_lethal)
@@ -2799,8 +2816,9 @@ static inline real channel_position_seconds(c_animation_channel const *channel)
 	return elapsed;
 }
 
-// A base change alone can succeed. Only an indexed animation returns a side
-// and variant. A light flinch must wait for the previous flinch's interrupt time.
+// Plays a flinch or death animation in response to a hit. A base change alone can succeed.
+// Only an indexed animation returns a side and variant. A light flinch must wait for the previous
+// flinch's interrupt time.
 // @retail 0x10ff40
 bool unit_animation_play_hit_reaction(long unit_index, long type, short side, short variant,
 	bool *played_indexed_animation, short *side_out, short *variant_out)

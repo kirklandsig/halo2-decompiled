@@ -33,6 +33,8 @@ struct s_shoot_obstacle_slot
 CHECK_SIZE(s_shoot_obstacle_slot, sizeof(s_slot));
 CHECK_OFFSET(s_shoot_obstacle_slot, obstacle, 0xc);
 
+// Gives high priority to shooting a route obstacle while the path planner calls for it and the obstacle has vitality
+// left.
 // @retail 0x1be040
 short __stdcall actor_behavior_shoot_obstacle_priority(long actor_index)
 {
@@ -151,7 +153,8 @@ void __stdcall actor_behavior_shoot_blocker_control(long actor_index, s_slot *sl
 	}
 }
 
-// Shoot a live blocker only if its first AI property allows it.
+// Gives high priority to shooting an object that hides the target if it has vitality left
+// and its first AI property allows it.
 // @retail 0x1be2b0
 short __stdcall actor_behavior_shoot_blocker_priority(long actor_index)
 {
@@ -171,7 +174,7 @@ short __stdcall actor_behavior_shoot_blocker_priority(long actor_index)
 	return result;
 }
 
-// Recheck both the blocker's vitality and its AI flags.
+// Continues while an object that hides the target has vitality left and its AI flags allow shooting it.
 // @retail 0x1be340
 short __stdcall actor_behavior_shoot_blocker_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {

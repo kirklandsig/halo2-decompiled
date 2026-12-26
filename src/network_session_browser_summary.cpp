@@ -27,7 +27,7 @@ typedef bool (__stdcall *t_session_summary_compare)(const void *, const void *, 
 struct s_summary_player
 {
 	dword user_id[3];
-	byte properties[sizeof(s_player_properties)];
+	s_player_properties properties;
 };
 
 struct s_summary_player_sort_entry
@@ -64,9 +64,9 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 						dword teams_with_players = 0;
 						long member_index = current->host_member_index;
 						s_network_session_membership *membership = (s_network_session_membership *)&current->membership_version;
-						byte *variant = 0;
+						s_game_variant const *variant = 0;
 						if (SESSION_STATE_IS_LIVE(current->state))
-							variant = current->multiplayer_rules;
+							variant = (s_game_variant const *)current->multiplayer_rules;
 						// The leader supplies the session name. The host supplies the address.
 						const wchar_t *name = membership->members[membership->leader_index].properties.description;
 						current->get_map_selection(&campaign_id, &map_id, &scenario_path);
@@ -135,14 +135,14 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 						if (g_session_lifecycle_state.initialized)
 							manager_state = (short)g_session_lifecycle_state.state;
 						output->state = manager_state;
-						output->engine_type = *(long *)(variant + offsetof(s_game_variant, engine_type));
+						output->engine_type = variant->engine_type;
 						output->campaign_id = campaign_id;
 						short difficulty = NONE;
 						if (SESSION_STATE_IS_LIVE(session->state))
 							difficulty = session->selected_difficulty;
 						output->difficulty = difficulty;
 						output->map_id = map_id;
-						output->teams = (variant[k_game_variant_rule_flags_offset] & k_variant_teams_flag) != 0;
+						output->teams = variant->teams_enabled != 0;
 						if (g_current_game && g_current_game->is_running && g_current_game->game_type == _game_state_multiplayer &&
 							manager_state == _session_manager_state_in_game)
 						{
@@ -161,20 +161,20 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 								const s_network_session_player *source = &membership->players[i];
 								s_summary_player *player = &entries[count].player;
 								memcpy(player->user_id, source, sizeof(player->user_id));
-								memcpy(player->properties, source->assigned_properties, sizeof(player->properties));
+								memcpy(&player->properties, source->assigned_properties, sizeof(player->properties));
 								entries[count].sort.player_index = i;
 								entries[count].sort.score = 0;
 								entries[count].sort.team_score = 0;
 								if (include_scores && i != NONE && i >= 0 && i < g_player_records->high_water_index)
 								{
-									byte *datum = (byte *)g_player_records->data + i * g_player_records->size;
-									if (*(word *)datum && datum[offsetof(s_player_datum, team)] != 0xff)
+									s_player_datum const *datum = (s_player_datum const *)(g_player_records->data + i * g_player_records->size);
+									if (datum->identifier && datum->team_byte != 0xff)
 									{
 										entries[count].sort.score =
 											game_engine_get_individual_score(player_index_from_absolute_index(i));
 										entries[count].sort.team_score =
-											statborg_get_team_score(*(signed char *)(datum + offsetof(s_player_datum, team)));
-										teams_with_players |= 1 << datum[offsetof(s_player_datum, team)];
+											statborg_get_team_score(datum->signed_team);
+										teams_with_players |= 1 << datum->team_byte;
 									}
 								}
 								count++;
@@ -185,13 +185,13 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 						for (long j = 0; j < count; j++)
 						{
 							memcpy(&output->player_id_list[j], entries[j].player.user_id, sizeof(entries[j].player.user_id));
-							memcpy(output->player_names[j], entries[j].player.properties, sizeof(output->player_names[j]));
+							memcpy(output->player_names[j], entries[j].player.properties.name, sizeof(output->player_names[j]));
 							output->player_scores[j] = entries[j].sort.score;
-							output->player_teams[j] = *(signed char *)(entries[j].player.properties + offsetof(s_player_properties, team));
-							memcpy(&output->player_appearances[j], entries[j].player.properties + offsetof(s_player_properties, appearance),
+							output->player_teams[j] = entries[j].player.properties.team;
+							memcpy(&output->player_appearances[j], entries[j].player.properties.appearance,
 								 sizeof(output->player_appearances[j]));
 						}
-						if ((variant[k_game_variant_rule_flags_offset] & k_variant_teams_flag) && include_scores)
+						if (variant->teams_enabled && include_scores)
 						{
 							// Include teams with players even at zero points. The nonzero test also includes
 							// NONE (-1), which statborg_get_team_score returns for an inactive team.

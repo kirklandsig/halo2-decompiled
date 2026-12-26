@@ -52,7 +52,7 @@ screen_load_proc c_session_joining_screen::get_load_proc()
 	return session_joining_screen_load;
 }
 
-// Clear the history so Back cannot reopen the previous menu.
+// Queues the joining screen and clears the window's history so Back cannot reopen the previous menu.
 // @retail 0x2521f8
 c_ui_screen *__stdcall session_joining_screen_load(s_screen_parameters *parameters)
 {
@@ -92,8 +92,9 @@ c_session_joining_screen::~c_session_joining_screen()
 
 // @retail 0x252280 deleting c_session_joining_screen
 
-/* The progress, join status, online task and online menu prompt screens use this same layout.
-   The lookup records a missing screen definition even though the screen ignores the returned index. */
+/* Builds the joining screen with the single-pane layout shared by the progress, join status,
+   online task and online menu prompt screens. The lookup records a missing screen definition
+   even though the screen ignores the returned index. */
 // @retail 0x2522d7
 void c_session_joining_screen::load(void *parameters)
 {

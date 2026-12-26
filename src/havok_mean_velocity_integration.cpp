@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// This motion keeps the scaled mean velocities after the step. Ordinary diagonal inertia
-// motion takes the solver's next velocities once it has advanced the pose.
+// Havok advances a rigid body using the solver's scaled mean velocities and keeps them after the step.
+// Ordinary diagonal inertia motion takes the solver's next velocities once it has advanced the pose.
 #include "havok_diagonal_motion.h"
 
 // Scale both velocities, rotate angular velocity from body to world space and clear the fourth lanes.

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Traces along a straight line across the sectors of the pathfinding data, edge by edge: whether an actor can
-   walk from one point to another, how far, and what is in the way. Also finds the sector under a point. */
+/* Traces a straight line across pathfinding sectors to see how far an actor can walk and what is in the way.
+   Also checks clearance across the width of a route and finds the sector under a point.
+   Start at path_trace_sectors. */
 
 #include "collision_flags.h"
 #include "collision_result.h"
@@ -98,6 +99,7 @@ inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, poin
 		vector2f offset;
 		real denominator;
 
+		// The actor needs intact, walkable ground beyond the edge.
 		if (next_sector == NONE || next_sector == (word)NONE)
 		{
 			result->blocked = true;
@@ -111,6 +113,7 @@ inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, poin
 		}
 		result->sector_index = sector_index;
 		result->edge_index = edge_index;
+		// The trace meets the edge in the horizontal plane.
 		vector2d_from_points3d(point1, point0, &edge_vector);
 		vector2d_from_points3d(point1, origin, &offset);
 		denominator = cross_product2d((vector2f const *)direction, &edge_vector);
@@ -124,6 +127,7 @@ inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, poin
 		}
 		else
 		{
+			// A parallel trace counts as crossing at its origin.
 			result->distance = 0.0f;
 			result->point = *origin;
 		}
@@ -160,7 +164,7 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 	real last_distance = k_trace_initial_distance;
 	if (pathfinding && sector_index != target_sector_index && sector_index >= 0 && sector_index < pathfinding->node_count)
 	{
-		// Build the 2D trace line from the horizontal normal of the direction.
+		// The horizontal normal and the origin define the trace line.
 		vector3f line_normal;
 
 		cross3f(g_real_math_up3d, direction, &line_normal);
@@ -169,7 +173,7 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 		{
 			plane2f trace_line;
 
-			trace_line.n = *(vector2f const *)&line_normal;
+			trace_line.n.xy = line_normal.xy;
 			trace_line.d = dot_product2d(origin, &trace_line.n);
 			long next_sector_index = sector_index;
 
@@ -365,7 +369,8 @@ done:
 	return is_blocked;
 }
 
-// Leave the line parameter untouched when the direction has little component along the plane normal.
+// Finds the parameter where the line meets the plane. Returns false and leaves the parameter untouched
+// when the direction has little component along the plane normal.
 // @retail 0x26d370
 bool line_plane_intersection_parameter(point3f const *point, vector3f const *direction, plane3f const *plane, real *parameter)
 {
@@ -418,7 +423,8 @@ bool path_trace_horizontal_segment(s_pathfinding_data *pathfinding, s_path_node_
 		&direction, distance, (s_path_location const *)location, trace);
 }
 
-// Segments shorter than 0.0001 are clear. Otherwise the trace uses the full 3D distance and direction.
+// Checks whether the way from origin to target is blocked across pathfinding sectors. The trace uses
+// the full 3D distance and direction. Segments too short to normalize count as clear.
 // @retail 0x26cbe0
 bool path_is_segment_blocked(s_pathfinding_data const *pathfinding, point3f const *origin,
 	point3f const *target, long sector_index, long target_sector_index,
@@ -550,7 +556,7 @@ bool path_find_reachable_sector(point3f const *origin, point3f const *target, lo
 	bool result;
 	if (distance > 0.0f)
 	{
-		s_evasion_structure *structure = (s_evasion_structure *)g_loaded_level_section;
+		s_structure_bsp_tag *structure = g_loaded_level_section;
 		s_pathfinding_data *pathfinding = NULL;
 		if (structure->pathfinding_count > 0)
 		{
@@ -593,7 +599,7 @@ long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long
 	{
 		// The sector lookup needs the whole BSP key. Only the binding lookup takes its low byte.
 		sector_index = pathfinding_find_contact_sector(hit->geometry_instance_index,
-			hit->bsp_surface_reference[_bsp_link_to_surface], hit->struck_object_index, *(long *)&hit->bsp_key, &start);
+			hit->bsp_surface_reference[_bsp_link_to_surface], hit->struck_object_index, hit->bsp_key, &start);
 		if (output)
 		{
 			if (hit->struck_object_index == NONE)
@@ -603,7 +609,7 @@ long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long
 			}
 			else
 			{
-				short node_binding_index = path_get_object_node_index(hit->struck_object_index, *(long *)&hit->bsp_key);
+				short node_binding_index = path_get_object_node_index(hit->struck_object_index, hit->bsp_key);
 				if (node_binding_index == NONE)
 				{
 					output->point = hit->point;
@@ -629,14 +635,14 @@ long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long
 	return sector_index;
 }
 
-// Probes straight down from half a unit above the point, with an optional path point for the hit. The third
-// parameter is not used.
+// Finds the sector hit by a downward probe starting half a unit above the point, or NONE.
+// The optional output receives a path point for the hit. The third parameter is unused.
 // @retail 0x26d0e0
-long __stdcall path_find_sector_below(point3f const *point, s_path_node_position *output, long unused)
+long __stdcall path_find_sector_below(point3f const *point, s_path_node_position *output, s_pathfinding_data const *unused)
 {
 	s_collision_test_result collision;
 	// The address of the unused third argument is taken to match the original's code.
-	long const *unused_reference = &unused;
+	s_pathfinding_data const *const *unused_reference = &unused;
 	(void)unused_reference;
 	collision.material_type = NONE;
 	return path_probe_ground_along_axis(g_real_math_up3d, point, (long *)output, &collision);

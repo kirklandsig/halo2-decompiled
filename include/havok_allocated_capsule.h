@@ -4,6 +4,7 @@
 #define HAVOK_ALLOCATED_CAPSULE_H
 
 #include "havok_shape_base.h"
+#include "havok_query_transform.h"
 #if GAME_BUILD
 #include "havok_shape_type_names.h"
 #include "physics_part_tables.h"
@@ -65,7 +66,7 @@ public:
 
 	/* Reports entry fraction and outward normal. Starts inside miss. Only a side hit can count at fraction 1. */
 	virtual struct s_havok_sphere_cast_answer cast_ray(
-		struct s_havok_sphere_cast_segment const *segment, struct s_havok_sphere_ray_hit *hit) const;
+		struct s_havok_segment const *segment, struct s_havok_sphere_ray_hit *hit) const;
 
 	/* Reports a hit with the body key and a world-space normal. */
 	virtual void collect_hit(

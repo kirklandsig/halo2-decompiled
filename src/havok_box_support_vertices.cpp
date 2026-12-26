@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): gives the bounds and the corners of a box shape. A corner is named by
 // a tag of three bits.
-#include "havok_vertex_id.h"
+#include "havok_shape_vertex_layout.h"
 #include "box_shape.h"
 #include "havok_box_transformed_bounds.h"
 

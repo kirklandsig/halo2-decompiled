@@ -6,8 +6,8 @@
 
 #define k_havok_no_cached_separation -1.0f
 
-// The search starts in the first shape's frame. For a triangle on the second side,
-// start with all three corners. Otherwise start with one support vertex from each shape.
+// Initializes the convex pair agent's search in the first shape's frame, with no cached contacts or separation.
+// A triangle on the second side contributes all three corners. Otherwise each shape contributes one support vertex.
 // @retail 0x2ee2e0
 c_havok_convex_pair_agent::c_havok_convex_pair_agent(s_havok_transform_agent_side const *first, s_havok_transform_agent_side const *second, long contact_owner) :
 	c_valued_pair_query(contact_owner)

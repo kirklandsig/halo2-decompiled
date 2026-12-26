@@ -4,7 +4,7 @@
 
 #include "object_kinds.h"
 #include "base_definitions.h"
-#include "script_time.h"
+#include "game_time_conversion.h"
 #include "globals.h"
 #include "data_array.h"
 #include "real_math_types.h"
@@ -82,8 +82,8 @@ __forceinline real field_of_view_current(s_camera_scripting_storage *state)
 	return current;
 }
 
-// Scripts give the angle in degrees and the duration in ticks at 30 per second.
-// The camera stores radians and seconds. An invalid angle restores the default field of view.
+// Starts changing the scripted camera's field of view from its current angle to the given angle in degrees
+// over the given number of ticks. An invalid angle restores the default field of view.
 // @retail 0x16c740
 void __stdcall camera_scripting_set_field_of_view(real degrees, short ticks)
 {

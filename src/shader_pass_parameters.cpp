@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Each shader pass combines fixed material values, inputs from the scene and animated parameters.
 // Change masks track which inputs need a fresh value and which constants to send to the graphics device.
-// The renderer also sets its clip distances and split-screen view bounds here.
+// The renderer also sets its clip distances and split-screen view bounds here. Start at shader_pass_apply.
 
 #include "tag_groups.h"
 #include "angles.h"
@@ -392,6 +392,7 @@ void shader_load_fixed_vertex_values(s_render_reset_state *shader, word const *r
 		dword *base = outputs.banks[bank & 1];
 		dword *out = base + slot * 4;
 		dword *source = values + target->source * 4;
+		// Even a single component marks the whole slot for upload.
 		dword *mask = outputs.masks[bank & 1];
 		*mask |= 1 << slot;
 		switch (SHADER_VERTEX_VALUE_COMPONENT((dword)target->destination))
@@ -488,7 +489,7 @@ void render_set_screen_bounds(real scale, long horizontal_margin, long vertical_
 
 byte g_video_widescreen_enabled;
 
-// The active main menu uses the standard aspect ratio even on a widescreen display.
+// Returns whether the renderer uses widescreen. The active main menu always uses the standard aspect ratio.
 // @retail 0x16a90
 byte render_is_widescreen()
 {
@@ -523,10 +524,9 @@ long real_floored_to_long(real value)
 	}
 }
 
-// The five input_masks in g_reset_storage are the two dirty_scalar_mask words, the two
-// dirty_vector_mask words and pending_switches in s_render_reset_state.
-//
-// Before each view is drawn, its camera and fog inputs need fresh values.
+// Marks the shader inputs that need fresh values for the new view, including the camera and fog.
+// The input_masks in g_reset_storage cover dirty_scalar_mask, dirty_vector_mask and pending_switches
+// in s_render_reset_state.
 // @retail 0x1bdf0
 void shader_inputs_mark_view_changed(void)
 {
@@ -571,9 +571,9 @@ void shader_inputs_set_context(void *context)
 
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
-// The context supplies the input and, for curves with two ranges, the blend between them.
-// Input index zero uses frame time divided by the period and requires curve data to read the type.
-// Only periodic curves keep the whole cycles of this time input.
+// Evaluates a shader animation curve using an input from the context or frame time divided by the period.
+// For curves with two ranges, the context supplies the blend between them. Time inputs need a curve header.
+// Only periodic curves keep the whole cycles of the time input.
 // @retail 0x1b230
 real shader_function_evaluate(s_function_data const *definition, long input_index, long range_index, real period)
 {
@@ -669,8 +669,8 @@ void shader_pass_animate_textures(s_render_reset_state *shader, long group, long
 	}
 }
 
-// Texture rotation is in turns about the center of the texture. The component, one from
-// _shader_value_scale_u_in_x on, selects what of the scale, rotation and offset to write into the vertex value.
+// Builds the texture coordinate transform and writes the selected parts into a vertex value.
+// Rotation is in turns about the center of the texture.
 // @retail 0x1b790
 bool shader_texture_transform_get_components(s_render_reset_state const *shader, long index, real *out, long component)
 {
@@ -681,6 +681,7 @@ bool shader_texture_transform_get_components(s_render_reset_state const *shader,
 	real scale_v = texture->scale_v;
 	transform4x3f matrix;
 	memset(&matrix, 0, sizeof(matrix));
+	// The shader ignores rotations under 0.0001 turns.
 	if (!(fabs(texture->rotation) < 0.0001f))
 	{
 		sine = sinf(texture->rotation * k_radians_per_turn);
@@ -820,7 +821,7 @@ bool shader_animated_parameter_evaluate(long unused, s_shader_animated_parameter
 		if (curve->header && curve->size > 0)
 			unpack_color3f(tag_function_get_packed_color((s_tag_data const *)curve, sample), &color);
 		else
-			color = *(color3f const *)&g_color_argb_white->red;
+			color = g_color_argb_white->rgb;
 		out[0] = color.red;
 		out[1] = color.green;
 		out[2] = color.blue;
@@ -841,8 +842,9 @@ struct s_shader_value_entry
 	byte curve_range;
 };
 
-// The components from x to _shader_value_color sample a curve. The later ones take the transform of a
-// texture, which the texture animation has filled in. Each write marks the whole vertex value for upload.
+// Fills vertex attributes and constants from animation curves or animated texture transforms.
+// Components from x through _shader_value_color sample a curve. The others use the texture transform.
+// Each write marks the whole vertex value for upload.
 // @retail 0x17960
 void __stdcall shader_load_animated_vertex_values(s_render_reset_state *shader, word const *range)
 {
@@ -878,7 +880,7 @@ void __stdcall shader_load_animated_vertex_values(s_render_reset_state *shader, 
 					if (curve->header && curve->size > 0)
 						unpack_color3f(tag_function_get_packed_color((s_tag_data const *)curve, value), &color);
 					else
-						color = *(color3f const *)&g_color_argb_white->red;
+						color = g_color_argb_white->rgb;
 					out[0] = color.red;
 					out[1] = color.green;
 					out[2] = color.blue;
@@ -1156,6 +1158,7 @@ bool shader_input_get_components(s_render_reset_state const *shader, real *out, 
 	}
 	else if (component == _shader_value_color)
 	{
+		// The color leaves the fourth component untouched.
 		out[0] = shader->vectors[index].red;
 		out[1] = shader->vectors[index].green;
 		out[2] = shader->vectors[index].blue;
@@ -1289,6 +1292,7 @@ void __stdcall shader_apply_animated_render_states(s_render_reset_state *shader,
 		s_texture_stage_parameter const *setting = &g_shader_render_state_parameter_table[target->render_state];
 		if (target->render_state_type == _shader_input_scalar)
 		{
+			// A scalar curve maps the fraction between its limits.
 			s_function_data const *curve = &parameter->function;
 			real value = shader_function_evaluate(curve, parameter->input_index, parameter->range_index, parameter->period);
 			s_function_header *header = curve->header;
@@ -1301,6 +1305,7 @@ void __stdcall shader_apply_animated_render_states(s_render_reset_state *shader,
 					value = 1.0f;
 				value = (high - low) * value + low;
 			}
+			// The device takes an alpha byte, real or rounded integer.
 			switch (setting->value_type)
 			{
 			case _shader_state_value_alpha:
@@ -1322,6 +1327,7 @@ void __stdcall shader_apply_animated_render_states(s_render_reset_state *shader,
 		}
 		else
 		{
+			// The fraction selects a color without changing opacity.
 			s_function_data const *curve = &parameter->function;
 			real value = shader_function_evaluate(curve, parameter->input_index, parameter->range_index, parameter->period);
 			dword color = tag_function_get_packed_color((s_tag_data const *)curve, value);
@@ -1407,6 +1413,7 @@ void __stdcall shader_apply_animated_sampler_states(s_render_reset_state *shader
 	s_shader_value_target *target = TABLE_ENTRY(s_shader_value_target, material->animated_targets, range->index());
 	for (long i = 0; i < (long)range->count(); ++i)
 	{
+		// The first curve in the range drives this sampler setting.
 		material = shader->material;
 		word selection = material->curve_ranges[target->source];
 		short index = material->curves[SHADER_RANGE_FIRST(selection)].parameter_index;
@@ -1415,6 +1422,7 @@ void __stdcall shader_apply_animated_sampler_states(s_render_reset_state *shader
 		s_function_data const *curve = &parameter->function;
 		if (target->sampler_state_type == _shader_input_scalar)
 		{
+			// The curve's limits turn a fraction into a sampler value.
 			real value = shader_function_evaluate(curve, parameter->input_index, parameter->range_index, parameter->period);
 			s_function_header *header = curve->header;
 			if (!(header->flags & k_function_output_kind_mask))
@@ -1447,6 +1455,7 @@ void __stdcall shader_apply_animated_sampler_states(s_render_reset_state *shader
 		}
 		else
 		{
+			// The texture stage keeps its opacity when the color changes.
 			real value = shader_function_evaluate(curve, parameter->input_index, parameter->range_index, parameter->period);
 			dword color = tag_function_get_packed_color((s_tag_data const *)curve, value);
 			dword previous;
@@ -1639,6 +1648,7 @@ void shader_inputs_refresh(s_render_reset_state *shader)
 	for (long mask = 0; mask < 2; ++mask)
 		vector_pending[mask] = shader->dirty_vector_mask[mask] & shader->vector_mask[mask];
 	switches_pending = shader->pending_switches & shader->switch_mask;
+	// Each scalar bit selects one value, such as shadow opacity.
 	for (long mask = 0; mask < 2; ++mask)
 	{
 		dword remaining = scalar_pending[mask];
@@ -1653,6 +1663,7 @@ void shader_inputs_refresh(s_render_reset_state *shader)
 			shader->dirty_scalar_mask[index >> 5] &= ~(1 << (index & 31));
 		}
 	}
+	// A single bit refreshes all three components of a vector.
 	for (long mask = 0; mask < 2; ++mask)
 	{
 		dword remaining = vector_pending[mask];
@@ -1667,6 +1678,7 @@ void shader_inputs_refresh(s_render_reset_state *shader)
 			shader->dirty_vector_mask[index >> 5] &= ~(1 << (index & 31));
 		}
 	}
+	// Light and material switches select parts of the pixel program.
 	dword remaining = switches_pending;
 	while (remaining)
 	{

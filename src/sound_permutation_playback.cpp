@@ -7,7 +7,9 @@
 #include "sound_permutation_playback.h"
 #include "sound_permutation_selection.h"
 
-/* For classes with separate history this path starts with an empty mask and does not save the choice. */
+/* Returns and clears the pending permutation saved by sound_playbacks_assign_voices when the data was late.
+   Otherwise chooses an unused permutation. For classes with separate history this path starts with an empty
+   mask and does not save the choice. */
 // @retail 0x219070
 short sound_pitch_range_next_permutation(short pitch_range_index, s_sound_definition const *definition)
 {

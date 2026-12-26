@@ -182,6 +182,7 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference 
 	{
 		long controller_index = (*controller)->controller_index;
 
+		// Guests can quit separately from their account holder.
 		if (player_slot_is_guest(controller_index))
 		{
 			dialog_id = _dialog_quit_as_guest;
@@ -197,6 +198,7 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference 
 		}
 		else if (session_lobby_is_matchmaking())
 		{
+			// With party limits, split-screen players count as a party.
 			if (session_hopper_has_party_limits())
 			{
 				if (single_player_in_party)
@@ -226,6 +228,7 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference 
 			dialog_id = _dialog_quit_online_game_alone;
 		}
 	}
+	// Offline, only party size and leadership affect the prompt.
 	else if (single_player_in_party)
 	{
 		dialog_id = _dialog_quit_network_game_alone;
@@ -317,7 +320,7 @@ bool mp_pause_game_can_change_teams()
 	return result;
 }
 
-/* Checks the session's rules again in case they changed while the menu was open. */
+/* Opens Change Teams if the session still allows switching. The rules can change while the menu is open. */
 // @retail 0x232bb4
 void mp_pause_game_list_choose_change_teams(c_ui_screen *screen, s_controller_reference **controller)
 {
@@ -349,7 +352,8 @@ void mp_pause_game_list_choose_squad_privacy(c_ui_screen *screen, s_controller_r
 	parameters.load(&parameters);
 }
 
-/* Only players on the party leader's machine can end a game, and matchmaking never offers this choice. */
+/* Asks the player to confirm ending the game and closes the pause menu.
+   Only players on the party leader's machine get this choice, and only outside matchmaking. */
 // @retail 0x232c4d
 void mp_pause_game_list_choose_end_game(c_ui_screen *screen, s_controller_reference **controller)
 {

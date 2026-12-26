@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Sets the order of the passes that draw a view, including lights, object shadows, sky, weather,
    lens flares, small placed models and the screen transition. Helpers choose detail levels and fades
-   and unpack colors, directions and vertex formats. */
+   and unpack colors, directions and vertex formats. Start at render_view_passes, near the end. */
 
 #include "render_modes_storage.h"
 #include "tag_groups.h"
@@ -339,6 +339,7 @@ inline void weather_fade_update(real seconds)
 	(void)g_weather_fade_current;
 	(void)g_weather_fade_rate;
 	(void)g_weather_fade_target;
+	// A marked record restores the fade in progress.
 	s_fade_record *record = g_weather_fade_record;
 	if (record && record->marker == k_fade_record_marker)
 	{
@@ -348,6 +349,7 @@ inline void weather_fade_update(real seconds)
 		g_weather_fade_mode = record->fade_mode;
 		g_weather_fade_rate = record->rate;
 	}
+	// The weather changes strength at the rate set by the script.
 	if (g_weather_fade_mode)
 	switch (g_weather_fade_mode)
 	{
@@ -385,6 +387,7 @@ inline void weather_fade_update(real seconds)
 		}
 		break;
 	}
+	// The game saves the new strength even when the fade ends.
 	if (record)
 	{
 		record->stopped = g_weather_stopped;
@@ -520,8 +523,8 @@ bool split_screen_has_full_detail()
 }
 #endif
 
-// Two to four views reduce detail and disable shadows, glow, placements and the two extra passes
-// around the lights.
+// Sets the level of detail and enables or disables drawing passes according to the number of views.
+// Split screen reduces detail and disables shadows, glow, placements and the extra passes before and after lights.
 // @retail 0x2c490
 void render_set_split_screen_detail(long view_count)
 {
@@ -1255,6 +1258,7 @@ enum
 void object_get_distance_fades(long object_index, real distance, byte *object_opacity, byte *shadow_opacity)
 {
 	s_object_common_datum *object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	// The detail override keeps both object and shadow opaque.
 	bool opaque = (bool)((object->object_flags >> (long)_object_never_fades_bit) & 1) | g_render_view_storage.uses_detail_override;
 	*object_opacity = 0;
 	*shadow_opacity = 0;
@@ -1268,6 +1272,7 @@ void object_get_distance_fades(long object_index, real distance, byte *object_op
 	if (definition->model.tag_index != NONE)
 	{
 		s_model_distance_settings *settings = (s_model_distance_settings *)(g_tag_instances[definition->model.tag_index & 0xffff].bytes + k_model_distance_settings_offset);
+		// An attachment can borrow the root model's fade distances.
 		long parent = object_get_root(object_index);
 		if (parent != object_index)
 		{
@@ -1276,6 +1281,7 @@ void object_get_distance_fades(long object_index, real distance, byte *object_op
 			if (parent_definition->model.tag_index != NONE)
 				settings = (s_model_distance_settings *)(g_tag_instances[parent_definition->model.tag_index & 0xffff].bytes + k_model_distance_settings_offset);
 		}
+		// The shadow level selects where the shadow starts to fade.
 		long level = k_model_shadow_level_count - settings->shadow_level;
 		real width = object->bounds_radius * 7.0f;
 		real shadow_fade = 1.0f;
@@ -1294,6 +1300,7 @@ void object_get_distance_fades(long object_index, real distance, byte *object_op
 			else if (shadow_fade <= 0.095f)
 				shadow_fade = 0.0f;
 		}
+		// Without a positive end distance the object stays opaque.
 		if (settings->end_distance > 0.0f)
 		{
 			if (distance >= settings->end_distance)
@@ -1742,6 +1749,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 		attenuation *= tag_function_evaluate((s_tag_data *)definition->opacity_curve.elements, time, 0.0f);
 	if (attenuation > 0.0f)
 	{
+		// The tint and the first image's rotation share a clock.
 		real base_angle = lens_flare_get_rotation(&position, &direction,
 			definition->angle_mode, definition->angle_scale);
 		real camera_angle = (real)atan2((double)dot3f(&delta, &g_render_view_storage.projection.camera.world_right), (double)dot3f(&delta, &g_render_view_storage.projection.camera.world_up));
@@ -1756,6 +1764,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 		}
 		if (definition->angle_curve.count > 0)
 			base_angle += tag_function_evaluate((s_tag_data *)definition->angle_curve.elements, time, 0.0f) * 3.1415927410125732f;
+		// Flare strength sets each image's initial size and opacity.
 		for (long i = 0; i < definition->entry_count; ++i)
 		{
 			s_lens_flare_element const *entry = &definition->entries[i];
@@ -1777,6 +1786,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 					axis_scale.y = definition->first_scale_y;
 					angle += base_angle;
 				}
+				// An image can keep its tint regardless of the light's color.
 				selected.red *= entry->tint.red;
 				selected.green *= entry->tint.green;
 				selected.blue *= entry->tint.blue;
@@ -1794,6 +1804,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 				}
 				if (entry->flags & LENS_FLARE_ELEMENT_FLAG(_lens_flare_element_scales_by_depth_bit))
 					size *= forward;
+				// An offset of one places the image opposite the light.
 				point3f point;
 				vector3f_add_scaled((vector3f const *)&position, &reflected, entry->offset, (vector3f *)&point);
 				if (!texture_stage_set_bitmap(definition->image_tag, 0, entry->image, 0))
@@ -1820,6 +1831,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 			}
 		}
 	}
+	// The glow pass follows the last flare in the view.
 	if (definition->flags & k_lens_flare_draws_glow_flag)
 	{
 		if (g_lens_flare_glow_list.count < k_lens_flare_glow_limit)
@@ -1973,7 +1985,7 @@ static bool const initialize_octree_radii =
 
 // Collects the octree's cells that are near the camera and in view, for drawing the placed models.
 // @retail 0x3f830
-void __stdcall placement_octree_find_visible(byte const *tree, point3f const *center)
+void __stdcall placement_octree_find_visible(s_placement_table_view const *tree, point3f const *center)
 {
 	s_visible_cluster_collection *context = g_visibility_camera_query.context;
 	// The bounds of the view, cut down to a cube around the camera
@@ -1999,14 +2011,14 @@ void __stdcall placement_octree_find_visible(byte const *tree, point3f const *ce
 	if (original.z1 > upper)
 		bounds.z1 = upper;
 	g_placement_visible_node_count = NULL;
-	if (((s_placement_table_view const *)tree)->node_count > 0)
+	if (tree->node_count > 0)
 	{
 		// Half the width of the whole tree
-		real tree_width = (real)((s_placement_table_view const *)tree)->cell_span * 8.0f;
+		real tree_width = (real)tree->cell_span * 8.0f;
 		dword scaled_bits = *(dword const *)&tree_width;
 		real tree_radius = *(real const *)&scaled_bits * 0.5f;
 		((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves(0, context->cameras[0].volume.planes, (real *)&bounds,
-			(point3f const *)tree, tree_radius);
+			&tree->center, tree_radius);
 	}
 }
 
@@ -2093,6 +2105,7 @@ bool weather_particles_initialize(byte *state)
 			s_weather_particle_vertex *entry = TABLE_ENTRY(s_weather_particle_vertex, group->vertices, i);
 			s_weather_particle_motion *motion = TABLE_ENTRY(s_weather_particle_motion, group->particles, i);
 			entry->color = NONE;
+			// An unusable wind range falls back to the defaults.
 			if ((0.0001f > ((s_weather_particle_volume *)state)->minimum_wind_divisor &&
 				0.0001f > ((s_weather_particle_volume *)state)->maximum_wind_divisor) ||
 				((s_weather_particle_volume *)state)->minimum_wind_divisor > ((s_weather_particle_volume *)state)->maximum_wind_divisor)
@@ -2102,6 +2115,7 @@ bool weather_particles_initialize(byte *state)
 			}
 			motion->wind_divisor = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__,
 				((s_weather_particle_volume *)state)->minimum_wind_divisor, ((s_weather_particle_volume *)state)->maximum_wind_divisor);
+			// Each axis contributes independently to the particle's starting direction.
 			motion->velocity.i = (real)(random_unit_fraction(g_random_seeds) *
 				((s_weather_particle_volume *)state)->initial_velocity.i);
 			motion->velocity.j = (real)(random_unit_fraction(g_random_seeds) *
@@ -2116,6 +2130,7 @@ bool weather_particles_initialize(byte *state)
 				(((s_weather_particle_volume *)state)->maximum_size - ((s_weather_particle_volume *)state)->minimum_size) +
 				((s_weather_particle_volume *)state)->minimum_size);
 			motion->age = 0.0f;
+			// At spawn each dimension measures from the center to one face.
 			if (0.0001f > ((s_weather_particle_volume *)state)->extent.width)
 				((s_weather_particle_volume *)state)->extent.width = 1.0f;
 			if (0.0001f > ((s_weather_particle_volume *)state)->extent.height)
@@ -2570,43 +2585,24 @@ struct s_weather_portal
 };
 CHECK_SIZE(s_weather_portal, sizeof(s_structure_portal));
 
-struct s_weather_collision
-{
-	byte unknown00[0xc];
-	plane3f const *planes;
-};
-
-struct s_structure_weather_view
-{
-	byte unknown00[0x18];
-	s_weather_collision const *collision;
-	byte unknown1c[0x44];
-	s_weather_portal const *portals;
-	byte unknown64[0x20];
-	long count;
-	s_weather_palette_entry *entries;
-	byte unknown8c[0x14];
-	s_level_cluster const *clusters;
-};
-
 real g_weather_update_time;
 
 // Resets every weather definition the map uses and sets the weather to full strength.
 // @retail 0x36ab0
 void weather_initialize(void)
 {
-	s_structure_weather_view *map = (s_structure_weather_view *)g_loaded_level_section;
+	s_structure_bsp_tag *map = g_loaded_level_section;
 	long i = 0;
-	if (map->count > 0)
+	if (map->weather_count > 0)
 	{
 		do
 		{
-			s_weather_palette_entry *entry = TABLE_ENTRY(s_weather_palette_entry, map->entries, i);
+			s_weather_palette_entry *entry = TABLE_ENTRY(s_weather_palette_entry, map->weathers, i);
 			long index = *(long const volatile *)&entry->weather_tag_index;
 			if (index != NONE)
 				weather_definition_initialize((s_weather_groups *)g_tag_instances[index & 0xffff].bytes);
 			++i;
-		} while (i < map->count);
+		} while (i < map->weather_count);
 	}
 	g_weather_fade_current = 1.0f;
 	g_weather_fade_target = 1.0f;
@@ -2696,6 +2692,7 @@ void __stdcall object_submit_attachments(short type, long object_index)
 			s_attached_render_entry *entry = ((s_attached_render_entry *)definition->attachments.address) + i;
 			if ((entry->type == _tag_code_lens_flare || entry->type == _tag_code_sprite_beam || entry->type == _tag_code_liquid) && entry->tag != NONE)
 			{
+				// A flare or beam shares its strength across matching markers.
 				long marker = entry->marker;
 				long count = object_find_markers(object_index, marker, markers, k_attachment_marker_limit, false);
 				real amount = object_attachment_get_scale(object_index, i);
@@ -2706,6 +2703,7 @@ void __stdcall object_submit_attachments(short type, long object_index)
 				{
 					if (entry->type == _tag_code_lens_flare)
 					{
+						// All flare attachments on this object share one limit.
 						if (added < k_attached_flare_limit)
 						{
 							s_lens_flare_definition *tag = (s_lens_flare_definition *)g_tag_instances[entry->tag & 0xffff].bytes;
@@ -2724,6 +2722,7 @@ void __stdcall object_submit_attachments(short type, long object_index)
 					}
 					else if (entry->type == _tag_code_sprite_beam)
 					{
+						// The first beam group decides whether marker scale applies.
 						s_light_beam_definition_view *tag = (s_light_beam_definition_view *)g_tag_instances[entry->tag & 0xffff].bytes;
 						real scale = 1.0f;
 						if (tag->groups.count > 0 && (*(byte *)tag->groups.address & k_light_beam_scales_with_marker_flag))
@@ -2773,6 +2772,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 	long kind = object->type;
 	real alpha = 0.0f;
+	// The shadow mode determines which objects cast their own shadows.
 	if (!(((byte *)&object->object_flags)[2] & k_object_shadow_disabled_in_third_byte))
 	{
 		byte first_output, opacity;
@@ -2798,6 +2798,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
 		}
 	}
 	result = alpha > 0.0f;
+	// A dead biped's shadow fades with time since its last activity.
 	if (result && kind == _object_kind_biped)
 	{
 		if (TEST_FIELD_BIT(((s_object_flags_10a *)object)->body_depleted))
@@ -2813,9 +2814,11 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
 		if (PIN(OBJECT_CAMOUFLAGE(object_index), 0.0f, 1.0f) == OBJECT_CAMOUFLAGE(object_index))
 			alpha *= 1.0f - OBJECT_CAMOUFLAGE(object_index);
 	}
+	// An attachment can inherit the root's shadow opacity.
 	if (!result && object->parent_index != NONE)
 		result = object_get_shadow_opacity(object_get_root(object_index), &alpha, out_special);
 	header = &((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff];
+	// Camouflage also dims shadows inherited from the root.
 	if ((1 << header->kind) & k_object_unit_mask)
 	{
 		bool active = false;
@@ -2898,7 +2901,7 @@ void placement_submit_visible(void)
 		(t_record_fill)placement_quads_fill_record, (t_record_fill)placement_quads_fill_record };
 	t_placement_draw draw[6] = { placement_draw_models, placement_draw_flat_shapes, placement_draw_flat_shapes,
 		placement_draw_quads, placement_draw_type_four_quads, placement_draw_type_five_quads };
-	s_placement_table_view const *table = (s_placement_table_view const *)placement_table_get();
+	s_placement_table_view const *table = placement_table_get();
 	if (!g_render_placements_enabled)
 		return;
 	s_loaded_scenario *definitions = g_scenario;
@@ -3189,7 +3192,7 @@ void weather_update_and_render()
 	}
 	if (!g_weather_stopped)
 	{
-		s_structure_weather_view *structure = (s_structure_weather_view *)g_loaded_level_section;
+		s_structure_bsp_tag *structure = g_loaded_level_section;
 		// By the place of the weather in the level's palette
 		real distances[k_weather_palette_limit];
 		bool visible[k_weather_palette_limit];
@@ -3197,7 +3200,7 @@ void weather_update_and_render()
 		for (long i = 0; i < k_weather_palette_limit; ++i)
 			distances[i] = k_weather_out_of_reach;
 		// Which weathers can be seen, and how far away each begins
-		if (structure->count > 0)
+		if (structure->weather_count > 0)
 		{
 			long camera_cluster_index = g_visibility_camera_query.location.cluster_index;
 			if (camera_cluster_index != NONE)
@@ -3208,7 +3211,7 @@ void weather_update_and_render()
 				{
 					long cluster_index = clusters->item_indices[(short)i];
 					s_level_cluster const *cluster = &structure->clusters[cluster_index];
-					if (cluster->weather_index != NONE && structure->entries[cluster->weather_index].weather_tag_index != NONE)
+					if (cluster->weather_index != NONE && structure->weathers[cluster->weather_index].weather_tag_index != NONE)
 					{
 						visible[cluster->weather_index] = true;
 						if (cluster_index == g_visibility_camera_query.location.cluster_index)
@@ -3222,12 +3225,12 @@ void weather_update_and_render()
 								short portal_index = camera_cluster->portal_indices[j];
 								if (portal_index != NONE)
 								{
-									s_weather_portal const *portal = &structure->portals[portal_index];
+									s_weather_portal const *portal = (s_weather_portal const *)&structure->portals[portal_index];
 									for (long side = 0; side < 2; ++side)
 									{
 										if (portal->clusters[side] == cluster_index)
 										{
-											real distance = 0.0f - plane_distance_to_point(&structure->collision->planes[portal->plane_index], &g_frame_storage.camera.position);
+											real distance = 0.0f - plane_distance_to_point((plane3f const *)&structure->bsp->planes[portal->plane_index], &g_frame_storage.camera.position);
 											if (0.0f > distance)
 												distance = 0.0f - distance;
 											if (nearest > distance)
@@ -3247,7 +3250,7 @@ void weather_update_and_render()
 				{
 					if (visible[i])
 					{
-						s_weather_palette_entry *weather_entry = &structure->entries[i];
+						s_weather_palette_entry *weather_entry = &structure->weathers[i];
 						if (weather_entry->weather_tag_index != NONE)
 						{
 							s_weather_definition *definition = (s_weather_definition *)g_tag_instances[weather_entry->weather_tag_index & 0xffff].bytes;
@@ -4138,8 +4141,8 @@ struct s_shadow_object
 #define g_shadow_light (*(s_light_source_frame *)g_light_frame_storage.data)
 #define g_shadow_light_definition (*(s_light_settings *)g_light_definition_storage.data)
 
-// Only root objects cast shadows here. Creatures use a ground quad and always return false.
-// Other shadows project along the cached shadow direction if opacity times input_alpha times shadow_intensity exceeds 0.09.
+// Draws the shadow of a root object. Creatures use a ground quad and always return false.
+// Other shadows project along the cached shadow direction if the scaled opacity exceeds k_least_shadow_opacity.
 // A visible projection box then gives a true result even if no shadow passes run.
 // @retail 0x32350
 bool __stdcall object_shadow_render(long index, real input_alpha)

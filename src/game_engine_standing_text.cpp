@@ -6,7 +6,8 @@
 #include "game_engine_standing_text.h"
 #include "localized_string_tables.h"
 
-// Places start at zero. Out-of-range places use handle zero. Without the tag or its string list, the buffer stays as it is.
+// Gets the localized text for a place in the standings. Places start at zero and those out of range use
+// handle zero. Without the tag or its string list, the buffer stays as it is.
 // @retail 0x159050
 void game_engine_get_standing_text(long index, word *buffer)
 {

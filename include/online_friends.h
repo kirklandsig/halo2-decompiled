@@ -34,7 +34,8 @@ struct s_online_friend
 	dword flags; /* e_friend_flag_bit */
 	XNKID session_id;
 	DWORD title_id;
-	bool unknown1c; /* online_friend_copy clears this and leaves the rest untouched. */
+	/* Neither caller reads this byte, where XONLINE_PRESENCE holds StateDataSize. */
+	bool unused_flag; /* online_friend_copy clears this and leaves the rest untouched. */
 	byte unknown1d[0x40 - 0x1d];
 };
 #pragma pack(pop)

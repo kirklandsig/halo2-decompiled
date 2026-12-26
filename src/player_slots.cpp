@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /Gr
 /* Each controller has a local player slot. Signing in links its profile to a network session user.
-   The slot tracks changes to the profile so they can be saved after play. */
+   The slot tracks changes to the profile so they can be saved after play.
+   Start at player_slot_set_profile for sign-in and player_slot_change_profile for changes during play. */
 
 #include "player_slots.h"
 #include "saved_game_storage.h"
@@ -308,9 +309,9 @@ struct s_local_user_identifier;
 
 inline void local_user_identifier_build(s_local_user_identifier *identifier, long index);
 
-/* A new sign-in allocates a session user with a local ID. Online sign-in replaces that ID later.
-   Only a new sign-in or a change of file index updates the saved profile references.
-   Changes to settings alone still take effect immediately. */
+/* Signs the slot in with the given profile or updates its profile, name, gamepad settings and voice settings.
+   A new sign-in allocates a session user with a local ID. Online sign-in replaces that ID later.
+   Only a new sign-in or a change of file index updates the saved profile references. */
 // @retail 0x18fb34
 void __stdcall player_slot_set_profile(long index, s_player_profile_settings *settings, long profile_index)
 {
@@ -342,7 +343,7 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 	voice_set_port_state(index, settings->voice_output);
 }
 
-/* A storage update can change file indices, so refresh signed-in profiles that have a file index. */
+/* Updates saved game storage and looks up each signed-in profile's file index again if it has one. */
 // @retail 0x18f5e3
 void player_slots_refresh_profile_indices()
 {

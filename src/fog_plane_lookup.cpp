@@ -36,7 +36,7 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 		long fog_tag_index;
 		if (cluster->fog_plane_index != NONE)
 		{
-			s_bsp_fog_plane *bsp_plane = &((s_bsp_fog_plane *)g_loaded_level_section->fog_planes)[cluster->fog_plane_index];
+			s_bsp_fog_plane *bsp_plane = &g_loaded_level_section->fog_planes[cluster->fog_plane_index];
 			s_loaded_scenario *scenario = g_scenario;
 			long planar_fog_index = bsp_plane->planar_fog_index;
 			s_planar_fog_entry *planar_fog = NULL;

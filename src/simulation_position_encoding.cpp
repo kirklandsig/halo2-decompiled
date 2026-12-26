@@ -18,13 +18,6 @@
 enum { k_position_axis_count = 3 };
 #define k_relative_position_limit 10.0f
 
-/* the world's bounds, as the quantization reads them */
-struct s_world_bounds_view
-{
-	byte unknown00[0x34];
-	real_bounds bounds[k_position_axis_count];
-};
-
 /* the leaf of the world that a point is in, or NONE when it is outside the world */
 static inline long world_leaf(real const *point)
 {
@@ -76,7 +69,7 @@ static __forceinline bool quantized_step(long *candidate, long const *quantized,
 // @retail 0x86d20
 void simulation_write_position(s_bitstream *stream, real const *position, long bits, bool keep_inside)
 {
-	s_world_bounds_view *world = (s_world_bounds_view *)g_loaded_level_section;
+	s_structure_bsp_tag *world = g_loaded_level_section;
 	long quantized[k_position_axis_count];
 	real3_quantize_in_bounds(position, world->bounds, bits, quantized);
 	if (keep_inside)
@@ -110,19 +103,19 @@ void simulation_write_position(s_bitstream *stream, real const *position, long b
 // @retail 0x86e40
 void simulation_read_position(s_bitstream *stream, real *position, long bits)
 {
-	s_world_bounds_view *world = (s_world_bounds_view *)g_loaded_level_section;
+	s_structure_bsp_tag *world = g_loaded_level_section;
 	long quantized[k_position_axis_count];
 	for (long i = 0; i < k_position_axis_count; i++)
 		quantized[i] = bitstream_read_number(stream, bits);
 	real3_dequantize_in_bounds((real const *)world->bounds, bits, position, quantized);
 }
 
-/* Allow one quantization step on each axis. Compare the rounded positions before any nudge
-   that simulation_write_position might make to keep them inside the world. */
+/* Tells whether two world positions differ by at most one quantization step on each axis.
+   Compares them before any nudge that simulation_write_position might make to keep them inside the world. */
 // @retail 0x86e90
 byte simulation_positions_close(long bits, real const *first, real const *second)
 {
-	s_world_bounds_view *world = (s_world_bounds_view *)g_loaded_level_section;
+	s_structure_bsp_tag *world = g_loaded_level_section;
 	long quantized_a[k_position_axis_count];
 	long quantized_b[k_position_axis_count];
 	real3_quantize_in_bounds(first, world->bounds, bits, quantized_a);
@@ -153,7 +146,7 @@ void simulation_read_relative_position(s_bitstream *stream, long bits, real *pos
 	real3_dequantize_in_bounds((real const *)g_simulation_relative_position_bounds_table, bits, position, quantized);
 }
 
-// Only machines selected by the mask have addresses on the wire.
+// Writes the game's machine mask followed by the addresses of the machines it selects.
 // @retail 0x87c00
 void simulation_write_machines(s_bitstream *stream, s_simulation_machine_list const *machines)
 {

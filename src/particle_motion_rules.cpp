@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* How particles move after they are spawned. A motion rule tag is a list of rules, each of one kind: gravity
-   and drag, collisions with the level and its objects, flocking, or wind. Every rule runs over the whole
-   particle chain of an emitter and changes the velocities. */
+/* How the simulation moves an emitter's particles after they are spawned. A motion rule tag lists the rules
+   for gravity and drag, collisions with the level and its objects, flocking or wind. Start at
+   particle_apply_motion_rules, which runs each rule over the emitter's particle chain. */
 
 #include "square_root_estimate.h"
 #include <math.h>
@@ -247,6 +247,7 @@ void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_sy
 		cache.system = system;
 		cache.mask = 0;
 	}
+	// The whole chain shares the rule's constant wind properties.
 	dword requested = definition->input_mask & k_particle_inputs_shared;
 	particle_evaluate_inputs(requested, cache.system, cache.location, cache.particle, cache.values);
 	cache.mask |= requested;
@@ -266,6 +267,7 @@ void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_sy
 		if (!(PARTICLE_FIELD(byte, particle, flags) & (k_particle_dead_flag | k_particle_at_rest_flag)) &&
 			PARTICLE_FIELD(real, particle, normalized_age) <= 1.0f)
 		{
+			// The remaining wind properties vary from particle to particle.
 			if (particle != cache.particle)
 			{
 				cache.particle = particle;
@@ -279,12 +281,14 @@ void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_sy
 				if (!(definition->constant_mask & (1 << j)))
 					values[j] = particle_evaluate_scalar_property(&properties[j].property, cache.values);
 			}
+			// The system's cluster determines which weather supplies the wind.
 			long weather_index = NONE;
 			short cluster = system->location.cluster_index;
 			if (cluster != NONE)
 				weather_index = g_loaded_level_section->clusters[cluster].weather_index;
 			vector3f wind;
 			level_wind_sample_cell(weather_index, particle->position.n, 8, &wind);
+			// The same gust drives both spin and drift.
 			real time = (real)game_time_clock_tick_count() * device_tick_length();
 			real phase = curve_evaluate_periodic(_periodic_curve_noise_smooth, time + values[_wind_property_time_offset] * step_seconds);
 			real amount = (phase - 0.5f) * step_seconds;
@@ -478,6 +482,7 @@ PRIVATE void particle_apply_gravity_and_drag(s_particle_motion_rule const *defin
 		cache.system = system;
 		cache.mask = 0;
 	}
+	// The whole chain shares constant gravity and drag properties.
 	dword requested = definition->input_mask & k_particle_inputs_shared;
 	particle_evaluate_inputs(requested, cache.system, cache.location, cache.particle, cache.values);
 	cache.mask |= requested;
@@ -497,6 +502,7 @@ PRIVATE void particle_apply_gravity_and_drag(s_particle_motion_rule const *defin
 		if (!(PARTICLE_FIELD(byte, particle, flags) & (k_particle_dead_flag | k_particle_at_rest_flag)) &&
 			PARTICLE_FIELD(real, particle, normalized_age) <= 1.0f)
 		{
+			// The remaining properties vary from particle to particle.
 			if (particle != cache.particle)
 			{
 				cache.particle = particle;
@@ -510,6 +516,7 @@ PRIVATE void particle_apply_gravity_and_drag(s_particle_motion_rule const *defin
 				if (!(definition->constant_mask & (1 << j)))
 					values[j] = particle_evaluate_scalar_property(&properties[j].property, cache.values);
 			}
+			// Drag can stop motion or spin without reversing either.
 			real linear = values[_gravity_property_drag] * step_seconds;
 			real angular = values[_gravity_property_spin_drag] * step_seconds;
 			linear = linear < 0.0f ? 0.0f : (linear > 1.0f ? 1.0f : linear);
@@ -530,9 +537,9 @@ real g_particle_collision_sweep_fraction = g_particle_immediate_impact_fraction;
 /* The collision test looks as many steps ahead as this, from one step behind the particle. */
 #define k_particle_collision_sweep_steps 12.0f
 
-// A hit before the first sixth of the sweep causes a bounce or death now and can start an impact effect.
-// A later hit is tested again next update. A miss skips the next k_particle_collision_test_interval
-// updates before testing again.
+// Tests for collisions along each moving particle's path. A hit in the first sixth of the sweep causes a bounce
+// or death and can start an impact effect. A later hit is tested again next update. A miss skips the next
+// k_particle_collision_test_interval eligible updates.
 // @retail 0x2b9060
 void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definition, s_particle_system_datum *system,
 	long first, real step_seconds, long collision_mode)

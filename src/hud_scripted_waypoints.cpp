@@ -35,8 +35,8 @@ void hud_nav_points_initialize()
 		k_hud_user_count * sizeof(s_nav_points));
 }
 
-// Target type and index together identify a slot. Changing the navpoint index or vertical
-// offset updates that slot. A new target takes the last free slot, if any.
+// Adds or updates a scripted waypoint for a local player. The target type and index identify its slot,
+// so changing the navpoint index or vertical offset keeps that slot. A new target takes the last free slot, if any.
 // @retail 0x24d6d7
 void hud_nav_set_player_waypoint(long player_index, short navpoint_index, short target_type, long target_index,
 	real vertical_offset)
@@ -168,6 +168,7 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 				point3f destination;
 				long ignore_index = NONE;
 				unit_locate_head(unit_index, &origin);
+				// A waypoint stays on a flag or follows an object's center.
 				switch (point->target_type)
 				{
 				case _nav_point_target_cutscene_flag:
@@ -190,6 +191,7 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 					break;
 				}
 				}
+				// The sight test ignores the target object itself.
 				destination.z += point->vertical_offset;
 				point->occlusion = hud_nav_point_get_occlusion(&origin, &destination, ignore_index, local_player_index);
 			}
@@ -199,6 +201,7 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 	}
 }
 
+// Draws the local player's scripted waypoints over their objects or flags at the scripted height.
 // Drawing ignores the stored occlusion. The marker renderer can trace again from the camera,
 // this time without excluding the target object.
 // @retail 0x24da7d

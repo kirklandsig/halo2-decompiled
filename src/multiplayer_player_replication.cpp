@@ -56,9 +56,9 @@ struct s_player_update_source
 	long betrayer_player_index;
 };
 
-// The mask selects fields to check and returns the fields written. An empty slot clears it.
-// A requested death marker is always marked for sending, even if its values are unchanged.
-// On receipt, apply_player_update restarts the marker timer on the client.
+// Builds a player update for clients by comparing the requested fields with the saved state.
+// The mask returns the fields written. An empty slot clears it. A requested death marker always goes out,
+// even if unchanged, because apply_player_update restarts the marker timer on the client.
 // @retail 0x24de80
 void c_game_engine::build_player_update(short player_slot, dword *mask, long state_size, s_replicated_player_state *state)
 {

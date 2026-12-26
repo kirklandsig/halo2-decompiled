@@ -51,10 +51,4 @@ public:
 	void havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands);
 };
 
-struct s_havok_tree_node_box
-{
-	__m128 lower;
-	__m128 upper;
-};
-
 #endif

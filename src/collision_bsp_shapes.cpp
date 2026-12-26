@@ -15,9 +15,9 @@
 // Keep the calls in the face prism builder out of line as in the original build.
 #pragma inline_depth(0)
 
-// The edge walk must close within k_prism_vertex_limit vertices. A matrix places the face in world space.
-// The prism extends along the face normal by thickness. Downward-facing faces move down by any positive height.
-// The packed BSP key identifies the node, BSP, permutation and region of an object.
+// Builds a prism from a BSP face, extending it along its normal by thickness. A matrix places the face in world space.
+// Downward-facing faces move down by any positive height. The edge walk must close within k_prism_vertex_limit
+// vertices. The packed BSP key identifies the node, BSP, permutation and region of an object.
 // @retail 0x245850
 void collision_bsp_build_face_prism(long surface_index, s_collision_bsp_geometry const *source,
 	transform4x3f const *matrix, real height, real thickness,

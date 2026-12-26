@@ -32,13 +32,6 @@ __forceinline void havok_timer_add_mark(char const *label)
 	}
 }
 
-struct s_havok_distance_side_placement
-{
-	__m128 field_0;
-	__m128 field_10;
-	c_query_transform transform;
-};
-
 typedef s_havok_relative_bounds s_havok_part_search_box;
 
 // Slot 12 fills the same buffer as s_havok_overlap_key_array. Distance queries use a signed
@@ -206,17 +199,6 @@ void __cdecl havok_tree_query_linear_cast(void const *other_body, void const *tr
 	havok_timer_add_mark("lt");
 }
 
-struct s_havok_nearest_agent_array
-{
-	s_havok_part_agent_entry *data;
-	long size;
-};
-
-inline s_havok_part_agent_entry *havok_nearest_agents_end(s_havok_nearest_agent_array &array)
-{
-	return array.data + array.size;
-}
-
 // Each cached entry retains a key and an agent. The collection supplies the current child
 // shape for the distance test.
 // @retail 0x2ea830
@@ -227,8 +209,8 @@ void c_havok_tree_closest_points::havok_tree_agent_closest_points(
 	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(other_body, tree_body, input,
 		havok_create_pair_agent);
 	havok_timer_try_append("StNarrowPhase");
-	s_havok_part_agent_entry const *entry = entries;
-	s_havok_part_agent_entry const *const end = havok_nearest_agents_end(*(s_havok_nearest_agent_array *)&entries);
+	s_havok_part_agent_entry const *entry = children.data;
+	s_havok_part_agent_entry const *const end = havok_part_agents_end(children);
 	s_havok_child_query_body const *container_body = (s_havok_child_query_body const *)tree_body;
 	s_havok_child_query_body part;
 	part.parent = container_body;
@@ -241,7 +223,7 @@ void c_havok_tree_closest_points::havok_tree_agent_closest_points(
 		c_havok_nearest_part_container const *shape = container->part(entry->key, buffer);
 		s_havok_child_shape_key const geometry = { shape, entry->key };
 		static_cast<s_havok_child_shape_key &>(part) = geometry;
-		entry->agent->slot_2(other_body, &part, input, collector);
+		entry->agent->get_closest_points(other_body, &part, input, collector);
 	}
 	havok_timer_try_append("lt");
 }
@@ -253,8 +235,8 @@ void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *oth
 {
 	havok_timer_add_mark("LtBvTree");
 	c_query_transform a_in_b;
-	c_query_transform const *transform_b = &((s_havok_distance_side_placement const *)tree_body->placement)->transform;
-	c_query_transform const *transform_a = &((s_havok_distance_side_placement const *)other_body->placement)->transform;
+	c_query_transform const *transform_b = &((s_havok_query_placement const *)tree_body->placement)->transform;
+	c_query_transform const *transform_a = &((s_havok_query_placement const *)other_body->placement)->transform;
 	a_in_b.inverse_product(transform_b, transform_a);
 	s_havok_part_search_box bounds;
 	((c_havok_distance_shape_view const *)other_body->shape)->bounds(&a_in_b, input->tolerance, &bounds);

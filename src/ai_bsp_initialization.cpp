@@ -39,8 +39,9 @@ PRIVATE __forceinline s_squad_datum *ai_bsp_next_squad(s_squad_pool_iterator *it
 	return result;
 }
 
-// A squad can bind to the new BSP through a current member or an unassigned actor waiting to rejoin it.
-// Suspend active squads before returning unassigned actors to their squads.
+// Binds eligible squads to the new BSP, reassigns actors, rebuilds pathfinding bindings and creates flocks.
+// A squad can qualify through a current member or an unassigned actor waiting to rejoin it.
+// Suspends active squads before returning eligible actors to their squads.
 // @retail 0x1c7bb0
 void ai_reassign_squads_and_flocks()
 {
@@ -64,7 +65,7 @@ void ai_reassign_squads_and_flocks()
 				{
 					if (!actor_update_bsp_locations(actor_cursor.actor_index))
 					{
-						// Save the squad before squad_remove_actor clears squad_index.
+						// The actor saves its squad before squad_remove_actor clears squad_index.
 						// Byte addressing keeps the actor pointer live across the location check.
 						*(long *)((byte *)actor + (long)offsetof(s_actor_datum, intended_squad_index)) =
 							actor->squad_index;

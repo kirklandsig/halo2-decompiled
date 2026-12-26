@@ -182,7 +182,7 @@ __forceinline void havok_sweep_report_ended_overlaps(c_havok_axis_sweep *sweep, 
 // Inserts the six quantized endpoints and writes the new box index back to its owner.
 // The sweep keeps the owner's address for later index changes.
 // @retail 0x2e24b0
-void c_havok_axis_sweep::havok_sweep_add_box(long *owner, s_havok_sweep_bounds const *bounds, s_havok_sweep_pair_array *pairs)
+void c_havok_axis_sweep::havok_sweep_add_box(long *owner, s_havok_bounds const *bounds, s_havok_sweep_pair_array *pairs)
 {
 	s_havok_bounds16 box;
 	havok_sweep_quantize_box(this, *bounds, box);

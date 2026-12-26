@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /Gr
 /* The screen that writes an Xbox Live message, with optional text and voice, and sends it to the chosen
-   players. The message is a friend request, a clan or game invitation, or a plain message. */
+   players. The message is a friend request, a clan or game invitation, or a plain message.
+   Start at c_xbox_live_message_send_list::handle_item for the player's choices. */
 
 #include <string.h>
 #include "base_definitions.h"
@@ -185,6 +186,7 @@ void c_xbox_live_message_send_screen::update_tree()
 	c_ui_image *meter = (c_ui_image *)find_child(_ui_widget_image, 6, false);
 	c_label_widget_base *voice_status_text = (c_label_widget_base *)find_child(_ui_widget_label, 4, false);
 
+	// Game invites and messages get different titles for friends and clanmates.
 	switch (list.type)
 	{
 	case _online_message_kind_friend_request:
@@ -222,6 +224,7 @@ void c_xbox_live_message_send_screen::update_tree()
 		}
 		break;
 	}
+	// The preview shows the draft and the recording length.
 	if (text)
 	{
 		text->widget_get_text_buffer()->set_text(list.text);
@@ -242,6 +245,7 @@ void c_xbox_live_message_send_screen::update_tree()
 		}
 	}
 	c_ui_widget::update_tree();
+	// The screen stays open even after the first results arrive.
 	if (send_attempted && !ANIMATION_FLAG(animation, _animation_closing_bit))
 	{
 		if (list.task_index != NONE)
@@ -427,7 +431,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 	s_target_player_selection selection;
 	s_target_player_selection gamertag_selection;
 
-	/* For delivery by XUID, use the supplied list or the selected player. Delivery by name skips these IDs. */
+	/* Delivery by XUID uses the supplied list or the selected player. Delivery by name skips these IDs. */
 	if (recipients && recipient_count > 0)
 	{
 		message_recipients = recipients;
@@ -437,7 +441,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 	{
 		XUID *xuid;
 
-		window_manager_get_target_player((s_target_player_selection *)&selection);
+		window_manager_get_target_player(&selection);
 		xuid = 0;
 		switch (selection.type)
 		{
@@ -449,7 +453,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 			break;
 		}
 		message_recipients = xuid;
-		if (xuid && *(unsigned __int64 *)xuid)
+		if (xuid && xuid->qwUserID)
 		{
 			count = 1;
 		}
@@ -492,7 +496,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 		{
 			window_manager_get_target_player(&gamertag_selection);
 			task = online_message_send_to_gamertag(block, (*controller)->controller_index,
-				window_manager_get_target_gamertag((s_target_player_selection *)&gamertag_selection));
+				window_manager_get_target_gamertag(&gamertag_selection));
 		}
 		block = 0;
 		task_index = task;

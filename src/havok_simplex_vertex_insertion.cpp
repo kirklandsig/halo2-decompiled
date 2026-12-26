@@ -6,7 +6,7 @@
 
 // The third vector is the second point transformed into the first shape's frame.
 // @retail 0x309200
-void c_havok_simplex_builder::add(s_havok_simplex_support_vertex const *vertex)
+void c_havok_simplex_builder::add(s_havok_shape_pair_support const *vertex)
 {
 	differences[simplex->count] = _mm_sub_ps(vertex->first, vertex->second_placed);
 	simplex->first[simplex->count] = vertex->first;

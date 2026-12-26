@@ -13,8 +13,8 @@
 #include "unit_record.h"
 #include "unit_object_type.h"
 
-// Compare the look vector with the direction from the head marker, or the first node if the
-// marker is missing. The angle must be strictly below the limit in radians. Obstacles are ignored.
+// Tells whether the unit looks toward a point at an angle strictly below the limit in radians.
+// Measures from the head marker or, if it is missing, the first node. Obstacles are ignored.
 // @retail 0xcc2b0
 bool unit_is_facing_point(long unit_index, point3f const *point, real angle)
 {
@@ -40,7 +40,7 @@ bool unit_is_facing_point(long unit_index, point3f const *point, real angle)
 	return result;
 }
 
-// Search the whole inventory, including weapons the unit has put away.
+// Tells whether the unit carries a weapon of the given definition, in hand or put away.
 // @retail 0xcd5c0
 bool unit_has_weapon_definition(long unit_index, long definition_index)
 {

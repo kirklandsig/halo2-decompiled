@@ -93,6 +93,7 @@ bool session_description_valid(const s_session_description *description)
 	{
 		return false;
 	}
+	// Time played and time left must both be nonnegative.
 	if (description->clock_kind < 0 || description->clock_kind >= k_session_clock_kind_count)
 	{
 		return false;
@@ -101,6 +102,7 @@ bool session_description_valid(const s_session_description *description)
 	{
 		return false;
 	}
+	// The browser checks roster size independently of occupied slots.
 	if (description->player_count < 0 || description->player_count > k_session_description_maximum_players)
 	{
 		return false;
@@ -118,10 +120,9 @@ bool session_description_valid(const s_session_description *description)
 	return true;
 }
 
-/* The second player count and team mask say what to read. The first pair says what to keep.
-   The second count must cover the first, but the masks can differ. Scores missing from the second mask
-   stay untouched. The decoder ignores the appearance check and rejects stream overflow or a failed
-   session_description_valid check. */
+/* Reads and checks the session description in a search reply. The second player count and team mask
+   say what to read, the first pair what to keep. The second count must cover the first, but the masks
+   can differ. Scores missing from the second mask stay untouched. The decoder ignores the appearance check. */
 // @retail 0x7c110
 bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 {
@@ -141,6 +142,7 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 		return false;
 #endif
 	utf8_string_to_utf16_string(name, (word *)description->name, k_session_description_name_length);
+	// The browser gets the host's address and key for joining.
 	bitstream_read_buffer(stream, &description->session_id, k_session_id_bits);
 	bitstream_read_buffer(stream, &description->key, k_session_key_bits);
 	bitstream_read_buffer(stream, &description->host_address, k_member_identity_bits);
@@ -157,6 +159,7 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 	description->teams = bitstream_read_flag(stream);
 	description->clock_kind = bitstream_read_number(stream, k_clock_kind_bits);
 	description->clock_seconds = bitstream_read_number(stream, k_long_bits);
+	// The decoder reads past extra players to reach team scores.
 	description->player_count = (short)bitstream_read_number(stream, k_session_count_bits);
 	bool valid = description->player_count >= 0 && description->player_count <= k_session_description_maximum_players;
 	long sent_player_count = bitstream_read_number(stream, k_session_count_bits);
@@ -188,6 +191,7 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 			description->player_appearances[i] = appearance;
 		}
 	}
+	// The browser keeps scores only for teams in both masks.
 	description->team_mask = bitstream_read_number(stream, k_session_team_mask_bits);
 	dword sent_mask = bitstream_read_number(stream, k_session_team_mask_bits);
 	for (long team = 0; team < k_session_description_maximum_teams; team++)

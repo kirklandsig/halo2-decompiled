@@ -78,8 +78,8 @@ void main_menu_music_stop(s_main_menu_music *music)
 	}
 }
 
-/* Once a change has a nonzero timestamp, the menu waits a while before the next change. Brief visits to other screens
-   can leave music playing. A failed start still counts as a change. */
+/* Starts or stops the menu music as requested, allowing time between changes.
+   Brief visits to other screens can leave music playing. A failed start still counts as a change. */
 // @retail 0x235b9c
 void main_menu_music_update_playing(s_main_menu_music *music)
 {

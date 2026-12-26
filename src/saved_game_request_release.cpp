@@ -1,5 +1,6 @@
 // @flags /O1 /Gr
-// A pending map load waits for the last save request to be freed, even if its write has already finished.
+// Returns save requests to the interface memory pool and lowers the outstanding request count.
+// A pending map load waits for the last request to be freed, even if its write has already finished.
 
 #include "saved_game_request_release.h"
 #include "ui_heap_release_block.h"

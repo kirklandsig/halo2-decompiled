@@ -5,7 +5,8 @@
 #include <string.h>
 #include "game_bsp_begin.h"
 
-// A new structure has its own cluster numbering. Discard the previous masks before notifying subsystems.
+// Starts play in the loaded structure BSP and notifies the game subsystems in order.
+// Clears the previous cluster masks before the callbacks because each structure numbers its own clusters.
 // @retail 0x137d40
 void game_bsp_begin()
 {

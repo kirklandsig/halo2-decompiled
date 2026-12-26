@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Sound effects: further sounds and looping sounds that play along with a sound, up to 16 effects at once.
-   While an effect is attached to a sound, the callbacks of the effect take the place of the sound's source
-   and pass its requests on, so that the effect knows where the sound is and when it stops. */
+/* Sound effects play companion sounds and loops on their own or along with a sound or looping sound.
+   An effect attached to a sound takes the place of its source and passes requests on to the original source.
+   Start at sound_play_with_effect and sound_effects_update. Both call sound_effect_play_entries, at the end. */
 
 #include "tag_groups.h"
 #include "base_definitions.h"
@@ -181,7 +181,7 @@ static inline long sound_effect_new(s_sound_companion_event_group *definition)
 bool sound_effect_get_definition(long tag_index, long platform_playback, s_sound_companion_event_group **definition)
 {
 	bool result = false;
-	// Keep the handle addressable for the original compiler.
+	// The handle is read through a pointer to match the original's code.
 	long const *playback_handle = &platform_playback;
 	s_sound_companion_event_block *playback =
 		(s_sound_companion_event_block *)sound_get_platform_playback(tag_index, *playback_handle);
@@ -209,13 +209,13 @@ bool sound_effect_get_definition(long tag_index, long platform_playback, s_sound
 	return result;
 }
 
-// Saves the original source in the marker when present and installs g_sound_effect_source_callback_table.
-// The effect references the existing controller or looks up the one of its own, creating it if necessary.
+// Attaches an effect to a sound by making the effect its source and saving any original source in the marker.
+// The effect references the existing controller or looks up its own, creating it if necessary.
 // @retail 0x21dc60
 void sound_effect_attach(long effect_index, s_sound_play_state *state)
 {
 	s_sound_effect *effect = sound_effect_get(effect_index);
-	// Keep the marker store after the source is saved, as in the original.
+	// The marker index is stored after saving the source to match the original's code.
 	volatile long *marker_effect_index = &state->effect_marker.link.effect_index;
 	state->source_data_size = sizeof(s_sound_effect_marker);
 	if (state->flags & _sound_play_state_has_source_flag)
@@ -364,7 +364,7 @@ long sound_effect_start_standalone(long platform_playback, real scale, short sou
 		{
 			s_sound_effect *effect = sound_effect_get(effect_index);
 			effect->type = _sound_effect_standalone;
-			// Keep the separate lookup for the scale store for the original compiler.
+			// Setting the scale looks up the effect again to match the original's code.
 			sound_effect_get(effect_index)->scale = scale;
 			effect->sound_flags = sound_flags;
 			sound_effect_play_entries(effect_index, _sound_effect_starts);
@@ -385,8 +385,9 @@ void sound_effect_stop(long effect_index)
 	effect->is_pending_deletion = true;
 }
 
-// Standalone effects update until stopped. The effect of a looping sound never updates here. For an attached sound, the
-// original source can refuse an update. Once it lets go, later updates skip the source.
+// Tells sound_effects_update whether to continue an effect this frame. Standalone effects continue until stopped.
+// Effects of looping sounds never update here. A sound's original source can refuse an update.
+// Once it lets go, later updates skip the source.
 // @retail 0x21d5a0
 bool sound_effect_can_update(long effect_index)
 {
@@ -479,9 +480,9 @@ void sound_effects_delete_all(void)
 	}
 }
 
-// Standalone effects have no position. Attached effects follow their sound or looping sound.
-// With forces_effect_audibility, a copy of the sound's location gives the entries its distance
-// limits and inverts their position gain. The original location keeps its own gain.
+// Fills in where the entries of an effect play. Standalone effects have no position. Attached effects follow
+// their sound or looping sound. With forces_effect_audibility, a copy of the sound's location gives the entries
+// its distance limits and inverts their position gain. The original location keeps its own gain.
 // @retail 0x21db80
 void sound_effect_update_location(long effect_index, s_sound_source_location *location)
 {
@@ -559,6 +560,7 @@ bool __stdcall sound_effect_source_update(long object_index, long tag_index, s_s
 	return result;
 }
 
+// Tells the sound's original source when a voice starts, if it has an on_voice_start callback.
 // @retail 0x21da30
 void __stdcall sound_effect_source_on_voice_start(long object_index, long tag_index, long sound_index, long marker_address)
 {
@@ -684,13 +686,13 @@ struct s_effect_loop_snapshot
 	bool alternate;
 };
 
-// Start one-shot sounds at the beginning or end of the effect and advance companion loops at its current position.
+// Starts one-shot sounds at the beginning or end of the effect and advances companion loops at its current position.
 // @retail 0x21d630
 void __stdcall sound_effect_play_entries(long effect_index, long mode)
 {
 	s_sound_effect *effect = sound_effect_get(effect_index);
 
-	// Use the fallback controller when the effect has no synchronization group of its own.
+	// Effects without a synchronization group use the fallback controller.
 	s_effect_controller_view *controller = (s_effect_controller_view *)g_sound_playback_fallback_controller;
 	if (effect->controller_index != NONE)
 		controller = &((s_effect_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data)[effect->controller_index & 0xffff];
@@ -740,7 +742,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 				}
 				*(long *)&state.gain = *(long *)&entry->gain;
 				state.flags |= _sound_play_state_has_gain_flag;
-				// Start the companion directly to avoid starting another effect.
+				// Starting the companion directly avoids starting another effect.
 				s_sound_system_effect_view *sound_system = (s_sound_system_effect_view *)g_sound_system_globals;
 				if (sound_system->initialized && sound_system->hardware_available && sound_system->enabled)
 				{

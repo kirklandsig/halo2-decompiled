@@ -3,6 +3,7 @@
 
 #include "havok_penetration_hull.h"
 
+// Returns the face with the smallest signed plane distance from the origin.
 // The list must contain at least one face. The first face wins a tie.
 // Discarded faces stay in the array with their distance set to the largest finite float.
 // @retail 0x309120

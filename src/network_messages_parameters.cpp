@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* Peers request changes to session settings, and the host sends the resulting settings back.
-   These message formats also carry the start countdown and acknowledgements of mode changes. */
+   The messages also carry the party's join destination, the start countdown and acknowledgements of mode changes.
+   Start at network_message_types_register_session_parameters, near the end. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
@@ -150,6 +151,7 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 	if (message->has_game_id)
 		bitstream_write_buffer(stream, message->game_id, k_session_id_bits);
 
+	// The seed gives every machine the same starting random state.
 	stream_write_bit(stream, message->has_random_seed);
 	if (message->has_random_seed)
 		bitstream_write_number(stream, message->initial_random_seed, k_long_bits);
@@ -188,6 +190,7 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 					bitstream_write_buffer(stream, message->addresses[i], k_machine_address_bits);
 			}
 
+			// Players who leave keep their identity and settings on the roster.
 			for (i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 			{
 				s_message_parameters_update_player *entry = &message->entries[i];
@@ -217,6 +220,7 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 	if (message->has_difficulty_update)
 		stream_write_checked(stream, message->difficulty_index + 1, k_difficulty_bits);
 
+	// Only a player delay identifies who held up the start.
 	stream_write_bit(stream, message->has_countdown_update);
 	if (message->has_countdown_update)
 	{
@@ -315,6 +319,7 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 	message->has_matchmaking_result = bitstream_read_flag(stream);
 	if (message->has_matchmaking_result)
 		message->lobby_status = bitstream_read_number(stream, k_lobby_status_bits);
+	// The summary includes players with reserved places.
 	message->has_summary_update = bitstream_read_flag(stream);
 	if (message->has_summary_update)
 	{
@@ -411,6 +416,7 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 							}
 							valid = found != NONE;
 						}
+						// A departing player frees the controller but keeps the ID.
 						for (j = 0; j < entry_index; j++)
 						{
 							if (message->entries[j].is_present)
@@ -441,6 +447,7 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 		else
 			valid = false;
 	}
+	// The delay records how many seconds remained at its start.
 	message->has_countdown_update = stream_read_bit(stream);
 	if (message->has_countdown_update)
 	{
@@ -770,6 +777,7 @@ void session_destination_encode(s_session_join_destination *destination, s_bitst
 	stream_write_checked(stream, destination->network_mode, k_network_type_bits);
 }
 
+// Reads the target session's connection details and checks the network mode.
 // The enclosing message checks for stream overflow.
 // @retail 0xb23d0
 bool session_destination_decode(s_bitstream *stream, s_session_join_destination *destination)

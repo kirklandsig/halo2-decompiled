@@ -18,10 +18,11 @@ enum
 /* One vertex program slot in the renderer's cache. Loading a program selects slot zero. */
 struct s_shader_binding
 {
+	/* The game reads only the tag and program index. */
 	long field_00; /* Set to zero on load. */
 	long tag; /* NONE selects the built-in program table. */
 	long index; /* Entry in the tag or built-in table, NONE for an empty slot. */
-	long field_0c; /* Zero on load, NONE on release. */
+	long unused_slot_state; /* Zero on load, NONE on release. */
 };
 CHECK_SIZE(s_shader_binding, 0x10);
 

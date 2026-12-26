@@ -30,8 +30,9 @@ struct s_havok_step_body_queue
 };
 c_havok_timing_recorder *g_havok_timing_recorder;
 
-/* The component listener queues bodies that fall asleep during the step. The game requests a
-   late update for each one still asleep whose component remains in the world. */
+/* Advances the physics world for one tick and requests late updates for objects with active bodies.
+   The component listener also queues bodies that fall asleep during the step. Each one still asleep
+   gets a late update request if its component remains in the world. */
 // @retail 0x1c3d30
 void havok_world_step()
 {

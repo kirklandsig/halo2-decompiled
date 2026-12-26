@@ -47,8 +47,8 @@ public:
 };
 #undef c_contact_query_world_volumes_view
 
-// A placed shape needs the world's collision tolerance to compute its bounds. Both object IDs
-// determine pair order. The world takes a reference after overlap callbacks and before insertion listeners run.
+// Adds a query volume to the world and reports its initial overlaps. The world assigns the volume
+// an ID before ordering pairs and takes a reference after overlap callbacks, before insertion listeners run.
 // @retail 0x30e4b0
 void *c_contact_query_world::add(void *volume)
 {
@@ -59,7 +59,7 @@ void *c_contact_query_world::add(void *volume)
 	object->get_bounds(&bounds);
 	s_havok_volume_collidable *collidable = (s_havok_volume_collidable *)&object->body.shape;
 	s_havok_volume_broadphase_entry *handle = collidable;
-	pair_finder->slot_1(handle, &bounds, &added);
+	pair_finder->havok_sweep_add_box(handle, &bounds, &added);
 	long id = next_id++;
 	object->handle.object_id = id;
 	if (added.size != 0)
@@ -82,7 +82,7 @@ void c_contact_query_world::remove(void *volume)
 	s_havok_stack_pair_array removed(broadphase_pair_capacity);
 	s_havok_volume_collidable *collidable = (s_havok_volume_collidable *)&object->body.shape;
 	s_havok_volume_broadphase_entry *handle = collidable;
-	pair_finder->slot_3(handle, &removed);
+	pair_finder->havok_sweep_remove_box(handle, &removed);
 	if (removed.size != 0)
 	{
 		havok_broadphase_prepare_pair_list(removed.data, removed.size);

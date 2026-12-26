@@ -34,6 +34,7 @@ CHECK_OFFSET(s_sphere_frustum, planes, offsetof(s_view_volume, planes));
 // @retail 0x181800
 long frustum_classify_sphere(s_sphere_frustum const *frustum, point3f const *center, real radius)
 {
+	// Reject spheres that miss the box around the view.
 	s_frustum_bounds const &bounds = frustum->bounds;
 	if (center->x - radius > bounds.x1)
 	{
@@ -60,6 +61,7 @@ long frustum_classify_sphere(s_sphere_frustum const *frustum, point3f const *cen
 		return _frustum_sphere_outside;
 	}
 
+	// Any one plane can put the whole sphere out of view.
 	real left_distance = plane_distance_to_point(&frustum->planes[_frustum_plane_left], center);
 	if (left_distance > radius)
 	{
@@ -90,6 +92,7 @@ long frustum_classify_sphere(s_sphere_frustum const *frustum, point3f const *cen
 		return _frustum_sphere_outside;
 	}
 
+	// Only the sides and far plane count for containment.
 	return left_distance < -radius && right_distance < -radius &&
 		bottom_distance < -radius && top_distance < -radius && far_distance < -radius
 		? _frustum_sphere_contained : _frustum_sphere_intersecting;

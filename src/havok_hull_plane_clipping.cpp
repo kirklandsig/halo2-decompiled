@@ -11,8 +11,9 @@ enum
 
 #define k_havok_hull_plane_margin 1e-05f
 
-// The horizon search follows faces above the lower bound (1) and takes boundary edges from
-// their neighbors at or below it (2). An empty interval (4) ends the search with failure.
+// Clips the projection interval using the new point's signed distance from the face plane.
+// The horizon search follows faces above the lower bound and takes boundary edges from neighbors
+// at or below it. An empty interval ends the search with failure.
 // @retail 0x30a770
 int c_havok_hull_clipping_plane::havok_hull_clip_projection_interval(__m128 const *point, float *low, float *high) const
 {

@@ -7,7 +7,7 @@
 #include <xmmintrin.h>
 
 struct s_havok_bounds_transform;
-struct s_havok_local_bounds;
+struct s_havok_bounds;
 
 /* The reach query uses only the bounding box entry in a shape's table of functions. */
 class c_havok_bounded_shape
@@ -22,7 +22,7 @@ public:
 
 	/* The tolerance expands the transformed bounding box. A contact listener always returns a zero box. */
 	virtual void slot_6(
-		s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &out) const {}
+		s_havok_bounds_transform const &transform, float tolerance, s_havok_bounds &out) const {}
 
 	/* Returns the corner's dot product with direction. The direction need not have unit length. */
 	float havok_shape_reach_from_bounds(__m128 const &direction) const;

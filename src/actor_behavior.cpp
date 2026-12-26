@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// An actor runs a stack of up to four behaviors. Each group chooses a child
-// for the next level. The deepest behavior directs movement and sets the controls.
+// An actor runs a stack of up to four behaviors. Each group chooses a child for the next level.
+// The deepest behavior directs movement and sets the controls. The handler table and several behaviors'
+// callbacks are here. Start at actor_behavior_start_at_level to see how a behavior replaces others on the stack.
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -98,8 +99,8 @@ extern s_slot_handler_2 g_actor_behavior_keep_distance;
 extern s_slot_handler_1 g_actor_behavior_default;
 extern s_slot_handler_2 g_actor_behavior_point_circuit;
 
-/* The PC version supplies the root's default children in the order they are tried.
-   The actor's class can add or replace children. */
+/* The root's default children in the order they are tried. The actor's class can add or replace children.
+   The console has the same table in its data, so only the game build needs it written out. */
 #if GAME_BUILD
 s_slot_child g_actor_behavior_root_child_table[] =
 {
@@ -477,8 +478,8 @@ s_slot_handler_1 g_actor_behavior_default =
 	actor_behavior_choose_prioritized, (long)NUMBEROF(g_actor_behavior_default_child_table), g_actor_behavior_default_child_table
 };
 
-// Hold still without a retreat destination. If the route fails, the actor may
-// give up its claim and ask for a different firing position.
+// Sends the retreating actor to its firing position or holds it still without a destination.
+// If the route fails, the actor may give up its claim and ask for a different firing position.
 // @retail 0x1b0110
 void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *slot)
 {
@@ -490,7 +491,7 @@ void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *
 	actor->firing_override_flags[_ignore_firing_direction] = true;
 	actor->animation_mode_flags[_request_retreat_animation] = true;
 	actor->should_crouch_at_rest = true;
-	actor->unknown446[2] = true;
+	actor->unused_retreat_flag = true;
 	actor->should_weave = true;
 	s_reference reference = state->route.destination_reference;
 
@@ -528,7 +529,8 @@ static inline real actor_behavior_distance_squared3d(point3f const *from, point3
 	return dz * dz + dy * dy + dx * dx;
 }
 
-// Stop inside the visit radius. Within two units, mark arrival, face the body and request a line once.
+// Sets the actor's controls for a visit to a fallen ally. The actor stops inside the visit radius.
+// Close to the destination, it marks arrival, faces the body and requests a line once.
 // @retail 0x1b3c60
 void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *slot)
 {
@@ -558,18 +560,21 @@ void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *
 		path_point_get_world_position(destination, &point);
 		distance_squared = actor_behavior_distance_squared3d(&actor->position, &point);
 	}
+	// Stop within one unit of the body.
 	if (state->visit.radius * state->visit.radius > distance_squared)
 		actor_hold_position(actor_index);
 	if (state->visit.prop_ref_index != NONE)
 	{
 		if (distance_squared < k_body_visit_distance_squared)
 		{
+			// Within two units, call out only once per visit.
 			if (!state->visit.vocalized)
 			{
 				ai_dialogue_request_actor_line(_dialogue_visit_ally_body, actor_index, NULL,
 					prop_node_get(state->visit.prop_ref_index)->object_index, NONE);
 				state->visit.vocalized = true;
 			}
+			// The wait can begin while the actor is still moving.
 			state->visit.arrived = true;
 			actor->aiming_mode = _actor_aim_while_moving;
 			actor->aiming_direction_type = _actor_direction_prop;
@@ -577,7 +582,7 @@ void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *
 			actor->looking_mode = _actor_look_requested;
 			actor->looking_direction_type = _actor_direction_prop;
 			actor->looking_target.prop_ref_index = state->visit.prop_ref_index;
-			actor->unknown444 = NONE;
+			actor->unused_look_parameter = NONE;
 			actor->should_crouch_at_rest = true;
 			actor->should_crouch_while_moving = false;
 			actor->wants_to_fire = false;
@@ -827,7 +832,7 @@ void actor_behavior_record_deployed_weapon(long actor_index, long deployed_weapo
 	actor->has_deployable_weapon = false;
 }
 
-// Close approach lets the actor move in and then seek room to fight.
+// Gives the keep distance behavior high priority when close approach is enabled.
 // @retail 0x1c1590
 short __stdcall actor_behavior_keep_distance_priority(long actor_index)
 {
@@ -865,8 +870,9 @@ void __stdcall actor_behavior_keep_distance_stop(long actor_index, s_slot *slot)
 	actor_get(actor_index)->reduces_target_bonus = false;
 }
 
-// A target change starts the approach over. Before a position search, clear the movement goal
-// inside 2.5 units. After a search, reset the approach when the target moves beyond 3.75 units.
+// Ends the behavior when close approach is disabled and starts the approach over when the target changes.
+// Before a position search, the actor drops its movement goal as it closes in. After a search, it starts
+// the approach over if the target moves far enough away.
 // @retail 0x1c1670
 short __stdcall actor_behavior_keep_distance_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {

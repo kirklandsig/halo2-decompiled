@@ -123,18 +123,17 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 	return result;
 }
 
-// When the rider turns with the platform, delta gets the platform velocity at the new position
-// and velocity gets the rider's rotated relative velocity. With facing fixed, delta gets the
-// displacement per second and velocity gets the rider's velocity before that amount is subtracted.
-// Add delta back after movement. Rejected positions can trigger deletion.
+// Moves an unparented rider with its platform and leaves the caller to add delta back after movement.
+// When turning, delta is the new platform velocity at the rider and velocity is the rotated relative velocity.
+// With facing fixed, delta is displacement per second and velocity is the rider's velocity before subtraction.
 // @retail 0x109a00
 bool object_move_with_platform(long object_index, vector3f *delta, bool rotate, vector3f *velocity)
 {
 	return carried_object_motion_apply(object_index, delta, rotate, velocity);
 }
 
-// The first platform to find a rider keeps it for this tick. Weapons, equipment, garbage and
-// projectiles wait until objects_finish_tick so they can use the platform's new motion.
+// Wakes nearby objects and marks them as riders. The first platform to find a rider keeps it for this tick.
+// Weapons, equipment, garbage and projectiles wait until objects_finish_tick to use the platform's new motion.
 // @retail 0x109580
 void platform_mark_carried_objects(long object_index)
 {
@@ -194,10 +193,10 @@ PRIVATE inline void carrier_vector_from_havok(vector3f *vector, s_carrier_vector
 	carrier_make_vector3f(vector, (*havok)(0), (*havok)(1), (*havok)(2));
 }
 
-// Read the fixed flag as a byte in both velocity lookups. Fixed bodies contribute no velocity.
+// Fixed bodies contribute no linear or angular velocity.
 PRIVATE inline void carrier_body_velocity_get(hkRigidBody const *body, vector3f *velocity)
 {
-	if (!*(byte const *)&body->m_fixed)
+	if (!body->m_fixed)
 	{
 		carrier_vector_from_havok(velocity, (s_carrier_vector4 const *)&body->m_motion->m_linear_velocity);
 	}
@@ -209,7 +208,7 @@ PRIVATE inline void carrier_body_velocity_get(hkRigidBody const *body, vector3f 
 
 PRIVATE inline void carrier_body_angular_velocity_get(hkRigidBody const *body, vector3f *velocity)
 {
-	if (!*(byte const *)&body->m_fixed)
+	if (!body->m_fixed)
 	{
 		carrier_vector_from_havok(velocity, (s_carrier_vector4 const *)&body->m_motion->m_angular_velocity);
 	}
@@ -246,6 +245,7 @@ static __forceinline void carrier_motion_delta_update(s_object_carrier_list_entr
 	vector3f_normalize_get_length(&entry->delta_transform.left);
 }
 
+// Records the platform's pose and velocities so riders can follow its motion.
 // The first body with the carrier motion flag takes precedence over the component's default body.
 // A sample makes the slot active. The next sample in an active slot gives the change in pose.
 // @retail 0x109660

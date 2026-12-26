@@ -17,7 +17,8 @@ enum
 	k_static_block_object_type = 1
 };
 
-// Include the padding for 16-byte alignment in the pool checksum.
+// Reserves the sound driver's block in the static memory pool and marks it free.
+// The size added to the pool checksum includes the alignment padding.
 // @retail 0x12c040
 void sound_driver_static_block_initialize(void)
 {

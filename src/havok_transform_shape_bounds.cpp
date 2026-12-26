@@ -14,7 +14,7 @@ public:
 	virtual void slot3() = 0;
 	virtual void slot4() = 0;
 	virtual void slot5() = 0;
-	virtual void slot6(s_extent_transform const *transform, long tolerance, long bounds) = 0;
+	virtual void get_bounds(s_extent_transform const *transform, long tolerance, long bounds) = 0;
 };
 
 // @retail 0x2de810
@@ -34,5 +34,5 @@ void c_havok_transform_shape_view::havok_transform_shape_get_bounds(s_extent_tra
 {
 	s_extent_transform combined;
 	combined.compose(transform, (s_extent_transform const *)&rotation_x);
-	child->slot6(&combined, tolerance, bounds);
+	child->get_bounds(&combined, tolerance, bounds);
 }

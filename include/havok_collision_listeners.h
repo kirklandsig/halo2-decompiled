@@ -39,7 +39,7 @@ struct s_havok_world_islands
 /* The group selects an island in the current list and the index selects a body in that island. */
 struct s_havok_island_entity_iterator
 {
-	byte unknown00;
+	byte unknown00; // Every walk sets this to one and never reads it.
 	bool visiting_inactive_islands;
 	byte unknown02[2];
 	long group;

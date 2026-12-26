@@ -79,15 +79,16 @@ CHECK_OFFSET(s_pathfinding_surface, vertical_mode, 0xa);
 
 /* A sector edge (16 bytes). nodes gives the sector on each side, 0xffff for a missing sector.
    next_edges gives the next boundary edge for each side.
-   flags_and_surface_index holds the flags followed by a short surface record index or NONE. */
+   surface_index selects a surface record or is NONE. */
 struct s_pathfinding_edge
 {
 	word vertices[k_pathfinding_edge_vertex_count];
 	union
 	{
-		byte flags_and_surface_index[sizeof(word) + sizeof(short)];
 		word flags;
+		byte flag_bytes[sizeof(word)];
 	};
+	short surface_index;
 	word next_edges[k_pathfinding_edge_side_count];
 	union
 	{
@@ -102,6 +103,7 @@ struct s_pathfinding_edge
 
 CHECK_SIZE(s_pathfinding_edge, 0x10);
 CHECK_OFFSET(s_pathfinding_edge, flags, 0x4);
+CHECK_OFFSET(s_pathfinding_edge, surface_index, 0x6);
 
 /* The loaded structure supplies these tables. Each node names its first boundary edge and
    the head of a separate chain of surface records. */
@@ -109,7 +111,7 @@ struct s_pathfinding_data
 {
 	long node_count;
 	s_pathfinding_node *nodes;
-	byte edge_count[sizeof(long)];
+	long edge_count;
 	s_pathfinding_edge *edges;
 	byte unknown10[0x2c - 0x10];
 	point3f *vertices;
@@ -157,8 +159,8 @@ bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding
 /* Writes the first up direction set in the sector flags, leaving vector alone if there is none. */
 void __fastcall pathfinding_get_sector_up(vector3f *vector, long flags);
 
-/* Gets the address of the pathfinding data of the current structure, or 0 if it has none. */
-long __fastcall pathfinding_get_current_block(void);
+/* Gets the pathfinding data of the current structure, or NULL if it has none. */
+s_pathfinding_data *__fastcall pathfinding_get_current_block(void);
 
 /* Finds the sector at a collision hit, or NONE. The full BSP key selects an object's collision part.
    For that part or a structure instance, surface_index counts from its first sector. With both

@@ -20,6 +20,7 @@ bool unit_turn_motion_step(s_unit_motion const *motion, real time, real position
 	{
 		real after_accel = time;
 
+		// During acceleration the angle changes at the average angular velocity.
 		if (motion->ramp_up_duration > 0.0f)
 		{
 			real step = time > motion->ramp_up_duration ? motion->ramp_up_duration : time;
@@ -29,6 +30,7 @@ bool unit_turn_motion_step(s_unit_motion const *motion, real time, real position
 			integrated_velocity = change + integrated_velocity;
 			after_accel = time - step;
 		}
+		// The turn coasts at the speed reached so far.
 		if (after_accel > 0.0f)
 		{
 			real after_coast = after_accel;
@@ -40,6 +42,7 @@ bool unit_turn_motion_step(s_unit_motion const *motion, real time, real position
 				integrated_position = step * integrated_velocity + integrated_position;
 				after_coast = after_accel - step;
 			}
+			// Any time left in the tick goes toward braking.
 			if (after_coast > 0.0f)
 			{
 				real after_decel = after_coast;

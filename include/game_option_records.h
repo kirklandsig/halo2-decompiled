@@ -101,9 +101,10 @@ struct s_game_options
 	char map_path[k_map_path_length];
 	short starting_bsp_index; /* first structure to load, 0 to 15 */
 	byte unknown122[2];
-	bool unknown124; /* cleared by game_options_apply */
+	/* The running game never tests this flag. */
+	bool unused_option_flag; /* cleared by game_options_apply */
 	byte unknown125[3];
-	byte script_flag_570; /* defaults to zero. Script function 570 reads the copy in g_current_game->flag130 */
+	byte script_flag_570; /* defaults to zero. Script function 570 reads the copy in g_current_game->script_flag_570 */
 	byte unknown129;
 	short selected_difficulty; /* Easy through Legendary in the campaign */
 	bool is_cooperative;

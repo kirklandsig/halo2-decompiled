@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Firing positions can move with an object. Test cover in the coordinates of the edge.
+// The direction a firing position faces and the nearby corner of a pathfinding edge an actor can use
+// as cover. Firing positions can move with an object, so the cover test uses the edge's coordinates.
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -23,14 +24,15 @@ enum
 // The corner flags are in the high byte of edge->flags. Both tests use a byte offset to match the original's code.
 enum
 {
-	k_edge_corner_flags_offset = (long)offsetof(s_pathfinding_edge, flags_and_surface_index) + 1
+	k_edge_corner_flags_offset = (long)offsetof(s_pathfinding_edge, flag_bytes) + 1
 };
 
 #define k_edge_corner_start_flag 0x10
 #define k_edge_corner_end_flag 0x20
 #define k_cover_corner_distance_limit 0.4f
 
-// The angles are relative to the supporting object. The faces-up flag always gives world up.
+// Turns the firing position's yaw and pitch into a world direction. The angles are relative to the
+// supporting object, if any. The faces-up flag always gives world up.
 // @retail 0x29d6c0
 bool firing_position_get_world_facing(vector3f *facing, s_reference reference)
 {
@@ -53,7 +55,8 @@ PRIVATE __forceinline s_pathfinding_edge const *pathfinding_get_edge(s_pathfindi
 	return &pathfinding->edges[edge_index];
 }
 
-// Turn the edge clockwise a quarter turn as seen from above. A vertical edge has no horizontal normal.
+// Gives the edge's horizontal unit normal, a quarter turn clockwise from the direction of the first
+// vertex to the second as seen from above. Returns false if the edge has no horizontal extent.
 // @retail 0x29d740
 bool pathfinding_get_edge_normal(s_pathfinding_data const *pathfinding, long edge_index, vector3f *normal)
 {
@@ -79,7 +82,7 @@ bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *path
 	vector3f const *direction, point3f *point, vector3f *normal, char *side)
 {
 	bool result = false;
-	if (edge_index >= 0 && edge_index < *(long *)pathfinding->edge_count)
+	if (edge_index >= 0 && edge_index < pathfinding->edge_count)
 	{
 		vector3f edge_normal;
 		if (pathfinding_get_edge_normal(pathfinding, edge_index, &edge_normal))

@@ -50,6 +50,7 @@ CHECK_OFFSET(s_bsp_shape_storage, tree, 0x50);
 CHECK_OFFSET(s_bsp_shape_storage, tree_code, 0x68);
 CHECK_SIZE(s_bsp_shape_storage, 0x70);
 
+// Builds the surface collection, tree and wrapper in the tag's storage if the BSP has surfaces.
 // @retail 0x246c60
 void collision_bsp_construct_shapes(long shape_storage, void *collision_bsp)
 {

@@ -115,11 +115,11 @@ void simulation_event_send_weapon_fire(
 
 		// Mode 1 uses the trigger state in the control packet. Mode 2 also fires locally but sends a shot event.
 		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes;
-		// Keep the byte stride to preserve the original stack layout.
+		// The byte stride preserves the stack layout to match the original's code.
 		byte *barrel = (byte *)definition->barrels + barrel_index * (long)sizeof(s_control_barrel_definition);
 		if (((s_control_barrel_definition *)barrel)->projectile_mode != _weapon_projectile_local)
 		{
-			// Report a carried weapon by its owner and slot, and a loose weapon by its own index.
+			// The shot identifies a carried weapon by owner and slot, a loose weapon by its own index.
 			long owner_index = NONE;
 			if (weapon->item_flags & k_item_carried_flag)
 				owner_index = weapon->unit_index;
@@ -138,8 +138,8 @@ void simulation_event_send_weapon_fire(
 			else if (slot == NONE)
 				object_indices[0] = weapon_index;
 
-			// Without a player controlling the gunner, use the outermost vehicle to find the controlling
-			// player. The shot still names the original carrier and uses the same aim unit.
+			// If no player controls the gunner, the outermost vehicle supplies the controlling player.
+			// The shot still names the original carrier and uses the same aim unit.
 			long control_object_index = object_indices[0];
 			s_object_header_datum *header = &headers[control_object_index & 0xffff];
 			if (header->type == _object_kind_vehicle)
@@ -162,7 +162,7 @@ void simulation_event_send_weapon_fire(
 				}
 				if (send)
 				{
-					// Start with no aim target or lock. For a loose weapon the receiver ignores the direction.
+					// The shot starts without a target or lock. The receiver ignores the direction for a loose weapon.
 					s_weapon_fire_event_data shot;
 					memset(&shot, 0, sizeof(shot));
 					shot.slot = slot;
@@ -210,7 +210,7 @@ void simulation_event_send_weapon_fire(
 							if (target_entity_index != NONE)
 							{
 								shot.target_entity_index = target_entity_index;
-								shot.target_marker_index = *(signed char *)&weapon->target_marker_index;
+								shot.target_marker_index = weapon->target_marker_index;
 								shot.has_lock_target = true;
 							}
 						}
@@ -237,6 +237,7 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 		s_object_common_datum *projectile = EVENT_OBJECT(projectile_index);
 		if (projectile->replication_entity_index != NONE)
 		{
+			// A replicated target lets other machines identify the struck node.
 			long target_index;
 			if (collision->type == _collision_hit_object && (target_index = collision->struck_object_index) != NONE &&
 				EVENT_OBJECT(target_index)->replication_entity_index != NONE)
@@ -263,6 +264,7 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 			}
 			else
 			{
+				// Hits on unreplicated objects travel as world impacts.
 				struct
 				{
 					long target_index;

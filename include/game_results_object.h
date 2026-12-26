@@ -72,8 +72,8 @@ struct s_game_results
 	byte unknown13;
 	long hopper_index;                        /* the matchmaking hopper the game was started from, or NONE */
 	word names[k_language_count][k_matchmaking_hopper_name_length];  /* the hopper's name in each language */
-	bool is_party_limited;                     /* the hopper restricts party size */
-	bool hopper_has_teams;                     /* matchmaking puts players into teams */
+	byte is_party_limited;                     /* the hopper restricts party size */
+	byte hopper_has_teams;                     /* matchmaking puts players into teams */
 	bool uses_team_parties;                    /* a party forms a team of its own */
 	byte team_mode;                            /* the match itself uses teams */
 	byte unknown013c[0x140 - 0x13c];

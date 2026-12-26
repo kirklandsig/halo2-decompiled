@@ -57,11 +57,9 @@ PRIVATE __forceinline void actor_flight_rotate_direction(vector3f *direction, ve
 	rotate_direction(direction, axis, sine, cosine);
 }
 
-// Requires vehicle settings for this object.
-// With uses_object_axes, the rays follow the object's facing and hits turn direction.
-// Otherwise the rays follow direction and leave it unchanged. Both modes give the push in object space.
-// Clearance below a tenth of the look-ahead distance returns false with no turn or push,
-// speed scale one and urgency zero. actor_update_flight_movement can then switch to hovering.
+// Uses the object's vehicle settings to check clearance ahead and compute a push, speed scale and turn urgency.
+// Only uses_object_axes lets hits turn direction. Both modes give the push in object space.
+// Too little clearance returns false with no turn or push so actor_update_flight_movement can switch to hovering.
 // @retail 0x2922b0
 bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index, vector3f *direction,
 	vector3f *avoidance_out, real *speed_scale_out, real *urgency_out, bool uses_object_axes)

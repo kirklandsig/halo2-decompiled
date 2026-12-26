@@ -22,7 +22,7 @@ dword g_main_map_load_start_time;
 
 // The pragma and separate wait cases match the original code.
 #pragma inline_depth(0)
-// The loader waits for a copy unless the map is already cached or has failed three times.
+// Loads the map named in the game options from the cache, waiting for a copy if necessary.
 // A copy failure requests an unload and resets an active game or match session.
 // A failure reading the cached map releases its memory stage.
 // @retail 0x18eaa0
@@ -45,11 +45,13 @@ bool main_load_from_options(s_game_options const *options)
 			goto copy_failed;
 	case _map_location_cached:
 	load_cached_map:
+		// The load timer excludes time spent copying the map.
 		g_main_map_load_in_progress = true;
 		g_main_map_load_start_time = GetTickCount();
 		main_map_enter_loading_state(false);
 		if (cache_files_load_map(map_name))
 		{
+			// The map's tags supply the shapes for collision tests.
 			map_construct_physics_shapes();
 			main_map_activate_caches(false, map_name);
 			loaded = true;
@@ -62,6 +64,7 @@ bool main_load_from_options(s_game_options const *options)
 		break;
 	case _map_location_failed:
 	copy_failed:
+		// A failed copy triggers the disc error overlay.
 		g_disc_error_active = true;
 		main_globals.has_load_error = true;
 		g_main_map_unload_requested = true;

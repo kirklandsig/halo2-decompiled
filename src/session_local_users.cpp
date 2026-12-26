@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* The session interface keeps up to four local users in sync with the players on each session's roster.
-   The lobby uses the party session for its settings and checks the active session for map progress. */
+   The lobby uses the party session for its settings, checks the active session for map progress and
+   checks whether the party can enter a playlist. Start at network_session_interface_update near the end. */
 
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
@@ -287,7 +288,8 @@ enum e_local_user_state
 	_local_user_up_to_date
 };
 
-// While signed in online, drop local IDs in every session. For an existing player, compare the request with local settings.
+// Determines whether the session needs to add, update or remove the local user's player.
+// While signed in online, a user with only a local ID counts as absent in every session.
 // @retail 0x646b0
 long network_session_interface_get_user_state(c_network_game_session *session, long user_index)
 {
@@ -490,6 +492,7 @@ long network_session_interface_get_countdown_seconds(void)
 	return result;
 }
 
+// Reports whether a player or the machines are delaying the party's countdown.
 // An inactive countdown has no delay.
 // @retail 0x64ab0
 long network_session_interface_get_countdown_mode(void)
@@ -514,7 +517,7 @@ static inline byte *session_get_delaying_player_id(c_network_game_session *sessi
 	return result;
 }
 
-// A delay by a player stores a player ID. The lobby needs the matching slot in the current roster.
+// Finds the roster slot of the player who delayed the countdown, using the player ID saved with the delay.
 // @retail 0x64b00
 long network_session_interface_find_delaying_player(void)
 {
@@ -558,8 +561,9 @@ bool session_get_id(c_network_game_session *session, s_session_id *id, byte *key
 	return result;
 }
 
-// A live session must have a key even if the caller asks only for the session ID.
-// Both outputs are optional. Keep the lookup here so the original compiler sees both state checks.
+// Looks up the active session's ID and key. Both outputs are optional, but the session must be live
+// and have a key even if the caller asks only for the ID.
+// Keep the lookup here so the original compiler sees both state checks.
 // @retail 0x64bc0
 bool network_session_interface_get_id(s_session_id *id, byte *key)
 {
@@ -687,8 +691,9 @@ struct s_member_map_progress
 CHECK_LAYOUT(offsetof(s_session_parameters, map_load_percent) - offsetof(s_session_parameters, map_load_status) ==
 	offsetof(s_member_map_progress, percent));
 
+// Combines the machines' map load reports into one status and percentage for the active session.
 // A failed copy sets progress to zero. Otherwise the slowest copy sets the percentage.
-// Members with no status leave the initial result of 100 percent in game unchanged.
+// Members with no status leave the initial result of a fully loaded map in game unchanged.
 // @retail 0x652a0
 long network_session_interface_get_members_status(long *progress)
 {
@@ -1127,8 +1132,8 @@ static inline bool session_member_get_qos(s_network_observer *observer, c_networ
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-// Each remote machine with a probe result contributes its median round-trip time, within limits. The mask
-// includes this machine but the trimmed mean excludes it.
+// Calculates the minimum, maximum and trimmed mean latency from the remote machines' probe results.
+// Each machine contributes its median round-trip time, within limits. The mask also includes the local machine.
 // @retail 0x64480
 void network_session_get_member_latency(c_network_game_session *session, s_session_member_latency *latency)
 {
@@ -1240,7 +1245,8 @@ static void network_session_interface_update_local_properties(c_network_game_ses
 #define REQUESTED(session, index) ((const s_player_properties *)(session)->players[index].requested_properties)
 #define ASSIGNED(session, index) ((const s_player_properties *)(session)->players[index].assigned_properties)
 
-// The host revisits every player when the roster or game rules change.
+// The host updates player settings when the roster or game rules change.
+// It keeps assigned names and chooses unique names for players who request a name before they have one.
 // @retail 0x65cb0
 void network_session_interface_update_player_properties(c_network_game_session *session)
 {
@@ -1315,7 +1321,7 @@ void network_session_interface_update_player_properties(c_network_game_session *
 					char team = REQUESTED(session, player_index)->team;
 					if (team == NONE)
 						properties.team = team;
-					else if (*(const byte *)&variant->rule_flags & k_variant_teams_flag)
+					else if (variant->rule_flags & k_variant_teams_flag)
 					{
 						if (team < 0)
 							properties.team = k_first_custom_game_team;
@@ -1477,9 +1483,9 @@ void voice_update_local_properties(long controller_index)
 #define USER_PROPERTY(index, type, field) \
 	(*(type *)&g_network_session_interface_globals.users[index].properties[offsetof(s_player_properties, field)])
 
-// A failed level lookup stops the scan of ranked playlists with maps present and clears the highest level.
-// Levels already read remain available for display. The map updater selects the playlist to display.
-// Matchmaking takes its level and rating separately from the party's playlist.
+// Updates the local user's highest and displayed levels and the level and rating for the party's playlist.
+// A failed lookup stops the scan of ranked playlists with maps present and clears the highest level.
+// Levels already read remain available for the playlist the map updater selects for display.
 // @retail 0x65530
 void __stdcall network_session_interface_update_ratings(long user_index)
 {
@@ -1693,7 +1699,7 @@ return_eligibility:
 #pragma inline_depth(8)
 #pragma optimize("", on)
 
-// Checks the playlist for this machine's party, if it has one.
+// Reports whether this machine's party can enter the playlist or gives the reason it cannot.
 // @retail 0x63e90
 long __stdcall network_session_interface_check_hopper(long hopper_index)
 {

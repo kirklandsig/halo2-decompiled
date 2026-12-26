@@ -27,6 +27,7 @@ struct s_location_storage
 CHECK_SIZE(s_location_storage, sizeof(s_saved_game_storage_cache));
 CHECK_OFFSET(s_location_storage, generation, offsetof(s_saved_game_storage_cache, generation));
 
+// Allocates the save cache, assigns its generation and requests a full refresh.
 // File indices carry the cache generation so a later cache can reject stale indices.
 // @retail 0x215880
 void saved_game_cache_allocate(void *memory_source)

@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* Online storage tasks transfer files between the service and memory or a local directory.
-   Game results use a separate upload that keeps the compressed data in memory while trying servers. */
+/* The pending message queues use online storage tasks to transfer files between the service and memory or a
+   local directory. Game results use a separate upload that keeps the compressed data in memory while trying
+   servers. For that upload, start at online_result_upload_start and online_result_upload_update. */
 
 #include "transaction_storage.h"
 #include "upload_storage.h"
@@ -141,6 +142,7 @@ bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t con
 	unsigned __int64 team_id = 0;
 	wchar_t prefix[k_storage_path_length];
 	wchar_t path[k_storage_path_length];
+	// Only the game's own files get a folder prefix.
 	if (facility == _storage_facility_game)
 	{
 		if (!g_online_is_development_machine)
@@ -168,6 +170,7 @@ bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t con
 		wcsncpy(path, filename, k_storage_path_length - 1);
 		path[k_storage_path_length - 1] = 0;
 	}
+	// The service takes clan and player IDs separately.
 	if (facility == _storage_facility_team)
 		team_id = owner.qwUserID;
 	else
@@ -437,6 +440,7 @@ long online_storage_upload_from_memory(long owner_kind, long controller, struct 
 	long facility = storage_facility(owner_kind);
 	wchar_t path[k_storage_path_length];
 	dword path_size = k_storage_path_length;
+	// The game resolves the destination before reserving a task.
 	if (online_storage_build_server_path(owner_kind, owner, filename, path, &path_size))
 	{
 		long task_index = online_task_new_if_logged_on();
@@ -446,6 +450,7 @@ long online_storage_upload_from_memory(long owner_kind, long controller, struct 
 			FILETIME expiration = { 0, 0 };
 			HRESULT status = XOnlineStorageUploadFromMemory(facility, controller, path, expiration, buffer, size_in_bytes, 0,
 				0, (XONLINETASK_HANDLE *)&task->handle);
+			// Success leaves the queue waiting for this task to finish.
 			if (status >= 0)
 			{
 				*task_out = task_index;
@@ -456,6 +461,7 @@ long online_storage_upload_from_memory(long owner_kind, long controller, struct 
 			}
 			else
 			{
+				// A rejected upload ends the queued request immediately.
 				switch (status)
 				{
 				case 0x8007000e:

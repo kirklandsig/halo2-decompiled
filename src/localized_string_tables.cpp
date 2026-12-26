@@ -53,7 +53,8 @@ bool string_table_has_string(s_string_table *table, long first, long count, long
 	return result;
 }
 
-/* Keep the low 16 bits of each decoded character and reserve the last code unit for the terminator. */
+/* Looks up a translation in the loaded table and copies it into a wide string.
+   Keeps the low 16 bits of each decoded character and reserves the last code unit for the terminator. */
 // @retail 0x1a0350
 void string_table_get_string(s_string_table *table, long first, long count, long string_handle, word *buffer)
 {
@@ -68,6 +69,7 @@ void string_table_get_string(s_string_table *table, long first, long count, long
 	}
 }
 
+// Checks whether the list contains the handle in the current language.
 // @retail 0x1a0120
 bool unicode_string_list_has_string(long tag_index, long string_handle)
 {
@@ -85,6 +87,7 @@ bool unicode_string_list_has_string(long tag_index, long string_handle)
 	return result;
 }
 
+// Copies the list's translation for the current language into the buffer.
 // A missing handle clears the text. A missing list or unloaded table leaves the buffer untouched.
 // @retail 0x1a0180
 void localized_text_copy(long tag_index, long string_handle, word *buffer)
@@ -100,8 +103,8 @@ void localized_text_copy(long tag_index, long string_handle, word *buffer)
 	}
 }
 
-/* The allocator rounds up to 4 KB pages, so each buffer also holds the last partial
-   sector when the read size is rounded up to 512 bytes.
+/* Reads the string references and text into fixed physical memory in whole sectors.
+   The allocator rounds each buffer up to a page boundary, leaving room for the final sector.
    The game marks the table as loaded without checking either read result. */
 // @retail 0x1a01e0
 bool string_table_load(s_string_table *table)

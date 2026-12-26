@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-// Squad members form a list. Squad groups form a tree, visited children first.
+// The AI walks the actors of a squad and the squads of a squad group. It visits subgroups before their parent.
 
 #include "squads.h"
 
@@ -19,7 +19,7 @@ s_actor_datum *squad_advance_member_cursor(s_squad_actor_iterator *iterator)
 	return squad_actors_next(iterator);
 }
 
-// Descend to the first leaf so that the walk visits every subgroup before its parent.
+// Starts a walk over the squads of a group and its subgroups, beginning at the first leaf of the group tree.
 // @retail 0x204db0
 void squad_group_begin_subtree_walk(s_squad_group_iterator *iterator, long squad_group_index)
 {
@@ -33,7 +33,8 @@ void squad_group_begin_subtree_walk(s_squad_group_iterator *iterator, long squad
 	iterator->next_squad_index = iterator->group->first_squad_index;
 }
 
-// After the last squad in a group, descend into its next sibling or return to its parent.
+// Returns the next squad of the walk, or NULL at the end. The squads of each subgroup come before
+// the parent group's own squads.
 // @retail 0x204e10
 s_squad_datum *squad_group_advance_subtree_cursor(s_squad_group_iterator *iterator)
 {

@@ -138,6 +138,7 @@ void player_slots_update()
 		{
 			char drive;
 
+			// Only mounted memory units count as present.
 			if (memory_unit_get_drive_letter(memory_units[index][0], &drive))
 			{
 				slot->flags |= (long)_player_slot_flag_first_memory_unit;
@@ -154,6 +155,7 @@ void player_slots_update()
 			{
 				slot->flags &= ~(long)_player_slot_flag_second_memory_unit;
 			}
+			// Online players also need permission to talk.
 			if (voice_port_can_talk(index))
 			{
 				slot->flags |= (long)_player_slot_flag_can_talk;
@@ -233,6 +235,7 @@ void player_slots_update()
 				slot->clan_member_task = NONE;
 			}
 		}
+		// The session can show the clan before the roster arrives.
 		if (clan_found)
 		{
 			player_slot_send_session_record(index);

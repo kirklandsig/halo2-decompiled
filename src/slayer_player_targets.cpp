@@ -18,6 +18,7 @@ enum
 // Slayer clears the first four longs of the match state reserved for the current game type.
 struct s_slayer_state
 {
+	// Slayer never reads these four words after map setup.
 	long unknown00;
 	long unknown04;
 	long unknown08;
@@ -30,6 +31,7 @@ c_kill_scoring_engine g_kill_scoring_engine_object;
 /* At startup, globals.cpp copies this pointer into g_game_engine_table. */
 c_game_engine *g_kill_scoring_mode_engine = &g_kill_scoring_engine_object;
 
+// Clears the Slayer state for the new map.
 // @retail 0x2bbf50
 bool c_kill_scoring_engine::initialize_for_map()
 {
@@ -50,8 +52,8 @@ void c_kill_scoring_engine::on_player_joined(long player_index)
 	PLAYER_DATUM_AT(player_index)->slayer_target_player_index = NONE;
 }
 
-// recipient_player_index selects the player who just became ready. In a distributed game the host also sends
-// the announcement to the clients for dispatch. Distributed clients do nothing here.
+// Sends the opening announcement to the player who just became ready. In a distributed game the host
+// also sends the announcement to the clients for dispatch. Distributed clients do nothing here.
 // @retail 0x2bbfa0
 void c_kill_scoring_engine::on_player_ready(long player_index)
 {

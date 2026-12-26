@@ -125,10 +125,9 @@ struct s_havok_swept_shape_motion
 	float speed_threshold_squared;
 };
 
-// The low two bits of moving_sides track sweeps on sides a and b, respectively.
-// Restart the contact search while either side sweeps and when the last sweep stops.
-// Restarting sets the cached separation to -1 so the convex query cannot skip the search.
-// A change in the mask also prevents the query from caching a new separation on a miss.
+// Searches for contact between the shapes after applying each body's permitted sweep.
+// Restarts the search without reusing the cached separation while either side sweeps and when the last sweep stops.
+// A change in moving_sides also prevents the query from caching a new separation on a miss.
 // @retail 0x2daf70
 s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_convex_query_body const *first_body, s_havok_convex_query_body const *second_body, void const *input_, s_havok_convex_contact_candidate *out)
 {
@@ -136,6 +135,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 	s_havok_convex_contact_result sweep_active(false);
 	bool const keep_separation = *input->keep_separation;
 	long now_moving = 0;
+	// The first shape takes its velocity from the root body.
 	if (first_body->shape->type() == _havok_shape_type_convex_sweep)
 	{
 		s_havok_swept_shape_motion *shape = (s_havok_swept_shape_motion *)first_body->shape;
@@ -157,6 +157,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 			shape->sweep_offset.value = _mm_setzero_ps();
 		}
 	}
+	// The second shape can sweep independently of the first.
 	if (second_body->shape->type() == _havok_shape_type_convex_sweep)
 	{
 		s_havok_swept_shape_motion *shape = (s_havok_swept_shape_motion *)second_body->shape;
@@ -178,6 +179,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 			shape->sweep_offset.value = _mm_setzero_ps();
 		}
 	}
+	// A sweep now or last time forces a fresh search.
 	if (now_moving != moving_sides)
 	{
 		*input->keep_separation = false;
@@ -191,6 +193,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 		c_havok_pair_support_shape const *second = second_body->shape;
 		c_query_transform transform;
 		transform.inverse_product(&first_body->placement->transform, &second_body->placement->transform);
+		// A triangle on the second side contributes all three corners.
 		if (second->type() == _havok_shape_type_triangle)
 		{
 			state.havok_convex_start_triangle_search(first, (s_havok_pair_search_triangle const *)second, &transform);
@@ -218,6 +221,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 	s_havok_convex_contact_result sweep_active(false);
 	bool const keep_separation = *input->keep_separation;
 	long now_moving = 0;
+	// The first shape takes its velocity from the root body.
 	if (first_body->shape->type() == _havok_shape_type_convex_sweep)
 	{
 		s_havok_swept_shape_motion *shape = (s_havok_swept_shape_motion *)first_body->shape;
@@ -239,6 +243,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 			shape->sweep_offset.value = _mm_setzero_ps();
 		}
 	}
+	// The second shape can sweep independently of the first.
 	if (second_body->shape->type() == _havok_shape_type_convex_sweep)
 	{
 		s_havok_swept_shape_motion *shape = (s_havok_swept_shape_motion *)second_body->shape;
@@ -260,6 +265,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 			shape->sweep_offset.value = _mm_setzero_ps();
 		}
 	}
+	// A sweep now or last time forces a fresh search.
 	if (now_moving != moving_sides)
 	{
 		*input->keep_separation = false;
@@ -273,6 +279,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 		c_havok_pair_support_shape const *second = second_body->shape;
 		c_query_transform transform;
 		transform.inverse_product(&first_body->placement->transform, &second_body->placement->transform);
+		// A triangle on the second side contributes all three corners.
 		if (second->type() == _havok_shape_type_triangle)
 		{
 			state.havok_convex_start_triangle_search(first, (s_havok_pair_search_triangle const *)second, &transform);

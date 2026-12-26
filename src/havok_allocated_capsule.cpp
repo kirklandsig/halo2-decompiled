@@ -54,7 +54,7 @@ float c_havok_allocated_capsule::reach(__m128 const *direction) const
 	return heap_capsule_segment(this)->c_radius_part::reach(direction);
 }
 
-s_havok_sphere_cast_answer c_havok_allocated_capsule::cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
+s_havok_sphere_cast_answer c_havok_allocated_capsule::cast_ray(s_havok_segment const *segment, s_havok_sphere_ray_hit *hit) const
 {
 	return heap_capsule_segment(this)->c_physics_capsule_shape::cast_ray(segment, hit);
 }

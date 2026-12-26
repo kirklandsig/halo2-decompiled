@@ -48,7 +48,7 @@ long __fastcall vehicle_get_steering_unit(long object_index);
 
 /* Returns true for a blocked or reserved seat or during the actor's delay before reentering that seat.
    The blocked and reserved masks apply only to vehicle seats numbered 0 through 31 on their owner.
-   ignore_reserved skips only the actor reservation mask. Actors with a team friendly or neutral to the
+   ignore_reserved skips only the actor reservation mask. Actors with a team not hostile to the
    player team also honor a player's temporary reservation. */
 bool __fastcall actor_vehicle_seat_is_reserved(
 	long actor_index, long object_index, short seat_index, bool ignore_reserved);

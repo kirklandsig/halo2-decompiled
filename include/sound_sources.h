@@ -71,7 +71,7 @@ struct s_sound_marker
 	byte uses_definition_placement : 1;	/* e_sound_marker_flag */
 	byte uses_own_gains : 1;
 	byte unknown01 : 6;
-	byte unknown02[2];
+	byte padding[2];
 	point3f position;
 	vector3f forward;
 	long left_gain;
@@ -85,7 +85,7 @@ struct s_sound_source_description
 {
 	char node_index;
 	byte flags;	/* e_sound_marker_flag */
-	byte unknown02[2];
+	byte padding[2];
 	point3f position;
 	vector3f direction;
 	long left_gain;

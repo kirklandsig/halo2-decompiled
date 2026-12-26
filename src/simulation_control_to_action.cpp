@@ -16,6 +16,7 @@ static __forceinline void player_action_reset_before_unpack(s_player_action *act
 }
 #pragma inline_depth(8)
 
+// Rebuilds a player's action from the control packet, keeping the defaults for inputs the packet omits.
 // @retail 0x825e0
 void simulation_control_to_player_action(const s_simulation_control_packet *input, s_player_action *action)
 {

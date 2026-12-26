@@ -1,9 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* The panic of an actor with a projectile stuck to its unit, which runs about for a while (behavior 0xc).
-   Also here: the trigger that smashes an obstacle in the actor's path (8), and the planning of a grenade
-   throw, which checks that no friend is near the point. */
+/* An actor with a projectile stuck to its unit runs about in panic. Start at actor_behavior_flee_projectile_start.
+   Also holds the trigger for smashing an obstacle in the actor's path and the checks for a safe grenade
+   throw, which begin at actor_plan_grenade_throw. */
 
 #include "data_array.h"
+#include "record_pool_slot.h"
 #include "object_kinds.h"
 #include "unit_request_ticks.h"
 #include "unit_record.h"
@@ -96,6 +97,7 @@ s_slot_handler_2 g_actor_behavior_flee_projectile =
 	slot_start_true, 0, actor_behavior_flee_projectile_update_movement
 };
 
+// Gives fleeing high priority whenever the actor has a unit.
 // @retail 0x2551c0
 short __stdcall actor_behavior_flee_projectile_priority(long actor_index)
 {
@@ -142,7 +144,7 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 			actor_update_path_location(actor_index);
 			if (actor->path_location.sector_index != NONE)
 			{
-				s_pathfinding_data *pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
+				s_pathfinding_data *pathfinding = pathfinding_get_current_block();
 				real best_score = 0.f;
 				bool found = false;
 				vector3f forward;
@@ -190,6 +192,7 @@ done:
 	return result;
 }
 
+// Ends the unit's wandering when the actor stops fleeing.
 // @retail 0x255520
 void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slot)
 {
@@ -197,7 +200,8 @@ void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slo
 	*flags &= ~k_unit_wander_flag;
 }
 
-// Once the last projectile comes loose, let the actor run for at most another half second.
+// Ends the flight when the timer runs out. Once the last projectile comes loose, the actor runs for
+// at most another half second.
 // @retail 0x255570
 short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -247,21 +251,22 @@ void __stdcall actor_behavior_flee_projectile_update_movement(long actor_index, 
 	actor->has_direct_movement = true;
 }
 
-// A swing can pass an edge with bit 10 set. Report the available reach even on a blocked side.
+// Checks whether there is room to shove the obstacle to one side and reports the available reach
+// even if that side is blocked. A swing can pass an edge with bit 10 set.
 // @retail 0x2556b0
 bool actor_obstacle_side_is_clear(point3f const *origin, vector3f const *direction, long sector_index, real *reach)
 {
-	s_pathfinding_data *pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
+	s_pathfinding_data *pathfinding = pathfinding_get_current_block();
 	s_sector_trace_result trace;
 	path_trace_sectors(pathfinding, origin, sector_index, NONE, direction,
 		k_smash_side_probe_distance, NULL, (s_path_trace_result *)&trace);
 	if (trace.blocked)
 	{
 		long blocking_edge = trace.edge_index;
-		if (blocking_edge >= 0 && blocking_edge < *(long *)pathfinding->edge_count)
+		if (blocking_edge >= 0 && blocking_edge < pathfinding->edge_count)
 		{
 			s_pathfinding_edge const *edge = pathfinding->edges + blocking_edge;
-			if (edge->flags_and_surface_index[1] & k_smash_passable_edge_high_flag)
+			if (edge->flag_bytes[1] & k_smash_passable_edge_high_flag)
 			{
 				trace.distance = k_smash_side_probe_distance;
 				trace.blocked = false;
@@ -290,7 +295,7 @@ PRIVATE __forceinline s_clump *clump_datum_walk_next(s_clump_datum_walk *iterato
 		{
 			datum = pool->data + pool->size * index;
 			iterator->iterator.index = index;
-			iterator->iterator.datum_index = (*(short *)datum << k_record_pool_salt_shift) | index;
+			iterator->iterator.datum_index = (((s_record_pool_slot *)datum)->salt << k_record_pool_salt_shift) | index;
 		}
 		else
 		{
@@ -350,6 +355,7 @@ bool actor_has_friend_near_point(
 					object_get_world_position(member->unit_index, &member_position);
 					vector3d_from_points3d(point, &member_position, &member_offset);
 					real distance_squared = length_sq3f(&member_offset);
+					// Friends get at least as much clearance as enemies.
 					if (is_hostile)
 					{
 						if (enemy_radius_squared > distance_squared)
@@ -367,6 +373,7 @@ bool actor_has_friend_near_point(
 		}
 	}
 
+	// Players outside the clumps can still be in danger.
 	if (!is_friend_near && !team_is_enemy(actor->team, k_ai_player_team))
 	{
 		s_record_pool_iterator player_iterator;

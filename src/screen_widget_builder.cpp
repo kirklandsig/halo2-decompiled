@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* The screen builder combines the buttons and lists in a layout with the text and artwork in a
-   screen definition. On screens with dynamic panes, moving through a list changes the pane on display. */
+   screen definition. On screens with dynamic panes, moving through a list changes the pane on display.
+   Start at c_ui_screen::build, at the end. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -32,7 +33,7 @@ enum
 
 #define k_screen_label_gray 0.7f
 
-// Short labels reserve 32 characters including the terminator. Long labels reserve 256.
+// Adds a label to the screen and applies its text definition. The definition selects a short or long text buffer.
 // @retail 0x22f9bf
 c_label_widget_base *screen_add_text_widget(c_ui_screen *screen, long definition_index, s_text_block *definition)
 {
@@ -89,7 +90,7 @@ c_widget_group *screen_add_widget_group(c_ui_screen *screen, long cell_index, s_
 
 	if (widget)
 	{
-		s_widget_point origin;
+		short_point2d origin;
 
 		widget->is_heap_allocated = true;
 		screen->add_child(widget);
@@ -99,8 +100,8 @@ c_widget_group *screen_add_widget_group(c_ui_screen *screen, long cell_index, s_
 	return widget;
 }
 
-// A pane change keeps the controls, tab bar, title and subtitle. It also removes shared images and models.
-// Removed widgets allocated on the heap are destroyed.
+// Removes the old pane's widgets and shared images and models, keeping the controls, tab bar, title and subtitle.
+// Only removed widgets allocated on the heap are destroyed.
 // @retail 0x22fba9
 void screen_remove_pane_widgets(c_ui_screen *screen)
 {
@@ -127,6 +128,7 @@ void screen_remove_pane_widgets(c_ui_screen *screen)
 	}
 }
 
+// Adds the current pane's images, emblems, groups, labels and models.
 // Widgets added mid-transition follow the screen as it opens or closes.
 // @retail 0x22fc08
 void __stdcall screen_build_pane_widgets(c_ui_screen *screen)
@@ -334,7 +336,8 @@ configure_list:
 	}
 }
 
-// Unless the screen hides its title, reserve the front layer for an uppercase label.
+// Adds the title from the screen's string list unless the screen hides it.
+// The title appears in uppercase on the front layer.
 // @retail 0x22fda6
 void __stdcall screen_initialize_title(c_ui_screen *screen)
 {
@@ -406,8 +409,8 @@ void __stdcall screen_initialize_title(c_ui_screen *screen)
 	}
 }
 
+// Adds the localized subtitle selected by the screen definition and applies the screen's subtitle color.
 // The title flags select the subtitle's own rectangle. Its font stays at the default.
-// The screen supplies the subtitle color and text choice.
 // @retail 0x22ff53
 void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 {

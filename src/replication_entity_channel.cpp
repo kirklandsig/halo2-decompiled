@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Ranks entity changes for each packet and tracks them until delivery or loss.
-// The packet client shares the available bits among all three channels.
+// Ranks entity changes for each packet, tracks them until delivery or loss and reads incoming entity messages.
+// Also clears a machine's event channel. Start at c_replication_packet_client::write_packet to see how
+// events, entities and controls share the packet.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -142,7 +143,7 @@ long c_replication_entity_channel::list_candidates(long observers, long max_coun
 						s_replication_update_candidate *out = cursor;
 						count++;
 						cursor++;
-						out->channel_index = *(long *)child_index;
+						out->channel_index = child_index;
 						out->index = index;
 						out->priority = priority;
 						out->entity_operation = operation;
@@ -240,8 +241,8 @@ long replication_entity_next_uncreated(long handle, c_replication_entity_channel
 
 __declspec(noinline) bool replication_entity_is_known_to_peer(c_replication_entity_channel *self, long handle);
 
-// A matching remote handle is already known. A local one must be known to the other machine too, with
-// no deletion marked.
+// Tells whether the other machine knows this entity. A matching remote handle is enough.
+// A local entity must be in the known state and have no deletion marked.
 // @retail 0x99640
 bool replication_entity_is_known_to_peer(c_replication_entity_channel *self, long handle)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Actors take their equipment and initial orders from squad placements.
-// Each tick they sample their units, choose behaviors and send controls back to the units.
+// Creates actors from squad placements, equips their units, updates them each tick and removes them.
+// Also handles damage, impulses, weapon trades and attached projectiles, and finds actors near a point.
+// Start at actor_update_all near the end for the tick that samples units, runs behaviors and applies controls.
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -118,7 +119,8 @@ void actor_reset_unit_controls(long actor_index)
 	actor->animation_mode = _animation_mode_default;
 }
 
-// A flying unit can have a vehicle entry of its own. Otherwise it uses the on-foot settings.
+// Returns how close the actor must come to its destination to count as arrived. An override takes precedence
+// over the vehicle or character settings. A flying unit can have a vehicle entry of its own.
 // @retail 0x1e3920
 real actor_get_arrival_radius(long actor_index)
 {
@@ -179,7 +181,7 @@ PRIVATE __forceinline s_clump *actor_point_next_group(s_actor_point_request *req
 		{
 			group = (s_clump *)(pool->data + pool->size * index);
 			request->datum_index = index;
-			request->iterator_index = (*(short *)group << 16) | index;
+			request->iterator_index = (group->salt << k_record_pool_salt_shift) | index;
 		}
 		else
 		{
@@ -209,6 +211,7 @@ s_actor_moving *actor_find_next_nearby(s_actor_point_request *request)
 			s_clump *group;
 			while ((group = actor_point_next_group(request)) != NULL)
 			{
+				// The whole clump shares the same team.
 				switch (request->filter)
 				{
 				case _actor_radius_nonhostile:
@@ -221,6 +224,7 @@ s_actor_moving *actor_find_next_nearby(s_actor_point_request *request)
 					eligible = true;
 					break;
 				}
+				// Allow for members near the edge of the clump.
 				if (eligible)
 				{
 					vector3f delta;
@@ -239,6 +243,7 @@ s_actor_moving *actor_find_next_nearby(s_actor_point_request *request)
 			actor = NULL;
 			break;
 		}
+		// Resume with the next member and use the exact radius.
 		while ((actor = clump_next_member(&request->actors)) != NULL)
 		{
 			vector3f delta;
@@ -267,6 +272,7 @@ __forceinline void actor_point_iterator_initialize(s_record_pool_iterator *itera
 	}
 }
 
+// Starts a search for actors within a radius, filtering clumps by hostility toward the given team.
 // @retail 0x1e4770
 void actor_radius_iterator_initialize(s_actor_point_request *request, short team, const point3f *point, short filter, real radius)
 {
@@ -300,7 +306,8 @@ void actor_record_impulse(long actor_index, const vector3f *direction, real magn
 	}
 }
 
-// Prefer the steering direction. A stationary actor can still face its path destination.
+// Writes a unit vector along the actor's movement or, if stationary, toward its path destination.
+// Returns false for a swarm or when there is no direction to give.
 // @retail 0x1e3370
 bool actor_get_movement_direction(long actor_index, void *direction_out)
 {
@@ -393,7 +400,7 @@ void actor_schedule_periodic_updates(long actor_index)
 	actor->is_tracking_update_due = update_tracking;
 }
 
-// The character chooses a height class. Convert its height to a launch speed under gravity.
+// Returns the vertical launch speed for the character's jump height class.
 // @retail 0x1e20b0
 real actor_get_jump_speed(long actor_index)
 {
@@ -415,8 +422,8 @@ real actor_get_jump_speed(long actor_index)
 	return result;
 }
 
-// Cutscenes can let an actor control a player's unit. Send the same controls
-// to the simulation when the unit has an actor slot and the active world is local or authoritative.
+// Applies the actor's controls to its unit. A player's unit takes them only while player control is disabled.
+// The simulation also receives them when the unit has an actor slot and the active world is local or authoritative.
 // @retail 0x1e4390
 void actor_apply_unit_controls(long actor_index)
 {
@@ -478,7 +485,7 @@ void actor_refresh_movement_state(long actor_index)
 	else
 	{
 		// Sample the unit before checking which vehicle controls it.
-		byte *general_flags = (byte *)character_general_settings_get(actor->character_index);
+		s_actor_creation_definition *general_settings = character_general_settings_get(actor->character_index);
 		s_unit_record *object = (s_unit_record *)moving_object_get(actor->unit_index);
 		long parent_index = object->parent_index;
 		s_unit_record *parent = (s_unit_record *)(parent_index == NONE ? NULL : (byte *)moving_object_get(parent_index));
@@ -487,7 +494,7 @@ void actor_refresh_movement_state(long actor_index)
 		point3f point;
 		unit_get_body_marker_position(actor->unit_index, &point);
 		motion->submerged_flag = location_point_in_zone_inline(&motion->object_location, &point, NULL);
-		actor->is_flying = (*general_flags & k_character_flying_flag) != 0 ||
+		actor->is_flying = (general_settings->flags & k_character_flying_flag) != 0 ||
 			(type == _object_kind_biped && ((s_biped_record *)moving_object_get(actor->unit_index))->physics_mode == _biped_physics_flying);
 		actor->is_driver = false;
 		motion->is_passenger = 0;
@@ -503,7 +510,7 @@ void actor_refresh_movement_state(long actor_index)
 		{
 			long resolved = carrier;
 			long root = object_get_controlling_parent(carrier);
-			if (((s_moving_object_header *)g_object_headers->data)[root & 0xffff].type == _object_kind_vehicle)
+			if (((s_object_header_view *)g_object_headers->data)[root & 0xffff].type == _object_kind_vehicle)
 				resolved = root;
 			s_unit_record *carrier_object = (s_unit_record *)moving_object_get(resolved);
 			actor->vehicle_index = resolved;
@@ -541,7 +548,7 @@ void actor_refresh_movement_state(long actor_index)
 		parent_index = object->parent_index;
 		if (parent_index != NONE)
 		{
-			s_moving_object_header *header = &((s_moving_object_header *)g_object_headers->data)[parent_index & 0xffff];
+			s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[parent_index & 0xffff];
 			if ((1 << header->type) & k_object_unit_mask)
 			{
 				parent = (s_unit_record *)header->object;
@@ -599,7 +606,7 @@ void actor_refresh_movement_state(long actor_index)
 		if (actor->is_gunner)
 		{
 			long holder_index = actor->weapon_holder_index;
-			s_moving_object_header *header = &((s_moving_object_header *)g_object_headers->data)[holder_index & 0xffff];
+			s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[holder_index & 0xffff];
 			s_unit_record *holder = (s_unit_record *)header->object;
 			byte aim_along_facing = 0;
 			if (header->type == _object_kind_vehicle)
@@ -761,7 +768,8 @@ void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker
 	}
 }
 
-// Compare combat strength to choose the trade response. An empty hand counts as zero.
+// Has the actor comment on a weapon trade with a player by comparing the combat strength of the two weapons.
+// An empty hand counts as zero.
 // @retail 0x1e18f0
 void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long player_index, long new_weapon)
 {
@@ -819,7 +827,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 	{
 		s_character_definition *definition = (s_character_definition *)g_tag_instances[character_index & 0xffff].bytes;
 		long unit_index = NONE, swarm_index = NONE;
-		byte *general_flags = (byte *)character_general_settings_get(character_index);
+		s_actor_creation_definition *general_settings = character_general_settings_get(character_index);
 		s_squad_placement_definition *squad = squad_index == NONE ? NULL :
 			(s_squad_placement_definition *)(g_scenario->squad_data + (squad_index & 0xffff) * sizeof(s_squad_placement_definition));
 
@@ -838,18 +846,18 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 				{
 					character_index = definition->substitute_character_index;
 					definition = (s_character_definition *)g_tag_instances[character_index & 0xffff].bytes;
-					general_flags = (byte *)character_general_settings_get(character_index);
+					general_settings = character_general_settings_get(character_index);
 				}
 			}
 		}
-		if (general_flags)
+		if (general_settings)
 		{
 			bool start_inactive = false;
 			if (squad)
 				start_inactive = (squad->flags >> k_start_inactive_bit) & 1;
 
 			// A swarm supplies its own creatures. A single unit needs a model and a loadout.
-			if (*general_flags & k_character_swarm_flag)
+			if (general_settings->flags & k_character_swarm_flag)
 			{
 				swarm_index = swarm_create_from_placement(character_index, (s_swarm_placement const *)placement);
 			}
@@ -1040,8 +1048,8 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 		long weapon = object_new_from_placement(placement);
 		if (weapon != NONE)
 		{
-			byte *general_flags = (byte *)character_general_settings_get(character_index);
-			if (!((*general_flags & k_character_try_offhand_flag) && unit_give_weapon(unit_index, weapon, _give_weapon_offhand)) &&
+			s_actor_creation_definition *general_settings = character_general_settings_get(character_index);
+			if (!((general_settings->flags & k_character_try_offhand_flag) && unit_give_weapon(unit_index, weapon, _give_weapon_offhand)) &&
 				!unit_give_weapon(unit_index, weapon, _give_weapon_best_immediate))
 				object_request_deletion(weapon);
 		}
@@ -1064,7 +1072,8 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 extern long g_ai_current_actor_index;
 bool actor_can_update(long actor_index);
 
-// Perception and behavior run before the unit or swarm acts on the new orders.
+// Runs one tick of perception, decisions and behavior for an actor that can update, then updates its swarm
+// or directs its unit's movement, aim and fire.
 // @retail 0x1e34e0
 void actor_run_behavior_tick(long actor_index)
 {
@@ -1081,11 +1090,11 @@ void actor_run_behavior_tick(long actor_index)
 		actor_update_threat_and_friendly_fire(actor_index);
 		actor_update_timers(actor_index);
 
-		// Clear last tick's orders but keep the movement goal.
+		// The movement goal survives when last tick's orders are cleared.
 		s_actor_view *current = actor_get(actor_index);
 		memset(&current->aiming_mode, 0, offsetof(s_actor_view, goal_type) - offsetof(s_actor_view, aiming_mode));
-		*(long *)&current->requested_animation_mode = NONE;
-		*(short *)current->axis_override = NONE;
+		current->requested_animation_mode = NONE;
+		current->axis_override = NONE;
 		command_script_update_queue(actor_index);
 		actor_behavior_run_decision_step(actor_index);
 		actor_behavior_current_tick(actor_index);
@@ -1109,7 +1118,8 @@ void actor_run_behavior_tick(long actor_index)
 	g_ai_current_actor_index = NONE;
 }
 
-// Give active actors turns at sight checks. Refresh movement for actors that can update before running behaviors.
+// Updates the active actors for one tick. Gives them turns at sight checks, removes those marked for deletion
+// and refreshes movement for all actors that can update before running their behaviors.
 // @retail 0x1e2f50
 void actor_update_all()
 {
@@ -1285,8 +1295,9 @@ void __stdcall actor_on_projectile_attached(long object_index, long actor_index)
 		actor_update_object_knowledge(*actor_reference, object_index, k_attached_projectile_observation, NONE, NONE, NONE);
 }
 
-// Remove a swarm actor that lost its swarm. On a BSP change, an actor that cannot
-// activate leaves its squad and goes to sleep. Save the squad for reassignment.
+// Decides and records whether the actor can update this tick. Removes a swarm actor that lost its swarm.
+// On a BSP change, an actor that cannot activate leaves its squad and goes to sleep.
+// Its old squad is saved for reassignment.
 // @retail 0x1e35f0
 bool actor_can_update(long actor_index)
 {
@@ -1336,7 +1347,7 @@ public:
 	__declspec(noinline) void actor_remove_with_objects(bool free_immediately);
 };
 
-// The unit can be freed immediately or queued for deletion. A swarm is always deleted here.
+// Removes the actor and deletes its swarm or unit. The unit can be freed immediately or queued for deletion.
 // The member call carries the actor index in the this register.
 // @retail 0x1e2990
 void c_actor_removal::actor_remove_with_objects(bool free_immediately)
@@ -1372,8 +1383,8 @@ enum
 #define k_death_fire_minimum_seconds 0.8f
 #define k_death_fire_maximum_seconds 1.3f
 
-// A dying unit can keep firing until it drops its weapons. Adjust what the player can collect
-// before unlinking the actor and recording the casualty.
+// Adjusts ammunition and grenade drops, counts the casualty in the actor's clump and unlinks the actor.
+// A dying unit can keep firing until it drops its weapons.
 // @retail 0x1e2a90
 void actor_remove_and_adjust_drops(long actor_index)
 {
@@ -1419,7 +1430,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 					delay = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, k_death_fire_minimum_seconds, k_death_fire_maximum_seconds);
 				long ticks = game_time_seconds_to_ticks(delay);
 				unit_force_buttons_for_ticks(actor->unit_index, (short)ticks, k_death_fire_buttons);
-				*(byte *)&((s_unit_record *)unit)->weapon_drop_ticks = (byte)ticks;
+				((s_unit_record *)unit)->weapon_drop_ticks = (byte)ticks;
 			}
 		}
 	}
@@ -1429,7 +1440,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 		s_character_grenade_settings *grenade_options = (s_character_grenade_settings *)character_grenade_settings_get(actor->character_index,
 			unit->selected_grenade_type);
 
-		// Save both held weapons before deciding which grenades and ammunition to leave.
+		// The actor records both weapons in hand before adjusting the drops.
 		long weapons[k_unit_hand_count];
 		for (long hand = 0; hand < k_unit_hand_count; hand++)
 		{
@@ -1447,8 +1458,8 @@ void actor_remove_and_adjust_drops(long actor_index)
 			grenade_options->discard_chance > random_next_real(&g_random_seeds->deterministic_seed, NULL, 0))))
 			((s_unit_record *)unit)->both_grenade_counts = 0;
 
-		// Both hands use the active weapon's settings. Apply the fraction first, then any
-		// round count as the first magazine's total, leaving the other magazine empty.
+		// Both hands use the active weapon's settings. A round count overrides the fraction,
+		// puts all rounds in the first magazine and leaves the other magazine empty.
 		if (weapon_options)
 		{
 			for (long hand = 0; hand < k_unit_hand_count; hand++)
@@ -1479,7 +1490,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 		}
 	}
 
-	// Count the loss while the actor still belongs to its clump.
+	// The clump counts the loss before the actor leaves.
 	if (actor->clump_index != NONE)
 	{
 		s_clump *clump = (s_clump *)clump_get_by_index(actor->clump_index);

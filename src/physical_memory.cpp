@@ -99,7 +99,7 @@ void physical_memory_flush(s_page_cache_allocator *physical)
 	}
 }
 
-// Notify the owner before unlinking the block from its neighbors.
+// Frees a block. It notifies the owner before unlinking the block from its neighbors.
 // @retail 0x13d830
 void s_page_cache_allocator::block_delete(long handle)
 {
@@ -144,7 +144,7 @@ PRIVATE __forceinline byte *physical_memory_next_block(s_record_pool_iterator *i
 	return record;
 }
 
-// Shrinking the cache discards even a block that only partly crosses the new end.
+// Sets the number of pages in the cache and frees every block that extends past the new end.
 // @retail 0x13d8b0
 void s_page_cache_allocator::set_page_count(long pages)
 {

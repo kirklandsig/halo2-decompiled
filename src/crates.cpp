@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-// Crates are loose objects that move under physics.
+// The crate object type and its callbacks for creating and updating crates, loose objects that move under physics.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -72,6 +72,7 @@ CHECK_SIZE(s_crate_model_info_view, 0x54);
 
 #define CRATE_TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
+// Binds the crate's model transforms and determines whether damage traces skip the crate.
 // Creation requires a bound physics model with at least one body. Damage traces skip the crate
 // if its tag requests it or every rigid body has level 1 or 2.
 // @retail 0x11bbf0

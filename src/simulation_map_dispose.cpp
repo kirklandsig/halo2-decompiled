@@ -14,8 +14,8 @@
 CHECK_OFFSET(s_network_observer, owners, 0x14);
 CHECK_SIZE(s_network_observer_owner, 0x24);
 
-// A map restart keeps the watcher, world and results intact. Otherwise unregister the watcher as the
-// observer's simulation channel owner before disposing of the world and closing unfinished results.
+// Disconnects the watcher, disposes of the simulation world and closes unfinished results when leaving a map.
+// A map restart keeps all three intact.
 // Reading the watcher twice matches the original's code.
 // @retail 0x67f60
 void simulation_leave_map(void)

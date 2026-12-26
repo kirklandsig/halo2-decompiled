@@ -46,8 +46,8 @@ void interface_dispose_from_old_map(void)
 	first_person_users_detach_all();
 }
 
-// The asset kind selects a tag reference within the first entry of the interface block.
-// The entry and slot must exist.
+// Returns the tag index for the requested interface asset from the globals tag.
+// The first entry of the interface block and the requested slot must exist.
 // @retail 0x13e615
 long interface_globals_tag_at(short asset_kind)
 {

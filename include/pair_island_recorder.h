@@ -30,8 +30,8 @@ public:
 		g_havok_block_allocator->release_block(block, sizeof(c_havok_broadphase_pair_listener),
 			k_pair_listener_tag);
 	}
-	virtual void slot_1(void const *pair_input) = 0;
-	virtual void slot_2(void const *pair_input) = 0;
+	virtual void pair_added(void const *pair_input) = 0;
+	virtual void pair_removed(void const *pair_input) = 0;
 };
 
 /* The callbacks add islands through s_havok_affected_island_list. This view frees the array
@@ -79,8 +79,8 @@ public:
 	}
 	/* pair_input points to an s_havok_broadphase_collision_pair. slot_1 queues an addition
 	   and slot_2 a removal on the other body's island. Both skip fixed partners. */
-	virtual void slot_1(void const *pair_input);
-	virtual void slot_2(void const *pair_input);
+	virtual void pair_added(void const *pair_input);
+	virtual void pair_removed(void const *pair_input);
 };
 
 /* This view of c_havok_island_pair_collector in havok_island_broad_phase.cpp has only the update of the island's
@@ -89,8 +89,8 @@ public:
 class c_havok_island_pair_update_view
 {
 public:
-	void havok_island_update_pairs(s_havok_stack_pair_entry *added, long added_count,
-		s_havok_stack_pair_entry *removed, long removed_count);
+	void havok_island_update_pairs(s_havok_overlap_pair *added, long added_count,
+		s_havok_overlap_pair *removed, long removed_count);
 };
 #undef c_havok_island_pair_update_view
 

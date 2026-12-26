@@ -1,6 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
 /* The online Y menu and its three tabs: the friends, the members of the user's clan and the recent players.
-   The menu also keeps the user's pending online messages for the lists of the tabs. */
+   The menu also keeps the user's pending online messages for the lists of the tabs.
+   Start at online_y_menu_open and c_online_y_menu_screen::load, which sets up the tabs at the end of the file. */
 
 #include "base_definitions.h"
 #include "ui_definition.h"
@@ -68,6 +69,7 @@ enum
 	_tab_bar_frame_recent_players
 };
 
+/* Gives each tab the same screen definition as the Y menu, chosen according to whether the main menu is running. */
 // @retail 0x23148e abstract
 c_y_menu_tab_screen::c_y_menu_tab_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(g_window_manager_shell_mode == _map_type_main_menu ? _screen_online_menu_in_main_menu :
@@ -463,8 +465,9 @@ done:
 	c_ui_widget::update_tree();
 }
 
-/* Uses the first controller in the user flags, defaulting to controller 0. Sets up all three tabs
-   for that user, reads their messages, clears the new message indicator and gives the friends list initial focus. */
+/* Sets up all three tabs of the online Y menu for the user and gives the friends list initial focus.
+   Uses the first controller in the user flags, defaulting to controller 0. Reads the user's messages
+   and clears the new message indicator. */
 // @retail 0x231ae9
 void c_online_y_menu_screen::load(void *parameters)
 {

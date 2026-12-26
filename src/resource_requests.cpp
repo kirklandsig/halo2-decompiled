@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Local cameras blend between commands and use their positions to predict which resources to load.
 // Cluster visibility and tag references guide requests for geometry, lighting, textures and sounds.
+// Start at camera_observer_update_all, at the end.
 
 #include "base_definitions.h"
 #include "bitmap_sequences.h"
@@ -265,8 +266,9 @@ dword *cluster_get_closed_door_visibility(s_cluster_visibility_bits_view const *
 	return &table->bits[BIT_VECTOR_SIZE(table->cluster_count) * index];
 }
 
-/* For a cluster with doors, starts with the doors shut if the second table is present.
-   Adds what open doors reveal within the starting cluster's ordinary row until no more clusters appear. */
+/* Finds the clusters visible from the starting cluster with doors in their current positions.
+   When available, the closed-door row supplies the initial view. Open doors reveal more clusters
+   within the starting cluster's ordinary visibility row. */
 // @retail 0x16de20
 void cluster_get_visible_clusters(short start_cluster, s_cluster_visibility_bits_view const *table, dword *output)
 {
@@ -386,7 +388,7 @@ bool cluster_contains_fog(long cluster_index, long fog_tag_index)
 
 					if (reference & k_fog_reference_plane_flag)
 					{
-						palette_index = ((s_bsp_fog_plane *)structure->fog_planes)[
+						palette_index = structure->fog_planes[
 							reference & k_fog_reference_index_mask].planar_fog_index;
 					}
 					else
@@ -537,8 +539,8 @@ bool lightmap_request_instance_bitmap(long instance_index)
 	return result;
 }
 
-// With bitmaps disabled, request only the first detail level of each permutation.
-// Otherwise request all sections, including those used only at other detail levels.
+// Requests a render model's geometry and reports whether all the requested sections are loaded.
+// With bitmaps disabled, requests only the first detail level of each permutation. Otherwise requests all sections.
 // @retail 0x16e950
 bool render_model_request_geometry(long tag_index, short mode)
 {
@@ -684,7 +686,8 @@ struct s_predicted_resource
 };
 CHECK_SIZE(s_predicted_resource, 8);
 
-// Ordinary textures can finish loading later. Check readiness for every other requested resource.
+// Requests the resources predicted by a tag and reports whether they are ready.
+// Ordinary textures can finish loading later. Sound requests only check the cache.
 // @retail 0x16e5e0
 bool predicted_resources_request(s_predicted_resource_block const *block, short mode)
 {
@@ -771,18 +774,6 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 	return result;
 }
 
-struct s_structure_bsp_resources_view
-{
-	byte unknown000[0x9c];
-	long cluster_count;
-	s_level_cluster *clusters;
-	byte unknown0a4[0x138 - 0xa4];
-	long instance_definition_count;
-	s_structure_instance_definition *instance_definitions;
-};
-CHECK_OFFSET(s_structure_bsp_resources_view, instance_definition_count, 0x138);
-CHECK_OFFSET(s_structure_bsp_resources_view, instance_definitions, offsetof(s_structure_bsp_tag, instance_definitions));
-
 // Asks for a cluster's resources except instance geometry, or the geometry of an instance definition
 // of the current structure.
 // @retail 0x16e510
@@ -790,7 +781,7 @@ void structure_bsp_request_resources(short bsp_index, long resource_index, bool 
 {
 	if (bsp_index == g_scenario_loaded_structure)
 	{
-		s_structure_bsp_resources_view *bsp = (s_structure_bsp_resources_view *)g_loaded_level_section;
+		s_structure_bsp_tag *bsp = g_loaded_level_section;
 
 		if (resource_index == NONE)
 		{
@@ -818,6 +809,7 @@ void structure_bsp_request_resources(short bsp_index, long resource_index, bool 
 
 long g_render_model_last_requested_tag = NONE;
 
+// Requests geometry and light transfer data for a render model and predicts its shader bitmaps.
 // A section index of NONE requests all sections. Consecutive requests for the same model skip
 // the shader bitmaps and light transfer data.
 // @retail 0x16e330
@@ -955,8 +947,7 @@ void camera_observer_submit_command(long user_index, s_observer_command *command
 // @retail 0x16e2c0
 void structure_bsp_build_instance_shapes(long tag_index)
 {
-	s_structure_bsp_resources_view *definition =
-		(s_structure_bsp_resources_view *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
+	s_structure_bsp_tag *definition = (s_structure_bsp_tag *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	long i;
 
 	for (i = 0; i < definition->instance_definition_count; i++)
@@ -1109,8 +1100,9 @@ PRIVATE inline void camera_observer_transform_point(transform4x3f const *matrix,
 
 #define k_maximum_carried_blend_seconds 2.0f
 
-// Carry unused blend time into the next command and keep the camera moving smoothly
-// when it starts or stops following an object, or switches to a different one.
+// Sets the local camera's target view and blend times from the new command.
+// Carries over unused blend time unless the blend resets. When the camera changes which object
+// it follows, converts the view and its motion to the new frame of reference.
 // @retail 0x16f570
 void __stdcall camera_observer_accept_command(long user_index)
 {
@@ -1228,14 +1220,12 @@ void camera_observer_apply_effects(long user_index)
 		// In first person the weapon's adjustment node can move the camera.
 		if (camera_get_view_type(user_index) == _camera_view_first_person)
 		{
-			byte *user = (byte *)g_first_person_users + user_index * (long)sizeof(s_first_person_user);
-			if (*(long *)(user + offsetof(s_first_person_user, adjustment_node_index)) != NONE &&
-				(*(user + offsetof(s_first_person_user, flags)) & k_first_person_user_adjusted_flag))
-				matrix4x3_concatenate(&adjustment,
-					(transform4x3f *)(user + offsetof(s_first_person_user, adjustment)), &adjustment);
+			s_first_person_user *user = TABLE_ENTRY(s_first_person_user, g_first_person_users, user_index);
+			if (user->adjustment_node_index != NONE && (user->flags & k_first_person_user_adjusted_flag))
+				matrix4x3_concatenate(&adjustment, &user->adjustment, &adjustment);
 		}
 
-		// Skip camera shake while the game is paused.
+		// Pausing an active game stops camera shake.
 		s_game_time_globals *game_time = g_game_time_globals;
 		if (!game_time->active || !game_time->is_paused)
 		{
@@ -1253,7 +1243,7 @@ void camera_observer_apply_effects(long user_index)
 		}
 	}
 
-	// Move the camera by it. Directions that are no longer at right angles are put right.
+	// The adjustment moves and rotates the camera in view space.
 	vector3f forward = OBSERVER_FIELD(vector3f, view.forward);
 	point3f *original_position = (point3f *)OBSERVER_ADDRESS(view.position);
 	vector3f up = OBSERVER_FIELD(vector3f, view.up);
@@ -1268,7 +1258,7 @@ void camera_observer_apply_effects(long user_index)
 	up = matrix.up;
 	point3f point = matrix.position;
 
-	// Try normalizing the axes before falling back to the default orientation.
+	// If normalizing the axes fails, the camera uses the default orientation.
 	if (!vectors_are_orthonormal(&forward, &up))
 	{
 		vector3f_normalize_or_default(&forward, g_real_math_forward3d);
@@ -1281,7 +1271,7 @@ void camera_observer_apply_effects(long user_index)
 		}
 	}
 
-	// Keep it out of walls. The narrower trace, for a camera inside fog, ignores the fog planes.
+	// Inside fog, the camera uses a narrower trace that ignores fog planes.
 	if (!(OBSERVER_FIELD(dword, target.flags) & k_camera_command_ignores_walls_flag))
 	{
 		s_location location;
@@ -1294,7 +1284,7 @@ void camera_observer_apply_effects(long user_index)
 			if (cluster->fog_reference != NONE)
 			{
 				s_bsp_fog_plane *entry =
-					&((s_bsp_fog_plane *)geometry->fog_planes)[cluster->fog_reference & k_fog_reference_index_mask];
+					&geometry->fog_planes[cluster->fog_reference & k_fog_reference_index_mask];
 				if (entry->material_type != NONE)
 				{
 					narrow = !(cluster->fog_reference & k_fog_reference_plane_flag) ||
@@ -1303,7 +1293,7 @@ void camera_observer_apply_effects(long user_index)
 			}
 		}
 
-		// Leave a small gap between the adjusted camera and any obstruction.
+		// The camera stops short of the obstruction.
 		real fraction;
 		if (camera_trace_obstruction(original_position, &point, &fraction, narrow))
 		{
@@ -1352,10 +1342,9 @@ static inline void camera_observer_find_location(s_location *location, point3f *
 	}
 }
 
-/* Outside cutscenes, predict from the final camera position. On the reset frame request all
-   resources of potentially visible clusters. Later frames skip bitmaps and request the camera's
-   cluster and potentially visible unseen neighbors of clusters seen in the last draw.
-   A cutscene also consumes the reset flag. */
+/* Updates each local view and, outside cutscenes, predicts resources from its final position.
+   A reset requests all resources of potentially visible clusters. Later frames skip bitmaps and request
+   the camera's cluster and potentially visible unseen neighbors of clusters seen in the last draw. */
 // @retail 0x16f280
 void __stdcall camera_observer_update_all(real elapsed_seconds)
 {

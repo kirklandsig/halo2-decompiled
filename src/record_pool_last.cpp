@@ -4,9 +4,9 @@
 #include "record_pool_slot.h"
 #include "record_pool_last.h"
 
-// Finds the next occupied slot, starting at the first for NONE. The high half of the returned index
-// comes from the record so it identifies the current occupant of the slot.
-// This copy of record_pool_next_used also inlines the bitmap search.
+// Finds the last record in use in a pool so a list can wrap focus to its last filled row.
+// data_last_index walks the occupied slots with this copy of record_pool_next_used,
+// which also inlines the bitmap search.
 static inline long data_next_index_inlined(s_record_pool *pool, long datum_index)
 {
 	long start;

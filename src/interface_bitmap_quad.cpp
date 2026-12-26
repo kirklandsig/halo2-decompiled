@@ -27,8 +27,8 @@ struct s_widget_bitmap_corner
 	dword vertex_color;
 };
 
-// The caller supplies a region in fractions of the bitmap. Only a linear bitmap needs
-// those coordinates converted to pixels.
+// Draws a region of a bitmap across the four corners of a widget using the supplied shader.
+// The caller gives the region in fractions of the bitmap. Only a linear bitmap needs pixel coordinates.
 // @retail 0x22a664
 void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect const *coordinates,
 	long bitmap_tag_index, long bitmap_index, long shader_tag_index)

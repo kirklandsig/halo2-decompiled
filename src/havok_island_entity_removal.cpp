@@ -18,7 +18,7 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual long slot_5() { return 0; }
+	virtual long output_size() { return 0; }
 };
 
 // This view of c_havok_indexed_island_entity uses the reference-counted base to match the original's code.
@@ -58,7 +58,7 @@ public:
 	virtual void slot_7() {}
 	virtual void slot_8() {}
 	virtual void slot_9() {}
-	virtual void slot_10(s_havok_constraint_info *amount) {}
+	virtual void info(s_havok_constraint_info *amount) {}
 
 	char unknown8[0xc];
 	long constraint_owner;
@@ -80,7 +80,7 @@ void c_havok_entity_island::havok_island_remove_entity(c_havok_indexed_island_en
 	entity->island = 0;
 	entity->index = NONE;
 	// Slot 4 adds a signed byte count. Undo the motion storage charged on insertion.
-	slot_4(-entity->motion->slot_5());
+	slot_4(-entity->motion->output_size());
 	dirty = true;
 }
 
@@ -91,7 +91,7 @@ void c_havok_simulation_island::havok_island_remove_constraint(c_havok_indexed_i
 {
 	constraints.remove_at_ordered(constraints.index_of(constraint));
 	s_havok_constraint_info constraint_info;
-	constraint->slot_10(&constraint_info);
+	constraint->info(&constraint_info);
 	subtract_constraint_usage(constraint, &constraint_info);
 	dirty = true;
 	constraint->constraint_owner = 0;

@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* The byte and word keyframe codecs share their decoders with their reverse forms. Each node channel
-   pairs its keys with sorted byte or word frame numbers. A binary search finds the last key at or before
-   the requested frame for blending toward the next key. Whole-frame rotation samples need a key at
-   or beyond the requested frame. The other samplers hold the last key when there is no next key.
+/* Animation sampling uses these decoders to read a node's rotation, translation and scale from byte
+   and word keyframe codecs. The reverse forms use the same decoders. Each node channel pairs its keys
+   with sorted byte or word frame numbers. A binary search finds the last key at or before the requested
+   frame for blending toward the next key. Whole-frame rotation samples need a key at or beyond the
+   requested frame. The other samplers hold the last key when there is no next key.
    The rotation weights are distances in frames. Normalizing the quaternion removes their common scale.
    The byte decoders for positions between frames are in src/animation_channel_decoders.cpp. */
 

@@ -30,7 +30,8 @@ enum { k_gamepad_insertions_mask = 0xfff000 };
 /* The byte of g_input_gamepad_globals that input_gamepad_state_initialize sets. */
 enum { k_input_gamepad_is_initialized_offset = 0x1b8 };
 
-/* The left stick moves the player and the right stick aims. */
+/* Sets the default look speeds, button assignments and stick layout with both inversion settings off.
+   The left stick moves the player and the right stick aims. */
 // @retail 0x218420
 void input_preferences_set_defaults(s_gamepad_preferences *preferences)
 {
@@ -112,6 +113,7 @@ bool input_is_using_flight_controls(long controller_index)
 	long unit_index;
 	bool result;
 
+	// An unassigned controller cannot use flight controls.
 	if (controller_index == NONE)
 	{
 		player_index = NONE;
@@ -146,6 +148,7 @@ bool input_is_using_flight_controls(long controller_index)
 					(s_vehicle_tag_definition const *)g_tag_instances[parent->definition_index & 0xffff].bytes;
 				short type = definition->type;
 
+				// Passengers keep their usual aim even in flight.
 				if (type == _vehicle_kind_hover || type == _vehicle_flight)
 				{
 					s_unit_seat_definition const *seats = (s_unit_seat_definition const *)definition->unit.seats.address;

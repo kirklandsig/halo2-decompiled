@@ -1,7 +1,8 @@
 // @flags /O2 /Gr
 /* A session gives each machine up to four player slots and reserves places for players still joining.
    The host sends membership changes to peers and publishes a roster summary for matchmaking.
-   If the host disappears, the peers compare which machines they can reach to elect a replacement. */
+   If the host disappears, the peers compare which machines they can reach to elect a replacement.
+   Start at network_session_build_membership_update, at the end. */
 
 #include "network_membership_update.h"
 #include "network_session_messages.h"
@@ -129,7 +130,7 @@ void network_session_reset_membership(c_network_game_session *session, bool rese
 	}
 }
 
-// The session keeps the reason, an e_network_session_disconnect_reason, for the session manager.
+// Marks the session as disconnected and saves the reason for the session manager.
 // @retail 0x616b0
 void network_session_disconnect(c_network_game_session *session, long reason)
 {
@@ -306,7 +307,8 @@ long __stdcall session_summary_find_player(s_session_summary *summary, long user
 	return result;
 }
 
-// Matchmaking uses the highest level in a party to find the lowest compatible level for its other players.
+// Returns the highest known level in the party, or NONE. Matchmaking uses it to find the lowest
+// compatible level for the party's other players.
 // @retail 0x631f0
 long session_summary_get_party_highest_level(s_session_summary *summary, long party_index)
 {
@@ -344,8 +346,8 @@ long __stdcall session_summary_find_party(s_session_summary *summary, const s_se
 	return result;
 }
 
-// Each player must belong to a listed party. Levels fit in 7 bits and ratings in 30 bits.
-// Either value can also be NONE, which the encoder represents with a clear presence bit.
+// Checks the party and player counts, each player's party index and the ranges of levels and ratings.
+// Every player must belong to a listed party. A level or rating may be NONE.
 // @retail 0x63340
 bool session_summary_valid(const s_session_summary *summary)
 {
@@ -472,7 +474,7 @@ bool s_session_summary::remove_party(s_session_id *id)
 	return false;
 }
 
-// The party and all its players must fit and be new to the summary.
+// Adds a party and its players to the summary only if they all fit and none is already listed.
 // @retail 0x63550
 bool session_summary_add_party(s_session_summary *summary, s_session_id *id, const XUID *group_id, long player_count, XUID *players,
 	const long *hopper_ratings, const long *hopper_levels)
@@ -546,8 +548,8 @@ static inline bool session_peer_map_agrees(s_session_peer_map *map, const s_sess
 	return result;
 }
 
-// Peers use changes in agreement on the proposed host to restart the election's stability timer.
-// Adding a new vote reports success even when the machine list is full and cannot record it.
+// Records whether a peer agrees with the proposed host and reports a change so the election
+// can restart its stability timer. A new vote counts as a change even when the machine list is full.
 // @retail 0x62ca0
 bool session_peer_map_set_agreement(s_session_peer_map *map, const s_session_member_identity *member, bool agrees)
 {
@@ -576,8 +578,8 @@ static inline void wide_string_copy_bounded(wchar_t *dest, const wchar_t *source
 	dest[count - 1] = 0;
 }
 
-// The caller clears the update first. The host includes every group for a new member
-// and only changed groups for an existing one.
+// Builds the member's property update for the host's roster message. The caller clears the update
+// first. A new member needs every group of properties, an existing member only the changed groups.
 // @retail 0x602b0
 void session_parameters_build_update(const s_session_parameters *parameters, const s_session_parameters *old_parameters,
 	s_session_parameters_update *update)
@@ -620,7 +622,8 @@ void session_parameters_build_update(const s_session_parameters *parameters, con
 	}
 }
 
-// The stream gives each party a clan ID only if it has one. A level or rating of NONE is one clear bit.
+// Writes the matchmaking summary to the stream, parties first and then their players.
+// A party's clan ID is optional. A level or rating of NONE takes one clear bit.
 // @retail 0x63690
 void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *stream)
 {
@@ -649,8 +652,8 @@ void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *s
 	}
 }
 
-// A missing group ID becomes zero. Missing player levels and ratings become NONE.
-// The result reports whether the decoded summary passes the membership and range checks.
+// Reads the matchmaking summary from the stream and checks its membership and value ranges.
+// A missing clan ID becomes zero. Missing player levels and ratings become NONE.
 // @retail 0x63980
 byte session_summary_decode(s_bitstream *stream, s_session_summary *summary)
 {

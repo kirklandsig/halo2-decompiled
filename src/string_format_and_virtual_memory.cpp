@@ -24,7 +24,8 @@ enum
 	_console_language_portuguese = 9
 };
 
-// maximum_count includes the ending zero and must be at least one.
+// Formats text into a buffer and always ends it with a zero. maximum_count includes the ending zero
+// and must be at least one.
 // @retail 0x11c9c0
 char *string_format_bounded(char *buffer, long maximum_count, const char *format, ...)
 {
@@ -49,7 +50,8 @@ char *string_append_formatted(char *buffer, long maximum_count, const char *form
 	return buffer;
 }
 
-// The allocator passes a byte count in the pointer-sized argument. The address is chosen by VirtualAlloc.
+// Allocates writable pages at an address chosen by VirtualAlloc. The allocator passes a byte count
+// in the pointer-sized argument.
 // @retail 0x11ca20
 void * __stdcall virtual_memory_allocate(void *size)
 {

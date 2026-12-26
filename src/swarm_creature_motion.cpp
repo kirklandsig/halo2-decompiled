@@ -33,8 +33,9 @@ enum
 #define k_cs_action_move_direction 1
 #define k_cs_action_swarm_go_to 0x40
 
-// On failure the ballistic solver writes the minimum speed back into speed. Retry at that minimum
-// plus 0.01 if the minimum is positive and below maximum_speed. The retry can exceed the limit.
+// Finds the launch velocity for a creature's leap to the target. If the first attempt fails and the
+// solver's minimum speed is positive and below maximum_speed, retries just above that minimum.
+// The retry can exceed maximum_speed.
 // @retail 0x2900b0
 bool swarm_creature_solve_launch_velocity(long object_index, point3f const *target_position, real speed, real maximum_speed,
 	vector3f *launch_velocity)
@@ -60,8 +61,8 @@ bool swarm_creature_solve_launch_velocity(long object_index, point3f const *targ
 	return is_solved;
 }
 
-// Requires a swarm-controlled creature. A running script can supply a direction or a point to approach.
-// Otherwise clear the movement input.
+// Gets the facing and movement of a swarm-controlled creature from a running command script.
+// Follows a direction or approaches a point. Without a usable order, clears movement_input and returns false.
 // The volatile result matches the original's code.
 // @retail 0x28f290
 bool swarm_creature_get_script_movement(long object_index, vector3f *forward, vector3f *movement_input)
@@ -158,7 +159,8 @@ PRIVATE __forceinline void swarm_clamp_movement_input(vector3f *movement_input)
 	movement_input->k = PIN(movement_input->k, -1.0f, 1.0f);
 }
 
-// While gathering, turn to follow the wander direction. Other orders add it to the current throttle.
+// Adds wandering to the creature's movement. While gathering, the creature turns to follow the
+// wander direction. Other orders add it to the current throttle.
 // @retail 0x28f3b0
 void swarm_creature_apply_wander(long actor_index, long object_index)
 {

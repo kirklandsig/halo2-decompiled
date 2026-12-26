@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The behavior in which actors turn an overturned vehicle upright (0x5d). One actor or three, depending on
-   the vehicle, stand on one side and face the push direction. When all are ready, they request a flip. */
+/* The behavior in which actors turn an overturned vehicle upright. One actor or three, depending on
+   the vehicle, stand on one side and face the push direction. When all are ready, they request a flip.
+   Start at actor_behavior_vehicle_flip_move. */
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -94,7 +95,7 @@ bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_nod
 	if (settings)
 	{
 		real distance = settings->clearance_radius * k_flip_clearance_fraction;
-		s_evasion_structure *structure = (s_evasion_structure *)g_loaded_level_section;
+		s_structure_bsp_tag *structure = g_loaded_level_section;
 		s_pathfinding_data *pathfinding = NULL;
 		if (structure->pathfinding_count > 0)
 			pathfinding = structure->pathfinding;
@@ -108,14 +109,14 @@ bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_nod
 				local_direction.k = 0.0f;
 				if (vector3f_normalize_get_length(&local_direction) != 0.0f)
 				{
-					pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
+					pathfinding = pathfinding_get_current_block();
 					if (!path_trace_sectors(pathfinding, &traces[_flip_center].point, traces[_flip_center].sector_index,
 						NONE, &local_direction, k_flip_place_spacing, NULL, (s_path_trace_result *)&traces[_flip_forward]))
 					{
 						local_direction.i *= -1.0f;
 						local_direction.j *= -1.0f;
 						local_direction.k *= -1.0f;
-						pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
+						pathfinding = pathfinding_get_current_block();
 						result = !path_trace_sectors(pathfinding, &traces[_flip_center].point, traces[_flip_center].sector_index,
 							NONE, &local_direction, k_flip_place_spacing, NULL, (s_path_trace_result *)&traces[_flip_rear]);
 					}
@@ -469,7 +470,7 @@ void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slo
 		actor->looking_mode = _actor_look_requested;
 		actor->looking_direction_type = _actor_direction_object;
 		actor->looking_target.object_index = state->place.vehicle_index;
-		actor->unknown444 = NONE;
+		actor->unused_look_parameter = NONE;
 	}
 }
 

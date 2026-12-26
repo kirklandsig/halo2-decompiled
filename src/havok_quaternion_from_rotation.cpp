@@ -20,6 +20,7 @@ void c_component_rotation::set(hkRotation const &rotation)
 	double const trace = (double)rotation.m_col0(0) + rotation.m_col1(1) + rotation.m_col2(2);
 	if (trace > 0.0)
 	{
+		// The square root gives twice the scalar component.
 		double const root = sqrt(trace + 1.0);
 		double const scale = 0.5 / root;
 		q[0] = (float)(((double)m[6] - m[9]) * scale);
@@ -29,6 +30,7 @@ void c_component_rotation::set(hkRotation const &rotation)
 	}
 	else
 	{
+		// The largest diagonal selects the vector component furthest from zero.
 		long const next[3] = {1, 2, 0};
 		long i = 0;
 		if (m[5] > m[0])
@@ -52,6 +54,7 @@ void c_component_rotation::set(hkRotation const &rotation)
 	float const trace = rotation.m_col0(0) + rotation.m_col1(1) + rotation.m_col2(2);
 	if (trace > 0.0f)
 	{
+		// The square root gives twice the scalar component.
 		float const root = sqrtf(trace + 1.0f);
 		float const scale = 0.5f / root;
 		q[0] = (m[6] - m[9]) * scale;
@@ -61,6 +64,7 @@ void c_component_rotation::set(hkRotation const &rotation)
 	}
 	else
 	{
+		// The largest diagonal selects the vector component furthest from zero.
 		long const next[3] = {1, 2, 0};
 		long i = 0;
 		if (m[5] > m[0])

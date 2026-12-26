@@ -39,10 +39,9 @@ PRIVATE __forceinline void havok_entity_get_body_indices(hkEntity *entity, long 
 	*rigid_body_index = havok_entity_property_get(entity, HAVOK_PROPERTY_RIGID_BODY_INDEX);
 }
 
-// Returns the contact index in own_body's component or NONE. The component must track contacts
-// (bit 0 of flags) and have no boundary exit recorded (bit 0 of outside_world_flags clear). The second body
-// gets the reversed normal. The other body need not belong to a component.
-// A full biped drops its least upward-facing contact.
+// Records a contact in own_body's component and links it to an impact when possible. Returns its index or NONE.
+// The component must track contacts and have no boundary exit recorded. A full biped drops its least
+// upward-facing contact. The second body gets the reversed normal. The other body need not have a component.
 // @retail 0x277b80
 long __stdcall havok_component_record_contact_and_impact(void *listener, bool is_second_body, real mass_scale,
     c_havok_contact_manager_view *contact_manager, short contact_id, s_havok_material_body *own_side, s_havok_material_body *other_side,
@@ -113,10 +112,9 @@ long __stdcall havok_component_record_contact_and_impact(void *listener, bool is
             }
             if (linked_impact_index != NONE)
             {
-                // Each 0xa0-byte impact record counts its references at offset 8.
-                byte *impact_record = (byte *)g_impacts->data + (linked_impact_index & 0xffff) * 0xa0;
+                s_impact *impact_record = (s_impact *)(g_impacts->data + (linked_impact_index & 0xffff) * (long)sizeof(s_impact));
                 contact->impact_index = linked_impact_index;
-                ++*(short *)(impact_record + 8);
+                ++impact_record->reference_count;
             }
         }
     }

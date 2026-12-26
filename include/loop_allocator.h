@@ -32,6 +32,7 @@ public:
 	virtual void *allocate(long size);
 	virtual void release(void *block) {}
 
+	/* Allocation and release both ignore this value. */
 	long unknown04; /* Both the voice and UI sources set this to 2. */
 };
 
@@ -66,7 +67,8 @@ struct s_loop_allocator
 	s_loop_block *last;
 	byte disables_compaction;
 	byte reuses_gaps;
-	byte field3e; /* Voice chat and voice mail set this to one. */
+	/* The allocator never reads this flag. */
+	byte voice_pool_flag; /* Voice chat and voice mail set this to one. */
 	bool debug_headers;
 };
 

@@ -6,8 +6,10 @@
 
 #include "base_definitions.h"
 
-/* Clear the supplied s_hud_player_status and set missing layouts to NONE. A player without a unit
+struct s_hud_player_status;
+
+/* Clears the status and sets missing layouts to NONE. A player without a unit
    can still have a score display. Multiplayer prefers the second unit and seat layouts when present. */
-void __fastcall hud_player_status_build(byte *status_data, long local_player_index);
+void __fastcall hud_player_status_build(s_hud_player_status *status, long local_player_index);
 
 #endif

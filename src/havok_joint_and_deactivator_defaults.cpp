@@ -27,7 +27,8 @@ s_havok_spring_description::s_havok_spring_description()
 	rest_length = 0.0f;
 }
 
-// The description stores the bits of a float in a long. A squared radius of -1 means unset.
+// Sets the default strict and relaxed sleep limits and leaves the shape radius unset.
+// The description stores the bits of the squared radius as a long.
 // @retail 0x314320
 s_havok_deactivation_settings::s_havok_deactivation_settings()
 {

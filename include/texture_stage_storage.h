@@ -21,13 +21,13 @@ struct s_texture_stage_storage
 {
 	D3DBaseTexture *textures[k_texture_stage_row_count][k_texture_stage_count];
 	byte unknown20[8];
-	byte unknown28;
+	byte unused_cache_flag; /* Cleared at initialization and never read. */
 	D3DSurface *target;
 	D3DSurface *depth;
 	byte target_flag;
 };
 
-CHECK_OFFSET(s_texture_stage_storage, unknown28, 0x28);
+CHECK_OFFSET(s_texture_stage_storage, unused_cache_flag, 0x28);
 CHECK_OFFSET(s_texture_stage_storage, target, 0x2c);
 CHECK_OFFSET(s_texture_stage_storage, target_flag, 0x34);
 

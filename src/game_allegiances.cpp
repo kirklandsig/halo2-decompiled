@@ -230,9 +230,9 @@ bool game_allegiance_disband_team_alliance(short team_a, short team_b)
 	return result;
 }
 
-// Both directions share the same last incident time. Count an act by team_a against team_b only when
-// more than a fifth of a second, rounded to ticks, has passed since then.
-// Returns true if the count reaches or exceeds the enabled threshold, even if peace was already broken.
+// Counts an act by team_a against team_b toward breaking their alliance. More than a fifth of a second,
+// rounded to ticks, must pass between incidents in either direction. Returns true if the count reaches
+// or exceeds the enabled threshold, even if peace was already broken.
 // @retail 0x1df820
 bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b, short incident_type)
 {

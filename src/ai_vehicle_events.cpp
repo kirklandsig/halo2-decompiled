@@ -51,7 +51,8 @@ void ai_actor_vehicle_exit_started(long actor_index)
 	}
 }
 
-// Taking a boarding seat clears the reservation without triggering the entry line.
+// Clears the player's seat reservation on entering a vehicle.
+// Requests an entry line only if the player occupies a seat without the boarding flag.
 // @retail 0x1bbc00
 void ai_player_vehicle_entered(long player_index, long vehicle_index)
 {
@@ -132,9 +133,9 @@ void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_i
 	}
 }
 
-// The character's vehicle entry can require an immediate return to the former squad.
-// Otherwise try the former squad's foot areas first. A nearby area of the vehicle's squad
-// leaves membership alone. If neither is near, schedule a squad search in ten seconds.
+// Remembers the seat and vehicle when an actor gets out and checks whether to change squads.
+// The actor returns to its former squad if the character requires it or a former squad foot area is near.
+// Otherwise a nearby foot area of the vehicle's squad keeps membership unchanged, or a squad search is scheduled.
 // @retail 0x1bba70
 void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_index)
 {

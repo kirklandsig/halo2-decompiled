@@ -52,13 +52,13 @@ static inline char *string_next_token(char *string, char const *delimiters, char
 	return token;
 }
 
-/* The first 11 names fill the table slots. Another call clears the slots without refilling them.
-   Unlike the copy to the utility drive, this lookup compares the original spellings.
-   Only 10 files fit in the header storage. An eleventh distinct name goes past it, as in the original.
+/* Reads the font table and loads a header once for each distinct spelling in its slots. The header storage
+   has room for fewer files than there are slots. Another call clears the slots without refilling them.
    A failed copy reports a disc error and requests a map unload. Loading still proceeds from the utility drive. */
 // @retail 0x121fc0
 void fonts_initialize(void)
 {
+	// Later calls clear the slots without refilling them.
 	for (long i = 0; i < k_font_table_slot_count; i++)
 		g_font_index_table[i] = k_unused_font_table_slot;
 	if (!g_font_table_load_attempted)
@@ -66,6 +66,7 @@ void fonts_initialize(void)
 		memset(g_font_loading_storage.entries, 0, k_maximum_font_count * sizeof(s_font_cache_entry));
 		if (!fonts_copy_to_utility_drive())
 		{
+			// A failed copy requests a map unload.
 			g_disc_error_active = true;
 			main_globals.has_load_error = true;
 			g_main_map_unload_requested = true;
@@ -76,6 +77,7 @@ void fonts_initialize(void)
 				g_session_lifecycle_state.state == _session_manager_state_in_match))
 				network_session_manager_reset();
 		}
+		// Try the cached table even if the copy failed.
 		char path[256];
 		char table_name[256];
 		char text[k_font_table_text_size];
@@ -103,6 +105,7 @@ void fonts_initialize(void)
 			{
 				if (slot_count < k_font_table_slot_count)
 				{
+					// Unlike the disc copy, this lookup preserves case.
 					long matching_slot = NONE;
 					names[slot_count] = token;
 					for (long previous_index = 0; previous_index < slot_count; previous_index++)

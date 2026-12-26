@@ -49,7 +49,7 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 // through their tag interface.
 static __forceinline long const *effect_beam_get_material_reference(long tag)
 {
-	dword group = *(dword *)g_tag_instances[(short)tag].group_and_index;
+	dword group = g_tag_instances[(short)tag].group_tag;
 	if (group == _tag_code_particle_model || group == _tag_code_particle)
 		return particle_get_tag_interface(tag)->shader_reference();
 	s_material_shader *definition = (s_material_shader *)BEAM_TAG_BYTES(tag);
@@ -176,9 +176,9 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 	real color_value = tag_function_evaluate_fraction(color_curve, progress, 0.0f);
 	color4f color;
 	if (color_curve->address && color_curve->size > 0)
-		unpack_color3f(tag_function_get_packed_color(color_curve, color_value), (color3f *)&color.red);
+		unpack_color3f(tag_function_get_packed_color(color_curve, color_value), &color.rgb);
 	else
-		*(color3f *)&color.red = *(color3f const *)&g_color_argb_white->red;
+		color.rgb = g_color_argb_white->rgb;
 	color.alpha = effect_beam_evaluate_curve(&definition->opacity, progress);
 	effect_beam_clamp_color_component(&color.alpha);
 	effect_beam_clamp_color_component(&color.red);

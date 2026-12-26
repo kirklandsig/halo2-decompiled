@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* An effect starts on an object, at given markers or at an impact and plays the
-   events of its tag one after the other. Each event has a delay and a duration, creates parts (sounds,
-   lights, objects, damage, decals) and feeds particle systems, at locations that come from markers. */
+/* An effect starts on an object, at given markers or at an impact and plays the events of its tag in sequence.
+   Each event has a delay and a duration, creates parts and feeds particle systems at markers.
+   Start at effect_new_from_parameters for creation and effects_advance_tick near the end for updates. */
 
 #include "tag_groups.h"
 #include "collision_flags.h"
@@ -287,7 +287,7 @@ void effect_switch_particle_systems(s_effect_datum *effect);
 __declspec(noinline) s_effect_location_datum *__stdcall effect_location_next(
 	s_effect_datum *effect, long *location_index, short location_mode);
 
-// s_damage_event in damage.cpp occupies the first 0x88 bytes. Keep the full local buffer for the original stack layout.
+// The 0x88-byte s_damage_event starts a larger buffer that preserves the stack layout to match the original's code.
 struct s_effect_damage_data
 {
 	byte unknown00[8];
@@ -528,6 +528,7 @@ enum
 	k_vertical_marker_count
 };
 
+// Sets the down and up markers at the given point.
 // @retail 0x176330
 void effect_markers_set_vertical(point3f const *point, s_effect_marker *markers)
 {
@@ -550,7 +551,8 @@ enum
 };
 CHECK_LAYOUT(_impact_marker_up + 1 == k_impact_marker_count);
 
-// An impact supplies the normal, incoming and reverse directions, reflection and both verticals.
+// Sets markers at the impact point along the surface normal, the incoming direction, its reverse,
+// its reflection, down and up.
 // @retail 0x1763a0
 void effect_markers_from_impact(
 	point3f const *point, vector3f const *direction, s_effect_marker *markers, vector3f const *normal)
@@ -595,6 +597,7 @@ void effect_markers_from_impact(
 	markers[_impact_marker_up].forward = *g_real_math_up3d;
 }
 
+// Resets the parameters for a new effect and sets its tag and markers.
 // Forced creation bypasses the distance test and allows deterministic effects.
 // @retail 0x176a50
 void effect_parameters_set_markers(
@@ -772,7 +775,8 @@ void effect_detach_from_object(long effect_index)
 	}
 }
 
-// Stop emission. Return true if the effect is missing or freed immediately, false while particle systems remain.
+// Ends an effect, stopping emission and keeping the effect until its particle systems are gone.
+// Returns true if the effect is missing or freed immediately.
 // @retail 0x177610
 bool effect_finish(long effect_index)
 {
@@ -807,7 +811,7 @@ bool effect_finish(long effect_index)
 // A separate call selects the random stream for event delays and durations to match the original's code.
 __declspec(noinline) dword *effect_choose_random_stream(long tag_index);
 
-// Deterministic tags draw from the seed shared across machines.
+// Returns the random seed to use for an effect. Deterministic tags use the seed shared across machines.
 // @retail 0x177c20
 dword *effect_choose_random_stream(long tag_index)
 {
@@ -917,7 +921,8 @@ void effect_set_scales_and_color(
 	}
 }
 
-// Begin the waiting phase. The same timer holds the duration once the event starts.
+// Makes the event current and sets its delay before activation.
+// The same timer holds the duration once the event starts.
 // @retail 0x1782a0
 void effect_start_event(long effect_index, short event_index)
 {
@@ -945,7 +950,7 @@ void effect_start_event(long effect_index, short event_index)
 	}
 }
 
-// Uses the first marker outside the first person weapon view in the first nonempty list.
+// Updates the effect's location from the first marker outside the first person weapon view in the first nonempty list.
 // Returns false if it yields no cluster, even if later markers would.
 // @retail 0x1789f0
 bool effect_update_location(s_effect_datum *effect)
@@ -1045,7 +1050,8 @@ void effect_remove_event_slot(long effect_index, long particle_system_index)
 	}
 }
 
-// An active root can still have a hidden attachment somewhere along the parent chain.
+// Tells whether the effect's object is shown. The root must be active and neither the object nor any
+// of its parents may be hidden or pending deletion.
 // @retail 0x1794a0
 bool effect_object_is_shown(long root_index, long object_index)
 {
@@ -1229,7 +1235,8 @@ enum
 	k_particle_location_mode_word = offsetof(s_effect_particle_system_definition, location_mode) / sizeof(short)
 };
 
-// Always check the biped mode. Check the camera view only when there is exactly one local user.
+// Tells whether the particle system may be created for the effect's biped mode and camera view.
+// Checks the view only when there is exactly one local user.
 // Read the definition as shorts to match the original's code.
 // @retail 0x17b270
 bool effect_particle_system_is_allowed(s_effect_datum *effect, short const *definition_words, long in_first_person)
@@ -1255,8 +1262,8 @@ void effect_fill_location_indices(long *location_indices, long head_index)
 		location_indices[i] = head_index;
 }
 
-// Return NONE if creation fails or the initial update removes the effect.
-// Save sampled lighting colors in the caller's parameters for reuse.
+// Creates an effect from the supplied parameters and returns its index or NONE if creation fails
+// or the initial update removes it. Saves sampled lighting colors in the caller's parameters for reuse.
 // @retail 0x175fa0
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 {
@@ -1409,8 +1416,8 @@ bool effect_source_is_in_range(s_effect_parameters *parameters)
 	return result;
 }
 
-// The optional fallback supplies the incoming direction for unmatched marker names.
-// The caller never receives the new effect's index.
+// Starts an effect at an impact with markers made from the incoming direction and surface normal.
+// The optional fallback supplies the incoming direction for unmatched marker names. Always returns NONE.
 // @retail 0x1765e0
 long effect_new_from_impact(
 	point3f const *point, vector3f const *direction, vector3f const *normal, long tag_index, long impact_mode,
@@ -1926,8 +1933,8 @@ void effect_emit_particle_system(
 	}
 }
 
-// Checks the biped and view modes, then tests the first matching location for water placement.
-// If it passes, links the new system and emits at each eligible marker with a zero time step.
+// Creates a particle system for the current event if the biped and view modes allow it and the first
+// matching location passes the water test. Links the system and emits at each eligible marker with a zero time step.
 // @retail 0x178eb0
 s_particle_system_datum *effect_create_particle_system(long effect_index, long definition_index)
 {
@@ -2185,9 +2192,9 @@ event_done:
 
 #pragma inline_depth()
 
-// Returns true on deletion except when inactivity ends a sustained effect without object functions.
-// A root in a cluster supplies velocity and location. Visibility and the first scale function control
-// stopping and restarting for function-driven effects. The velocity pointer matches the original's code.
+// Updates an attached effect from its object and its root, stopping or restarting it as needed.
+// Returns true on deletion except when inactivity ends a sustained effect through effect_pause_or_finish.
+// The velocity pointer matches the original's code.
 // @retail 0x1794e0
 bool __stdcall effect_update_from_object(long effect_index)
 {
@@ -2343,7 +2350,8 @@ bool effect_delete_if_finished(long effect_index)
 	return effect == 0;
 }
 
-// Any of these updates can delete the effect and end the step early.
+// Advances one effect by a time step, updating it from its object and checking visibility and whether
+// it has finished before advancing its events. Deletion ends the step early.
 // @retail 0x179850
 void effect_advance_single(long effect_index, real dt)
 {
@@ -2906,7 +2914,7 @@ PRIVATE inline real effect_event_fraction_remaining(s_effect_datum const *effect
 	return result;
 }
 
-// Queue flares and light beams for this view and update liquid opacity on the object.
+// Queues flares and light beams for this view and updates liquid opacity on the object.
 // @retail 0x179880
 void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effect_index)
 {
@@ -2937,7 +2945,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 				vector3f forward = location->matrix.forward;
 				vector3f up = location->matrix.up;
 				real scale = 1.0f;
-				color3f color = *(color3f *)&g_color_argb_white->red;
+				color3f color = g_color_argb_white->rgb;
 				if (part->a_scales & k_effect_scales_part_flag)
 					scale = effect->scale_a;
 				if (part->b_scales & k_effect_scales_part_flag)
@@ -2946,14 +2954,14 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 				{
 					transform4x3f matrix;
 					effect_node_to_world(location->node_index, effect, &matrix);
-					// Keep this component access before the in-place transform for the original compiler.
+					// The read of position.y precedes the transform to match the original's code.
 					(void)position.y;
 					matrix_transform_point(&matrix, &position, &position);
 					effect_direction_to_world(&matrix, &forward, &forward);
 					effect_direction_to_world(&matrix, &up, &up);
 				}
 
-				// Fade each flare along its own curve. Its visibility slot has a six-bit index.
+				// Each flare fades along its own curve. Its visibility slot has a six-bit index.
 				if (part->group_tag == _tag_code_lens_flare)
 				{
 					if (flare_index < k_effect_flare_limit)
@@ -2977,7 +2985,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 					{
 						s_light_beam_definition_view *light_beam = TAG_GET(s_light_beam_definition_view, part->tag_index);
 						if (light_beam->groups.count > 0 &&
-							!(*(byte *)&((s_light_beam_group *)light_beam->groups.address)->flags &
+							!(((s_light_beam_group *)light_beam->groups.address)->flags &
 								k_light_beam_keeps_color_flag))
 						{
 							real remaining = effect_event_fraction_remaining(effect);
@@ -3057,7 +3065,8 @@ void effects_submit_visible_parts(void)
 	}
 }
 
-// Update the attachment and visibility before advancing the event timer for this tick.
+// Updates every effect for a game tick. Checks its attachment and visibility and deletes finished effects
+// before advancing the events of those that remain.
 // @retail 0x176e40
 void effects_advance_tick(void)
 {
@@ -3351,9 +3360,9 @@ bool effect_restart_if_same_tag(long effect_index, long tag_index)
 	return result;
 }
 
-// Uses the supplied colors or the root object's cached lighting. With search set, falls back to the
-// impact surface, then to one ray down from the first marker. Both sampling calls return zero on success.
-// Saves any colors found in the caller's parameters.
+// Sets the effect's colors from the supplied colors or the root object's cached lighting.
+// With search set, tries the impact surface next, then traces a ray down from the first marker.
+// Saves any colors found in the caller's parameters for reuse.
 // @retail 0x17b5d0
 void effect_choose_colors(s_effect_datum *effect, long object_index, s_effect_parameters *parameters, bool search)
 {

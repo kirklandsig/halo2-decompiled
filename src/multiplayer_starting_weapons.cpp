@@ -69,9 +69,9 @@ enum
 	k_starting_weapon_count = 2
 };
 
-// Zero and unrecognized settings keep the scenario weapon. Random draws use settings
-// 3 through 18, excluding list slots 16 and 17. Only random draws honor excluded_weapon.
-// A random draw never finishes without an eligible weapon.
+// Applies the variant's starting weapon setting to keep, remove or replace the scenario weapon.
+// Unrecognized settings keep it. Only random draws honor excluded_weapon and omit the last two list slots.
+// A random draw retries missing or excluded weapons forever if no eligible weapon exists.
 // @retail 0x19eda0
 long __stdcall multiplayer_weapon_from_setting(long default_weapon, char setting, long excluded_weapon)
 {
@@ -186,8 +186,9 @@ real weighted_choices_total(s_weighted_choice_block *block)
 	return total;
 }
 
-// The result is an item tag or NONE for an empty collection. The draw uses the integer part
-// of the total weight. A draw on a boundary belongs to the earlier choice.
+// Chooses an item by weight from a collection and optionally returns its model variant.
+// An empty collection returns NONE. The draw uses the integer part of the total weight.
+// A draw on a boundary belongs to the earlier choice.
 // @retail 0x19f1a0
 long weighted_choice_random(long tag_index, long *model_variant)
 {
@@ -450,7 +451,7 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 		material_pass_select(tag, group, ((s_sorted_draw_record_view *)sort_record)->variant, stage, pass);
 		long material = tag == NONE ? render_globals_get()->default_material.tag_index : tag;
 		s_material_shader_data const *reference;
-		dword material_group = *(dword *)g_tag_instances[(short)material].group_and_index;
+		dword material_group = g_tag_instances[(short)material].group_tag;
 		if (material_group == _tag_code_particle_model || material_group == _tag_code_particle)
 			reference = (s_material_shader_data const *)particle_get_tag_interface(material)->shader_reference();
 		else

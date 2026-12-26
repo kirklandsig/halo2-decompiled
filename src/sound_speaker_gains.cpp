@@ -33,9 +33,9 @@ static point3f const g_sound_speaker_direction_table[k_sound_speaker_count] =
 	{ k_speaker_axis_component, 0.0f, 0.0f },
 };
 
-// The speakers use the distance d between the tips of the sound and speaker vectors.
+// Gets one speaker's gain from the direction of the sound. The distance d is between the vector tips.
 // With use_squared_distance set, gain is 1 - (d / 2)^2 clamped to [0, 1]. Otherwise it is exp(-0.2 * 2^d).
-// Other speaker numbers give a gain of 1.
+// An invalid speaker number gives full gain.
 // @retail 0x192b90
 real sound_speaker_get_gain(point3f const *direction, long speaker, bool use_squared_distance)
 {
@@ -72,8 +72,8 @@ real sound_speaker_get_gain(point3f const *direction, long speaker, bool use_squ
 	return 1.0f - attenuation;
 }
 
-// Returns front left, front right, rear left and rear right, in that order. The last value is stored on its own to
-// match the original's code.
+// Gets the speaker gains for a sound from a given direction, in front left, front right, rear left and
+// rear right order. The last value is stored on its own to match the original's code.
 // @retail 0x192ce0
 void sound_get_four_speaker_gains(point3f const *direction, real *gains, bool use_squared_distance)
 {

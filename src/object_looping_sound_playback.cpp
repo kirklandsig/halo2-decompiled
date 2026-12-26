@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Starting, updating and stopping the looping sounds of objects, effects, impacts and scripts, and the 16
-   slots for sounds that play once, with the time each has left. */
+/* Starting, updating and stopping the looping sounds of objects, effects, impacts and scripts, and the
+   slots for sounds that play once, with the time each has left. For playback each frame, start at
+   object_looping_sound_update, at the end. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -237,7 +238,8 @@ long __stdcall sound_path_is_farther(long first_path, long second_path, real con
 	return 0;
 }
 
-// An attached loop starts silent and follows a named object function. With no object it is ambient.
+// Creates a silent looping sound at an object attachment, controlled by a named object function.
+// With no object the sound is ambient.
 // @retail 0x188f90
 long looping_sound_new_attached(long tag_index, long object_index, short attachment_index, long function_name)
 {
@@ -277,7 +279,8 @@ long looping_sound_new_attached(long tag_index, long object_index, short attachm
 
 // Disable automatic inlining for this wrapper in the original compiler.
 #pragma auto_inline(off)
-// Explicit control lets the caller set the scale and decide when playback stops.
+// Creates a looping sound at the given scale, on an object or as an ambient sound.
+// The caller controls when playback stops.
 // @retail 0x18a5a0
 long looping_sound_create(long tag_index, long object_index, real scale)
 {
@@ -337,7 +340,7 @@ long looping_sound_create_timed_source(long tag_index, real scale)
 	return datum_index;
 }
 
-// An impact supplies the position and scale as it moves.
+// Creates a looping sound that follows an impact and takes its position and scale from it.
 // @retail 0x18a6c0
 long looping_sound_attach_to_impact(long tag_index, long impact_index)
 {
@@ -364,7 +367,7 @@ long looping_sound_attach_to_impact(long tag_index, long impact_index)
 	return datum_index;
 }
 
-// The effect supplies the position, facing and scale.
+// Creates a looping sound that follows an effect and takes its position, facing and scale from it.
 // @retail 0x18a750
 long looping_sound_attach_to_effect(long tag_index, long effect_index)
 {

@@ -14,8 +14,6 @@ enum
 	k_placement_node_child_count = 8
 };
 
-#define k_structure_placement_table_offset 0x238
-
 /* How the placements of a kind are drawn. placement_submit_visible has a function for each. */
 enum e_placement_type
 {
@@ -223,9 +221,9 @@ CHECK_OFFSET(s_placement_definition, groups, 0x14);
 
 /* Returns the current structure's placement table or NULL.
    The test is written this way to match the original's code. */
-inline byte *placement_table_get(void)
+inline s_placement_table_view const *placement_table_get(void)
 {
-	byte *table = *(byte **)((byte *)g_loaded_level_section + k_structure_placement_table_offset);
+	s_placement_table_view const *table = g_loaded_level_section->placement_tables;
 	if (table)
 		return table;
 	return NULL;

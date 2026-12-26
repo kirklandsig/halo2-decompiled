@@ -242,6 +242,7 @@ bool render_project_displacement(vector3f const *displacement, point3f const *po
 	if (!scale)
 		scale = &g_render_view_storage.projection.scale;
 
+	// Both ends of the displacement move into camera space.
 	point3f moved_point;
 	vector3f_add_scaled((vector3f const *)point, displacement, 1.f, (vector3f *)&moved_point);
 
@@ -249,6 +250,7 @@ bool render_project_displacement(vector3f const *displacement, point3f const *po
 	transform_point(camera, point, &view[0]);
 	transform_point(camera, &moved_point, &view[1]);
 
+	// Perspective gives each endpoint its own depth scale.
 	if (perspective)
 	{
 		if (fabs(view[1].z) < k_real_epsilon)
@@ -267,6 +269,7 @@ bool render_project_displacement(vector3f const *displacement, point3f const *po
 		moved_inverse_depth = 1.f;
 	}
 
+	// Sprites align with the line between the projected points.
 	bool valid = inverse_depth != 0.f && moved_inverse_depth != 0.f;
 	point2f delta;
 	if (valid)
@@ -381,8 +384,8 @@ long light_color_pass_variant(bool uses_secondary_color, bool allows_shadows)
 	return _light_color_plain;
 }
 
-// The extra pass for the second color of a light that shines to all sides has only one shader variant, 0. Other
-// lights skip it and get NONE.
+// Selects the shader variant for the extra pass that adds an omnidirectional light's second color.
+// Returns NONE if the light has no second color, shines in only one direction or the material skips that color.
 // @retail 0x30e00
 long light_second_color_pass_variant(bool uses_secondary_color)
 {
@@ -392,7 +395,8 @@ long light_second_color_pass_variant(bool uses_secondary_color)
 	return NONE;
 }
 
-// Up to 16 objects can each have one marker around which the renderer draws a finer shadow during cutscenes.
+// Adds, updates or removes the marker around which the renderer draws a finer shadow during cutscenes.
+// Each object can have one marker.
 // @retail 0x30e30
 void object_shadow_marker_set(long object_index, long marker_name, bool add, real radius)
 {
@@ -498,8 +502,9 @@ static __forceinline void light_update_visibility_flags(s_visibility_object_list
 	}
 }
 
-// Apply the light's shadow exclusions to level geometry and objects first. The carrier flags can
-// then override both lighting and shadow casting for the owner and its topmost parent, or all objects if either is NONE.
+// Updates which level geometry and objects the light illuminates and which cast shadows. The carrier flags
+// can override the light's shadow exclusions and change the lighting for the owner and its topmost parent,
+// or for all objects if either index is NONE.
 // @retail 0x31660
 void light_mark_shadow_casters(long light_index, long light_tag_index, s_visibility_object_lists *state,
 	long parent_index, long root_index, bool is_spherical, bool *casts_shadow)

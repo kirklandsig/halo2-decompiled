@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The transport sends packets to individual addresses and exchanges bytes with connected peers.
-   The first local or remote address selects the socket family for an endpoint
-   created by transport_endpoint_allocate. */
+   The first local or remote address selects the socket family for an endpoint created by transport_endpoint_allocate.
+   Start at transport_endpoint_open_at_local_address for the packet link or transport_endpoint_begin_connection for a
+   peer. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -98,6 +99,7 @@ long transport_endpoint_get_option(s_transport_endpoint *endpoint, short option)
 	return option_value;
 }
 
+// Sets an option on the endpoint's socket.
 // The connect option takes the address of its data. All others take the value itself.
 // @retail 0xb4e70
 bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option, long setting)
@@ -161,6 +163,7 @@ void transport_endpoint_close(s_transport_endpoint *endpoint)
 	endpoint->flags = 0;
 }
 
+// Converts a transport address and port to a socket address in network byte order.
 // An unsupported address length leaves the socket address untouched and sets its length to zero.
 // IPv6 leaves the scope and the ipv4_address field untouched.
 // @retail 0xb5470
@@ -338,7 +341,7 @@ short transport_endpoint_send_to(
 /* What an endpoint with the connect option flag sets before a connection starts. */
 long g_transport_connect_option_value;
 
-// A nonblocking connection can still be pending when this returns true.
+// Starts a nonblocking connection to the remote address. A true result can mean the connection is still pending.
 // The caller polls transport_endpoint_test_connection to check for completion.
 // A failed connection attempt can leave the socket open.
 // @retail 0xb51b0

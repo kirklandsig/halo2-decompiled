@@ -49,9 +49,9 @@ static __forceinline void havok_contact_copy_point_geometry(s_havok_solver_conta
 	slot = separation;
 }
 
-// The first point adds the constraint to the world. A count of 250 still admits one more point.
-// Returns the point's id or 0xffff on overflow or rejection. Friction and restitution start
-// at the geometric means of the two bodies' values and can change in the listeners.
+// Adds a contact point to the constraint and returns its id or k_havok_contact_id_none on overflow or rejection.
+// The first point adds the constraint to the world. Listeners can change the friction and restitution,
+// which start at the geometric means of the two bodies' values.
 // @retail 0x318c10
 unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_body const *first,
 	s_havok_contact_entity_body const *second, void const *input, s_havok_solver_contact_point const *point)

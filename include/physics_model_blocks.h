@@ -21,6 +21,66 @@ CHECK_SIZE(s_shape_material_indices, 8);
 CHECK_OFFSET(s_shape_material_indices, material_index, 4);
 CHECK_OFFSET(s_shape_material_indices, surface_material_index, 6);
 
+/* A material names a global material by one of two keys. The second is tried first. */
+struct s_physics_model_material
+{
+	long key;
+	long global_key;
+	short phantom_force_index;
+	byte unknown0a[2];
+};
+CHECK_SIZE(s_physics_model_material, 0xc);
+CHECK_OFFSET(s_physics_model_material, phantom_force_index, 8);
+
+/* What a phantom does to the bodies that overlap it. It accepts a range of body levels, and level 0 always. */
+struct s_havok_phantom_force_definition
+{
+	dword flags;
+	char minimum_body_level;
+	char maximum_body_level;
+	byte unknown06[2];
+	long marker_name;
+	long alignment_marker_name;
+	real unknown10;
+	real unknown14;
+	real distance_exponent;
+	real target_distance;
+	real point_acceleration;
+	real point_speed_limit;
+	real radial_acceleration;
+	real radial_speed_limit;
+	real forward_acceleration;
+	real forward_speed_limit;
+	byte unknown38[0x54 - 0x38];
+	real angle_exponent;
+	real alignment_strength;
+	real angular_speed_limit;
+	byte unknown60[8];
+};
+CHECK_SIZE(s_havok_phantom_force_definition, 0x68);
+CHECK_OFFSET(s_havok_phantom_force_definition, minimum_body_level, 4);
+CHECK_OFFSET(s_havok_phantom_force_definition, marker_name, 8);
+CHECK_OFFSET(s_havok_phantom_force_definition, angle_exponent, 0x54);
+
+/* A region's active permutation selects a list of rigid bodies. */
+struct s_physics_model_permutation
+{
+	long unknown00;
+	long body_count;
+	short *body_indices;
+};
+CHECK_SIZE(s_physics_model_permutation, 0xc);
+CHECK_OFFSET(s_physics_model_permutation, body_count, 4);
+CHECK_OFFSET(s_physics_model_permutation, body_indices, 8);
+
+struct s_physics_model_region
+{
+	byte unknown00[8];
+	s_physics_model_permutation *permutations;
+};
+CHECK_SIZE(s_physics_model_region, 0xc);
+CHECK_OFFSET(s_physics_model_region, permutations, 8);
+
 /* The loaded physics model. Insertion scales the strict and relaxed distance and angle limits
    for putting a body to sleep. Each entry links two nodes or a node and the world.
    A link can hold bodies together even with no joints. */
@@ -30,12 +90,13 @@ struct s_shape_block_table
 	real strict_sleep_scale;
 	real relaxed_sleep_scale;
 	byte unknown10[0x2c - 0x10];
-	byte *phantom_forces; /* A material selects its force definition. */
+	s_havok_phantom_force_definition *phantom_forces; /* A material selects its force definition. */
 	long entry_count;
 	s_physics_entry *entries;
 	long body_count;
 	s_physics_rigid_body *rigid_bodies;
-	s_impact_tag_block materials;
+	long material_count;
+	s_physics_model_material *materials;
 	s_impact_tag_block spheres;
 	s_impact_tag_block sphere_sets;
 	s_impact_tag_block capsules;
@@ -53,7 +114,7 @@ struct s_shape_block_table
 	s_impact_tag_block hinges;
 	s_impact_tag_block ragdolls;
 	byte unknownc0[4];
-	byte *regions;
+	s_physics_model_region *regions;
 	long node_count;
 	byte *nodes;
 	byte unknownd0[0xe8 - 0xd0];
@@ -71,7 +132,7 @@ CHECK_OFFSET(s_shape_block_table, entry_count, 0x30);
 CHECK_OFFSET(s_shape_block_table, entries, 0x34);
 CHECK_OFFSET(s_shape_block_table, body_count, 0x38);
 CHECK_OFFSET(s_shape_block_table, rigid_bodies, 0x3c);
-CHECK_OFFSET(s_shape_block_table, materials, 0x40);
+CHECK_OFFSET(s_shape_block_table, materials, 0x44);
 CHECK_OFFSET(s_shape_block_table, spheres, 0x48);
 CHECK_OFFSET(s_shape_block_table, sphere_sets, 0x50);
 CHECK_OFFSET(s_shape_block_table, capsules, 0x58);

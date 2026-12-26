@@ -1,7 +1,8 @@
 // @flags /O1 /Gr
 /* The squad browser lets players host a game or join a squad. In the lobby, players can
    change teams and the leader can start the countdown. The matchmaking screen shows the
-   search progress, the players gathered so far and the game they will play. */
+   search progress, the players gathered so far and the game they will play.
+   Start at c_network_squad_browser_screen::update_tree and c_matchmaking_screen::update_tree near the end. */
 
 #include "string_handles.h"
 #include "saved_game_variant_types.h"
@@ -161,6 +162,7 @@ void game_variant_setting_show_text(s_game_variant *variant, long index, c_ui_wi
 		category = NONE;
 		break;
 	}
+	// The lobby page maps each row to a variant setting.
 	s_game_variant_setting_category *settings = game_variant_settings_find_category(category);
 	if (settings && index >= 0 && index < settings->setting_count)
 	{
@@ -176,6 +178,7 @@ void game_variant_setting_show_text(s_game_variant *variant, long index, c_ui_wi
 				localized_text_copy(definition->string_list_index, option->name_string, value);
 		}
 	}
+	// A rule without a title leaves the label untouched.
 	if (widget && (long)unicode_string_length_bounded(title) > 0)
 	{
 		unicode_string_format(buffer, (word const *)L"%s%s%s", title, separator, value);
@@ -240,7 +243,7 @@ c_matchmaking_list::c_matchmaking_list(word user_flags) :
 
 enum { k_session_player_slot_count = 16 };
 
-// The pool has room for all player slots, including open and empty slots.
+// Creates the matchmaking list's pool of rows for all player slots, including open and empty slots.
 // @retail 0x2514d7
 void c_matchmaking_list::initialize()
 {
@@ -510,8 +513,9 @@ void c_squad_browser_list::update_tree()
 struct s_network_address_and_port;
 bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *address);
 
-/* The browser filters out replies from its own address. A change in the number of rows
-   or a missing record makes it reassign the visible rows and try to restore focus by row. */
+/* Rebuilds the squad browser list from search replies, leaving out this machine's own reply.
+   A change in the number of rows or a missing record makes the browser reassign the visible rows
+   and try to restore focus by row. */
 // @retail 0x252ed8
 void __stdcall network_squad_browser_rebuild_items(c_squad_browser_list *list)
 {
@@ -640,7 +644,8 @@ enum
 	_text_squad_post_game_closed = 0xf00024c
 };
 
-// The first row has only a label. The others show the squad's name and what it does.
+// Fills a browser row with the squad's name, session state and privacy. The first row has only
+// the label for creating a squad.
 // @retail 0x252c6a
 void c_squad_browser_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -1053,7 +1058,8 @@ void session_lobby_ask_to_leave(long controller)
 	}
 }
 
-// When more than one other machine could take over, the leader chooses a successor but stays in the party.
+// Asks the leader to confirm leaving when only one other machine can take over.
+// With more than one possible successor, the leader chooses one but stays in the party.
 // @retail 0x2512f8
 void session_lobby_leader_ask_to_leave(long controller, bool has_one_successor)
 {
@@ -1177,6 +1183,7 @@ void matchmaking_screen_update_gathering(c_matchmaking_screen *screen)
 		_matchmaking_label_announcement, false);
 	if (title)
 		title->widget_text_set_from_screen(screen->get_title());
+	// After fifteen seconds the screen tries another random announcement.
 	if (network_clock_elapsed(screen->message_refresh_time) > k_announcement_refresh_milliseconds)
 	{
 		screen->has_checked_message = false;
@@ -1192,6 +1199,7 @@ void matchmaking_screen_update_gathering(c_matchmaking_screen *screen)
 	}
 	if (message && (long)unicode_string_length_bounded(screen->announcement.text) > 0)
 		message->widget_get_text_buffer()->set_text(screen->announcement.text);
+	// Without a count the screen hides the status.
 	if (status)
 	{
 		if (has_counts)
@@ -1418,6 +1426,7 @@ void c_matchmaking_list::update_tree()
 		}
 		for (i = index_count; i < k_session_player_slot_count; i++)
 			indices[i] = NONE;
+		// While players gather, the list reserves room for a full match.
 		if (pane == _matchmaking_pane_gathering)
 		{
 			long maximum = matchmaking_maximum_player_count(NULL);
@@ -1434,6 +1443,7 @@ void c_matchmaking_list::update_tree()
 		else
 		{
 			item_count = player_count;
+			// Only playlists with party limits put higher levels first.
 			if (pane == _matchmaking_pane_game)
 			{
 				if (has_party_limits && has_teams)
@@ -1533,6 +1543,7 @@ void show_player(c_matchmaking_list *list, c_ui_widget *item, long player_index)
 	bitmap1->is_visible = false;
 	bitmap3->is_visible = false;
 	bitmap2->is_visible = true;
+	// The same index can name different party and match players.
 	if (pane != _matchmaking_pane_game && (pane < _matchmaking_pane_gathering || session_hopper_has_party_limits()))
 	{
 		if (!session_party_has_player(player_index))
@@ -1554,6 +1565,7 @@ void show_player(c_matchmaking_list *list, c_ui_widget *item, long player_index)
 		s_widget_item definition;
 
 		definition.flags = 0;
+		// The player's level selects an icon in playlists with party limits.
 		if (session_hopper_has_party_limits())
 		{
 			widget_item_set_value_range(player->displayed_level, &definition);
@@ -1568,6 +1580,7 @@ void show_player(c_matchmaking_list *list, c_ui_widget *item, long player_index)
 		definition.flags |= k_widget_item_has_text_flag;
 		definition.color_icon_frame = player->access_level;
 		definition.flags |= k_widget_item_has_color_icon_flag;
+		// Team games use default colors for unassigned players during countdown.
 		if (network_session_manager_get_countdown_seconds() != NONE && session_hopper_has_teams())
 		{
 			char team = player->team;
@@ -1596,6 +1609,7 @@ empty:
 	show_empty_slot(list, item);
 }
 
+// Shows a player, an open slot or a blank slot in the row.
 // @retail 0x2516b3
 void c_matchmaking_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -1697,7 +1711,7 @@ bool __stdcall matchmaking_leave_dialog_is_outdated(c_ui_screen *screen, long di
 	return result;
 }
 
-/* The waiting and game panes block the leave prompt for their first minute.
+/* Asks whether to leave matchmaking. The waiting and game panes block the prompt for their first minute.
    Without a controller event the question goes to all signed-in players. */
 // @retail 0x25217b
 void matchmaking_screen_ask_to_leave(c_matchmaking_screen *screen, s_widget_event *event)
@@ -2031,7 +2045,7 @@ enum
 	_lobby_button_settings
 };
 
-// The party must be in the lobby for the leader to start a game or open settings.
+// Handles the leader's choice to start the countdown or open settings while the party is in the lobby.
 // Opening settings interrupts the countdown and tells the other players the leader is editing.
 // @retail 0x250fb3
 void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **controller, long *item)
@@ -2069,6 +2083,7 @@ void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **contro
 	}
 }
 
+// Handles the lobby controls for choosing teams, changing the countdown, leaving, viewing results and signing in.
 // B or Back cancels a pending team choice before it can stop the countdown or leave the lobby.
 // In the lobby, A or Start on a free controller opens the sign-in if the party has room and the game is not starting.
 // @retail 0x250b1e
@@ -2475,6 +2490,7 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 						item->team_index = team;
 						item->uses_default_colors = team == NONE;
 						item->flags |= k_widget_item_has_team_flag | k_widget_item_has_default_colors_flag;
+						// Choosing no team has its own label.
 						switch (team)
 						{
 						case 0:
@@ -2519,6 +2535,7 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 	}
 	else
 	{
+		// Without a lobby, even occupied slots disappear.
 		widget_populate_item_groups(NULL, screen, 0);
 		shown_count = 0;
 	}
@@ -2564,6 +2581,7 @@ void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, lon
 		{
 			widget->is_visible = false;
 		}
+		// The voice icon distinguishes silence from being unable to speak.
 		widget = screen->find_bitmap(voice_image);
 		if (widget)
 		{
@@ -2837,10 +2855,12 @@ void c_network_squad_browser_screen::update_tree()
 		}
 		else
 		{
+			// Create Squad counts as a row even when nobody replies.
 			string_handle = network_squad_list_is_empty(&list) ? _text_browser_nothing_found : _text_browser_unknown;
 		}
 		((c_label_widget_base *)text)->widget_text_set_from_screen(string_handle);
 	}
+	// Multiplayer icons follow menu order, which differs from game type numbers.
 	if (bitmap)
 	{
 		short frame = _game_type_icon_none;
@@ -2877,6 +2897,7 @@ void c_network_squad_browser_screen::update_tree()
 			}
 			else
 			{
+				// Campaign difficulty doubles as the icon frame.
 				switch (squad->difficulty)
 				{
 				case _game_difficulty_easy:
@@ -2941,6 +2962,7 @@ void c_network_squad_browser_screen::update_tree()
 	}
 	if (bitmap)
 	{
+		// An unknown map leaves the preview picture blank.
 		bitmap_widget_set_bitmap((c_ui_image *)bitmap, 0);
 		if (squad)
 		{
@@ -3019,6 +3041,7 @@ void session_lobby_screen_update_variant_info(c_session_lobby_screen *screen, s_
 	short indices[k_lobby_setting_count];
 	long results_index;
 	long i;
+	// Campaign has its own results label and no variant settings.
 	switch (screen->mode)
 	{
 	case _lobby_pane_custom_game:
@@ -3056,6 +3079,7 @@ void session_lobby_screen_update_variant_info(c_session_lobby_screen *screen, s_
 		if (caption)
 			caption->widget_text_set_from_screen(_text_variant_name);
 		game_variant_show_type_icon((byte *)variant, bitmap);
+		// All rules share the separator from this screen's text.
 		if (definition)
 		{
 			word separator[k_ui_text_capacity];
@@ -3103,6 +3127,7 @@ void matchmaking_screen_update_game_info(c_matchmaking_screen *screen)
 		matchmaking_append_team_names(screen, buffer.text);
 		teams->widget_get_text_buffer()->set_text(buffer.data());
 	}
+	// The sixth label must exist for any rules to appear.
 	if (variant && setting5)
 	{
 		s_screen_definition *definition = screen_get_definition(screen);
@@ -3129,6 +3154,7 @@ void matchmaking_screen_update_game_info(c_matchmaking_screen *screen)
 				screen->texts[5].text);
 		}
 	}
+	// The title appears only while the countdown runs.
 	if (title)
 		title->is_visible = network_session_manager_get_countdown_seconds() != NONE;
 	matchmaking_screen_update_map_image(screen);

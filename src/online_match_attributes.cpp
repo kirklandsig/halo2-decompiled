@@ -110,9 +110,9 @@ long online_match_search_build_parameters(s_online_search_parameter *parameters,
 	return k_online_match_parameter_count;
 }
 
-/* Clears count entries, then fills all k_online_match_attribute_count attributes and returns their number.
-   They are the session's six values, the mask of party sizes that still fit, and that mask again as eight flags
-   for 1 to 7 players and for 8 or more, which the flags of a search are compared with. */
+/* Builds the attributes a session is listed with and returns their number. Includes the mask of party sizes
+   that still fit and the same information as separate flags for searches.
+   Clears count entries but always writes k_online_match_attribute_count attributes. */
 // @retail 0xb4b80
 long online_match_session_build_attributes(long count, s_online_session_attribute *attributes,
 	const s_property_input *properties)

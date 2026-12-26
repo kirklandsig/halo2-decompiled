@@ -56,7 +56,8 @@ struct s_game_results_machine
 	byte connected;
 	byte is_host;
 	byte was_initial_host;
-	byte unknown0a;  /* sent as one bit */
+	/* The results upload copies the whole byte. */
+	byte extra_machine_flag;  /* sent as one bit */
 };
 
 CHECK_SIZE(s_game_results_machine, 11);

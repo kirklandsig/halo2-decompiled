@@ -19,8 +19,8 @@ enum
 /* Decodes the stream's blocks into its output. Returns 1 after the last block, -3 if the data is damaged. */
 long __stdcall zlib_block_decoder_run(s_block_state *blocks, s_inflate_stream *stream, long result);
 
-// Each mode records the next byte or block to read if input runs out.
-// Fall through to the next mode while the same buffer still has data.
+// Resumes unpacking a stream until it finishes, needs more input or output space, needs a dictionary or fails.
+// Each mode records where to resume. If a dictionary is required, stream->checksum identifies it.
 // @retail 0x2cc9d0
 long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 {

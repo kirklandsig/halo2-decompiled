@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The scenario supplies placements and palettes for some object types. Map loading creates persistent
-   objects, and BSP switches hide, restore or replace objects as sections change. */
+   objects, and BSP switches hide, restore or replace objects as sections change.
+   Start at object_placement_spawn_map_objects, object_placement_on_bsp_change and object_placement_on_bsp_load. */
 
 #include "saved_game_variant_types.h"
 #include "object_kinds.h"
@@ -195,6 +196,7 @@ s_scenario_object_placement *scenario_lookup_spawn_record(long type, long index)
 	return result;
 }
 
+// Units, items, machines, controls, crates and creatures can persist by type alone.
 // Unnamed scenery persists only if its model has damage data.
 // @retail 0xd5990 standard
 bool object_placement_can_persist(long type, long tag_index)
@@ -304,8 +306,8 @@ bool object_placement_is_map_spawn(s_scenario_object_placement const *record)
 	return creatable && (persistent || named_or_not_origin_only);
 }
 
-/* Havok passes force when rebuilding its scenery map. This bypasses the initial check for
-   automatic creation. The BSP restrictions still apply. */
+/* Checks whether the placement can spawn in the loaded BSP. Havok passes force when rebuilding
+   its scenery map to bypass the initial check for automatic creation. The BSP restrictions still apply. */
 // @retail 0xd5910
 bool object_placement_can_spawn_here(s_scenario_object_placement const *record, bool force)
 {
@@ -448,8 +450,8 @@ bool object_can_use_bsp_transition(long object_index, long key)
 	return result;
 }
 
-// Use the object's own BSP as the departure point if it differs from the previous map section.
-// Both directions share a key, with the larger BSP index in the high half.
+// Checks whether the object can cross into the requested BSP through the transition volumes.
+// The object's own BSP is the departure point. Both directions share the same volume references.
 // @retail 0xd5460
 bool object_placement_can_cross_bsp(short previous_bsp_index, short bsp_index, long object_index)
 {
@@ -857,7 +859,7 @@ void object_placement_spawn_missing_bsp_objects()
 	}
 }
 
-// A cutscene can suppress the objects that would normally appear as a section loads.
+// Spawns missing scenario objects as the BSP loads unless a cutscene suppresses placement.
 // @retail 0xd4e30
 void object_placement_on_bsp_load(void)
 {

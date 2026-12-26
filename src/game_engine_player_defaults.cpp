@@ -8,13 +8,14 @@
 #include "localized_string_tables.h"
 #include "game_engine_scoreboard.h"
 
-// Game modes can override the normal player speed.
+// Returns the multiplier for normal player speed. Game modes can override it.
 // @retail 0x24dd50
 real c_game_engine::get_player_speed_multiplier(long player_index)
 {
 	return 1.0f;
 }
 
+// Copies the score column label from the multiplayer globals into the buffer.
 // A missing string list leaves the label alone. A missing entry in a loaded list clears it.
 // @retail 0x24ddf0
 void c_game_engine::format_score_column_label(long buffer)

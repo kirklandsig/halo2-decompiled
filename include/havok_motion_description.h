@@ -20,12 +20,12 @@ public:
 	virtual void slot_5() = 0;
 
 	/* Return the current motion kind. */
-	virtual char slot_6() = 0;
+	virtual char kind() = 0;
 	virtual void slot_7() = 0;
 	virtual void slot_8() = 0;
 
 	/* Write the inertia matrix in body coordinates. */
-	virtual void slot_9(void *local_inertia) = 0;
+	virtual void inertia(void *local_inertia) = 0;
 
 	unsigned short size_and_flags;
 	unsigned short reference_count;
@@ -64,7 +64,7 @@ public:
 	virtual void slot_6() = 0;
 
 	/* Return the deactivator type used by the body description. */
-	virtual int slot_7() = 0;
+	virtual int kind() = 0;
 };
 
 /* Creation and updates share these fields. The creation view in havok_body_motion_selection.cpp

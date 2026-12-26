@@ -10,8 +10,8 @@ c_havok_stdio_reader::c_havok_stdio_reader(const char *name)
 	is_ok.value = file != 0;
 }
 
-// The mark has no read limit. Saving it returns zero on success and one on failure.
-// A failed save replaces the previous mark with -1.
+// Saves the current file position for rewind_mark without limiting how far the reader can read.
+// Returns zero on success and one on failure. A failed save replaces the previous mark with -1.
 // @retail 0x2d78c0
 long c_havok_stdio_reader::set_mark(long limit)
 {
@@ -25,6 +25,7 @@ long c_havok_stdio_reader::rewind_mark()
 	return seek(saved_position, 0);
 }
 
+// Reads up to count bytes from the file and returns the number read.
 // A read that returns no bytes clears the status flag, including at end of file.
 // Neither a successful read nor a seek sets it again.
 // @retail 0x2d78f0

@@ -6,6 +6,7 @@
 
 #include "havok_growable_array.h"
 #include "layout_checks.h"
+#include "havok_overlap_pair.h"
 
 class c_havok_entity_island;
 class c_havok_indexed_island_entity;
@@ -31,14 +32,7 @@ CHECK_OFFSET(c_havok_island_entity_remover, active_islands, 8);
 CHECK_OFFSET(c_havok_island_entity_remover, inactive_islands, 0x14);
 CHECK_OFFSET(c_havok_island_entity_remover, pending_compactions, 0x114);
 
-/* Each request records the two body addresses. Their islands may change before the merge. */
-struct s_havok_island_merge_pair
-{
-	long first;
-	long second;
-};
-
-HAVOK_GROWABLE_ARRAY(s_havok_island_merge_requests, s_havok_island_merge_pair);
+HAVOK_GROWABLE_ARRAY(s_havok_island_merge_requests, s_havok_pending_island_merge);
 
 class c_havok_island_merge_queue
 {

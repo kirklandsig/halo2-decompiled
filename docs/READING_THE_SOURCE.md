@@ -31,6 +31,15 @@ you find functions and global variables in the original console executable (reta
 The `calls` column in `config/functions.csv` lists the targets of direct calls
 and jumps that pass control to another function instead of returning.
 
+To find a function by a word, search for the word in front of a bracket. This lists the functions
+that have "grenade" in their names, with file and line:
+
+```
+grep -rnE '^\S.*grenade\w*\(' src
+```
+
+The [index by word](README.md#where-do-i-find-) has the most common questions.
+
 To find a function by its retail address, run
 `rg -i '@retail\s+0x0*163ba0\b' src/` from the repository root. Replace `163ba0`
 with the address in hex. The `0*` allows for leading zeroes. This example finds
@@ -43,8 +52,9 @@ hex. These globals need no row in `config/globals.csv`.
 To look up an old name such as `function_163ba0`, see
 [RENAMES.tsv](RENAMES.tsv). Its last column gives the new name.
 
-All these names were made here, from what the code does. They are not the original
-developers' names.
+These names were chosen here, from what the code does. They are not the original
+developers' names. Those that begin with `hk` are the physics library's vocabulary.
+[PROVENANCE.md](../PROVENANCE.md) has the rules.
 
 ## What the names say
 
@@ -55,6 +65,7 @@ developers' names.
 | `g_<address>` | a global whose purpose is unclear |
 | `field_1c`, `unknown_48` | a member of unclear purpose at that byte offset in hex |
 | `pad_02`, `unknown24[...]` | padding or bytes of unknown purpose at that offset in hex |
+| `hkName` | the physics library's own word for a thing: `hkEntity` is an object in its world, `hkRigidBody` a body that it moves, `hkVector4` four numbers |
 
 If a name is unclear, look for where the code sets the value, compares it or passes it on.
 

@@ -1,6 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
 /* The virtual keyboard edits names and messages in place. The entry type determines the prompt,
-   what text the keyboard accepts and what happens when the player chooses Done. */
+   what text the keyboard accepts and what happens when the player chooses Done.
+   Start at virtual_keyboard_open or virtual_keyboard_open_for_variant. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -379,8 +380,8 @@ void virtual_keyboard_open(long controller, long type, word *name, long maximum_
 	virtual_keyboard_set_string(keyboard, name, (short)maximum_count);
 }
 
-/* The mode is the e_virtual_keyboard_type for a new variant, a save or a copy. The file type determines which
-   saved names can conflict. A copy immediately loses its last two characters if it has at least three. */
+/* Opens the keyboard to name a new variant, a save or a copy. The file type determines which saved names
+   can conflict. For a copy, the keyboard trims the last two characters from names of at least three characters. */
 // @retail 0x238c69
 void virtual_keyboard_open_for_variant(long controller, long mode, long type, word *name, long maximum_count)
 {
@@ -616,6 +617,7 @@ void c_virtual_keyboard_screen::update_title()
 		title_id = _text_keyboard_title_profile;
 		description_id = _text_keyboard_prompt_profile_3;
 		break;
+	// A variant copy gets its own prompt under the same title.
 	case _virtual_keyboard_new_variant_name:
 	case _virtual_keyboard_saved_variant_name:
 		title_id = _text_keyboard_title_variant;
@@ -651,6 +653,7 @@ void c_virtual_keyboard_screen::update_title()
 		title_id = _text_keyboard_title_session;
 		description_id = _text_keyboard_prompt_session;
 		break;
+	// The keyboard edits clan details directly in the clan record.
 	case _virtual_keyboard_new_clan_name:
 		title_id = _text_keyboard_title_clan_name;
 		description_id = _text_keyboard_prompt_clan_name;
@@ -672,6 +675,7 @@ void c_virtual_keyboard_screen::update_title()
 		virtual_keyboard_set_string(this, team.wszURL, k_keyboard_text_length);
 		break;
 	}
+	// The screen can show a title without a prompt.
 	title.widget_text_set_from_screen(title_id);
 	if (description)
 	{
@@ -692,6 +696,7 @@ char c_virtual_keyboard_screen::move_focus(long direction)
 {
 	char key = g_virtual_keyboard_key_grid_table[row][column];
 
+	// Moving sideways skips the remaining columns of a wide key.
 	switch (direction)
 	{
 	case _widget_event_up:
@@ -914,6 +919,7 @@ void c_virtual_keyboard_screen::press_key(short key)
 		move_cursor(1);
 		break;
 	case _keyboard_key_done:
+		// Without an entry type, Done accepts the text unchecked.
 		if (type != NONE)
 		{
 			long dialog_id = 0;
@@ -921,6 +927,7 @@ void c_virtual_keyboard_screen::press_key(short key)
 
 			if (error)
 			{
+				// Profile and variant names can be invalid or already taken.
 				if (type > _virtual_keyboard_profile_name)
 				{
 					if (type > _virtual_keyboard_copied_variant_name)
@@ -958,6 +965,7 @@ void c_virtual_keyboard_screen::press_key(short key)
 		finish();
 		break;
 	case _keyboard_key_shift:
+		// Shift changes letters and symbols but turns accents off.
 		toggle_shift();
 		break;
 	case _keyboard_key_accents:
@@ -1013,6 +1021,7 @@ void c_virtual_keyboard_screen::press_key(short key)
 			{
 				word character = text[index];
 
+				// A hollow square replaces each private-use character.
 				if (unicode_character_is_private_use(character))
 				{
 					character = k_hollow_square;
@@ -1070,6 +1079,7 @@ void c_virtual_keyboard_screen::finish()
 		break;
 	case _virtual_keyboard_new_variant_name:
 	case _virtual_keyboard_copied_variant_name:
+		// New variants and copies open in the variant editor.
 		done = finish_variant_name(this);
 		break;
 	case _virtual_keyboard_saved_variant_name:
@@ -1085,11 +1095,13 @@ void c_virtual_keyboard_screen::finish()
 		done = finish_session_name(this);
 		break;
 	case _virtual_keyboard_new_clan_name:
+		// The keyboard closes without waiting for the clan to form.
 		create_team();
 		break;
 	case _virtual_keyboard_message_text:
 		done = team_task == NONE;
 		break;
+	// These entries already hold the text the player typed.
 	case _virtual_keyboard_kind_8:
 	case _virtual_keyboard_kind_9:
 	case _virtual_keyboard_kind_10:
@@ -1288,6 +1300,7 @@ void c_virtual_keyboard_screen::create_team()
 	}
 }
 
+/* Copies the current edit buffer into the keyboard's text label. */
 // @retail 0x238cba
 void c_virtual_keyboard_screen::update_string()
 {
@@ -1318,6 +1331,7 @@ bool gamertag_valid(word *string)
 	}
 	else
 	{
+		// Digits and spaces are allowed after the first letter.
 		for (; (short)i < XONLINE_GAMERTAG_SIZE; i++)
 		{
 			word *character = &string[(short)i];
@@ -1337,6 +1351,7 @@ bool gamertag_valid(word *string)
 			}
 			else
 			{
+				// A space cannot precede another space or end the gamertag.
 				if (iswspace(*character))
 				{
 					if ((short)(i + 1) >= XONLINE_GAMERTAG_SIZE)
@@ -1359,6 +1374,7 @@ bool gamertag_valid(word *string)
 next_character:
 			;
 		}
+		// The terminating zero must fit in the gamertag buffer.
 		if (result)
 		{
 			result = (short)i < XONLINE_GAMERTAG_SIZE;
@@ -1393,6 +1409,7 @@ bool __stdcall virtual_keyboard_can_name_copy(c_virtual_keyboard_screen *keyboar
 	return saved_game_name_is_available(keyboard->string, keyboard->save_type);
 }
 
+// Checks whether the proposed profile name is available, even if the player leaves it unchanged.
 // @retail 0x2380c0
 bool __stdcall virtual_keyboard_can_name_profile(c_virtual_keyboard_screen *keyboard)
 {
@@ -1512,8 +1529,8 @@ bool finish_profile_create_without_editing(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
-/* A built-in profile keeps its name. The name in the preferences changes only if they refer to the profile being
-   edited. Saves the profile and clears the edit buffer. */
+/* Renames the profile, saves it and clears the edit buffer. A built-in profile keeps its name.
+   The controller's preferences get the new name only if they refer to the profile being edited. */
 // @retail 0x238742
 bool finish_profile_rename(c_virtual_keyboard_screen *keyboard)
 {

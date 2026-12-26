@@ -7,7 +7,8 @@
 #include "havok_sphere_welder_reverse_queries.h"
 #include "havok_tree_distance_and_cast.h"
 
-// The wrapper swaps the bodies, moves each contact point along the normal to the sphere
+// Finds the closest points between the sphere and the wrapped collection's child tree.
+// The collector restores the caller's body order, moves each contact point along the normal to the sphere
 // and reverses the normal before forwarding the hit.
 // @retail 0x2facf0
 void __cdecl havok_sphere_welder_reverse_proximity(s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *sphere_body, s_havok_distance_query_input const *input, long output_collector)
@@ -17,8 +18,9 @@ void __cdecl havok_sphere_welder_reverse_proximity(s_havok_child_query_body cons
 	havok_tree_query_closest_points(sphere_body, &child, input, &collector);
 }
 
-// The cast runs in the opposite direction. The hit collector scales the original displacement by the
-// hit fraction. The start collector uses the signed gap instead.
+// Casts the sphere against the wrapped collection's child tree in the opposite direction.
+// To report hits in the caller's frame, the hit collector scales the original displacement by the hit fraction.
+// The optional start collector uses the signed gap instead.
 // @retail 0x2fad70
 void __cdecl havok_sphere_welder_reverse_cast(void const *wrapped_body, void const *sphere_body, void const *input, void *collector, void *start_collector)
 {

@@ -160,7 +160,8 @@ enum
 	k_clan_refresh_seconds = 600
 };
 
-// Events with a fixed priority skip distance scoring. With NONE, an event can still expire if irrelevant.
+// Sets the default priorities and send timeouts for simulation events.
+// Events with a fixed priority skip distance scoring. With a timeout of NONE, an event can still expire if irrelevant.
 // @retail 0x66db0
 void network_configuration_set_event_defaults()
 {

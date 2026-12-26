@@ -58,6 +58,7 @@ CHECK_OFFSET(s_players_globals, reserved_unit_index, 0xac);
 
 struct s_player_appearance;
 struct s_player_action;
+struct s_player_settings_block;
 struct s_session_player;
 
 extern bool g_main_map_restart_in_progress;
@@ -156,7 +157,7 @@ void __fastcall players_set_machines(dword valid_mask, s_machine_address const *
 
 /* Keeps the submitted s_player_settings_block and a verified copy. Reports team and handicap changes
    to the game engine and updates the unit's appearance. */
-void __stdcall player_set_configuration(long player_index, dword const *configuration);
+void __stdcall player_set_configuration(long player_index, s_player_settings_block const *configuration);
 
 /* Resets the player's life and copies identity, machine and settings from the session. Binds local
    controls on this machine. Creation sets initial_spawn to wait for a first spawn. Rejoining clears it. */

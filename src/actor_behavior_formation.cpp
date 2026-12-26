@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The formation, a behavior that 3 to 10 actors run together (0x7e). They gather in fixed places around their
-   leader; once everyone stands ready, the leader moves off and the others keep their places while they
-   fire. */
+/* The formation behavior gathers actors in assigned places and lets them advance together behind a leader.
+   Start at actor_behavior_formation_move, at the end. */
 
 #include "base_definitions.h"
 #include "ai_joint_behaviors.h"
@@ -183,7 +182,7 @@ PRIVATE __forceinline void actor_formation_wedge_position(short index, vector2f 
 	point->y += side * left->j;
 }
 
-// Lines extend ahead of the origin. A wedge spreads out behind it.
+// Computes the position of a member in a line ahead of the origin or a wedge behind it.
 // Other modes leave the point untouched but still report success.
 // @retail 0x1b0e40
 bool actor_formation_place_member(short index, point2f const *origin, vector2f const *forward, point2f *point,
@@ -213,20 +212,20 @@ void actor_formation_get_direction(s_slot_target_list *list, vector2f *direction
 {
 	if (command_script_point_is_valid(list->start_point_index) && command_script_point_is_valid(list->end_point_index))
 	{
-		// The volatile reads keep the two point lookups in their original order.
+		// The volatile reads fetch the end index before the start index to match the original's code.
 		point2f *end = formation_point_xy(*(long volatile *)&list->end_point_index);
 		point2f *start = formation_point_xy(*(long volatile *)&list->start_point_index);
 
 		direction->i = end->x - start->x;
 		direction->j = end->y - start->y;
-		if (normalize2d((point2f *)direction) != 0.0f)
+		if (normalize2d(&direction->xy) != 0.0f)
 			return;
 	}
 	else
 	{
 		s_actor_view *leader = actor_get(list->entries[k_formation_leader_entry].actor_index);
 
-		*direction = *(vector2f *)&leader->forward;
+		direction->xy = leader->forward.xy;
 		if (normalize2d_fast(direction) != 0.0f)
 			return;
 	}
@@ -267,8 +266,8 @@ short actor_formation_get_place_index(short index, s_slot_target_list *list)
 	return result;
 }
 
-// The leader gets place 0 without filling in position. Each follower chooses the nearest place it can claim.
-// A member already there keeps its claim if it is at least 0.1 units closer than the challenger.
+// Chooses the nearest place a follower can claim in the formation. The leader gets the first place
+// without filling in position. A member keeps its claim if it is closer than the challenger by the claim margin.
 // @retail 0x1b1100
 short actor_formation_choose_position(long actor_index, s_formation_slot *state, s_slot_target_list *list, point2f const *origin,
 	vector2f const *forward, vector2f const *left, point2f *position)
@@ -640,7 +639,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 			long origin_sector;
 			bool has_script_route = false;
 
-			// Use the route for the gathering direction, or fall back to the leader.
+			// The formation faces along the route or follows the leader's heading.
 			if (list->start_point_index != NONE && command_script_point_is_valid(list->start_point_index) &&
 				command_script_point_is_valid(list->end_point_index))
 			{
@@ -650,13 +649,13 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 				path_point_vector_between(&start_point->position, end_point, &route_vector);
 				heading.i = route_vector.i;
 				heading.j = route_vector.j;
-				if (normalize2d((point2f *)&heading) == 0.0f)
+				if (normalize2d(&heading.xy) == 0.0f)
 					heading = *g_real_math_unit_i2d;
 				/* The original does not set origin on this path. */
 #if GAME_BUILD
 				/* The original goes on with route_vector as origin, because it lies in the same memory. The
 				   PC version copies it there and gives the point no object to be relative to. */
-				*(vector3f *)&origin.point = route_vector;
+				origin.point = route_vector.xyz;
 				origin.output_index = NONE;
 #endif
 				origin_sector = start_point->sector_index;
@@ -668,7 +667,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 				origin = leader->path_location.point;
 				heading.i = leader->forward.i;
 				heading.j = leader->forward.j;
-				if (normalize2d((point2f *)&heading) == 0.0f)
+				if (normalize2d(&heading.xy) == 0.0f)
 					heading = *g_real_math_unit_i2d;
 				origin_sector = NONE;
 			}

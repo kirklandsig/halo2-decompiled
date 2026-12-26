@@ -11,8 +11,6 @@
 #include <stddef.h>
 #include "layout_checks.h"
 
-#define k_character_tag_index_mask 0xffff
-
 /* The general settings can mark a character as flying regardless of its current physics mode. */
 enum { k_character_flying_flag = 2 };
 
@@ -468,12 +466,12 @@ struct s_actor_looking_properties;
 /* Direct lookup of a valid character tag. Only the low word selects the tag slot. */
 inline s_character_definition *character_definition_get(long character_index)
 {
-	return (s_character_definition *)g_tag_instances[character_index & k_character_tag_index_mask].bytes;
+	return (s_character_definition *)g_tag_instances[character_index & k_tag_index_mask].bytes;
 }
 
-/* These seven lookups return the address of the first nonempty block as a long, or zero
-   for NONE or a missing block. Each search starts with the character and continues up its parents. */
-long __fastcall character_general_settings_get(long character_index);
+/* These seven lookups return the first nonempty block, or zero for NONE or a missing block. The last six give its
+   address as a long. Each search starts with the character and continues up its parents. */
+s_actor_creation_definition *__fastcall character_general_settings_get(long character_index);
 long __fastcall character_get_difficulty_values(long character_index);
 long __fastcall character_vitality_settings_get(long character_index);
 long __fastcall character_movement_settings_get(long character_index);

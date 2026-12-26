@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* The simulation watcher tracks 16 player slots. Leaving reserves a slot for the returning player.
-   Removal frees it. The watcher updates its collection by slot number. When the game applies an
-   update to an existing player, it also checks the key in case someone else now occupies the slot. */
+/* Applies player membership and configuration changes to the simulation watcher's collection and to the
+   game's players. Leaving reserves a slot until removal. The game also checks the player's key.
+   Start at simulation_player_collection_apply_update for the watcher and simulation_apply_tick_update for the game. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -302,7 +302,7 @@ bool simulation_player_swap_slots(const s_simulation_player_update *update)
 	return result;
 }
 
-// Apply the settings only if the slot still holds the player named by the key. The update is read through a pointer
+// Applies the settings only if the slot still holds the player named by the key. The update is read through a pointer
 // to the parameter to match the original's code.
 // @retail 0x854c0
 bool __stdcall simulation_player_set_configuration(const s_simulation_player_update *update)
@@ -315,7 +315,7 @@ bool __stdcall simulation_player_set_configuration(const s_simulation_player_upd
 	bool result = false;
 	if (player && !memcmp(player->key, update->key, sizeof(player->key)))
 	{
-		player_set_configuration(data_datum_index(pool, index), update->configuration);
+		player_set_configuration(data_datum_index(pool, index), (s_player_settings_block const *)update->configuration);
 		result = true;
 	}
 	return result;

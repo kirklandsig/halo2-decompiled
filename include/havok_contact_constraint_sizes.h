@@ -45,7 +45,7 @@ struct s_havok_constraint_owner
 {
 	virtual void slot0(void *) = 0;
 	/* Removes the constraint from the island. The add and remove calls below only adjust solver totals. */
-	virtual void slot1(void *constraint) = 0;
+	virtual void remove_constraint(void *constraint) = 0;
 
 	virtual void add(s_havok_contact_constraint_prefix *constraint,
 		const s_havok_constraint_info *sizes) = 0;

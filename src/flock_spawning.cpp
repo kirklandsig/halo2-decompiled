@@ -174,7 +174,7 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 					s_ai_wander_state *wander = &member->wander_state;
 					wander->duration = NONE;
 					wander->elapsed = 0;
-					wander->previous = *(vector3f *)g_real_math_origin3d;
+					wander->previous.xyz = *g_real_math_origin3d;
 
 					// Link the creature into the flock before choosing its destination.
 					flock_add_member(flock_datum_index, object_index);

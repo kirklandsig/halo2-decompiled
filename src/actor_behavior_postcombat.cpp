@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // After a fight, actors can visit an enemy body before checking on fallen allies or regrouping.
 // The joint search in actor_behavior_search_and_retreat.cpp also uses the inspection and grenade triggers here.
+// Start at actor_behavior_postcombat_choose_initial for the first phase and actor_behavior_postcombat_choose for both.
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -127,7 +128,7 @@ bool __stdcall actor_behavior_body_visit_move(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Only the current target can qualify for an enemy body visit.
+// Gives an enemy body visit high priority if the current target is an unclaimed enemy body.
 // @retail 0x1b3670
 short __stdcall actor_behavior_enemy_body_priority(long actor_index)
 {
@@ -219,7 +220,7 @@ void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *volat
 		actor->aiming_direction_type = _actor_direction_target;
 		actor->looking_mode = _actor_look_requested;
 		actor->looking_direction_type = _actor_direction_target;
-		actor->unknown444 = NONE;
+		actor->unused_look_parameter = NONE;
 		if (distance_squared < k_enemy_body_fire_distance_squared)
 		{
 			s_postcombat_slot_state *state;
@@ -319,7 +320,8 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// After the clump leaves postcombat, end the group if the actor has no child or is holding position.
+// Chooses a child behavior by priority. Outside the clump's postcombat state, the group ends regardless
+// of the choice if the actor has no current child or is holding position.
 // @retail 0x1b3e20
 short __stdcall actor_behavior_postcombat_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
@@ -334,7 +336,7 @@ short __stdcall actor_behavior_postcombat_choose(long actor_index, short level, 
 	return result;
 }
 
-// Skip actors that have already started regrouping or been chosen by a partner.
+// Gives regrouping high priority for a clump member that has neither started regrouping nor been chosen by a partner.
 // @retail 0x1b3ea0
 short __stdcall actor_behavior_regroup_priority(long actor_index)
 {
@@ -411,7 +413,7 @@ short __stdcall actor_behavior_postcombat_evaluate(long actor_index, s_slot *slo
 	return result;
 }
 
-// Wait until the actor has reached its firing position and the clump is in its postcombat state.
+// Gives postcombat high priority when the actor has reached its firing position and the clump is in postcombat.
 // @retail 0x1b4330
 short __stdcall actor_behavior_postcombat_priority(long actor_index)
 {
@@ -433,8 +435,8 @@ void __stdcall actor_behavior_postcombat_reset(long actor_index, s_slot *slot)
 	state->visit.sector_index = NONE;
 }
 
-// Here wait_ticks counts up to the casualty callout while timeout_ticks counts down to the allies phase.
-// Once the timeout expires, wait for hold position to become the current child.
+// Chooses between visiting an enemy body and holding position, and requests a casualty callout after a delay.
+// Once the timeout expires, the actor can enter the allies phase when it is holding position.
 // The volatile accesses match the original's code.
 // @retail 0x1b4390
 short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short level, t_slot_choice_argument candidate_slot)
@@ -488,7 +490,7 @@ bool __stdcall actor_behavior_postcombat_allies_start(long actor_index, s_slot *
 	return true;
 }
 
-// Inspection needs both character search settings and a tracked target.
+// Selects the inspect behavior when the character has search settings and the actor has a tracked target.
 // @retail 0x1b44d0
 short __stdcall actor_behavior_inspect_trigger(long actor_index, s_slot *slot)
 {
@@ -622,7 +624,7 @@ bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 		source.ignored_object_index = NONE;
 		source.link_penalty = 0.0f;
 		source.has_point = true;
-		source.point = *(s_path_node_position *)&actor->path_location.point;
+		source.point = actor->path_location.point;
 		source.start_node_index = actor->path_location.sector_index;
 		source.distance_limit_valid = true;
 		source.distance_limit = k_regroup_search_distance;

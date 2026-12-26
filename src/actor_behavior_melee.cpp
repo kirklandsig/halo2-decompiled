@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Melee attacks of actors: the melee behavior (type 0x10), which runs up to the target and strikes it, the
-   leap melee (0x11), which jumps at it, and three triggers that make an actor pursue its target aggressively
-   (0x42, 0x18 and 0x19). */
+/* Actors run up to their targets and strike them or leap at them. Three triggers enable aggressive pursuit.
+   Start at actor_behavior_melee_move and actor_behavior_leap_melee_move in the second half of the file. */
 
 #include "unit_request_dispatch.h"
 #include "string_handles.h"
@@ -292,8 +291,8 @@ bool __stdcall actor_behavior_melee_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// A flying target waives the minimum leap distance. An actor that cannot shoot
-// also skips the random draw against a flying target.
+// Rates a leap at a target in range once the leap cooldown has passed. A flying target waives the minimum
+// distance and gives the leap urgent priority without a random draw if the actor cannot fire.
 // @retail 0x1aa9f0
 short __stdcall actor_behavior_leap_melee_priority(long actor_index)
 {
@@ -555,13 +554,14 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 				if (!state->can_ignore_facing && (state->strike_type == _actor_strike_normal ||
 					state->strike_type == _actor_strike_restricted || state->strike_type == _actor_strike_extended))
 				{
-					vector2f horizontal_direction = *(vector2f *)&strike_direction;
-					if (normalize2d((point2f *)&horizontal_direction) > 0.0f &&
+					vector2f horizontal_direction;
+					horizontal_direction.xy = strike_direction.xy;
+					if (normalize2d(&horizontal_direction.xy) > 0.0f &&
 						k_strike_facing_cosine > dot_product2d((vector2f const *)&actor->forward, &horizontal_direction))
 						goto update_movement;
 				}
 
-				// Supply horizontal facing only. Fall back to the actor's forward direction.
+				// If the strike has no horizontal direction, the actor uses its own heading, then the x axis.
 				s_unit_request request;
 				memset(&request, 0, sizeof(request));
 				request.melee_animation.animation_variant = state->strike_type;
@@ -573,9 +573,9 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 					(long)offsetof(s_unit_request, melee_animation.facing));
 				if (normalize2d(request_facing) == 0.0f)
 				{
-					*request_facing = *(point2f *)&actor->forward;
+					*request_facing = actor->forward.xy;
 					if (normalize2d(request_facing) == 0.0f)
-						*request_facing = *(point2f const *)g_real_math_unit_i2d;
+						*request_facing = g_real_math_unit_i2d->xy;
 				}
 				if (unit_request_dispatch(actor->unit_index, &request))
 				{
@@ -722,15 +722,15 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 									&actor->position, &target_motion->position, NULL, NULL, NULL, false,
 									&arc_direction, NULL, NULL, NULL, &arc_vertical_speed, &arc_horizontal_speed)))
 							{
-								if (normalize2d((point2f *)&arc_direction) == 0.0f)
+								if (normalize2d(&arc_direction.xy) == 0.0f)
 								{
 									arc_direction = actor->forward;
-									if (normalize2d((point2f *)&arc_direction) == 0.0f)
+									if (normalize2d(&arc_direction.xy) == 0.0f)
 										arc_direction = *g_real_math_forward3d;
 								}
 								state->jump_parameters.horizontal_jump_speed = arc_horizontal_speed;
 								state->is_leap_pending = true;
-								state->jump_parameters.jump_direction = *(point2f *)&arc_direction;
+								state->jump_parameters.jump_direction = arc_direction.xy;
 								state->jump_parameters.vertical_jump_speed = arc_vertical_speed;
 							}
 						}
@@ -762,7 +762,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 				// A poor facing angle postpones both takeoff and the strike.
 				if (state->is_leap_pending || (should_strike && !state->can_ignore_facing))
 				{
-					point2f horizontal_direction = *(point2f const *)&strike_direction;
+					point2f horizontal_direction = strike_direction.xy;
 					if (normalize2d(&horizontal_direction) > 0.0f)
 					{
 						/* The facing limit is about 18 degrees before the leap request and 90 degrees after. */
@@ -785,13 +785,13 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					request.type = _unit_request_melee;
 					point2f *request_facing = (point2f *)((byte *)&request +
 						(long)offsetof(s_unit_request, melee_animation.facing));
-					*request_facing = *(point2f *)&strike_direction;
+					*request_facing = strike_direction.xy;
 					request.melee_animation.has_melee_facing = true;
 					if (normalize2d(request_facing) == 0.0f)
 					{
-						*request_facing = *(point2f *)&actor->forward;
+						*request_facing = actor->forward.xy;
 						if (normalize2d(request_facing) == 0.0f)
-							*request_facing = *(point2f const *)g_real_math_unit_i2d;
+							*request_facing = g_real_math_unit_i2d->xy;
 					}
 					if (unit_request_dispatch(actor->unit_index, &request))
 					{
@@ -858,12 +858,15 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 				s_actor_object_observation *target_state = prop_state_get_from_ref((s_prop_datum *)target_prop);
 				s_prop_view_fields *target_view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)target_prop);
 				vector3f const *facing = &actor->forward;
+				// Ground attackers rule out flying targets here.
 				if ((actor->is_flying || !target_state->is_flying) && target_prop->visual_detection_level >= _detection_faint)
 				{
+					// Aggressive pursuit skips the checks for urgent strikes.
 					if (actor->is_pursuing_aggressively)
 						result = k_actor_priority_high;
 					else
 					{
+						// A rear strike or inability to fire bypasses the cooldown.
 						bool use_urgent_priority = !actor_can_fire(actor_index) || (target_view &&
 							settings->strike_range > target_prop->distance &&
 							k_rear_strike_cosine > target_view->direction_to_object.k * facing->k +
@@ -880,6 +883,7 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 								g_game_time_globals->seconds_per_tick >
 								game_get_campaign_modifier(_melee_cooldown_modifier) * settings->cooldown_time))
 						{
+							// Ordinary attacks get a fresh chance each eligible tick.
 							real attack_chance = ai_probability_per_tick(settings->attack_probability);
 							if (attack_chance > random_draw_fraction(&g_random_seeds->deterministic_seed))
 								result = k_actor_priority_high;
@@ -892,8 +896,8 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 	return (short)result;
 }
 
-// Set the strike time from the animation event. A leap uses the configured reach,
-// while a running strike can gain reach from the animation's travel.
+// Resets the melee attack, sets the strike timing and reach and requests a callout if there is a target.
+// A leap uses the configured reach, while a running strike can gain reach from the animation's travel.
 // @retail 0x1aa750
 bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, bool is_leap)
 {

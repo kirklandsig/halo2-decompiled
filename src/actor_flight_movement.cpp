@@ -119,13 +119,15 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 		}
 		else
 		{
-			// Test the turn in the horizontal plane. Height is handled separately.
+			// The turn test uses only the horizontal plane.
 			actor_update_path_location(actor_index);
 			vector3f target;
 			vector3f_add((vector3f const *)&position, path_offset, &target);
-			vector2f planar_direction = *(vector2f const *)path_offset;
+			vector2f planar_direction;
+			planar_direction.xy = path_offset->xy;
 			real planar_distance = normalize2d(&planar_direction.xy);
-			vector2f planar_forward = *(vector2f const *)forward;
+			vector2f planar_forward;
+			planar_forward.xy = forward->xy;
 			normalize2d(&planar_forward.xy);
 			real left_x = 0.0f - planar_forward.j;
 			real half_slowdown_radius = settings->slowdown_radius;
@@ -275,7 +277,8 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 			{
 				// Hovering can use all three axes. Forward flight adds vertical throttle near the waypoint.
 				real speed_scale = settings->maximum_throttle;
-				vector2f planar_heading = *(vector2f const *)&desired_facing;
+				vector2f planar_heading;
+				planar_heading.xy = desired_facing.xy;
 				normalize2d(&planar_heading.xy);
 				speed_scale *= actor_get_path_speed_scale(actor_index, object_index, (point2f const *)&position,
 					&planar_direction, &planar_heading, &planar_forward, NULL, distance,

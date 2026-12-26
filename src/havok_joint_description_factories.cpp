@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// The initialization callbacks construct hinge and ragdoll descriptions in supplied storage.
-// Their axes start at zero. The caller must supply joint axes before validation can succeed.
+// The game fills in hinge and ragdoll descriptions before the factories create joints from them.
+// The initialization callbacks construct the descriptions in supplied storage with zero axes.
+// The caller must supply joint axes before validation can succeed.
 #include "havok_joint_descriptions.h"
 #include <new>
 #include "layout_checks.h"

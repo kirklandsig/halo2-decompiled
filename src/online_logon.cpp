@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Signs players in to Xbox Live and out again: the logon with up to four users at once, the services it asks
-   for, and what depends on the users, such as mute lists, passcodes and the presence that friends see. */
+/* Signs players in to Xbox Live and out again. Handles the services the logon asks for, mute lists,
+   passcodes and the presence that friends see. Also reports completed online file transfers.
+   Start at online_logon_add_user for sign-in and online_logon_remove_user for sign-out. */
 
 #include "transport_and_player_cache.h"
 
@@ -86,7 +87,8 @@ void online_mutelists_refresh(XONLINE_USER *users)
 	}
 }
 
-// Account management takes precedence over a waiting message. Other user errors leave the status unchanged.
+// Tells whether any user of the current logon needs account management or has a message waiting.
+// Account management takes precedence. Other user errors leave the status unchanged.
 // @retail 0x6c6c0
 long online_get_logon_users_status(void)
 {
@@ -205,9 +207,9 @@ byte online_passcode_from_button(byte button)
 	else \
 		(result) = k_presence_time_saturated
 
-// Packs 32 bits for online_friend_get_presence_status. A positive state time takes precedence over session time.
-// If neither is positive, the time code is zero, which the reader displays as one minute in the state.
-// Multiplayer mode and lobby privacy overwrite the top four bits of the state byte.
+// Packs the player's activity, elapsed time, multiplayer mode and lobby privacy for friends to read.
+// A positive state time takes precedence over session time. If neither is positive,
+// online_friend_get_presence_status reports one minute in the state.
 // @retail 0x6cf00
 void online_presence_build(s_online_presence *presence, const s_online_presence_source *source)
 {
@@ -280,10 +282,9 @@ void online_connect_to_service_20(void)
 	}
 }
 
-/* Of an s_player_slot, read here as bytes. */
+/* The online user follows the profile in each controller slot. */
 enum
 {
-	k_player_slot_live_bit = 5,                 /* bit 4 marks the profile, bit 5 the online user */
 	k_player_slot_online_user_offset = 0x470
 };
 
@@ -297,6 +298,7 @@ long online_logon_add_user(long controller, XONLINE_USER *user)
 	{
 		if (g_online_logon_task_index == NONE)
 		{
+			// The first controller signs in alone and requests the services.
 			XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
 			memset(users, 0, sizeof(users));
 			users[controller] = *user;
@@ -324,15 +326,17 @@ long online_logon_add_user(long controller, XONLINE_USER *user)
 		}
 		else
 		{
+			// The other controllers keep their signed-in users.
 			XONLINE_USER users[XONLINE_MAX_LOGON_USERS];
 			memset(users, 0, sizeof(users));
 			users[controller] = *user;
 			for (long i = 0; i < XONLINE_MAX_LOGON_USERS; i++)
 			{
-				if (i != controller && (bool)((*(dword *)&g_player_slots[i] >> k_player_slot_live_bit) & 1))
+				if (i != controller && (bool)g_player_slots[i].live)
 					users[i] =
 						*(const XONLINE_USER *)((const byte *)&g_player_slots[i] + k_player_slot_online_user_offset);
 			}
+			// A separate task tracks the change for this controller.
 			long index = online_task_new_if_logged_on();
 			s_online_operation_record *task = online_task_try_get(index);
 			if (task)
@@ -356,9 +360,9 @@ long online_logon_add_user(long controller, XONLINE_USER *user)
 
 extern s_pending_request g_online_daily_message_request;
 
-// With a logon task, cancels pending transfers and disposes of all online tasks. Always clears the slots'
-// online users, stops bandwidth control and runs the transport reset callbacks. Marks the daily message,
-// playlists and network configuration unavailable until another download or fallback supplies them.
+// Ends the logon for all users. If there is a logon task, cancels pending transfers and closes all online tasks.
+// Always clears the slots' online users, stops bandwidth control and runs the transport reset callbacks.
+// Marks the daily message, playlists and network configuration unavailable until a download or fallback supplies them.
 // @retail 0x6cb60
 void online_logon_end(void)
 {
@@ -454,7 +458,7 @@ long __stdcall online_logon_remove_user(long controller)
 		do
 		{
 			const s_player_slot &slot = g_player_slots[i];
-			if (i != controller && (bool)((*(const dword *)&slot >> k_player_slot_live_bit) & 1))
+			if (i != controller && (bool)slot.live)
 			{
 				users[i] = *(const XONLINE_USER *)((const byte *)&slot + k_player_slot_online_user_offset);
 				count++;

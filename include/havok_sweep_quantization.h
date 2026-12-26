@@ -60,7 +60,7 @@ __forceinline void havok_sweep_quantize_corner(__m128 const &corner, __m128 cons
    Clearing the low bit of lower endpoints and setting it on upper endpoints puts the lower end first
    when both quantize to the same coordinate. */
 __forceinline void havok_sweep_quantize_box(c_havok_axis_sweep const *sweep,
-	s_havok_sweep_bounds const &box, s_havok_bounds16 &out)
+	s_havok_bounds const &box, s_havok_bounds16 &out)
 {
 	s_havok_quantized_corner lower;
 	s_havok_quantized_corner upper;

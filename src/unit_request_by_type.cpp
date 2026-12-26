@@ -2,7 +2,8 @@
 #include "unit_requests.h"
 #include <string.h>
 
-// Send a request with all arguments zero. For vehicle exit this means an unhurried dismount.
+// Sends a unit a request by type alone, as when a player drops a weapon or an actor leaves a seat.
+// All arguments are zero, so a vehicle exit requests an unhurried dismount.
 // @retail 0xe68c0
 bool unit_request_by_type(long unit_index, long type)
 {

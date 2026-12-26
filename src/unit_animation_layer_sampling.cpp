@@ -60,7 +60,7 @@ void unit_animation_apply_sound_curves(long object_index, long sound_tag_index, 
 	{
 		bool filter_scripted_curves = false;
 
-		if (*(bool *)&g_object_globals->filters_sound_curves && unit_has_scripted_base_animation(object_index))
+		if (g_object_globals->filters_sound_curves && unit_has_scripted_base_animation(object_index))
 		{
 			filter_scripted_curves = true;
 		}
@@ -136,6 +136,7 @@ void unit_animation_periodic_layer_sample(long object_index, s_animation_state *
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(object);
 	if (control->periodic_layer.layer_weight > k_real_epsilon)
 	{
+		// The triggered pose comes before the individual lip movements.
 		c_animation_channel channel;
 		c_animation_in_graph animation_id = control->periodic_layer.triggered_animation;
 		if (animation_id.index != NONE && state->channel_play(&channel, animation_id, 0))
@@ -169,6 +170,7 @@ void unit_animation_periodic_layer_sample(long object_index, s_animation_state *
 					sampled = true;
 				}
 			}
+			// Even a negative weight can mark the clip's nodes.
 			if (sampled)
 			{
 				s_animation_node_mark_view clip;
@@ -179,6 +181,7 @@ void unit_animation_periodic_layer_sample(long object_index, s_animation_state *
 	}
 	else if (control->periodic_layer.layer_weight != 0.0f)
 	{
+		// A tiny weight requests both clips without changing the pose.
 		if (control->periodic_layer.triggered_animation.index != NONE)
 			state->animation_touch(control->periodic_layer.triggered_animation);
 		if (control->periodic_layer.periodic_animation.index != NONE)
@@ -187,6 +190,7 @@ void unit_animation_periodic_layer_sample(long object_index, s_animation_state *
 	else if (control->periodic_layer.periodic_animation.index != NONE && control->countdown > 0 &&
 		control->countdown < k_periodic_frame_countdown_limit)
 	{
+		// Between sounds, frame 17 reaches full weight with three ticks left.
 		c_animation_channel channel;
 		if (state->channel_play(&channel, control->periodic_layer.periodic_animation, 0) &&
 			channel.animation_channel_get_clip()->frame_count > 17)

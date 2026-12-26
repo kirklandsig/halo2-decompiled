@@ -216,7 +216,7 @@ enum { _dialogue_retreat_default = 0x3d };
 struct s_target_search_slot
 {
 	s_slot_header header;
-	bool unknown0c;
+	bool unknown0c; // The search clears this flag and never reads it.
 	byte unknown0d;
 	short duration_ticks;
 	short callout_delay_ticks; /* Ticks from the start, or NONE if the actor never saw the target. */
@@ -303,7 +303,7 @@ struct s_actor_body_visit_state
 	long prop_ref_index;
 	short wait_ticks;
 	short timeout_ticks;
-	short unknown08; // Both visits set this to 2. The group callbacks leave it alone.
+	short unknown08; // Both visits set this to 2. No callback reads it.
 	bool vocalized;
 	bool has_move_goal;
 	bool arrived;

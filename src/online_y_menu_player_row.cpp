@@ -158,6 +158,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 		muted = player != NONE && local != NONE ? voice_player_is_muted(local, player) : false;
 		long active_player = y_menu_find_party_player(xuid, &active);
 		is_on_leader_machine = active_player != NONE && active && session_leader_has_player(active_player);
+		// Pending requests on this list hide the player's online status.
 		bool allowed = friends ? !outgoing && !pending : !player_outgoing && !player_pending;
 		online = allowed && (flags & (1 << _friend_flag_online_bit));
 		voice_enabled = online && (flags & (1 << _friend_flag_has_voice_bit));
@@ -177,6 +178,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 		message.text[0] = 0;
 		status->is_visible = (!empty && !self) ? true : false;
 		long text = NONE;
+		// Incoming requests take priority over the player's activity.
 		if (pending && friends)
 		{
 			text = _player_text_received_friend_request;
@@ -238,6 +240,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 				}
 				else if (presence.state == _friend_presence_in_menus)
 				{
+					// Closed and invitation-only lobbies show their restrictions.
 					if (presence.lobby_privacy)
 					{
 						message.load((c_widget *)list->get_screen(), _player_text_in_lobby);
@@ -286,6 +289,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 				}
 				else if (presence.multiplayer_mode == _friend_plays_without_hopper)
 				{
+					// Custom games use the same privacy rules as lobbies.
 					message.load((c_widget *)list->get_screen(), _player_text_in_multiplayer_game);
 					switch (presence.lobby_privacy)
 					{
@@ -318,6 +322,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 				else if (presence.multiplayer_mode == _friend_plays_in_limited_hopper ||
 					presence.multiplayer_mode == _friend_plays_in_open_hopper)
 				{
+					// Both kinds of playlist show the game as unjoinable.
 					message.load((c_widget *)list->get_screen(), _player_text_in_hopper_game);
 					suffix.load((c_widget *)list->get_screen(), _player_text_not_joinable);
 					unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
@@ -369,6 +374,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 			}
 			else if ((long)unicode_string_length_bounded(title) > 0)
 			{
+				// The playing flag distinguishes the current game from the last.
 				if ((bool)((datum->status_flags >> _friend_flag_playing_bit) & 1))
 				{
 					suffix.load((c_widget *)list->get_screen(), _player_text_playing_title);
@@ -431,6 +437,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 					(short)(message_count + k_message_frame_count_offset));
 			}
 		}
+		// With fewer than two messages, incoming requests take priority.
 		else if ((player_pending && !friends) || (pending && friends))
 		{
 			invite->is_visible = true;
@@ -490,6 +497,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 	/* The voice icon. */
 	if (voice)
 	{
+		// Session voice settings override the online voice icon.
 		if (in_session)
 		{
 			if (muted)

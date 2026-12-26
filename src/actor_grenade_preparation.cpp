@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* A clear grenade trajectory starts a one-second countdown. Each successful recheck by
-   actor_update_weapon_fire resets it before the actor requests the throw. */
+/* Plans a grenade throw for actor_update_weapon_fire and starts the countdown once the trajectory is clear.
+   Each successful recheck resets the countdown before the actor requests the throw. */
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -12,8 +12,8 @@
 #include "ai_projectile_clearance.h"
 #include "vocalization_selection.h"
 
-// The planned trajectory starts at the actor's head and the collision test covers the first 90 percent of flight.
-// On success the actor keeps the target, launch direction and speed for the attempt.
+// Finds a clear grenade trajectory from the actor's head and saves the target, launch direction and speed.
+// The collision test covers the first 90 percent of flight.
 // @retail 0x1ffa30
 bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_point, long actor_index, long prop_ref_index,
 	long target_vehicle_index, bool tracks_target)

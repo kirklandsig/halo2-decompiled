@@ -6,9 +6,9 @@
 #include "globals.h"
 #include "unit_request_ticks.h"
 
-// A handler can change the set of active requests. Test each bit when its turn comes.
-// A false return clears the bit without calling finished here. The update may already have
-// done the finishing work. Actions without an update keep their bit and do not count in the result.
+// Updates the unit's active requests and returns whether any update returns true.
+// Each handler can change which requests run next. A false return clears the bit without calling finished.
+// Requests without an update keep their bit and do not count in the result.
 // @retail 0xe6830
 bool __stdcall unit_action_advance_active_requests(long unit_index)
 {

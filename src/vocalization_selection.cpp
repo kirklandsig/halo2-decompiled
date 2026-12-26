@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Chooses who speaks which line of dialogue for an event, and runs the two queues in which the lines wait for
-   their turn. The file also holds the portals that machines open and close, the path points that move with an
-   object's nodes, and the wind of a level. */
+/* Chooses who speaks which line of dialogue for an event and runs the queues for both sides.
+   Start at vocalization_collect_event_candidates and vocalization_queues_update, near the end.
+   Also handles machine portals, path points that move with an object's nodes, and the wind of a level. */
 
 #include "object_kinds.h"
 #include "string_handles.h"
@@ -13,6 +13,7 @@
 #include "actor_datum.h"
 #include "unit_record.h"
 #include "globals.h"
+#include "structure_cluster_portals.h"
 #include "real_math_types.h"
 #include "data_array.h"
 #include "collision_model_lookup.h"
@@ -225,7 +226,7 @@ long vocalization_can_play_queued_line(long index, s_vocalization_table *table, 
 	s_vocalization_definition *definition = &table->entries[record->type];
 	if (has_pending_event)
 		*has_pending_event = false;
-	if (*(byte *)&g_ai_shared_state->vocalizations_enabled && g_ai_shared_state->vocalization_silence_ticks <= 0)
+	if (g_ai_shared_state->vocalizations_enabled && g_ai_shared_state->vocalization_silence_ticks <= 0)
 	{
 		real delay_ticks = g_game_time_globals->ticks_per_second * VOCALIZATION_FIELD(definition, real, allowed_delay);
 		long ticks = real_to_long(delay_ticks);
@@ -601,13 +602,6 @@ struct s_pair_table
 	s_path_object_sectors *objects;
 };
 
-struct s_path_sector_tables_view
-{
-	byte unknown00[0xc4];
-	long count;
-	s_pair_table *table;
-};
-
 s_output_entry *g_path_node_bindings;
 
 // Fills in the bindings of the nodes of a placed machine or scenery object. The result is always false.
@@ -668,11 +662,11 @@ bool path_bind_object_nodes(s_pair_table *table, long object_index)
 short path_get_object_node_index(long object_index, long bsp_key)
 {
 	short result = NONE;
-	s_path_sector_tables_view *globals = (s_path_sector_tables_view *)g_loaded_level_section;
+	s_structure_bsp_tag *structure = g_loaded_level_section;
 
-	if (globals->count > 0 && globals->table)
+	if (structure->pathfinding_count > 0 && structure->pathfinding)
 	{
-		s_pair_table *table = globals->table;
+		s_pair_table *table = (s_pair_table *)structure->pathfinding;
 		s_pathfinding_object *object = (s_pathfinding_object *)OBJECT_DATUM_AT(object_index);
 		short pathfinding_index = NONE;
 
@@ -715,11 +709,11 @@ short path_get_object_node_index(long object_index, long bsp_key)
 inline short path_get_sector_node_index(long sector_index)
 {
 	short result = NONE;
-	s_path_sector_tables_view *globals = (s_path_sector_tables_view *)g_loaded_level_section;
+	s_structure_bsp_tag *structure = g_loaded_level_section;
 
-	if (globals->count > 0 && globals->table)
+	if (structure->pathfinding_count > 0 && structure->pathfinding)
 	{
-		s_pair_table *table = globals->table;
+		s_pair_table *table = (s_pair_table *)structure->pathfinding;
 
 		if (sector_index >= 0 && sector_index < table->count)
 		{
@@ -870,30 +864,16 @@ point3f *path_point_get_world_position(s_path_node_position const *point, point3
 	return out;
 }
 
-struct s_bsp_portal_flags
-{
-	byte unknown00[0x18];
-	byte flags;
-	byte unknown19[0x24 - 0x19];
-};
-
-struct s_bsp_portal_table
-{
-	byte unknown00[0x5c];
-	long count;
-	s_bsp_portal_flags *portals;
-};
-
 // Closes the portals that the BSP marks to start closed.
 // @retail 0x210e20
 void machine_portals_apply_initial_flags(void)
 {
-	s_bsp_portal_table *globals = (s_bsp_portal_table *)g_loaded_level_section;
+	s_structure_bsp_tag *structure = g_loaded_level_section;
 	long i;
 
-	for (i = 0; i < globals->count; i++)
+	for (i = 0; i < structure->portal_count; i++)
 	{
-		if (globals->portals[i].flags & k_portal_starts_closed_flag)
+		if (structure->portals[i].flags & k_portal_starts_closed_flag)
 		{
 			((dword *)g_machine_portal_open_bits)[i >> 5] &= ~(1 << (i & 0x1f));
 		}
@@ -944,18 +924,6 @@ struct s_object_mapping_entry
 	short portal_reference_count;
 };
 
-struct s_object_mapping_block
-{
-	long count;
-	s_object_mapping_entry *entries;
-};
-
-struct s_object_mapping_root
-{
-	byte unknown000[0x220];
-	s_object_mapping_block *mappings;
-};
-
 struct s_mapped_object_view
 {
 	byte unknown000[0xa4];
@@ -971,10 +939,10 @@ struct s_mapped_object_view
 void machine_portals_assign_references(void)
 {
 	machine_portals_clear_references();
-	s_object_mapping_block *mappings = ((s_object_mapping_root *)g_loaded_level_section)->mappings;
-	for (long i = 0; i < mappings->count; i++)
+	s_machine_portal_references *references = g_loaded_level_section->portal_references;
+	for (long i = 0; i < references->machine_count; i++)
 	{
-		s_object_mapping_entry *entry = &mappings->entries[i];
+		s_object_mapping_entry *entry = &references->machines[i];
 		struct
 		{
 			s_object *object;
@@ -1016,13 +984,6 @@ enum
 #define k_wind_rounding_bias 8388608.0f
 #define k_wind_half_span 0.5f
 
-struct s_bsp_wind_clusters
-{
-	byte unknown00[0xa0];
-	s_level_cluster *clusters;
-};
-CHECK_OFFSET(s_bsp_wind_clusters, clusters, 0xa0);
-
 /* The part of the wind tag that level_wind_update reads. The angles are in radians. */
 struct s_wind_strength_settings
 {
@@ -1030,13 +991,6 @@ struct s_wind_strength_settings
 	real maximum_strength;
 	real yaw_range;
 	real vertical_angle_span;
-};
-
-struct s_level_wind_sources
-{
-	byte unknown00[0x84];
-	long count;
-	s_weather_palette_entry *sources;
 };
 
 void level_wind_sample_noise(vector3f *out, real const *position, real scale, real time);
@@ -1063,9 +1017,9 @@ void level_wind_sample_cell(short cell_index, real const *position, byte flags, 
 		s_wind_cell *cell = &g_level_wind.cell_field.cells[cell_index];
 		if (cell->active)
 		{
-			s_level_wind_sources *globals = (s_level_wind_sources *)g_loaded_level_section;
+			s_structure_bsp_tag *structure = g_loaded_level_section;
 			s_wind_noise_settings *tag = (s_wind_noise_settings *)
-				g_tag_instances[globals->sources[cell_index].wind_tag_index & 0xffff].bytes;
+				g_tag_instances[structure->weathers[cell_index].wind_tag_index & 0xffff].bytes;
 			real noise_scale = 0.0f;
 			if (!(mode & k_wind_keep_direction_flag))
 				noise_scale = tag->noise_scale;
@@ -1097,7 +1051,7 @@ bool level_wind_sample_location(byte const *location, real const *position, byte
 	short cluster = ((s_location const *)location)->cluster_index;
 	if (cluster != NONE)
 	{
-		s_level_cluster *clusters = ((s_bsp_wind_clusters *)g_loaded_level_section)->clusters;
+		s_level_cluster *clusters = g_loaded_level_section->clusters;
 		index = (word)clusters[cluster].weather_index;
 	}
 	level_wind_sample_cell((short)index, position, flags, out);
@@ -1119,15 +1073,15 @@ static inline real pin_real(real sample, real lower, real upper)
 // @retail 0x2118c0
 void level_wind_update(void)
 {
-	s_level_wind_sources *globals = (s_level_wind_sources *)g_loaded_level_section;
+	s_structure_bsp_tag *structure = g_loaded_level_section;
 	short i;
 
 	g_level_wind.cell_field.tick++;
 
 	// As in the original, a palette with more than k_wind_cell_limit entries runs past cells.
-	for (i = 0; i < globals->count; i++)
+	for (i = 0; i < structure->weather_count; i++)
 	{
-		s_weather_palette_entry *source = &globals->sources[i];
+		s_weather_palette_entry *source = &structure->weathers[i];
 		s_wind_cell *cell = &g_level_wind.cell_field.cells[i];
 
 		if (source->wind_tag_index != NONE)
@@ -1166,7 +1120,7 @@ void level_wind_update(void)
 		}
 	}
 
-	g_level_wind.cell_field.cell_count = (short)globals->count;
+	g_level_wind.cell_field.cell_count = (short)structure->weather_count;
 }
 
 /* Each of three noise bands has eight rows of eight samples. Sample 0 is a random direction. Samples 1 to 7
@@ -1604,9 +1558,9 @@ void path_rebuild_node_bindings(void)
 	long objects[k_path_placed_object_limit];
 	long count = path_collect_placed_objects((s_path_object_counts *)g_scenario, objects, k_path_placed_object_limit);
 	s_pair_table *table = NULL;
-	s_path_sector_tables_view *globals = (s_path_sector_tables_view *)g_loaded_level_section;
-	if (globals->count > 0)
-		table = globals->table;
+	s_structure_bsp_tag *structure = g_loaded_level_section;
+	if (structure->pathfinding_count > 0)
+		table = (s_pair_table *)structure->pathfinding;
 	for (long i = 0; i < k_path_node_binding_count; i++)
 		g_path_node_bindings[i].object_index = NONE;
 	if (table)
@@ -1621,17 +1575,17 @@ void path_rebuild_node_bindings(void)
 }
 
 /* Returns the next player or NULL after the last. */
-static __forceinline byte *vocalization_next_player(s_data_datum_iterator *iterator)
+static __forceinline s_player_datum *vocalization_next_player(s_data_datum_iterator *iterator)
 {
 	s_record_pool *players = iterator->data;
 	long index = record_pool_get_next_used_index(players, iterator->index + 1);
-	byte *result;
+	s_player_datum *result;
 
 	if (index != NONE)
 	{
-		result = players->data + players->size * index;
+		result = (s_player_datum *)(players->data + players->size * index);
 		iterator->index = index;
-		iterator->datum_index = (*(short *)result << 16) | index;
+		iterator->datum_index = (result->identifier << 16) | index;
 	}
 	else
 	{
@@ -1639,7 +1593,7 @@ static __forceinline byte *vocalization_next_player(s_data_datum_iterator *itera
 		iterator->datum_index = NONE;
 		result = 0;
 	}
-	iterator->datum = result;
+	iterator->datum = (byte *)result;
 	return result;
 }
 
@@ -1655,7 +1609,7 @@ real vocalization_get_player_weight(long object_index)
 	if (actor_index != NONE)
 	{
 		s_actor_view *actor = actor_get(actor_index);
-		// Reuse the cached result for other lines by this speaker.
+		// Other lines by this speaker share the cached result.
 		if (actor->has_cached_player_weight)
 			return actor->cached_player_weight;
 		real maximum = 0.0f;
@@ -1666,7 +1620,7 @@ real vocalization_get_player_weight(long object_index)
 		iterator.index = NONE;
 		for (;;)
 		{
-			s_player_datum *player = (s_player_datum *)vocalization_next_player(&iterator);
+			s_player_datum *player = vocalization_next_player(&iterator);
 			if (!player)
 				break;
 			long unit_index = player->unit_index;
@@ -1709,7 +1663,7 @@ real vocalization_get_player_weight(long object_index)
 			if (result > maximum)
 				maximum = result;
 		}
-		// With no player unit to hear the line, leave its weight unchanged.
+		// Without a player unit to hear the line, its weight stays unchanged.
 		if (!found)
 			maximum = 1.0f;
 		result = maximum;
@@ -2053,11 +2007,11 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 							switch (object->team)
 							{
 							case k_dialogue_actor_team_2:
-								eligible = *(byte *)&player->settings.representation_index == k_first_player_representation;
+								eligible = player->settings.representation_byte == k_first_player_representation;
 								break;
 							case k_dialogue_actor_team_3:
 							case k_dialogue_actor_team_7:
-								eligible = *(byte *)&player->settings.representation_index == k_second_player_representation;
+								eligible = player->settings.representation_byte == k_second_player_representation;
 								break;
 							default:
 								eligible = false;
@@ -2108,7 +2062,7 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 					type = NONE;
 				else
 				{
-					// Use the player silence chance when either participant is player controlled.
+					// A player on either side of the exchange changes the chance of silence.
 					real probability = VOCALIZATION_FIELD(definition, real, silence_probability);
 					if ((target && ((s_unit_record *)target)->controlling_player != NONE) ||
 						(source && ((s_unit_record *)source)->controlling_player != NONE))
@@ -2116,7 +2070,7 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 					dword random = random_next(&g_random_seeds->deterministic_seed);
 					if (!(probability > (real)random * (1.0f / k_random_word_max)))
 					{
-						// Try less specific lines until a sound is available on this side.
+						// A missing sound or a cooldown sends the search to the parent line.
 						while (type != NONE && definition)
 						{
 							tag = NONE;
@@ -2226,6 +2180,7 @@ long vocalization_choose_clump_speaker(s_vocalization_table *table, byte const *
 			long clump_index = actor->clump_index;
 			if (clump_index != NONE)
 			{
+				// The target can compete with the rest of its clump.
 				long index = clump_get_by_index(clump_index)->first_actor_index;
 				while (vocalization_next_clump_actor(&index, &actor))
 				{
@@ -2238,6 +2193,7 @@ long vocalization_choose_clump_speaker(s_vocalization_table *table, byte const *
 							target_index, previous_index, &tag, &candidate_weight);
 						if (candidate != NONE && candidate_weight > 0.0f)
 						{
+							// The score favors nearby speakers in front of a player.
 							real player_weight = vocalization_get_player_weight(actor->unit_index);
 							real score = player_weight * candidate_weight;
 							if (score > best)
@@ -2278,6 +2234,7 @@ long vocalization_choose_enemy_speaker(long ai_index, s_vocalization_table *tabl
 		s_actor_iterator actor_iterator;
 		s_ai_actor_iterator group_iterator;
 	} iterators;
+	// The first actor's team determines who counts as an enemy.
 	ai_actor_iterator_new(ai_index, &iterators.group_iterator);
 	s_actor_datum *first = ai_actor_iterator_next(&iterators.group_iterator);
 	if (first)
@@ -2294,12 +2251,14 @@ long vocalization_choose_enemy_speaker(long ai_index, s_vocalization_table *tabl
 			real candidate_weight = 0.0f;
 			if (actor->unit_index != NONE)
 			{
+				// The speaker test leaves both event participants unspecified.
 				short candidate = vocalization_evaluate_speaker(NONE, table, request, actor->unit_index,
 					NONE, previous_index, &tag, &candidate_weight);
 				if (candidate != NONE && candidate_weight > 0.0f)
 				{
 					real player_weight = vocalization_get_player_weight(actor->unit_index);
 					real score = player_weight * candidate_weight;
+					// The first enemy keeps the line on a tie.
 					if (score > best)
 					{
 						best = score;
@@ -2345,12 +2304,14 @@ long vocalization_choose_vehicle_speaker(s_vocalization_table *table, byte const
 			long seat_count;
 			real candidate_weight;
 		} count_or_weight;
+		// The search includes the outermost vehicle and its variant children.
 		count_or_weight.seat_count = 0;
 		unit_collect_seats(vehicle_get_outermost(parent), seats, (short *)&count_or_weight.seat_count, k_dialogue_seat_limit);
 		if ((short)count_or_weight.seat_count > 0)
 		{
 			s_object_seat *seat = seats;
 			long remaining = (word)count_or_weight.seat_count;
+			// Only bystanders riding with the target can speak.
 			do
 			{
 				long candidate_index = unit_seat_find_seated_child(seat->object_index, seat->seat_index);
@@ -2366,6 +2327,7 @@ long vocalization_choose_vehicle_speaker(s_vocalization_table *table, byte const
 							target_index, previous_index, &tag, &count_or_weight.candidate_weight);
 						if ((short)candidate != NONE && count_or_weight.candidate_weight > 0.0f)
 						{
+							// The player's position can tip the choice between riders.
 							real player_weight = vocalization_get_player_weight(candidate_index);
 							real score = player_weight * count_or_weight.candidate_weight;
 							if (score > best)
@@ -2410,7 +2372,7 @@ long vocalization_choose_joint_speaker(long target_index, s_vocalization_table *
 		long actor_index = object->actor_index;
 		if (actor_index != NONE)
 		{
-			// Find the innermost joint behavior on the target actor.
+			// The innermost joint behavior determines who can answer.
 			s_slot_owner_entry *owner = (s_slot_owner_entry *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_slot_owner_entry));
 			short slot = NONE;
 			for (short i = owner->current; i >= 0; i--)
@@ -2420,7 +2382,7 @@ long vocalization_choose_joint_speaker(long target_index, s_vocalization_table *
 				{
 					s_slot_handler *handler = g_actor_behavior_handler_table[candidate_slot->type];
 					if ((handler->kind == k_behavior_leaf_handler || handler->kind == k_behavior_group_handler) &&
-						*(byte *)&handler->is_joint_behavior)
+						(byte)handler->is_joint_behavior)
 					{
 						slot = i;
 						break;
@@ -2591,6 +2553,7 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 	real weight = 0.0f;
 	real player_weight = 0.0f;
 	long source_unit = NONE;
+	// Only a unit can speak as the event source.
 	if (source_index != NONE &&
 		((1 << ((s_object_header_datum *)g_object_headers->data)[source_index & 0xffff].type) & k_object_unit_mask))
 		source_unit = source_index;
@@ -2652,6 +2615,7 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 			source_index, ((s_vocalization_rule const *)request)->source_object_type, &scale);
 	if (eligible && ((s_vocalization_rule const *)request)->target_object_type)
 		eligible = vocalization_has_object_type(target_index, ((s_vocalization_rule const *)request)->target_object_type, &scale);
+	// A match on distance or direction gives the line extra weight.
 	if (eligible && ((s_vocalization_rule const *)request)->distance_test)
 	{
 		eligible = false;
@@ -2712,6 +2676,7 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 	base_weight = scale * base_weight;
 	if (eligible && base_weight > 0.0f && definition)
 	{
+		// The subject becomes the target of the chosen line.
 		long response_target;
 		switch (((s_vocalization_rule const *)request)->subject)
 		{
@@ -2804,8 +2769,8 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 	}
 }
 
-// Each event has a contiguous range of rules. In a vocalization_request the requesting unit is the
-// rule's target and the other object is its source. Stop when the candidate list fills.
+// Collects candidate lines and speakers from the event's rules until the list fills.
+// In vocalization_request the requesting unit is the rule's target and the other object is its source.
 // An invalid group clears the candidate count.
 // @retail 0x20cbd0
 void vocalization_collect_event_candidates(short group_index, s_vocalization_table *table, long target_index,
@@ -2817,11 +2782,12 @@ void vocalization_collect_event_candidates(short group_index, s_vocalization_tab
 	long relation = _relation_unspecified;
 	short source_type = NONE;
 	short target_type = NONE;
-	byte *table_bytes = (byte *)table;
-	if (group_index >= 0 && group_index < *(long *)(table_bytes + offsetof(s_vocalization_table, group_count)))
+	s_vocalization_table const *rule_table = table;
+	if (group_index >= 0 && group_index < rule_table->group_count)
 	{
 		s_vocalization_rule_group *group = (s_vocalization_rule_group *)(table->groups +
 			group_index * (int)(sizeof(s_vocalization_rule_group) / sizeof(short)));
+		// The rules share each participant's team and behavior class.
 		if (target_index != NONE)
 		{
 			byte *object = (byte *)OBJECT_DATUM_AT(target_index);
@@ -2841,6 +2807,7 @@ void vocalization_collect_event_candidates(short group_index, s_vocalization_tab
 					source_type = actor_get(actor_index)->behavior_class;
 			}
 		}
+		// Dialogue rules distinguish broken alliances from ordinary hostility.
 		if (source_team == NONE && target_team == NONE)
 			relation = _relation_no_teams;
 		else if (source_team != NONE && source_team == target_team)
@@ -2851,6 +2818,7 @@ void vocalization_collect_event_candidates(short group_index, s_vocalization_tab
 			relation = _relation_nonenemy;
 		else if (game_is_team_hostile((short)target_team, (short)source_team))
 			relation = _relation_hostile;
+		// Each matching rule can nominate one speaker and line.
 		short *rule_count = &group->count;
 		if (*rule_count > 0)
 		{

@@ -3,7 +3,8 @@
 #include "havok_box_volume_callbacks.h"
 #include "havok_bounds_description.h"
 
-// Export appends the volume's properties, so the description must start with an empty property list.
+// Fills the description with the volume's shape, broadphase type, collision filter, properties and bounds.
+// It appends the properties, so the description must start with an empty property list.
 // @retail 0x312280
 void __cdecl havok_box_volume_export(c_havok_bounds_volume_snapshot const *object, c_contact_query_bounds_info *description)
 {
@@ -16,8 +17,8 @@ public:
 	void havok_bounds_volume_apply_description(void const *description);
 };
 
-// Always applies the filter and properties. If either corner moves by more than 0.0001 on any axis,
-// both corners are replaced and a volume in a world updates its overlaps.
+// Applies the description to the box volume. The filter and properties always take effect. If either corner
+// moves beyond the tolerance on any axis, both corners are replaced and a volume in a world updates its overlaps.
 // @retail 0x312290
 void __cdecl havok_box_volume_import(c_havok_box_volume_writer *object, void const *description)
 {

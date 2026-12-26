@@ -74,7 +74,8 @@ static inline void copy_vec3(vec3 *destination, const vec3 *source)
 	*destination = *source;
 }
 
-// The four-byte header occupies event[0]. The next two reals supply horizontal movement.
+// Reads horizontal movement from a legacy event and clears the vertical component.
+// The header occupies event[0].
 // @retail 0x29f220
 void __stdcall recorded_animation_on_legacy_movement(byte *control, real *event, byte **cursor)
 {

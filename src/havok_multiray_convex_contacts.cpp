@@ -11,22 +11,6 @@
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
-struct s_havok_multiray_update_cast_input
-{
-	__m128 from;
-	__m128 to;
-	long field_20;
-	long filter;
-};
-
-struct s_havok_multiray_update_cast_output
-{
-	__m128 normal;
-	float field_10;
-	float fraction;
-	char unknown18[8];
-};
-
 struct s_havok_multiray_update_ray_hit
 {
 	bool value;
@@ -44,24 +28,18 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual s_havok_multiray_update_ray_hit cast_ray(s_havok_multiray_update_cast_input const *input, s_havok_multiray_update_cast_output *output) const
+	virtual s_havok_multiray_update_ray_hit cast_ray(s_havok_multiray_cast_input const *input, s_havok_multiray_cast_output *output) const
 	{
 		s_havok_multiray_update_ray_hit hit = {false};
 		return hit;
 	}
 };
 
-struct s_havok_multiray_update_motion
-{
-	char unknown0[0x20];
-	c_query_transform transform;
-};
-
 struct s_havok_multiray_update_body
 {
 	void const *shape;
 	long key;
-	s_havok_multiray_update_motion const *motion;
+	s_havok_query_placement const *motion;
 };
 
 // The position and normal use world coordinates. The fourth position component holds the signed
@@ -119,17 +97,17 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 	s_havok_multiray_update_body const *convex_body = (s_havok_multiray_update_body const *)convex_body_arg;
 	s_havok_multiray_shape const *rays = (s_havok_multiray_shape const *)multiray_body->shape;
 	c_havok_multiray_update_convex const *convex = (c_havok_multiray_update_convex const *)convex_body->shape;
-	s_havok_multiray_update_cast_input cast_input;
+	s_havok_multiray_cast_input cast_input;
 	c_query_transform multiray_in_convex;
 	multiray_in_convex.inverse_product(&convex_body->motion->transform, &multiray_body->motion->transform);
 	int const count = rays->ray_count;
 	cast_input.filter = 0;
-	s_havok_multiray_agent_ray const *current_ray = rays->rays;
+	s_havok_segment const *current_ray = rays->rays;
 	for (int ray_index = 0; ray_index < count; ray_index++)
 	{
 		cast_input.from = havok_multiray_update_place_point(&multiray_in_convex, current_ray->start);
 		cast_input.to = havok_multiray_update_place_point(&multiray_in_convex, current_ray->end);
-		s_havok_multiray_update_cast_output output;
+		s_havok_multiray_cast_output output;
 		output.fraction = 1.0f;
 		s_havok_multiray_update_ray_hit hit = convex->cast_ray(&cast_input, &output);
 		if (!hit.value)

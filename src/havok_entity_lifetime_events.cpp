@@ -29,7 +29,7 @@ void __cdecl havok_entity_notify_destroyed(c_havok_entity_listener_view *entity)
 		c_havok_entity_lifetime_listener *listener = entity->listeners.data[i];
 		if (listener)
 		{
-			listener->slot_1(entity);
+			listener->on_entity_destroyed(entity);
 		}
 	}
 	for (int j = 0; j < entity->constraints.size; j++)
@@ -37,7 +37,7 @@ void __cdecl havok_entity_notify_destroyed(c_havok_entity_listener_view *entity)
 		c_havok_entity_attachment *constraint = entity->constraints.data[j];
 		if (constraint)
 		{
-			constraint->slot_1(entity);
+			constraint->on_entity_destroyed(entity);
 		}
 	}
 	for (int k = 0; k < entity->actions.size; k++)
@@ -45,7 +45,7 @@ void __cdecl havok_entity_notify_destroyed(c_havok_entity_listener_view *entity)
 		c_havok_entity_attachment *action = entity->actions.data[k];
 		if (action)
 		{
-			action->slot_1(entity);
+			action->on_entity_destroyed(entity);
 		}
 	}
 }
@@ -59,7 +59,7 @@ void __cdecl havok_entity_notify_removed(c_havok_entity_listener_view *entity)
 		c_havok_entity_lifetime_listener *listener = entity->listeners.data[i];
 		if (listener)
 		{
-			listener->slot_2(entity);
+			listener->on_entity_removed(entity);
 		}
 	}
 	for (int j = 0; j < entity->constraints.size; j++)
@@ -67,7 +67,7 @@ void __cdecl havok_entity_notify_removed(c_havok_entity_listener_view *entity)
 		c_havok_entity_attachment *constraint = entity->constraints.data[j];
 		if (constraint)
 		{
-			constraint->slot_2(entity);
+			constraint->on_entity_removed(entity);
 		}
 	}
 	for (int k = 0; k < entity->actions.size; k++)
@@ -75,7 +75,7 @@ void __cdecl havok_entity_notify_removed(c_havok_entity_listener_view *entity)
 		c_havok_entity_attachment *action = entity->actions.data[k];
 		if (action)
 		{
-			action->slot_2(entity);
+			action->on_entity_removed(entity);
 		}
 	}
 }

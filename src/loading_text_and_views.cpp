@@ -45,8 +45,8 @@ wchar_t const *loading_text_get(void)
 	}
 }
 
-// The label and formatted percentage share a limit. A zero at its end closes the string even when the formatted text
-// fills every available slot.
+// Appends formatted text to the loading line. The label and percentage share the line limit,
+// and the line stays terminated even when the formatted text fills the remaining space.
 // @retail 0x223720
 wchar_t *ustrnzcatf(
 	wchar_t *buffer,
@@ -106,7 +106,8 @@ CHECK_SIZE(s_render_camera_source, 0x54);
 
 extern long g_geometry_cache_wait_frame_count;
 
-// A player's grid cells determine the screen bounds and the scale of the field of view.
+// Sets up the camera and screen bounds for a local player or the interface.
+// A player's grid cells determine the bounds and the scale of the field of view.
 // The interface always uses the full display and its safe area.
 // @retail 0x223080
 void render_view_initialize(long for_interface, long view_number, long player_slot, s_render_view_setup *view,

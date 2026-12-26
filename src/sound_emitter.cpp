@@ -13,6 +13,7 @@ enum
 	k_scenario_sound_scenery_palette_offset = 0xe0
 };
 
+// The creation callback disables the object's shadow.
 // @retail 0x207b90
 bool __stdcall sound_emitter_create(long object_index, long placement, long out_of_memory_address)
 {
@@ -22,6 +23,7 @@ bool __stdcall sound_emitter_create(long object_index, long placement, long out_
 	return true;
 }
 
+// The placement callback copies the settings of the object's sounds from the scenario.
 // Unless the loop is under explicit control, object_looping_sound_get_location takes the mode
 // and height, positive distances and cone angles, and a negative outer cone gain.
 // @retail 0x207bc0

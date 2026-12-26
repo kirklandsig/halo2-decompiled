@@ -111,10 +111,10 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 			{
 				long released_creature_index = NONE;
 				long nearest_swarm_index = NONE;
-				byte *general_flags = (byte *)character_general_settings_get(character_index);
+				s_actor_creation_definition *general_settings = character_general_settings_get(character_index);
 
 				// Search existing swarms by distance to their center.
-				if (general_flags && (*general_flags & k_character_swarm_flag))
+				if (general_settings && (general_settings->flags & k_character_swarm_flag))
 				{
 					real nearest_distance_squared = k_swarm_join_distance_squared;
 					s_swarm_iterator iterator;

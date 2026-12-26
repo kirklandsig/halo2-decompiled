@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* A finished campaign advances even without a map ID. Only a map with an ID requests a profile save.
-   A multiplayer game starts its finish countdown instead. */
+/* At the end of a campaign map, the game records the players' progress and advances the campaign.
+   Without a map ID it skips the profile updates and save. A multiplayer game starts its finish countdown instead. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -28,9 +28,9 @@ static __forceinline long game_finish_next_player_slot(long player_slot)
 	return next;
 }
 
-/* Check all four slots for profiles with a file index. Raise the furthest map reached
-   on this difficulty and request one save for all slots. The campaign then requests
-   the next map, or the main menu if there is none. Nonleaders wait for the session leader's choice. */
+/* Advances the campaign or starts the multiplayer finish countdown. With a campaign map ID,
+   raises the furthest map reached on this difficulty for each profile with a file index and
+   requests one save for all slots. The campaign requests the next map or, failing that, the main menu. */
 // @retail 0x1388e0
 void game_finish(void)
 {

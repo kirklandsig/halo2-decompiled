@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The parts of a path that are not walked: whether a jump, climb or vault is within an actor's limits, which
-   marker of an object to vault, leap or climb by, and where such a move starts and ends. */
+/* The parts of a path an actor does not walk. Checks the limits of jumps, climbs and vaults, chooses object
+   markers for vaults, leaps and climbs, and places the actor for the start of an animation.
+   Start at path_build_transition_endpoints, at the end, for where each move starts and ends. */
 #include "string_handles.h"
 #include "base_definitions.h"
 #include "ai_globals_definition.h"
@@ -71,22 +72,14 @@ struct s_transition_character
 	word marker_flags;
 };
 
-/* The animation helpers read this block before probing the ground but do not use the pointer. */
-struct s_transition_path_block
-{
-	byte unknown00[0xc4];
-	long count;
-	s_pathfinding_data *data;
-};
-
 /* A whole collision result, as path_probe_ground_along_axis reads fields near its end. */
 struct s_transition_collision
 {
 	s_collision_test_result prefix;
 };
 
-// Requests the high arc at the jump type's launch speed for each supplied pair of points.
-// The solver also accepts straight aim without gravity or for a straight drop.
+// Checks whether the jump type can carry the actor from start to end for each supplied pair of points.
+// Tests the high arc at the type's launch speed, or straight aim without gravity or for a straight drop.
 // The larger drop must be strictly below the type's limit. A limit of zero skips the drop test.
 // @retail 0x26f150
 bool path_is_jump_feasible(short jump_type, point3f const *start, point3f const *alternate_start,
@@ -564,11 +557,11 @@ bool path_align_animation_starts(long actor_index, long mode, long set, long tar
 		if (location || node_index)
 		{
 			// Read into a volatile local to match the original's code; unused.
-			s_transition_path_block *level_section = (s_transition_path_block *)g_loaded_level_section;
+			s_structure_bsp_tag *level_section = g_loaded_level_section;
 			s_pathfinding_data *volatile unused_pathfinding = NULL;
-			if (level_section->count > 0)
+			if (level_section->pathfinding_count > 0)
 			{
-				unused_pathfinding = level_section->data;
+				unused_pathfinding = level_section->pathfinding;
 			}
 			s_transition_collision collision;
 			collision.prefix.material_type = NONE;
@@ -609,11 +602,11 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 			if (location || node_index)
 			{
 				// Read into a volatile local to match the original's code; unused.
-				s_transition_path_block *level_section = (s_transition_path_block *)g_loaded_level_section;
+				s_structure_bsp_tag *level_section = g_loaded_level_section;
 				s_pathfinding_data *volatile unused_pathfinding = NULL;
-				if (level_section->count > 0)
+				if (level_section->pathfinding_count > 0)
 				{
-					unused_pathfinding = level_section->data;
+					unused_pathfinding = level_section->pathfinding;
 				}
 				s_transition_collision collision;
 				collision.prefix.material_type = NONE;
@@ -639,11 +632,11 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 		if (node_index || location)
 		{
 			// Read into a volatile local to match the original's code; unused.
-			s_transition_path_block *level_section = (s_transition_path_block *)g_loaded_level_section;
+			s_structure_bsp_tag *level_section = g_loaded_level_section;
 			s_pathfinding_data *volatile unused_pathfinding = NULL;
-			if (level_section->count > 0)
+			if (level_section->pathfinding_count > 0)
 			{
-				unused_pathfinding = level_section->data;
+				unused_pathfinding = level_section->pathfinding;
 			}
 			s_transition_collision collision;
 			collision.prefix.material_type = NONE;
@@ -745,7 +738,8 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 		   no actor or the animation is unavailable. */
 		{
 			point3f const *position = &pathfinding->vertices[surface->vertices[2]];
-			vector3f direction = *(vector3f const *)&pathfinding->vertices[surface->vertices[3]];
+			vector3f direction;
+			direction.xyz = pathfinding->vertices[surface->vertices[3]];
 			vector3f_scale(&direction, -1.f, &direction);
 			if (actor_index != NONE && path_get_animation_start_location(actor_index, _animation_climb, _animation_enter,
 				position, &direction, NULL, (long *)start_out, NULL, parent_node_index_out))

@@ -48,7 +48,8 @@ CHECK_OFFSET(s_arena_header, loaded_level_part, 0x1248);
 struct s_game_state_globals
 {
 	bool initialized;
-	bool flag1; /* set at map start */
+	/* The flag stays set until the game releases storage. */
+	bool has_started_map; /* set at map start */
 	bool has_selected_save; /* a checkpoint has been selected, possibly still being written */
 	bool has_previous_save; /* the other slot was previously selected, even if its write failed */
 	short slot; /* selected checkpoint, 0 or 1 */

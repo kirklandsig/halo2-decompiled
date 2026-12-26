@@ -6,8 +6,6 @@
 #include "physics_allocator.h"
 #include "havok_referenced_objects.h"
 
-#define k_contact_array_borrowed_flag 0x80000000
-#define k_contact_array_capacity_mask 0x7fffffff
 #define k_contact_point_bytes 32
 
 struct s_havok_solver_contact_point;
@@ -42,17 +40,17 @@ struct c_contact_point_storage : c_contact_array_storage<s_havok_solver_contact_
 
 __forceinline c_contact_id_storage::~c_contact_id_storage()
 {
-	if ((capacity & k_contact_array_borrowed_flag) == 0)
+	if ((capacity & k_havok_array_unowned_flag) == 0)
 	{
-		havok_allocator()->release(data, capacity & k_contact_array_capacity_mask, k_havok_array_block_tag);
+		havok_allocator()->release(data, capacity & k_havok_array_capacity_mask, k_havok_array_block_tag);
 	}
 }
 
 __forceinline c_contact_point_storage::~c_contact_point_storage()
 {
-	if ((capacity & k_contact_array_borrowed_flag) == 0)
+	if ((capacity & k_havok_array_unowned_flag) == 0)
 	{
-		havok_allocator()->release(data, (capacity & k_contact_array_capacity_mask) * k_contact_point_bytes,
+		havok_allocator()->release(data, (capacity & k_havok_array_capacity_mask) * k_contact_point_bytes,
 			k_havok_array_block_tag);
 	}
 }

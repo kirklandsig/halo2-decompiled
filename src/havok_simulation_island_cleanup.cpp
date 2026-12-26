@@ -15,7 +15,7 @@ c_havok_simulation_island::~c_havok_simulation_island()
 
 // Both handlers receive the listener at offset 0x1c. The first merges new pairs into the sorted list.
 // If the bodies belong to different islands, the selected island can defer insertion by queuing the pair.
-void c_havok_simulation_island::slot_1(void const *pair)
+void c_havok_simulation_island::pair_added(void const *pair)
 {
 	c_havok_broadphase_pair_listener &handler = *this;
 	((c_havok_overlap_pair_merger &)handler).havok_island_add_pair((s_havok_overlap_key_pair const *)pair);
@@ -23,7 +23,7 @@ void c_havok_simulation_island::slot_1(void const *pair)
 
 // The second handler marks the island for a split check and ends the agent for a cached pair.
 // If the pair is still pending, it removes the pair from the queue.
-void c_havok_simulation_island::slot_2(void const *pair)
+void c_havok_simulation_island::pair_removed(void const *pair)
 {
 	c_havok_broadphase_pair_listener &handler = *this;
 	((c_havok_island_pair_cache &)handler).havok_island_remove_pair((s_havok_cached_pair_key const *)pair);

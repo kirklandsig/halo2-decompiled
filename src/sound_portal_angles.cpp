@@ -8,13 +8,7 @@
 #include "sound_portal_angles.h"
 #include "structure_cluster_portals.h"
 #include "clamped_arccosine.h"
-#include "structure_geometry.h"
-
-struct s_sound_portal_bsp
-{
-	byte unknown00[0x60];
-	s_structure_portal *portals;
-};
+#include "globals.h"
 
 struct s_sound_listener_rotation
 {
@@ -29,7 +23,7 @@ struct s_sound_listener_rotation
 // the environment and the portal leads out of it. Without a portal, or with the portal at least radius away,
 // the range is the full circle, at scale 1 inside the environment and 0 outside.
 // @retail 0x18ab70
-void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_sound_portal_bsp const *bsp, long portal_index,
+void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_structure_bsp_tag const *bsp, long portal_index,
 	point3f const *point, real environment_radius, bool reverse, s_sound_portal_angles *angles)
 {
 	/* point_reference holds the address of the listener's position pointer to match the original's code. */
@@ -42,7 +36,7 @@ void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_so
 		direction.i = (*point_reference)->x - portal->center.x;
 		direction.j = (*point_reference)->y - portal->center.y;
 		direction.k = (*point_reference)->z - portal->center.z;
-		real distance = structure_portal_distance_to_point((s_structure_bsp_tag const *)bsp,
+		real distance = structure_portal_distance_to_point(bsp,
 			portal, *point_reference);
 
 		// Project onto the listener axes before choosing which way the arc faces.

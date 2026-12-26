@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// A blast can reach several breakable surfaces. Each intact surface tests the
-// hit against its material before it shatters.
+// Handles damage to breakable surfaces from blasts, projectile hits and collisions. Finds the surfaces
+// within reach of a blast, decides whether each hit shatters its surface and carries out the break.
 
 #include "base_definitions.h"
 #include "havok_bsp_references.h"
@@ -87,25 +87,11 @@ struct s_breakable_surface_bounds
 CHECK_SIZE(s_breakable_surface_bounds, 0x20);
 CHECK_OFFSET(s_breakable_surface_bounds, world_bounds, 8);
 
-struct s_breakable_surface_bounds_block
-{
-	long count;
-	s_breakable_surface_bounds *elements;
-};
-
-struct s_breakable_surface_bounds_view
-{
-	byte unknown00[0x20c];
-	s_breakable_surface_bounds_block bounds;
-};
-
-CHECK_OFFSET(s_breakable_surface_bounds_view, bounds, 0x20c);
-
 void voice_fpu_enter(void);
 void voice_fpu_leave(void);
 
-// Test intact surfaces near the damage origin, which can differ from the blast position,
-// unless both ends of the damage range are zero.
+// Tries to shatter intact surfaces within reach of a blast. The search centers on the damage origin,
+// which can differ from the blast position, and is skipped if both ends of the damage range are zero.
 // @retail 0x184250
 void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 {
@@ -153,8 +139,7 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 			// A hit names a bounds record, which supplies both the instance and the intact bit.
 			if (hit_list.size > 0)
 			{
-				s_breakable_surface_bounds_block const *block =
-					&((s_breakable_surface_bounds_view *)g_loaded_level_section)->bounds;
+				s_breakable_surface_bounds_block const *block = &g_loaded_level_section->breakable_surfaces;
 				for (long hit_index = 0; hit_index < hit_list.size; hit_index++)
 				{
 					s_breakable_surface_bounds *surface_bounds = &block->elements[hit_list.bounds_indices[hit_index]];
@@ -178,10 +163,9 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 	}
 }
 
-// For positive resistance, the usual break chance is scaled damage times the armor multiplier divided by
-// resistance. Pass the geometry instance or NONE for the structure. A break clears the bit, plays effects
-// if enabled and wakes objects in the matching bounds if found. In distributed games the host also reports
-// the break to other machines.
+// Shatters an intact surface if the hit overcomes its material's resistance. NONE selects the structure.
+// The usual break chance is scaled damage times the armor multiplier divided by positive resistance.
+// Collision damage uses a fixed resistance limit instead. In distributed games the host reports the break.
 // @retail 0x184060
 void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit, s_damage_event *damage_event, long surface_index)
 {
@@ -233,13 +217,12 @@ void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit
 		breakable_surface_play_effects(geometry_instance_index, bit_index,
 			(s_surface_shatter_event const *)damage_event, surface_index);
 		havok_set_tree_agent_reuse(s_havok_tree_reuse_flag(false));
-		simulation_event_send_surface_damage(geometry_instance_index, bit_index, surface_index, (byte const *)damage_event);
+		simulation_event_send_surface_damage(geometry_instance_index, bit_index, surface_index, damage_event);
 		breakable_surface_mark_changed(bit_index, geometry_instance_index);
 
-		for (long i = 0; i < ((s_breakable_surface_bounds_view *)g_loaded_level_section)->bounds.count; ++i)
+		for (long i = 0; i < g_loaded_level_section->breakable_surfaces.count; ++i)
 		{
-			s_breakable_surface_bounds *bounds =
-				&((s_breakable_surface_bounds_view *)g_loaded_level_section)->bounds.elements[i];
+			s_breakable_surface_bounds *bounds = &g_loaded_level_section->breakable_surfaces.elements[i];
 			if (bounds->instance_index == geometry_instance_index && bounds->breakable_index == bit_index)
 			{
 				havok_wake_objects_in_bounds(bounds->world_bounds);

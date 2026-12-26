@@ -27,29 +27,29 @@ void c_havok_multisphere_agent::cleanup()
 // The base agent checks the flip collector's stop flag. Forwarding a pair does not copy
 // the caller's stop flag back, so the caller cannot stop the sphere loop early.
 // @retail 0x2e8ce0
-void c_havok_multisphere_agent_swapped::havok_multisphere_agent_penetrations(s_havok_child_query_body const *other_body, void const *multisphere_body, void const *input, void *collector)
+void c_havok_multisphere_agent_swapped::havok_multisphere_agent_penetrations(s_havok_transform_agent_side const *other_body,
+	s_havok_transform_agent_side const *multisphere_body, void const *input, void *collector)
 {
 	c_havok_flip_body_pair_collector flipped((c_havok_collision_body_pair_collector *)collector);
-	c_havok_multisphere_agent::havok_multisphere_agent_penetrations(
-		(s_havok_child_query_body const *)multisphere_body, other_body, input, &flipped);
+	c_havok_multisphere_agent::havok_multisphere_agent_penetrations(multisphere_body, other_body, input, &flipped);
 }
 
 // @retail 0x2e8d40
-void c_havok_multisphere_agent_swapped::havok_multisphere_agent_closest_points(s_havok_child_query_body const *other_body, void const *multisphere_body, void const *input, void *collector)
+void c_havok_multisphere_agent_swapped::havok_multisphere_agent_closest_points(s_havok_transform_agent_side const *other_body,
+	s_havok_transform_agent_side const *multisphere_body, void const *input, void *collector)
 {
 	c_havok_flip_point_collector flipped((c_havok_collision_point_collector *)collector);
-	c_havok_multisphere_agent::havok_multisphere_agent_closest_points(
-		(s_havok_child_query_body const *)multisphere_body, other_body, input, &flipped);
+	c_havok_multisphere_agent::havok_multisphere_agent_closest_points(multisphere_body, other_body, input, &flipped);
 }
 
 // Only contacts added by this pair need their normals reversed.
 // @retail 0x2e8da0
-void c_havok_multisphere_agent_swapped::havok_multisphere_agent_collect_contacts(s_havok_child_query_body const *other_body, void const *multisphere_body, void const *input, void *collector)
+void c_havok_multisphere_agent_swapped::havok_multisphere_agent_collect_contacts(s_havok_transform_agent_side const *other_body,
+	s_havok_transform_agent_side const *multisphere_body, void const *input, void *collector)
 {
 	s_havok_collision_output *output = (s_havok_collision_output *)collector;
 	long i = output->points->count;
-	c_havok_multisphere_agent::havok_multisphere_agent_collect_contacts(
-		(s_havok_child_query_body const *)multisphere_body, other_body, input, collector);
+	c_havok_multisphere_agent::havok_multisphere_agent_collect_contacts(multisphere_body, other_body, input, collector);
 	for (; i < output->points->count; ++i)
 	{
 		__m128 &normal = output->points->data[i].normal;
@@ -58,15 +58,18 @@ void c_havok_multisphere_agent_swapped::havok_multisphere_agent_collect_contacts
 }
 
 // @retail 0x2e8e00
-c_havok_multisphere_agent *__cdecl havok_multisphere_agent_create(s_havok_child_query_body const *multisphere_body, s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *manager)
+c_havok_multisphere_agent *__cdecl havok_multisphere_agent_create(s_havok_transform_agent_side const *multisphere_body,
+	s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *manager)
 {
 	return new c_havok_multisphere_agent(multisphere_body, other_body, input, manager);
 }
 
-// Reversing the path preserves relative motion. The base agent uses the first stored agent
-// for every sphere it tests. Starting contacts shift by the original displacement times their signed separation.
+// Casts the other body against the multisphere by moving the multisphere along the reverse path.
+// The base agent uses the first stored agent for every sphere it tests.
+// Starting contacts shift by the original displacement times their signed separation.
 // @retail 0x2e8e90
-void c_havok_multisphere_agent_swapped::havok_multisphere_agent_linear_cast(s_havok_child_query_body const *other_body, void const *multisphere_body, void const *input, void *collector, void *start_collector)
+void c_havok_multisphere_agent_swapped::havok_multisphere_agent_linear_cast(s_havok_transform_agent_side const *other_body,
+	s_havok_transform_agent_side const *multisphere_body, void const *input, void *collector, void *start_collector)
 {
 	s_havok_linear_cast_query const *cast_input = (s_havok_linear_cast_query const *)input;
 	s_havok_linear_cast_query flipped_input;
@@ -79,12 +82,12 @@ void c_havok_multisphere_agent_swapped::havok_multisphere_agent_linear_cast(s_ha
 	{
 		c_havok_flip_cast_collector flipped_start(cast_input->direction, (c_havok_collision_point_collector *)start_collector);
 		c_havok_multisphere_agent::havok_multisphere_agent_linear_cast(
-			(s_havok_child_query_body const *)multisphere_body, other_body, &flipped_input, &flipped, &flipped_start);
+			multisphere_body, other_body, &flipped_input, &flipped, &flipped_start);
 	}
 	else
 	{
 		c_havok_multisphere_agent::havok_multisphere_agent_linear_cast(
-			(s_havok_child_query_body const *)multisphere_body, other_body, &flipped_input, &flipped, 0);
+			multisphere_body, other_body, &flipped_input, &flipped, 0);
 	}
 }
 
@@ -93,7 +96,8 @@ void c_havok_multisphere_agent_swapped::havok_multisphere_agent_linear_cast(s_ha
 // @retail 0x2e8f80 deleting c_havok_multisphere_agent_swapped
 
 // @retail 0x2e8fc0
-c_havok_multisphere_agent *__cdecl havok_multisphere_agent_create_swapped(s_havok_child_query_body const *other_body, s_havok_child_query_body const *multisphere_body, s_havok_dispatch *const *input, void *manager)
+c_havok_multisphere_agent *__cdecl havok_multisphere_agent_create_swapped(s_havok_child_query_body const *other_body,
+	s_havok_transform_agent_side const *multisphere_body, s_havok_dispatch *const *input, void *manager)
 {
 	return new c_havok_multisphere_agent_swapped(other_body, multisphere_body, input, manager);
 }

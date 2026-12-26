@@ -148,7 +148,7 @@ struct s_current_game
 	char map_path[k_map_path_length];
 	short starting_bsp_index;
 	byte unknown12a[0x130 - 0x12a];
-	bool flag130;  /* Returned by script function 570. */
+	bool script_flag_570;  /* Returned by script function 570. */
 	byte unknown131;
 	short difficulty;  /* Easy through Legendary, 0 to 3. */
 	union
@@ -722,7 +722,7 @@ struct s_game_results_player_view
 	char team_index;
 	byte unknown8d[0x13];
 	char standing;  /* Zero for first place, NONE before the player has a standing. */
-	byte unknowna1;
+	byte spare_result_byte;
 	short score;  /* Low 16 bits of the score. */
 };
 CHECK_SIZE(s_game_results_player_view, 0xa4);
@@ -788,11 +788,11 @@ struct s_sound_tag_data;
 struct s_tag_flags;
 
 /* One entry in the map cache. The low half of the tag index selects the entry and the tag group
-   determines how to read its data. s_cache_tag_instance in cache_tag_instances.h splits
-   group_and_index into two longs. */
+   determines how to read its data. */
 struct s_tag_instance
 {
-	byte group_and_index[sizeof(s_tag_reference)];
+	dword group_tag;  /* Four-character code from e_tag_code. */
+	long datum_index;  /* The whole tag index, or NONE for an unused entry. */
 	union
 	{
 		s_tag_flags *flags;
@@ -1244,6 +1244,25 @@ struct s_material_shader_reference;
 
 /* The loaded section of the map. The structure BSP supplies collision, visibility between
    clusters, placed geometry, water and baked lighting. */
+struct s_breakable_surface_bounds;
+struct s_cluster_decal_placement;
+struct s_listener_environment_definition;
+struct s_loop_path_sound;
+struct s_machine_portal_references;
+struct s_pathfinding_data;
+struct s_placement_table_view;
+struct s_portal_path_list;
+struct s_structure_audibility;
+struct s_transparent_plane;
+
+struct s_breakable_surface_bounds_block
+{
+	long count;
+	s_breakable_surface_bounds *elements;
+};
+
+/* The loaded structure BSP: the geometry of this part of the level with its portals, paths, sounds, weather,
+   decals and breakable surfaces. */
 struct s_structure_bsp_tag
 {
 	byte unknown00[8];
@@ -1252,10 +1271,15 @@ struct s_structure_bsp_tag
 	s_tag_block_entry *entries;  /* Collision materials. */
 	byte unknown14[4];
 	s_bsp3d *bsp;
-	byte unknown1c[0x2c - 0x1c];
+	/* Piloted hover and flight vehicles are pulled back inside a range of heights and a radius around a center.
+	   Zero disables each limit. */
+	real flight_height_lower;
+	real flight_height_upper;
+	byte unknown24[0x2c - 0x24];
 	long leaf_count;
 	s_structure_leaf *leaves;
-	byte unknown34[0x50 - 0x34];
+	real_bounds bounds[k_structure_axis_count];
+	byte unknown4c[0x50 - 0x4c];
 	s_structure_triangle_reference *triangle_references;
 	byte unknown54[0x58 - 0x54];
 	/* For each cluster a row of words with a bit for every cluster that may be seen from it */
@@ -1263,8 +1287,10 @@ struct s_structure_bsp_tag
 	long portal_count;
 	s_structure_portal *portals;
 	byte unknown64[4];
-	byte *fog_planes;  /* s_bsp_fog_plane (structure_geometry.h) */
-	byte unknown6c[0x8c - 0x6c];
+	s_bsp_fog_plane *fog_planes;
+	byte unknown6c[0x84 - 0x6c];
+	long weather_count;
+	s_weather_palette_entry *weathers;
 	long weather_exclusion_count;
 	s_sphere_plane_volume *weather_exclusions;
 	byte unknown94[0x9c - 0x94];
@@ -1276,42 +1302,92 @@ struct s_structure_bsp_tag
 	short *sky_clusters;  /* for each sky the cluster that its objects are in */
 	long scroll_axes_count;
 	s_surface_scroll_axes *scroll_axes;
-	byte unknownbc[0x13c - 0xbc];
+	byte unknownbc[0xc4 - 0xbc];
+	long pathfinding_count;  /* Zero for a level without pathfinding data. */
+	s_pathfinding_data *pathfinding;
+	byte unknowncc[0xd4 - 0xcc];
+	long background_sound_count;
+	s_loop_path_sound *background_sounds;  /* Indexed by s_level_cluster::sound_index. */
+	long sound_environment_count;
+	s_listener_environment_definition *sound_environments;
+	byte unknowne4[0xe8 - 0xe4];
+	byte *cluster_pair_values;  /* Packed distance and blocked bit for each pair when audibility_count is zero. */
+	byte unknownec[0xf4 - 0xec];
+	long decal_count;
+	s_cluster_decal_placement *decals;
+	byte unknownfc[0x138 - 0xfc];
+	long instance_definition_count;
 	s_structure_instance_definition *instance_definitions;
 	long instance_count;
 	s_structure_geometry_instance *instances;
-	byte unknown148[0x1e4 - 0x148];
+	byte unknown148[0x14c - 0x148];
+	s_portal_path_list *sound_paths;  /* Indexed by s_level_cluster::sound_path_index. */
+	long environment_path_count;
+	s_portal_path_list *environment_paths;
+	long transparent_plane_count;
+	s_transparent_plane *transparent_planes;
+	byte unknown160[0x1c0 - 0x160];
+	real flight_radius;
+	point3f flight_center;
+	byte unknown1d0[0x1e4 - 0x1d0];
 	long collision_tree_code;  /* The search tree for the level's fixed collision body. */
-	byte unknown1e8[0x204 - 0x1e8];
-	long field_204;  /* Positive when the level supplies a surface tree. */
+	byte unknown1e8[0x1ec - 0x1e8];
+	point3f physics_lower;  /* The physics world extends 64 units past these two corners. */
+	point3f physics_upper;
+	long surface_tree_count;  /* Positive when the level supplies a surface tree. */
 	long surface_tree_handle;
-	byte unknown20c[0x214 - 0x20c];
+	s_breakable_surface_bounds_block breakable_surfaces;
 	long water_plane_count;
 	s_water_plane_view *water_planes;
-	byte unknown21c[0x22c - 0x21c];
+	byte unknown21c[0x220 - 0x21c];
+	s_machine_portal_references *portal_references;
+	long audibility_count;
+	s_structure_audibility *audibility;
 	long count;  /* Number of baked lighting entries in match_entries. */
 	s_match_entry *match_entries;
+	long placement_table_count;
+	s_placement_table_view const *placement_tables;
 };
 
-CHECK_SIZE(s_structure_bsp_tag, 0x234);
+CHECK_SIZE(s_structure_bsp_tag, 0x23c);
 CHECK_OFFSET(s_structure_bsp_tag, surface_tree_handle, 0x208);
 CHECK_OFFSET(s_structure_bsp_tag, bsp, 0x18);
 CHECK_OFFSET(s_structure_bsp_tag, leaf_count, 0x2c);
 CHECK_OFFSET(s_structure_bsp_tag, leaves, 0x30);
+CHECK_OFFSET(s_structure_bsp_tag, flight_height_lower, 0x1c);
+CHECK_OFFSET(s_structure_bsp_tag, bounds, 0x34);
 CHECK_OFFSET(s_structure_bsp_tag, triangle_references, 0x50);
 CHECK_OFFSET(s_structure_bsp_tag, cluster_visibility, 0x58);
 CHECK_OFFSET(s_structure_bsp_tag, scroll_axes_count, 0xb4);
 CHECK_OFFSET(s_structure_bsp_tag, portal_count, 0x5c);
 CHECK_OFFSET(s_structure_bsp_tag, portals, 0x60);
+CHECK_OFFSET(s_structure_bsp_tag, fog_planes, 0x68);
+CHECK_OFFSET(s_structure_bsp_tag, weathers, 0x88);
 CHECK_OFFSET(s_structure_bsp_tag, weather_exclusion_count, 0x8c);
 CHECK_OFFSET(s_structure_bsp_tag, weather_exclusions, 0x90);
 CHECK_OFFSET(s_structure_bsp_tag, clusters, 0xa0);
 CHECK_OFFSET(s_structure_bsp_tag, materials, 0xa8);
 CHECK_OFFSET(s_structure_bsp_tag, sky_clusters, 0xb0);
+CHECK_OFFSET(s_structure_bsp_tag, pathfinding_count, 0xc4);
+CHECK_OFFSET(s_structure_bsp_tag, pathfinding, 0xc8);
+CHECK_OFFSET(s_structure_bsp_tag, background_sounds, 0xd8);
+CHECK_OFFSET(s_structure_bsp_tag, sound_environments, 0xe0);
+CHECK_OFFSET(s_structure_bsp_tag, cluster_pair_values, 0xe8);
+CHECK_OFFSET(s_structure_bsp_tag, decals, 0xf8);
+CHECK_OFFSET(s_structure_bsp_tag, instance_definition_count, 0x138);
 CHECK_OFFSET(s_structure_bsp_tag, instance_definitions, 0x13c);
 CHECK_OFFSET(s_structure_bsp_tag, instances, 0x144);
+CHECK_OFFSET(s_structure_bsp_tag, sound_paths, 0x14c);
+CHECK_OFFSET(s_structure_bsp_tag, environment_paths, 0x154);
+CHECK_OFFSET(s_structure_bsp_tag, transparent_planes, 0x15c);
+CHECK_OFFSET(s_structure_bsp_tag, flight_radius, 0x1c0);
 CHECK_OFFSET(s_structure_bsp_tag, collision_tree_code, 0x1e4);
+CHECK_OFFSET(s_structure_bsp_tag, physics_lower, 0x1ec);
+CHECK_OFFSET(s_structure_bsp_tag, breakable_surfaces, 0x20c);
 CHECK_OFFSET(s_structure_bsp_tag, water_plane_count, 0x214);
+CHECK_OFFSET(s_structure_bsp_tag, portal_references, 0x220);
+CHECK_OFFSET(s_structure_bsp_tag, audibility, 0x228);
+CHECK_OFFSET(s_structure_bsp_tag, placement_tables, 0x238);
 CHECK_OFFSET(s_structure_bsp_tag, checksum, 8);
 
 struct s_lightmap_resources_view;
@@ -1711,6 +1787,8 @@ struct s_player_slot_head
 	{
 		dword invert_look : 1;
 		dword vibration_disabled : 1;
+		dword : 1;
+		dword recenter_pitch : 1;
 	} settings;
 	byte unknown118[0x470 - 0x118];
 };
@@ -1896,7 +1974,7 @@ struct s_ai_globals
 		struct
 		{
 			byte searched_firing_positions;
-			byte unknown04;
+			byte unknown04; /* Cleared before each actor update pass, never read. */
 		};
 	};
 	byte unknown05;
@@ -1915,9 +1993,10 @@ struct s_ai_globals
 	bool vocalizations_enabled;
 	byte unknown21;
 	short vocalization_silence_ticks;  /* Time left to suppress speech. */
-	s_ai_index_pair unknown24;
-	s_ai_index_pair unknown2c;
-	s_ai_index_pair unknown34;
+	/* Map startup sets all six indices to NONE. Nothing reads them. */
+	s_ai_index_pair unused_index_pair_a;
+	s_ai_index_pair unused_index_pair_b;
+	s_ai_index_pair unused_index_pair_c;
 	s_ai_projectile_event_history projectile_history;
 	bool grenades_enabled;
 	byte unit_list_storage[0x364 - 0x341];  /* s_ai_unit_list starts its count one byte in. */
@@ -2134,7 +2213,7 @@ struct s_peer_list_globals
 	long membership_value;
 	long presence_state;
 	short presence_minutes;
-	short unknown16;
+	short presence_session_minutes;  /* The lobby always writes zero and never reads it. */
 	dword presence_start_time;  /* Window manager time in milliseconds. */
 	/* Choosing to leave suppresses the lost session dialog until the lobby state is cleared. */
 	bool leave_was_chosen;

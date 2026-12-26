@@ -13,8 +13,8 @@ typedef void (__stdcall *t_screen_quad_end)(long user);
 void screen_quad_draw(t_screen_quad_begin begin, real const *bounds, t_screen_quad_vertex vertex, t_screen_quad_end end, long user);
 extern byte g_fog_sheets_blend_requested, g_fog_sheets_draw_to_screen;
 
-// The build passes blend the four fog bitmaps and clip them against scene depth.
-// They can draw straight to the screen or save the coverage for a later composite after transparent objects.
+// Builds fog sheets clipped against scene depth or composites saved sheets onto the screen.
+// The build passes can draw straight to the screen or save the coverage for a composite after transparent objects.
 // Always resets depth clipping, even when nothing is drawn.
 // @retail 0x25dc0
 void fog_sheets_draw(bool build_sheets, bool composite_to_screen)

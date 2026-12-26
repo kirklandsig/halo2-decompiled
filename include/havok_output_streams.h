@@ -10,7 +10,7 @@ class c_havok_output_stream_source
 {
 public:
 	virtual void slot_0() {}
-	virtual c_havok_text_stream *slot_1() { return 0; }
+	virtual c_havok_text_stream *first_stream() { return 0; }
 };
 
 struct c_havok_flushable_stream;

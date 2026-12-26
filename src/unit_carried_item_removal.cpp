@@ -3,7 +3,8 @@
 #include "unit_equipment.h"
 #include "unit_carried_item_removal.h"
 
-// Using carried equipment requests its deletion and empties the slot even when the power-up has no effect.
+// When a player uses a power-up, player_apply_unit_action calls this to request deletion of the carried
+// equipment and clear the unit's equipment slot, even if the power-up has no effect.
 // @retail 0xccd20
 void unit_remove_carried_item(long unit_index)
 {

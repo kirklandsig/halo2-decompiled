@@ -87,8 +87,9 @@ static __forceinline void gateway_stream_begin(s_bitstream *stream)
 	}
 }
 
-// Changing addresses flushes the packet. If the new message crowds out the final zero bit,
-// send the earlier messages and retry. A message too large for an empty packet leaves it pending.
+// Queues a message in the gateway's outgoing packet for the destination. A change of address sends the old
+// packet. If the message leaves no room for the final zero bit, the gateway sends earlier messages and retries.
+// A message too large for a fresh packet returns false and leaves the empty packet pending.
 // @retail 0x7b140
 bool __stdcall network_message_out_of_band_queue(void *gateway_object, long destination, long type, long size, void *message)
 {

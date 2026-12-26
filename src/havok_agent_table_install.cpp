@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// The Havok collision dispatcher selects contact factories by response type and handlers by pairs of
-// shape types. Each shape type has a mask of the other types whose handlers it can use, plus its own bit.
+// Fills the Havok collision dispatcher's tables of contact factories by response type and handlers
+// by pair of shape types. Each shape type has a mask of the other types whose handlers it can use,
+// plus its own bit.
 #include "havok_dispatcher_views.h"
 #include "havok_agent_table.h"
 #include "havok_shape_type_names.h"

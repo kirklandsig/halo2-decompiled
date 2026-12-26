@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Lookups in the pathfinding data of the structure: the sector at a point or under a collision hit, the edges
-   of a sector, and sectors that lie on breakable surfaces. Also the movement of flying characters: their
-   velocity, steering, bank and recovery after a fall. */
+/* Finds sectors at collision hits, walks sector edges and checks for broken surfaces. Start at
+   pathfinding_find_contact_sector for the sector lookups. Also handles the velocity, steering, bank
+   and recovery after a fall of flying characters. */
 
 #include "angles.h"
 #include "base_definitions.h"
@@ -211,23 +211,6 @@ inline void pathfinding_get_sector_up(vector3f *vector, long flags)
 	}
 }
 
-struct s_structure_view
-{
-	byte unknown00[0x2c];
-	s_surface_flags *flags;
-};
-
-/* the loaded structure, as read here: first is the address of the pathfinding data, and count is 0 when
-   there is none */
-struct s_structure_pathfinding_view
-{
-	byte unknown00[0x18];
-	s_structure_view *structure;
-	byte unknown1c[0xc4 - 0x1c];
-	long count;
-	long first;
-};
-
 // Checks whether the breakable surface that a sector lies on is broken. Only the first breakable surface
 // record in the sector's chain counts. Its object_index selects the instance's intact mask,
 // or the structure's mask for NONE.
@@ -243,11 +226,11 @@ bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding
 
 		if (record->type == _pathfinding_surface_breakable)
 		{
-			s_surface_flags *flags = &((s_structure_pathfinding_view *)g_loaded_level_section)->structure->flags[record->index];
+			s_collision_bsp_surface_view *surface = &g_loaded_level_section->bsp->surfaces[record->index];
 
-			if (flags->flags & k_collision_surface_breakable_flag)
+			if (surface->flags & k_collision_surface_breakable_flag)
 			{
-				dword bit = flags->bit;
+				dword bit = surface->breakable_index;
 				dword *bits = (dword *)breakable_surface_intact_mask(record->linked_edge_or_instance_index);
 
 				result = (bits[bit >> 5] & (1 << (bit & 31))) == 0;
@@ -304,15 +287,15 @@ found:
 	return edge;
 }
 
-// Gets the address of the pathfinding data of the current structure, or 0 if it has none.
+// Gets the pathfinding data of the current structure, or NULL if it has none.
 // @retail 0x1fa7f0
-long pathfinding_get_current_block(void)
+s_pathfinding_data *pathfinding_get_current_block(void)
 {
-	s_structure_pathfinding_view *globals = (s_structure_pathfinding_view *)g_loaded_level_section;
-	long result = 0;
+	s_structure_bsp_tag *structure = g_loaded_level_section;
+	s_pathfinding_data *result = NULL;
 
-	if (globals->count > 0)
-		result = globals->first;
+	if (structure->pathfinding_count > 0)
+		result = structure->pathfinding;
 	return result;
 }
 
@@ -387,8 +370,6 @@ struct s_contact_surface_owner
 	byte unknown14[8];
 };
 
-struct s_bsp3d;
-
 // Finds the sector at a collision hit, or NONE. The full BSP key selects an object's sector range.
 // For that range or a structure instance, surface_index counts from its first sector. For the structure itself,
 // the point projects along the plane's dominant axis for a search in the surface's 2D tree.
@@ -401,17 +382,18 @@ long pathfinding_find_contact_sector(long instance_index, long surface_index, lo
 	long result = NONE;
 	long type = object_index != NONE ? _contact_surface_object :
 		(instance_index != NONE ? _contact_surface_structure_instance : _contact_surface_structure);
-	byte *globals = (byte *)g_loaded_level_section;
-	long table_count = *(long *)(globals + 0xc4);
+	s_structure_bsp_tag *structure = g_loaded_level_section;
+	long table_count = structure->pathfinding_count;
 	s_contact_surface_table *table = NULL;
 	if (table_count > 0)
-		table = *(s_contact_surface_table **)(globals + 0xc8);
+		table = (s_contact_surface_table *)structure->pathfinding;
 	if (table)
 	{
 		switch (type)
 		{
 		case _contact_surface_object:
 		{
+			// The BSP key identifies which part of the object was hit.
 			short owner_index = path_get_object_owner_index(object_index);
 			if (owner_index >= 0 && owner_index < table->owner_count)
 			{
@@ -437,6 +419,7 @@ long pathfinding_find_contact_sector(long instance_index, long surface_index, lo
 		}
 		break;
 		case _contact_surface_structure_instance:
+			// An instance has one sector range for all its surfaces.
 			if (instance_index >= 0 && instance_index < table->mapping_count)
 			{
 				short owner_index = table->mapping[instance_index][0];
@@ -459,16 +442,17 @@ long pathfinding_find_contact_sector(long instance_index, long surface_index, lo
 			break;
 		case _contact_surface_structure:
 		{
-			s_collision_surface_list *bsp = g_structure_collision_bsp;
+			s_bsp3d *bsp = (s_bsp3d *)g_structure_collision_bsp;
 			if (bsp && surface_index != NONE)
 			{
 				long *surface_root = pathfinding_get_surface_root((s_tree2d *)table, surface_index, object_index);
 				if (surface_root)
 				{
-					byte *surfaces = *(byte **)((byte *)bsp + 0x2c);
+					// The projected hit selects a sector within the structure surface.
+					s_collision_bsp_surface_view *surfaces = bsp->surfaces;
 					plane3f plane;
-					short axis = vector3f_get_dominant_axis((vector3f *)bsp3d_get_plane((s_bsp3d *)bsp,
-						*(short *)(surfaces + surface_index * (long)sizeof(s_surface_flags)), &plane));
+					short axis = vector3f_get_dominant_axis((vector3f *)bsp3d_get_plane(bsp,
+						surfaces[surface_index].plane_index, &plane));
 					byte side = ((real *)&plane)[axis] > 0.0f;
 					point2f projected;
 					point3f_project_along_axis((real const *)point, axis, side, (real *)&projected);
@@ -561,13 +545,15 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
 	return true;
 }
 
-// During recovery, ticks points to an s_character_flight_recovery. The flyer turns upright and ends
-// recovery when the rotation for this tick is zero. Otherwise the bank angle determines its up direction.
+// Sets the flyer's orientation from its bank angle or turns it upright during recovery.
+// During recovery, ticks points to an s_character_flight_recovery. Recovery ends when the rotation
+// for this tick is zero.
 // @retail 0x1faa20
 void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const *state, long *ticks)
 {
 	if (*ticks > 0)
 	{
+		// Recovery turns the flyer's up direction toward world up.
 		*up = ((s_biped_movement_input const *)state)->up;
 		*forward = ((s_biped_movement_input const *)state)->forward;
 		vector3f const *global_up = g_real_math_up3d;
@@ -582,6 +568,7 @@ void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const 
 		real cosine = (real)cos(angle);
 		real sine = (real)sin(angle);
 		rotate_direction(up, &axis, sine, cosine);
+		// The flyer keeps its heading perpendicular to its new up direction.
 		vector3f offset;
 		vector3f_scale(up, dot3f(up, forward), &offset);
 		forward->i -= offset.i;
@@ -597,6 +584,7 @@ void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const 
 	}
 	else
 	{
+		// The bank angle tilts the flyer about its forward axis.
 		vector3f axis;
 		cross3f(forward, g_real_math_up3d, &axis);
 		vector3f base;

@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* The event queue tracks which machines still need each event in a distributed game. The controller
-   stores player actions and the host distributes player and actor controls to clients. */
+   stores player actions and the host distributes player and actor controls to clients.
+   Start at simulation_event_send_to_machines for the queue. */
 
 #include "simulation_control.h"
 #include "base_definitions.h"
@@ -283,9 +284,9 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 	}
 }
 
-// The first control slots belong to players. Actors follow them in each client's view.
+// Queues controls for the actors in the mask in every client's view, after the player slots.
 // Preparing controls clears the dry-fire flags it reports.
-// Keep the destination byte-based in both loops so the compiler copies the packet unaligned.
+// Both loops use byte addresses for unaligned packet copies to match the original's code.
 // @retail 0x69b50
 void simulation_world_distribute_actor_controls(c_simulation_world_state *world, dword mask, const byte *input)
 {
@@ -315,8 +316,8 @@ void simulation_world_distribute_actor_controls(c_simulation_world_state *world,
 	}
 }
 
-// Skip players without units and omit the echo to the player's own machine.
-// Preparing controls clears the dry-fire flags it reports.
+// Queues controls for the players in the mask in each client's view except the player's own.
+// Skips players without units. Preparing controls clears the dry-fire flags it reports.
 // @retail 0x69a00
 void simulation_world_distribute_player_controls(c_simulation_world_state *world, dword mask, const byte *input)
 {
@@ -362,6 +363,7 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
 {
 	if (controller->control_mode != _control_local_client && controller->control_mode != _control_send_only)
 	{
+		// The local action loses the same precision as a transmitted one.
 		byte buffer[sizeof(s_player_action)];
 		s_bitstream stream;
 		stream.data = buffer;
@@ -387,6 +389,7 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
 	}
 	else
 	{
+		// The controller keeps the full action even without a host view.
 		c_control_replicator *destination = 0;
 		c_simulation_view *view = 0;
 		s_view_iterator iterator = { k_authority_view_mask, 0 };
@@ -400,6 +403,7 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
 			PLAYER_DATUM_AT(controller->datum_index)->unit_index);
 		s_player_object_motion motion;
 		bool valid = simulation_player_get_motion(controller->datum_index, &motion);
+		// Only a local client sends motion alongside the controls.
 		if (destination)
 		{
 			long index = controller->player_index;

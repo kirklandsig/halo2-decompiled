@@ -1,4 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
+// The sphere test that the visibility query uses to check an item against the view frustums of a visible cluster.
 // Each visible cluster has a separate run of view volumes for each camera.
 
 #include "frustum_set.h"

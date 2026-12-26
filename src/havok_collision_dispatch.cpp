@@ -33,8 +33,9 @@
 // Whether bodies may get swept shapes (type 0x17), which need routines of their own. Nothing turns it off.
 byte g_havok_swept_collision_enabled = true;
 
-// Register alternate shape types before installing handlers. The last registration for a pair wins.
-// Override checks only produce warnings. They are off for the tree and collection agents.
+// Sets up alternate shape types and registers the game's collision agents with the dispatcher.
+// The last registration for a pair wins. Override checks only produce warnings and are off
+// for the tree and collection agents.
 // @retail 0x1c3a40
 void havok_register_collision_agents(s_havok_collision_dispatcher *dispatcher)
 {

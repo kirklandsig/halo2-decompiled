@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* The game's unicode strings, which have 16-bit characters: copying, appending, formatting and conversion to
-   and from ASCII and UTF-8. Also tells which characters are of a certain kind and where a line of text may
-   break. */
+/* The game's Unicode strings, with 16-bit characters. Copies, appends and formats strings and converts
+   between Unicode, ASCII and UTF-8. Text layout uses the escape codes and character classes here to
+   interpret the text and decide where a line may break. */
 
 #include "base_definitions.h"
 #include "unicode_characters.h"
@@ -92,8 +92,8 @@ void unicode_string_copy(word *destination, const word *source, long maximum_cou
 	destination[maximum_count - 1] = 0;
 }
 
-// The limit includes index last_index. The next character is still read if the string continues.
-// Only ASCII letters and e and o with an acute accent change.
+// Changes a string to upper case in place through last_index. Only ASCII letters and e and o with an acute
+// accent change. The next character is still read if the string continues.
 // @retail 0x13fae0
 word *unicode_string_upper(word *string, long last_index)
 {
@@ -150,7 +150,7 @@ void unicode_string_snprintf(word *buffer, long maximum_count, const word *forma
 	buffer[maximum_count - 1] = 0;
 }
 
-// Replace characters outside ASCII with '?'.
+// Converts a Unicode string to ASCII, replacing characters outside ASCII with '?'.
 // @retail 0x13fb90
 void unicode_string_to_ascii(const word *source, char *destination, long maximum_count)
 {
@@ -186,7 +186,8 @@ void unicode_string_to_ascii(const word *source, char *destination, long maximum
 	}
 }
 
-// The caller has already consumed '|'. On an unknown escape return the bar and clear found.
+// Looks up the character or text alignment code that an escape stands for. The caller has already consumed
+// '|'. An unknown escape returns the bar and clears found.
 // @retail 0x13fbd0
 long unicode_escape_character_lookup(word character, bool *found)
 {
@@ -227,7 +228,7 @@ long unicode_escape_character_lookup(word character, bool *found)
 	return result;
 }
 
-// Replace bytes outside ASCII with a hollow square.
+// Converts an ASCII string to Unicode, replacing bytes outside ASCII with a hollow square.
 // @retail 0x13fc90
 void ascii_string_to_unicode(const char *source, word *destination, long maximum_count)
 {
@@ -513,7 +514,8 @@ bool unicode_character_is_private_use(word character)
 	return result;
 }
 
-// Check byte patterns only. Overlong encodings pass and malformed sequences are skipped.
+// Decodes UTF-8 into the game's Unicode string, keeping only the low 16 bits of each character.
+// Checks only the byte patterns, so overlong encodings pass and malformed sequences are skipped.
 // @retail 0x140440
 void utf8_string_to_utf16_string(const char *source, word *destination, long destination_count)
 {

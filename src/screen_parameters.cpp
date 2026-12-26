@@ -7,8 +7,8 @@
 #include "screen_widgets.h"
 #include "screen_parameters.h"
 
-/* The id array holds the saved focus for screen history. Copy it out if the caller supplies
-   a buffer. Otherwise clear all three fields to NONE. */
+/* Sets the opening flags, controllers, channel, window slot and load procedure for a screen.
+   Copies the saved focus out of the id array if the caller supplies a buffer. Otherwise clears it to NONE. */
 // @retail 0x149f49
 void screen_parameters_initialize(s_screen_parameters *message, word type, dword *saved_focus_out, short user_flags,
 	long channel, long window_slot, long load_proc)

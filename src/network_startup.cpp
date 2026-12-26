@@ -97,8 +97,8 @@ static bool network_session_list_initialize(s_network_session_list *session_list
 	return true;
 }
 
-/* Startup marks the subsystems running even if the packet link fails to open.
-   The initialization checks all return true. */
+/* Sets up the packet link, message handlers, channel observer and sessions for parties, joining and matchmaking.
+   Startup marks the subsystems running even if the packet link fails to open. */
 // @retail 0x8d9f0
 void network_create_subsystems(void)
 {
@@ -137,13 +137,14 @@ void network_create_subsystems(void)
 
 		/* the sessions, and then all that works with them */
 		if (sessions_ready &&
-			network_session_initialize(g_network_game_sessions + _network_session_slot_party, _network_session_slot_party, g_network_channel_monitor, g_network_session_list->sessions,
+			network_session_initialize(g_network_game_sessions + _network_session_slot_party, _network_session_slot_party, g_network_channel_monitor, g_network_session_list,
 				_network_session_kind_party, _session_key_party, g_network_out_of_band_sender) &&
-			network_session_initialize(g_network_game_sessions + _network_session_slot_joining, _network_session_slot_joining, g_network_channel_monitor, g_network_session_list->sessions,
+			network_session_initialize(g_network_game_sessions + _network_session_slot_joining, _network_session_slot_joining, g_network_channel_monitor, g_network_session_list,
 				_network_session_kind_party, _session_key_joining, g_network_out_of_band_sender) &&
-			network_session_initialize(g_network_game_sessions + _network_session_slot_match, _network_session_slot_match, g_network_channel_monitor, g_network_session_list->sessions,
+			network_session_initialize(g_network_game_sessions + _network_session_slot_match, _network_session_slot_match, g_network_channel_monitor, g_network_session_list,
 				_network_session_kind_match, _session_key_match, g_network_out_of_band_sender))
 		{
+			// System Link and online searches share one results list.
 			g_network_link_globals.link = g_network_packet_transport;
 			memset(&g_online_search_globals, 0, (long)sizeof(g_online_search_globals));
 			memset(&g_session_search_globals, 0, sizeof(g_session_search_globals));
@@ -164,10 +165,12 @@ void network_create_subsystems(void)
 				if (bandwidth_estimate_initialize(g_network_channel_monitor,
 					(s_estimate_configuration *)&g_network_configuration.sample_trim_fraction))
 				{
+					// Losing the connection notifies both the packet link and the sessions.
 					transport_register_transition_functions((transport_transition_function)network_link_on_transport_startup,
 						(transport_transition_function)network_link_on_transport_shutdown, NULL, NULL);
 					online_tasks_initialize();
 					transport_register_transition_functions(NULL, (transport_transition_function)network_sessions_on_link_lost, NULL, NULL);
+					// The recent players list starts empty if loading fails.
 					if (!player_configuration_cache_load())
 						player_configuration_cache_reset();
 					g_player_configuration_cache_save_time = GetTickCount();

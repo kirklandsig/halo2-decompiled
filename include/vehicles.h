@@ -22,7 +22,7 @@ bool __fastcall vehicle_has_active_controls(long vehicle_index);
 
 /* Resets the contact to world up, default material and no compression. A miss leaves its velocity
    and contact handle unchanged. A hit copies the surface velocity, normal and material and clears
-   the handle. Compression is the radius minus result->fraction, clamped to 0.001 through radius in world units. */
+   the handle. Compression is the radius minus result->distance, clamped to 0.001 through radius in world units. */
 void __fastcall vehicle_apply_contact_result(
 	s_vehicle_physics_state *state, long contact_index, s_query_batch_result const *result);
 

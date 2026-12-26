@@ -7,6 +7,7 @@
 #include "contact_volume_slots.h"
 #include "observed_query_volume.h"
 #include "layout_checks.h"
+#include "physics_allocator.h"
 
 struct c_contact_query_transform_info;
 
@@ -42,7 +43,7 @@ public:
 	virtual ~c_contact_query_transform_volume_words_view();
 	CONTACT_VOLUME_SLOTS
 
-	REFERENCED_NEW_WITH_RELEASE(k_havok_volume_allocation_tag, s_havok_volume_allocation_header, havok_query_volume_free_block)
+	REFERENCED_NEW_WITH_RELEASE(k_havok_volume_allocation_tag, s_havok_block_header, havok_query_volume_free_block)
 
 	char placed_shape[0xc0 - 0x54]; // The kind, bounds and transform of c_havok_placed_query_shape.
 	havok_volume_words bodies; // Each word holds a body pointer. Queries visit the last entry first.

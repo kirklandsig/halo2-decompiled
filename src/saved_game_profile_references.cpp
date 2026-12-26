@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* The retained list keeps one record per signed-in slot with a file index. Slots with NONE have no record.
-   Removing a file index moves the last record into its place, so the order can change. */
+/* Player slots and the file cache remove old profile indices from the retained list when a profile changes.
+   Each signed-in slot with a file index has one record. Removal moves the last record into its place. */
 
 #include "base_definitions.h"
 #include "saved_game_storage.h"

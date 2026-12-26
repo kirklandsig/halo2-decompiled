@@ -282,8 +282,9 @@ static __forceinline void network_memory_track(void *block, long size)
 	g_network_memory_size += size;
 }
 
-// The shared stage supports a connection to each other machine, with simulation replication. A campaign on this
-// machine has one connection and one simulation view without the extra tables and views for replication.
+// Allocates the connections, streams, simulation views and network heap for the current memory stage.
+// The shared stage supports a connection to each other machine and simulation replication.
+// A campaign on this machine has one connection and one simulation view without the extra replication storage.
 // @retail 0x81780
 void __stdcall network_memory_initialize(long stage)
 {

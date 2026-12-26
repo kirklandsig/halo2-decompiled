@@ -1,10 +1,12 @@
 // @flags /O2 /Gr
 // Constructs the collision shapes that lie inside a physics model's tag data and connects them to each other,
 // finds the material of a rigid body, and reports what enters and leaves the model's phantom shapes.
+// Start at physics_model_construct_shapes, at the end.
 #include "base_definitions.h"
 #include "havok_shape_type_names.h"
 #include "havok_object_base.h"
 #include "havok_tree_shape.h"
+#include "havok_counted_tree.h"
 #include "havok_tree_shape_key_queries.h"
 #include "havok_reference.h"
 #include "physics_part_tables.h"
@@ -28,7 +30,6 @@ enum
 	_contact_body_rigid_body = 1
 };
 
-#define k_physics_model_material_size 12
 #define k_physics_model_sphere_set_size 0xb0
 #define k_physics_model_box_size 0x90
 #define k_physics_model_box_transform_offset 0x40
@@ -289,11 +290,11 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 	short model_material_index = shape_materials->material_index;
 	if (model_material_index != NONE)
 	{
-		long *material_entry = (long *)(definition->materials.address + model_material_index * k_physics_model_material_size);
-		result = material_entry[1];
+		s_physics_model_material *material_entry = &definition->materials[model_material_index];
+		result = material_entry->global_key;
 		if (!global_material_get_by_key(result))
 		{
-			result = material_entry[0];
+			result = material_entry->key;
 		}
 	}
 	*material_index = shape_materials->surface_material_index;
@@ -460,7 +461,7 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 		}
 	}
 
-	// Construct shape trees, connecting each to its shape list and its 16-byte-aligned slice of tree code.
+	// Each tree uses one shape list and a slice of tree code aligned to 16 bytes.
 	long code_offset = 0;
 	for (long i = 0; i < definition->shape_trees.count; i++)
 	{
@@ -474,10 +475,9 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 		{
 			s_physics_model_shape_key key = tree->child_key;
 			byte *list = definition->shape_lists.address + key.index * (long)sizeof(c_physics_model_shape_list);
-			byte *code = definition->tree_code + code_offset;
+			c_havok_counted_tree *code = (c_havok_counted_tree *)(definition->tree_code + code_offset);
 			new (tree) c_physics_model_shape_tree(list, code);
-			// Round the length stored at 0x20 up to a multiple of 16 for the next tree.
-			code_offset += (*(long *)(code + 0x20) + k_tree_code_alignment_mask) & ~k_tree_code_alignment_mask;
+			code_offset += (code->size + k_tree_code_alignment_mask) & ~k_tree_code_alignment_mask;
 		}
 	}
 

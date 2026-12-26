@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Assault timers and speakers, pathfinding owners, animation fallbacks and pooled reference lists.
+// The AI's group assault and its callouts, the pathfinding owners of placed scenery and machines,
+// weapon type lookups in animation graphs and pooled lists of keyed references.
+// For the assault, start at ai_assault_update.
 
 #include "cluster_reference_lists.h"
 #include "ai_assault_and_references.h"
@@ -86,9 +88,9 @@ __forceinline long path_count_placed_objects(s_path_object_counts const *counts)
 	return (word)(counts->scenery_count + counts->machine_count);
 }
 
-// Reserve slots in scenario order for scenery, machines and BSP instances.
-// Missing objects leave holes. The return value includes slots beyond the buffer.
-// An out-of-range slot ends the walk for that object type.
+// Fills objects with the indices of placed scenery, then machines, each in scenario order.
+// Missing objects and BSP instances have slots set to NONE. Returns the slot count even if it exceeds
+// maximum_count. An out-of-range slot ends the walk for that object type.
 // @retail 0x2960e0
 long path_collect_placed_objects(s_path_object_counts *counts, long *objects, long maximum_count)
 {
@@ -140,8 +142,9 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 	return counts->scenery_count + counts->machine_count + instance_count;
 }
 
-// Try the exact names first, then each combination of wildcards. The caller keeps
-// the output names between calls because the iterator reuses cached matches.
+// Returns the next matching weapon type in the animation graph, or NULL at the end.
+// Tries exact names before wildcards. The caller keeps the output names between calls because
+// the iterator reuses cached matches for the mode and weapon class.
 // @retail 0x2963f0
 s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *iterator, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)
@@ -266,7 +269,8 @@ void ai_assault_reset(void)
 	while (speaker < k_assault_speaker_count);
 }
 
-// Add the list header to the payload. Only a total of 32 bytes gets 32-byte alignment.
+// Creates a pool for reference lists. Each record holds a list header followed by size bytes of payload.
+// Only records whose total size equals k_aligned_reference_size get the extra alignment.
 // @retail 0x296270
 s_record_pool *reference_list_create_pool(char const *name, long size, long maximum_count)
 {
@@ -316,8 +320,8 @@ void ai_assault_schedule_dialogue(bool ending_assault);
 
 #define ASSAULT_STATE ((s_ai_assault_state *)g_ai_assault_state)
 
-// Three counted casualties start an assault. A gap of more than ten seconds resets the count.
-// The AI globals tag limits the assault's duration and how long its members can lose sight of their targets.
+// Starts and ends the group assault and delivers its callouts. A run of casualties starts the assault.
+// The AI globals tag limits its duration and how long its members can lose sight of their targets.
 // Read the shared state at each use so the compiler reloads it across dialogue calls.
 // @retail 0x2959c0
 void ai_assault_update()
@@ -491,8 +495,9 @@ __forceinline short ai_assault_find_score(real const *scores, real cutoff)
 	return NONE;
 }
 
-// Favor nearby targets. At the end of the assault, give a bonus for targets
-// outside the perceived and just-lost states.
+// Picks eligible actors to announce the start or end of the assault and staggers their calls.
+// Favors nearby targets. At the end of the assault, targets outside the perceived and just-lost
+// states earn a bonus.
 // @retail 0x295bd0
 void ai_assault_schedule_dialogue(bool ending_assault)
 {
@@ -618,6 +623,7 @@ struct s_path_object_placement
 // object_transforms.cpp.
 inline void object_refresh_cluster_record(long object_index);
 
+// Binds placed scenery and machines to the BSP's pathfinding data according to their obstacle policies.
 // Rebinding clears the old owner. A previously set skip flag survives the change of BSP.
 // @retail 0x295e60
 void path_bind_objects_to_bsp(short bsp_index)

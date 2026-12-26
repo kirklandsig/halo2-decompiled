@@ -10,9 +10,9 @@ static __forceinline __m128 scale_joint_axis(float factor, __m128 const &axis)
 	return _mm_mul_ps(_mm_shuffle_ps(scalar, scalar, 0), axis);
 }
 
-// The two twist axes give the cone cosine. A's twist axis and B's plane axis give the plane sine.
-// The cone's upper bound of 100 leaves only the lower limit active.
-// Skip a limit when the cross product is too small to give a stable rotation axis.
+// Adds the ragdoll joint's cone and plane limits on swing to the solver. The two twist axes give the cone
+// cosine, which has only a lower limit. A's twist axis and B's plane axis give the plane sine.
+// The solver skips a limit when the cross product is too small to give a stable rotation axis.
 // @retail 0x312e00
 void c_havok_ragdoll::build_swing_limits(__m128 const &twist, __m128 const &cone, __m128 const &plane,
 	s_havok_solver_input const *input, s_havok_solver_output *output) const

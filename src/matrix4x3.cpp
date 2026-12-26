@@ -207,7 +207,7 @@ void matrix4x3_rotation_between_vectors(
 	}
 }
 
-// The angles are yaw, pitch and roll in radians. The rotation applies them in that order.
+// Builds a rotation matrix from yaw, pitch and roll in radians, applied in that order.
 // @retail 0x141ce0
 void matrix4x3_from_euler_angles(
 	real yaw,
@@ -704,10 +704,9 @@ void square_matrix_multiply_vector(
 	}
 }
 
-// Rotation leaves the constant lighting coefficient unchanged. Band 1 uses a 3 by 3 matrix.
-// Orders above 2 add a 5 by 5 matrix for band 2, and orders above 3 add a 7 by 7 matrix for band 3.
-// The renderer rotates each color separately, with nine coefficients per color at order 3.
-// Use separate input and output arrays.
+// Rotates the spherical harmonic coefficients of the lighting, one band at a time.
+// The constant coefficient stays unchanged. The renderer rotates each color separately.
+// The input and output arrays must be separate.
 // @retail 0x143600
 real *spherical_harmonics_rotate(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {
@@ -824,6 +823,7 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		real s21 = sqrtf(21.0f);
 		real s21_s35 = s21 * s35;
 		real s105_s35_s2 = s105 * s35_s2;
+		// The first cubic row needs only the axes' horizontal components.
 		real r3_r1 = r3 * r1;
 		real r3_r1_r6 = r3_r1 * r6;
 		real r4_r1 = r4 * r1;
@@ -862,6 +862,7 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		real r4_r4_r1 = r4_r4 * r1;
 		real r0_r0_r1 = r0_r0 * r1;
 		real r3_r3_r1 = r3_r3 * r1;
+		// The xyz row brings in the vertical components.
 		real r4_r2 = r4 * r2;
 		real r5_r0 = r5 * r0;
 		real r3_r2 = r3 * r2;
@@ -885,6 +886,7 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		real r5_r5_s105 = r5_r5 * s105;
 		real r2_r2_s105 = r2_r2 * s105;
 		real s7_s2 = s7 * s2;
+		// The middle row shares these products with z(x^2 - y^2).
 		real s35_r5 = s35 * r5;
 		real s35_r5_r1_r1 = s35_r5 * r1_r1;
 		real s7_s2_s35 = s7_s2 * s35;
@@ -927,6 +929,7 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		real s35_r0_r0_r2 = s35 * r0_r0 * r2;
 		real s35_r1_r1_r2 = s35 * r1_r1 * r2;
 		real r4_r1_r5 = r4_r1 * r5;
+		// The last cubic row also uses only horizontal components.
 		real r4_r0_r1 = r4_r0 * r1;
 		real r4_r4_r3 = r4_r4 * r3;
 		real r0_r0_r3 = r0_r0 * r3;

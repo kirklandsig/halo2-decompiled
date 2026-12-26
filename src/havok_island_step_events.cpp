@@ -8,7 +8,7 @@ class c_havok_island_step_observer
 {
 public:
 	virtual void slot0(void *first, void *second) = 0;
-	virtual void slot1(void *island, void *step_timing) = 0;
+	virtual void on_island_step(void *island, void *step_timing) = 0;
 };
 
 struct s_havok_island_observer_list
@@ -35,7 +35,7 @@ void __cdecl havok_island_notify_post_integration(s_havok_island_event_world *wo
 		c_havok_island_step_observer *listener = listeners.data[listener_index];
 		if (listener)
 		{
-			listener->slot1(island, step_timing);
+			listener->on_island_step(island, step_timing);
 		}
 	}
 	for (int slot_index = listeners.size - 1; slot_index >= 0; slot_index--)
@@ -61,7 +61,7 @@ void __cdecl havok_island_notify_post_collision(s_havok_island_event_world *worl
 		c_havok_island_step_observer *listener = listeners.data[listener_index];
 		if (listener)
 		{
-			listener->slot1(island, step_timing);
+			listener->on_island_step(island, step_timing);
 		}
 	}
 	for (int slot_index = listeners.size - 1; slot_index >= 0; slot_index--)

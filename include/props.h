@@ -239,7 +239,7 @@ struct s_prop_tracking_view
 	long unreachable_time; /* Tick of the failed approach, NONE when clear. */
 	real enemy_attention;
 	real weighted_damage_taken;
-	real unknown5c;
+	real unknown5c; /* Set to zero when tracking starts, never read. */
 	real strength_advantage;
 	bool is_approaching;
 	byte unknown65;

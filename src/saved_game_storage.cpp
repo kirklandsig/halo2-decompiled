@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* Saved game storage keeps the hard disk listing current and supplies the file names,
-   localized labels and dashboard image used when saving games. */
+/* Saved game storage initializes the save system, refreshes the hard disk listing and handles synchronous writes.
+   It supplies the file names, localized labels and dashboard image used when saving games.
+   Start at saved_game_storage_initialize and saved_game_storage_update near the top. */
 
 #include "string_handles.h"
 #include "saved_game_variant_types.h"
@@ -27,7 +28,7 @@ s_saved_game_storage_globals g_saved_game_storage_globals;
 
 s_saved_game_initialization_state g_saved_game_storage_initialization;
 
-// Prepare the directory named in the hdmu.map path and remember the language for new saves.
+// Initializes saved game storage for the current language and prepares the directory named in the hdmu.map path.
 // The hard disk save directories themselves use the drive letter from memory_unit_get_drive_letter.
 // @retail 0x215690
 void saved_game_storage_initialize(void)
@@ -48,8 +49,8 @@ void saved_game_storage_initialize(void)
 	g_saved_game_storage_globals.language = get_current_language();
 }
 
-// A new cache starts with an empty location table and requests a disk scan.
-// Leave the request pending until the cache is available.
+// Refreshes the hard disk save listing when a disk scan is requested.
+// The request stays pending until the cache is available.
 // @retail 0x215790
 void saved_game_storage_update(void)
 {
@@ -62,9 +63,9 @@ void saved_game_storage_update(void)
 	}
 }
 
-/* Keeps sound running while waiting for a queued write. Only a completed, unsuccessful task
-   updates last_error. A failure to queue the write leaves the previous error in place.
-   A rename deletes the old save before writing the new data. */
+/* Queues a saved file write and keeps sound running while it waits for the result.
+   Only a completed, unsuccessful task updates last_error. A failure to queue leaves the previous error in place.
+   A rename tries to delete the old save before writing the new data. */
 // @retail 0x216240
 bool saved_game_file_write_synchronous(long file_index, void *buffer, long size, wchar_t *display_name)
 {

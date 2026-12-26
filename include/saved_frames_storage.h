@@ -22,10 +22,10 @@ struct s_saved_view_effects
 	long flash_blend_mode;  /* e_screen_flash_blend */
 	real flash_amount;  /* flash strength from 0 to 1 */
 	color4f flash_color;
-	long unknown1c;
+	long unknown1c;  /* The renderer clears this and never reads it. */
 	byte unknown20[4];
 	s_exposure_state *exposure;  /* or NULL */
-	bool unknown28;
+	byte unused_effect_flag;  /* Always clear and never tested. */
 	byte unknown29[3];
 };
 CHECK_SIZE(s_saved_view_effects, 0x2c);
@@ -35,8 +35,8 @@ struct s_saved_frame_view
 {
 	short index;  /* player index, or NONE for a shared view */
 	short mode;  /* e_view_mode */
-	word unknown04;
-	byte flag06;
+	word unknown04;  /* World views store NONE here. No pass reads it. */
+	byte unused_view_flag;  /* Always clear and never tested. */
 	bool scaled;  /* enables viewport scaling */
 	short clears_target;  /* nonzero requests a clear when the view is activated */
 	byte unknown0a[2];

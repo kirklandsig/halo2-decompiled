@@ -7,7 +7,8 @@
 #include "ui_definition_lookups.h"
 #include "settings_and_options_screens.h"
 
-/* The range index is the icon's bitmap frame. A result of NONE clears the item's range flag.
+/* Sets the item's range to the first one that contains the player's level. Its index selects the icon's
+   bitmap frame. If no range contains the level, the item loses its range flag.
    This function is compiled separately to match the original's code. */
 // @retail 0x2b01a2
 void widget_item_set_value_range(long player_level, s_widget_item *item)

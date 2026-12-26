@@ -46,9 +46,9 @@ PRIVATE __forceinline real havok_body_get_mass(s_mass_owner const *body)
 	return mass;
 }
 
-// Both outputs multiply inverse mass and inverse inertia. Only A's scale can decrease,
-// even when A is the heavier body. A mass below 0.001 or an A/B ratio at or below 0.001
-// leaves both scales at one.
+// Computes the contact's inverse mass and inverse inertia scales from the ratio of the bodies' masses.
+// Only A's scale can decrease, even when A is the heavier body. Both scales stay at one when either
+// mass or the ratio of A's mass to B's is too small.
 // @retail 0x181ee0
 void __cdecl havok_contact_compute_mass_scales(s_mass_owner const *body_a, s_mass_owner const *body_b, real *scale_a, real *scale_b)
 {

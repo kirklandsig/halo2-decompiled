@@ -9,7 +9,7 @@
 #include "fixed_hash_table.h"
 #include "fixed_hash_table_layout.h"
 
-// The nodes start just past the last bucket. Link them in reverse order.
+// Empties the table and puts every node on the free list in reverse order.
 // @retail 0x13e210
 void hash_table_initialize(hash_table *table)
 {
@@ -55,7 +55,7 @@ hash_table *fixed_hash_table_allocate(const char *name, long data_size, long buc
 	return table;
 }
 
-// Copies the data but keeps the key itself.
+// Adds a copy of the data under the supplied key, keeping the key pointer itself.
 // A duplicate key hides the older entry until the new one is removed. A full table rejects the insert.
 // @retail 0x13e270
 bool hash_table_insert_copy(hash_table *table, void *key, const void *data)

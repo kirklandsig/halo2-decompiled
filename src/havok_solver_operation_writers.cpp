@@ -28,8 +28,8 @@ s_havok_solver_linear_term *s_havok_solver_linear_term::offset(long index)
 	return this + index;
 }
 
-// A contact modifier uses the same six-word header as a joint.
-// Its result address and result stride are both zero.
+// Starts a contact modifier with both bodies and the current solver terms.
+// It uses the joint header with no result destination or stride.
 // @retail 0x31f5e0
 void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair const *pair, s_havok_contact_operation_cursors *output)
 {
@@ -45,8 +45,8 @@ void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair c
 	output->ops = ops + 6;
 }
 
-// The callback record includes an eight-byte header and must fit in 255 bytes.
-// The caller fills in the returned argument space.
+// Appends a callback to the solver's operation stream and returns space for the caller to fill in its arguments.
+// The entire record, including the eight-byte header, must fit in 255 bytes.
 // @retail 0x320290
 void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, long payload_bytes,
 	void const *input, s_havok_contact_operation_cursors *output)
@@ -59,8 +59,8 @@ void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, lon
 	return payload;
 }
 
-// Each linear row occupies three vectors. Count back from the next free row and replace
-// its correction with (target length - measured distance) times the solver's error scale.
+// Scales the spring length error and writes it into an earlier linear constraint row.
+// The row count runs backward from the next free row. The error is the rest length minus the measured distance.
 // @retail 0x31e740
 void __cdecl havok_solver_set_spring_error(float length_error, __m128 const *solver_input, s_havok_joint_operation_cursors const *output, long rows_back)
 {

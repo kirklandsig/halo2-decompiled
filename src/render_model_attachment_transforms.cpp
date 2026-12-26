@@ -19,9 +19,10 @@
 
 PRIVATE inline s_render_model_tag_view *render_model_view_get(long render_model_index)
 {
-	return (s_render_model_tag_view *)g_tag_instances[render_model_index & k_model_tag_index_mask].bytes;
+	return (s_render_model_tag_view *)g_tag_instances[render_model_index & k_tag_index_mask].bytes;
 }
 
+// Gets the index of the render model's marker group with the given name, or NONE.
 // Empty and missing names never select a group.
 // @retail 0x1d8f00
 long render_model_marker_group_index(long render_model_index, long marker_name)
@@ -150,7 +151,7 @@ PRIVATE __forceinline long render_model_place_visible_markers(long marker_group_
 	return placed_count;
 }
 
-// Returns the number of visible markers written, up to count.
+// Places the group's visible markers on the supplied node matrices and returns the number written, up to count.
 // @retail 0x1d8f50
 long render_model_get_group_markers(long marker_group_index, long render_model_index, byte const *region_permutations,
 	long const *node_remapping, transform4x3f const *node_matrices, bool mirrored, s_object_marker *markers, long count)
@@ -159,7 +160,8 @@ long render_model_get_group_markers(long marker_group_index, long render_model_i
 		node_remapping, node_matrices, mirrored, markers, count);
 }
 
-/* Look up the group by name. Neither the model's node count nor the capacity of the matrix array limits the lookup.
+/* Finds the marker group by name and places its visible markers as render_model_get_group_markers does.
+   Neither the model's node count nor the capacity of the matrix array limits the lookup.
    The parameters are read through pointers to match the original's code. */
 // @retail 0x1d90b0
 short render_model_get_named_markers(long render_model_index, long marker_name, byte const *region_permutations, long model_node_count,

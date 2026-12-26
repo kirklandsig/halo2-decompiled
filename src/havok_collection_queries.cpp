@@ -361,8 +361,8 @@ public:
 	void *target;
 };
 
-// The caller supplies the collection second. Test it first and swap each reported pair back.
-// The caller's early_out does not stop the query.
+// Tests for penetrations when the caller supplies the collection second. Tests the collection
+// first and swaps each reported pair back. The caller's early_out does not stop the query.
 // @retail 0x2ec310
 void __cdecl havok_collection_query_penetrations_swapped(s_havok_collection_query_side const *other_body, s_havok_collection_query_side const *collection_body, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector)
 {
@@ -370,7 +370,8 @@ void __cdecl havok_collection_query_penetrations_swapped(s_havok_collection_quer
 	havok_collection_query_penetrations(collection_body, other_body, input, (s_havok_early_out_collector *)&swapped);
 }
 
-// The caller supplies the collection second. Test it first and flip each hit back to the caller's order.
+// Finds closest points when the caller supplies the collection second. Tests the collection
+// first and flips each hit back to the caller's order.
 // @retail 0x2ec370
 void __cdecl havok_collection_query_closest_points_swapped(s_havok_collection_query_side const *other_body, s_havok_collection_query_side const *collection_body, s_havok_collection_query_input const *input, void *collector)
 {

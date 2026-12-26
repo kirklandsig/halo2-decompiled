@@ -167,6 +167,7 @@ struct s_online_message_entry
 	long context_high;
 	long sent_time_low; /* Low half of the FILETIME used to answer invitations. */
 	long sent_time_high;
+	/* The inbox keeps both shorts from the summary but never interprets them. */
 	short unknown38;
 	short unknown3a;
 	byte unknown3c[4];

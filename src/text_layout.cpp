@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The style of the text that is drawn next (font, colors, shadow, justification and tab stops) and the layout
    of text: splitting it into lines, placing each character and measuring the result. The drawing itself is
-   done by a callback, which gets one character at a time. */
+   done by a callback, which gets one character at a time. Start at text_layout_lines, near the end. */
 
 #include "base_definitions.h"
 #include "font_prediction_argument.h"
@@ -72,8 +72,9 @@ void __stdcall text_measure_add_glyph(long iterator, long font, long character, 
 	}
 }
 
-// ink_bounds encloses the visible glyphs. If none show, its left and top stay at SHRT_MAX and its
-// right and bottom at SHRT_MIN. line_bounds is the one-pixel-wide cursor at the final pen position.
+// Measures decoded characters laid out in a rectangle. ink_bounds encloses the visible glyphs.
+// If none show, its left and top stay at SHRT_MAX and its right and bottom at SHRT_MIN.
+// line_bounds is the one-pixel-wide cursor at the final pen position.
 // @retail 0x13ea60
 void text_measure_characters(short_rectangle2d const *bounds, short_rectangle2d *ink_bounds,
 	short_rectangle2d *line_bounds, dword const *text, real scale)
@@ -431,6 +432,7 @@ static __forceinline void unicode_string_to_characters(long maximum_count, word 
 	}
 }
 
+// Requests missing glyphs and checks whether the string's glyphs are ready to draw.
 // Checks up to 2047 decoded characters. Returns true if font_get returns no header.
 // @retail 0x13ee20
 bool text_string_is_ready(word const *string, long font)

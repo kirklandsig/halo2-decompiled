@@ -54,6 +54,7 @@ void cutscene_draw_subtitle(void)
 			short_rectangle2d bounds;
 			short_rectangle2d top_bar;
 			short_rectangle2d bottom_bar;
+			// Keep subtitles clear of the bars and screen edges.
 			cutscene_letterbox_get_rectangles(&bounds, &top_bar, &bottom_bar);
 			if (bounds.left <= k_subtitle_area_left)
 			{
@@ -71,6 +72,7 @@ void cutscene_draw_subtitle(void)
 			{
 				bounds.bottom = k_subtitle_area_bottom;
 			}
+			// Measure how many lines the translated subtitle needs.
 			long string_handle = subtitle->string_handle;
 			bool is_ready = false;
 			word text[k_localized_text_capacity];
@@ -97,6 +99,7 @@ void cutscene_draw_subtitle(void)
 				color4f color;
 				color.alpha = display_text_get_alpha(subtitle);
 				localized_text_copy(scenario->subtitle_strings_index, string_handle, text);
+				// The shadow falls below and to the right.
 				short_rectangle2d shadow_bounds;
 				shadow_bounds.left = bounds.left + k_subtitle_shadow_offset_x;
 				shadow_bounds.right = bounds.right + k_subtitle_shadow_offset_x;

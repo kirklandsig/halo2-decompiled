@@ -121,6 +121,7 @@ long __stdcall object_cached_state_acquire(long object_index)
 		long acquired;
 		if (cache_index == NONE)
 		{
+			// When several slots tie for oldest, the first gets reused.
 			real oldest = -k_real_max;
 			long index = data_datum_index(g_object_lighting_cache_pool,
 				record_pool_get_next_used_index(g_object_lighting_cache_pool, 0));
@@ -154,6 +155,7 @@ long __stdcall object_cached_state_acquire(long object_index)
 		s_object_drawing_state *state = OBJECT_RENDER_STATE_AT(result);
 		if (initialize)
 		{
+			// The new owner starts without a light sample.
 			state->object_index = object_index;
 			state->last_sample_frame = NONE;
 			state->last_drawn_frame = NONE;
@@ -163,6 +165,7 @@ long __stdcall object_cached_state_acquire(long object_index)
 			state->inputs.object_index = object_index;
 			state->inputs.read_function_value = object_get_function_value_or_zero;
 			*(long *)state->detail_levels = NONE;  // all four
+			// Every view starts with the same model permutations.
 			long region_count;
 			byte *permutations;
 			object_get_region_arrays(object_index, &region_count, &permutations, NULL, NULL);

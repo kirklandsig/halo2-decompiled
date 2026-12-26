@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Where sounds play: the callbacks that keep a sound on its object or around the listener, the locations of
-   looping sounds and the clusters within earshot. Also moves a unit's animation with the sounds it makes.
-   The callback tables are in sound_source_callbacks.cpp. */
+   looping sounds and the clusters within earshot. The callback tables are in sound_source_callbacks.cpp.
+   For the animation of a unit making a sound, start at sound_animation_follow_time. */
 
 #include "looping_sound_tag_lookup.h"
 #include "base_definitions.h"
@@ -136,7 +136,7 @@ bool __stdcall sound_source_update_directional(long object_index, long tag_index
 		{
 			location->flags |= (long)_sound_location_ambient_flag;
 			location->spatial.velocity = *g_real_math_zero_vector3d;
-			location->spatial.position = *(point3f *)g_real_math_forward3d;
+			location->spatial.position = g_real_math_forward3d->xyz;
 			vector3d_rotate_about_axis((vector3f *)&location->spatial.position, g_real_math_up3d,
 				(real)sin(placement->angle), (real)cos(placement->angle));
 			result = true;
@@ -193,7 +193,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 							short listener_cluster_index = camera->cluster_index;
 							if (listener_cluster_index != NONE)
 							{
-								s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
+								s_structure_bsp_tag *bsp = g_loaded_level_section;
 								long audibility_index = sound_find_door_by_portal_reference(bsp, machine->first_portal_reference);
 								if (audibility_index != NONE)
 								{
@@ -201,7 +201,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 									if (door_side != NONE)
 									{
 										// Each portal starts with the back and front cluster indices.
-										object_location.cluster_index = bsp->portals[
+										object_location.cluster_index = ((short const *)bsp->portals)[
 											door_side + (long)k_portal_stride_in_shorts *
 											bsp->portal_references->portal_indices[(word)machine->first_portal_reference]];
 									}
@@ -313,7 +313,8 @@ void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_i
 	}
 }
 
-// Samples the unit's overlay weight at 30 samples per second. The animation curves take seconds directly.
+// Moves the unit's animation to the given time in the sound. Samples the overlay weight at 30 samples
+// per second and applies the animation curves using the time in seconds.
 // @retail 0x18c720
 void sound_animation_follow_time(long tag_index, long object_index, long pitch_range_index, long permutation_index, real playback_time)
 {
@@ -341,8 +342,8 @@ void sound_animation_follow_time(long tag_index, long object_index, long pitch_r
 	}
 }
 
-// The voice supplies a permutation address. Subtract the first permutation of its pitch range
-// to get the index within that range. The playback time is a float in seconds passed as bits.
+// Keeps the unit's animation in time with the playing voice. The voice supplies the address of the
+// permutation and the bits of a floating-point playback time in seconds.
 // @retail 0x18c6a0
 void __stdcall sound_source_on_voice_update(long object_index, long marker_address, long tag_index,
 	long pitch_range_index, long permutation_address, long playback_time_bits)
@@ -361,8 +362,8 @@ void __stdcall sound_source_on_voice_update(long object_index, long marker_addre
 
 /* The pragma keeps the calls below out of line, to match the original's code. */
 #pragma inline_depth(0)
-// Active impulse slots use source_index as a unit index and measure playback time from the starting
-// game tick. Free the slot when the unit is gone or more than ten ticks have passed since the sound ended.
+// Updates unit animations for active impulse sounds, measuring playback time from the starting game tick.
+// Frees the slot when the unit is gone or more than ten ticks have passed since the sound ended.
 // @retail 0x18bf90
 void sound_impulse_update_unit_animations(void)
 {
@@ -399,7 +400,7 @@ dword g_sound_audible_clusters[k_maximum_clusters / 32];
 // @retail 0x18cb10
 void sound_audible_clusters_update(void)
 {
-	s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
+	s_structure_bsp_tag *bsp = g_loaded_level_section;
 	s_local_camera *listener;
 	long listener_index;
 

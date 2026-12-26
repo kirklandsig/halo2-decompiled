@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Matchmaking probes and scores sessions from the online service. The search widens the level
    range until it finds a suitable match or reaches its limits. The service also lets the game
-   remove a listing or look up a session by ID. */
+   remove a listing or look up a session by ID. Start at session_search_update, at the end. */
 
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
@@ -53,7 +53,7 @@ struct s_search_result
 	bool seen;
 	byte unknown03;
 	long original_index;
-	bool unknown08;                 /* set for each result and never tested here */
+	bool has_listing;               /* set for each result and never tested here */
 	byte unknown09[3];
 	s_online_match_session_info listing;
 	union
@@ -83,6 +83,13 @@ CHECK_OFFSET(s_search_result, probe_flags, 0x74);
 CHECK_OFFSET(s_search_result, details, 0xa4);
 CHECK_OFFSET(s_search_result, probe_time, 0x1f4);
 
+#pragma pack(push, 1)
+struct s_search_team_identity
+{
+	s_message_identity identity;
+};
+#pragma pack(pop)
+
 /* rating_expansion counts levels added to each end of the range. NONE permits any level. */
 struct s_session_search
 {
@@ -109,7 +116,7 @@ struct s_session_search
 	/* the party */
 	long party_size;
 	bool has_team_identity;
-	byte team_identity[sizeof(s_message_identity)];
+	s_search_team_identity team_identity;
 	byte unknown49[3];
 	long average_level;
 	long party_maximum_level;
@@ -134,6 +141,7 @@ struct s_session_search
 	XNKID *seen;
 };
 CHECK_SIZE(s_session_search, 0xa4);
+CHECK_OFFSET(s_session_search, team_identity, 0x3d);
 CHECK_OFFSET(s_session_search, task_index, 0x70);
 CHECK_OFFSET(s_session_search, results, 0x8c);
 CHECK_OFFSET(s_session_search, seen, 0xa0);
@@ -141,7 +149,7 @@ CHECK_OFFSET(s_session_search, seen, 0xa0);
 #define FLOOR(n, floor) ((n) < (floor) ? (floor) : (n))
 #define CEILING(n, ceiling) ((n) > (ceiling) ? (ceiling) : (n))
 
-// Keep byte addressing in the search and scoring loops for the original compiler.
+// The search and scoring loops use byte offsets to match the original's code.
 #define SEARCH_LONG(search, field) (*(long *)((byte *)(search) + offsetof(s_session_search, field)))
 #define SEARCH_FLAG(search, field) (*(bool *)((byte *)(search) + offsetof(s_session_search, field)))
 
@@ -395,7 +403,7 @@ void session_search_collect_results(s_session_search *search)
 				search->results[result_index].seen =
 					session_search_seen(search, &found_sessions[result_index].session_id);
 				search->results[result_index].is_candidate = !search->results[result_index].seen;
-				search->results[result_index].unknown08 = true;
+				search->results[result_index].has_listing = true;
 				search->results[result_index].original_index = result_index;
 				memcpy(&search->results[result_index].listing, &found_sessions[result_index],
 					sizeof(found_sessions[result_index]));
@@ -485,7 +493,7 @@ void __stdcall session_search_read_probes(s_session_search *search, long probe_k
 								memcpy((byte *)entry + offsetof(s_search_result, details.description),
 									description, sizeof(description));
 								RESULT_HAS_DESCRIPTION(entry) = true;
-								*(long *)((byte *)entry + offsetof(s_search_result, probe_time)) = network_clock_now();
+								entry->probe_time = network_clock_now();
 								entry->received_probe[probe_kind] = true;
 								entry->qos_target_index = NONE;
 							}
@@ -502,7 +510,7 @@ void __stdcall session_search_read_probes(s_session_search *search, long probe_k
 			}
 		}
 
-		// Detach any remaining candidates before releasing the batch.
+		// Remaining candidates lose their target indices when the batch ends.
 		if (complete)
 		{
 			for (long result_index = 0; result_index < k_maximum_match_search_results; result_index++)
@@ -644,14 +652,14 @@ bool __stdcall session_search_result_allowed(s_session_search *search, s_search_
 	if (RESULT_HAS_DESCRIPTION(entry))
 	{
 		long protocol = RESULT_DESCRIPTION_LONG(entry, protocol);
-		// Preserve the order of the two build reads for the original compiler.
+		// The compatible build is read first to match the original's code.
 		long compatible_build = *(volatile long *)((byte *)entry + RESULT_DESCRIPTION_OFFSET(compatible_build));
 		dword build = *(volatile long *)((byte *)entry + RESULT_DESCRIPTION_OFFSET(build));
 		if (!session_search_version_allowed(protocol, build, compatible_build))
 			return false;
 	}
 
-	// Exclude the party's own host when its address is known.
+	// The search excludes the party's own host when its address is known.
 	if (g_transport_globals.initialized && g_transport_globals.started)
 		transport_title_address_update();
 	bool address_valid = g_transport_and_bandwidth_globals.has_own_address;
@@ -659,7 +667,7 @@ bool __stdcall session_search_result_allowed(s_session_search *search, s_search_
 	if (address_valid && memcmp(&address, (byte *)entry + RESULT_LISTING_OFFSET(address), sizeof(address)) == 0)
 		return false;
 
-	// Reject a host that already lists our team.
+	// A host that already lists our team cannot take it again.
 	if (RESULT_HAS_DESCRIPTION(entry) && SEARCH_FLAG(search, matches_teams) != 0)
 	{
 		long group_count = RESULT_DESCRIPTION_LONG(entry, group_count);
@@ -669,7 +677,7 @@ bool __stdcall session_search_result_allowed(s_session_search *search, s_search_
 			{
 				if (memcmp((byte *)entry + RESULT_DESCRIPTION_OFFSET(identities) +
 					group_index * (long)sizeof(s_message_identity),
-					offsetof(s_session_search, team_identity) + (byte *)search, sizeof(s_message_identity)) == 0)
+					&search->team_identity, sizeof(s_message_identity)) == 0)
 					result = false;
 			}
 			if (!result)
@@ -677,7 +685,7 @@ bool __stdcall session_search_result_allowed(s_session_search *search, s_search_
 		}
 	}
 
-	// Check the party size and the host's advertised level range.
+	// The host must accept the party size and fall within the search's level limits.
 	if (!(party_size_mask & (1 << (SEARCH_LONG(search, party_size) - 1))))
 		result = false;
 	if (SEARCH_FLAG(search, has_minimum_level) && minimum_level < SEARCH_LONG(search, minimum_level))
@@ -861,8 +869,7 @@ void __stdcall session_search_start_probes(s_session_search *search, long probe_
 				if (probe_kind == _search_probe_quality)
 				{
 					if (entry->has_latency_measurement &&
-						session_search_elapsed(*(long *)((byte *)entry + offsetof(s_search_result, probe_time))) >
-							g_network_configuration.search_probe_expiry_time)
+						session_search_elapsed(entry->probe_time) > g_network_configuration.search_probe_expiry_time)
 						should_probe = true;
 					should_probe = should_probe && entry->has_initial_reply;
 				}
@@ -935,11 +942,6 @@ end_search:
 	search->state = _session_search_state_ended;
 }
 
-struct s_search_team_identity
-{
-	s_message_identity identity;
-};
-
 static __forceinline long session_search_get_lowest_level(s_matchmaking_hopper *hopper, long maximum_level)
 {
 	return matchmaking_hopper_lowest_matched_level(maximum_level, hopper);
@@ -958,7 +960,7 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 	// The three buffers. The original writes out the calls of the heap for each, and below it uses the place of
 	// hopper_index again for the sizes of the blocks that it gives back.
 	s_matchmaking_hopper *hopper = matchmaking_hopper_get(hopper_index);
-	// Keep the lookup ahead of the heap accesses in the original compiler.
+	// The lookup precedes the heap accesses to match the original's code.
 	_ReadWriteBarrier();
 	search->result_buffer_size = k_maximum_match_search_results * sizeof(s_search_result);
 	{
@@ -1018,7 +1020,7 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 		SEARCH_LONG(search, party_maximum_level) = maximum_level;
 		SEARCH_LONG(search, party_minimum_level) = minimum_level;
 		SEARCH_LONG(search, hopper_index) = *(long volatile *)&hopper_index;
-		// Keep a second pointer for the field reads between calls in the original compiler.
+		// A second pointer supplies the hopper fields between calls to match the original's code.
 		s_matchmaking_hopper *hopper_view = hopper;
 		search->is_party_limited = hopper_view->type == _matchmaking_hopper_type_teams_party_of_team ||
 			hopper_view->type == _matchmaking_hopper_type_players_alone ||
@@ -1042,13 +1044,13 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 		SEARCH_LONG(search, highest_level) = highest;
 		search->maximum_rating_expansion = span;
 
-		// Start at the party's own levels and remember its identity for the team check.
+		// The search starts at the party's own levels and saves its identity for the team check.
 		SEARCH_LONG(search, party_size) = party_size;
 		search->rating_expansion = 0;
 		bool has_team_identity = team_identity != 0;
 		SEARCH_FLAG(search, has_team_identity) = has_team_identity;
 		if (has_team_identity)
-			*(s_search_team_identity *)((byte *)search + offsetof(s_session_search, team_identity)) = *team_identity;
+			search->team_identity = *team_identity;
 		SEARCH_LONG(search, downstream_bandwidth) = downstream_bandwidth;
 		SEARCH_LONG(search, upstream_bandwidth) = upstream_bandwidth;
 
@@ -1060,7 +1062,7 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 		session_search_start_query(search);
 	}
 
-	// Release any successful allocations if one buffer failed.
+	// If one allocation failed, the search releases the other buffers.
 	else
 	{
 		if (search->results)

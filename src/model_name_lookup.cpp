@@ -16,7 +16,7 @@ long model_find_variant(long model_index, string_handle name)
 
 	if (model_index != NONE)
 	{
-		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 
 		if (name == _string_id_none)
 		{
@@ -49,7 +49,7 @@ long model_find_region(long model_index, string_handle name)
 
 	if (model_index != NONE && name != _string_id_none)
 	{
-		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 
 		for (long i = 0; i < model->region_count; i++)
 		{
@@ -72,7 +72,7 @@ long model_region_find_permutation(long region_index, long model_index, string_h
 
 	if (model_index != NONE && region_index != NONE && name != _string_id_none)
 	{
-		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 		s_model_region_mapping *region = &model->region_mappings[region_index];
 
 		for (long i = 0; i < region->permutation_count; i++)

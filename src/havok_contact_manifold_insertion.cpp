@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Each new contact updates a nearby point or asks the owner for an ID. When a fifth point is accepted,
-// the manifold keeps a spread of points across the contact area and returns unused IDs.
+// Havok's convex collision agents use these functions to add, update and clear points in a contact manifold.
+// Start at havok_contact_manifold_insert, below. A new contact updates a nearby point or asks the owner
+// for an ID. A full manifold keeps a spread of points across the contact area and returns unused IDs.
 
 #include "havok_shape_type_names.h"
 #include <xmmintrin.h>
@@ -33,9 +34,9 @@ inline __m128 havok_manifold_cross3(__m128 const &first, __m128 const &second)
 		_mm_mul_ps(_mm_shuffle_ps(first, first, 0xd2), _mm_shuffle_ps(second, second, 0xc9)));
 }
 
-// Selects the point farthest from the first entry and then the point farthest from that one.
-// Next it picks the point farthest from their line and then the point farthest from that choice.
-// Coincident or collinear points can leave fewer than four selections. Returns discarded IDs to the owner.
+// Reduces an overfull manifold to points spread across the contact area and returns discarded IDs to the owner.
+// Picks two widely separated points, then the point farthest from their line and the point farthest from that
+// choice. Coincident or collinear points can leave fewer selections than the manifold holds.
 // @retail 0x302a10
 int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **points, void *body_a, void *body_b, c_havok_manifold_contact_owner *owner)
 {

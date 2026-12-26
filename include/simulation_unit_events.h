@@ -58,6 +58,7 @@ CHECK_SIZE(s_damage_section_response_event_data, 0xc);
 struct s_damage_aftermath_event_data
 {
 	long damage_definition_index;
+	// The sender leaves this zero. No damage calculation reads it.
 	long unknown04; /* cleared on receipt */
 	short attacker_slot_index;
 	union

@@ -1,5 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
-// Press Start can resume an accepted invitation or lead to profile selection and the main menu.
+// The Press Start screen that comes before the main menu. Pressing Start offers to join a game from
+// an accepted invitation or leads to profile selection.
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -133,7 +134,8 @@ bool c_press_start_screen::handle_event(s_widget_event *event)
 	return c_ui_screen::handle_event(event);
 }
 
-// Returning to the title signs everyone out, leaves both sessions and restarts the wait for attract mode.
+// Builds the Press Start screen and connects its button to handle_start. It signs everyone out,
+// leaves both sessions and restarts the wait for attract mode.
 // @retail 0x22f1f7
 void c_press_start_screen::load(void *parameters)
 {
@@ -228,7 +230,8 @@ bool __stdcall press_start_sign_in(long controller_index)
 	return true;
 }
 
-// A recent invitation takes precedence over the normal profile and storage prompts.
+// Handles a press of Start by offering to join a game from a recently accepted invitation.
+// Otherwise, if nobody is signed in, it offers profile selection or a chance to free space on the drive.
 // @retail 0x22f3b5
 void c_press_start_screen::handle_start(s_controller_reference **controller, long *item)
 {

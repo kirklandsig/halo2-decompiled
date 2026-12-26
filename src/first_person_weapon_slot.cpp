@@ -7,6 +7,7 @@
 
 void *g_first_person_users;
 
+// Returns the user's first slot holding the weapon, or NONE if neither does.
 // Inactive slots still count. Passing NONE finds the first empty slot.
 // @retail 0x16658d
 long first_person_user_find_weapon_slot(long user_index, long weapon_index)

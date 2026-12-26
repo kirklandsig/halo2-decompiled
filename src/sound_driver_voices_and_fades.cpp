@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The voices of the sound driver: their buffers and mix bins, position, volumes, obstruction, occlusion and
-   filter. Also the volume fades of the sound classes, which scripts and the game start by the names of the
-   classes. */
+   filter. Also the driver's impulse buffers and the volume fades that scripts and the game start by sound
+   class name. Start at sound_driver_voice_update, at the end, and sound_class_fades_update for the fades. */
 
 #include "pool_storage.h"
 #include "base_definitions.h"
@@ -172,9 +172,9 @@ void sound_driver_create_impulse_buffer(LPDIRECTSOUNDBUFFER *buffer_reference)
 	sound_driver_create_silent_loop(1, 0, buffer_reference);
 }
 
-/* list holds the stream's current settings. If the bins match in order, send only volumes, and
-   nothing if those match too. Stereo can put the same bin in the list twice. A changed duplicate
-   can force a full update. */
+/* Sets the mix bins and volumes of a stream. If the bins match the current list in order, it normally
+   sends only volumes, and nothing if those match too. Stereo can put the same bin in the list twice.
+   A changed duplicate can force a full update. */
 // @retail 0x2215d0
 void s_mixbin_settings::set_on_stream(
 	s_mixbin_list *list,
@@ -248,7 +248,7 @@ set_all:
 	IDirectSoundStream_SetMixBins(stream, &mixbins);
 }
 
-/* The same checks as set_on_stream.
+/* Sets the mix bins and volumes of a buffer with the same checks as set_on_stream.
    The loop sets the set_all flag instead of jumping to the final call, to match the original's code. */
 // @retail 0x2216f0
 void s_mixbin_settings::set_on_buffer(
@@ -615,8 +615,8 @@ short sound_driver_voice_new(
 	return result;
 }
 
-// Limits all four gains to 0 through 1. The first three and the filter settings go to the effect
-// sends at sound_driver_end_frame. Each voice takes the new settings on its next update.
+// Stores the game's volume and filter settings and marks every voice for a full update.
+// The effect sends take the direct, high frequency and reverb gains and the filter settings at sound_driver_end_frame.
 // @retail 0x220fd0
 void sound_driver_set_volumes(s_sound_driver_volumes const *volumes)
 {
