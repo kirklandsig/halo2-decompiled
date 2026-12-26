@@ -31779,3 +31779,14 @@ field	s_weapon_firing_view.unknown18c[4]	switch_target
 field	s_weapon_firing_view.unknown1a0[2]	second_barrel_shot_count
 field	s_weapon_firing_view.unknown244[0]	overheat_effect_index
 field	s_weapon_firing_view.unknown244[4]	last_shot_time
+field	s_session_player_id.unknown1	local_id_fill_1
+field	s_session_player_id.unknown2	local_id_fill_2
+field	s_session_player_id.unknown3	local_id_fill_3
+field	s_session_player_id.unknown4	user_id_high_and_flags
+field	s_session_player.unknown6c	clan_data
+field	s_session_player.unknown99	other_properties
+field	s_copy_header_view.unknown120	build_version
+field	s_game_loop_tick_timer.unknown00	camera_mode_bytes
+field	s_game_loop_tick_timer.unknown08	field_of_view_change
+field	s_game_players_view.unknown00	player_count_bytes
+field	s_object_location_view.unknown00	definition_index_bytes

@@ -1,5 +1,5 @@
-/* The places that a level names for its scripts: flags, to which scripts move players and objects or where an effect
-   appears, and points for the scripted camera. */
+/* Scripts use the scenario's cutscene flags to place objects, players and effects.
+   Camera points tell the scripted camera where to stand and which way to look. */
 
 #ifndef CUTSCENE_POINTS_H
 #define CUTSCENE_POINTS_H
@@ -8,7 +8,9 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* A flag gives a position and a direction. The angles are in radians. */
+enum { k_cutscene_camera_angle_count = 3 };
+
+/* A flag in the scenario gives a world position and a facing direction in radians. */
 struct s_cutscene_flag
 {
 	byte unknown00[0x24];
@@ -19,14 +21,14 @@ struct s_cutscene_flag
 CHECK_SIZE(s_cutscene_flag, 0x38);
 CHECK_OFFSET(s_cutscene_flag, position, 0x24);
 
-/* A point where the scripted camera stands. orientation has the three angles of matrix4x3_from_euler_angles. */
+/* A scenario camera point can also give a position and orientation relative to an object. */
 struct s_cutscene_camera_point
 {
 	short flags;
-	short type;
+	short type; /* e_camera_point_type determines how the camera follows the object */
 	byte unknown04[0x28 - 0x4];
 	point3f position;
-	real orientation[3];
+	real orientation[k_cutscene_camera_angle_count]; /* yaw, pitch and roll in radians */
 };
 CHECK_SIZE(s_cutscene_camera_point, 0x40);
 CHECK_OFFSET(s_cutscene_camera_point, position, 0x28);

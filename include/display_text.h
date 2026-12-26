@@ -1,4 +1,5 @@
-/* The subtitle of a cutscene, a part of its state (s_cutscene_globals). */
+/* The current cutscene subtitle and how it fades from the screen. */
+
 #ifndef DISPLAY_TEXT_H
 #define DISPLAY_TEXT_H
 
@@ -8,9 +9,10 @@
 /* A subtitle fades out in its last seconds. */
 #define k_subtitle_fade_seconds 1.5f
 
+/* The cutscene keeps one subtitle at a time. Its remaining time includes the fade. */
 struct s_display_text
 {
-	long string_handle; /* 0 when there is none */
+	long string_handle; /* entry in the scenario subtitle strings, or 0 for no subtitle */
 	real seconds_left;
 };
 CHECK_SIZE(s_display_text, 8);
