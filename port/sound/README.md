@@ -64,6 +64,9 @@ in `build/port/sound/`.
 `--only music` tests the music and `--only Windows` the Windows parts. The mixer's part runs with the output tests,
 which play the wave files it makes. `--baseline` counts the game's calls without building the device.
 
+The outputs' parts play by the PC's clock. When one failed and the PC had held a sleeping thread up for 30 ms or more, it is
+run again, five times in all at most. A line with `run again` names each check that passed only then.
+
 | Part | What it holds the device to | Files |
 | --- | --- | --- |
 | startup to effects, game | each call by itself, and the game's own sound driver on the device | the `*_test.cpp` files, in the game's own build |

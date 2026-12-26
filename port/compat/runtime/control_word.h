@@ -1,6 +1,7 @@
 /* Translate between Microsoft's floating-point control word and the
    x87 registers. _clearfp uses the same exception bits as _control87.
-   The game sets the SSE control word separately. */
+   The game sets the SSE control word separately.
+   Part of msvc_runtime.c. */
 
 /* Microsoft and hardware bits for each exception. */
 static const struct { unsigned int microsoft, hardware; } port_x87_exceptions[] = {

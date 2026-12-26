@@ -1,6 +1,7 @@
 /* Generate the same input for the port and console functions and run either one.
    Each pointer argument and global variable gets a block of words. Pointers found
-   inside those blocks get blocks of their own (learn.h). */
+   inside those blocks get blocks of their own (learn.h).
+   Part of test.c. */
 
 enum { BLOCKS = 40, NUMBERS = 256 };
 enum { NUMBER, WHOLE, POINTER }; /* what a word of a block is; WHOLE: a small whole number */

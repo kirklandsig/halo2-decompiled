@@ -1,4 +1,4 @@
-/* port/window/window_library_calls.c: the window library loaded, and its calls
+/* port/window/window_library_calls.c: the window library, SDL 2, loaded, and its calls
    taken in by their names (window_library.h). HALO2_PORT_WINDOW_LIBRARY names
    another file than the usual one. */
 

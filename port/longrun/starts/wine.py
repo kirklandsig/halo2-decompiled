@@ -1,14 +1,17 @@
 """A start of the Windows program under Wine, in a Wine folder of its own."""
 
 import os
+import pathlib
 import re
-import shutil
 import sys
 import time
 
 import pads
 from person.reading import Memory, SOUND_WINDOWS, TIME, TIME_TICK
 from starts.linux import Run
+
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[2]))
+from test_wine_folder import own_prefix  # noqa: E402  (port/test_wine_folder.py)
 
 IMAGE_BASE = 0x400000                   # where the map file has the image
 
@@ -65,19 +68,6 @@ def image_at(pid, image):
     except (OSError, ValueError):
         pass
     return None
-
-
-def own_prefix(of, folder):
-    """A Wine folder for one case: the registry of OF copied, its drive C: linked. So each case has a Wine server of its own,
-    which the case's clock and its small disk need, and none meets another's."""
-    shutil.rmtree(folder, ignore_errors=True)
-    (folder / "dosdevices").mkdir(parents=True)
-    for name in ("system.reg", "user.reg", "userdef.reg", ".update-timestamp"):
-        shutil.copy2(of / name, folder / name)
-    (folder / "drive_c").symlink_to((of / "drive_c").resolve())
-    (folder / "dosdevices" / "c:").symlink_to("../drive_c")
-    (folder / "dosdevices" / "z:").symlink_to("/")
-    return folder
 
 
 class UnderWine(Run):

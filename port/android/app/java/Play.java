@@ -11,6 +11,7 @@ import android.os.*;
 import android.view.*;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
 
 public final class Play extends Activity implements SurfaceHolder.Callback {
@@ -69,7 +70,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             Bridge.load();
         } catch (LinkageError error) {
             leaving = true;
-            finishGame(LOAD_FAILED, getString(R.string.native_error));
+            finishGame(LOAD_FAILED, getString(R.string.native_error), "");
         }
     }
 
@@ -237,7 +238,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         control.execute(() -> {
             detach();
             if (!attempted) {
-                ui.post(() -> finishGame(0, ""));
+                ui.post(() -> finishGame(0, "", ""));
                 return;
             }
 
@@ -249,13 +250,15 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             int result = stopped == 0 ? Bridge.result() : -1;
             started = false;
             String log = lastRun.finish(ending, result);
-            ui.post(() -> finishGame(result, log));
+            String packs = Report.packFaults(new String(Bridge.last(), StandardCharsets.UTF_8));
+            ui.post(() -> finishGame(result, log, packs));
         });
     }
 
-    private void finishGame(int result, String log) {
+    private void finishGame(int result, String log, String packs) {
         // RESULT_OK tells the launcher to read the report, even if the game failed.
-        setResult(RESULT_OK, new Intent().putExtra("result", result).putExtra("log", log));
+        setResult(RESULT_OK, new Intent().putExtra("result", result).putExtra("log", log)
+                .putExtra("packs", packs));
         finish();
     }
 }

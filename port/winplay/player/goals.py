@@ -42,8 +42,10 @@ class Goals:
 
     def use_ways(self, ways):
         self.ways, start = ways, ways.get("start")
-        self.frame, self.frame_from = ((list(start[:3]), math.radians(start[3])), "the way file's start line") if start else \
-            (None, None)
+        self.frame, self.frame_from = None, None
+        if start:
+            *place, facing = start
+            self.frame, self.frame_from = (place, math.radians(facing)), "the way file's start line"
 
     def rules(self, name):
         """The way file's lines of one kind (way_files.complete()); none in a level it is not for."""
@@ -120,7 +122,9 @@ class Goals:
             return True
         centre, turned = list(r["unit centre"]), angles(r["direction"])[1]
         last, self.frame_last = self.frame_last, (centre, turned, r["second"])
-        if last is None or r["second"] <= last[2] or flat(last[0], centre) > SETTLED or abs(off(last[1], turned)) > SETTLED:
+        last_centre, last_turned, last_second = last or (None, None, None)
+        if last is None or r["second"] <= last_second or flat(last_centre, centre) > SETTLED or \
+                abs(off(last_turned, turned)) > SETTLED:
             return False
         self.frame_read = (centre, turned)
         if self.frame is None:
@@ -128,10 +132,10 @@ class Goals:
             self._row(second, "the player's start frame, for the way file's places: the unit's centre and a view turned %.1f "
                               "degrees, as first read settled" % turned, None)
         else:
-            there = world_to_frame(self.frame, centre)
+            there, (_, facing) = world_to_frame(self.frame, centre), self.frame
             self._row(second, "the player's start frame is the way file's; the run's first settled read of the player is at "
                               "%.2f %.2f %.2f in it, its view %.1f degrees from the frame's" % (
-                                  there[0], there[1], there[2], off(math.degrees(self.frame[1]), turned)), None)
+                                  *there, off(math.degrees(facing), turned)), None)
         return True
 
     # ---- ways asked for from outside
@@ -173,8 +177,8 @@ class Goals:
             told.append("%s: %s; %s long, %s s: %s" % (
                 words, "whole" if a.get("whole") else "%s, %s short of it" % (a.get("why"), a.get("left")),
                 a.get("length"), a.get("seconds"), "  ".join(
-                    "%.2f %.2f %.2f%s" % (tuple(self.frame_place(q[:3])) + ("" if q[3] == "walk" else " (%s)" % q[3],))
-                    for q in a.get("way") or [])))
+                    "%.2f %.2f %.2f%s" % (tuple(self.frame_place(q)) + ("" if how == "walk" else " (%s)" % how,))
+                    for *q, how in a.get("way") or [])))
         if told:
             with open(os.path.join(os.path.dirname(self.plan_ask), PLAN_TOLD), "a") as f:
                 f.write("".join(line + "\n" for line in told))
@@ -235,7 +239,7 @@ class Goals:
         """Advance from rank AT past consecutive goals the unit stands in if no eligible wait asks for
         them and a later goal has a wait. AT may be None. Return -1 if no goal counts as done."""
         at, goals = -1 if at is None else at, self.goals()
-        asked = set(w[1] for w in self.goal_waits(tests) if self.waiting(w))
+        asked = set(vol for script, vol in self.goal_waits(tests) if self.waiting((script, vol)))
         u = r.get("unit centre") if r else None
         while u is not None and at + 1 < len(goals) and any((self.goal_rank(v) or 0) > at + 1 for v in asked) and \
                 not any(v in asked for v in goals[at + 1]):
@@ -259,8 +263,8 @@ class Goals:
         done = [v for k, group in enumerate(goals[:last_passed + 1]) for v in group
                 if v in once and (k < last_passed or v in passed)]
         done += [v for v, rule in self.ways["overs"].items()
-                 if v in [w[1] for w in waits] and self.globals_read(rule["tests"])[0]]
-        return [w for w in waits if w[1] not in done and any(w[1] in group for group in goals)]
+                 if v in [vol for _, vol in waits] and self.globals_hold(rule["tests"])]
+        return [(script, vol) for script, vol in waits if vol not in done and any(vol in group for group in goals)]
 
     def goal_change(self, threads):
         """Return (rank, script, volume, row) for the next structure change, or None.
@@ -280,7 +284,7 @@ class Goals:
                 continue
             for r in self.structure_rows():
                 if r["from"] == now_at and (now_at < r["to"] <= to if by is None else (r["to"], r["volume"]) == (to, by)):
-                    asks = [t[1] for t in threads or [] if t[3] and expr_calls(t[3]) & set(LEVEL_GO_ON)]
+                    asks = [t.script for t in threads or [] if t.expression and expr_calls(t.expression) & set(LEVEL_GO_ON)]
                     return k, asks[0] if asks else -1, r["volume"], dict(r, wanted=to, away=0)
             if by is None:
                 return None

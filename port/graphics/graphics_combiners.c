@@ -240,11 +240,12 @@ static void port_code_scale(struct port_code *c, struct port_plan_stage const *s
 	}
 }
 
-/* Emits machine code for one combiner stage following port_span_stage_run's steps.
-   Returns 0 for a stage that leaves the whole program to port_span_combine. */
-static int port_code_stage(struct port_code *c, struct port_pixel_plan const *plan, struct port_plan_stage const *st)
+/* The first working slot of each four-part result within a stage. */
+enum { PORT_CODE_AB = 0, PORT_CODE_CD = 4, PORT_CODE_SUM = 8 };
+
+/* Check that the stage can use the plan's rounding mode and all its inputs and outputs are available. */
+static int port_code_can_emit_stage(struct port_pixel_plan const *plan, struct port_plan_stage const *st)
 {
-	enum { AB = 0, CD = 4, SUM = 8 };
 	int part, w;
 	if (st->need_sum && (!st->need_ab || !st->need_cd || (st->muxes && !plan->nearest)))
 		return 0;
@@ -262,70 +263,86 @@ static int port_code_stage(struct port_code *c, struct port_pixel_plan const *pl
 		for (part = 0; part < 4; part++)
 			if (!st->known[w] && st->span[w][part].slot >= PORT_PLAN_SLOTS)
 				return 0;
+	return 1;
+}
+
+/* Emit the loads and stores for a product already known when the draw began. */
+static void port_code_load_product(struct port_code *c, port_vec const product[4], unsigned first)
+{
+	int part;
+	for (part = 0; part < 4; part++)
+	{
+		port_code_op(c, PORT_CODE_LOAD, 0, port_code_at(&product[part]));
+		port_code_op(c, PORT_CODE_STORE, 0, port_code_work(first + part));
+	}
+}
+
+/* Emit the stage's two products before either is scaled. */
+static void port_code_emit_products(struct port_code *c, struct port_plan_stage const *st)
+{
 	if (st->need_ab)
 	{
 		if (st->ab_known)
-			for (part = 0; part < 4; part++)
-			{
-				port_code_op(c, PORT_CODE_LOAD, 0, port_code_at(&st->span_ab[part]));
-				port_code_op(c, PORT_CODE_STORE, 0, port_code_work(AB + part));
-			}
+			port_code_load_product(c, st->span_ab, PORT_CODE_AB);
 		else
-			port_code_product(c, st, 0, st->ab_dot, AB);
+			port_code_product(c, st, 0, st->ab_dot, PORT_CODE_AB);
 	}
 	if (st->need_cd)
 	{
 		if (st->cd_known)
-			for (part = 0; part < 4; part++)
-			{
-				port_code_op(c, PORT_CODE_LOAD, 0, port_code_at(&st->span_cd[part]));
-				port_code_op(c, PORT_CODE_STORE, 0, port_code_work(CD + part));
-			}
+			port_code_load_product(c, st->span_cd, PORT_CODE_CD);
 		else
-			port_code_product(c, st, 2, st->cd_dot, CD);
+			port_code_product(c, st, 2, st->cd_dot, PORT_CODE_CD);
 	}
-	if (st->need_sum)
+}
+
+/* Emit the choice of AB or CD from each pixel's R0 alpha for the parts that replace the sum.
+   With rounding to nearest, adding and subtracting 2^23 before truncation rounds the clamped
+   alpha times 255 as port_span_stage_run does. A not-a-number gives 0x80000000 both ways.
+   xmm0 is all ones where the bit is clear (AB) and zero where it is set (CD). */
+static void port_code_emit_mux(struct port_code *c, struct port_pixel_plan const *plan, struct port_plan_stage const *st)
+{
+	int part;
+	port_code_op(c, PORT_CODE_LOAD, 0, port_code_slot(PORT_REG_R0, 3));
+	port_code_clamp(c, 0, 1, &port_code_zero, &port_code_one);
+	port_code_op(c, PORT_CODE_MUL, 0, port_code_at(&port_code_255));
+	port_code_op(c, PORT_CODE_ADD, 0, port_code_at(&port_code_2_23));
+	port_code_op(c, PORT_CODE_SUB, 0, port_code_at(&port_code_2_23));
+	port_code_ops(c, PORT_CODE_TRUNCATE, 0, 0);
+	port_code_op(c, PORT_CODE_INT_AND, 0, port_code_at(plan->mux_msb ? &port_code_bit_msb : &port_code_bit_lsb));
+	port_code_op(c, PORT_CODE_INT_EQUAL, 0, port_code_at(&port_code_int_zero));
+	for (part = 0; part < 4; part++)
 	{
-		for (part = 0; part < 4; part++)
-		{
-			port_code_op(c, PORT_CODE_LOAD, 0, port_code_work(AB + part));
-			port_code_op(c, PORT_CODE_ADD, 0, port_code_work(CD + part));
-			port_code_op(c, PORT_CODE_STORE, 0, port_code_work(SUM + part));
-		}
-		if (st->muxes)
-		{
-			/* each pixel's R0 alpha chooses (port_span_stage_run's
-			   steps, with the plan rounding to the nearest: the clamped
-			   alpha times 255, added to 2^23 and taken off again, then
-			   truncated, the same whole number; a not-a-number gives
-			   0x80000000 both ways). xmm0 is all ones where the bit is
-			   clear (AB kept) and 0 where it is set (CD) */
-			port_code_op(c, PORT_CODE_LOAD, 0, port_code_slot(PORT_REG_R0, 3));
-			port_code_clamp(c, 0, 1, &port_code_zero, &port_code_one);
-			port_code_op(c, PORT_CODE_MUL, 0, port_code_at(&port_code_255));
-			port_code_op(c, PORT_CODE_ADD, 0, port_code_at(&port_code_2_23));
-			port_code_op(c, PORT_CODE_SUB, 0, port_code_at(&port_code_2_23));
-			port_code_ops(c, PORT_CODE_TRUNCATE, 0, 0);
-			port_code_op(c, PORT_CODE_INT_AND, 0, port_code_at(plan->mux_msb ? &port_code_bit_msb : &port_code_bit_lsb));
-			port_code_op(c, PORT_CODE_INT_EQUAL, 0, port_code_at(&port_code_int_zero));
-			for (part = 0; part < 4; part++)
-			{
-				if (!st->mux[part])
-					continue;
-				port_code_ops(c, PORT_CODE_LOAD, 1, 0);
-				port_code_op(c, PORT_CODE_AND, 1, port_code_work(AB + part));
-				port_code_ops(c, PORT_CODE_LOAD, 2, 0);
-				port_code_op(c, PORT_CODE_AND_NOT, 2, port_code_work(CD + part));
-				port_code_ops(c, PORT_CODE_OR, 1, 2);
-				port_code_op(c, PORT_CODE_STORE, 1, port_code_work(SUM + part));
-			}
-		}
-		port_code_scale(c, st, SUM);
+		if (!st->mux[part])
+			continue;
+		port_code_ops(c, PORT_CODE_LOAD, 1, 0);
+		port_code_op(c, PORT_CODE_AND, 1, port_code_work(PORT_CODE_AB + part));
+		port_code_ops(c, PORT_CODE_LOAD, 2, 0);
+		port_code_op(c, PORT_CODE_AND_NOT, 2, port_code_work(PORT_CODE_CD + part));
+		port_code_ops(c, PORT_CODE_OR, 1, 2);
+		port_code_op(c, PORT_CODE_STORE, 1, port_code_work(PORT_CODE_SUM + part));
 	}
-	if (st->need_ab && st->keep_ab)
-		port_code_scale(c, st, AB);
-	if (st->need_cd && st->keep_cd)
-		port_code_scale(c, st, CD);
+}
+
+/* Emit AB + CD, replace the parts selected by the multiplexer and scale the result. */
+static void port_code_emit_sum(struct port_code *c, struct port_pixel_plan const *plan, struct port_plan_stage const *st)
+{
+	int part;
+	for (part = 0; part < 4; part++)
+	{
+		port_code_op(c, PORT_CODE_LOAD, 0, port_code_work(PORT_CODE_AB + part));
+		port_code_op(c, PORT_CODE_ADD, 0, port_code_work(PORT_CODE_CD + part));
+		port_code_op(c, PORT_CODE_STORE, 0, port_code_work(PORT_CODE_SUM + part));
+	}
+	if (st->muxes)
+		port_code_emit_mux(c, plan, st);
+	port_code_scale(c, st, PORT_CODE_SUM);
+}
+
+/* Emit the writes of the selected parts to the span's registers in stage order. */
+static void port_code_emit_writes(struct port_code *c, struct port_plan_stage const *st)
+{
+	int w, part;
 	for (w = 0; w < st->writes; w++)
 	{
 		struct port_plan_write const *write = &st->write[w];
@@ -336,16 +353,32 @@ static int port_code_stage(struct port_code *c, struct port_pixel_plan const *pl
 				continue;
 			switch (write->source)
 			{
-			case PORT_PLAN_AB: from = AB + part; break;
-			case PORT_PLAN_CD: from = CD + part; break;
-			case PORT_PLAN_SUM: from = SUM + part; break;
-			case PORT_PLAN_AB_BLUE: from = AB + 2; break;
-			default: from = CD + 2; break;
+			case PORT_PLAN_AB: from = PORT_CODE_AB + part; break;
+			case PORT_PLAN_CD: from = PORT_CODE_CD + part; break;
+			case PORT_PLAN_SUM: from = PORT_CODE_SUM + part; break;
+			case PORT_PLAN_AB_BLUE: from = PORT_CODE_AB + 2; break;
+			default: from = PORT_CODE_CD + 2; break;
 			}
 			port_code_op(c, PORT_CODE_LOAD, 0, port_code_work(from));
 			port_code_op(c, PORT_CODE_STORE, 0, port_code_slot(write->slot, part));
 		}
 	}
+}
+
+/* Emits machine code for one combiner stage following port_span_stage_run's steps.
+   Returns 0 for a stage that leaves the whole program to port_span_combine. */
+static int port_code_stage(struct port_code *c, struct port_pixel_plan const *plan, struct port_plan_stage const *st)
+{
+	if (!port_code_can_emit_stage(plan, st))
+		return 0;
+	port_code_emit_products(c, st);
+	if (st->need_sum)
+		port_code_emit_sum(c, plan, st);
+	if (st->need_ab && st->keep_ab)
+		port_code_scale(c, st, PORT_CODE_AB);
+	if (st->need_cd && st->keep_cd)
+		port_code_scale(c, st, PORT_CODE_CD);
+	port_code_emit_writes(c, st);
 	return 1;
 }
 

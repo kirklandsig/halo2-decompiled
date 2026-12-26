@@ -15,7 +15,7 @@ from winplay.player.scripts_read import expr_calls
 # Initial delay in seconds, interval in seconds and angle per turn in degrees.
 LEVEL_STAND_LOOK, STAND_LOOK_EVERY, STAND_TURN = 75.0, 20.0, 40.0
 STAND_TURN_READS = 12           # the most reads of one such turn
-STAND_PUSHES = 6                # pushes at the most toward a stand place
+STAND_PUSHES = 6                # pushes at most toward a stand place
 STOOD_KEPT = 40                 # the stand places the report keeps
 EDGE_STAND_FAR, EDGE_STAND_READS = 9.0, 8   # maximum return distance and reads per push near an edge
 OUT_NEAR = 2.0                  # maximum distance from the box to start waiting unless the way out is complete
@@ -34,11 +34,11 @@ class Stands:
         self.stand_place, self.stood_notes = None, []   # the way file's place walked to now; each one's note
         self.looked_at = 0.0                    # when the view was last turned to look round
         self.out_since = None                   # since when the unit has stood out of a box
-        Stands.anew(self)
+        Stands.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
-        self.ambush, self.ambushed = None, {}   # the hidden enemy that is let come; how often each was
+        self.ambush, self.ambushed = None, {}   # the hidden enemy that may come up; how often each was
         self.nobody_from, self.nobody_for = None, None  # since when a stand for the living has found nobody; its script
 
     # ---- a squad's end
@@ -53,7 +53,7 @@ class Stands:
         """With no wait near to go for, a stand for a script that waits for a squad's end, first for one seen at a volume
         the player has passed."""
         went, found = [v for _, v in self.passed], []
-        for script in [t[1] for t in threads if self.for_the_living([t])]:
+        for script in [t.script for t in threads if self.for_the_living([t])]:
             seen = [v for w in self.waits if w["script"] == script for v in w["volumes"] if v in went]
             found.append((0 if seen else 1, script, seen[-1] if seen else None))
         if not found:
@@ -61,7 +61,7 @@ class Stands:
         _, script, vol = min(found, key=lambda f: f[:2])
         if vol is not None and (script, vol) not in self.passed:
             self.passed.append((script, vol))
-        self.stand_for, self.stand_doing = [script, second], None
+        self.stand_for, self.stand_doing = (script, second), None
         self._row(second, "no wait near to go for, and script %d%s waits for a squad's end: standing for it" % (
             script, "" if vol is None else ", at volume %d's wait before," % vol), r)
 
@@ -71,14 +71,14 @@ class Stands:
         waiting for a squad to die. Return True if a pass was recorded."""
         on = self.rules("onwards")
         u = r.get("unit centre") if r else None
-        script = next((t[1] for t in threads or [] if self.for_the_living([t])), None)
+        script = next((t.script for t in threads or [] if self.for_the_living([t])), None)
         if self.passed or u is None or script is None:
             return False
         for vol in sorted(on):
             if vol in [v for _, v in tests or []] or not self.in_box(vol, u):
                 continue
             self.passed.append((script, vol))
-            self.stand_for, self.stand_doing = [script, second], None
+            self.stand_for, self.stand_doing = (script, second), None
             self._row(second, "in volume %d's box with no script waiting for it: the save had passed that wait; standing for "
                               "script %d, which waits for a squad's end" % (vol, script), r)
             return True
@@ -87,7 +87,7 @@ class Stands:
     def note_nobody(self, second, threads):
         """Track how long the unit has waited for a squad without contact or other activity.
         The hunt uses this timer to widen its search. A longer wait can trigger a checkpoint reload."""
-        script = self.stand_for[0] if self.stand_for is not None else None
+        script, _ = self.stand_for or (None, None)
         if script is None or self.target is not None or not self.for_the_living(threads, script) or self.flight_waited():
             self.nobody_from, self.nobody_for = None, None
             return
@@ -159,7 +159,7 @@ class Stands:
             return False
         u, edged = r["unit centre"], [v for v in self.ways["stands"] if v in self.ways["edges"]]
         # (a run from a save made there has seen no wait pass: the one in whose box the unit stands)
-        vol = self.passed[-1][1] if self.passed else next((v for v in edged if self.in_box(v, u)), None)
+        vol = self.last_passed() if self.passed else next((v for v in edged if self.in_box(v, u)), None)
         if vol not in edged or vol in self.ways["onwards"]:
             return False
         goal = frame_to_world(self.frame, self.ways["stands"][vol])
@@ -202,7 +202,8 @@ class Stands:
 
     def look_round(self, view, pad, now, second, r, since=None):
         """A long stand's look round. SINCE: when it began, for one that is for no script."""
-        since = self.stand_for[1] if since is None else since
+        if since is None:
+            _, since = self.stand_for
         if second - since < LEVEL_STAND_LOOK or second - max(since, self.looked_at) < STAND_LOOK_EVERY:
             return
         self.looked_at = second

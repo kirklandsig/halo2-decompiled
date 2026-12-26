@@ -1,4 +1,6 @@
-/* port/graphics/vulkan/draw_rings.h: the pixel stage's own rings: uniform slots, descriptor sets, texels on their way to an image */
+/* port/graphics/vulkan/draw_rings.h: the pixel stage's own rings: uniform slots, descriptor sets, texels
+   on their way to an image.
+   Part of graphics_vulkan.c. */
 
 /* ---- the pixel stage's draws ----
 
@@ -103,7 +105,7 @@ struct port_vulkan_texture
 static struct port_vulkan_texture port_vk_textures[PORT_VULKAN_TEXTURES];
 static size_t port_vk_texture_total;
 /* the textures kept. The fourth level reads more than 512; with room for
-   fewer than a view reads, some are let go and made anew at every frame.
+   fewer than a view reads, some are let go and made again at every frame.
    HALO2_PORT_VULKAN_TEXTURE_ROOM: how many the backend keeps (8 to 1,024;
    unset, 1,024) and, after a comma, the megabytes of images past which
    those go that no draw has read lately (port_vk_texture_over). On a

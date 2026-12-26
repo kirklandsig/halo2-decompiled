@@ -73,7 +73,7 @@ class Attempt:
         if run.follow:
             self.make_pad()
         self.progress = []              # (run second, the number of the newest frame), as it changes
-        self.title = None               # (run second, frame, second before the pause) of the title screen's first frame
+        self.title = None               # the TitleFrame, once it is seen
         self.title_over = False         # no title screen can be found any more
         self.first_press_judged = False
         self.lost_press_at = None       # when the first press began, if the title screen cannot have taken it
@@ -209,10 +209,9 @@ class Attempt:
         if not run.auto_delay or self.first_press_judged or not self.title or \
                 len(run.settings["restarts"]) >= TITLE_RESTARTS:
             return False
-        first = self.pressed()[:1]
-        if not first or first[0][1] is None or second <= first[0][1] + 2 * PRESS_SLACK:
+        down, up, *_ = next(iter(self.pressed()), (None, None))
+        if up is None or second <= up + 2 * PRESS_SLACK:
             return False
-        down, up = first[0][:2]
         self.first_press_judged = True
         self.lost_why = first_press_lost(self.progress, down, up, self.title)
         if self.lost_why is not None:
@@ -392,7 +391,7 @@ class Run:
             # this attempt's own title time joins the table, and the script moves by what the table now gives
             self.note_title(attempt.title, attempt.lost_press_at)
             self.settings["restarts"].append({
-                "title second": attempt.title[0], "frame": attempt.title[1], "first press began": attempt.lost_press_at,
+                "title second": attempt.title.second, "frame": attempt.title.number, "first press began": attempt.lost_press_at,
                 "script delay": self.delay, "why": attempt.lost_why})
             self.delay, self.delay_why = self.script_delay()
             self.settings["script_delay"], self.settings["script_delay_why"] = self.delay, self.delay_why

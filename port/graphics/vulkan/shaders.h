@@ -1,4 +1,5 @@
-/* port/graphics/vulkan/shaders.h: the pixel stage's shapes: a draw's key, and one shader for each */
+/* port/graphics/vulkan/shaders.h: the pixel stage's shapes: a draw's key, and one shader for each.
+   Part of graphics_vulkan.c. */
 
 /* ---- the pixel stage's shaders (graphics_shader_*.c) ----
 

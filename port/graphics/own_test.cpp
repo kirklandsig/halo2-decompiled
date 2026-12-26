@@ -28,7 +28,7 @@
    list and shapes made from that list. */
 #include "test_drawing.h"
 
-enum { WIDTH = 640, HEIGHT = 480, MOST = 192, SIDE = 60 };
+enum { WIDTH = 640, HEIGHT = 480, MOST = 256, SIDE = 60 };
 
 typedef struct port_level_pass level_pass;
 
@@ -280,7 +280,7 @@ static void pass_draw(kept const &k, float x, float y)
 	rectangle(x, y, 60.0f, 56.0f, sides, colors);
 }
 
-/* the pipelines made at a draw so far */
+/* Return the number of attempts to make pipelines at draws so far. */
 static unsigned long made_at_draws(void)
 {
 	unsigned long counts[5];
@@ -321,11 +321,12 @@ static unsigned long draw_all(DWORD sums[MOST], unsigned long made[MOST])
 	return at_draws;
 }
 
+static int few;
+
 /* Let the passes' pipelines age without using them. Unless "few" is set,
    each frame draws 156 other shapes (13 channel masks and 12 blends).
    These fill the smaller pipeline tables and stay in use, so the passes'
    pipelines are the ones eligible for release. */
-static int few;
 static void quiet(int presents)
 {
 	static DWORD const parts[13] = { 0x1, 0x100, 0x101, 0x10000, 0x10001, 0x10100, 0x1000000, 0x1000001, 0x1000100,
@@ -349,102 +350,166 @@ static void quiet(int presents)
 	}
 }
 
-static int __cdecl count_pass(level_pass const *, void *) { return 1; }
-
-int main(int count, char **words)
+/* Open the device and prepare the pictures the passes will read.
+   The first clear with a depth buffer puts the passes on the backend's list. */
+static bool prepare_device(bool skip_extra_draws)
 {
-	static DWORD render[sizeof(D3D__RenderState) / 4], stages[4][32];
-	int const rank = count > 1 ? atoi(words[1]) : 1;
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
-	static DWORD sums[MOST], sums_again[MOST];
-	unsigned long own[3], made[MOST], given[5], early, drawn_early, at_draws, third;
-	int pass_errors = 0, levels;
-	few = count > 2;
+	few = skip_extra_draws;
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters, (D3DDevice **)&g_device);
 	if (!g_device)
 	{
 		printf("FAIL own no device\n");
-		return 1;
+		return false;
 	}
 	printf("backend %s\n", port_backend_name());
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_GetDepthStencilSurface(&depth);
 	D3DDevice_SetRenderTarget(back, depth);
 	use_own_program();
-	/* (the first clear puts the passes on the backend's list) */
 	set_viewport(0, 0, WIDTH, HEIGHT);
 	D3DDevice_Clear(0, NULL, 0xf3, 0xff000000, 1.0f, 0);
 	D3DDevice_Swap(0);
 	pictures();
+	return true;
+}
 
-	memcpy(render, D3D__RenderState, sizeof(render));
-	memcpy(stages, D3D__TextureState, sizeof(stages));
-	int const told = port_own_passes(PORT_OWN_ALWAYS, rank, keep_pass, NULL);
+struct device_states
+{
+	DWORD render[sizeof(D3D__RenderState) / 4], stages[4][32];
+};
+
+/* Save the device's states before collecting the passes through the requested rank. */
+static int collect_passes(int rank, device_states &before)
+{
+	memcpy(before.render, D3D__RenderState, sizeof(before.render));
+	memcpy(before.stages, D3D__TextureState, sizeof(before.stages));
+	return port_own_passes(PORT_OWN_ALWAYS, rank, keep_pass, NULL);
+}
+
+/* Check that the callback saved as many passes as the table reported. */
+static void every_pass_is_reported(int told)
+{
 	TEST_CHECK("own", "every pass is told of", told == pass_count && told > 0);
-	TEST_CHECK("own", "the device's states are as they were", !memcmp(render, D3D__RenderState, sizeof(render)) &&
-		!memcmp(stages, D3D__TextureState, sizeof(stages)));
+}
+
+/* Check that collecting the passes restored both render and texture states. */
+static void device_states_are_unchanged(device_states const &before)
+{
+	TEST_CHECK("own", "the device's states are as they were", !memcmp(before.render, D3D__RenderState, sizeof(before.render)) &&
+		!memcmp(before.stages, D3D__TextureState, sizeof(before.stages)));
+}
+
+/* Compare each saved pass with all earlier passes. */
+static void no_pass_appears_twice(void)
+{
+	int duplicates = 0;
 	for (int i = 0; i < pass_count; i++)
 		for (int k = 0; k < i; k++)
-			pass_errors += memcmp(&passes[i], &passes[k], sizeof(passes[i])) == 0;
-	TEST_CHECK("own", "no pass is in the table twice", pass_errors == 0);
+			duplicates += memcmp(&passes[i], &passes[k], sizeof(passes[i])) == 0;
+	TEST_CHECK("own", "no pass is in the table twice", duplicates == 0);
+}
 
-	/* "turn": how many of the file's shapes are made when the game's own
-	   are ready or the wait ends */
-	if (count > 2 && !strcmp(words[2], "turn"))
+/* Report how far the file's list has progressed when the game's own shapes are ready or the wait ends. */
+static void report_shape_progress(void)
+{
+	unsigned long own[3], list[5];
+	for (int i = 0; i < 6000; i++)
 	{
-		unsigned long list[5];
-		for (int i = 0; i < 6000; i++)
-		{
-			port_vulkan_own_counts(own);
-			if (own[1] == (unsigned long)pass_count)
-				break;
-			usleep(5000);
-		}
-		port_vulkan_shapes_counts(list);
-		printf("turn %d %lu %lu %lu\n", pass_count, own[1], list[0], list[1]);
-		printf("done %d\n", test_failures);
-		return test_end();
+		port_vulkan_own_counts(own);
+		if (own[1] == (unsigned long)pass_count)
+			break;
+		usleep(5000);
 	}
+	port_vulkan_shapes_counts(list);
+	printf("turn %d %lu %lu %lu\n", pass_count, own[1], list[0], list[1]);
+}
 
-	/* the first draws, after presents enough for what is not wanted to go */
-	quiet(64);
-	port_vulkan_pipeline_counts(given);
-	early = given[1];
-	drawn_early = given[0];
-	at_draws = draw_all(sums, made);
+/* Draw the passes for the first time and report each picture's checksum and the pipeline counts. */
+static void draw_first_pictures(DWORD sums[MOST], unsigned long made[MOST])
+{
+	unsigned long own[3];
+	unsigned long const at_draws = draw_all(sums, made);
 	for (int i = 0; i < pass_count; i++)
 		printf("pass %d %08lx %lu\n", i, sums[i], made[i]);
 	port_vulkan_own_counts(own);
 	printf("own %d %lu %lu %lu %lu\n", pass_count, own[0], own[1], own[2], at_draws);
-	/* the pipelines drawn with may go too; then a level comes, and all is drawn twice before the next level */
-	quiet(64);
-	port_vulkan_pipeline_counts(given);
-	levels = port_own_passes(PORT_OWN_LEVELS, rank, count_pass, NULL);
+}
+
+/* Let port_own_passes count every level pass without saving another copy. */
+static int __cdecl count_pass(level_pass const *, void *) { return 1; }
+
+/* Count the passes used in levels and simulate loading a level without materials. */
+static int load_empty_level(int rank)
+{
+	int const levels = port_own_passes(PORT_OWN_LEVELS, rank, count_pass, NULL);
 	g_tag_instances = (s_tag_instance *)port_video_alloc(4096, 4096);
 	memset(g_tag_instances, 0, 4096);
 	g_loaded_level_section = (s_structure_bsp_tag *)g_tag_instances;
 	g_scenario = (s_loaded_scenario *)g_tag_instances;
-	at_draws = draw_all(sums_again, made);
-	pass_errors = memcmp(sums, sums_again, sizeof(sums)) != 0;
-	D3DDevice_Swap(0);
-	third = draw_all(sums_again, made);
-	printf("again %d %lu %lu %lu %lu\n", levels, early, given[0] - drawn_early, at_draws, third);
-	/* Simulate another level loading before 30 unused frames make the pipelines
-	   eligible for release. A clear with no tags tells port_level_arrived that
-	   the previous level has gone. The next clear sees the restored tags. */
+	return levels;
+}
+
+/* Simulate another level loading before 30 unused frames make the pipelines eligible for release.
+   A clear with no tags tells port_level_arrived that the previous level has gone. The next clear sees the restored tags. */
+static void load_next_level(void)
+{
 	quiet(24);
-	{
-		s_tag_instance *tags = g_tag_instances;
-		g_tag_instances = NULL;
-		D3DDevice_Clear(0, NULL, 0xf3, 0, 1.0f, 0);
-		D3DDevice_Swap(0);
-		g_tag_instances = tags;
-		D3DDevice_Clear(0, NULL, 0xf3, 0, 1.0f, 0);
-	}
+	s_tag_instance *tags = g_tag_instances;
+	g_tag_instances = NULL;
+	D3DDevice_Clear(0, NULL, 0xf3, 0, 1.0f, 0);
+	D3DDevice_Swap(0);
+	g_tag_instances = tags;
+	D3DDevice_Clear(0, NULL, 0xf3, 0, 1.0f, 0);
 	quiet(16);
+}
+
+/* Compare the first pictures with those drawn after each level loads. */
+static void every_redrawn_pass_keeps_its_picture(int rank)
+{
+	static DWORD sums[MOST], sums_again[MOST];
+	unsigned long made[MOST], given[5];
+
+	/* Let unused pipelines go before the first draws. */
+	quiet(64);
+	port_vulkan_pipeline_counts(given);
+	unsigned long const unused_released = given[1];
+	unsigned long const used_released = given[0];
+	draw_first_pictures(sums, made);
+
+	/* Let used pipelines go too, then draw twice in the first level. */
+	quiet(64);
+	port_vulkan_pipeline_counts(given);
+	int const levels = load_empty_level(rank);
+	unsigned long const second = draw_all(sums_again, made);
+	bool const changed = memcmp(sums, sums_again, sizeof(sums)) != 0;
+	D3DDevice_Swap(0);
+	unsigned long const third = draw_all(sums_again, made);
+	printf("again %d %lu %lu %lu %lu\n", levels, unused_released, given[0] - used_released, second, third);
+
+	load_next_level();
 	printf("still %lu\n", draw_all(sums_again, made));
 	TEST_CHECK("own", "every pass drawn again has the picture it had",
-		!pass_errors && !memcmp(sums, sums_again, sizeof(sums)));
+		!changed && !memcmp(sums, sums_again, sizeof(sums)));
+}
+
+/* Check the pass table, then either measure preparation progress or compare pictures across levels. */
+int main(int count, char **words)
+{
+	static device_states before;
+	int const rank = count > 1 ? atoi(words[1]) : 1;
+	if (!prepare_device(count > 2))
+		return 1;
+
+	int const told = collect_passes(rank, before);
+	every_pass_is_reported(told);
+	device_states_are_unchanged(before);
+	no_pass_appears_twice();
+
+	if (count > 2 && !strcmp(words[2], "turn"))
+		report_shape_progress();
+	else
+		every_redrawn_pass_keeps_its_picture(rank);
 	printf("done %d\n", test_failures);
 	return test_end();
 }

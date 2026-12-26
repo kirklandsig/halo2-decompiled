@@ -45,7 +45,7 @@ def note_title_time(path, name, library, graphics, trace, title, began, delay):
     except OSError:
         load = "?"
     row = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), name, library, graphics, "on" if trace else "off",
-           "%.1f" % title[0], "%d" % title[1], "-" if began is None else "%.1f" % began, "%g" % delay, load)
+           "%.1f" % title.second, "%d" % title.number, "-" if began is None else "%.1f" % began, "%g" % delay, load)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     head = "" if os.path.exists(path) else "\t".join(TITLE_TIMES_HEAD) + "\n"
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)

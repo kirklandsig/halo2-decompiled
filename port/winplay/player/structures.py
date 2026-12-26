@@ -42,14 +42,19 @@ class Structures:
         return all(v is not None and (v == wanted) == (how == "is")
                    for v, (_, how, wanted) in zip(values, tests)), values
 
+    def globals_hold(self, tests):
+        """Whether all of TESTS pass (globals_read)."""
+        holds, _ = self.globals_read(tests)
+        return holds
+
     def program(self):
         """What reads the going program's memory, or None while it cannot be read."""
         return self.watcher if self.watcher is not None and self.watcher.mem is not None else None
 
     def watch_value(self, spec):
         """One value of the going game by a watch's spec; None when it cannot be read."""
-        parsed = watch_specs([spec])[0]
-        return self.program().value(parsed[0]) if parsed and self.program() else None
+        parsed, _ = watch_specs([spec])
+        return self.program().value(*parsed) if parsed and self.program() else None
 
     def structure_now(self):
         """The index of the level's current structure, or None."""
@@ -100,9 +105,9 @@ class Structures:
         if now_at is None:
             return []
         table = self.structure_rows()
-        self.note_table(now_at, table, set(w[1] for w in waiting), second)
+        self.note_table(now_at, table, set(script for _, script, _ in waiting), second)
         # (not for a wait the index answers already: the threads may have been read just before the change)
-        answered = [(t[1], now_at) for t in threads if t[3] and LEVEL_EQUAL in expr_calls(t[3])]
+        answered = [(t.script, now_at) for t in threads if t.expression and LEVEL_EQUAL in expr_calls(t.expression)]
         waiting = sorted(w for w in waiting if w[1:] not in answered)
         if not waiting:
             return []

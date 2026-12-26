@@ -1,25 +1,35 @@
-/* The queue's following of the device's own clock (host_output.c), for
-   test.py, counted in frames on a clock of the test's own: "follow_test
-   PPM SECONDS [on|off [A:MS:B|asleep:A|stands:A:MS]]" builds the queue
-   in, gives it a clock that only this program moves on, and a device that plays
-   PPM parts in a million fast (or slow, below 0) of that clock through a buffer of
-   the usual reserve, and brings it 480 frames every 10 ms of the clock for
-   SECONDS. Apart from the simulated PC sleep, the clock moves on only when
-   the queue's thread sleeps or waits for frames, so nothing here depends on how busy the
-   machine is: the same run gives the same counts every time. With "off" the
-   queue does not follow. "on A:MS:B" has the player change devices: from
-   second A to second B the sound goes to a device that plays all of it MS
-   later (a wireless one), at the same pace. "on asleep:A" has the PC sleep
-   for an hour in the first write from second A on: the clock counts it, and
-   nothing plays meanwhile. "on stands:A:MS" has the device stand still for
-   so long from then on, as a busy PC's sound server does, while the frames
-   go on coming. It prints BEHIND: how far the queue's answer to "how far
-   behind the mixer does the host play" was from what the queue and the device
-   really held, at most, in frames, but for standstills, the first SETTLE_S
-   seconds and as many after each change of devices and each standstill,
-   the least and the most held in that time, and the last amount measured.
-   Then FOLLOW: the frames brought, taken by the device, left out, repeated
-   and dropped, and the times the device ran dry. */
+/* port/sound/follow_test.c: checks that the sound queue (host_output.c) keeps pace with a
+   card that plays a little too fast or too slow. test.py runs it and judges the counts.
+
+       follow_test PPM SECONDS [on|off [A:MS:B|asleep:A|stands:A:MS]]
+       follow_test retry
+
+     PPM           how fast the card plays: parts in a million faster than the clock, or
+                   slower, below 0
+     SECONDS       how long: the queue is brought 480 frames every 10 ms of the clock
+     on, off       whether the queue follows the card
+     A:MS:B        the player changes devices: from second A to second B the sound goes to
+                   one that plays all of it MS later (a wireless one), at the same pace
+     asleep:A      the PC sleeps for an hour in the first write from second A on: the clock
+                   counts it, and nothing plays meanwhile
+     stands:A:MS   the card stands still for so long from then on, as a busy PC's sound
+                   server does, while the frames go on coming
+     retry         how long a closed device waits for its next try, by a coarse clock
+
+   The queue is built in, and gets a clock that only this program moves on and a card with
+   a buffer of the usual reserve. Apart from the PC's sleep, the clock moves on only when
+   the queue's thread sleeps or waits for frames. So nothing here depends on how busy the
+   machine is: the same run gives the same counts every time.
+
+   It prints two lines, in frames:
+
+     BEHIND        how far the queue's answer to "how far behind the mixer does the host
+                   play" was from what the queue and the card really held, at most; the
+                   least and the most held; the last amount measured. Standstills are left
+                   out, and so are the first settle_s seconds and as many after each change
+                   of devices and each standstill
+     FOLLOW        the frames brought, taken by the card, left out, repeated and dropped,
+                   and the times the card ran dry */
 #define _POSIX_C_SOURCE 200809L
 #include <math.h>
 #include <pthread.h>

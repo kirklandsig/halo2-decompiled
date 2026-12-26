@@ -10,7 +10,7 @@ from driver.other_player import OtherPlayer
 # ticks all have to be in a volume whose script waits for both players (the levels are made for two): a script may take
 # as long to look twice
 BOTH_FOR = 45
-BOTH_MOST = 1800             # and the ticks the others are waited for at the most: the script may be over
+BOTH_MOST = 1800             # and the ticks the others are waited for at most: the script may be over
 VEHICLE_WAIT = 1500          # and the ticks the wingman has to get into a flying vehicle of its own
 
 
@@ -62,7 +62,7 @@ class SharedCampaign:
         if tick is None or wingman.own is None or self.goal not in ("board6", "fly6"):
             return None
         if wingman.sits is not None:
-            return {"handle": wingman.sits[0], "own": True} if wingman.sits[1] == 0 else None
+            return {"handle": wingman.sits.vehicle, "own": True} if wingman.sits.number == 0 else None
         if not self.s["seat"] and not self.goes_to_fly():
             return None                     # (between two flights the first one is on foot, and so is the wingman)
         excluded_handles = [(self.s.get("board") or {}).get("handle")] + wingman.refused
@@ -118,7 +118,7 @@ class SharedCampaign:
         for goal in levels.FOR_BOTH:
             if goal // 1000 * 1000 != thousand:
                 continue
-            b, seen = box(reads, goal - thousand), s.setdefault("both_seen", {})
+            b, seen = box(reads, goal - thousand), s.setdefault("both_waits", {})
             w = seen.get(goal)
             if b is None or not inside(pos, b) or w and w["over"] and w["since"] <= tick:
                 continue

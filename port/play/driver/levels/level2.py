@@ -6,11 +6,13 @@ and back off it (3). In between it gives the script the lines that were held for
 import math
 import re
 
+from driver import watches
 from driver.geometry import SPEED, box, centre, flat, inside
 from driver.look import LET_GO
 from driver.walk import WALK_STATE
 
 VOLUMES = 7
+START_UP = 76               # the number of the script that the level begins with
 # the ways into volumes 0 and 3, as places of the level's start frame, and the places to come at volume 5 by for a
 # unit that something holds
 WAYS = {0: [(0.32, -5.29), (0.26, -4.92), (0.63, -4.76), (0.68, -4.55), (0.90, -4.36), (1.42, -4.35), (2.17, -4.35),
@@ -75,7 +77,7 @@ class Level2:
         s = self.s
         second, ticks, plain = step_ticks(self.script())
         s["l2"] = {"phase": "wait", "rest": pos, "secs": second, "ticks": ticks, "walks": 0}
-        s["origin"], s["fa"] = pos, math.atan2(fw[1], fw[0])
+        s["origin"], s["start_facing"] = pos, math.atan2(fw[1], fw[0])
         self.log("%.1f s t%d: the second level (7 volumes); its start frame taken at world %.2f %.2f %.2f; the held "
                  "lines (%d) wait for the script's steps: %s ticks after its step at %s s%s" % (
                      (seconds, tick) + tuple(pos) + (len(self.held), ticks, second,
@@ -109,30 +111,29 @@ class Level2:
         dropped before the first is made, and each test gets a full push while the level's start-up thread (script 76)
         waits in it, up in script 61 and down in 62, again after 60 ticks. The rest of the script goes on once the
         thread waits in script 69, the walk test, or after 6,000 ticks. True while the driver has the view."""
-        s, l2 = self.s, self.s["l2"]
+        s, l2, (_, running) = self.s, self.s["l2"], scripts or (None, None)
         if l2["phase"] == "wait":
-            part = look_part(self.script())
+            line, lines_after, second = look_part(self.script()) or (None, None, None)
             # (with the menus by their screens the driver's own lines, after the script's in the file, have been made
             # long before: there the push's second says whether it is still to come)
-            if part is None or self.made_line is None or not (scripts and scripts[1]) or \
-                    self.made_line >= part[0] and not (self.o["menus"] and seconds < part[2] - 2.0):
+            if line is None or self.made_line is None or not running or \
+                    self.made_line >= line and not (self.o["menus"] and seconds < second - 2.0):
                 return False
-            l2.update(phase="looks", rest_lines=part[1], looks=0, looks_from=tick)
+            l2.update(phase="looks", rest_lines=lines_after, looks=0, looks_from=tick)
             self.send(["+0 drop"])
             self.log("%.1f s t%d: the script's look pushes (from its line %d) are dropped: the look tests are answered "
                      "as they come" % (
-                seconds, tick, part[0]))
-        frames = [frame for thread in scripts[1] if thread[2] == 76 for frame in thread[5] if frame] if scripts and \
-                scripts[1] else []
-        at = next((i for i, frame in enumerate(frames) if frame[0] == "script"), len(frames))
-        inner = frames[at][1] if at < len(frames) else None
-        waits = any(frame[0] == "function" and frame[1] == 21 for frame in frames[:at])
+                seconds, tick, line))
+        calls = [call for thread in running or () if thread.script == START_UP for call in watches.calls_of(thread)]
+        at, inner = next(((i, n) for i, (kind, n) in enumerate(calls) if kind == "script"), (len(calls), None))
+        waits = ("function", 21) in calls[:at]
         late = tick - l2["looks_from"] > 6000
         if inner == 69 and waits or late:
             timed = "\n".join(["0 " + l2["rest_lines"][0].split(" ", 1)[1]] + l2["rest_lines"][1:])
-            l2.update(phase="wait", looked=True, secs=seconds, rest=pos, ticks=step_ticks(timed)[1])
+            _, ticks, _ = step_ticks(timed)
+            l2.update(phase="wait", looked=True, secs=seconds, rest=pos, ticks=ticks)
             # (the facing had not settled at the level's first sample)
-            s["origin"], s["fa"] = pos, math.atan2(fw[1], fw[0])
+            s["origin"], s["start_facing"] = pos, math.atan2(fw[1], fw[0])
             self.log("%.1f s t%d: %s after %d look pushes: the script goes on" % (
                 seconds, tick, "no walk test in 6,000 ticks" if late else "the walk test waits", l2["looks"]))
             self.send(l2["rest_lines"])
@@ -153,7 +154,7 @@ class Level2:
             if seconds < l2["secs"] - 30:
                 # (the frame from the last sample over 30 seconds before the step, for the facing takes a while to settle)
                 l2["rest"] = pos
-                s["origin"], s["fa"] = pos, math.atan2(fw[1], fw[0])
+                s["origin"], s["start_facing"] = pos, math.atan2(fw[1], fw[0])
             elif flat(pos, l2["rest"]) >= 0.3:
                 l2["moved_at"] = tick
                 self.log("%.1f s t%d: the unit's first move from its rest (%.2f): the script's step at %s s" % (
@@ -191,7 +192,7 @@ class Level2:
             self.push(pos, fw, to, max(2, min(40, int(flat(pos, to) / SPEED * 0.8 + 0.5))), tick, "volume 5")
 
     def forget_walk(self):
-        """The walk to a volume begins anew."""
+        """The walk to a volume begins again."""
         for k in WALK_STATE:
             self.s.pop(k, None)
 
@@ -280,9 +281,10 @@ class Level2:
         s = self.s
         if s.get("l2", {}).get("phase") in (None, "wait", "walk"):
             return
-        for thread in (scripts[1] if scripts else None) or ():
-            if thread[2] == 76:
-                now = next((frame[1] for frame in thread[5] if frame and frame[0] == "script"), None)
+        _, running = scripts or (None, None)
+        for thread in running or ():
+            if thread.script == START_UP:
+                now = next((n for kind, n in watches.calls_of(thread) if kind == "script"), None)
                 if s.get("l2_script", "?") != now:
                     s["l2_script"] = now
                     self.log("%.1f s t%d: the start-up thread in script %s at %s" % (

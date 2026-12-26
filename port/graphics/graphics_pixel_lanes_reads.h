@@ -453,249 +453,295 @@ static inline __attribute__((always_inline)) int PORT_W(beside)(struct port_plan
 }
 #endif
 
-/* Sample one level per lane into OUT, one vector per needed color channel.
-   U and V are fractions of the level's size or distances in texels.
-   W is a fraction of the volume's depth. LINEAR and LINEAR_BITS mark
-   the same lanes, as a vector mask and a bit set. These lanes filter
-   four texels, or eight across two slices for a volume. The others
-   take the nearest texel. Return a bit for each lane read separately. */
-PORT_W_INLINE int PORT_W(level)(struct port_plan_texture const *t, struct port_plan_level const *const levels[],
-	wide_vec u, wide_vec v, wide_vec w, wide_ivec linear, int linear_bits, unsigned band, DWORD stage, wide_vec out[4],
-	int volume)
+/* ---- one level per lane ---- */
+
+/* Where the lanes read their levels, an axis (across, down, deep) at a time. A flat read has two axes. */
+struct PORT_W(spots)
+{
+	wide_vec at[3];               /* the coordinates in texels */
+	wide_vec past[3];             /* how far they lie past the first texel: the weights */
+	wide_ivec first[3];           /* the first texel */
+	wide_ivec wrap[3], last[3];   /* what a texel's place is and'ed with, and the level's last texel */
+};
+
+/* Scale each lane's coordinates to texels and find each axis' wrap and last texel. When all lanes share a level
+   (SAME), its numbers are broadcast instead of loaded per lane. */
+PORT_W_INLINE void PORT_W(in_texels)(struct port_plan_level const *const levels[], int same, int volume,
+	struct PORT_W(spots) *spot)
 {
 	struct port_plan_level const *l = levels[0];
-	/* (PORT_W(floor) is right far past the 2^23 from which every float is
-	   whole) */
-	wide_vec a, b, d = port_w_splat(0.0f), fu, fv, fw = d,
-		most = port_w_splat(volume || (t->edges & 4) ? 8388608.0f : PORT_WIDE_LANES == 8 ? __builtin_inff() : 2147483648.0f);
-	wide_ivec i, j, k = { 0 }, inside, last_x, last_y, last_z = { 0 };
-	struct port_wide_places at;
-	uint32_t __attribute__((aligned(32))) texels[2 * PORT_WIDE_MOST_LANES][4];
-	int odd, out_of, part, lane, same, past = 0, weighs_any = linear_bits;
-	unsigned long long border = 0;
-	wide_ivec left[8];   /* (a volume's second slice's in the last four) */
-	wide_vec words[4];
-	size_t differ = 0;
-	for (lane = 1; lane < PORT_WIDE_LANES; lane++)
-		differ |= (size_t)levels[lane] ^ (size_t)l;
-	same = !differ;
-	wide_ivec wrap_u, wrap_v, wrap_w = { 0 };
 	if (same)
 	{
-		u *= port_w_splat(l->wide_a[0]);
-		v *= port_w_splat(l->wide_a[1]);
-		wrap_u = port_w_splati(l->wrap_u);
-		wrap_v = port_w_splati(l->wrap_v);
-		last_x = port_w_splati(l->wide_b[0]);
-		last_y = port_w_splati(l->wide_b[1]);
+		spot->at[0] *= port_w_splat(l->wide_a[0]);
+		spot->at[1] *= port_w_splat(l->wide_a[1]);
+		spot->wrap[0] = port_w_splati(l->wrap_u);
+		spot->wrap[1] = port_w_splati(l->wrap_v);
+		spot->last[0] = port_w_splati(l->wide_b[0]);
+		spot->last[1] = port_w_splati(l->wide_b[1]);
 		if (volume)
 		{
-			w *= port_w_splat(l->wide_c[0]);
-			last_z = port_w_splati(l->wide_b[2]);
-			wrap_w = port_w_splati(l->wide_b[3]);
+			spot->at[2] *= port_w_splat(l->wide_c[0]);
+			spot->last[2] = port_w_splati(l->wide_b[2]);
+			spot->wrap[2] = port_w_splati(l->wide_b[3]);
 		}
 	}
 	else
 	{
 		wide_vec n[4];
 		PORT_W(turn)(levels, offsetof(struct port_plan_level, wide_a), n);
-		u *= n[0];
-		v *= n[1];
-		wrap_u = (wide_ivec)n[2];
-		wrap_v = (wide_ivec)n[3];
+		spot->at[0] *= n[0];
+		spot->at[1] *= n[1];
+		spot->wrap[0] = (wide_ivec)n[2];
+		spot->wrap[1] = (wide_ivec)n[3];
 		PORT_W(turn)(levels, offsetof(struct port_plan_level, wide_b), n);
-		last_x = (wide_ivec)n[0];
-		last_y = (wide_ivec)n[1];
+		spot->last[0] = (wide_ivec)n[0];
+		spot->last[1] = (wide_ivec)n[1];
 		if (volume)
 		{
-			last_z = (wide_ivec)n[2];
-			wrap_w = (wide_ivec)n[3];
+			spot->last[2] = (wide_ivec)n[2];
+			spot->wrap[2] = (wide_ivec)n[3];
 			PORT_W(turn)(levels, offsetof(struct port_plan_level, wide_c), n);
-			w *= n[0];
+			spot->at[2] *= n[0];
 		}
 	}
-	fu = u;
-	fv = v;
-	fw = w;
-	if (linear_bits)
+}
+
+/* Find each lane's first texel and its weights. A lane that filters (LINEAR, LINEAR_BITS) starts half a texel before
+   its coordinate; any other gives its neighbors no weight. SPOT keeps the coordinates themselves for separate reads,
+   which apply the half texel on their own. Return a bit for each lane that needs such a read: one of its coordinates
+   lies MOST or further from 0, or is NaN. */
+PORT_W_INLINE int PORT_W(first_texels)(struct port_plan_texture const *t, wide_ivec linear, int linear_bits, int volume,
+	struct PORT_W(spots) *spot)
+{
+	/* PORT_W(floor) works well beyond 2^23, where every float is whole. */
+	wide_vec const most = port_w_splat(volume || (t->edges & 4) ? 8388608.0f :
+		PORT_WIDE_LANES == 8 ? __builtin_inff() : 2147483648.0f);
+	wide_vec const half = (wide_vec)((wide_ivec)port_w_splat(0.5f) & linear);
+	wide_ivec inside = port_w_splati(-1);
+	int axis;
+	for (axis = 0; axis < 2 + volume; axis++)
 	{
-		wide_vec half = (wide_vec)((wide_ivec)port_w_splat(0.5f) & linear);
-		fu = u - half;
-		fv = v - half;
-		if (volume)
-			fw = w - half;
+		wide_vec const from = linear_bits ? spot->at[axis] - half : spot->at[axis];
+		inside &= (wide_vec)((wide_ivec)from & 0x7fffffff) < most;
+		/* The low bits wrap a power-of-two size. */
+		spot->first[axis] = PORT_W(floor)(from, &spot->past[axis]) & spot->wrap[axis];
+		if (linear_bits != PORT_W_ALL)
+			spot->past[axis] = (wide_vec)((wide_ivec)spot->past[axis] & linear);
 	}
-	/* a lane MOST or further from 0, or not a number, is read by itself,
-	   below */
-	inside = ((wide_vec)((wide_ivec)fu & 0x7fffffff) < most) & ((wide_vec)((wide_ivec)fv & 0x7fffffff) < most);
-	if (volume)
-		inside &= (wide_vec)((wide_ivec)fw & 0x7fffffff) < most;
-	odd = port_w_bits(inside) ^ PORT_W_ALL;
-	/* a wrapped level whose size is a power of two: the low bits */
-	i = PORT_W(floor)(fu, &a) & wrap_u;
-	j = PORT_W(floor)(fv, &b) & wrap_v;
-	if (volume)
-		k = PORT_W(floor)(fw, &d) & wrap_w;
-	if (linear_bits != PORT_W_ALL)
+	return port_w_bits(inside) ^ PORT_W_ALL;
+}
+
+/* Find the texels' places in a level without a border: wrapped (PORT_W(first_texels)), or held at the level's edges.
+   Any valid place will do for a lane whose separate read replaces the result. */
+PORT_W_INLINE void PORT_W(places_held)(struct PORT_W(spots) const *spot, int volume, struct port_wide_places *at)
+{
+	DWORD *const first[3] = { at->x0, at->y0, at->z0 }, *const next[3] = { at->x1, at->y1, at->z1 };
+	int axis;
+	for (axis = 0; axis < 2 + volume; axis++)
 	{
-		a = (wide_vec)((wide_ivec)a & linear);
-		b = (wide_vec)((wide_ivec)b & linear);
-		if (volume)
-			d = (wide_vec)((wide_ivec)d & linear);
+		*(wide_ivec *)first[axis] = PORT_W(hold)(spot->first[axis], spot->last[axis]);
+		*(wide_ivec *)next[axis] = PORT_W(hold)((spot->first[axis] + 1) & spot->wrap[axis], spot->last[axis]);
 	}
-	/* every lane on its first texel's centre, as a pass that copies pixel for
-	   pixel: that texel alone is read (a lane read by itself, below, still
-	   weighs its four). Asked for 32-bit texels in rows alone, as such a
-	   pass reads: the others' meshes would pay for it */
-	if (!volume && t->rows_words && weighs_any && PORT_W(none)((wide_vec)((wide_ivec)a | (wide_ivec)b)))
-		weighs_any = 0;
-	if (__builtin_expect(!t->edges, 1))
+}
+
+/* The same in a level with a border along any side. Each corner is held at a safe place for the fetch. CORNER_MASK
+   marks the lanes whose corner lay past a side with a border: PORT_W(border_in) gives them the border's color. It has
+   the four corners of a slice, then those of a volume's second. Return a bit for each lane with such a corner, and in
+   NOTHING one for each lane that needs no texel at all: all its corners are past a border, or its first where no lane
+   filters (WEIGHS_ANY is 0). */
+PORT_W_INLINE int PORT_W(places_bordered)(struct PORT_W(spots) const *spot, int edges, int volume, int weighs_any,
+	struct port_wide_places *at, wide_ivec corner_mask[8], int *nothing)
+{
+	DWORD *const places[3][2] = { { at->x0, at->x1 }, { at->y0, at->y1 }, { at->z0, at->z1 } };
+	wide_ivec out_of[3][2], any, all;
+	int axis, part;
+	for (axis = 0; axis < 2 + volume; axis++)
 	{
-		/* wrapped above, or held at the level's edges (a lane read by
-		   itself anywhere inside) */
-		*(wide_ivec *)at.x0 = PORT_W(hold)(i, last_x);
-		*(wide_ivec *)at.y0 = PORT_W(hold)(j, last_y);
-		*(wide_ivec *)at.x1 = PORT_W(hold)((i + 1) & wrap_u, last_x);
-		*(wide_ivec *)at.y1 = PORT_W(hold)((j + 1) & wrap_v, last_y);
-		if (volume)
-		{
-			*(wide_ivec *)at.z0 = PORT_W(hold)(k, last_z);
-			*(wide_ivec *)at.z1 = PORT_W(hold)((k + 1) & wrap_w, last_z);
-		}
-	}
-	else if (!(t->edges & 4))
-	{
-		/* the border along any side: the places held inside as above, and
-		   the texels it leaves out as masks (LEFT); a span with every
-		   texel left out reads none: the border's own parts, which weighed
-		   with each other are themselves */
-		wide_ivec on_u = port_w_splati(-(t->edges & 1)), on_v = port_w_splati(-(t->edges >> 1 & 1)), x[2], y[2], all;
+		wide_ivec const on = port_w_splati(-(axis == 2 ? edges >> 3 : edges >> axis & 1));
 		for (part = 0; part < 2; part++)
 		{
-			wide_ivec to_x = (i + part) & wrap_u, to_y = (j + part) & wrap_v;
-			x[part] = PORT_W(hold)(to_x, last_x);
-			y[part] = PORT_W(hold)(to_y, last_y);
-			*(wide_ivec *)(part ? at.x1 : at.x0) = x[part];
-			*(wide_ivec *)(part ? at.y1 : at.y0) = y[part];
-			x[part] = (x[part] != to_x) & on_u;
-			y[part] = (y[part] != to_y) & on_v;
-		}
-		left[0] = x[0] | y[0];
-		left[1] = x[1] | y[0];
-		left[2] = x[0] | y[1];
-		left[3] = x[1] | y[1];
-		all = left[0] & left[1] & left[2] & left[3];
-		past = port_w_bits(left[0] | left[1] | left[2] | left[3]);
-		if (volume)
-		{
-			wide_ivec on_w = port_w_splati(-(t->edges >> 3)), next = (k + 1) & wrap_w, z0 = PORT_W(hold)(k, last_z);
-			wide_ivec z1 = PORT_W(hold)(next, last_z);
-			*(wide_ivec *)at.z0 = z0;
-			*(wide_ivec *)at.z1 = z1;
-			z0 = (z0 != k) & on_w;
-			z1 = (z1 != next) & on_w;
-			for (part = 0; part < 4; part++)
-			{
-				left[4 + part] = left[part] | z1;
-				left[part] |= z0;
-			}
-			all |= z0 & z1;
-			past |= port_w_bits(z0 | z1);
-		}
-		if (past && (port_w_bits(weighs_any ? all : left[0]) | odd) == PORT_W_ALL)
-		{
-			wide_ivec word = port_w_splati((int)l->s.border);
-			for (part = 0; part < 4; part++)
-				out[part] = PORT_W(part)(PORT_W(byte_of)(word, part));
-			goto alone;
+			wide_ivec const to = (spot->first[axis] + part) & spot->wrap[axis], held = PORT_W(hold)(to, spot->last[axis]);
+			*(wide_ivec *)places[axis][part] = held;
+			out_of[axis][part] = (held != to) & on;
 		}
 	}
-	else
+	for (part = 0; part < 4; part++)
+		corner_mask[part] = out_of[0][part & 1] | out_of[1][part >> 1];
+	any = corner_mask[0] | corner_mask[1] | corner_mask[2] | corner_mask[3];
+	all = corner_mask[0] & corner_mask[1] & corner_mask[2] & corner_mask[3];
+	if (volume)
 	{
-		*(wide_ivec *)at.x0 = i;
-		*(wide_ivec *)at.y0 = j;
-		*(wide_ivec *)at.x1 = i + 1;
-		*(wide_ivec *)at.y1 = j + 1;
-		/* the texels inside the level; a lane at its edge takes each
-		   coordinate through the address mode */
-		inside = (i > -1) & (j > -1) & (i < last_x) & (j < last_y);
-		if (volume)
+		for (part = 0; part < 4; part++)
 		{
-			*(wide_ivec *)at.z0 = k;
-			*(wide_ivec *)at.z1 = k + 1;
-			inside &= (k > -1) & (k < last_z);
+			corner_mask[4 + part] = corner_mask[part] | out_of[2][1];
+			corner_mask[part] |= out_of[2][0];
 		}
-		out_of = port_w_bits(inside) ^ PORT_W_ALL;
-		if (out_of | odd)
-			border = port_wide_edges(levels, &at, (unsigned)(out_of | odd), (unsigned)odd, volume);
+		any |= out_of[2][0] | out_of[2][1];
+		all |= out_of[2][0] & out_of[2][1];
 	}
+	*nothing = port_w_bits(weighs_any ? all : corner_mask[0]);
+	return port_w_bits(any);
+}
+
+/* The same for mirrored or non-power-of-two wrapping. Only lanes that reach an edge need the full address calculation
+   (port_wide_edges, whose answer this returns). The others keep their places. */
+PORT_W_INLINE unsigned long long PORT_W(places_by_lane)(struct port_plan_level const *const levels[],
+	struct PORT_W(spots) const *spot, int volume, int odd, struct port_wide_places *at)
+{
+	DWORD *const first[3] = { at->x0, at->y0, at->z0 }, *const next[3] = { at->x1, at->y1, at->z1 };
+	wide_ivec inside = port_w_splati(-1);
+	int axis, out_of;
+	for (axis = 0; axis < 2 + volume; axis++)
+	{
+		*(wide_ivec *)first[axis] = spot->first[axis];
+		*(wide_ivec *)next[axis] = spot->first[axis] + 1;
+		inside &= (spot->first[axis] > -1) & (spot->first[axis] < spot->last[axis]);
+	}
+	out_of = port_w_bits(inside) ^ PORT_W_ALL;
+	return out_of | odd ? port_wide_edges(levels, at, (unsigned)(out_of | odd), (unsigned)odd, volume) : 0;
+}
+
+/* Fetch the lanes' texels at their places, one vector per corner in WORDS. The eight-lane row reader fills WORDS
+   directly; the others group the texels by lane in TEXELS first. A volume's second slice stays there, from
+   PORT_WIDE_MOST_LANES on. BORDER has port_wide_edges' bits. */
+PORT_W_INLINE void PORT_W(words_of)(struct port_plan_texture const *t, struct port_plan_level const *const levels[],
+	int same, int volume, struct port_wide_places const *at, int weighs_any, unsigned long long border, unsigned band,
+	DWORD stage, uint32_t texels[][4], wide_vec words[4])
+{
+	int bit;
 #if PORT_WIDE_LANES == 8
-	if (!volume && same && t->rows_words && PORT_W(beside)(l, *(__m256i const *)(void const *)at.x0,
-			*(__m256i const *)(void const *)at.x1, *(__m256i const *)(void const *)at.y0, *(__m256i const *)(void const *)at.y1,
-			!weighs_any, t->rows_words, words))
-		goto read;
+	if (!volume && same && t->rows_words && PORT_W(beside)(levels[0], *(__m256i const *)(void const *)at->x0,
+			*(__m256i const *)(void const *)at->x1, *(__m256i const *)(void const *)at->y0,
+			*(__m256i const *)(void const *)at->y1, !weighs_any, t->rows_words, words))
+		return;
 #endif
 	if (volume)
-		t->fetch_volume(t, levels, &at, !linear_bits, texels, PORT_WIDE_LANES);
+		t->fetch_volume(t, levels, at, !weighs_any, texels, PORT_WIDE_LANES);
 	else
-		t->fetch(levels, &at, !weighs_any | same << 1, port_wide_tiles[band][stage], texels, PORT_WIDE_LANES);
+		t->fetch(levels, at, !weighs_any | same << 1, port_wide_tiles[band][stage], texels, PORT_WIDE_LANES);
 	/* port_wide_edges packs eight border bits per lane. The low two
 	   bits of the bit index select the corner and bit 2 selects the slice. */
 	if (__builtin_expect(border != 0, 0))
-		for (lane = 0; lane < 8 * PORT_WIDE_LANES; lane++)
-			if ((border >> lane) & 1)
-				texels[(lane >> 3) + (lane & 4 ? PORT_WIDE_MOST_LANES : 0)][lane & 3] = levels[lane >> 3]->s.border;
+		for (bit = 0; bit < 8 * PORT_WIDE_LANES; bit++)
+			if ((border >> bit) & 1)
+				texels[(bit >> 3) + (bit & 4 ? PORT_WIDE_MOST_LANES : 0)][bit & 3] = levels[bit >> 3]->s.border;
 	PORT_W(turn_texels)((uint32_t const (*)[4])texels, words);
-#if PORT_WIDE_LANES == 8
-read:
-#endif
-	if (past)
-		for (part = 0; part < 4; part++)
-			words[part] = (wide_vec)(((wide_ivec)words[part] & ~left[part]) | (port_w_splati((int)l->s.border) & left[part]));
-	if (!weighs_any)
+}
+
+/* Put the border's word in place of a slice's masked corners (PORT_W(places_bordered)). */
+PORT_W_INLINE void PORT_W(border_in)(wide_vec words[4], wide_ivec const corner_mask[4], DWORD border)
+{
+	int part;
+	for (part = 0; part < 4; part++)
+		words[part] = (wide_vec)(((wide_ivec)words[part] & ~corner_mask[part]) |
+			(port_w_splati((int)border) & corner_mask[part]));
+}
+
+/* Split one word per lane into its four parts. */
+PORT_W_INLINE void PORT_W(parts_of)(wide_ivec word, wide_vec out[4])
+{
+	int part;
+	for (part = 0; part < 4; part++)
+		out[part] = PORT_W(part)(PORT_W(byte_of)(word, part));
+}
+
+/* Read the lanes of ODD, each by itself. */
+PORT_W_INLINE void PORT_W(level_alone)(struct port_plan_level const *const levels[], struct PORT_W(spots) const *spot,
+	int odd, int linear_bits, int volume, wide_vec out[4])
+{
+	int lane, part;
+	for (lane = 0; lane < PORT_WIDE_LANES; lane++)
+		if (odd & (1 << lane))
+		{
+			struct port_plan_level const *own = levels[lane];
+			float const u = spot->at[0][lane], v = spot->at[1][lane];
+			int const weighs = (linear_bits >> lane) & 1;
+			float got[4];
+			if (volume)
+				port_sample3(&own->s, u, v, spot->at[2][lane], weighs, got);
+			else
+				port_sample(&own->s, u, v, weighs, got);
+			for (part = 0; part < 4; part++)
+				out[part][lane] = got[part];
+		}
+}
+
+/* Sample one level per lane into OUT, one vector per needed color channel.
+   U and V are fractions of the level's size or distances in texels.
+   W is a fraction of the volume's depth. LINEAR and LINEAR_BITS mark
+   the same lanes, as a vector mask and a bit set. These lanes filter
+   four texels, or eight across two slices for a volume. The others
+   take the nearest texel. Return a bit for each lane whose coordinates
+   had it read separately. */
+PORT_W_INLINE int PORT_W(level)(struct port_plan_texture const *t, struct port_plan_level const *const levels[],
+	wide_vec u, wide_vec v, wide_vec w, wide_ivec linear, int linear_bits, unsigned band, DWORD stage, wide_vec out[4],
+	int volume)
+{
+	struct PORT_W(spots) spot;
+	struct port_wide_places at;
+	uint32_t __attribute__((aligned(32))) texels[2 * PORT_WIDE_MOST_LANES][4];
+	DWORD const border_word = levels[0]->s.border;
+	unsigned long long border = 0;
+	wide_ivec corner_mask[8];
+	wide_vec words[4], next[4];
+	int odd, part, lane, same, border_lanes = 0, nothing = 0, weighs_any = linear_bits;
+	size_t differ = 0;
+	for (lane = 1; lane < PORT_WIDE_LANES; lane++)
+		differ |= (size_t)levels[lane] ^ (size_t)levels[0];
+	same = !differ;
+	spot.at[0] = u;
+	spot.at[1] = v;
+	spot.at[2] = w;
+	PORT_W(in_texels)(levels, same, volume, &spot);
+	odd = PORT_W(first_texels)(t, linear, linear_bits, volume, &spot);
+	if (__builtin_expect(t->apart, 0))
 	{
-		wide_ivec word = (wide_ivec)words[0];
-		for (part = 0; part < 4; part++)
-			out[part] = PORT_W(part)(PORT_W(byte_of)(word, part));
+		PORT_W(level_alone)(levels, &spot, PORT_W_ALL, linear_bits, volume, out);
+		return odd;
 	}
+	/* A pixel-for-pixel copy lands on texel centers. If every weight
+	   is zero, fetch only the first texel. Test only the 32-bit rows
+	   these copies use to spare other meshes the cost. Separate reads
+	   still use LINEAR_BITS and weigh all four texels when requested. */
+	if (!volume && t->rows_words && weighs_any &&
+		PORT_W(none)((wide_vec)((wide_ivec)spot.past[0] | (wide_ivec)spot.past[1])))
+		weighs_any = 0;
+	if (__builtin_expect(!t->edges, 1))
+		PORT_W(places_held)(&spot, volume, &at);
+	else if (!(t->edges & 4))
+		border_lanes = PORT_W(places_bordered)(&spot, t->edges, volume, weighs_any, &at, corner_mask, &nothing);
+	else
+		border = PORT_W(places_by_lane)(levels, &spot, volume, odd, &at);
+	/* Skip the fetch if every corner we need is border. Blending
+	   identical border colors gives that same color. */
+	if (border_lanes && (nothing | odd) == PORT_W_ALL)
+		PORT_W(parts_of)(port_w_splati((int)border_word), out);
 	else
 	{
-		PORT_W(weigh)(t, (wide_vec const *)words, a, b, out);
-		if (volume)
+		PORT_W(words_of)(t, levels, same, volume, &at, weighs_any, border, band, stage, texels, words);
+		if (border_lanes)
+			PORT_W(border_in)(words, corner_mask, border_word);
+		if (!weighs_any)
+			PORT_W(parts_of)((wide_ivec)words[0], out);
+		else
+			PORT_W(weigh)(t, (wide_vec const *)words, spot.past[0], spot.past[1], out);
+		if (volume && weighs_any)
 		{
-			wide_vec next[4];
+			/* Filter the second slice too and blend the two by the depth's weight. */
 			PORT_W(turn_texels)((uint32_t const (*)[4])texels + PORT_WIDE_MOST_LANES, words);
-			if (past)
-				for (part = 0; part < 4; part++)
-					words[part] = (wide_vec)(((wide_ivec)words[part] & ~left[4 + part]) |
-						(port_w_splati((int)l->s.border) & left[4 + part]));
-			PORT_W(weigh)(t, (wide_vec const *)words, a, b, next);
+			if (border_lanes)
+				PORT_W(border_in)(words, corner_mask + 4, border_word);
+			PORT_W(weigh)(t, (wide_vec const *)words, spot.past[0], spot.past[1], next);
 			for (part = 0; part < 4; part++)
 				if ((t->own >> part) & 1)
-					out[part] = out[part] + (next[part] - out[part]) * d;
+					out[part] = out[part] + (next[part] - out[part]) * spot.past[2];
 			for (part = 1; part < t->grey; part++)
 				out[part] = out[0];
 		}
 	}
-alone:
+	/* Replace just the lanes outside the vector reader's range. */
 	if (__builtin_expect(odd, 0))
-		for (lane = 0; lane < PORT_WIDE_LANES; lane++)
-			if (odd & (1 << lane))
-			{
-				struct port_plan_level const *own = levels[lane];
-				float got[4];
-				int weighs = (linear_bits >> lane) & 1;
-				if (volume)
-					port_sample3(&own->s, u[lane], v[lane], w[lane], weighs, got);
-				else
-				{
-					port_vec read = (weighs ? own->bilinear : own->point)(own, u[lane], v[lane], &port_plan_bands[band],
-						stage);
-					memcpy(got, &read, sizeof(got));
-				}
-				for (part = 0; part < 4; part++)
-					out[part][lane] = got[part];
-			}
+		PORT_W(level_alone)(levels, &spot, odd, linear_bits, volume, out);
 	return odd;
 }
 

@@ -1,5 +1,6 @@
 """Through the menus to a level: each press once its screen is up. Films in front of the screens are ended
 where the game lets one."""
+import collections
 import struct
 
 from driver import levels, watches
@@ -26,13 +27,16 @@ SHARED_NAMES = {SIGN_IN: "sign-in", NEW_PROFILE: "the new profile", LOBBY: "lobb
 # Split-screen campaign steps in order, each (screen, gamepad, button, target row).
 # Skip the "difficulty" steps unless a difficulty is requested. Skip the "level" steps unless resume names a level.
 # In the lobby the two entries sit side by side. A d-pad press moves focus to another widget.
-SHARED_TITLE = ((TITLE, 1, "start-button", None), (PROFILES, 1, "a-button", 0), (KEYBOARD, 1, "start-button", None),
-                (MAIN_MENU, 1, "a-button", 2))
-SHARED_LOBBY = ((SIGN_IN, 1, "a-button", None), (LOBBY, 1, "dpad-right", None), (LOBBY, 1, "a-button", None),
-                (SETTINGS, 1, "a-button", 3), (LOBBY, 1, "a-button", "level"), (SETTINGS, 1, "a-button", "level 0"),
-                (LEVEL_LIST, 1, "a-button", "level"), (LOBBY, 1, "a-button", "difficulty"),
-                (SETTINGS, 1, "a-button", "difficulty 1"), (DIFFICULTIES, 1, "a-button", "difficulty"),
-                (LOBBY, 1, "dpad-left", None), (LOBBY, 1, "a-button", None))
+SharedStep = collections.namedtuple("SharedStep", "screen pad button row")
+SHARED_TITLE = tuple(SharedStep(*step) for step in (
+    (TITLE, 1, "start-button", None), (PROFILES, 1, "a-button", 0), (KEYBOARD, 1, "start-button", None),
+    (MAIN_MENU, 1, "a-button", 2)))
+SHARED_LOBBY = tuple(SharedStep(*step) for step in (
+    (SIGN_IN, 1, "a-button", None), (LOBBY, 1, "dpad-right", None), (LOBBY, 1, "a-button", None),
+    (SETTINGS, 1, "a-button", 3), (LOBBY, 1, "a-button", "level"), (SETTINGS, 1, "a-button", "level 0"),
+    (LEVEL_LIST, 1, "a-button", "level"), (LOBBY, 1, "a-button", "difficulty"),
+    (SETTINGS, 1, "a-button", "difficulty 1"), (DIFFICULTIES, 1, "a-button", "difficulty"),
+    (LOBBY, 1, "dpad-left", None), (LOBBY, 1, "a-button", None)))
 # seconds a screen is up before its press, and to the same press again when it changed nothing
 MENU_SHOWN, MENU_AGAIN = 1.5, 15.0
 MENU_TITLE = 215                            # the title takes no start before this tick
@@ -49,7 +53,7 @@ FILM_AGAIN = 2.0                            # seconds from one press that is to 
 
 def shared_steps(players):
     """Return the shared menu steps, inserting sign-ins for pads 2 through players before the lobby."""
-    sign_in = tuple((screen, pad, button, row) for pad in range(2, players + 1) for screen, button, row in (
+    sign_in = tuple(SharedStep(screen, pad, button, row) for pad in range(2, players + 1) for screen, button, row in (
         (SIGN_IN, "a-button", None), (PROFILES, "a-button", 0), (KEYBOARD, "start-button", None),
         (NEW_PROFILE, "b-button", None)))
     return SHARED_TITLE + sign_in + SHARED_LOBBY
@@ -126,21 +130,22 @@ class Menus:
         """Follow the shared menu steps, skipping screens already passed. A press completes when the screen
         changes. For a d-pad press, a change of focus also counts."""
         order, shared = shared_row(self.o["resume"]), shared_steps(self.o["players"])
-        steps = [k for k in shared if (difficulty or not str(k[3]).startswith("difficulty")) and
-                 (order is not None or not str(k[3]).startswith("level"))]
+        steps = [step for step in shared if (difficulty or not str(step.row).startswith("difficulty")) and
+                 (order is not None or not str(step.row).startswith("level"))]
         if kept:        # (each takes the list's second row: it leaves out a profile that is signed in already)
-            steps = [k[:3] + (1,) if k[0] == PROFILES else k for k in steps if k[0] not in (KEYBOARD, NEW_PROFILE)]
+            steps = [step._replace(row=1) if step.screen == PROFILES else step for step in steps
+                     if step.screen not in (KEYBOARD, NEW_PROFILE)]
         screen, focus = in_front(reads)
         if screen != m["screen"]:
             m.update(screen=screen, since=seconds, row_at=-1e9, moves=0)
         if not self.menu_taken(m, seconds, tick):
             return
         if m["made_on"] is not None and m["step"] < len(steps):
-            was, button = m["made_on"], steps[m["step"]][2]
-            if was[0] != screen or button.startswith("dpad") and was[1] != focus:
+            (was_screen, was_focus), button = m["made_on"], steps[m["step"]].button
+            if was_screen != screen or button.startswith("dpad") and was_focus != focus:
                 m.update(step=m["step"] + 1, made_on=None, at=-1e9)
         up, in_menus = seconds - m["since"] >= MENU_SHOWN, reads.get(watches.GAME_STATE) == watches.MENU_STATE
-        if in_menus and screen in MENUS and all(screen != step[0] for step in shared):
+        if in_menus and screen in MENUS and all(screen != step.screen for step in shared):
             if up and seconds - m["row_at"] >= MENU_AGAIN:          # (a dialog, or the question whether to sign in)
                 name, button, _ = MENUS[screen]
                 m["row_at"] = seconds
@@ -148,10 +153,10 @@ class Menus:
                 m["line"] = self.send(["+0 tap %s" % button])
             return
         k = m["step"]
-        if m["made_on"] is None and k < len(steps) and steps[k][0] != screen and up:
+        if m["made_on"] is None and k < len(steps) and steps[k].screen != screen and up:
             # (a screen that is a step further on: what should have led to it did, unseen)
-            k = next((i for i in range(k, len(steps)) if steps[i][0] == screen), k)
-        if screen is None or not in_menus or k >= len(steps) or steps[k][0] != screen or not up or \
+            k = next((i for i in range(k, len(steps)) if steps[i].screen == screen), k)
+        if screen is None or not in_menus or k >= len(steps) or steps[k].screen != screen or not up or \
                 screen == TITLE and (tick or 0) < MENU_TITLE or seconds - m["row_at"] < 1.0 or \
                 seconds - m["at"] < (MENU_COUNT if k == len(steps) - 1 else MENU_AGAIN):
             return

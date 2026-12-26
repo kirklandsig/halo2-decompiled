@@ -287,7 +287,7 @@ class VolumeAnswer(DeviceAnswer):
                     box.get("volume object") not in (None, VOLUME_NONE):
                 continue
             x, y, z = volume_local(unit, *parts[:3])
-            length, width, height = parts[3]
+            length, width, height = parts.extents
             if -VOLUME_FLOOR <= z <= height + VOLUME_FLOOR:
                 near.append((math.hypot(max(0.0, -x, x - length), max(0.0, -y, y - width)), k, box))
         if not near:

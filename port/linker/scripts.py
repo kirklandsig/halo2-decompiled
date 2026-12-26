@@ -1,5 +1,6 @@
 """The game's own scripts, read from a running program's memory."""
 
+import collections
 import re
 import struct
 import subprocess
@@ -31,6 +32,9 @@ HS_SCRIPT_SIZE, HS_SCRIPT_TYPE = 0x28, 0x20                    # record size and
 HS_SCRIPT_NAME_BYTES = 0x20                                    # s_hs_script::name starts at offset zero
 HS_BODY_DEPTH, HS_BODY_ARGUMENTS, HS_BODY_NODES = 200, 4096, 0x9000
 HS_SCRIPTS_MOST = 0x8000
+
+# a thread of the script runtime, as read_scripts gives it
+Thread = collections.namedtuple("Thread", "id kind script sleep flags frames")
 
 
 def script_globals(image):
@@ -87,8 +91,8 @@ def hs_expression(node_at, evaluator, index, depth, budget, arguments=None):
 def read_scripts(read_mem, addrs):
     """Reads the game's clock and script threads using read_mem(address, size) and the global addresses in addrs.
     Returns (game time, thread rows). Game time can be available with no rows and is None if unreadable.
-    Each row holds (thread id, kind, script index, sleep_until, flags, frames). The id holds the salt in the
-    high 16 bits and the pool index in the low 16 bits.
+    Each row is a Thread. Its id holds the salt in the high 16 bits and the pool index in the low 16 bits, script the
+    script's index and sleep its sleep_until.
     Frames run innermost first. Each is ('function', index, evaluator address), ('script', index) or ('value',).
     An innermost function frame also holds its expression as a fourth item."""
     def u32(a):
@@ -144,7 +148,7 @@ def read_scripts(read_mem, addrs):
                     frames.append(("function", index, u32(entry + 4) if entry else None) +
                                   ((tree(node, HS_TREE_DEPTH, [HS_TREE_NODES]),) if not frames else ()))
             frame = nxt
-        threads.append(((salt & 0xffff) << 16 | i, kind, script, sleep, flags, frames))
+        threads.append(Thread((salt & 0xffff) << 16 | i, kind, script, sleep, flags, frames))
     return game_time, threads
 
 

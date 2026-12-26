@@ -91,7 +91,7 @@ most once every 50 ms and returns 0 on other threads.
 
 Run from the repository's root with [the Linux build tools](../docs/building.md#the-tools).
 For `--wine`, [prepare the prefix](../link/docs/running.md#running-under-wine) first.
-Keep other Wine programs out of that prefix while the test runs.
+The test makes a Wine folder of its own from that prefix in its build folder, so other Wine programs may run meanwhile.
 
     python3 port/window/test.py                              # Linux
     python3 port/window/test.py --wine                       # Windows too

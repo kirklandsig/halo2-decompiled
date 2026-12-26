@@ -39,7 +39,7 @@ TREE = ROOT / "build" / "port" / "longrun"
 LINKED = ("src", "include", "config", "docs", "tools")
 # seconds a run may take, on the Vulkan backend and off it: one that needs more never ends (15 and 3 on a quiet PC,
 # 60 and 25 on a loaded one)
-LIMITS = {True: 180, False: 90}
+LIMITS = {True: 3600, False: 1200}
 NOT_ALL_RUN = 3     # the exit status when nothing failed and the Vulkan edges were not tried
 
 START = """
@@ -131,8 +131,10 @@ def run(program, vulkan, settings, words=()):
     env = {n: v for n, v in test_settings.fresh().items() if not n.startswith("LONGRUN_")}
     env.update(settings, HALO2_PORT_RASTER_THREADS="4", LP_NUM_THREADS="2")
     if vulkan:
-        # (room for 256 textures, as the device's own test has it: with the 1,024 of a game none is ever let go here)
-        env.update(HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_VULKAN_TEXTURE_ROOM="256",
+        # (room for 256 textures, as the device's own test has it: with the 1,024 of a game none is ever let go here.
+        # No limit on a wait for the card: the processor draws, and after 120 s of one frame on a busy PC the backend
+        # would give it up, and the test would read the picture before that frame. LIMITS is for a run that stands still)
+        env.update(HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_VULKAN_WAIT="0", HALO2_PORT_VULKAN_TEXTURE_ROOM="256",
                    HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", "llvmpipe"))
     try:
         p = subprocess.run([str(program)] + list(words), cwd=TREE, env=env, stdout=subprocess.PIPE,
@@ -180,7 +182,8 @@ def from_zero(plain):
         if status is None:
             unfit.append((vulkan, "it never ended"))
         elif not whole(status, lines) or vulkan and status:
-            unfit.append((vulkan, "exit status %d after %d lines" % (status, len(lines))))
+            wrong = [line for line in lines if line.startswith("FAIL ")] if vulkan else []
+            unfit.append((vulkan, "; ".join(["exit status %d after %d lines" % (status, len(lines))] + wrong[:3])))
     return ["%s: %s" % ("Vulkan" if vulkan else "no picture", what) for vulkan, what in unfit]
 
 

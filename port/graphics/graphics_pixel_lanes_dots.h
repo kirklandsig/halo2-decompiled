@@ -1,13 +1,14 @@
-/* port/graphics/graphics_pixel_lanes_dots.h: run texture stages that use
-   dot products, one pixel per lane. graphics_pixel_lanes.h includes this
-   file for each vector width.
+/* port/graphics/graphics_pixel_lanes_dots.h: run texture stages that look
+   at an earlier stage's texel, one pixel per lane. graphics_pixel_lanes.h
+   includes this file for each vector width.
 
-   A stage can use a texel from an earlier stage. PORT_W(dots) therefore
-   runs the stages in order, processing all lanes together at each step.
-   Mode 17 saves a dot product without reading a texture. Mode 9 uses two
-   products as texture coordinates. Modes 11 and 12 read a cube map along
-   the normal or the reflected eye vector. graphics_lod.h computes how
-   fast these coordinates change across each pixel.
+   PORT_W(dots) runs the stages in order, processing all lanes together at
+   each step. Mode 6, the water's, moves its own coordinates by the earlier
+   texel. The others take dot products with it: mode 17 saves one without
+   reading a texture, mode 9 uses two as texture coordinates, and modes 11
+   and 12 read a cube map along the normal or the reflected eye vector.
+   graphics_lod.h computes how fast these coordinates change across each
+   pixel.
 
    Vector and scalar arithmetic can preserve different bits of a NaN.
    Those bits do not affect the level-of-detail comparisons. A lane with
@@ -126,6 +127,36 @@ PORT_W_INLINE wide_vec PORT_W(lookup_lod)(struct port_pixel_state const *state, 
 	return lod;
 }
 
+/* a flat texture at PLACE, for the modes that work out their place from an earlier texel (6 and 9) */
+PORT_W_INLINE int PORT_W(placed)(struct port_pixel_state const *state, struct port_plan_texture const *t,
+	struct port_sampler const *sampler, wide_vec const place[3], wide_vec const *lod, int live, unsigned band, DWORD stage,
+	wide_vec out[4])
+{
+	struct port_plan_level const *base[PORT_WIDE_LANES];
+	int lane;
+#if PORT_WIDE_LANES == 8
+	/* as a flat stage's read (the menus' warp reads a level of
+	   16 by 16 texels this way) */
+	if (t->flat && PORT_W(flat)(state, t, sampler, t->level, place[0], place[1], lod, live, band, stage, out))
+		return 0;
+#endif
+	for (lane = 0; lane < PORT_WIDE_LANES; lane++)
+		base[lane] = t->level;
+	return PORT_W(sample)(state, t, sampler, base, place, lod, live, band, stage, out);
+}
+
+/* the place mode 6 reads, by port_pixel_push's steps: AT, the stage's coordinates, over q and moved by the TEXEL's
+   blue and green */
+PORT_W_INLINE void PORT_W(push)(DWORD stage, wide_vec const at[4], wide_vec const texel[4], wide_vec place[3])
+{
+	wide_vec const one = port_w_splat(1.0f), over = one / port_w_select(at[3] != port_w_splat(0.0f), at[3], one);
+	float m[4];
+	port_pixel_push_numbers(stage, m);
+	place[0] = at[0] * over + (port_w_splat(m[0]) * texel[2] + port_w_splat(m[2]) * texel[1]);
+	place[1] = at[1] * over + (port_w_splat(m[1]) * texel[2] + port_w_splat(m[3]) * texel[1]);
+	place[2] = place[1];
+}
+
 /* Run the span's texture stages into the texture registers in S.
    POINT supplies coordinates and their changes for dot-product lookups.
    Without it those lookups use level 0. Return a bit mask of lanes
@@ -152,8 +183,18 @@ static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *
 		if (mode <= 4)
 		{
 			odd |= PORT_W(texture)(plan, state, in, lods, live, band, stage, mode, s);
-			if (mode == 4 || t->fetch || t->fetch_volume || t->shadow)
+			if (mode == 4 || port_wide_reads(t) || t->shadow)
 				made |= 1u << stage;
+			continue;
+		}
+		if (mode == 6)
+		{
+			wide_vec place[3];
+			if (!sampler->on)
+				continue;
+			PORT_W(push)(stage, &in[8 + 4 * stage], PORT_W_SOURCE(stage), place);
+			odd |= PORT_W(placed)(state, t, sampler, place, &lods[stage], live, band, stage, out);
+			made |= 1u << stage;
 			continue;
 		}
 		PORT_W(dot_vector)(PORT_W_SOURCE(stage), state->dot_mappings[stage], odd, vectors[stage]);
@@ -165,22 +206,10 @@ static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *
 			continue;
 		if (mode == 9)
 		{
-			struct port_plan_level const *base[PORT_WIDE_LANES];
-			wide_vec place[3];
+			wide_vec const place[3] = { dots[1], dots[2], dots[2] };
 			if (point)
 				lod = PORT_W(lookup_lod)(state, t->numbers, stage, 9, point, (wide_vec const (*)[3])vectors, live);
-			place[0] = dots[1];
-			place[1] = dots[2];
-			made |= 1u << stage;
-#if PORT_WIDE_LANES == 8
-			/* as a flat stage's read (the menus' warp reads a level of
-			   16 by 16 texels this way) */
-			if (t->flat && PORT_W(flat)(state, t, sampler, t->level, place[0], place[1], &lod, live, band, stage, out))
-				continue;
-#endif
-			for (c = 0; c < PORT_WIDE_LANES; c++)
-				base[c] = t->level;
-			odd |= PORT_W(sample)(state, t, sampler, base, place, &lod, live, band, stage, out);
+			odd |= PORT_W(placed)(state, t, sampler, place, &lod, live, band, stage, out);
 		}
 		else if (mode == 11)
 		{

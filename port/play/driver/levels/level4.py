@@ -222,13 +222,13 @@ class Level4:
         """Return a reason to start level 4, or None to keep waiting. last holds the previous volume count and tick.
         Near START, a tick reset marks the end of the opening scene. If the ticks keep increasing, allow
         an earlier start when the previous closing scene was skipped."""
-        if count != VOLUMES or last is None or last[0] != count or None in (pos, tick, last[1]) or \
-                flat(pos, START) >= 3.0:
+        last_count, last_tick = last or (None, None)
+        if count != VOLUMES or last_count != count or None in (pos, tick, last_tick) or flat(pos, START) >= 3.0:
             return None
-        if tick < last[1] - 50 < 5000:
-            return "the opening scene is over (tick %d)" % last[1]
+        if tick < last_tick - 50 < 5000:
+            return "the opening scene is over (tick %d)" % last_tick
         return "no opening scene, tick %d" % tick if (400 if self.s.get("skipped")
-                                                      else 2400) <= last[1] < tick < 9000 else None
+                                                      else 2400) <= last_tick < tick < 9000 else None
 
     def goal4(self, seconds, tick, reads, pos, fw, goal):
         """The goals of this level that are no walk into a volume."""
@@ -241,8 +241,8 @@ class Level4:
         elif goal == "gate4":
             if self.script_global(44) or (self.device(101) or 0.0) >= 0.9:
                 self.passed(seconds, tick, pos, "the gate is open (device 101)")
-            elif not self.look_at(self.unframe(GATE), pos, fw, tick) and s.get("gate_said") != s["passed"][-1][1]:
-                s["gate_said"] = s["passed"][-1][1]
+            elif not self.look_at(self.unframe(GATE), pos, fw, tick) and s.get("gate_said") != self.passed_at():
+                s["gate_said"] = self.passed_at()
                 self.log("t%d the view on the gate from %s" % (tick, self.where(pos)))
         else:
             return False
@@ -252,12 +252,12 @@ class Level4:
         """Takes the unit to the yard for the first waves and holds it there between fights. After a quiet spell
         with the shield nearly full, it hunts nearby enemies. It leaves the starting floor first unless a nearby
         enemy is on it too."""
-        s, foes = self.s, [a for a in self.s.get("actors") or () if self.enemy(a[2])]
-        quiet = tick - max(s.get("hit_at", 0), (s.get("fight") or {}).get("ended", 0), s["passed"][-1][1])
+        s, foes = self.s, [a for a in self.s.get("actors") or () if self.enemy(a.team)]
+        quiet = tick - max(s.get("hit_at", 0), (s.get("fight") or {}).get("ended", 0), self.passed_at())
         leave_start_first = not s.get("hunted") and self.frame(pos)[1] < 8.0 and not any(
-            math.dist(a[3], pos) <= 40.0 and self.frame(a[3])[1] < 8.0 for a in foes)
+            math.dist(a.place, pos) <= 40.0 and self.frame(a.place)[1] < 8.0 for a in foes)
         if (s.get("hunted") or quiet >= 400 and not leave_start_first) and \
-                (s.get("vit_now") or (0, 0, 0, 0))[3] >= 0.95 and \
+                self.healed() and \
                 self.hunt(seconds, tick, pos, fw, 40.0):
             return
         yard = self.unframe(YARD) + (START[2] + YARD[2],)

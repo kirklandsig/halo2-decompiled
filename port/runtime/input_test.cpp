@@ -61,15 +61,15 @@ static struct
 {
 	HANDLE open[4];                       /* the game's handles */
 	int port[WALK_PADS], last[WALK_PADS]; /* each pad's port, and the last one it had; -1: none */
-	int plays[4];                         /* whose each port is: the pad's number and one, or 0 */
+	int plays[4];                         /* each port's pad number plus one, or 0 for none */
 	int own;                              /* the keyboard's port */
 	int beside;                           /* it has been told that it shares the port */
 	int there;                            /* it is in, by itself or beside a pad */
 	int key;                              /* its key is down */
-	const char *wrong;                    /* the first fault, or NULL */
+	const char *wrong;                    /* a fault in this step, or NULL */
 } g_walk;
 
-/* the keyboard gives its state, as window_player.c does */
+/* Report the keyboard's state as window_player.c does. */
 static void walk_keyboard(void)
 {
 	static const BYTE none[8] = {0, 0, 0, 0, 0, 0, 0, 0};
@@ -82,7 +82,7 @@ static void walk_keyboard(void)
 		g_walk.there = 1;
 }
 
-/* the keyboard alone, in a port that the game has open */
+/* Start with the keyboard alone in a port the game has open. */
 static void walk_begins(void)
 {
 	XINPUT_STATE state;
@@ -109,7 +109,7 @@ static void walk_begins(void)
 	walk_keyboard();
 }
 
-/* pad K comes or goes: 0 when it comes and finds no port */
+/* Unplug pad k or plug it in, returning 0 if it finds no port. */
 static int walk_pad(int k)
 {
 	int *port = &g_walk.port[k];
@@ -129,7 +129,7 @@ static int walk_pad(int k)
 	return *port >= 0;
 }
 
-/* each pad pushes its stick a way of its own: how many have a port */
+/* Give each pad a distinct stick position and count the pads with a port. */
 static int walk_sticks(void)
 {
 	static const BYTE none[8] = {0, 0, 0, 0, 0, 0, 0, 0};
@@ -149,7 +149,7 @@ static int walk_sticks(void)
 	return held;
 }
 
-/* what the game reads in a port that it has open */
+/* Check the left stick position and keyboard button the game reads on this port. */
 static void walk_read(int port)
 {
 	const int own = port == g_walk.own;
@@ -165,7 +165,7 @@ static void walk_read(int port)
 		g_walk.wrong = own ? "the key is not down in the keyboard's port, or not up" : "the key is down in a gamepad's port";
 }
 
-/* the game's look at its ports (input_update_device_changes) */
+/* Apply device changes as input_update_device_changes does and check each port. */
 static void walk_game(void)
 {
 	DWORD in, out;
@@ -191,6 +191,7 @@ static void walk_game(void)
 	}
 }
 
+/* Finish the keyboard update and clear the ports for the next walk. */
 static void walk_ends(void)
 {
 	DWORD in, out;
@@ -204,28 +205,39 @@ static void walk_ends(void)
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out);
 }
 
-/* one walk: what went wrong, or NULL */
+/* Toggle a pad or the key at random, returning 0 only if a pad found no port. */
+static int walk_change_input(unsigned long *seed)
+{
+	int found = 1;
+	*seed = *seed * 1664525 + 1013904223;
+	const int k = (int)(*seed >> 16 & 7);
+	if (k < WALK_PADS)
+		found = walk_pad(k);
+	else
+		g_walk.key = !g_walk.key;
+	return found;
+}
+
+/* Change one input and check that a pad gets a port whenever one is free. */
+static void walk_step(unsigned long *seed)
+{
+	const int found = walk_change_input(seed);
+	/* The keyboard reports before every game update and sometimes between updates. */
+	const int looks = !(*seed >> 24 & 3);
+	if (looks || (*seed >> 26 & 1))
+		walk_keyboard();
+	if (walk_sticks() < 4 && !found)
+		g_walk.wrong = "a gamepad found no port while fewer than four have one";
+	if (looks)
+		walk_game();
+}
+
+/* Run one walk and return the fault that stopped it, or NULL. */
 static const char *walk(unsigned long *seed)
 {
 	walk_begins();
 	for (int step = 0; step < 100 && !g_walk.wrong; step++)
-	{
-		int found = 1;
-		*seed = *seed * 1664525 + 1013904223;
-		const int k = (int)(*seed >> 16 & 7);
-		if (k < WALK_PADS)
-			found = walk_pad(k);
-		else
-			g_walk.key = !g_walk.key;
-		/* (the game does not look after every step. The keyboard gives its state before each look, and now and then between two) */
-		const int looks = !(*seed >> 24 & 3);
-		if (looks || (*seed >> 26 & 1))
-			walk_keyboard();
-		if (walk_sticks() < 4 && !found)
-			g_walk.wrong = "a gamepad found no port while fewer than four have one";
-		if (looks)
-			walk_game();
-	}
+		walk_step(seed);
 	walk_ends();
 	return g_walk.wrong;
 }

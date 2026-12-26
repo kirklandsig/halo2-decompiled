@@ -28,6 +28,13 @@ includes them in the headers of secure datagrams only. The game itself puts
 the host's whole address in its answer to a search for games.
 [What happens when a card comes or goes](strangers_and_failures.md#when-the-network-goes-away).
 
+The system can take seconds to say which cards the PC has, while another program
+makes or changes a network. The game must not stand still for that. So the port
+asks on a thread of its own, once a second while the game looks at the network,
+and goes on with the list it has. The game takes a new one a frame after the
+answer. The first list alone is asked for on the game's own thread
+(`online_host_cards.c`).
+
 **The ways to a machine.** For 3 seconds after a secure datagram arrives,
 the port sends to its sender at the address it came from. Before the first
 one arrives, or after 3 seconds of silence, it tries up to eight addresses:
@@ -95,6 +102,8 @@ copy sends the data or says it has none. Either way the lookup ends after
 key identifier of the request. Round trips count from a probe's sending
 to the frame its answer is read in. No bandwidth is measured: the result gives
 the rates the two games asked for.
+
+[The probes, call by call](#the-probes-call-by-call) has more, for work on the code.
 
 **Broadcasts.** The game broadcasts on its port 1001: the search for games, and
 a host's answer. By default the port sends both on every card that can
@@ -165,7 +174,7 @@ It sends frames only while somebody speaks, with the 40 ms before a word and the
 300 ms after it. The earpiece plays all of its talkers at once, each with 120 ms
 or more in hand. The devices are the system's default ones, opened on the
 headset's own threads, so a slow one does not hold the game up. One that is not
-there yet, is pulled out or hangs, or a sound server that is started anew, is
+there yet, is pulled out or hangs, or a sound server that is started again, is
 asked for again every two seconds, with a line that says so. Until then the
 earpiece is silent, and the microphone gives a quiet room.
 
@@ -176,6 +185,44 @@ game's priority and mix bins.
 **The codec** (`voice_codec.c`) packs 160 samples into the nine bytes after
 the frame number. A ten-step predictor takes 30 bits. Each half of the frame
 has a pitch period, a pitch gain and a choice of pulse pattern, sign and gain.
+
+## The probes, call by call
+
+For work on `online_probes.cpp`. The addresses are those of the console's program.
+
+**What the game does** (`network_qos.cpp`, and the users named in `xtl_net.h`):
+
+- It listens under a session's key. `network_session_set_key` (0x5fb00) starts that (flag 1) and
+  `network_session_release_key` (0x5fb60) stops it (0x10). Neither reads the result.
+  `session_listing_update_probe_reply` (0x731d0) starts it too and goes on only on 0. It then gives the data to answer
+  with (5) and the rate (9), so 4 marks the data and 8 the rate.
+- It looks up to 64 machines up at once (`qos_lookup`, 0x7b4c0), each by its console address and a key. It asks for 8
+  probes to a channel's machine (`network_observer_channel_probe`, 0x77480), and for none where it wants a session's data
+  alone (`session_state_joining_update_lookup`, 0x6f4b0).
+- It reads the result itself, with no call: how many targets are pending (`qos_is_complete`, 0x7b6c0), then each target's
+  flags, probe counts, round trips, rates and data (`qos_target_status`, 0x7b720, and `qos_target_result`, 0x7b7b0).
+  `online_search_update` (0xb3200) reads a target at its first answer and again at the end, so a result is right, as far
+  as it goes, before it is complete. `session_state_joining_update_lookup` waits for the pending count to reach 0 with no
+  limit of its own, so every target must complete.
+- It releases the result (`qos_release`, 0x7b650) and forgets it on 0.
+
+**What the port does:**
+
+- One socket, on the game port 1002 plus the base (the game does not use that port), sends the probes and answers them,
+  with the port's header. The key in the header says whose listener is asked. A machine that listens under that key
+  answers with the data and the rate it was given.
+- All of it happens when the game polls the link (`transport_update`, 0x8d7e0, does so every frame), starts a lookup or
+  sets up a listener.
+- The probes to a target go out over `port_qos_send_time`. Sent together, they would all meet the same moment of the
+  network, and one short gap in it would lose them all. Each asks for the session's data until it has come.
+- A lookup of no probes wants the data alone: without it an invitation fails and a search drops the session. It asks
+  every `port_qos_ask_time` until the machine has given the data, or said that it has none.
+- A target is complete when every probe sent is answered, the data alone is settled, the first send fails or
+  `port_qos_wait` passes.
+- A round trip is from the probe's sending to the frame its answer is read in, so it includes up to a frame at each end.
+  For member latency, `network_session_get_member_latency` (0x64480) takes the median as 50 ms at least and 2,000 at most.
+- No bandwidth is measured. A result gives the lookup's own rate upstream and the target's rate downstream, or the
+  lookup's own if the target gives 0.
 
 ## How much the tables hold
 
@@ -254,7 +301,7 @@ it:
   would send from to a far host is found by pointing a datagram socket at one,
   which sends nothing. The broadcast address is worked out from the mask.
 
-**Threads.** The microphone, earpiece and menu gamepad threads each call
+**Threads.** The microphone, earpiece, network cards and menu gamepad threads each call
 `port_host_fault_stack` first. On Windows `port/runtime/host_windows_threads.c`
 reserves room for a fault report before the thread's routine starts. On Linux
 `port/runtime/sse_fixup.c` supplies the call and sets up a separate stack.

@@ -315,9 +315,12 @@ static void sound_through_the_server(XHVEngine *engine)
 	port_test_setenv("PORT_TEST_SERVER_SPOKEN", spoken);
 	port_test_setenv("PORT_TEST_SERVER_HEARD", played);
 	port_test_setenv("PORT_TEST_SERVER_STACKS", stacks);
+	port_test_server_clock(1);
 	sound_settings(engine, "host", "host");
+	check(port_test_server_streams(2) == 0, "sound: the microphone and the earpiece each open a stream of the server's");
 	sound_talker_anew(engine);
 	s_sound_run run = sound_run(engine, five, 4200, 0, 0, 0);
+	port_test_server_clock(0);
 	sound_settings(engine, NULL, NULL);
 	port_test_setenv("PORT_TEST_SERVER_STACKS", NULL);
 	check(run.given >= 85 && run.given <= 125, "sound: the server's microphone speaks without a push to talk, the words only");
@@ -339,9 +342,11 @@ static void sound_through_the_server(XHVEngine *engine)
 }
 
 /* Checks that the headset stays present but silent without a sound server
-   and disappears when its settings are removed. */
+   and disappears when its settings are removed. By the PC's clock: a headset's
+   thread without a device waits by it for its next block, also as it is to end. */
 static void sound_with_no_server(XHVEngine *engine)
 {
+	port_test_clock(0);
 	port_test_setenv("PORT_TEST_SERVER_SPOKEN", NULL);
 	port_test_setenv("PORT_TEST_SERVER_HEARD", NULL);
 	sound_settings(engine, "host", "host");
@@ -359,7 +364,7 @@ static void voice_sound(void)
 	XHVEngine *engine = test_voice_create(15);
 	check(engine != NULL, "sound: the engine");
 	if (!engine)
-		return;
+		return port_test_clock(0);
 	sound_from_file_to_file(engine);
 	sound_with_frames_lost(engine);
 	sound_with_a_mask(engine);

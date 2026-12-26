@@ -89,7 +89,7 @@ unsigned long port_program_block_count(void);
    already kept for the program without making a plan */
 unsigned long port_program_row_plan_count(void);
 /* blocks the machine code gave back to be run again without it, as a product of
-   0 and an infinity or no number may be in them */
+   0 and an infinity or NaN may be in them */
 unsigned long port_program_code_again_count(void);
 /* with HALO2_PORT_VERTEX_PLAN=check, the vertices run both
    ways and compared, and those that differed */

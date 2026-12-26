@@ -40,10 +40,12 @@ def main():
     ap.add_argument("--grids", help="where the floors are kept (empty: nowhere)")
     ap.add_argument("--lay", metavar="N[,N...]",
                     help="lay these structures' floors out and stop, behind every other process")
+    ap.add_argument("--run", type=int, metavar="PID", help="with --lay: the process that began this one, and with whose end "
+                    "it ends (by default the parent as this one looks for it, which is late when that one is gone already)")
     a = ap.parse_args()
     if a.lay:
         os.nice(10)
-        threading.Thread(target=end_with_parent, args=(os.getppid(), a.grids), daemon=True).start()
+        threading.Thread(target=end_with_parent, args=(a.run or os.getppid(), a.grids), daemon=True).start()
     floors = Floors(a.data, a.volumes, a.grids or None)
     if not a.lay:
         serve(floors)

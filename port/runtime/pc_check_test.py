@@ -146,6 +146,8 @@ class MadeFolders:
             if "@ADDRESS@" in settings:
                 settings = settings.replace("@ADDRESS@", own_address())
             (self.saves / "settings.txt").write_bytes(settings.encode())
+        if "file beside" in changes:
+            (self.own / "settings.txt").write_bytes(changes["file beside"].encode())
         if change == "read only":
             self.shut(0o555)
         return {"whole": self.data, "gone": self.folder / (FOLDER_WORD + " gone"), "maps itself": self.data / "maps",
@@ -621,6 +623,18 @@ def ports_free(first):
     return True
 
 
+def claim_ports(first):
+    """keeps the seven ports from first on from other copies of this test on the PC, until this one ends: a name of the
+    system's, which one program has at a time. Its socket, or None where another copy has them"""
+    claim = socket.socket(socket.AF_UNIX)
+    try:
+        claim.bind("\0port-pc-check-test-%d" % first)
+    except OSError:
+        claim.close()
+        return None
+    return claim
+
+
 def wait_for_ports(end):
     """waits until no other game or test on this host holds the game's own ports: a run that needs them would tell of that one,
     not of its case. Whether they are free before the time END"""
@@ -667,18 +681,29 @@ class Suite:
 
     def __init__(self, built, wine, jobs):
         self.built, self.wine, self.jobs = built, wine, jobs
-        self.free, self.taking = (first for first in range(20000, 31000, 10) if ports_free(first)), threading.Lock()
+        self.free, self.taking, self.claims = iter(range(20000, 31000, 10)), threading.Lock(), []
         self.began, self.unchecked = time.time(), []
 
     def own_ports(self):
         with self.taking:
-            return next(self.free)
+            for first in self.free:
+                claim = claim_ports(first)
+                if claim:
+                    self.claims.append(claim)
+                    if ports_free(first):
+                        return first
+        raise RuntimeError("no seven free ports on this PC")
 
     def one(self, kind, library, case, first_port):
+        """a run of a case. On a very busy PC Wine takes longer to start a program than the check gives it: a run that tells of a
+        limit that the case does not ask for is made again. A program that does not come back is told of in every run"""
         builder, images = self.built[library]
-        run = kind(case, OUT / library, first_port)
-        run.library = library
-        run.run(images, self.wine, builder.runtime.no_randomisation)
+        for _ in range(4):
+            run = kind(case, OUT / library, first_port)
+            run.library = library
+            run.run(images, self.wine, builder.runtime.no_randomisation)
+            if not any("did not come back" in problem for problem in run.problems):
+                break
         return run
 
     def one_with_own_ports(self, kind, library, case):

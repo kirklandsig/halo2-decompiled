@@ -47,8 +47,15 @@ See [Building the app](docs/building.md) for signing and debugging.
 | `app/java/Report.java`, `LastRun.java` | the report of the last run |
 | `app/driver.c`, `host/requirements.h` | the check of the phone's graphics driver |
 | `host/window.c`, `surface.c`, `screen.c`, `pads.c` | the port's window, picture and gamepads on Android |
+| `host/pictures.h` | the count of the pictures for the report, a part of `graphics/graphics_time.c` |
+| [`../sound/android/aaudio.c`](../sound/android/aaudio.c) | the sound output on Android |
+| [`../compat/not_x86/`](../compat/not_x86/README.md), `app*.c` and `app*.h` | the library `libgame.so` as the app sees it: the calls, the loading below 4 GB, pause and stop |
 | `link.py` | checks library dependencies against Android API 30 and writes the game's import table for `link_arm.py` |
 | `test.py`, `app/test/`, `host/*_test.c` | the checks |
+
+Some files that every system uses hold a few lines for Android alone. This lists them:
+
+    grep -rlE "__ANDROID__|PORT_ANDROID" port --include=*.c --include=*.h
 
 ## What is surprising here
 

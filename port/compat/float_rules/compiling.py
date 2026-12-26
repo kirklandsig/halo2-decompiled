@@ -1,4 +1,5 @@
-"""port/compat/float_rules/compiling.py: a file of the game compiled by these rules, in two or three runs of clang."""
+"""port/compat/float_rules/compiling.py: part of a compiler pass over LLVM's text form (__init__.py): a file of the game
+compiled with that pass, in two or three runs of clang."""
 
 import os
 import re
@@ -68,22 +69,22 @@ def rewritten(path, change):
 
 
 def code_writer(command):
-    """The command without what only the reading of C++ needs, for a run that starts from the intermediate form."""
-    words, skip = [command[0]], False
-    for word, after in zip(command[1:], command[2:] + [""]):
+    """The command without what only the reading of C++ needs, for a run that starts from LLVM's text form."""
+    arguments, skip = [command[0]], False
+    for argument, after in zip(command[1:], command[2:] + [""]):
         if skip:
             skip = False
-        elif word in ("-include", "-o", "-I", "-D", "-isystem", "-idirafter", "-x") or \
-                word == "-Xclang" and after.startswith(("-fno-wchar", "-fdefault-calling-conv")):
+        elif argument in ("-include", "-o", "-I", "-D", "-isystem", "-idirafter", "-x") or \
+                argument == "-Xclang" and after.startswith(("-fno-wchar", "-fdefault-calling-conv")):
             skip = True
-        elif not word.startswith(("-I", "-D", "-std=", "-include")) and not (
-                word.endswith((".cpp", ".c", ".cc", ".ii")) and not word.startswith("-") and os.path.exists(word)):
-            words.append(word)
-    return words
+        elif not argument.startswith(("-I", "-D", "-std=", "-include")) and not (
+                argument.endswith((".cpp", ".c", ".cc", ".ii")) and not argument.startswith("-") and os.path.exists(argument)):
+            arguments.append(argument)
+    return arguments
 
 
 def compile_rounded(command, whole, rule=None):
-    """Compiles as command says, by way of the intermediate form. Returns clang's exit status. RULE: a file for clang's list
+    """Compiles as command says, by way of LLVM's text form. Returns clang's exit status. RULE: a file for clang's list
     of what it read.
 
     The first run stops short of three things, which the last does when the roundings are settled. The optimiser's own
@@ -116,11 +117,11 @@ def compile_rounded(command, whole, rule=None):
             os.unlink(middle)
 
 
-def list_one(words):
-    """--list: prints what the program makes of a file of the intermediate form."""
-    path = [w for w in words if w != "--whole"][0]
+def list_one(arguments):
+    """--list: prints what the pass makes of a file in LLVM's text form."""
+    path = [argument for argument in arguments if argument != "--whole"][0]
     with open(path, errors="surrogateescape") as file:
-        text, count = convert(file.read(), "--whole" in words)
+        text, count = convert(file.read(), "--whole" in arguments)
     sys.stdout.write(text)
     print("%s: %d results" % (path, count), file=sys.stderr)
     return 0

@@ -62,8 +62,8 @@ static int port_stream_registers(UINT index, float registers[PORT_VERTEX_REGISTE
    change (no call of the game's comes between its vertices), so each
    attribute's place in vertex 0 (the stream's base, the stream's offset,
    the table's offset), the stream's vertex size, the type and the count
-   are the same for every vertex; port_stream_registers above found them
-   again at every vertex. port_stream_plan tests the table the same way in
+   are the same for every vertex, though port_stream_registers above looks
+   for them at each. port_stream_plan tests the table the same way in
    the same order (a stream that cannot be read, then a type the device
    does not read, which it notes) and gives 0 where
    port_stream_registers would give 0 for every vertex of the draw. Each

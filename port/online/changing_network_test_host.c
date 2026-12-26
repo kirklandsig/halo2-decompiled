@@ -39,6 +39,20 @@ unsigned int CALL cn_processor_microseconds(void)
 	return (unsigned int)now.tv_sec * 1000000u + (unsigned int)(now.tv_nsec / 1000);
 }
 
+/* how long this thread has been ready to run so far while a busy PC had no processor for it */
+unsigned int CALL cn_kept_waiting_microseconds(void)
+{
+	unsigned long long ran = 0, waited = 0;
+	FILE *times = fopen("/proc/thread-self/schedstat", "r");
+	if (times)
+	{
+		if (fscanf(times, "%llu %llu", &ran, &waited) != 2)
+			waited = 0;
+		fclose(times);
+	}
+	return (unsigned int)(waited / 1000);
+}
+
 void CALL cn_flush(void) { fflush(NULL); }
 void CALL cn_sleep(int milliseconds) { usleep((useconds_t)milliseconds * 1000); }
 int CALL cn_system(const char *command) { return system(command); }

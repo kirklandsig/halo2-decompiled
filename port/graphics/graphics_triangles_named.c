@@ -62,7 +62,7 @@ struct port_corner_draw
 	float near;
 	__m128 low, high;              /* the rectangle's sides, a pixel out */
 	unsigned stages[PORT_TEXTURE_STAGES], stage_count;   /* the texture stages the draw reads */
-	__m128 sum;                    /* the coordinates read, each less itself: no number where one is none */
+	__m128 sum;                    /* the coordinates read, each less itself: NaN where one is */
 	unsigned kept;                 /* the triangles in port_corner_left so far */
 	unsigned left;                 /* those the cull left, before the guard lines cut them */
 	unsigned past;                 /* of the kept, those wholly past one side of the rectangle */

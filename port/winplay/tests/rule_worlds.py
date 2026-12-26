@@ -34,7 +34,7 @@ class Driver:
         return team == 3
 
     def middle_of_actor(self, reads, a):
-        return reads.get(a[0], a[3])
+        return reads.get(a.record, a.place)
 
     def later_level(self):
         return {"waits": {boarding.GOAL: (("board", (137,), ("global", 26)),),

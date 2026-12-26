@@ -120,9 +120,9 @@ like the game stand in for it. They hold, among other things:
   not by names, so that it stands when a number or a field gets a name and fails when the rule changes:
   `source_in_numbers` writes out enumerators and macros, and `place_read` and `bit_place`
   (`tests/common.py`) tell where a field or a bit is, whatever it is called;
-- **the runner**: ten runs side by side of which only the good one is called good; presses that
-  wait; the guard's stops; no game left running after an error or by a harness that will not stop;
-  the commands for both programs;
+- **the runner**, on a clock that its looks at the stand-in game move (`tests/watch_clock.py`): ten runs side by side of
+  which only the good one is called good; presses that wait; the guard's stops; no game left running after an error or
+  by a harness that will not stop; the commands for both programs;
 - **the measurements**: a stand-in level where one setting at a time does something else, which must
   be caught; every step of a save;
 - **the films**: made-up starts in the console's order and in wrong ones, each of which is named;

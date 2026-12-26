@@ -70,6 +70,7 @@ static struct
 	const char *no_driver; /* one that does not start */
 	int no_handlers;       /* the setting that keeps its signal handlers off */
 	int handlers;          /* whether the last start put them in place */
+	int named;             /* the setting that gives it the game's name */
 	int rate;              /* the refresh rate of the window's display, in hertz */
 	long uses;
 	void *real;
@@ -95,6 +96,7 @@ static void my_stop(void)
 {
 	library.driver[0] = 0;
 	library.no_handlers = 0;
+	library.named = 0;
 }
 static void my_stop_text(void)
 {
@@ -107,6 +109,8 @@ static int my_set(const char *name, const char *value)
 {
 	if (strcmp(name, "SDL_VIDEODRIVER") == 0)
 		snprintf(library.driver, sizeof(library.driver), "%s", value);
+	if (strcmp(name, "SDL_APP_NAME") == 0)
+		library.named = strcmp(value, PORT_WINDOW_TITLE) == 0;
 	if (strcmp(name, "SDL_NO_SIGNAL_HANDLERS") == 0)
 		library.no_handlers = strcmp(value, "1") == 0;
 	return 1;

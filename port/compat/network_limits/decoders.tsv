@@ -129,7 +129,7 @@ simulation_unit_events.cpp	c_damage_aftermath_event_definition::decode	the playe
 simulation_unit_events.cpp	c_unit_pickup_event_definition::decode	the kind: compared, never looked up
 simulation_unit_events.cpp	c_unit_melee_damage_event_definition::decode	the surface, the material and the kind of damage: apply
 simulation_update_encoding.cpp	simulation_player_update_decode	both players, the kind, the controller and the gamepad: here
-simulation_update_encoding.cpp	player_action_decode	the objects: here (action_objects.cpp). The weapon slots, the grenade and the zoom: player_action_input_has_valid_values
+simulation_update_encoding.cpp	player_action_decode	the objects, and whether there is a table of players: here (action_objects.cpp). The weapon slots, the grenade and the zoom: player_action_input_has_valid_values
 simulation_update_encoding.cpp	simulation_update_decode	the count of the players' changes: here
 simulation_vehicle_entity.cpp	c_object_type_definition::read_creation_data	a name alone
 simulation_world_and_updates.cpp	simulation_update_read_from_buffer	numbers alone

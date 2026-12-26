@@ -30,6 +30,7 @@ from test_runs import Checks, NotRun  # noqa: E402
 from test_speakers import host_speakers_part, speaker_files_part, speakers_part  # noqa: E402
 from test_threads import priorities_part, threads_part, voices_part, waits_part  # noqa: E402
 from test_windows import WindowsBench  # noqa: E402
+from test_witness import Witness  # noqa: E402  (port/test_witness.py)
 
 # the game's files that call the device
 CALLERS = ("sound_driver_initialization", "sound_driver_channels", "sound_driver_voices_and_fades", "sound_effects_image",
@@ -121,7 +122,7 @@ def call_checks(device, bench):
         check = Checks(family)
         checks.append(check)
         p = subprocess.run([bench.programs[family + "_test"]], cwd=OUT, env=bench.settings(), capture_output=True, text=True,
-                           timeout=15)
+                           timeout=600)
         bench.log.write(p.stdout + p.stderr)
         for line in p.stdout.splitlines():
             if line.startswith(("PASS ", "FAIL ")):
@@ -146,19 +147,37 @@ def guarded(check, function, *arguments):
         check(type(error).__name__, [str(error)[-2000:]])
 
 
+# The parts that play by the PC's clock, and how often one is run in all where the PC held its programs up
+BY_THE_CLOCK, RUNS = ("host outputs", "device clock", "device order", "six speakers", "host speakers"), 5
+
+
 def part_checks(parts, bench, windows):
     """Run the parts in order. A part can return a function to check its long runs.
     Call these functions last so the long runs overlap the other tests.
+
+    A run in which the PC held a thread up for longer than an output keeps sound in hand says nothing of the output. So a
+    part that plays by the clock and failed in such a run is run again, by itself. What is wrong fails every time.
     """
-    checks, rest = [], []
-    for name, part, system in parts:
+    def begin(name, part, system):
         check = Checks(name + system)
-        checks.append(check)
-        rest.append((check, guarded(check, lambda: part(windows() if system == WINDOWS else bench, check))))
-    for check, end in rest:
-        if end:
-            guarded(check, end)
-    return checks
+        return check, guarded(check, lambda: part(windows() if system == WINDOWS else bench, check))
+    with Witness() as witness:
+        started = [begin(*part) for part in parts]
+        for check, end in started:
+            if end:
+                guarded(check, end)
+    for part, (check, _) in zip(parts, started):
+        held_up = witness
+        for _ in range(RUNS - 1):
+            if not check.failed or part[0] not in BY_THE_CLOCK or not held_up.saw_a_hold_up():
+                break
+            before = held_up.longest
+            with Witness() as held_up:
+                later, end = begin(*part)
+                if end:
+                    guarded(later, end)
+            check.take(later, before)
+    return [check for check, _ in started]
 
 
 def options():

@@ -13,6 +13,12 @@ from driver import look
 # ---- numbers of a read
 
 
+def calls_of(thread):
+    """What a script's thread is in, the innermost call first: [(kind, number)], "function" or "script" with its number,
+    and "value" without one. A thread is one of linker/scripts.py's."""
+    return [(*frame, None)[:2] for frame in thread.frames if frame]
+
+
 def number(v):
     """A float as link.py gives it, its four bytes, or a number; None when it is neither."""
     if isinstance(v, (bytes, bytearray)):
@@ -31,9 +37,14 @@ def triple(v):
     return several(v, 3)
 
 
-def four(v):
-    """Four floats, or None."""
-    return several(v, 4)
+# what an object's body and shield are at most, and what is left of each, as a share of that
+Vitality = collections.namedtuple("Vitality", "most_body most_shield body shield")
+
+
+def vitality(v):
+    """An object's four floats of that kind, or None."""
+    v = several(v, 4)
+    return v and Vitality(*v)
 
 
 # ---- the first player's unit: by its index in the objects' pool, 12 bytes a head, the object's address at +8
@@ -46,12 +57,15 @@ TEAM = UNIT + "0x138:2"
 HELD, GRENADES = UNIT + "0x212:2", UNIT + "0x23e:2"
 
 
+WeaponSpecs = collections.namedtuple("WeaponSpecs", "handle rounds spent")
+
+
 def weapon_specs(i):
     """Of the unit's weapon i of four its handle, the first magazine's rounds (left and loaded, a short
     each: src/weapons.cpp) and the share of an energy weapon's charge that is spent (0 for one with a
     magazine, 1 for a spent one)."""
-    return ["wp%d=%s0x%x" % (i, UNIT, 0x218 + 4 * i)] + \
-        ["g_object_headers->0x44->8+[wp%d&0xffff]*12->%s" % (i, w) for w in ("0x22a", "0x184:float")]
+    return WeaponSpecs("wp%d=%s0x%x" % (i, UNIT, 0x218 + 4 * i),
+                       *("g_object_headers->0x44->8+[wp%d&0xffff]*12->%s" % (i, w) for w in ("0x22a", "0x184:float")))
 
 
 def magazine_specs(i):
@@ -95,7 +109,7 @@ def rounds(reads, blade=None):
 def weapon_held(reads):
     """The handle of the weapon in the unit's hand, or None."""
     held = reads.get(HELD)
-    return reads.get(weapon_specs(held & 0xff)[0]) if isinstance(held, int) and held & 0xff < 4 else None
+    return reads.get(weapon_specs(held & 0xff).handle) if isinstance(held, int) and held & 0xff < 4 else None
 
 
 # what the unit sits in: an object's parent (include/slot_handler.h), the unit's seat there (src/units.cpp), and the
@@ -172,17 +186,23 @@ DEVICES_WATCHED = (101, 215, 221, 222, 228, 229, 238, 242, 356, 359, 367, 370, 3
                    393) + tuple(range(408, 419)) + (424, 425, 427, 439, 440, 445, 446, 464, 465, 470, 471)
 
 
+DeviceSpecs = collections.namedtuple("DeviceSpecs", "handle place power position")
+
+
 def device_specs(n):
     """The handle of a device, its place, its power and its position (src/devices.cpp): how far it has gone, 0 to 1."""
     obj = "g_object_headers->0x44->8+[dv%d&0xffff]*12->" % n
-    return ["dv%d=g_object_indices_by_name->0x%x" % (n, 4 * n), obj + "0x64:float3", obj + "0x134:float",
-            obj + "0x140:float"]
+    return DeviceSpecs("dv%d=g_object_indices_by_name->0x%x" % (n, 4 * n), obj + "0x64:float3", obj + "0x134:float",
+                       obj + "0x140:float")
+
+
+MiddleSpecs = collections.namedtuple("MiddleSpecs", "handle middle")
 
 
 def middle_specs(n):
     """The handle of a script's object and its middle in the world: its own place is counted from what it hangs on."""
-    handle, place, *_ = device_specs(n)
-    return handle, place.replace("0x64:", "0x30:")
+    specs = device_specs(n)
+    return MiddleSpecs(specs.handle, specs.place.replace("0x64:", "0x30:"))
 
 
 def parked_specs(n):
@@ -205,11 +225,15 @@ KNOWN, KNOWN_HIGH_WATER, KNOWN_SIZE = "g_prop_references->0x44", "g_prop_referen
 KNOWN_FIELDS = "<32xI3xB4xI"
 
 
+ActorSpecs = collections.namedtuple("ActorSpecs", "used unit squad place team vitality")
+
+
 def actor_specs(i):
     """Whether the record is in use, its unit, its squad, and that unit's place, team and vitality."""
     obj = "g_object_headers->0x44->8+[ac%d&0xffff]*12->" % i
-    return ["g_actors->0x44->0x%x:2" % (0x888 * i), "ac%d=g_actors->0x44->0x%x" % (i, 0x888 * i + 0x18),
-            "g_actors->0x44->0x%x" % (0x888 * i + 0x30), obj + "0x64:float3", obj + "0x138:2", obj + "0xe4:float4"]
+    return ActorSpecs("g_actors->0x44->0x%x:2" % (0x888 * i), "ac%d=g_actors->0x44->0x%x" % (i, 0x888 * i + 0x18),
+                      "g_actors->0x44->0x%x" % (0x888 * i + 0x30), obj + "0x64:float3", obj + "0x138:2",
+                      obj + "0xe4:float4")
 
 
 def first_known(i):
@@ -242,7 +266,7 @@ WATCHES = ([UNIT_INDEX, PLACE, FACING, UNIT + "0x30:float3", VOLUMES,
             "d467=g_object_indices_by_name->0x74c", DEVICE_VALUE, DEVICE + "0x64:float3",
             "g_device_groups->0x44->0x718", "g_player_look_test_pitch"]
            + [VOLUME_RECORDS] + list(KILL_BITS)
-           + [HELD, GRENADES] + [w for i in range(4) for w in weapon_specs(i) + magazine_specs(i)] + RIDE_READS +
+           + [HELD, GRENADES] + [w for i in range(4) for w in (*weapon_specs(i), *magazine_specs(i))] + RIDE_READS +
            RIDE_ROOM + [POOL, VEHICLE_TYPES, MACHINE_TYPES, DEFINITIONS]
            + [VITALITY, STRUCTURE] + [global_spec(n) for n in sorted(GLOBALS)]
            + [FLAGS[k] for k in sorted(FLAGS)] + [FLAG_COUNT, SWITCHES]

@@ -4,6 +4,7 @@ WindowsSampler from port/link.py reads the running process through the Watcher w
 Each sample shows the script, sleep state and stack frames of each thread, innermost first. The innermost
 expression shows what a waiting thread tests. After FAULTS_MOST reader faults, sampling stops and the run continues."""
 
+import collections
 import os
 import time
 from pathlib import Path
@@ -17,6 +18,12 @@ TIME_BACK, TIMES_BACK_KEPT = 50, 40
 FAULTS_MOST = 20                # the reading stops after this many faults of its own
 LIVE_HEAD = "seconds\tgame time\tthread\tkind\tscript\tsleep\tevaluating (innermost first)\tthe innermost frame's expression\n"
 
+# a script's thread at one read. Its innermost frame: the function and what that evaluates; and the functions of all frames,
+# the innermost first
+LevelThread = collections.namedtuple("LevelThread", "id script function expression sleep functions")
+ThreadWords = collections.namedtuple("ThreadWords", "id kind script sleep frames expression")     # the same for the tables
+NO_SAMPLE, NO_FRAME = (None, None, (None, ()), None), (None,) * 4
+
 
 def function_words(code, function, index):
     """A script function by its evaluator's name in the image's map, and its number."""
@@ -27,14 +34,24 @@ def function_words(code, function, index):
 def script_expression(code, t):
     """An expression in one line, as port/link.py's reader gives it: ("call", index, evaluator, [arguments]), ("script",
     index, [arguments]), ("global", index), ("value", type, value) or ("...",)."""
-    if t[0] == "global":
-        return "global %d" % t[1]
-    if t[0] == "value":
-        return "0x%x" % t[2]
-    if t[0] not in ("call", "script"):
+    kind, *more = t
+    if kind == "global":
+        return "global %d" % tuple(more)
+    if kind == "value":
+        _, value = more
+        return "0x%x" % value
+    if kind not in ("call", "script"):
         return "..."
-    head = function_words(code, t[2], t[1]) if t[0] == "call" else "script %d" % t[1]
-    return head + ("[" + ", ".join(script_expression(code, a) for a in t[-1]) + "]" if t[-1] else "")
+    number, *evaluator, arguments = more
+    head = function_words(code, *evaluator, number) if kind == "call" else "script %d" % number
+    return head + ("[" + ", ".join(script_expression(code, a) for a in arguments) + "]" if arguments else "")
+
+
+
+def whole_frame(frame):
+    """A frame of linker/scripts.py's Thread at its full length: (kind, number, evaluator, expression), None for what this
+    kind does not have."""
+    return (*frame, None, None, None)[:4]
 
 
 class ScriptReader:
@@ -51,7 +68,7 @@ class ScriptReader:
         self.moved = False          # whether the sampler knows where the image is
         self.faults, self.fault = 0, None
         self.shown = {}             # the live table's threads: what was last written of each
-        self.drop(live)             # (a run started again begins its rows anew)
+        self.drop(live)             # (a run started again begins its rows again)
         self.problem = None if self.sampler.script_addrs else \
             "the image's map lacks the script runtime's globals (%s)" % ", ".join(link.SCRIPT_GLOBALS)
 
@@ -109,10 +126,11 @@ class ScriptReader:
     def note_live(self, sample):
         """Append a row when a thread appears, changes or disappears.
         Ignore changes to the wake-up tick while the thread remains asleep until a tick."""
-        at = ("%.1f" % sample[0], sample[2][0] if sample[2] else "")
-        now, rows = dict((t[0], t) for t in self.threads(sample)), []
+        second, _, scripts, _ = sample
+        game_time, _ = scripts or ("", None)
+        at, now, rows = ("%.1f" % second, game_time), dict((t.id, t) for t in self.threads(sample)), []
         for thread, t in now.items():
-            key = t[1:3] + t[4:] + ("until a tick" if t[3].startswith("until tick") else t[3],)
+            key = t._replace(sleep="until a tick" if t.sleep.startswith("until tick") else t.sleep)
             if self.shown.get(thread) != key:
                 self.shown[thread] = key
                 rows.append(at + t)
@@ -128,48 +146,60 @@ class ScriptReader:
     # ---- what they gave
 
     def threads(self, sample):
-        """A read's threads in words: [(thread, kind, script, sleep, frames, expression)]."""
-        if not sample[2]:
+        """A read's threads in words, each a ThreadWords."""
+        _, _, scripts, _ = sample
+        if not scripts:
             return []
-        code, kinds, (game_time, threads), got = self.sampler.code, self.link.HS_THREAD_KINDS, sample[2], []
+        code, kinds, (game_time, threads), got = self.sampler.code, self.link.HS_THREAD_KINDS, scripts, []
         for thread, kind, script, sleep, _, frames in threads:
-            words = [function_words(code, x[2], x[1]) if x[0] == "function" else
-                     "script %d" % x[1] if x[0] == "script" else
-                     "a value" for x in frames]
-            got.append(("0x%08x" % thread, kinds[kind] if kind < len(kinds) else str(kind), script,
-                        self.link.sleep_words(sleep, game_time), " <- ".join(words),
-                        script_expression(code, frames[0][3]) if frames and len(frames[0]) > 3 else ""))
+            calls = [whole_frame(frame) for frame in frames]
+            words = [function_words(code, evaluator, number) if what == "function" else
+                     "script %d" % number if what == "script" else
+                     "a value" for what, number, evaluator, _ in calls]
+            _, _, _, expression = calls[0] if calls else NO_FRAME
+            got.append(ThreadWords("0x%08x" % thread, kinds[kind] if kind < len(kinds) else str(kind), script,
+                                   self.link.sleep_words(sleep, game_time), " <- ".join(words),
+                                   "" if expression is None else script_expression(code, expression)))
         return got
 
     def last_read(self):
         """Return the newest sample with script data, or None. Its thread list may be empty."""
-        return next((s for s in reversed(self.sampler.samples) if s[2]), None)
+        for sample in reversed(self.sampler.samples):
+            _, _, scripts, _ = sample
+            if scripts:
+                return sample
+        return None
 
     def newest(self):
         """Return (threads, run second) for the latest script sample, or ([], None) before the first.
-        Each thread gives (ID, script index, innermost function index, innermost expression, sleep,
-        function indexes innermost first). Missing expressions and non-function frames give None."""
-        sample, got = self.last_read(), []
-        for thread, _, script, sleep, _, frames in sample[2][1] if sample else ():
-            functions = [x[1] if x[0] == "function" else None for x in frames]
-            got.append((thread, script, functions[0] if frames else None,
-                        frames[0][3] if frames and len(frames[0]) > 3 else None, sleep, functions))
-        return got, sample[0] if sample else None
+        Each thread is a LevelThread. Missing expressions and non-function frames give None."""
+        (second, _, (_, threads), _), got = self.last_read() or NO_SAMPLE, []
+        for thread in threads:
+            functions = [number if kind == "function" else None for kind, number, *_ in map(whole_frame, thread.frames)]
+            _, _, _, expression = whole_frame(thread.frames[0]) if thread.frames else NO_FRAME
+            got.append(LevelThread(thread.id, thread.script, functions[0] if functions else None, expression, thread.sleep,
+                                   functions))
+        return got, second
 
     def game_time(self):
         """The newest read's game time in ticks, or None."""
-        sample = self.last_read()
-        return sample[2][0] if sample else None
+        _, _, (game_time, _), _ = self.last_read() or NO_SAMPLE
+        return game_time
 
     def spans(self):
         """Returns when each script thread was first and last seen and how often it appeared in the samples.
         Each thread ID and script index pair gives [script, kind, first second, last second, sample count]."""
         seen = {}
         for sample in self.sampler.samples:
-            for thread, kind, script, _, _, _ in self.threads(sample):
-                span = seen.setdefault((thread, script), [script, kind, sample[0], sample[0], 0])
-                span[3], span[4] = sample[0], span[4] + 1
-        return sorted(seen.values(), key=lambda v: (v[2], v[0]))
+            second, *_ = sample
+            for t in self.threads(sample):
+                _, _, first, _, count = seen.get((t.id, t.script), (None, None, second, None, 0))
+                seen[t.id, t.script] = [t.script, t.kind, first, second, count + 1]
+
+        def begun(span):
+            script, _, first, *_ = span
+            return first, script
+        return sorted(seen.values(), key=begun)
 
     def write(self, run_dir):
         """The tables, as port/link.py writes them; and the report's part."""
@@ -177,7 +207,7 @@ class ScriptReader:
         got = {"every": self.every, "reads": len(s.samples), "problem": self.problem, "faults": self.faults,
                "fault": self.fault, "bodies": s.bodies is not None}
         if self.requests:
-            got.update({"places": self.requests.words(), "reads with threads": sum(1 for x in s.samples if x[1])})
+            got.update({"places": self.requests.words(), "reads with threads": sum(1 for _, threads, *_ in s.samples if threads)})
         if not s.samples:
             return got
         try:
@@ -185,14 +215,15 @@ class ScriptReader:
         except Exception as e:
             got["note"] = "link.py's writer failed (%s)" % told_fault(e)
         last = self.last_read()
-        times = [(x[0], x[2][0]) for x in s.samples if x[2] and x[2][0] is not None]
+        last_second, _, (last_time, _), _ = last or NO_SAMPLE
+        times = [(second, scripts[0]) for second, _, scripts, _ in s.samples if scripts and scripts[0] is not None]
         got.update({
-            "last second": last[0] if last else None, "last game time": last[2][0] if last else None,
+            "last second": last_second, "last game time": last_time,
             "last": [list(t) for t in self.threads(last)] if last else [], "spans": self.spans(),
             "game time": [times[0], times[-1]] if times else None,
             # (a level's start, the end of a scene that sets the time again, or a set back to a checkpoint)
-            "game time back": [[b[0], a[1], b[1]] for a, b in zip(times, times[1:])
-                               if b[1] < a[1] - TIME_BACK][:TIMES_BACK_KEPT]})
+            "game time back": [[second, before, after] for (_, before), (second, after) in zip(times, times[1:])
+                               if after < before - TIME_BACK][:TIMES_BACK_KEPT]})
         return got
 
 

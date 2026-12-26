@@ -71,6 +71,7 @@ char *__cdecl getenv(const char *name);
 /* a variable set for this program and those it starts: "NAME=value", or
    "NAME=" to take it away */
 int __cdecl _putenv(const char *setting);
+char *__cdecl _fullpath(char *whole, const char *path, size_t size);
 void *__cdecl memcpy(void *to, const void *from, size_t size);
 void *__cdecl memset(void *to, int value, size_t size);
 int __cdecl memcmp(const void *a, const void *b, size_t size);
@@ -660,7 +661,7 @@ double __cdecl ldexp(double x, int power);
    (exact for floor, ceil, fabs and sqrt; within float's last digit for
    the others), lrint rounds in the current rounding mode (to nearest,
    ties to even, unless changed) with SSE2's conversion, and fmin and
-   fmax give the other value when one is not a number */
+   fmax give the other value when one is NaN */
 #define INFINITY (__builtin_inff())
 #define NAN (__builtin_nanf(""))
 #define isfinite(x) __builtin_isfinite(x)

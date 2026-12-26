@@ -1,7 +1,8 @@
 /* Report failed assumptions and compiler checks at the game source
    location. Suppress repeats while the game runs. HALO2_PORT_ASSUME_STOP=1
    stops on a failed assumption. A failed stack check stops immediately
-   because the return address may be damaged. */
+   because the return address may be damaged.
+   Part of msvc_runtime.c. */
 #define PORT_ASSUME_PLACES 64
 
 static const char *port_assume_files[PORT_ASSUME_PLACES];

@@ -577,7 +577,8 @@ HRESULT __stdcall XHVEngine::SubmitIncomingVoicePacket(XUID xuid, void *data, DW
 	return S_OK;
 }
 
-/* the game's buffer must stay valid until playback ends */
+/* Plays a recorded voice mail to the player at PORT: into the headset, or by FORCE from the
+   speakers. DATA is the game's buffer, which must stay valid until playback ends. */
 HRESULT __stdcall XHVEngine::VoiceMailPlay(DWORD port, DWORD size, const BYTE *data, BOOL force)
 {
 	const BYTE *frames;

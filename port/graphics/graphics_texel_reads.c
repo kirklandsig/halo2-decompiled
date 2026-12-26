@@ -1,7 +1,7 @@
 /* port/graphics/graphics_texel_reads.c: a texel of any format, a whole level of
    them, and the filtered reads by a sampler (graphics_samplers.c): a flat texture, a
    volume, a cube map, a depth map through the shadow compare. One pixel at a time:
-   the plain way, which graphics_plan_reads.c and graphics_wide.c are held against. */
+   the plain way, which graphics_wide.c is held against. */
 
 #include <math.h>
 #include <stdlib.h>
@@ -17,15 +17,6 @@
    each step (the same single-precision division, so the same values) */
 float port_over_255[256], port_over_63[64], port_over_31[32], port_over_15[16];
 
-/* 1 when a byte as a float divided by 255 in the SSE unit's four-lane
-   division gives port_over_255's value for every byte, checked once below
-   (the table is made at start-up in the start's rounding to the nearest,
-   and one division of the same two numbers in that rounding gives the same
-   quotient). The 8888 texels' four parts are then worked out at once
-   (port_plan_bytes_four) in a draw whose SSE unit rounds to the nearest
-   too */
-int port_bytes_four_exact;
-
 __attribute__((constructor)) static void port_pixel_tables(void)
 {
 	int i;
@@ -37,14 +28,6 @@ __attribute__((constructor)) static void port_pixel_tables(void)
 		port_over_31[i] = (float)i / 31.0f;
 	for (i = 0; i < 16; i++)
 		port_over_15[i] = (float)i / 15.0f;
-	port_bytes_four_exact = !(_mm_getcsr() & 0x6000);
-	for (i = 0; i < 256; i += 4)
-	{
-		float q[4];
-		_mm_storeu_ps(q, _mm_div_ps(_mm_cvtepi32_ps(_mm_setr_epi32(i, i + 1, i + 2, i + 3)), _mm_set1_ps(255.0f)));
-		if (memcmp(q, &port_over_255[i], sizeof(q)) != 0)
-			port_bytes_four_exact = 0;
-	}
 }
 
 /* ---- a texel ---- */
@@ -342,7 +325,7 @@ static inline __attribute__((always_inline)) void port_texel_at(struct port_samp
 
 /* the texture at a coordinate in texels (u, v): the nearest texel (point)
    or the four around it weighed (linear), texel centres at the half */
-static void port_sample(struct port_sampler const *s, float u, float v, int linear, float out[4])
+void port_sample(struct port_sampler const *s, float u, float v, int linear, float out[4])
 {
 	if (!linear)
 	{

@@ -124,7 +124,7 @@ enum
 	k_vehicle_areas = 1,
 	k_foot_and_vehicle_areas = 2,
 
-	// s_candidate_range::flags
+	// s_firing_area::flags
 	k_vehicle_area_flag = 1
 };
 

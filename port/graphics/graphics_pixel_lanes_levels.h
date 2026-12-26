@@ -72,6 +72,121 @@ PORT_W_INLINE wide_vec PORT_W(stage_lod)(wide_vec rho, wide_vec half, float cons
 	return (wide_vec)(minified & (wide_ivec)port_w_select(nearest >= port_w_splat(1.0f), nearest, quarter));
 }
 
+struct PORT_W(lod_place)
+{
+	wide_vec across, down;   /* distance from the triangle's first corner */
+	wide_vec qx, qy, w;      /* changes of 1/w across and down, and w at each pixel */
+};
+
+/* Evaluate the triangle's 1/w plane once for all stages of the span. */
+PORT_W_INLINE struct PORT_W(lod_place) PORT_W(locate_pixels)(struct port_lod_planes const *planes,
+	int const *columns, int const *rows)
+{
+	struct PORT_W(lod_place) at;
+	at.across = port_w_float(*(wide_ivec const *)columns) - port_w_splat(planes->q[3]);
+	at.down = port_w_float(*(wide_ivec const *)rows) - port_w_splat(planes->q[4]);
+	at.qx = port_w_splat(planes->q[1]);
+	at.qy = port_w_splat(planes->q[2]);
+	at.w = port_w_splat(1.0f) / ((port_w_splat(planes->q[0]) + at.qx * at.across) + at.qy * at.down);
+	return at;
+}
+
+/* Copy an earlier stage's levels and sample steps if its u and v planes also match.
+   port_wide_like_of has already checked the level settings and maximum read count. */
+PORT_W_INLINE int PORT_W(reuse_lod)(struct port_plan_texture const *t, struct port_lod_planes const *planes,
+	DWORD stage, wide_vec *lods)
+{
+	int like = t->like - 1, k;
+	if (like >= 0 && (planes->stages & (1u << like)) &&
+		memcmp(planes->p[like], planes->p[stage], 2 * sizeof(planes->p[stage][0])) == 0)
+	{
+		lods[stage] = lods[like];
+		if (t->most > 1)
+			for (k = 0; k < 3; k++)
+				lods[PORT_PIXEL_SPREAD(stage) + k] = lods[PORT_PIXEL_SPREAD(like) + k];
+		return 1;
+	}
+	return 0;
+}
+
+struct PORT_W(footprint)
+{
+	wide_vec change[2][2];   /* changes in u and v across and down one pixel */
+	wide_vec x_squared, y_squared;   /* squared lengths of those steps in texels */
+};
+
+/* Measure both sides of a pixel in texture space and return the longer side's squared length. */
+PORT_W_INLINE wide_vec PORT_W(measure_flat)(struct PORT_W(lod_place) const *at, float const p[][3],
+	float const n[8], struct PORT_W(footprint) *f)
+{
+	wide_vec ux, vx, uy, vy;
+	int k;
+	for (k = 0; k < 2; k++)
+	{
+		wide_vec p1 = port_w_splat(p[k][1]), p2 = port_w_splat(p[k][2]);
+		wide_vec t = ((port_w_splat(p[k][0]) + p1 * at->across) + p2 * at->down) * at->w;
+		f->change[k][0] = (p1 - t * at->qx) * at->w;
+		f->change[k][1] = (p2 - t * at->qy) * at->w;
+	}
+	ux = f->change[0][0] * port_w_splat(n[0]);
+	vx = f->change[1][0] * port_w_splat(n[1]);
+	uy = f->change[0][1] * port_w_splat(n[0]);
+	vy = f->change[1][1] * port_w_splat(n[1]);
+	f->x_squared = ux * ux + vx * vx;
+	f->y_squared = uy * uy + vy * vy;
+	return port_w_select(f->x_squared > f->y_squared, f->x_squared, f->y_squared);
+}
+
+/* Space the reads along the longer side and return the squared length for level selection.
+   Use the shorter side or the longer side divided by MOST, whichever is larger. */
+PORT_W_INLINE wide_vec PORT_W(plan_spread)(struct PORT_W(footprint) const *f, wide_vec rho, int most,
+	wide_vec spread[3], wide_ivec *odd)
+{
+	wide_vec a = f->x_squared, b = f->y_squared;
+	wide_vec shorter = port_w_select(a > b, b, a), least = rho * port_w_splat(1.0f / (float)(most * most));
+	wide_ivec count = port_w_splati(1), far = rho > port_w_splat(1.0f), many;
+	int k;
+	*odd |= rho != rho;
+	for (k = 1; k < most; k++)
+		count -= far & (rho > port_w_splat((float)(k * k)) * shorter);
+	many = count > port_w_splati(1);
+	spread[0] = (wide_vec)count;
+	for (k = 0; k < 2; k++)
+		spread[1 + k] = (wide_vec)(many & (wide_ivec)port_w_select(a > b, f->change[k][0], f->change[k][1]));
+	return port_w_select(shorter > least, shorter, least);
+}
+
+/* Measure the squared texel distance on the cube face and flag NaNs in the direction or its changes. */
+PORT_W_INLINE wide_vec PORT_W(measure_cube)(struct PORT_W(lod_place) const *at, float const p[][3],
+	float const n[8], wide_ivec *odd)
+{
+	wide_vec d[3][3];
+	int c;
+	for (c = 0; c < 3; c++)
+	{
+		wide_vec p1 = port_w_splat(p[c][1]), p2 = port_w_splat(p[c][2]);
+		d[0][c] = ((port_w_splat(p[c][0]) + p1 * at->across) + p2 * at->down) * at->w;
+		d[1][c] = (p1 - d[0][c] * at->qx) * at->w;
+		d[2][c] = (p2 - d[0][c] * at->qy) * at->w;
+		*odd |= (d[0][c] != d[0][c]) | (d[1][c] != d[1][c]) | (d[2][c] != d[2][c]);
+	}
+	return PORT_W(lod_cube_rho)((wide_vec const (*)[3])d, port_w_splat(n[0]), port_w_splat(n[1]));
+}
+
+/* Choose levels from the squared distances, taking logarithms only when they can affect the result. */
+PORT_W_INLINE wide_vec PORT_W(choose_lod)(wide_vec rho, float const n[8])
+{
+	wide_vec half;
+	/* With no bias and no minified lane, stage_lod gives level 0 throughout. */
+	if (n[2] == 0.0f && !(n[6] > 0.5f) && !port_w_bits(rho > port_w_splat(1.0f)))
+		return port_w_splat(0.0f);
+	if (n[5] > 0.5f || (!(n[6] > 0.5f) && n[2] != 0.0f))
+		half = port_w_splat(0.5f) * PORT_W(log2)(rho);
+	else
+		half = port_w_splat(0.0f);
+	return PORT_W(stage_lod)(rho, half, n);
+}
+
 /* Compute the levels that vary from pixel to pixel, one vector per stage.
    LODS has room for PORT_PIXEL_LEVELS vectors. Stages with several reads
    also store the count and the steps in u and v at PORT_PIXEL_SPREAD(stage).
@@ -83,16 +198,13 @@ static __attribute__((noinline)) int PORT_W(lods)(struct port_pixel_plan const *
 {
 	DWORD stage, cubes = plan->cube_lods & planes->needs & ~(planes->needs >> PORT_LOD_NEAR_CUBES);
 	wide_ivec odd = { 0 };
-	wide_vec across = port_w_float(*(wide_ivec const *)columns) - port_w_splat(planes->q[3]);
-	wide_vec vd = port_w_float(*(wide_ivec const *)rows) - port_w_splat(planes->q[4]);
-	wide_vec vq1 = port_w_splat(planes->q[1]), vq2 = port_w_splat(planes->q[2]);
-	wide_vec vw = port_w_splat(1.0f) / ((port_w_splat(planes->q[0]) + vq1 * across) + vq2 * vd);
+	struct PORT_W(lod_place) at = PORT_W(locate_pixels)(planes, columns, rows);
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
-		float const *n = plan->textures[stage].numbers;
-		wide_vec rho, half;
-		int k, c;
-		if (((planes->stages | cubes) & (1u << stage)) && plan->textures[stage].any_level)
+		struct port_plan_texture const *t = &plan->textures[stage];
+		float const *n = t->numbers;
+		wide_vec rho;
+		if (((planes->stages | cubes) & (1u << stage)) && t->any_level)
 		{
 			/* Only level 0 is read and both filters agree. Even for a cube
 			   map, port_level_free excludes this read from the minification counts. */
@@ -101,78 +213,19 @@ static __attribute__((noinline)) int PORT_W(lods)(struct port_pixel_plan const *
 		}
 		if (planes->stages & (1u << stage))
 		{
-			wide_vec change[2][2], ux, vx, uy, vy, a, b;
-			int like = plan->textures[stage].like - 1;
-			if (like >= 0 && (planes->stages & (1u << like)) &&
-				memcmp(planes->p[like], planes->p[stage], 2 * sizeof(planes->p[stage][0])) == 0)
-			{
-				lods[stage] = lods[like];
-				if (plan->textures[stage].most > 1)
-					for (k = 0; k < 3; k++)
-						lods[PORT_PIXEL_SPREAD(stage) + k] = lods[PORT_PIXEL_SPREAD(like) + k];
+			struct PORT_W(footprint) footprint;
+			if (PORT_W(reuse_lod)(t, planes, stage, lods))
 				continue;
-			}
-			for (k = 0; k < 2; k++)
-			{
-				wide_vec p1 = port_w_splat(planes->p[stage][k][1]), p2 = port_w_splat(planes->p[stage][k][2]);
-				wide_vec t = ((port_w_splat(planes->p[stage][k][0]) + p1 * across) + p2 * vd) * vw;
-				change[k][0] = (p1 - t * vq1) * vw;
-				change[k][1] = (p2 - t * vq2) * vw;
-			}
-			ux = change[0][0] * port_w_splat(n[0]);
-			vx = change[1][0] * port_w_splat(n[1]);
-			uy = change[0][1] * port_w_splat(n[0]);
-			vy = change[1][1] * port_w_splat(n[1]);
-			a = ux * ux + vx * vx;
-			b = uy * uy + vy * vy;
-			rho = port_w_select(a > b, a, b);
-			if (plan->textures[stage].most > 1)
-			{
-				/* Space the reads along the longer side. Choose the level
-				   from the shorter side or the longer side divided by MOST,
-				   whichever is larger. The lengths here are squared. */
-				int most = (int)plan->textures[stage].most;
-				wide_vec shorter = port_w_select(a > b, b, a), least = rho * port_w_splat(1.0f / (float)(most * most));
-				wide_ivec count = port_w_splati(1), far = rho > port_w_splat(1.0f), many;
-				odd |= rho != rho;
-				for (k = 1; k < most; k++)
-					count -= far & (rho > port_w_splat((float)(k * k)) * shorter);
-				many = count > port_w_splati(1);
-				lods[PORT_PIXEL_SPREAD(stage)] = (wide_vec)count;
-				for (k = 0; k < 2; k++)
-					lods[PORT_PIXEL_SPREAD(stage) + 1 + k] = (wide_vec)(many &
-						(wide_ivec)port_w_select(a > b, change[k][0], change[k][1]));
-				rho = port_w_select(shorter > least, shorter, least);
-			}
+			rho = PORT_W(measure_flat)(&at, planes->p[stage], n, &footprint);
+			if (t->most > 1)
+				rho = PORT_W(plan_spread)(&footprint, rho, (int)t->most, &lods[PORT_PIXEL_SPREAD(stage)], &odd);
 		}
 		else if (cubes & (1u << stage))
-		{
-			wide_vec d[3][3];
-			for (c = 0; c < 3; c++)
-			{
-				wide_vec p1 = port_w_splat(planes->p[stage][c][1]), p2 = port_w_splat(planes->p[stage][c][2]);
-				d[0][c] = ((port_w_splat(planes->p[stage][c][0]) + p1 * across) + p2 * vd) * vw;
-				d[1][c] = (p1 - d[0][c] * vq1) * vw;
-				d[2][c] = (p2 - d[0][c] * vq2) * vw;
-				odd |= (d[0][c] != d[0][c]) | (d[1][c] != d[1][c]) | (d[2][c] != d[2][c]);
-			}
-			rho = PORT_W(lod_cube_rho)((wide_vec const (*)[3])d, port_w_splat(n[0]), port_w_splat(n[1]));
-		}
+			rho = PORT_W(measure_cube)(&at, planes->p[stage], n, &odd);
 		else
 			continue;
 		odd |= rho != rho;
-		if (n[2] == 0.0f && !(n[6] > 0.5f) && !port_w_bits(rho > port_w_splat(1.0f)))
-		{
-			/* no lane minified (stage_lod's test without a bias): level 0 in
-			   each, whatever the logarithm */
-			lods[stage] = port_w_splat(0.0f);
-			continue;
-		}
-		if (n[5] > 0.5f || (!(n[6] > 0.5f) && n[2] != 0.0f))
-			half = port_w_splat(0.5f) * PORT_W(log2)(rho);
-		else
-			half = port_w_splat(0.0f);
-		lods[stage] = PORT_W(stage_lod)(rho, half, n);
+		lods[stage] = PORT_W(choose_lod)(rho, n);
 	}
 	return !port_w_bits(odd);
 }
@@ -213,8 +266,7 @@ read:
 	return odd;
 }
 
-/* the counts of a level of detail worked out at the pixel
-   (port_plan_cube_lod's and port_lookup_lod_with's) */
+/* Count minified reads and reads past level 0 as port_lookup_lod does. */
 PORT_W_INLINE void PORT_W(count_lod)(struct port_pixel_state const *state, wide_vec lod, int live)
 {
 	state->counts->lookups_minified += (unsigned long)__builtin_popcount((unsigned)(live &
@@ -270,8 +322,8 @@ static __attribute__((noinline)) int PORT_W(spread)(struct port_pixel_state cons
 	return odd;
 }
 
-/* two texels beside each other of each lane's row, the first at PLACE
-   (bytes from BITS): the first ones, then the second ones */
+/* Load two adjacent texels per lane at byte offsets PLACE from BITS.
+   Return the first texels in one vector and the second texels in another. */
 PORT_W_INLINE void PORT_W(beside_two)(BYTE const *bits, int const place[PORT_WIDE_LANES], wide_ivec out[2])
 {
 #define PORT_W_TWO(lane) _mm_loadh_pi(_mm_loadl_pi(_mm_setzero_ps(), (__m64 const *)(void const *)(bits + place[lane])), \
@@ -289,8 +341,7 @@ PORT_W_INLINE void PORT_W(beside_two)(BYTE const *bits, int const place[PORT_WID
 #undef PORT_W_TWO
 }
 
-/* depth texels through the shadow compare (port_shadow_test): 1 where it
-   holds, else 0 */
+/* Return 1 where the depth passes port_shadow_test's comparison and 0 elsewhere. */
 PORT_W_INLINE wide_vec PORT_W(compare)(DWORD function, wide_ivec words, wide_vec reference)
 {
 #if PORT_WIDE_LANES == 8
@@ -312,113 +363,160 @@ PORT_W_INLINE wide_vec PORT_W(compare)(DWORD function, wide_ivec words, wide_vec
 	return (wide_vec)(holds & (wide_ivec)port_w_splat(1.0f));
 }
 
-/* Read a shadow map at AT = (u, v, reference, q). Divide the first three
-   coordinates by q unless q is zero. Compare each texel's depth with the reference
-   before filtering the results.
-   Load two adjacent texels per row. At a clamped edge either texel can
-   stand for both. Use port_sample_shadow for lanes whose columns wrap
-   apart or whose projected coordinates are out of range. Return a bit
-   for each lane read that way. */
-static __attribute__((noinline)) int PORT_W(shadow)(struct port_pixel_state const *state,
-	struct port_plan_texture const *t, struct port_sampler const *s, wide_vec const at[4], wide_vec const *lod, int live,
-	wide_vec out[4])
+/* Keep the unprojected coordinates and levels for lanes that need a second read. */
+struct PORT_W(shadow_input)
 {
-	DWORD function = s->shadow_function;
+	wide_vec const *at, *lod;
+};
+
+struct PORT_W(shadow_filter)
+{
+	wide_vec reference, a, b;   /* projected depth and filter weights across and down */
+	wide_ivec i, j, linear;     /* first column and row, and lanes that need four texels */
+	wide_ivec last_x, last_y, wrap_u, wrap_v;
+	int borders, odd;           /* whether the map has a border, and lanes to sample separately */
+};
+
+/* Project the coordinates and find the first texel and filter weights in each lane.
+   A zero q puts the lane out of range. port_sample_shadow then uses the original coordinates. */
+PORT_W_INLINE void PORT_W(project_shadow)(struct port_plan_texture const *t, struct port_sampler const *s,
+	struct PORT_W(shadow_input) const *in, struct PORT_W(shadow_filter) *f)
+{
 	wide_vec const one = port_w_splat(1.0f), most = port_w_splat(8388608.0f);
-	wide_vec q = at[3], u = at[0], v = at[1], reference = at[2];
-	wide_vec half, a, b, c[4], top, bottom;
-	wide_ivec minified = *lod > port_w_splat(0.0f), linear, i, j, x1, y0, y1, base, words[2], over0, over1, apart;
-	wide_ivec last_x = port_w_splati((int)s->width - 1), last_y = port_w_splati((int)s->height - 1);
-	wide_ivec wrap_u = port_w_splati(t->shadow_wrap[0]), wrap_v = port_w_splati(t->shadow_wrap[1]);
-	int __attribute__((aligned(32))) place[2][PORT_WIDE_LANES], rows[2][PORT_WIDE_LANES], from[PORT_WIDE_LANES];
-	int odd, lane, part, borders = s->address_u == 4 || s->address_v == 4;
+	wide_vec q = in->at[3], u = in->at[0], v = in->at[1], half;
+	wide_ivec minified;
+	f->reference = in->at[2];
+	minified = *in->lod > port_w_splat(0.0f);
+	f->last_x = port_w_splati((int)s->width - 1);
+	f->last_y = port_w_splati((int)s->height - 1);
+	f->wrap_u = port_w_splati(t->shadow_wrap[0]);
+	f->wrap_v = port_w_splati(t->shadow_wrap[1]);
+	f->borders = s->address_u == 4 || s->address_v == 4;
 	if (port_w_bits(q != one))
 	{
 		wide_vec over = one / q;
 		u *= over;
 		v *= over;
-		reference *= over;
+		f->reference *= over;
 	}
-	linear = (s->min_filter == D3DTEXF_LINEAR ? minified : minified ^ minified) |
+	f->linear = (s->min_filter == D3DTEXF_LINEAR ? minified : minified ^ minified) |
 		(s->mag_filter == D3DTEXF_LINEAR ? ~minified : minified ^ minified);
-	half = (wide_vec)((wide_ivec)port_w_splat(0.5f) & linear);
+	half = (wide_vec)((wide_ivec)port_w_splat(0.5f) & f->linear);
 	u -= half;
 	v -= half;
-	odd = port_w_bits(((wide_vec)((wide_ivec)u & 0x7fffffff) < most) & ((wide_vec)((wide_ivec)v & 0x7fffffff) < most)) ^
+	f->odd = port_w_bits(((wide_vec)((wide_ivec)u & 0x7fffffff) < most) & ((wide_vec)((wide_ivec)v & 0x7fffffff) < most)) ^
 		PORT_W_ALL;
-	i = PORT_W(floor)(u, &a) & wrap_u;
-	j = PORT_W(floor)(v, &b) & wrap_v;
-	a = (wide_vec)((wide_ivec)a & linear);
-	b = (wide_vec)((wide_ivec)b & linear);
-	/* the columns: BASE and the one after it are read; the first texel is
-	   the second of the two where the place is held at the last column */
-	base = PORT_W(hold)(i, last_x - 1);
-	x1 = PORT_W(hold)((i + 1) & wrap_u, last_x);
-	over0 = PORT_W(hold)(i, last_x) > base;
+	f->i = PORT_W(floor)(u, &f->a) & f->wrap_u;
+	f->j = PORT_W(floor)(v, &f->b) & f->wrap_v;
+	f->a = (wide_vec)((wide_ivec)f->a & f->linear);
+	f->b = (wide_vec)((wide_ivec)f->b & f->linear);
+}
+
+/* Compare two adjacent depths per row and select the four results for filtering.
+   At a clamped edge either texel can stand for both. At the last column
+   the first requested texel is the second one loaded. */
+PORT_W_INLINE void PORT_W(compare_shadow_texels)(struct port_sampler const *s, DWORD function,
+	struct PORT_W(shadow_filter) *f, wide_vec c[4])
+{
+	wide_ivec x1, y0, y1, base, words[2], over0, over1, apart;
+	int __attribute__((aligned(32))) place[2][PORT_WIDE_LANES], rows[2][PORT_WIDE_LANES], from[PORT_WIDE_LANES];
+	int row, lane;
+	base = PORT_W(hold)(f->i, f->last_x - 1);
+	x1 = PORT_W(hold)((f->i + 1) & f->wrap_u, f->last_x);
+	over0 = PORT_W(hold)(f->i, f->last_x) > base;
 	over1 = x1 > base;
-	apart = (((x1 - base) & ~1) != 0) & linear;
-	odd |= port_w_bits(apart);
-	y0 = PORT_W(hold)(j, last_y);
-	y1 = PORT_W(hold)((j + 1) & wrap_v, last_y);
+	apart = (((x1 - base) & ~1) != 0) & f->linear;
+	f->odd |= port_w_bits(apart);
+	y0 = PORT_W(hold)(f->j, f->last_y);
+	y1 = PORT_W(hold)((f->j + 1) & f->wrap_v, f->last_y);
 	*(wide_ivec *)from = base;
 	*(wide_ivec *)rows[0] = y0;
 	*(wide_ivec *)rows[1] = y1;
-	for (part = 0; part < 2; part++)
+	for (row = 0; row < 2; row++)
 	{
+		wide_vec left, right;
 		for (lane = 0; lane < PORT_WIDE_LANES; lane++)
-			place[part][lane] = rows[part][lane] * (int)s->pitch + from[lane] * 4;
-		PORT_W(beside_two)(s->bits, place[part], words);
-		top = PORT_W(compare)(function, words[0], reference);
-		bottom = PORT_W(compare)(function, words[1], reference);
-		c[2 * part] = port_w_select(over0, bottom, top);
-		c[2 * part + 1] = port_w_select(over1, bottom, top);
+			place[row][lane] = rows[row][lane] * (int)s->pitch + from[lane] * 4;
+		PORT_W(beside_two)(s->bits, place[row], words);
+		left = PORT_W(compare)(function, words[0], f->reference);
+		right = PORT_W(compare)(function, words[1], f->reference);
+		c[2 * row] = port_w_select(over0, right, left);
+		c[2 * row + 1] = port_w_select(over1, right, left);
 	}
-	top = c[0] + (c[1] - c[0]) * a;
-	bottom = c[2] + (c[3] - c[2]) * a;
-	out[0] = top + (bottom - top) * b;
-	out[1] = out[2] = out[3] = out[0];
-	if (borders)
+}
+
+/* Interpolate the four shadow values along each row, then between the rows. */
+PORT_W_INLINE wide_vec PORT_W(filter_shadow)(wide_vec const c[4], wide_vec a, wide_vec b)
+{
+	wide_vec top = c[0] + (c[1] - c[0]) * a;
+	wide_vec bottom = c[2] + (c[3] - c[2]) * a;
+	return top + (bottom - top) * b;
+}
+
+/* Substitute the border colour for texels beyond the map and filter each distinct component, red first. */
+PORT_W_INLINE void PORT_W(apply_shadow_border)(struct port_sampler const *s, struct PORT_W(shadow_filter) const *f,
+	wide_vec const c[4], wide_vec out[4])
+{
+	wide_ivec on_u = port_w_splati(-(s->address_u == 4)), on_v = port_w_splati(-(s->address_v == 4)), x[2], y[2];
+	int part, texel;
+	x[0] = ((f->i < 0) | (f->i > f->last_x)) & on_u;
+	x[1] = ((f->i + 1 < 0) | (f->i + 1 > f->last_x)) & on_u;
+	y[0] = ((f->j < 0) | (f->j > f->last_y)) & on_v;
+	y[1] = ((f->j + 1 < 0) | (f->j + 1 > f->last_y)) & on_v;
+	for (part = 0; part < 4 && port_w_bits(x[0] | x[1] | y[0] | y[1]); part++)
 	{
-		/* the texels past an edge with a border: the border's part (red
-		   first), each of its different ones weighed by itself */
-		wide_ivec on_u = port_w_splati(-(s->address_u == 4)), on_v = port_w_splati(-(s->address_v == 4)), x[2], y[2];
-		x[0] = ((i < 0) | (i > last_x)) & on_u;
-		x[1] = ((i + 1 < 0) | (i + 1 > last_x)) & on_u;
-		y[0] = ((j < 0) | (j > last_y)) & on_v;
-		y[1] = ((j + 1 < 0) | (j + 1 > last_y)) & on_v;
-		for (part = 0; part < 4 && port_w_bits(x[0] | x[1] | y[0] | y[1]); part++)
+		unsigned number = s->border >> (part == 3 ? 24 : 16 - 8 * part) & 0xff;
+		wide_vec border = port_w_splat(port_over_255[number]), d[4];
+		if (part && number == (s->border >> (part == 3 ? 0 : 24 - 8 * part) & 0xff))
 		{
-			unsigned number = s->border >> (part == 3 ? 24 : 16 - 8 * part) & 0xff;
-			wide_vec border = port_w_splat(port_over_255[number]), d[4];
-			if (part && number == (s->border >> (part == 3 ? 0 : 24 - 8 * part) & 0xff))
-			{
-				out[part] = out[part - 1];
-				continue;
-			}
-			for (lane = 0; lane < 4; lane++)
-				d[lane] = port_w_select(x[lane & 1] | y[lane >> 1], border, c[lane]);
-			top = d[0] + (d[1] - d[0]) * a;
-			bottom = d[2] + (d[3] - d[2]) * a;
-			out[part] = top + (bottom - top) * b;
+			out[part] = out[part - 1];
+			continue;
 		}
+		for (texel = 0; texel < 4; texel++)
+			d[texel] = port_w_select(x[texel & 1] | y[texel >> 1], border, c[texel]);
+		out[part] = PORT_W(filter_shadow)(d, f->a, f->b);
 	}
-	if (__builtin_expect(odd, 0))
-	{
-		/* Undo port_sample_shadow's individual counts so the final
-		   count includes each live lane just once. */
-		unsigned long lookups = state->counts->shadow_lookups;
-		for (lane = 0; lane < PORT_WIDE_LANES; lane++)
-			if (odd & (1 << lane))
-			{
-				float coordinates[4], got[4];
-				for (part = 0; part < 4; part++)
-					coordinates[part] = at[part][lane];
-				port_sample_shadow(state, s, coordinates, (*lod)[lane], got);
-				for (part = 0; part < 4; part++)
-					out[part][lane] = got[part];
-			}
-		state->counts->shadow_lookups = lookups;
-	}
+}
+
+/* Resample the marked lanes one pixel at a time using their original coordinates.
+   Undo port_sample_shadow's individual counts so the caller counts each live lane just once. */
+PORT_W_INLINE void PORT_W(retry_shadow)(struct port_pixel_state const *state, struct port_sampler const *s,
+	struct PORT_W(shadow_input) const *in, int odd, wide_vec out[4])
+{
+	unsigned long lookups = state->counts->shadow_lookups;
+	int lane, part;
+	for (lane = 0; lane < PORT_WIDE_LANES; lane++)
+		if (odd & (1 << lane))
+		{
+			float coordinates[4], got[4];
+			for (part = 0; part < 4; part++)
+				coordinates[part] = in->at[part][lane];
+			port_sample_shadow(state, s, coordinates, (*in->lod)[lane], got);
+			for (part = 0; part < 4; part++)
+				out[part][lane] = got[part];
+		}
+	state->counts->shadow_lookups = lookups;
+}
+
+/* Read a shadow map at AT = (u, v, reference, q), comparing depths before filtering.
+   Return a bit for each lane sampled separately because its columns wrap apart
+   or its projected coordinates are out of range. */
+static __attribute__((noinline)) int PORT_W(shadow)(struct port_pixel_state const *state,
+	struct port_plan_texture const *t, struct port_sampler const *s, wide_vec const at[4], wide_vec const *lod, int live,
+	wide_vec out[4])
+{
+	DWORD function = s->shadow_function;
+	struct PORT_W(shadow_input) in = { at, lod };
+	struct PORT_W(shadow_filter) filter;
+	wide_vec c[4];
+	PORT_W(project_shadow)(t, s, &in, &filter);
+	PORT_W(compare_shadow_texels)(s, function, &filter, c);
+	out[0] = PORT_W(filter_shadow)(c, filter.a, filter.b);
+	out[1] = out[2] = out[3] = out[0];
+	if (filter.borders)
+		PORT_W(apply_shadow_border)(s, &filter, c, out);
+	if (__builtin_expect(filter.odd, 0))
+		PORT_W(retry_shadow)(state, s, &in, filter.odd, out);
 	state->counts->shadow_lookups += (unsigned long)__builtin_popcount((unsigned)live);
-	return odd;
+	return filter.odd;
 }

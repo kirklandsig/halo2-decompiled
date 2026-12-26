@@ -1,6 +1,7 @@
 """Distances, angles and conversions between coordinate frames. Points are [x, y, z], with z up.
 Positive turns go left. Angles are in degrees except for the yaw stored in a start frame."""
 
+import collections
 import math
 
 WATCH_UNIT = (0.9, 1.1)     # three floats whose length is always in here are a direction
@@ -69,10 +70,13 @@ def volume_centre(position, forward, up, extents):
             for i in range(3)]
 
 
+BoxParts = collections.namedtuple("BoxParts", "position forward up extents")
+
+
 def box_parts(box, lead="volume "):
-    """(position, forward, up, extents) of a volume as read, whose fields' names begin with LEAD; None when one is missing."""
+    """The BoxParts of a volume as read, whose fields' names begin with LEAD; None when one is missing."""
     parts = [box.get(lead + name) for name in ("position", "forward", "up", "extents")]
-    return None if None in parts else parts
+    return None if None in parts else BoxParts(*parts)
 
 
 def box_centre(box):

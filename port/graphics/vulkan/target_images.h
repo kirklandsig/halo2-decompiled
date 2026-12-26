@@ -1,6 +1,7 @@
 /* port/graphics/vulkan/target_images.h: the image of a target (a colour target, or the depth buffer): made, filled from
    the game's memory, brought back to it. The pixels go through a buffer of the image's own that the processor sees. Which
-   image is a target's, and what becomes of one when another target comes over its memory, is in shared_memory.h. */
+   image is a target's, and what becomes of one when another target comes over its memory, is in shared_memory.h.
+   Part of graphics_vulkan.c. */
 
 static void port_vk_textures_forget(struct port_vulkan_image const *image);
 

@@ -9,7 +9,7 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* The types of areas in an order (s_squad_selection), and the flags that ask squad_begin_area_search for them. */
+/* The types of areas in an order (s_order_area_selection), and the flags that ask squad_begin_area_search for them. */
 enum
 {
 	_area_type_default = 0,

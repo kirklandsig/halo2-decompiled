@@ -137,7 +137,7 @@ static inline __attribute__((always_inline)) int PORT_W(flat_level)(struct port_
 		words[2] = (wide_vec)PORT_W(texels_at)(&l->s, kind, PORT_M(or_si256)(across, down));
 		words[3] = (wide_vec)PORT_W(texels_at)(&l->s, kind, PORT_M(or_si256)(next, down));
 	}
-	else if (!PORT_W(blocks_beside)(l, l->s.kind, port_wide_tiles[band][stage] + (l->slots >> 2), (__m256i)x0, (__m256i)x1,
+	else if (!PORT_W(blocks_beside)(l, l->s.kind, port_wide_tiles[band][stage] + l->tile, (__m256i)x0, (__m256i)x1,
 			(__m256i)y0, (__m256i)y1, (__m256 *)words))
 		return 0;
 	PORT_W(weigh_large)(t, (wide_vec const *)words, a, b, out);

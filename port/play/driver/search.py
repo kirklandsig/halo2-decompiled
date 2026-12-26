@@ -44,18 +44,18 @@ class Search:
         for _, b in self.s.get("kill") or ():
             for cell in self.cells_round(search, b):
                 at = local(self.cell_mid(search, cell) + (pos[2],), b)
-                if all(-0.4 <= at[k] <= b[4][k] + 0.4 for k in range(3)):
+                if all(-0.4 <= at[k] <= b.extent[k] + 0.4 for k in range(3)):
                     search["avoid"].add(cell)
         return search
 
     def cells_round(self, search, b):
         """Yield the cells in a square large enough to cover the box's footprint."""
-        (cx, cy), r = self.cell_of(search, centre(b)), int((b[4][0] + b[4][1]) / self.o["cell"]) + 2
+        (cx, cy), r = self.cell_of(search, centre(b)), int((b.extent[0] + b.extent[1]) / self.o["cell"]) + 2
         return ((ix, iy) for ix in range(cx - r, cx + r + 1) for iy in range(cy - r, cy + r + 1))
 
     def goal_cells(self, search, b, z):
         """The cells whose middle is inside the box's footprint (by 0.5, or a quarter of its extent if less)."""
-        size, got = b[4], set()
+        size, got = b.extent, set()
         mx, my = min(0.5, size[0] / 4), min(0.5, size[1] / 4)
         for cell in self.cells_round(search, b):
             if max(abs(cell[0]), abs(cell[1])) <= REACH:
@@ -85,8 +85,8 @@ class Search:
             elif cell != start and (cell, floor) not in search["visited"]:
                 score = flat(self.cell_mid(search, cell),
                              explore_to) / self.o["cell"] + 0.2 * so_far + 1.0 * search["fails"].get((cell, floor), 0)
-                if best is None or score < best[0]:
-                    best = (score, cell)
+                if best is None or score < best_score:
+                    best, best_score = cell, score
                 continue                    # (not planned through a cell never stood in)
             for ax in (-1, 0, 1):
                 for ay in (-1, 0, 1):
@@ -100,8 +100,6 @@ class Search:
                     if c < cost.get(other, 1e18):
                         cost[other], before[other] = c, cell
                         heapq.heappush(heap, (c, other))
-        if explore_to is not None:
-            best = best and best[1]
         if best is None:
             return None
         while before.get(best) != start:
@@ -118,11 +116,11 @@ class Search:
         search = s["search"] if "search" in s else self.begin_search(goal, b, pos, tick, seconds)
         floor, here = self.floor_of(search, pos), self.cell_of(search, pos)
         search["visited"].setdefault((here, floor), 0)
-        again = search.pop("jump_next", None)
-        if again and again[0] == here and again[2] == floor:
-            to = self.cell_mid(search, again[1])
+        jump_from, jump_to, jump_floor = search.pop("jump_next", None) or (None, None, None)
+        if jump_from == here and jump_floor == floor:
+            to = self.cell_mid(search, jump_to)
             if self.push(pos, fw, to, max(12, min(60, int(flat(pos, to) / SPEED) + 2)), tick, "jump", True):
-                s["pending"].update({"cell": here, "to": again[1], "floor": floor, "jump": True})
+                s["pending"].update({"cell": here, "to": jump_to, "floor": floor, "jump": True})
                 return
         goals = set(g for g in self.goal_cells(search, b, pos[2]) if (g, floor) not in search["notgoal"])
         if here in goals and self.over_goal(search, goal, b, goals, here, floor, pos, fw, tick):
@@ -154,12 +152,12 @@ class Search:
         At the wrong height it rules out all goal cells on this floor. Otherwise it tries once toward
         the center before ruling out the current cell."""
         s, height = self.s, local(pos, b)[2]
-        if not 0.0 <= height <= b[4][2]:
+        if not 0.0 <= height <= b.extent[2]:
             search["notgoal"].update((g, floor) for g in goals)
             goals.clear()
             self.log("t%d under or over volume %s on floor %d (height %.2f of %.2f): its cells here are no place to "
                      "get to" % (
-                tick, goal, floor, height, b[4][2]))
+                tick, goal, floor, height, b.extent[2]))
         elif search.get("nudged") != (here, floor):
             search["nudged"] = (here, floor)
             self.push(pos, fw, centre(b), max(6, int(min(flat(pos, centre(b)), 1.5) / SPEED) + 2), tick, "nudge")
@@ -175,8 +173,8 @@ class Search:
             search["forgot"] += 1
             search["shut"], search["fails"], search["tries"] = {}, {}, {}
             self.log("t%d no way left: what was found shut is forgotten (%d)" % (tick, search["forgot"]))
-        elif not self.s.get("stood"):
-            self.s["stood"] = True
+        elif not self.s.get("no_way_said"):
+            self.s["no_way_said"] = True
             self.log("%.1f s t%d: no way to volume %s; standing at %s" % (seconds, tick, goal, self.where(pos)))
 
     def settle_step(self, pend, pos, tick, moved, want):

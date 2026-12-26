@@ -432,6 +432,15 @@ def says(copy, *words):
     return ["%s: the log does not say: %s" % (copy.name, one) for one in words if one not in log]
 
 
+def look(args, packs):
+    """the look at the player's files that comes before a game, on a good pack: it ends well and says what it found"""
+    packs.put(packs.beside_maps("pack"), 0)
+    copy = Copy(args, packs, "look", "", {"HALO2_PORT_DATA_CHECK": "1"})
+    status = copy.process.wait(60)
+    return wrong_unless(status == 0, "look: the program ended with status %d" % status) + says(
+        copy, "1 found with 1 map, 1 of them good.")
+
+
 def whole(args, packs):
     """a good pack beside the maps folder, in a folder with dots and spaces in its name: two matches for two players"""
     packs.put(packs.beside_maps("Pack 1.0 (made here)"), 0, order=-10)
@@ -574,8 +583,8 @@ def link_lacking(args, packs):
         copies[1], "the map of a map pack is missing", "Everybody in a system link match needs the same pack")
 
 
-CASES = {"whole": whole, "several": several, "several-faults": several_faults, "replaced": replaced, "faults": faulty,
-         "sixty": sixty, "link": link, "link-several": link_several, "link-lacking": link_lacking}
+CASES = {"look": look, "whole": whole, "several": several, "several-faults": several_faults, "replaced": replaced,
+         "faults": faulty, "sixty": sixty, "link": link, "link-several": link_several, "link-lacking": link_lacking}
 
 
 def main(argv=None):

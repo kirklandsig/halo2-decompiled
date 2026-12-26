@@ -930,10 +930,12 @@ static void stop_part(char const *what)
 	Sleep(500);
 	port_stop_end();
 	again = blanks_given - from;
-	/* outside a stop every blank, however long the frame */
+	/* outside a stop every blank, however long the frame: 60 for each second that the sleep took on this PC */
 	from = blanks_given;
+	began = GetTickCount();
 	Sleep(1000);
 	outside = blanks_given - from;
+	took = GetTickCount() - began;
 	/* after a present the next frame has its own */
 	D3DDevice_Swap(0);
 	from = blanks_given;
@@ -944,10 +946,11 @@ static void stop_part(char const *what)
 	Sleep(850);
 	port_stop_end();
 	next = blanks_given - from;
-	printf("note marks: %ld given in the frame's second stop, %ld in a second outside one, %ld in the next frame's\n", again,
-		outside, next);
+	printf("note marks: %ld given in the frame's second stop, %ld in %lu ms outside one, %ld in the next frame's\n", again,
+		outside, took, next);
 	TEST_CHECK("stop", "a frame's second stop gives none, a second outside a stop gives them all, and the next frame has "
-		"its own quarter of a second", again <= SPARE && outside >= 60 - SPARE && outside <= 60 + SPARE && next >= MOST - SPARE
+		"its own quarter of a second", again <= SPARE && outside >= long(took * 60 / 1000) - SPARE
+		&& outside <= long(took * 60 / 1000) + SPARE && next >= MOST - SPARE
 		&& next <= MOST + SPARE);
 }
 
@@ -960,6 +963,7 @@ static void slept_part(void)
 {
 	struct port_stop_counts before, after;
 	long from, second, burst;
+	DWORD began, took;
 	D3DDevice_SetVerticalBlankCallback(count_blank);
 	D3DDevice_Swap(0);
 	Sleep(300);
@@ -980,13 +984,16 @@ static void slept_part(void)
 	}
 	while (after.sleeps == before.sleeps && blanks_given - from < 1200);
 	from = blanks_given;
+	began = GetTickCount();
 	Sleep(1000);
 	second = blanks_given - from;
+	took = GetTickCount() - began;
 	port_stop_counts_get(&after);
-	printf("note slept: at most %ld blanks at once, %ld in the second after the stop, %lu stops seen\n", burst, second,
-		after.sleeps - before.sleeps);
+	printf("note slept: at most %ld blanks at once, %ld in the %lu ms after the stop, %lu stops seen\n", burst, second,
+		took, after.sleeps - before.sleeps);
 	TEST_CHECK("slept", "a program stopped for seconds gets none of the blanks missed, and then one after another",
-		after.sleeps == before.sleeps + 1 && burst <= 15 && second >= 50 && second <= 70);
+		after.sleeps == before.sleeps + 1 && burst <= 15 && second >= long(took * 60 / 1000) - 10 &&
+		second <= long(took * 60 / 1000) + 10);
 }
 
 /* ---- days ---- */

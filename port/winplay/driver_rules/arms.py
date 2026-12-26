@@ -41,7 +41,7 @@ NO_NEARER = 90                  # so many ticks on a straight walk without comin
 NEARER_BY = 0.25                # this: it lies behind a rim, and is given up,
 AT_WEAPON = 1.0                 # but not from so near, where the unit reaches for it
 FIRST_NEAR = 4.0                # one so near is fetched before the fight goes on,
-FIRST_TICKS = 150               # for so long at the most, twice as long with nothing in hand
+FIRST_TICKS = 150               # for so long at most, twice as long with nothing in hand
 
 # Where the level keeps the unit
 STILL_STEPS = ("hold", "aboard")    # these steps of a level's list keep it where it is, or on what carries it,
@@ -50,6 +50,8 @@ WALK_STEPS = (None, "wait", "stand")    # at these it may walk to something
 BODY_APART = 0.7                # an enemy's body so far from the place the game notes for it: something carries it along
 HELD_RANGE = 14.0               # kept still it cannot go to cover, and fires at an enemy as far off as this;
 STRIKE_RANGE = 2.2              # with nothing to fire it strikes at one so near
+
+Weapon = collections.namedtuple("Weapon", "handle place left")     # one that lies about, and the rounds left in it
 
 
 # ---- what lies about
@@ -67,11 +69,11 @@ def loose(driver, reads, sort, size):
 
 
 def lying(driver, reads):
-    """The weapons that lie about, but for blades: [(handle, place, what is left in it)]."""
+    """The weapons that lie about, but for blades, each a Weapon."""
     table = reads.get(driver.parts.watches.DEFINITIONS)
-    got = [(handle, place, driver.left_in(raw, table)) for handle, place, raw in loose(driver, reads, WEAPON_KIND, ROUNDS_AT + 4)] \
+    got = [Weapon(handle, place, driver.left_in(raw, table)) for handle, place, raw in loose(driver, reads, WEAPON_KIND, ROUNDS_AT + 4)] \
         if isinstance(table, int) else []
-    return [w for w in got if w[2] is not None]
+    return [w for w in got if w.left is not None]
 
 
 # ---- which one to go to
@@ -89,8 +91,8 @@ def beside(place, pos):
 def choice(weapons, pos, went, tick, last=None, have=0):
     """The one to go to, with more in it than the unit has left. The last one chosen stays it until another is nearer by
     KEEP_CHOICE, or the unit would turn from one to the other."""
-    left = [w for w in weapons if beside(w[1], pos) and not lately(went, w[0], tick) and w[2] >= have + WORTH_MORE]
-    return min(left, key=lambda w: math.dist(w[1], pos) - (KEEP_CHOICE if w[0] == last else 0.0), default=None)
+    left = [w for w in weapons if beside(w.place, pos) and not lately(went, w.handle, tick) and w.left >= have + WORTH_MORE]
+    return min(left, key=lambda w: math.dist(w.place, pos) - (KEEP_CHOICE if w.handle == last else 0.0), default=None)
 
 
 def straight(driver, pos, to):
@@ -111,15 +113,15 @@ def scant(driver, tick, pos):
     near that it is had before the next blow falls. A checkpoint made with next to no rounds costs every life after it."""
     found = driver.s.get("loose")
     return few(driver) and bool(found) and (
-        math.dist(found[1], pos) <= FIRST_NEAR and straight(driver, pos, found[1]) or driver.calm(tick))
+        math.dist(found.place, pos) <= FIRST_NEAR and straight(driver, pos, found.place) or driver.calm(tick))
 
 
 # ---- where the unit is, and who is there
 
 def step_of(driver, goal):
     """The first word of the step, "stand" for a "hold" on a FIRM_FLOOR, None at a volume."""
-    step = step_at(driver, goal)
-    return "stand" if step and step[0] == "hold" and goal in FIRM_FLOOR else step[0] if step else None
+    what, *_ = step_at(driver, goal) or (None,)
+    return "stand" if what == "hold" and goal in FIRM_FLOOR else what
 
 
 def held_still(driver):
@@ -133,25 +135,26 @@ def carried(driver, reads):
     got = []
     for a in driver.s.get("actors") or ():
         at = driver.middle_of_actor(reads, a)
-        got.append(tuple(a[:3]) + (tuple(at),) + tuple(a[4:]) if math.dist(at, a[3]) > BODY_APART else a)
+        got.append(a._replace(place=tuple(at)) if math.dist(at, a.place) > BODY_APART else a)
     return got
 
 
 def since_when(s, key, handle, tick):
     """The tick from which the unit has been on its way to one."""
-    since = s.get(key)
-    if not since or since[0] != handle or since[1] > tick:
-        since = s[key] = (handle, tick)
-    return since[1]
+    last, since = s.get(key) or (None, tick)
+    if last != handle or since > tick:
+        since = tick
+    s[key] = (handle, since)
+    return since
 
 
 def no_nearer(walk, far, tick):
     """Whether a straight walk has come no nearer for NO_NEARER ticks. WALK keeps how near it came, and when."""
-    least = walk.get("least")
-    if least is None or far <= least[0] - NEARER_BY or least[1] > tick:
+    least, since = walk.get("least") or (None, None)
+    if least is None or far <= least - NEARER_BY or since > tick:
         walk["least"] = (far, tick)
         return False
-    return tick - least[1] > NO_NEARER
+    return tick - since > NO_NEARER
 
 
 class Arms(Rule):
@@ -186,17 +189,18 @@ class Arms(Rule):
         s, found = self.s, lying(self, reads)
         tried = s["loose_tried"] = {} if have else dict(
             (h, t) for h, t in s.get("loose_tried", {}).items() if 0 <= tick - t < GO_AGAIN)
-        w = choice(found, pos, s.setdefault("loose_went", {}), tick, (s.get("loose") or (None,))[0], have)
-        if w and w[0] not in tried and len(tried) >= VAIN_MOST:
+        last = s.get("loose")
+        w = choice(found, pos, s.setdefault("loose_went", {}), tick, last.handle if last else None, have)
+        if w and w.handle not in tried and len(tried) >= VAIN_MOST:
             w = None
         elif w:
-            tried.setdefault(w[0], tick)
+            tried.setdefault(w.handle, tick)
         s["loose"] = w
-        s["fallen"] = [(w[1], tick)] if w and straight(self, pos, w[1]) else []
-        if w and s.get("loose_said") != w[0]:
-            s["loose_said"] = w[0]
+        s["weapons_lying"] = [(w.place, tick)] if w and straight(self, pos, w.place) else []
+        if w and s.get("loose_said") != w.handle:
+            s["loose_said"] = w.handle
             self.log("t%d %d rounds left, %d weapons lie about: one with %d, %.1f away at %s" % (
-                tick, have, len(found), w[2], math.dist(w[1], pos), self.where(w[1])))
+                tick, have, len(found), w.left, math.dist(w.place, pos), self.where(w.place)))
 
     # ---- the weapon in hand
 
@@ -206,7 +210,8 @@ class Arms(Rule):
         table = reads.get(watches.DEFINITIONS)
         for i in range(4):
             _, both, spent = watches.weapon_specs(i)
-            kind = reads.get(watches.magazine_specs(i)[0])
+            definition, *_ = watches.magazine_specs(i)
+            kind = reads.get(definition)
             make = self.make_of(kind, table) if isinstance(kind, int) and isinstance(table, int) else None
             if make and not make.fires:
                 nothing.update({both: 0, spent: 1.0})
@@ -232,17 +237,17 @@ class Arms(Rule):
     def take(self, tick, pos, fw):
         s = self.s
         before, w = s.get("take"), s.get("loose")
-        if w and not before and scant(self, tick, pos) and straight(self, pos, w[1]):
+        if w and not before and scant(self, tick, pos) and straight(self, pos, w.place):
             # (the button changes the weapon in hand for the one that lies there: the poorer one into the hand first)
             first, second = s["rounds"]
-            s["take"] = {"t0": tick, "place": w[1], "walks": 0, "tries": 0, "held": None, "had": first + (second or 0),
+            s["take"] = {"t0": tick, "place": w.place, "walks": 0, "tries": 0, "held": None, "had": first + (second or 0),
                          "spare": second is not None and first > second, "few": True}
             s.pop("pending", None)
             self.send(["+0 stick left 0 0"])
-            self.log("t%d %d rounds left: first to the weapon at %s" % (tick, first + (second or 0), self.where(w[1])))
+            self.log("t%d %d rounds left: first to the weapon at %s" % (tick, first + (second or 0), self.where(w.place)))
         got, now = super().take(tick, pos, fw), s.get("take")
         if now and now is not before and w:
-            s["loose_went"][w[0]], s["loose"] = tick, None
+            s["loose_went"][w.handle], s["loose"] = tick, None
         if s.get("later") and now and now.get("held") is None and not now.get("via"):
             far = math.dist(now["place"][:2], pos[:2])
             if no_nearer(now, far, tick) and far > AT_WEAPON:
@@ -258,11 +263,11 @@ class Arms(Rule):
         s, step = self.s, step_of(self, goal)
         w = s.get("loose")
         if w and (step in WALK_STEPS or step == "board" and not s.get("car_since")) and (self.dry() or scant(self, tick, pos)):
-            if tick - since_when(s, "loose_way", w[0], tick) > WAY_TICKS or \
-                    tick - s.get("later_left", {}).get(w[0], -GO_AGAIN) < WAY_TICKS:
-                s["loose_went"][w[0]], s["loose"] = tick, None
-            elif not s["fallen"]:
-                self.later_go(seconds, tick, reads, pos, fw, ("foe", w[0]), {"point": tuple(w[1]), "near": 0.8})
+            if tick - since_when(s, "loose_way", w.handle, tick) > WAY_TICKS or \
+                    tick - s.get("later_left", {}).get(w.handle, -GO_AGAIN) < WAY_TICKS:
+                s["loose_went"][w.handle], s["loose"] = tick, None
+            elif not s["weapons_lying"]:
+                self.later_go(seconds, tick, reads, pos, fw, ("foe", w.handle), {"point": tuple(w.place), "near": 0.8})
                 return
         super().later_walk(seconds, tick, reads, pos, fw, goal)
 
@@ -272,7 +277,7 @@ class Arms(Rule):
         """Whether a weapon is fetched before the fight goes on: blows alone win little."""
         s = self.s
         w, t = s.get("loose"), s.get("take")
-        quick = bool(w) and math.dist(w[1], pos) <= FIRST_NEAR
+        quick = bool(w) and math.dist(w.place, pos) <= FIRST_NEAR
         if s.get("later") and self.dry() and (quick or t and t["t0"] <= tick <= t["t0"] + 2 * FIRST_TICKS and not t.get("via")):
             return True
         return bool(t and t.get("few") and t["t0"] <= tick <= t["t0"] + FIRST_TICKS) or not t and quick and scant(self, tick, pos)
@@ -294,7 +299,7 @@ class Arms(Rule):
 
     def shield(self, seconds, tick, pos, fw):
         if held_still(self):
-            for k in ("retreat", "return", "trail", "trail_full"):  # (on a ship the places it has walked are behind it)
+            for k in ("retreat", "return", "trail", "trail_healed"):  # (on a ship the places it has walked are behind it)
                 self.s.pop(k, None)
             return False
         return super().shield(seconds, tick, pos, fw)

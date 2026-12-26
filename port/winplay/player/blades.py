@@ -24,7 +24,7 @@ CUT_EVERY = 0.9                     # seconds between two strokes
 CUT_STROKES = 12                    # strokes that took nothing: it is stepped nearer to; three times as many: let be
 CUT_PLANS, CUT_PUSHES = 4, 14       # ways asked for, and straight pushes, to one place
 CUT_TILTS = 6                       # the tilts before a stroke at most
-CUT_REST = 20.0                     # seconds a thing is let be
+CUT_REST = 20.0                     # seconds a thing is left alone
 
 
 class Blades:
@@ -33,12 +33,12 @@ class Blades:
     def fresh(self):
         self.cuts = []                              # the note of each thing struck at
         self.cut_kinds = set()                      # the kinds of weapon that are blades
-        Blades.anew(self)
+        Blades.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.cut = None                             # the one struck at now
-        self.cut_rests = {}                         # until when a thing is let be
+        self.cut_rests = {}                         # until when a thing is left alone
 
     # ---- what is read
 
@@ -56,7 +56,7 @@ class Blades:
             return []
         passed, got = [v for _, v in self.passed], []
         for vol, rule in rules.items():
-            if vol in passed or not self.globals_read(rule["tests"])[0]:
+            if vol in passed or not self.globals_hold(rule["tests"]):
                 continue
             for thing, mark in rule["things"]:
                 at = w.named_object(mark)
@@ -113,6 +113,10 @@ class Blades:
         note = {"volume": at["volume"], "object": at["object"], "run second": round(second, 1), "strokes": 0, "blades": 0,
                 "health": round(at["health"], 3), "gone": None}
         self.cuts.append(note)
+        #   object, health, note        the thing, what was left of it at the last blow that told, and its note in the report
+        #   vain, tilts, last           the blows in a row that took nothing, the looks up or down for one, and when the last was
+        #   goes                        {a blade's index, or the thing's: {plans, pushes}}: the ways asked for and the pushes
+        #   asked, asked at, to, walk   the question for a way, since when, where that leads, and the way as it is walked
         self.cut = {"object": at["object"], "note": note, "health": at["health"], "vain": 0, "tilts": 0, "last": None,
                     "goes": {}, "walk": None, "asked": None}
         self.end_hunt("something is to be struck down", second)

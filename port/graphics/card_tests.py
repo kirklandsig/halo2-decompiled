@@ -66,10 +66,8 @@ MADE_TESTS = ("draw_test.cpp", "pixel_test.cpp", "twosided_test.cpp", "water_tes
 # the frame of every blend. A card with no ordered read blends by itself, and may round otherwise than the shaders
 EVERY_BLEND = ("pixel_test.cpp", "10")
 MADE_DEVICE = "watch"                        # prefix of every simulated card's name
-# Allow the software driver time to compile at the first draw. Simulate division by reciprocal
-# and keep exact shading on for the picture comparisons.
-MADE_CARD = {"HALO2_PORT_VULKAN_WAIT": "120", "HALO2_PORT_VULKAN_DIVISION": "reciprocal",
-             "HALO2_PORT_VULKAN_LIGHT": "0"}
+# Simulate division by reciprocal and keep exact shading on for the picture comparisons.
+MADE_CARD = {"HALO2_PORT_VULKAN_DIVISION": "reciprocal", "HALO2_PORT_VULKAN_LIGHT": "0"}
 
 # LIGHT_RUNS requests lighter shading on the software driver and three simulated phones.
 # pixel_test.h gives the allowed differences. LIGHT_CHOICES checks which devices use it by default.

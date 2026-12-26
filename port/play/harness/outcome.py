@@ -102,13 +102,18 @@ def stop_of(note, rows):
         if kind == "ended" and r:
             ended = {"kind": r[0], "words": r[1] if len(r) > 1 else ""}
         elif kind == "signal" and len(r) >= 3:
-            stop = {"signal": int(r[0]) if r[0].isdigit() else r[0], "at": place(r[1]), "what": r[2]}
+            signal, at, what, *_ = r
+            stop = {"signal": int(signal) if signal.isdigit() else signal, "at": place(at), "what": what}
         elif kind == "missing" and len(r) >= 4:
-            stop = {"missing": r[1], "group": r[0], "called from": place(r[3])}
-        elif kind == "frame" and len(r) >= 2 and r[0].isdigit():
-            chain.append(place(r[1]))
+            group, name, _, caller, *_ = r
+            stop = {"missing": name, "group": group, "called from": place(caller)}
+        elif kind == "frame" and len(r) >= 2:
+            number, at, *_ = r
+            if number.isdigit():
+                chain.append(place(at))
         elif kind == "thread" and len(r) >= 2:
-            threads.append({"thread": r[0], "doing": r[1], "stack": r[2] if len(r) > 2 else ""})
+            thread, doing, stack, *_ = (*r, "")
+            threads.append({"thread": thread, "doing": doing, "stack": stack})
     if stop.get("what") == "the time limit":
         stop["time limit"] = True
         main = next((t for t in threads if "(main)" in t["thread"]), None)

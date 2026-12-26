@@ -70,8 +70,9 @@ static DWORD readable(void)
 }
 
 /* Packs random register, channel and mapping choices for a combiner stage's inputs.
-   Each input occupies one byte. Unless it selects alpha, the color stage reads RGB
-   and the alpha stage reads blue. */
+   Each input occupies one byte: bits 0 to 3 are the register (0 reads zero), bit 4
+   (0x10) selects its alpha, bits 5 to 7 the mapping. With bit 4 clear, the color stage
+   reads RGB and the alpha stage reads blue. */
 static DWORD inputs(void)
 {
 	DWORD word = 0;
@@ -81,8 +82,10 @@ static DWORD inputs(void)
 }
 
 /* Chooses random destinations, scale and bias for a combiner stage's products and sum.
-   The stage can select one product instead of adding the two. When A*B is an RGB
-   dot product, the test discards the sum. */
+   The low three groups of four bits name the registers for C*D, A*B and their sum, in
+   that order, and 0 discards a result. 0x4000 selects one product instead of adding the
+   two. For RGB, 0x2000 makes A*B a dot product, and the test discards the sum. Bits 15
+   to 17 select the scale and bias. */
 static DWORD outputs(bool color)
 {
 	static DWORD const kept[4] = { 12, 13, 12, 8 };

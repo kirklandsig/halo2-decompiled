@@ -8,6 +8,7 @@ import java.util.*;
 
 final class GameFiles {
     interface Tree {
+        String name(String folder) throws IOException;
         List<Entry> children(String folder) throws IOException;
         InputStream open(String file) throws IOException;
     }
@@ -26,13 +27,15 @@ final class GameFiles {
         }
     }
 
+    enum Fault { TOO_DEEP, PACKED, NO_LIST, NO_MAP }
+
     static final String level = "maps/*.map";
-    // The folder of the player's map packs and the files that mark a pack,
-    // either or both (port/runtime/map_packs.c). The launcher looks one or
-    // two folders below content.
+    // The folder of the player's map packs. The game finds a pack at most
+    // packDepth folders below it (PACK_DEPTH, port/runtime/map_packs.c). As
+    // many further ones are looked through for one that lies too deep.
     static final String content = "content";
-    private static final String marker = content + "/[^/]+/([^/]+/)?patch(_v3)?\\.lvl";
-    private static final int packDepth = 2;
+    static final int packDepth = 4;
+    private static final List<String> used = Arrays.asList("default.xbe", "maps", "bink", content);
     static final String[] required = {
         "default.xbe", "maps/mainmenu.map", "maps/shared.map",
         "maps/single_player_shared.map", "maps/fonts/font_table.txt"
@@ -40,60 +43,113 @@ final class GameFiles {
 
     final Tree tree;
     final SortedMap<String, Entry> files = new TreeMap<>();
+    // Folders below content with something of a pack that the game could not play, and why.
+    final SortedMap<String, Fault> leftOut = new TreeMap<>();
     private final Set<String> folders = new HashSet<>();
     private long total;
 
     GameFiles(Tree tree, String root) throws IOException {
         this.tree = tree;
-        scan(root, "", Integer.MAX_VALUE);
-        finishScan();
+        scan(root, "");
+        addUp();
     }
 
     private GameFiles(Tree tree) {
         this.tree = tree;
     }
 
-    // The packs alone, from the folder "content", the one it is in, or any
-    // other with a folder for each pack.
+    // The packs alone, from the folder "content", the one it is in, any other
+    // with a folder for each pack, or a pack's own folder.
     static GameFiles packs(Tree tree, String root) throws IOException {
         String folder = root;
         for (Entry item : tree.children(root))
             if (item.folder && item.id != null && content.equalsIgnoreCase(item.name))
                 folder = item.id;
         GameFiles found = new GameFiles(tree);
-        found.scan(folder, content + "/", packDepth);
-        found.finishScan();
+        found.scanPacks(folder, content, 0);
+        found.addUp();
         return found;
     }
 
-    private void scan(String folder, String prefix, int depth) throws IOException {
-        if (!folders.add(folder) || prefix.length() > 512)
+    // What a folder holds, by its names in lower case. Of the game folder only the four that the game uses.
+    private SortedMap<String, Entry> inside(String folder, String path) throws IOException {
+        if (!folders.add(folder) || path.length() > 512)
             throw new IOException();
-        Set<String> names = new HashSet<>();
+        SortedMap<String, Entry> inside = new TreeMap<>();
         for (Entry item : tree.children(folder)) {
             if (item.name == null || item.id == null)
                 continue;
             String name = item.name.toLowerCase(Locale.ROOT);
-            if (prefix.isEmpty() && !name.equals("default.xbe") && !name.equals("maps") && !name.equals("bink") &&
-                    !name.equals(content))
+            if (path.isEmpty() && !used.contains(name))
                 continue;
-            if (name.isEmpty() || name.equals(".") || name.equals("..") || name.contains("/") ||
-                    name.contains("\\") || name.indexOf(0) >= 0 || !names.add(name))
+            if (!isSafe(name) || inside.put(name, item) != null)
                 throw new IOException();
-            String path = prefix + name;
-            if (!item.folder)
-                files.put(path, item);
-            else if (depth > 0)
-                scan(item.id, path + "/", path.equals(content) ? packDepth : depth - 1);
+        }
+        return inside;
+    }
+
+    private static boolean isSafe(String name) {
+        return !name.isEmpty() && !name.equals(".") && !name.equals("..") && !name.contains("/") &&
+                !name.contains("\\") && name.indexOf(0) < 0;
+    }
+
+    private void scan(String folder, String path) throws IOException {
+        for (Map.Entry<String, Entry> item : inside(folder, path).entrySet()) {
+            String place = path + item.getKey();
+            Entry entry = item.getValue();
+            if (place.equals(content)) {
+                if (entry.folder)
+                    scanPacks(entry.id, place, 0);
+            } else if (entry.folder) {
+                scan(entry.id, place + "/");
+            } else {
+                files.put(place, entry);
+            }
         }
     }
 
-    private void finishScan() throws IOException {
-        Set<String> packs = packFolders();
-        files.remove(content);
-        files.keySet().removeIf(path -> path.startsWith(content + "/") && !packs.contains(packFolder(path)));
-        // Reject an incomplete inventory before the launcher gives up the
-        // previous selection and the copy worker removes its partial files.
+    // Takes the packs in a folder that lies DEPTH folders below content, and in those below it, as the game finds them:
+    // a pack is a folder with one of the two lists, and none is looked for inside another.
+    private void scanPacks(String folder, String path, int depth) throws IOException {
+        SortedMap<String, Entry> inside = inside(folder, path);
+        boolean pack = inside.containsKey("patch.lvl") || inside.containsKey("patch_v3.lvl");
+        Fault fault = fault(inside.keySet(), pack, depth);
+        String place = path;
+        // A pack's files may lie in content itself, or the player chose the pack's own folder. It keeps that folder's name.
+        if (depth == 0 && (pack || fault != null)) {
+            String name = tree.name(folder).toLowerCase(Locale.ROOT);
+            if (!isSafe(name))
+                throw new IOException();
+            place += "/" + name;
+        }
+        if (fault != null)
+            leftOut.put(place.substring(content.length() + 1), fault);
+        for (Map.Entry<String, Entry> item : inside.entrySet()) {
+            String name = item.getKey();
+            Entry entry = item.getValue();
+            if (!entry.folder && pack && fault == null)
+                files.put(place + "/" + name, entry);
+            else if (entry.folder && (!pack || depth == 0) && depth < 2 * packDepth && !name.startsWith("."))
+                scanPacks(entry.id, path + "/" + name, depth + 1);
+        }
+    }
+
+    // Why the files with these names are no pack that can be played. Null if they are one, or have nothing of one.
+    private static Fault fault(Set<String> names, boolean pack, int depth) {
+        boolean map = false, packed = false;
+        for (String name : names) {
+            map |= name.endsWith(".map");
+            // A packed file beside the folder it was unpacked into has done its work.
+            packed |= name.matches(".*\\.(zip|rar|7z)") && !names.contains(name.substring(0, name.lastIndexOf('.')));
+        }
+        if (pack)
+            return depth > packDepth ? Fault.TOO_DEEP : map ? null : Fault.NO_MAP;
+        return map ? Fault.NO_LIST : packed ? Fault.PACKED : null;
+    }
+
+    // Reject an incomplete inventory before the launcher gives up the
+    // previous selection and the copy worker removes its partial files.
+    private void addUp() throws IOException {
         for (Entry file : files.values()) {
             if (file.bytes < 0 || file.bytes > Long.MAX_VALUE - total)
                 throw new IOException();
@@ -105,27 +161,21 @@ final class GameFiles {
         return total;
     }
 
-    private static String packFolder(String path) {
-        return path.split("/")[1];
-    }
-
-    // The folders in content that hold a pack, or folders with one each.
-    Set<String> packFolders() {
-        Set<String> folders = new TreeSet<>();
-        for (String pack : packs())
-            folders.add(packFolder(pack));
-        return folders;
-    }
-
-    // The packs' own folders. A pack may have one of the two files or both.
+    // The packs' own folders.
     Set<String> packs() {
         Set<String> packs = new TreeSet<>();
         for (String path : files.keySet())
-            if (path.matches(marker))
+            if (path.startsWith(content + "/"))
                 packs.add(path.substring(0, path.lastIndexOf('/')));
-        // The game does not look for packs inside a pack.
-        packs.removeIf(pack -> packs.contains(pack.substring(0, pack.lastIndexOf('/'))));
         return packs;
+    }
+
+    // The folders in content that are a pack or have some in them.
+    Set<String> packFolders() {
+        Set<String> folders = new TreeSet<>();
+        for (String pack : packs())
+            folders.add(pack.split("/")[1]);
+        return folders;
     }
 
     String missing() {
@@ -148,6 +198,10 @@ final class GameFiles {
 
     static GameFiles installed(File game) throws IOException {
         Tree disk = new Tree() {
+            public String name(String folder) {
+                return new File(folder).getName();
+            }
+
             public List<Entry> children(String path) throws IOException {
                 File[] files = new File(path).listFiles();
                 if (files == null)

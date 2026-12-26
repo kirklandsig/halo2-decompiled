@@ -299,18 +299,33 @@ signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(130))
 with open(r"%s/a-path/log.1", "w") as log:
     log.write("src/unknown_000000.cpp:50:5: runtime error: shift exponent 40 is too large for 32-bit type 'long'\\n")
 print("a path is played", flush=True)
-time.sleep(60)
+time.sleep(20)
+"""
+
+
+# menus.py on that stand-in, and slow to go on once it has started it, as on a loaded machine
+MENUS_ON_SUITE = """import pathlib, subprocess, sys, time
+sys.path.insert(0, %r)
+import menus
+start = subprocess.Popen
+def start_slowly(*words, **options):
+    started = start(*words, **options)
+    time.sleep(0.5)
+    return started
+subprocess.Popen = start_slowly
+menus.FOLDER = pathlib.Path(%r)
+menus.SUITE = menus.FOLDER / "suite.py"
+sys.exit(menus.main(["a-path"]))
 """
 
 
 def test_menus_ended(log):
-    """menus.py asked to end while a stand-in for port/menus' suite plays."""
+    """menus.py asked to end in the moment in which a stand-in for port/menus' suite begins to play."""
     folder = OUT / "menus"
     (folder / "a-path").mkdir(parents=True, exist_ok=True)
     (folder / "suite.py").write_text(PLAYING_SUITE % folder)
-    start = ("import pathlib, sys; sys.path.insert(0, %r); import menus; menus.FOLDER = pathlib.Path(%r); "
-             "menus.SUITE = menus.FOLDER / 'suite.py'; sys.exit(menus.main(['a-path']))" % (str(CHECKS), str(folder)))
-    playing = subprocess.Popen([sys.executable, "-c", start], cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    playing = subprocess.Popen([sys.executable, "-c", MENUS_ON_SUITE % (str(CHECKS), str(folder))], cwd=ROOT,
+                               stdout=subprocess.PIPE, text=True)
     playing.stdout.readline()       # (the suite's word that it plays)
     playing.send_signal(signal.SIGTERM)
     said = playing.communicate(timeout=60)[0]

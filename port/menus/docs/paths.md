@@ -209,6 +209,7 @@ made-up names and makes `patch.lvl` and `patch_v3.lvl` from scratch. `packs.py` 
 
 | Case | What it plays |
 | --- | --- |
+| `look` | no game: the program's look at the player's files, which comes before one, with a good pack |
 | `whole` | a good pack beside the maps, in a folder with dots and spaces in its name: its place and its picture in the list, two matches for two players, the way back to the main menu |
 | `several` | a pack with five maps and one with two, with the files that a player told us of: all in the list, a match on the second, back to the main menu, and one on the fifth |
 | `several-faults` | such packs with bytes in front of the first record, with a bad record among good ones, and with a file cut in the middle of a record: the menu's dialog, and matches on the good ones |

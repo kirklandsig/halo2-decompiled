@@ -6,7 +6,7 @@
    Random draws of every primitive the cull takes: 3 to 90 corners that name up
    to 40 vertices again and again, or each vertex once. A cut touches some
    vertices, some lie at the place of another, some have a texture coordinate
-   that is no number. Every cull mode, each depth test, the depth clip on and
+   that is NaN. Every cull mode, each depth test, the depth clip on and
    off, and rectangles that leave many triangles outside. In one draw of six
    most corners lie before the near plane, as those of a large mesh do that
    reaches behind the player. One draw of forty is of points or lines, or has too
@@ -236,7 +236,7 @@ static void test_random_draw(struct test_draw *d)
 	d->rectangle[3] = d->rectangle[1] + 1 + test_next(600);
 }
 
-/* whether a coordinate that the draw reads is no number at some corner */
+/* whether a coordinate that the draw reads is NaN at some corner */
 static int test_nowhere(struct test_draw const *d)
 {
 	unsigned i, stage, k;

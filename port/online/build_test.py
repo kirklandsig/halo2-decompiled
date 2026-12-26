@@ -7,7 +7,9 @@ names the stand-ins define. With --native, build the native networking too
 PORT_ONLINE_NATIVE), and run the
 tests: the offline one checks that every family not yet native still
 answers offline, online_native_test.cpp drives the native families on
-the loopback interface, and menu_pad_test.c checks the scripted gamepads. The native programs link the runtime's file with
+the loopback interface, menu_pad_test.c checks the scripted gamepads, and
+network_cards_test.c that the game goes on while the system takes its time over
+its network cards. The native programs link the runtime's file with
 the fault calls too (RUNTIME_FAULTS: the sound headset's threads ask it
 for their alternate signal stack), and the native test is then run twice
 more, each time with one of the headset's two threads made to run its
@@ -71,7 +73,7 @@ NATIVE_GAME_SIDE = ("online_native.cpp", "online_machines.cpp", "online_sockets.
 NATIVE_SOURCES = ("online_offline.cpp",) + NATIVE_GAME_SIDE + ("online_offline_test.cpp", "online_native_test.cpp")
 # Both platforms compile the POSIX and Windows files. The other platform's files produce empty objects.
 # The tests use a stand-in for the sound device's voice source. Only the native test needs the last file.
-HOST_SOURCES = ("online_host.c", "online_host_lag.c", "online_host_trace.c",
+HOST_SOURCES = ("online_host.c", "online_host_cards.c", "online_host_lag.c", "online_host_trace.c",
                 "online_host_posix.c", "online_host_windows.c",
                 "voice_headset.c", "voice_codec.c", "voice_sound.c", "voice_sound_posix.c", "voice_sound_windows.c",
                 "voice_speakers_test_stand_in.c", "online_native_test_host.c")
@@ -80,8 +82,17 @@ PORT_HOST_SOURCES = HOST_SOURCES[:-1]
 SERVER_SOURCE = "online_native_test_server.c"
 SERVER_LIBRARY = "libpulse.so.0"
 NATIVE_FLAG = "-DPORT_ONLINE_NATIVE"
+# the port's clock, in front of which the native test has its own (online_native_test_host.c)
+TEST_CLOCK = "port_net_milliseconds"
 
-# The two voice_sound.c threads call port_host_fault_stack. POSIX builds get it from sse_fixup.c,
+# Whether the game goes on while the system takes its time over its list of network cards. The test's own calls stand in
+# front of CARDS_WRAPS. Its runs: the word it gets, and how often the log then tells of a system that does not answer.
+CARDS_TEST = "network_cards_test"
+CARDS_WRAPS = ("port_net_host_cards", TEST_CLOCK, "pthread_attr_init")
+CARDS_RUNS = (((), 1), (("alone",), 0))
+CARDS_LATE = "the system has not answered for 10 seconds"
+
+# The two voice_sound.c threads and the one of online_host_cards.c call port_host_fault_stack. POSIX builds get it from sse_fixup.c,
 # Windows builds from port/runtime/host_windows_threads.c.
 RUNTIME_FAULTS = "port/runtime/sse_fixup.c"
 # Ask the stand-in sound library to overflow one thread's stack per run.
@@ -266,8 +277,8 @@ def link_and_run(build, built, env):
         port += [built[src] for src in NATIVE_GAME_SIDE + PORT_HOST_SOURCES] + [built[RUNTIME_FAULTS]]
     programs = [("online_offline_test", port + [built["online_offline_test.cpp"]])]
     if build.args.native:
-        programs.append(("online_native_test",
-                         port + [built["online_native_test_host.c"], built["online_native_test.cpp"]]))
+        programs.append(("online_native_test", ["-Wl,--wrap=" + TEST_CLOCK] + port +
+                         [built["online_native_test_host.c"], built["online_native_test.cpp"]]))
     for name, objects in programs:
         exe = os.path.join(build.out, name)
         if not (build.step("link " + name, link + objects + ["-o", exe]) and
@@ -282,6 +293,32 @@ def pad_test(build, host_cc, env):
     exe = os.path.join(build.out, "menu_pad_test")
     cmd = host_cc + [NATIVE_FLAG, "-pthread", os.path.join(HERE, "menu_pad_test.c"), "-lm", "-o", exe]
     return build.step("build menu_pad_test", cmd) and build.step("run menu_pad_test", [exe], cwd=build.out, env=env)
+
+
+def cards_runs(start):
+    """The runs of network_cards_test.c: whether each passes its checks, and the log tells once of a system that does not
+    answer. START(words, settings) runs it: its exit status and all it wrote."""
+    good = True
+    for words, told in CARDS_RUNS:
+        code, text = start(words, {"PORT_ONLINE_PORT_BASE": "30000"})
+        lines = text.count(CARDS_LATE)
+        print("run %s: exit %d, %d lines about a system that does not answer%s\n%s" % (
+            " ".join((CARDS_TEST,) + words), code, lines, "" if lines == told else " (FAIL: not %d)" % told, text.strip()[-4000:]))
+        good = good and code == 0 and lines == told
+    return good
+
+
+def cards_test(build, built, host_cc, env):
+    """The test of the network cards' list, built from the host's side alone and run: true when it passes."""
+    exe = os.path.join(build.out, CARDS_TEST)
+    cmd = host_cc + [NATIVE_FLAG, "-pthread", os.path.join(HERE, CARDS_TEST + ".c")] + \
+        ["-Wl,--wrap=" + name for name in CARDS_WRAPS] + [built[src] for src in PORT_HOST_SOURCES + (RUNTIME_FAULTS,)] + \
+        ["-lm", "-ldl", "-o", exe]
+
+    def start(words, settings):
+        p = build.quiet([exe, *words], cwd=build.out, env=dict(env, **settings))
+        return p.returncode, p.stdout + p.stderr
+    return build.step("build " + CARDS_TEST, cmd) and cards_runs(start)
 
 
 def overflow_runs(build, env):
@@ -352,7 +389,7 @@ def this_host(build):
         env["LD_LIBRARY_PATH"] = server + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
     good = link_and_run(build, built, env)
     if native and good:
-        good = pad_test(build, host_cc, env) and overflow_runs(build, env)
+        good = pad_test(build, host_cc, env) and cards_test(build, built, host_cc, env) and overflow_runs(build, env)
     return list_names(build, built) and good
 
 

@@ -26,14 +26,14 @@ static void set_report(int pad, int lx, int ly, int rx, int ry, int lt, int rt, 
 		g_report_pads[pad].report[i] = bytes[i];
 }
 
-/* Waits for the backend to read the changed report or for time to run out.
+/* Waits for the backend to read the changed report.
    The first read may already be in progress when the test changes the
    report, so the test waits for two more. */
 static void reports_pass(int pad)
 {
 	const long from = g_report_pads[pad].reads;
 	DWORD start = GetTickCount();
-	while (g_report_pads[pad].reads < from + 3 && GetTickCount() - start < 3000)
+	while (g_report_pads[pad].reads < from + 3 && GetTickCount() - start < TEST_STANDS_STILL)
 		Sleep(1);
 }
 
@@ -52,19 +52,33 @@ static void report_pad_out(int pad)
 	g_report_pads[pad].here = 0;
 }
 
-/* waits up to ten seconds for the backend's search to find a pad and open it */
+/* waits for the backend's search to find a pad and open it */
 static void wait_until_opened(int pad)
 {
 	DWORD start = GetTickCount();
-	while (!g_report_pads[pad].opened && GetTickCount() - start < 10000)
+	while (!g_report_pads[pad].opened && GetTickCount() - start < TEST_STANDS_STILL)
 		Sleep(10);
 }
 
-/* waits until a report pad's motors are at the speeds, at most a second */
+/* waits until the backend has read that many of a pad's reports, for ten minutes at most */
+static void report_reads_reach(int pad, long count)
+{
+	for (DWORD start = GetTickCount(); g_report_pads[pad].reads < count && GetTickCount() - start < 10 * TEST_STANDS_STILL;)
+		Sleep(10);
+}
+
+/* waits until a pad has a report for its motors that it does not take yet */
+static void report_is_kept(int pad)
+{
+	for (DWORD start = GetTickCount(); !g_report_pads[pad].on_its_way && GetTickCount() - start < TEST_STANDS_STILL;)
+		Sleep(1);
+}
+
+/* waits until a report pad's motors are at the speeds */
 static bool report_motors_reach(int pad, int strong, int weak)
 {
 	DWORD start = GetTickCount();
-	while (GetTickCount() - start < 1000 && (g_report_pads[pad].strong != strong || g_report_pads[pad].weak != weak))
+	while (GetTickCount() - start < TEST_STANDS_STILL && (g_report_pads[pad].strong != strong || g_report_pads[pad].weak != weak))
 		Sleep(2);
 	return g_report_pads[pad].strong == strong && g_report_pads[pad].weak == weak;
 }
@@ -171,13 +185,17 @@ static void check_report_motors()
 	TEST_CHECK("XInputSetState", "a pad is sent nothing before the game asks for a rumble", pad && one.writes == 0 && one.out_opened == 0);
 	if (!pad)
 		return;
+	const DWORD start = GetTickCount();
 	rumble(pad, 0xffff, 0x4000, &feedback);
 	TEST_CHECK("XInputSetState", "a rumble: the strong motor at the left speed and the weak one at the right, and nothing else of the pad",
 		report_motors_reach(0, 0xff, 0x40) && one.wrong == 0 && one.out_opened == 1);
 	Sleep(300);
-	TEST_CHECK("XInputSetState", "speeds that stay the same are not sent at each look", one.writes == 1);
-	Sleep(2200);
-	TEST_CHECK("XInputSetState", "but again after two seconds", one.writes == 2 && one.strong == 0xff);
+	const long writes = one.writes; /* (read before the clock is: one may go every two seconds) */
+	TEST_CHECK("XInputSetState", "speeds that stay the same are not sent at each look", writes >= 1 &&
+		writes <= 1 + (long)(GetTickCount() - start) / 1900);
+	while (one.writes == writes && GetTickCount() - start < TEST_STANDS_STILL)
+		Sleep(10);
+	TEST_CHECK("XInputSetState", "but again after two seconds", one.writes > writes && one.strong == 0xff);
 	port_gamepad_away(15);
 	TEST_CHECK("port_gamepad_away", "with another program in front the motors stand still", report_motors_reach(0, 0, 0));
 	port_gamepad_away(0);
@@ -273,8 +291,7 @@ static int run_playstation_form(const char *, void *library)
 	XInitDevices(3, g_device_types);
 	wait_until_opened(0);
 	/* (the word about it comes after 500 such reports) */
-	for (DWORD start = GetTickCount(); g_report_pads[0].reads < 510 && GetTickCount() - start < 20000;)
-		Sleep(10);
+	report_reads_reach(0, 510);
 	TEST_CHECK("XGetDeviceChanges", "a pad that reports in a form of its own is in no port",
 		nothing_changes(100) && g_report_pads[0].opened == 1);
 	report_pad_out(0);
@@ -430,7 +447,7 @@ static void check_twin_that_comes_later()
 	DWORD seen_in, seen_out;
 	g_fake[2].left_x = g_fake[2].left_y = g_fake[2].right_x = g_fake[2].right_y = 0;
 	g_fake[2].plugged_in = 1;
-	wait_for_changes(2, 0, 5000, &seen_in, &seen_out);
+	wait_for_changes(2, 0, TEST_STANDS_STILL, &seen_in, &seen_out);
 	for (int i = 0; i < 8; i++)
 		press_report(0, 2, i & 1 ? 200 : 128);
 	TEST_CHECK("XGetDeviceChanges", "eight shared presses change nothing yet", nothing_changes(200));
@@ -445,8 +462,7 @@ static void check_twin_that_comes_later()
 		seen_in == 1 && seen_out == 3);
 	HANDLE pad = open_port(0);
 	set_buttons(2, FAKE_X);
-	Sleep(50);
-	TEST_CHECK("XInputGetState", "and plays there", pad && read_state(pad) && buttons_are(0, 2, 0xff));
+	TEST_CHECK("XInputGetState", "and plays there", pad && sample_and_read(pad) && buttons_are(0, 2, 0xff));
 	static XINPUT_FEEDBACK feedback;
 	if (pad)
 		rumble(pad, 3000, 6000, &feedback);
@@ -531,9 +547,7 @@ static void check_sound_reports(HANDLE pad)
 	one.sound_only = 1;
 	set_report(2, 128, 128, 128, 128, 0, 0, 8, 1);
 	reports_pass(2);
-	const DWORD start = GetTickCount();
-	while (one.reads < before + 510 && GetTickCount() - start < 15000)
-		Sleep(10);
+	report_reads_reach(2, before + 510);
 	TEST_CHECK("ReadFile", "over 500 sound reports without asking the library for buttons",
 		one.reads >= before + 510 && !one.sound_lookups);
 	TEST_CHECK("XInputGetState", "a report that has sound alone changes nothing", read_state(pad) && buttons_are(0, 0, 0xff));
@@ -614,7 +628,7 @@ static void check_wireless_falls_silent()
 	Sleep(1000);
 	if (pad)
 		rumble(pad, 0x3000, 0x4000, &feedback);
-	Sleep(150);
+	report_is_kept(0);
 	const bool pending = one.on_its_way != NULL;
 	TEST_CHECK("CancelIoEx", "a second silence takes back a pending rumble", pending && changes_are(0, 1) &&
 		nothing_changes(100) && one.taken_back == 1 && !one.on_its_way);
@@ -659,7 +673,8 @@ static int run_playstation_adapter(const char *, void *library)
 	__atomic_or_fetch(g_listed, report_pad_part[3], __ATOMIC_SEQ_CST);
 	XInitDevices(3, g_device_types);
 	wait_until_opened(3);
-	TEST_CHECK("XGetDeviceChanges", "an adapter whose pad is off is in no port", nothing_changes(2500) && one.opened == 1 && one.reads > 100);
+	report_reads_reach(3, 101);
+	TEST_CHECK("XGetDeviceChanges", "an adapter whose pad is off is in no port", nothing_changes(1500) && one.opened == 1 && one.reads > 100);
 	set_report(3, 128, 128, 128, 128, 0, 0, 8, 0);
 	one.report[31] = 0;
 	const bool there = changes_are(1, 0);
@@ -694,14 +709,14 @@ static void check_busy_pad_holds_up_nobody(HANDLE wireless, HANDLE wired)
 		report_motors_reach(0, 0x50, 0x20) && report_motors_reach(2, 0x60, 0x30));
 	one.busy = 2;
 	rumble(wireless, 0x7000, 0x7000, &first);
-	Sleep(60);
+	report_is_kept(0);
 	const long writes = one.writes;
 	rumble(wired, 0, 0, &second);
 	const DWORD start = GetTickCount();
 	const bool stopped = report_motors_reach(2, 0, 0);
 	printf("NOTE the other pad's motors stopped after %lu ms\n", GetTickCount() - start);
 	TEST_CHECK("WriteFile", "while one pad keeps a report, the other's motors stop at once", stopped && one.on_its_way != NULL &&
-		GetTickCount() - start < 500);
+		one.taken_back == 0);
 	report_pad_in(1);
 	TEST_CHECK("XGetDeviceChanges", "a third one that is plugged in then plays", changes_are(4, 0));
 	TEST_CHECK("WriteFile", "the busy one is sent no more meanwhile", one.writes == writes && one.wrong == 0);
@@ -719,7 +734,7 @@ static void check_report_never_taken(HANDLE wireless)
 	one.busy = 1;
 	rumble(wireless, 0x8000, 0x8000, &feedback);
 	const DWORD start = GetTickCount();
-	while (one.taken_back < 3 && GetTickCount() - start < 12000)
+	while (one.taken_back < 3 && GetTickCount() - start < TEST_STANDS_STILL)
 		Sleep(10);
 	const DWORD took = GetTickCount() - start;
 	const long writes = one.writes;
@@ -748,10 +763,9 @@ static void check_end_with_a_busy_pad(HANDLE wired)
 	report_motors_reach(2, 0x60, 0x30);
 	two.busy = 2;
 	rumble(wired, 0x7000, 0x3000, &feedback);
-	Sleep(60);
-	const DWORD start = GetTickCount();
+	report_is_kept(2);
 	port_gamepad_stop_rumble();
-	TEST_CHECK("port_gamepad_stop_rumble", "returns with a pad that keeps its report", GetTickCount() - start < 1000 && two.on_its_way != NULL);
+	TEST_CHECK("port_gamepad_stop_rumble", "returns with a pad that keeps its report", two.on_its_way != NULL && two.taken_back == 0);
 	report_pad_out(2);
 	TEST_CHECK("CloseHandle", "a pad that is pulled out with a report on its way leaves its port", changes_are(0, 2) && two.closed == 1 &&
 		two.out_closed == 1);

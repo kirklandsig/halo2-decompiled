@@ -9,7 +9,8 @@ import subprocess
 import time
 
 from graphics_tools import (
-    GRAPHICS, LINK, LINK_LIBS, OUT, ROOT, RUNTIME_CC, SOFTWARE_VULKAN_DEVICE, WATCH_FILE, build_test, build_watch, run)
+    GRAPHICS, LINK, LINK_LIBS, OUT, ROOT, RUNTIME_CC, SOFTWARE_VULKAN_DEVICE, WATCH_FILE, build_test, build_watch,
+    no_card_limit, run)
 
 CODE_FILE = "driver-code.bin"
 CODE_FOLDER = "driver-code"
@@ -60,13 +61,10 @@ class CodeRuns:
         if log is not None:
             env.update(WATCH_LOG=str(log), WATCH_CODE=str(CODE_MS), MESA_SHADER_CACHE_MAX_SIZE="1G")
             env["LD_LIBRARY_PATH"] = str(self.folder) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
-        if "WATCH_CARDS" in settings:
-            # (the processor draws for a made-up card too, and on a busy PC longer than a card may take)
-            env["HALO2_PORT_VULKAN_WAIT"] = "120"
-        else:
+        if "WATCH_CARDS" not in settings:       # (else one of the made-up cards)
             env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
         env.update(settings)
-        return env
+        return no_card_limit(env)
 
     @staticmethod
     def finish(p, until):

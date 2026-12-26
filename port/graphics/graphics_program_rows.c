@@ -205,8 +205,8 @@ void port_program_plan_rows(void)
    either NaN depending on the code around it. Written as the one instruction with the first operand
    in the result register, the NaN kept is the one the source names first, which is the one the
    words' interpreter keeps; the value is the same instruction's either way. A lane with a 0 among
-   its two operands is 0 whatever the other is, as in port_word_mul; only a product that is no
-   number is looked at again */
+   its two operands is 0 whatever the other is, as in port_word_mul; only a product that is NaN
+   is looked at again */
 static inline __m128 port_row_mul(__m128 a, __m128 b)
 {
 	__m128 product = a;
@@ -551,7 +551,7 @@ static inline __m128 port_fog_ends(__m128 fog)
 	return _mm_or_ps(_mm_and_ps(finite, fog), _mm_andnot_ps(finite, _mm_and_ps(_mm_cmpgt_ps(fog, zero), _mm_set1_ps(1.0f))));
 }
 
-/* each lane within 0 to 1; what is no number stays */
+/* each lane within 0 to 1; what is NaN stays */
 static inline __m128 port_row_unit(__m128 v)
 {
 	__m128 const zero = _mm_setzero_ps(), one = _mm_set1_ps(1.0f);

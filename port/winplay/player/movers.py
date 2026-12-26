@@ -81,7 +81,7 @@ class Movers:
     def by_edges(self):
         """The volumes of the way file's "edges" lines while the unit is on the way to one of them or stands after it."""
         edges = self.rules("edges")
-        now_for = self.target[1] if self.target is not None else self.passed[-1][1] if self.passed else None
+        _, now_for = self.target or (None, self.last_passed())
         return edges if now_for in edges or self.kept is not None and self.kept["volume"] in edges else ()
 
     def blind_jump(self, u, goal):

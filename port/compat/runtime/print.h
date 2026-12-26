@@ -1,6 +1,7 @@
 /* Format narrow and 16-bit text with Microsoft's argument and buffer
    rules. Count all characters even after the buffer fills. An exact
-   fit has no terminator and only an overflow returns -1. */
+   fit has no terminator and only an overflow returns -1.
+   Part of msvc_runtime.c. */
 
 struct port_output {
 	void *buffer;

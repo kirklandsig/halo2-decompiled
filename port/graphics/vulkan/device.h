@@ -1,6 +1,7 @@
 /* port/graphics/vulkan/device.h: opens the backend's Vulkan device, chooses its features and formats
    and creates the command buffers, fences and render passes shared by all frames.
-   Vulkan 1.0 is enough. "What it asks of the card" in ../docs/vulkan.md covers optional features and fallbacks. */
+   Vulkan 1.0 is enough. "What it asks of the card" in ../docs/vulkan.md covers optional features and fallbacks.
+   Part of graphics_vulkan.c. */
 
 #define PORT_VK_COLOUR_USES (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | \
 	VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT)
@@ -119,6 +120,14 @@ static void port_vk_light_choose(void)
 			"graphics: the lighter way of shading, for a phone's small chip (HALO2_PORT_VULKAN_LIGHT=0: the exact one)");
 }
 
+/* Whether hidden pixels are left out before their shader has run, by the card (port_vk_nearest) and in the shader.
+   HALO2_PORT_VULKAN_DEPTH_READ=0 turns both off, to compare on a card whose driver gets it wrong. */
+static int port_vk_early_asked(void)
+{
+	char const *asked = getenv("HALO2_PORT_VULKAN_DEPTH_READ");
+	return !(asked && !strcmp(asked, "0"));
+}
+
 /* Chooses a supported depth and stencil format, normally preferring 24-bit depth.
    HALO2_PORT_VULKAN_DEPTH_FLOAT=1 or lighter shading favors floating-point depth, which can hold
    reciprocal depth (port_vulkan_depth_over). If neither fits, port_vk_depth_format stays zero
@@ -138,10 +147,11 @@ static void port_vk_depth_choose(void)
 			port_vk_depth_float = (k ^ first) == 1;
 		}
 	port_shader_depth_float(port_vk_depth_float);
+	port_shader_nearest_told(port_vk_early_asked());
 }
 
 /* Selects ordered color reads for shader blending and, only with them, depth reads for early depth tests.
-   Lighter shading and HALO2_PORT_VULKAN_HOST_BLEND disable both. HALO2_PORT_VULKAN_DEPTH_READ=0 disables depth alone.
+   Lighter shading and HALO2_PORT_VULKAN_HOST_BLEND disable both. port_vk_early_asked can disable depth alone.
    Returns the extension name and fills reads with the features to enable, or returns NULL for the card's blend unit. */
 static char const *port_vk_ordered_ask(VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT *reads)
 {
@@ -153,7 +163,7 @@ static char const *port_vk_ordered_ask(VkPhysicalDeviceRasterizationOrderAttachm
 			"vkGetPhysicalDeviceFeatures2");
 	static port_vk_physical_device_properties card;
 	port_vk_physical_device_features2 features;
-	char const *name = NULL, *depth = getenv("HALO2_PORT_VULKAN_DEPTH_READ");
+	char const *name = NULL;
 	int k;
 	port_vk_blend_reads = port_vk_depth_reads = 0;
 	vkGetPhysicalDeviceProperties(port_vk_physical, &card);
@@ -175,7 +185,7 @@ static char const *port_vk_ordered_ask(VkPhysicalDeviceRasterizationOrderAttachm
 		port_vk_image_fits(VK_FORMAT_B8G8R8A8_UNORM, PORT_VK_COLOUR_USES | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT,
 			&largest, 1, 1);
 	port_vk_depth_reads = port_vk_blend_reads && reads->rasterizationOrderDepthAttachmentAccess &&
-		!(depth && !strcmp(depth, "0")) && port_vk_depth_format &&
+		port_vk_early_asked() && port_vk_depth_format &&
 		port_vk_image_fits(port_vk_depth_format, PORT_VK_DEPTH_USES | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT, &largest, 1, 1);
 	reads->pNext = NULL;
 	reads->rasterizationOrderColorAttachmentAccess = 1;

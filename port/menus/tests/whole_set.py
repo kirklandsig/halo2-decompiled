@@ -14,7 +14,7 @@ import suite
 from runner import MENUS, ROOT, SCRIPTS
 from runner.screen_names import screen_names
 from runner.scripts import expected_screen, script_settings
-from tests.common import check, read_file, scratch_root, scripts, steps_of, written
+from tests.common import check, read_file, scratch_root, scripts, steps_of, wait_for, written
 
 
 @check
@@ -81,7 +81,7 @@ SET_RUNNER = textwrap.dedent("""\
     for o in ("--parallel", "--windows", "--relink"):
         ap.add_argument(o, action="store_true")
     a = ap.parse_args()
-    d = os.environ["MENUS_TEST_SET"]
+    d, suite = os.environ["MENUS_TEST_SET"], os.getppid()
     with open("/proc/self/stat") as f:
         began = int(f.read().rsplit(")", 1)[1].split()[19])     # the kernel's own start time of this run
     def note(what):
@@ -104,8 +104,8 @@ SET_RUNNER = textwrap.dedent("""\
         k = os.path.getsize(runs) if os.path.exists(runs) else 0
         open(runs, "a").write("x")
         how = plans.get(n, "g")[min(k, len(plans.get(n, "g")) - 1)]
-        if how == "s":
-            time.sleep(30)
+        while how == "s" and os.getppid() == suite:     # (until it is stopped)
+            time.sleep(0.05)
         if how == "n":
             print("the stand-in says no")
             continue
@@ -131,7 +131,7 @@ def play_stand_in_set(d, plans, *extra, wait=True, env=None):
     env = dict(dict(os.environ, MENUS_TEST_SET=d, HALO2_PORT_DRIVE_D=d, HALO2_PORT_XBE="none"), **(env or {}))
     if not wait:
         return subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    return subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=100)
+    return subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=900)
 
 
 def set_log(d):
@@ -206,14 +206,15 @@ def a_stopped_set_goes_on_where_it_was():
         # (the filling path, two others, and one that takes for ever at first)
         chosen = ["game-split-screen", "game-split-screen-statistics", "settings", "online"]
         p = play_stand_in_set(d, {"game-split-screen": "sg"}, "--pace", "0.2", *chosen, wait=False)
-        for _ in range(300):
-            if os.path.exists(os.path.join(d, "log")) and sum(e[0] == "end" for e in set_log(d)) == 3 and any(
-                    e[0] == "start" and e[2] == ["game-split-screen"] for e in set_log(d)):
-                break
-            time.sleep(0.1)
-        time.sleep(0.6)
+
+        def three_are_over():
+            """whether the set has written down three results, and the path that takes for ever has counted its run"""
+            state = os.path.join(d, "set", "linux.jsonl")
+            return os.path.exists(state) and read_file(state).count('"result"') == 3 and os.path.exists(
+                os.path.join(d, "game-split-screen.runs"))
+        assert wait_for(three_are_over), read_file(os.path.join(d, "log"))
         p.send_signal(signal.SIGTERM)
-        said = p.communicate(timeout=30)[0]
+        said = p.communicate(timeout=300)[0]
         assert p.returncode == 130 and "--resume goes on from here" in said, said
         assert "3 of 4 paths went as written" in said and "not played" in said, said
         assert set_log(d)[-1][0] == "stopped", set_log(d)[-1]

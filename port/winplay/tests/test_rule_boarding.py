@@ -2,6 +2,7 @@
 
 from winplay.driver_rules import boarding, with_rules
 from winplay.driver_rules.boarding import Boarding
+from winplay.tests.arms_worlds import Actor
 from winplay.tests.rule_worlds import HERE, OTHER_CAR, PLAIN, Driver, parts, unit
 from winplay.tests.support import check
 
@@ -9,7 +10,7 @@ from winplay.tests.support import check
 def tried(d, tick, car, *guards):
     """What the driver does at a tick, the car's place given and those of its guards: whether it goes back for its shield,
     fights, takes a weapon and stands after a set back; and the driver's own calls, cleared on the next try."""
-    d.s["actors"] = [(7, 137, 3, (0.0, 0.0, 50.0), 3, 1.5)] + [(8 + i, 156, 3, g, 3, 1.0) for i, g in enumerate(guards)]
+    d.s["actors"] = [Actor(7, 137, 3, (0.0, 0.0, 50.0), 3, 1.5)] + [Actor(8 + i, 156, 3, g, 3, 1.0) for i, g in enumerate(guards)]
     d.later_sample(0.0, tick, {7: car}, None, HERE, HERE)
     d.calls[:] = []
     return (d.shield(0.0, tick, HERE, HERE), d.fight(0.0, tick, HERE, HERE), d.take(tick, HERE, HERE),
@@ -37,7 +38,7 @@ def boarding_car_first():
     got, calls = tried(d, 100, (5.0, 0.0, 1.0), (3.0, 0.0, 0.0))
     assert got == (False,) * 4 and calls == ["end"] and "retreat" not in d.s and "restored" not in d.s, (got, calls, d.s)
     assert len(d.said) == 1 and "1.50 of body and shield, 5.0 away and +1.0 high" in d.said[0], d.said
-    assert tried(d, 110, (5.0, 0.0, 1.0), (1.0, 0.0, 0.0))[0] == (False, True, False, False), "one at arm's length is let be"
+    assert tried(d, 110, (5.0, 0.0, 1.0), (1.0, 0.0, 0.0))[0] == (False, True, False, False), "one at arm's length is left alone"
     for car in ((5.0, 0.0, 3.0), (12.0, 0.0, 0.0), (5.0, 0.0, -3.0)):
         assert tried(d, 120, car, (3.0, 0.0, 0.0))[0] == (True,) * 4, "a car out of reach at %s" % (car,)
     seen = [tried(d, 200 + k, (5.0, 0.0, 1.0))[0][1] for k in (0, boarding.TRY_TICKS, boarding.TRY_TICKS + 1,
@@ -56,7 +57,7 @@ def boarding_blows():
     for tick in range(60, 60 + 3 * boarding.BLOW_EVERY, 2):
         d.later_board(0.0, tick, {}, HERE, HERE, (137,))
     assert len(d.sent) == 3 and all(x[-1] == "+0 press b-button 4t" for x in d.sent) and "board" not in d.calls, d.sent
-    assert d.s["later_on"] == 60 and "seat 1" in d.said[-1], d.said
+    assert d.s["on_car_since"] == 60 and "seat 1" in d.said[-1], d.said
     return "a blow every %d ticks" % boarding.BLOW_EVERY
 
 

@@ -8,8 +8,8 @@ STAND_MOST, STAND_MORE = 600, 300
 SHIELD_STEP = 0.02          # a shield lower by more than this share has fallen
 SAME_SAVE = 60              # a save's restores begin within so many ticks of its first restore
 # Discard actions and timestamps from the lost stretch of play when the game clock goes back.
-LATER_MARKS = ("retreat", "trail", "trail_full", "retreat_back", "return", "return_last", "return_stuck", "return_from",
-               "hit_at", "actors_at", "fight", "turn", "going", "moving_at", "swapped", "threw", "aligning", "rushed",
+LATER_MARKS = ("retreat", "trail", "trail_healed", "retreat_back", "return", "return_last", "return_stuck", "return_from",
+               "hit_at", "actors_at", "fight", "turn", "moving_fire", "moving_at", "swapped", "threw", "aligning", "rushed",
                "rose", "low_at")
 
 
@@ -20,7 +20,7 @@ class SetBacks:
         """The game time has gone back: the goals passed since then are asked for again."""
         s, lived = self.s, self.s["max_tick"] - tick
         before = len(s["passed"])
-        s["passed"] = [g for g in s["passed"] if g[1] <= tick]
+        s["passed"] = [(goal, at) for goal, at in s["passed"] if at <= tick]
         s["goal"] = len(s["passed"])
         self.log("%.1f s: set back, game time %d to %d; %d waits passed before, %d now; goal %s; at %s" % (
             seconds, s["max_tick"], tick, before, len(s["passed"]), self.goal, self.where(pos)))
@@ -30,7 +30,7 @@ class SetBacks:
         for k in LATER_MARKS:
             s.pop(k, None)
         self.send(["+0 stick left 0 0", "+0 stick right 0 0"])
-        saves = s.setdefault("saves", {})           # (the set backs to each save, by its tick)
+        saves = s.setdefault("save_set_backs", {})           # (the set backs to each save, by its tick)
         save = min(saves, key=lambda k: abs(k - tick)) if saves else None
         if save is None or abs(save - tick) > SAME_SAVE:
             save = tick
@@ -49,15 +49,15 @@ class SetBacks:
         Skip both on routes that avoid combat. Otherwise wait for a full shield up to STAND_MOST ticks.
         Repeat restores normally require at least STAND_MORE ticks and a turn toward the last hit.
         A shield that falls during the wait, to below 0.7, ends it and cancels the turn."""
-        s, r, fw = self.s, self.s.get("restored"), self.s.get("fw_seen")
+        s, r, fw = self.s, self.s.get("restored"), self.s.get("facing")
         if not r:
             return False
         if levels.DASH.get(self.goal, (0.0,))[0] < 0.0:
             s.pop("restored")
             return False
-        vitality, since = s.get("vit_now"), tick - r["tick"]
+        vitality, since = s.get("vitality"), tick - r["tick"]
         stand = 0 if self.early() else STAND_MORE * min(1, r["n"] - 1)
-        shield = vitality[3] if vitality else 1.0
+        shield = vitality.shield if vitality else 1.0
         if vitality:
             r["best shield"] = max(r.get("best shield", 0.0), shield)
         falling = r.get("stood") and shield < min(0.7, r.get("best shield", 0.0) - SHIELD_STEP)

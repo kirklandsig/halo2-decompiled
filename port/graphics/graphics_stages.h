@@ -72,8 +72,8 @@ static inline __attribute__((always_inline)) port_vec port_vload(float const *p)
 	return v;
 }
 
-/* the nearest whole number as the rounding in force has it. A value that is no
-   number gives the lowest one, as it does on a PC by itself (on ARM it would be
+/* the nearest whole number as the rounding in force has it. A value that is NaN
+   gives the lowest one, as it does on a PC by itself (on ARM it would be
    0): an alpha or a depth of that kind has to fail the same tests everywhere */
 static inline __attribute__((always_inline)) long port_whole_of(float value)
 {
@@ -123,7 +123,7 @@ int port_snap_fast(void);
 long port_snap_library(float steps);
 
 /* a place in the window to the fixed-point step: the centre at the whole
-   step; 0 when it is too far out (or not a number) to work on. FAST as
+   step; 0 when it is too far out (or NaN) to work on. FAST as
    port_snap_fast gives it, taken once a draw's band by the rasteriser: the
    SSE unit's conversion (within a long's range), not the
    library's call */
@@ -242,7 +242,7 @@ void port_raster_plan_own(struct port_pixel_plan *plan, struct port_target const
 #define PORT_WIDE_READS_V1 4u
 #define PORT_WIDE_READS_R 16u
 /* a pixel's alpha where a texel's alpha of 0 leaves the pixel out: a value that
-   is no number, of a kind no sum, product or bound ever makes */
+   is NaN, of a kind no sum, product or bound ever makes */
 #define PORT_PIXEL_LEFT_OUT 0x7fa05a5au
 /* port_pixel_plan_near's bits for a cube map's stages, so much further up */
 #define PORT_LOD_NEAR_CUBES 8
@@ -258,7 +258,6 @@ unsigned port_pixel_spreads(struct port_pixel_state const *state);
 DWORD port_pixel_plan_near(struct port_pixel_plan const *plan, struct port_lod_planes const *planes, long left, long right,
 	long top, long bottom);
 void port_pixel_plan_walk_alone(struct port_pixel_plan *plan);
-int port_pixel_plan_rows_apart(struct port_pixel_plan const *plan);
 unsigned port_pixel_plan_alike(struct port_pixel_plan const *plan);
 int port_pixel_plan_points(struct port_pixel_plan const *plan);
 /* a span's levels of detail at once: each pixel's inputs kept as it comes,

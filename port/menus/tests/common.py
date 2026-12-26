@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 from measures.steps import DEEDS
 from runner import MENUS, ROOT
@@ -39,6 +40,23 @@ def run_py(*args, env=None, timeout=120):
     """run.py with these words, and with ENV beside the environment."""
     return subprocess.run([sys.executable, os.path.join(MENUS, "run.py")] + list(args), cwd=ROOT, capture_output=True,
                           text=True, env={**os.environ, **(env or {})}, timeout=timeout)
+
+
+def run_on_watch_clock(*args, env=None, timeout=600):
+    """run_py for a stand-in game with CLOCK_C: the watch's looks are its clock (watch_clock.py). TIMEOUT is for a run that
+    stands still for ever."""
+    return subprocess.run([sys.executable, os.path.join(MENUS, "tests", "watch_clock.py")] + list(args), cwd=ROOT,
+                          capture_output=True, text=True, env={**os.environ, **(env or {})}, timeout=timeout)
+
+
+def wait_for(event, most=300.0):
+    """What EVENT() gives as soon as it gives anything, or its last answer after MOST seconds, which are there for a check
+    that would stand still for ever."""
+    until, got = time.monotonic() + most, event()
+    while not got and time.monotonic() < until:
+        time.sleep(0.02)
+        got = event()
+    return got
 
 
 def dry_run(*args):

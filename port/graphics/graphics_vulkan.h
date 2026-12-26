@@ -17,7 +17,7 @@ float port_vulkan_depth_fraction(DWORD depth, int float_depth);
    PORT_DEPTH_STEP over the other */
 float port_vulkan_depth_over(DWORD depth);
 /* a floating-point depth buffer's fraction back to its word: the nearest
-   (0 for less than nothing and for no number, the largest from 1 on) */
+   (0 for less than nothing and for NaN, the largest from 1 on) */
 DWORD port_vulkan_depth_word(float fraction);
 /* the host device's name once the backend is on */
 char const *port_vulkan_device_name(void);

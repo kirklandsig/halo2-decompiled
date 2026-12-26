@@ -24,110 +24,14 @@ players on 2 to 16 copies of the game, and somebody who leaves.
     python3 port/online/full_house_test.py --drive-d DIR --reuse --copies 3 --players 1 --scene joins \
         --map-seconds 180 --delay 150 --loss 10      # no game: each client joins the lobby and leaves it, again and again
 
-The program is full_house_test.cpp (its head says what each copy does);
-the copies run as poor_network_test.py's do, each in a network of its own
-with that file's relay between them, which delays and loses nothing unless
-asked to (--delay, --loss, --swap). It passes when every check of every
-copy passes, no copy's transport stopped, and every copy that saw the game
-to its end shows the same results: each player's identifier, name, score,
-place, numbers, medals, and whom it killed how often. (In the scene in which a PC sleeps its
-transport may stop and start.) It also says what each copy sent a second
-in the map, how fast each copy's game ran, how far the copies had the
-players from where the host had them, and the most memory each copy held.
+The program is full_house_test.cpp (its first comment says what each copy does). The copies run as
+poor_network_test.py's do, each in a network of its own with that file's relay between them. It passes when every check of
+every copy passes, no copy's transport stopped, and every copy that saw the game to its end shows the same results.
+docs/tests.md, "The full house test", has each option and, below them, what is compared.
 
-With --voice the first player of every copy has the scripted headset: in
-the lobby they talk one after another and then all at once, in the map two
-at a time while everybody plays, and each copy counts what it hears. In a
-game of teams (--type) every second turn in the map is by radio. With
---loss a turn may lack what that network takes away (frames_lost).
-
-With --type the game is of another kind than slayer. The host puts players
-where the kind wants one (full_house_test_objective.h), and each copy writes
-down what its own game says of it: the scores, who carries the ball, a flag
-or the bomb, the hill and who is on it, who holds a territory, who the
-juggernaut is. Each other copy's list has to say at every moment what the
-leader's said a moment before, also after somebody left, or joined the running
-game, and a ball, a flag or a bomb that lies still has to lie where the leader
-has it (full_house_compare.py). Flags, bombs and territories are played by two
-teams, on the first map of the game's own tables unless --map names one.
-"flag:2" is the second ready-made flag game of the game's own menu (it has 9 of
-slayer, 6 ball, 5 juggernaut, 5 hill, 4 flag, 5 bomb and 5 territories); those
-may be of teams or not, and go in rounds of --time-limit each: three, where the
-game would go on until somebody has won three.
-
-With --then the same people play on: a game of each kind it names, one after
-another, each judged as the first. --map can name a map for each game, and
-"every" takes all the multiplayer maps there; the shorter of the two lists goes
-round. Each copy also writes down where it has the map's own vehicles and
-crates and how far its machines have moved (full_house_test_world.h).
-
-With --houses 2 half of the copies play a session of their own beside the
-others', on the same network: every client has to find both on its list and
-join its own, and no session may hear or see anything of the other.
-
-With --lacks the last client's folder has no file of the first map: the lobby
-has to say so on every copy and start nothing, and all play on the next map.
-
-With --switch a player presses the map's switch, on another machine in each
-game, and the gate has to open on every copy (full_house_test_world.h). With
---board players take vehicles from each other and turn over those that lie on
-their roofs ("--board roofs": only that), and every copy has to have the
-same player in the same seat (full_house_test_board.h). With --drive they get
-into vehicles and drive at each other at full speed (full_house_test_drive.h).
-The map has to have a switch, or vehicles with a seat for that.
-
-In every game each copy writes down what everybody looks like there: the name,
-colours and emblem, the weapon in each hand, camouflage and an overshield
-(full_house_test_looks.h). It has to be the same on all copies. With --finds
-players are put where second weapons and power-ups lie, and take them. Every copy
-also has to get each announcement of the host's once: who killed whom, a flag
-taken, a new leader (full_house_test_messages.h). And each counts the kinds of
-messages that came to it: the last two lines say which the run had, and which it
-did not test.
-
-With --scene boot one player of a team kills another three times. The dead one
-has the game boot its killer, and the others play on (full_house_test_boot.h).
-
-With --delay, --spread, --loss and --swap the network is a worse one, or with
---far only the ways to and from the copies it names. Each copy writes down who
-jumps on its screen, on foot or with a vehicle (full_house_test_jumps.h). How
-much they jump is told and not judged.
-
-With --hits players of two copies meet again and again and one fires at the
-other: when does the hit count, when does who fired see it, do all copies say the
-same, and do those that only look on show the shots (full_house_test_hits.h).
-"--hits 8,17,blow,grenade" plays a game for each way: the weapons of these numbers
-in the game's own setting for the first weapon (8 the rocket launcher, 17 the
-sword), blows, grenades. With --mouse the first player of the named copies aims with the mouse itself, which
-the game gives no help with the aim (full_house_test_mouse.h): "--hits
-beside,scope" aims a rifle a little beside the other, the second time through
-its scope, so that only that help makes a hit. "needles" and "charged" aim
-beside too, with what flies after its target, and hit with either. "pair" fires a
-weapon in each hand, "second" only the one in the second hand, and "stick" throws
-grenades that stick to who is hit.
-
-With --slow the named copies take longer for each frame, as a slow PC does.
-
-With --mute the first client's player mutes the host's and then its guest does,
-and what the headsets and the speakers play has to go by it
-(full_house_test_mute.h).
-
-With --one-pc the copies share one PC and start at the same moment: each has
-to find ports of its own. With --vpn every PC is at a home of its own, and a VPN
-joins them one by one: no broadcast reaches anybody, a datagram holds 1,280 bytes
-at most, and each client's setting names the host and nobody else.
-
-With --windows some of the copies are Windows programs, under Wine: "host",
-"client", "client2" and so on, or a number for so many of the last clients,
-with commas between them. All programs of one Wine prefix are in the network
-its first one started in, so each has a prefix of its own: a layer (overlay)
-over one copy of the user's, which has to be up to date. Nothing stops a
-Windows copy: it ends itself.
-
-A copy draws nothing, so four of them take less than one processor. Needs
-Linux with user namespaces, the ip and nsenter commands, and the game's
-maps. HALO2_PORT_XBE names the player's executable, as for the other
-whole-game runs. Output: build/port/TAG/full-house/ (--name)."""
+A copy draws nothing, so four of them take less than one processor. Needs Linux with user namespaces, the ip and nsenter
+commands, and the game's maps. HALO2_PORT_XBE names the player's executable, as for the other whole-game runs. Output:
+build/port/TAG/full-house/ (--name)."""
 import argparse
 import json
 import math

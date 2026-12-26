@@ -102,4 +102,6 @@ words behind it, on a game with both checkers and the software renderer. The exi
 set's own otherwise. `build/checks/menus/` has the reports, sorted after Ctrl+C too, and `--resume` goes on from there.
 `--windows` plays the Windows program with the small checker under Wine, on the renderer a player has, with its reports
 in `build/checks/menus-windows/`. It has no decoder for films, so the path that waits for one (`idle-film`) is called
-wrong.
+wrong. On Linux the three paths that look for the marker over a flag or a ball (`rules-markers` and the two named
+after it) are too: their runner finds the marker's record on the game's stack, behind a call from one short function.
+The address checker keeps such records elsewhere, and makes that function longer than the runner allows for.

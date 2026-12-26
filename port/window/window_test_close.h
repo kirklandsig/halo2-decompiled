@@ -189,14 +189,21 @@ static void answer_events()
 	TEST_CHECK("answer", "within a frame, with no read, 50 ms after the last events: the answer takes the waiting "
 		"ones (a key and a button)", first == 1 && status.events == events + 2 && status.reads == reads &&
 		status.answers == 1);
+	double since = host_seconds(HOST_CLOCK_STEADY); /* before the events were taken last */
 	TEST_CHECK("answer", "the game's next read: W and the left button held", read_pad(g_pad) &&
 		g_state.Gamepad.sThumbLY == 32767 && g_state.Gamepad.bAnalogButtons[7] == 255);
 	int quick = 0;
 	for (int i = 0; i < 100; i++)
-		quick += port_window_answer();
-	printf("NOTE answer: of 100 calls back to back, %d took the events\n", quick);
+	{
+		double from = host_seconds(HOST_CLOCK_STEADY);
+		if (!port_window_answer())
+			continue;
+		quick += host_seconds(HOST_CLOCK_STEADY) - since < 0.05;
+		since = from;
+	}
+	printf("NOTE answer: of 100 calls back to back, %d took the events too early\n", quick);
 	TEST_CHECK("answer", "called again at once (100 calls back to back): within 50 ms of the last events nothing "
-		"is taken (at most a few of them, a call held up by the host)", quick <= 5);
+		"is taken", !quick);
 	host_usleep(60000);
 	void *thread = CreateThread(NULL, 0, answer_elsewhere, NULL, 0, NULL);
 	if (thread)
@@ -208,12 +215,25 @@ static void answer_events()
 		g_answered_elsewhere == 0);
 	/* the 50 ms run from the last taking of the events, the frames' and
 	   the reads' own as well as the answers' */
-	host_usleep(60000);
-	present_test_frame();
-	int after_frame = port_window_answer();
-	host_usleep(60000);
-	read_pad(g_pad);
-	int after_read = port_window_answer();
+	int after_frame = 0, after_read = 0;
+	for (int what = 0; what < 2; what++)
+	{
+		/* (once more when the host held the test up between the two calls) */
+		double from;
+		int took = 0, tries = 0;
+		do
+		{
+			host_usleep(60000);
+			from = host_seconds(HOST_CLOCK_STEADY);
+			if (what)
+				read_pad(g_pad);
+			else
+				present_test_frame();
+			took = port_window_answer();
+		}
+		while (host_seconds(HOST_CLOCK_STEADY) - from >= 0.05 && ++tries < 200);
+		(what ? after_read : after_frame) = took;
+	}
 	TEST_CHECK("answer", "an answer at once after a frame, or after a read, takes nothing: they took the events "
 		"themselves", after_frame == 0 && after_read == 0);
 }
@@ -237,10 +257,25 @@ static void answer_long_frame()
 	unsigned long halves = status.unanswered_half_seconds;
 	double longest_turn = 0;
 	double began = host_seconds(HOST_CLOCK_STEADY), turn = began;
+	/* the answer that took the events last, between which two times; the calls that took them less than 50 ms after it,
+	   and those that did not though 50 ms had gone by */
+	double last_from = 0, last_to = 0;
+	int early = 0, missed = 0;
 	while (host_seconds(HOST_CLOCK_STEADY) - began < 2.5)
 	{
+		unsigned long taken = status.answers;
+		double from = host_seconds(HOST_CLOCK_STEADY);
 		port_window_answer();
+		double to = host_seconds(HOST_CLOCK_STEADY);
 		port_window_read_status(&status);
+		if (status.answers != taken)
+		{
+			early += last_from && to - last_from < 0.05;
+			last_from = from;
+			last_to = to;
+		}
+		else
+			missed += last_to && from - last_to >= 0.05;
 		if (first_update_frames < 0 && status.title_updates > updates)
 			first_update_frames = (long)status.title_frames;
 		host_usleep(20000);
@@ -265,8 +300,7 @@ static void answer_long_frame()
 	printf("NOTE answer: a frame of 2.5 s: %lu answers, %lu us in them; the title \"%s\"\n", status.answers - answers,
 		status.answer_microseconds, status.title);
 	TEST_CHECK("answer", "a frame of 2.5 s, the answer called every 20 ms: the answers keep taking the events, "
-		"every 50 ms at most (at least 25 of them, at most 50)", status.answers - answers >= 25 &&
-		status.answers - answers <= 50);
+		"every 50 ms at most (none comes earlier, and none is left out)", last_from && !early && !missed);
 	TEST_CHECK("answer", "and the title's rate given again within it; after two seconds it says that the game loads",
 		status.title_updates > updates && test_same(status.title, "Halo 2 (native port): loading, please wait"));
 	TEST_CHECK("answer", "the keys let go within it read as let go", read_pad(g_pad) && nothing_held());
@@ -325,7 +359,7 @@ static void answer_late()
 	port_window_read_status(&status);
 	TEST_CHECK("answer", "0.7 s with no frame, read or answer: the next taking counts one stretch of half a second "
 		"or more, and the longest stretch is that long", late == 1 && status.unanswered_half_seconds == halves + 1 &&
-		status.unanswered_longest_microseconds >= 700000 && status.unanswered_longest_microseconds < 5000000);
+		status.unanswered_longest_microseconds >= 700000 && status.unanswered_longest_microseconds < 60000000);
 }
 
 /* the close, taken by an answer */

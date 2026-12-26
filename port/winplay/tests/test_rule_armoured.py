@@ -3,7 +3,7 @@ nothing to."""
 
 from winplay.driver_rules import armoured
 from winplay.tests.support import check
-from winplay.tests.arms_worlds import HERE, Field, Fight
+from winplay.tests.arms_worlds import HERE, Actor, Field, Fight
 
 
 @check
@@ -11,24 +11,24 @@ def armoured_grenades():
     """A grenade goes at an armoured enemy in range when the unit has one to throw, and not beside a friend. With such a one
     about and hardly a grenade left, the nearest that lies there is gone to before the fight; the unit takes it up as it
     walks over it, and it is not gone to again at once."""
-    field, foe = Field(), [5, 62, 3, (4.0, 0.0, 0.0), 3, 0.8]
+    field, foe = Field(), Actor(5, 62, 3, (4.0, 0.0, 0.0), 3, 0.8)
     d = field.unit(armoured={62}, grenades=(0, 2), actors=[foe])
     thrown = [d.throw({}, tick, HERE, 4.0, foe) for tick in (100, 110, 100 + armoured.THROW_EVERY)]
     assert thrown == ["press left-trigger 4t", None, "press left-trigger 4t"], thrown
-    for more in ({"grenades": (0, 0)}, {"grenades": (1, 0), "actors": [foe, [6, 9, 1, (4.5, 0.5, 0.0), 0, 1.0]]},
+    for more in ({"grenades": (0, 0)}, {"grenades": (1, 0), "actors": [foe, Actor(6, 9, 1, (4.5, 0.5, 0.0), 0, 1.0)]},
                  {"armoured": set(), "actors": [foe]}):
         d.s.update(more)
         assert d.throw({}, 300, HERE, 4.0, foe) == (None if d.s["armoured"] else "own"), more
     field.lay(20, (3.0, 0.0, 0.0), sort=armoured.EQUIPMENT_KIND)
     field.lay(21, (2.0, 0.0, 0.0), sort=armoured.EQUIPMENT_KIND, parent=0x1230005)
     field.lay(22, (1.0, 0.0, 3.0), sort=armoured.EQUIPMENT_KIND)
-    hard, reads = [5, 62, 3, (0.0, 6.0, 0.0), 3, 0.8], field.reads
+    hard, reads = Actor(5, 62, 3, (0.0, 6.0, 0.0), 3, 0.8), field.reads
     m = field.unit(armoured={62}, grenades=(1, 0), actors=[hard], rounds=(90, 90), bombs_looked=-100)
     m.later_sample(0.0, 100, reads, None, HERE, HERE)
-    assert m.s["bomb"][1] == (3.0, 0.0, 0.0) and "1 lie near" in m.said[-1] and m.fight(0.0, 101, HERE, HERE) is False, (m.s, m.said)
+    assert m.s["bomb"].place == (3.0, 0.0, 0.0) and "1 lie near" in m.said[-1] and m.fight(0.0, 101, HERE, HERE) is False, (m.s, m.said)
     m.calls[:] = []
     m.later_walk(0.0, 102, reads, HERE, HERE, 9001)
-    hard[3] = (0.0, 2.0, 0.0)
+    m.s["actors"] = [hard._replace(place=(0.0, 2.0, 0.0))]
     assert m.calls == [("push", 3.0)] and m.fight(0.0, 103, HERE, HERE) is True, m.calls      # (one at its side: that first)
     m.later_walk(0.0, 104, reads, (2.8, 0.0, 0.0), HERE, 9001)
     assert m.s["bomb"] is None and list(m.s["bombs_went"].values()) == [104], m.s
@@ -47,7 +47,7 @@ def armoured_grenade_given_up():
             ("behind a rim", ((100, 0.0), (130, 0.5), (160, 0.6), (190, 0.6), (222, 0.6)), 222),
             ("nearer and nearer", ((100, 0.0), (140, 0.5), (180, 1.0), (220, 1.5), (260, 2.0)), None),
             ("a fight on the way", ((100, 0.0), (130, 0.5), (300, 0.5), (340, 0.5), (380, 0.5)), None)):
-        g = field.unit(bomb=(20, (3.0, 0.0, 0.0)), bombs_went={}, rounds=(90, 90))
+        g = field.unit(bomb=armoured.Grenade(20, (3.0, 0.0, 0.0)), bombs_went={}, rounds=(90, 90))
         for tick, x in steps:
             g.later_walk(0.0, tick, field.reads, (x, 0.0, 0.0), HERE, 9001)
         assert (g.s["bomb"] is None, g.s["bombs_went"]) == (bool(given_up), {20: given_up} if given_up else {}), (name, g.s)
@@ -76,12 +76,12 @@ def armoured_fight():
     got = f.go(6000, 6010, 6000 + armoured.RUN_TICKS + 300)
     assert got == [False, True, False] and d.calls == ["run", "run"] and len(f.seen) == n + 1 and table[9001] == (62,), (got, d.calls)
     assert d.s["actors"] == [f.foe, f.soft]
-    d.s["actors"] = [f.foe, f.soft, [7, 62, 3, (9.0, 0.0, 0.0), 0, 1.0], [8, 62, 3, (9.0, 1.0, 0.0), 0, 1.0]]
+    d.s["actors"] = [f.foe, f.soft, Actor(7, 62, 3, (9.0, 0.0, 0.0), 0, 1.0), Actor(8, 62, 3, (9.0, 1.0, 0.0), 0, 1.0)]
     f.go(6900)
     assert d.s["armoured"] == set() and table == {"there": (), 9001: ()} and f.seen[-1] == [5, 6, 7, 8], (d.s["armoured"], table)
     d.s["armoured"], d.s["actors"] = {62}, [f.foe, f.soft]
     for tick, left, marked in ((6910, 0.8, {62}), (6920, 0.7, {62}), (6930, 0.3, set())):
-        f.foe[5] = left
+        f.change("foe", left=left)
         f.go(tick)
         assert d.s["armoured"] == marked, (tick, d.s["armoured"])
 
@@ -92,11 +92,11 @@ def armoured_passed():
     twelfth level's last hall is known as armoured at its goals, and stays so whatever harm it comes to."""
     f = Fight()
     d, goal = f.unit, min(armoured.KNOWN)
-    pair = [5, armoured.KNOWN[goal][0], 3, (1.0, 0.0, 0.0), 3, 0.8]
+    pair = Actor(5, armoured.KNOWN[goal][0], 3, (1.0, 0.0, 0.0), 3, 0.8)
     d.goals, d.s["rounds"], d.s["goal"] = ("here", goal, "there"), (30, 0), 1
     d.s["actors"] = [pair, f.soft]
-    assert f.go(3000) == [True] and d.calls == [] and d.s["armoured"] == {pair[1]}, (d.calls, d.s["armoured"])
-    d.s["actors"], pair[5] = [pair, [6, 68, 3, (armoured.NEAR + 1.0, 0.0, 0.0), 0, 0.9]], 0.3
-    assert f.go(3010) == [False] and d.calls == ["run"] and d.s["armoured"] == {pair[1]}, (d.calls, d.s["armoured"])
+    assert f.go(3000) == [True] and d.calls == [] and d.s["armoured"] == {pair.squad}, (d.calls, d.s["armoured"])
+    d.s["actors"] = [pair._replace(left=0.3), Actor(6, 68, 3, (armoured.NEAR + 1.0, 0.0, 0.0), 0, 0.9)]
+    assert f.go(3010) == [False] and d.calls == ["run"] and d.s["armoured"] == {pair.squad}, (d.calls, d.s["armoured"])
     d.s["goal"] = 2
     assert f.go(3010 + armoured.RUN_TICKS + armoured.RUN_PAUSE) == [True] and d.calls == ["run"], d.calls    # (no volume to run to)

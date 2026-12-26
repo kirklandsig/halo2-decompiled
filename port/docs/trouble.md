@@ -12,6 +12,9 @@ you changed, what the last two games said, and the check's answer. Names, folder
 and serial numbers are taken out of it, and nothing in it comes out of the game's files. Read it
 before you send it. Make it before you play twice more: the words of two games are kept.
 
+If you build the port yourself, `port/link/name_report.py` names the functions in which the game
+crashed, from that report and your build ([how](../link/docs/running.md#reading-a-players-report)).
+
 | What you see | What it is |
 | --- | --- |
 | nothing happens at a double click | on Linux try `sh play.sh` in a terminal in the program's folder. Run `sh check-pc.sh` there to check the 32-bit libraries. On Windows unpack the whole ZIP file and check that `halo2-port.exe` is still there |
@@ -20,9 +23,10 @@ before you send it. Make it before you play twice more: the words of two games a
 | the menus work and the game stops as a level begins | `default.xbe` is not beside the `maps` folder ("Physics library start-up values were not found") |
 | the picture stands still for some seconds, mostly the first time a level or a match begins on this PC | the graphics driver may be making shaders. [The log](../graphics/docs/slow_frames.md) says what took the time. Sound goes on except during scenes. To quit, [close the window once and wait](../window/docs/closing.md#closed-in-a-campaign-level). In system link a PC silent for more than 22 seconds drops out of the match and can join again |
 | a second or more for each picture | look for "graphics: Vulkan backend" in the log. Both "off" and "on (llvmpipe" mean the processor draws. Run the PC check to see whether a 32-bit program can use the card's Vulkan driver |
+| the picture is jerky everywhere, on a PC whose graphics chip is part of the processor | the chip may be too slow for the exact way of drawing. `HALO2_PORT_VULKAN_LIGHT = 1` in `settings.txt` draws nearly the same picture with a small part of the work |
 | the game says that the disc is dirty or damaged, that you failed to load the map, or that there are too many profiles | look for "port runtime: drives:" in the log. It names a full disk, a folder the game cannot write to or a drive that has gone away. In system link also check that everyone has the [map pack](map_packs.md) |
 | the game has run out of blocks and offers the dashboard | the disk of the folder `u` is full. The first choice ends the game, and a message says how much is missing; the other one goes on, and a campaign you have is still saved |
-| after a death the level begins anew, not at its last checkpoint | the disk was full as the game started, so the checkpoint had no place. The log says so. Leaving the level saves it where you are |
+| after a death the level begins again, not at its last checkpoint | the disk was full as the game started, so the checkpoint had no place. The log says so. Leaving the level saves it where you are |
 | a gamepad does nothing | if you began with the keyboard, return to the title and press Start on the pad. Check the log and the PC check. A pad shown through another program may need a button press of its own. On Linux check read access to `/dev/input`. If the log asks for a controller line, put it in `HALO2_PORT_GAMEPAD_MAP` in `settings.txt`. See [how to give a pad a layout](../runtime/docs/gamepads.md#maps-for-pads-with-another-layout) and [which pads Windows knows](../runtime/docs/gamepads.md#gamepads-on-windows) |
 | the voices are there and the music is not | the decoder is missing: `check-pc` says so, and what to install |
 | no sound at all | the start files and `demo.py` use `auto`. Check the log and the PC check for a missing library or device. With `demo.py`, remove `--no-sound`. The drivers `dummy` and `offscreen` need `--sound auto` to play sound. For a direct run set `HALO2_PORT_SOUND_OUTPUT=auto` |
@@ -32,7 +36,7 @@ before you send it. Make it before you play twice more: the words of two games a
 | black bars beside the picture, and above and below a scene | no fault: a console that was told nothing else shows 4:3, and its scenes have bars. `HALO2_PORT_WIDESCREEN = 1` in `settings.txt` is the console's wide picture, without either |
 | in split screen, flat and pale patches with straight edges on rock and walls, which come and go with the distance; or a large machine that is one flat grey shape in the second window | no fault of the port: from two players on the console draws a wall in a cheaper form until it is large in its window, and lights a machine for the first window alone. `HALO2_PORT_SPLIT_SCREEN_DETAIL = 1` in `settings.txt` draws both as for one player |
 | the picture tears | an X11 desktop on Linux that shows windows as they are drawn: `HALO2_PORT_WINDOW_VSYNC=1 sh play.sh` has each picture wait for the display |
-| a setting does nothing | remove the `#` at the start of its line in [settings.txt](saves.md) and restart the game. Check the settings near the start of the log and look for "port runtime: settings:". A value set in the environment can override the file |
+| a setting does nothing | remove the `#` at the start of its line in [settings.txt](saves.md) and restart the game. The file with the saves counts, not one beside the program. Check the settings near the start of the log and look for "port runtime: settings:". A value set in the environment can override the file |
 | the game is gone | the log says why, in words: its last line, or the one with "the game crashed" or "the program crashed". Where Linux ended it, mostly for want of memory, a message or `check-pc.sh` says so. Send `report.txt`, not the log itself: that has names of your folders in it |
 
 The log is `log.txt`: beside the program on Windows, with the saves on Linux; a game started in a

@@ -1,6 +1,7 @@
 /* port/graphics/vulkan/corners.h: a triangle written into the corners' buffer one number at a time: its three
    corners and its record, 160 floats. corners_wide.h writes nearly all of a level's triangles, the same numbers in
-   registers; this is the rule it is held against, and what writes the triangles it hands back */
+   registers; this is the rule it is held against, and what writes the triangles it hands back.
+   Part of graphics_vulkan.c. */
 
 /* ---- the record's planes for the stages read ----
 
@@ -10,7 +11,7 @@
    each pixel, on a triangle weighed through 1/w (the planes' stages). So the draw's masks are
    worked out once (port_vk_record_stages_of), and a triangle's planes are made for those stages
    alone, with the steps of the software path's port_triangle_lod_planes in the same order: each
-   number is the same, bit for bit. Where one is not a number, that call makes them all.
+   number is the same, bit for bit. Where one is NaN, that call makes them all.
 
    The other stages' places in the record are not written or used for the levels. A stage that takes
    several reads along the slant has its planes on any triangle (the needs have it), and a draw with
@@ -55,7 +56,7 @@ typedef int port_vk_four_bits __attribute__((vector_size(16)));
 
 /* The planes of the stages MAKE, and the plane of 1/w (planes->q), by the steps of graphics_planes.c's
    port_lod_planes_four. through_w: the coordinates go over the corners' w (else over 1). 0 where a number made is
-   not a number */
+   NaN */
 static int port_vk_planes_four(struct port_triangle const *triangle, DWORD make, int through_w,
 	struct port_lod_planes *planes)
 {
@@ -168,6 +169,33 @@ static float port_vk_over_planes(struct port_triangle const *triangle)
 	return twice != 0.0f ? 1.0f / twice : 0.0f;
 }
 
+/* Returns the nearest depth that any pixel of a triangle can have with the depth on w, as a depth buffer's fraction. All
+   three corners get it as their z on the card. The shader writes each pixel's own depth, which the card sees only at the
+   shader's end. But the shader says that it never writes one nearer than the corners' (graphics_shader_fragment.c,
+   DepthGreater), so the card may test theirs first and leave out a pixel that is hidden even there.
+
+   The result must never be too far: the card would leave out pixels it should draw. A little too near only shades a
+   hidden pixel now and then. OVER is the plane of 1/w that the shader evaluates at each pixel, largest at a corner of the
+   triangle. dx01 and dy01 are the first corner's place less the second's, dx20 and dy20 the third's less the first's.
+   Beyond the corners there is room for:
+   - a pixel up to half a step (1/512) outside the triangle, as the card has its corners on steps. The reach is four times
+     that, for what the shader's sums lose in their last places;
+   - the word's rounding, and what the card loses as it weighs the corners' z: a part in 2^18 and four depth steps.
+   Returns 0, before everything, where the plane reaches 0 or is NaN. */
+#define PORT_VK_NEAREST_REACH (4.0f / 512.0f)
+static inline float port_vk_nearest(float const over[3], float dx01, float dy01, float dx20, float dy20, float offset)
+{
+	float const second = over[0] - (over[1] * dx01 + over[2] * dy01), third = over[0] + (over[1] * dx20 + over[2] * dy20);
+	float const reach = (fabsf(over[1]) + fabsf(over[2])) * PORT_VK_NEAREST_REACH;
+	float most = over[0] > second ? over[0] : second, least = over[0] < second ? over[0] : second, word;
+	most = most > third ? most : third;
+	least = least < third ? least : third;
+	if (!(least - reach > 0.0f))
+		return 0.0f;
+	word = (1.0f - 1.0f / 262144.0f) / (most + reach) + offset - 4.0f;
+	return !(word > 0.0f) ? 0.0f : (word < 16777208.0f ? word : 16777208.0f) * PORT_DEPTH_STEP;
+}
+
 /* a triangle's numbers on their way to the buffer, in the order they are worked out */
 struct port_vk_one
 {
@@ -178,6 +206,7 @@ struct port_vk_one
 	struct port_lod_planes planes;
 	float plane[8];               /* the plane of its depth, or of 1/w: five numbers */
 	float z_plane[5];             /* with the depth on z, the window z's, the depth offset in it */
+	float corners_z;              /* the corners' z on the card (port_vk_one_corners_z) */
 	float lods[PORT_TEXTURE_STAGES];
 	long step_x[3], step_y[3];    /* through 1/w: its corners in the rasteriser's steps (0 also where too far out) */
 	/* one over each corner's w, and over the area in those steps with the area's sign (not through 1/w: 1, 1, 1, and
@@ -224,6 +253,18 @@ static void port_vk_one_lods(struct port_vk_recording *draw, struct port_triangl
 			one->lods[stage] = -1.0f;
 }
 
+/* Returns the z of its corners on the card: with the depth on w the nearest that a pixel can have, else the middle of the
+   card's depth range. The card cuts nothing at either, and the shader writes the depth itself. */
+static float port_vk_one_corners_z(struct port_triangle const *triangle, struct port_pixel_state const *pixel,
+	float const plane[8])
+{
+	float const fx0 = triangle->x[0] - 0.5f, fy0 = triangle->y[0] - 0.5f;
+	if (pixel->depth != 2)
+		return 0.5f;
+	return port_vk_nearest(plane, fx0 - (triangle->x[1] - 0.5f), fy0 - (triangle->y[1] - 0.5f),
+		(triangle->x[2] - 0.5f) - fx0, (triangle->y[2] - 0.5f) - fy0, pixel->depth_offset ? pixel->depth_offset_units : 0.0f);
+}
+
 /* its corners in steps, and what it is weighed by (one division of four lanes) */
 static void port_vk_one_steps(struct port_triangle const *triangle, struct port_vk_one *one)
 {
@@ -252,8 +293,7 @@ static void port_vk_one_steps(struct port_triangle const *triangle, struct port_
 }
 
 /* one of its corners. The place in steps is what the software path takes for a triangle's edges, the place as it is
-   what it takes for the planes; z is the middle of the card's depth range, so that the card cuts nothing there, as
-   the shader writes the depth itself */
+   what it takes for the planes */
 static void port_vk_one_corner(struct port_triangle const *triangle, struct port_vk_one const *one, int i, float *corner)
 {
 	float const scale = 1.0f / (float)PORT_HOST_VIEWPORT_HALF;     /* (port_vk_draw_set's viewport) */
@@ -266,7 +306,7 @@ static void port_vk_one_corner(struct port_triangle const *triangle, struct port
 	}
 	corner[0] = x * scale * w;
 	corner[1] = y * scale * w;
-	corner[2] = 0.5f * w;
+	corner[2] = one->corners_z * w;
 	corner[PORT_PIXEL_CORNER_W] = w;
 	memcpy(corner + PORT_PIXEL_CORNER_COLOR, triangle->color[i], 4 * sizeof(float));
 	memcpy(corner + PORT_PIXEL_CORNER_SPECULAR, triangle->specular[i], 4 * sizeof(float));
@@ -289,6 +329,7 @@ static __attribute__((noinline)) void port_vk_record_one(struct port_vk_recordin
 	one.through_w = port_vk_perspective(triangle);
 	one.even = draw->pixel->depth != 2 && !one.through_w;
 	port_vk_one_planes(draw, triangle, &one);
+	one.corners_z = port_vk_one_corners_z(triangle, draw->pixel, one.plane);
 	port_vk_one_lods(draw, triangle, &one);
 	port_vk_one_steps(triangle, &one);
 	for (i = 0; i < 3; i++)

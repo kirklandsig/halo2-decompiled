@@ -41,12 +41,12 @@ class Reverts:
                 if self.answers == 0 or self.level_count is None:
                     self.time_high = t          # (a level's start, or a scene's end)
                 else:
-                    self.revert_pending = [at, self.time_high, t]
+                    self.revert_pending = (at, self.time_high, t)
             return False
         # it is judged once the game time runs on from its lowest: a level's load holds it
         began, high, low = self.revert_pending
         if t < low:
-            self.revert_pending[2] = t
+            self.revert_pending = (began, high, t)
         if t <= low or count is None:
             return False
         self.revert_pending, self.time_high = None, t

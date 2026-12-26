@@ -1,6 +1,6 @@
 /* port/window/window_backend.h: what the window's common part (window.c and the
    files of window_parts.h) and a backend say to each other. A backend is one way of
-   making a window: window_library.c by the host's window library on Linux,
+   making a window: window_library.c by SDL 2 on Linux and macOS ("the library" here),
    window_system.c by Windows's own calls, port/android/host/window.c in the
    window that Android gives the app. It fills in the calls of struct
    port_window_backend, and turns the system's events into calls of

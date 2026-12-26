@@ -62,7 +62,7 @@ static void switch_pad_out(int pad)
 	g_switch_pads[pad].here = 0;
 }
 
-/* Set the three button bytes and wait up to three seconds for the reader.
+/* Set the three button bytes and wait for the reader.
    Full reports arrive continuously, so allow three reads. Short reports
    arrive only on a change, so allow one read and time to process it. */
 static void switch_keys(int pad, unsigned keys)
@@ -71,7 +71,7 @@ static void switch_keys(int pad, unsigned keys)
 	for (int i = 0; i < 3; i++)
 		g_switch_pads[pad].keys[i] = (unsigned char)(keys >> 8 * i);
 	DWORD start = GetTickCount();
-	while (g_switch_pads[pad].reads < from + (g_switch_pads[pad].full ? 3 : 1) && GetTickCount() - start < 3000)
+	while (g_switch_pads[pad].reads < from + (g_switch_pads[pad].full ? 3 : 1) && GetTickCount() - start < TEST_STANDS_STILL)
 		Sleep(1);
 	if (!g_switch_pads[pad].full)
 		Sleep(5);
@@ -80,16 +80,23 @@ static void switch_keys(int pad, unsigned keys)
 static bool switch_motors_reach(int pad, long left, long right)
 {
 	DWORD start = GetTickCount();
-	while (GetTickCount() - start < 1000 && (g_switch_pads[pad].left_step != left || g_switch_pads[pad].right_step != right))
+	while (GetTickCount() - start < TEST_STANDS_STILL && (g_switch_pads[pad].left_step != left || g_switch_pads[pad].right_step != right))
 		Sleep(2);
 	return g_switch_pads[pad].left_step == left && g_switch_pads[pad].right_step == right;
 }
 
-/* waits until a pad's lamps are lit so, at most a second */
+/* waits until one of a pad's counts has come so far */
+static void switch_count_reaches(const volatile long &count, long wanted)
+{
+	for (DWORD start = GetTickCount(); count < wanted && GetTickCount() - start < TEST_STANDS_STILL;)
+		Sleep(2);
+}
+
+/* waits until a pad's lamps are lit so */
 static bool switch_lamps_reach(int pad, long lamps)
 {
 	DWORD start = GetTickCount();
-	while (GetTickCount() - start < 1000 && g_switch_pads[pad].lamps != lamps)
+	while (GetTickCount() - start < TEST_STANDS_STILL && g_switch_pads[pad].lamps != lamps)
 		Sleep(2);
 	return g_switch_pads[pad].lamps == lamps;
 }
@@ -158,7 +165,7 @@ static bool switch_sticks(HANDLE pad, int number, const int ends[4][3])
 	return good && read_state(pad) && sticks_are(0, 0, 0, 0);
 }
 
-/* the stand-in's side of these pads; none is in the list of devices yet */
+/* Check that the stand-in provides Switch pads and report calls before listing any devices. */
 static bool switch_pads_there(void *library)
 {
 	g_switch_pads = (fake_switch_pad *)GetProcAddress(library, "port_fake_switch_pads");
@@ -212,10 +219,10 @@ static void check_switch_motors(HANDLE pad)
 		one.wrong == 0);
 	const long before = one.motor_reports;
 	DWORD start = GetTickCount();
-	Sleep(1500);
+	switch_count_reaches(one.motor_reports, before + 20);
 	const long times = one.motor_reports - before, most = (long)(GetTickCount() - start) / 50 + 1;
 	printf("NOTE a held speed was sent %ld times in %lu ms\n", times, GetTickCount() - start);
-	TEST_CHECK("XInputSetState", "held, it is sent again and again, 20 times a second at most", times >= 10 && times <= most);
+	TEST_CHECK("XInputSetState", "held, it is sent again and again, 20 times a second at most", times >= 20 && times <= most);
 	static const struct { WORD speed; long step; } steps[] = {{0x0100, 1}, {0x1000, 12}, {0x2000, 18}, {0x8000, 69}, {0xc000, 87}, {0x00ff, 0}};
 	bool good = true;
 	for (unsigned i = 0; i < sizeof(steps) / sizeof(steps[0]); i++)
@@ -230,9 +237,10 @@ static void check_switch_motors(HANDLE pad)
 	TEST_CHECK("port_gamepad_away", "and run again behind it", switch_motors_reach(0, 0, 100));
 	port_gamepad_stop_rumble();
 	TEST_CHECK("port_gamepad_stop_rumble", "stops both motors", switch_motors_reach(0, 0, 0) && one.wrong == 0);
-	Sleep(700);
-	const long stops = one.motor_reports;
-	Sleep(400);
+	/* (until none has come for a while, for as long as that takes) */
+	long stops = -1;
+	for (start = GetTickCount(); one.motor_reports != stops && GetTickCount() - start < TEST_STANDS_STILL; Sleep(700))
+		stops = one.motor_reports;
 	TEST_CHECK("XInputSetState", "a stop is sent a few times and no more", one.motor_reports == stops && one.asked == 4);
 }
 
@@ -308,27 +316,82 @@ static int run_switch(const char *, void *library)
 	return test_done();
 }
 
-/* a pad on a cable that says nothing at first, and then answers; it is pulled
-   out in the end, as after each of the checks below */
-static void check_silent_on_a_cable()
+/* Check that a silent wired pad keeps getting greetings without taking a port. */
+static void check_silent_pad_waits_for_a_port()
 {
 	fake_switch_pad &one = g_switch_pads[0];
 	one.mute = 1;
 	switch_pad_in(0);
+	const DWORD start = GetTickCount();
 	XInitDevices(3, g_device_types);
-	const bool waits = nothing_changes(5000);
-	printf("NOTE a pad that says nothing was sent %ld reports in 5 s\n", one.writes);
-	TEST_CHECK("XGetDeviceChanges", "a pad on a cable that does not answer is in no port, and is greeted on", waits &&
-		one.writes >= 4 && one.writes <= 9 && one.asked == 0 && one.wrong == 0);
+	switch_count_reaches(one.writes, 4);
+	const bool waits = nothing_changes(2000);
+	const long greetings = one.writes, waited = (long)(GetTickCount() - start);
+	printf("NOTE a pad that says nothing was sent %ld reports in %ld ms\n", greetings, waited);
+	TEST_CHECK("XGetDeviceChanges", "a pad on a cable that does not answer is in no port, and is greeted on, once a second at most after "
+		"the first ones", waits && greetings >= 4 && greetings <= 4 + waited / 1000 && one.asked == 0 && one.wrong == 0);
+}
+
+/* Check that the wired pad gets a port as soon as it answers. */
+static void check_answering_pad_gets_a_port()
+{
+	fake_switch_pad &one = g_switch_pads[0];
 	one.mute = 0;
 	TEST_CHECK("XGetDeviceChanges", "as soon as it answers it plays", changes_are(1, 0) && one.greeted == 2 && one.wrong == 0);
 	switch_pad_out(0);
 	changes_are(0, 1);
 }
 
-/* the sticks by the short reports, whose 16 bits have each 12-bit place in their
-   upper part: no measure applies */
-static bool switch_short_sticks(HANDLE pad, int number)
+/* Check that each unanswered wireless command gets three attempts. */
+static void check_wireless_commands_get_three_attempts()
+{
+	fake_switch_pad &two = g_switch_pads[1];
+	two.wireless = two.mute = 1;
+	switch_pad_in(1);
+	switch_count_reaches(two.asked, 12);
+	const bool waits = nothing_changes(1500);
+	TEST_CHECK("WriteFile", "one without a cable that answers no order is asked three times for each", waits && two.asked == 12 && two.wrong == 0);
+}
+
+/* Check that the first button press gives the wireless pad a port and return its handle. */
+static HANDLE check_first_press_gets_a_port()
+{
+	switch_keys(1, 4);
+	const bool in = changes_are(1, 0);
+	HANDLE pad = open_port(0);
+	TEST_CHECK("XInputGetState", "its first press puts it into a port", in && pad && read_state(pad) && buttons_are(0, 0, 0xff));
+	return pad;
+}
+
+/* Check each button and direction that a short report can carry. */
+static void check_short_reports_give_buttons(HANDLE pad)
+{
+	TEST_CHECK("XInputGetState", "its keys, by the short reports", switch_buttons(pad, 1, true));
+}
+
+/* Check that the lamp command also stops after three attempts. */
+static void check_lamp_commands_stop_after_three_attempts()
+{
+	fake_switch_pad &two = g_switch_pads[1];
+	switch_count_reaches(two.lamp_orders, 3);
+	Sleep(1200);
+	TEST_CHECK("WriteFile", "its lamps are asked for three times too, and no more", two.lamp_orders == 3 && two.wrong == 0);
+}
+
+/* Check that the motors run even when the pad answers no commands. */
+static void check_motors_run_without_replies(HANDLE pad)
+{
+	static XINPUT_FEEDBACK feedback;
+	fake_switch_pad &two = g_switch_pads[1];
+	rumble(pad, 0x8000, 0x4000, &feedback);
+	TEST_CHECK("XInputSetState", "and its motors run all the same", switch_motors_reach(1, 69, 37) && two.wrong == 0);
+	rumble(pad, 0, 0, &feedback);
+	switch_motors_reach(1, 0, 0);
+}
+
+/* Check that short reports give positive values for up and right.
+   Each 12-bit position occupies the high bits of a 16-bit word, without calibration. */
+static void check_short_reports_give_stick_positions(HANDLE pad, int number)
 {
 	bool good = true;
 	for (int value = 0; value < 4096; value += 65)
@@ -341,39 +404,27 @@ static bool switch_short_sticks(HANDLE pad, int number)
 			places[0] * 16 - 32768, places[1] * 16 - 32768,
 			places[2] * 16 - 32768, places[3] * 16 - 32768) && good;
 	}
-	return good;
+	TEST_CHECK("XInputGetState", "and its sticks, up and right positive", good);
 }
 
-/* one without a cable that knows no orders: it plays by its short reports */
+/* Test a wireless pad that sends short reports but answers no commands. */
 static void check_wireless_without_orders()
 {
-	static XINPUT_FEEDBACK feedback;
-	fake_switch_pad &two = g_switch_pads[1];
-	two.wireless = two.mute = 1;
-	switch_pad_in(1);
-	const bool waits = nothing_changes(5500);
-	TEST_CHECK("WriteFile", "one without a cable that answers no order is asked three times for each", waits && two.asked == 12 && two.wrong == 0);
-	switch_keys(1, 4);
-	const bool in = changes_are(1, 0);
-	HANDLE pad = open_port(0);
-	TEST_CHECK("XInputGetState", "its first press puts it into a port", in && pad && read_state(pad) && buttons_are(0, 0, 0xff));
+	check_wireless_commands_get_three_attempts();
+	HANDLE pad = check_first_press_gets_a_port();
 	if (!pad)
 		return;
-	TEST_CHECK("XInputGetState", "its keys, by the short reports", switch_buttons(pad, 1, true));
-	Sleep(1200);
-	TEST_CHECK("WriteFile", "its lamps are asked for three times too, and no more", two.lamp_orders == 3 && two.wrong == 0);
-	rumble(pad, 0x8000, 0x4000, &feedback);
-	TEST_CHECK("XInputSetState", "and its motors run all the same", switch_motors_reach(1, 69, 37) && two.wrong == 0);
-	rumble(pad, 0, 0, &feedback);
-	switch_motors_reach(1, 0, 0);
-	TEST_CHECK("XInputGetState", "and its sticks, up and right positive", switch_short_sticks(pad, 1));
+	check_short_reports_give_buttons(pad);
+	check_lamp_commands_stop_after_three_attempts();
+	check_motors_run_without_replies(pad);
+	check_short_reports_give_stick_positions(pad, 1);
 	XInputClose(pad);
 	switch_pad_out(1);
 	changes_are(0, 1);
 }
 
-/* one on a cable that another program has started */
-static void check_started_already()
+/* Check that a wired pad already reporting for another program skips the greeting. */
+static void check_reporting_pad_skips_greeting()
 {
 	fake_switch_pad &one = g_switch_pads[0];
 	one.full = 1;
@@ -386,29 +437,46 @@ static void check_started_already()
 	changes_are(0, 1);
 }
 
-/* one that nobody may write to, and then one with a measure that cannot be: both
-   play by a common pad's measures */
-static void check_common_measures()
+/* Check that a read-only pad uses the common stick measures and return its handle. */
+static HANDLE check_read_only_pad_uses_common_measures()
 {
-	static XINPUT_FEEDBACK feedback;
 	fake_switch_pad &one = g_switch_pads[0];
 	one.out_kept = 1;
 	one.asked = one.writes = 0;
 	switch_pad_in(0);
-	bool in = changes_are(1, 0);
+	const bool in = changes_are(1, 0);
 	HANDLE pad = open_port(0);
 	TEST_CHECK("XInputGetState", "one that nobody may write to plays by the measures of a common pad", in && pad &&
 		switch_sticks(pad, 0, switch_common) && one.writes == 0);
+	return pad;
+}
+
+/* Check that a rumble request sends nothing to a read-only pad. */
+static void check_read_only_pad_gets_no_rumble(HANDLE pad)
+{
+	static XINPUT_FEEDBACK feedback;
+	fake_switch_pad &one = g_switch_pads[0];
 	if (pad)
 		rumble(pad, 0x4000, 0x4000, &feedback);
 	Sleep(100);
 	TEST_CHECK("XInputSetState", "without its motors", one.writes == 0);
+}
+
+/* Check that a read-only pad loses its port in silence and regains it when reports resume. */
+static void check_read_only_pad_returns_with_reports()
+{
+	fake_switch_pad &one = g_switch_pads[0];
 	one.quiet = 1;
 	const bool gone = changes_are(0, 1);
 	one.quiet = 0;
 	TEST_CHECK("XGetDeviceChanges", "even without a writer, silence takes the pad out until its reports resume",
 		gone && changes_are(1, 0) && one.writes == 0);
+}
 
+/* Check the common stick measures through the same handle after reconnecting with invalid calibration. */
+static void check_unmeasured_pad_uses_common_measures(HANDLE pad)
+{
+	fake_switch_pad &one = g_switch_pads[0];
 	switch_pad_out(0);
 	changes_are(0, 1);
 	one.out_kept = 0;
@@ -416,19 +484,24 @@ static void check_common_measures()
 	switch_pad_in(0);
 	for (int i = 0; i < 18; i++)
 		one.makers[i] = 0xff;
-	in = changes_are(1, 0);
+	const bool in = changes_are(1, 0);
 	TEST_CHECK("XInputGetState", "and so does one that was never measured", in && pad && switch_sticks(pad, 0, switch_common));
 }
 
-/* "switch-silent": pads that do not do as they are told */
+/* Run the "switch-silent" checks for pads that ignore commands or lack usable stick measures. */
 static int run_switch_silent(const char *, void *library)
 {
 	if (!switch_pads_there(library))
 		return 1;
-	check_silent_on_a_cable();
+	check_silent_pad_waits_for_a_port();
+	check_answering_pad_gets_a_port();
 	check_wireless_without_orders();
-	check_started_already();
-	check_common_measures();
+	check_reporting_pad_skips_greeting();
+
+	HANDLE pad = check_read_only_pad_uses_common_measures();
+	check_read_only_pad_gets_no_rumble(pad);
+	check_read_only_pad_returns_with_reports();
+	check_unmeasured_pad_uses_common_measures(pad);
 	return test_done();
 }
 
@@ -448,7 +521,7 @@ static int run_switch_open(const char *, void *library)
 	one.opening = 1;
 	switch_pad_in(0);
 	const DWORD start = GetTickCount();
-	while (one.opening == 1 && GetTickCount() - start < 5000)
+	while (one.opening == 1 && GetTickCount() - start < TEST_STANDS_STILL)
 		Sleep(10);
 	port_report_pads_send();
 	TEST_CHECK("WriteFile", "no writer for a pad still opening", one.opening == 2 && one.out_opened == 1);

@@ -1,203 +1,25 @@
 #!/usr/bin/env python3
-"""port/online/system_link_game_test.py: a system link game started through
-the game's own code (system_link_game_test.cpp), from the lobby to its end
-and back.
+"""port/online/system_link_game_test.py: a system link game started through the game's own code
+(system_link_game_test.cpp), from the lobby to its end and back.
 
-Steps 1 to 3 build the program, the whole game with the test in place of the
-port's start-up (whole_game.py). Then:
-
-4. Three copies at once (--mode all, the default): one that only loads the
-   main menu, as the game does first, and a host and a client on 127.0.0.1
-   that load it too and start a system link game, each with a port base of
-   its own and the other's in PORT_ONLINE_LINK_BASES, so broadcasts go to
-   127.255.255.255 and nothing leaves this machine. --mode menu runs the
-   first, --mode game the pair.
-
-5. Once the map is loaded, the host and the client run --map-seconds of
-   frames in it (10 by default), in which the game time must advance. The
-   host plugs a gamepad into its first port (the runtime's slot calls; no
-   input device is searched) and walks its player with the left stick; it
-   checks that the player walks on the ground and that the other players
-   stand, and writes every frame's player positions to the shared folder
-   (host-samples); the client checks its own against them: every player's
-   unit where the host has it, the host's player walking on the ground as
-   far as the host has it walk, and the other players standing. The
-   client plugs a gamepad in too and walks its own player; the host must see
-   that player walk, as far as the client has it walk. With --actions 1 both
-   gamepads then press their buttons and triggers in a cycle (a jump, shots
-   with a short step forward and back, a grenade, a melee, a reload, the
-   other weapon, a crouch), and the game must make objects while they do
-   (the step wakes a player the physics put to sleep at the top of the jump,
-   docs/system_link_game.md, "What can stop a game or a player"); --actions 2 walks both
-   players one way without end instead (off the map, on most maps);
-   --actions 3 is the varied cycle (forty seconds of game time): the
-   gamepads strafe, crouch, turn and fire on foot, then the host puts each
-   living player that has no seat beside a vehicle of its own, if the map
-   has one (one nobody rides, near its first place and low), each gamepad
-   takes a seat with its X button, drives and leaves again; a copy's own
-   player that had a try which met those conditions must then have sat in a
-   vehicle (give it --map-seconds 60 or more). In every cycle a copy presses
-   X only while its own player is alive (a dead player's X asks for the
-   game's betrayal boot: docs/system_link_game.md); --actions 4 is the vehicle fire (thirty
-   seconds of game time a turn): the players take turns as the shooter, each
-   put beside a vehicle with a weapon until its X button gives it a gunner's
-   seat, the host puts the others 8 from that vehicle on a clear line, and
-   the shooter aims at the nearest and holds the right trigger; on a map
-   with vehicles some shooter must hurt another player from its seat, and
-   every client must see each hurt the host saw (give it --map-seconds 100
-   or more for three turns). With --kill-edge as well the host first moves
-   the fire's first vehicle to the edge of a kill volume, and must refuse
-   the places in it that the first cycle would otherwise give (a check of
-   the place rules).
-
-   With --voice every copy gets the scripted headset on its first port
-   (PORT_ONLINE_HEADSET 0; it carries numbered frames, no sound): once
-   every member is in the lobby all copies talk for four seconds and each
-   must hear every other; in the map the gamepads rest after the walk
-   and the players take turns of eight seconds to talk, while the host
-   puts the others just inside and just outside the distance a talker's
-   voice goes in a game; a copy must hear a talker inside it and nothing
-   of one outside (give it --map-seconds 62 or more: a round as they
-   stand, one inside, one outside).
-
-   With --mute as well, the first client mutes the host's player in the
-   lobby, takes that back, and turns its own voice output off and on again,
-   with everybody talking each time; in the map it has the host muted. The
-   game's mute list is an online account's, and its menu needs the service:
-   the test fills the list, and the rest is the game's own code.
-
-   With --speak FILE the copies get the sound headset instead
-   (online_host.h): in the lobby the host speaks the sound file (16-bit
-   samples, one channel, 8,000 a second), and each client's earpiece
-   writes what it plays to heard.wav in the client's folder. The script
-   compares the two: how loud each 20 ms is must follow the file's, later
-   by the time the voice takes. A file of 20 seconds or more is judged in
-   parts of ten seconds, each at its own place: the earpiece's queue may
-   make a pause a little longer or shorter.
-
-   With --map-seconds of 12 and the file's length and 2 more (and no
-   --actions), the host speaks the file again in the map:
-   after 10 s of the walk the gamepads rest, the host puts the others just
-   inside its voice's reach where it finds level ground there, and talks
-   from 12 s on. Each copy judges by where its player stood: inside the
-   reach it must hear the talk, outside it nothing of it may reach the
-   speakers. In such a run the host's walk keeps off drops:
-   a walk that took the host's player off a ledge left it with no unit
-   when the talk began, and then nobody was moved.
-
-   With --speakers as well the last client has no headset at
-   all, so its game plays the host's talk on the speakers (the engine's
-   port 4): the copy checks that the game turned the talker on there (in
-   the map with the bins the game gives from the talker's place), that
-   the talk was fed to the sound device's voice source and that the voice
-   source played it all (port/sound's mixer takes it). The copy's sound
-   device writes its whole output, the game's sound and the voice, to
-   speakers.wav, which the script compares with the file as it does an
-   earpiece's (a lower mark: the game's own sound is in it too).
-   The sound files are deleted after they are judged, unless
-   --keep-drives.
-
-   With --host-sound as well the game copies play through the host's own
-   sound calls, as a player's copy would, with one library in their place for
-   all of them: the sound headset test's stand-in
-   (online_native_test_server.c), named in both the sound output's
-   setting and the headset's. On Windows that is the wave calls
-   (port_test_wave.dll, which build_test.py --windows builds), and the
-   runtime's one loader of them (port/runtime/host_wave.h) gives the two
-   users of each program the same table; on a POSIX host it is the sound
-   server's client library, which the sound output (port/sound's pulse.c)
-   and the headset each load by the same name. Each copy's sound
-   device plays its whole output through it (HALO2_PORT_SOUND_OUTPUT
-   windows, or pulse), and each copy with a headset has its earpiece on
-   the library's device too; a client with a headset records from it as
-   well (silence), while the host still speaks the file. The stand-in
-   writes what each device takes to the copy's folder, and lists every
-   device it opens in the process in one count (wave-devices.txt). The
-   script judges what the earpiece and the speakers' sound device played
-   as it judges heard.wav and speakers.wav, and checks the list: in each
-   copy, the sound output's device and the headset's devices numbered by
-   one count, so one copy of the library served them all.
-
-   --host-sound system (Windows only) does the same with no library
-   named in either setting, so the runtime's loader gives both users the
-   system's own (Wine's): every Wine sound driver but the kernel sound
-   library's is switched off for the copies, the sound server is out of
-   reach, and that library's configuration (in the run's folder) has one
-   device, its null device, which takes samples, plays nothing and
-   records silence. Nothing can be heard, so no sound is judged. The
-   sound output is asked for by auto, which names its choice: it must be
-   windows. No copy may say that a device could not open or stopped, and
-   Wine's trace of the libraries it loads (WINEDEBUG +loaddll, for these
-   copies) must show the system's wave library and the kernel sound
-   library's driver each loaded once in every copy.
-
-   With --vanish client the last client's program just ends after its
-   frames in the map, as when a console is switched off, and with --vanish
-   host the host's does: the others must notice (the session's own
-   timeouts), leave it out and play on; without the host the session makes
-   one of them its host, which then ends the game as the host did. When
-   only one player is left, the game ends itself.
-
-   With --late the last client joins when the others' game is on: it must
-   find the session, load the map, get a unit and walk, and have every
-   player where the host has it (by this machine's clock, which the copies
-   share, since a late client counts its ticks from 0).
-
-   With --lag DELAY,JITTER,LOSS every copy gets the network's datagrams
-   later than they came, some overtaking others, and loses some
-   (PORT_ONLINE_LAG, online_host.h): the same game over a link worse than
-   this machine's own. The way there and back takes twice the delay.
-
-6. The host ends the game as its pause menu does; both copies run frames
-   until the session's states have left the game and the main menu's map
-   is loaded again (--no-end leaves this and step 7 out).
-
-7. The host leaves the post-game state as its screen does, both wait for
-   the lobby, and the host starts the countdown again: a second game on
-   the same map, with steps 5 and 6 once more (--one-game leaves it out).
-
-Every copy reports a fault with the functions on its stack (fault.txt).
-An aligned SSE move whose address is not on a 16-byte boundary (a stack
-buffer the console's compiler happens to align and the port's does not)
-does not fault: the runtime makes the move unaligned
-(port/runtime/sse_fixup.c). The script lists each place where it did, with
-its callers (fixups.txt), and the count. With --no-sse-fixup such a move
-faults.
-
-Every copy reads the game's maps from the folder given by --drive-d (or
-HALO2_PORT_DRIVE_D): the user's own copy, read only. A copy's writable
-drives (its cache partitions, saves, preferences and fonts) are under its
-own folder, and are deleted after the run; only each copy's output.txt is
-kept.
-
-A map's first tick needs the physics library's start-up values, which the
-port's loader reads in place from the player's executable: name it in HALO2_PORT_XBE (a Windows copy gets it as Z: and
-the path), or put default.xbe beside maps/ in the --drive-d folder. The
-script notes a copy that had none.
-
-With --windows every copy is a Windows program run under Wine: every path a
-copy is given is named as the Windows program sees it (Z: and the path), and
-the start-up's time limit (HALO2_PORT_WINDOWS_SECONDS, set to the run's
-seconds) ends a copy that is still going: nothing here stops a Wine process.
-With --mixed host the host and the menu copy are Windows programs and every
-client a POSIX one; --mixed client is the other way round.
-
-Usage, from any directory:
     python3 port/online/system_link_game_test.py --drive-d DIR            # link, build, run
-    HALO2_PORT_XBE=FILE python3 port/online/system_link_game_test.py --drive-d DIR   # the physics start-up values from FILE
-    python3 port/online/system_link_game_test.py --drive-d DIR --windows  # every copy a Windows program, under Wine
-    python3 port/online/system_link_game_test.py --drive-d DIR --windows --speak FILE --speakers --clients 2 --host-sound
-    python3 port/online/system_link_game_test.py --drive-d DIR --speak FILE --speakers --clients 2 --host-sound
-    python3 port/online/system_link_game_test.py --drive-d DIR --mixed host   # a Windows host, POSIX clients
     python3 port/online/system_link_game_test.py --drive-d DIR --reuse    # keep an earlier link
-    python3 port/online/system_link_game_test.py --drive-d DIR --mode game     # the pair only
+    python3 port/online/system_link_game_test.py --drive-d DIR --mode game        # the pair only
     python3 port/online/system_link_game_test.py --drive-d DIR --map-seconds 60   # a minute in the map
     python3 port/online/system_link_game_test.py --drive-d DIR --map NAME --variant 4 --actions 1
+    python3 port/online/system_link_game_test.py --drive-d DIR --windows          # every copy a Windows program
+    python3 port/online/system_link_game_test.py --drive-d DIR --mixed host       # a Windows host, POSIX clients
+    python3 port/online/system_link_game_test.py --drive-d DIR --speak FILE --speakers --clients 2 --host-sound
 
-Output: build/port/TAG/system-link-game/ (the program, build.log, each
-copy's output.txt). The exit status is 0 when every step builds and every
-check of every copy passes; the copies print each step they reach.
-"""
+Steps 1 to 3 build the program, the whole game with the test in place of the port's start-up (whole_game.py). Step 4
+starts the copies, 5 plays in the map, 6 ends the game, and 7 plays a second one. docs/tests.md, "The game test", has each
+option, and under it what the steps check, the sound, a leaving machine and the Windows programs.
+
+DIR is the user's own copy, read only. HALO2_PORT_XBE names the player's executable, or default.xbe lies beside maps/ in
+DIR: a map's first tick needs the physics library's start-up values, which the port's loader reads there in place.
+
+Output: build/port/TAG/system-link-game/ (the program, build.log, each copy's output.txt). The exit status is 0 when
+every step builds and every check of every copy passes; the copies print each step they reach."""
 
 import argparse
 import array

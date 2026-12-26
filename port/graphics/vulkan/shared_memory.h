@@ -1,7 +1,8 @@
 /* port/graphics/vulkan/shared_memory.h: targets of several shapes over one block of memory. Each shape keeps an image of
    its own. The one whose target is over the memory now is in use; the others are parked, hold nothing, and are filled
-   anew when their target comes back. What an image drew goes on to the next one through the carry buffer
-   (carried_ranges.h), or, where that cannot be, through the game's memory. */
+   again when their target comes back. What an image drew goes on to the next one through the carry buffer
+   (carried_ranges.h), or, where that cannot be, through the game's memory.
+   Part of graphics_vulkan.c. */
 
 static int port_vk_copy_back(struct port_vulkan_image *image, int why);
 static void port_vk_back_kind_count(int what, struct port_vulkan_image const *held, struct port_sampler const *s,
@@ -326,7 +327,7 @@ static struct port_vulkan_image *port_vk_image_of(struct port_target const *targ
 		return NULL;
 	if (parked)
 	{
-		/* taken up again: unless cleared in full first, it is filled anew
+		/* taken up again: unless cleared in full first, it is filled again
 		   from the memory and what is carried there */
 		parked->parked = 0;
 		parked->image_newer = 0;

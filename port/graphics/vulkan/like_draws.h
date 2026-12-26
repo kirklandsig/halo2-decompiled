@@ -1,6 +1,7 @@
 /* port/graphics/vulkan/like_draws.h: whether a draw goes on in the command before
    it, what a draw that writes no colour may leave out, and a draw's states as a
-   pipeline's key */
+   pipeline's key.
+   Part of graphics_vulkan.c. */
 
 /* Can this draw extend the pending command (commands.h)? Its vertices
    must immediately follow the pending ones in the buffer. The render pass,

@@ -4,6 +4,7 @@ import types
 
 from winplay import geometry, player_report
 from winplay.player import common, hunts, level, progress
+from winplay.script_threads import LevelThread
 from winplay.tests.support import change, check, put_back
 from winplay.tests.level_worlds import answer_of
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, SquadWorld, fire_world_run
@@ -50,7 +51,7 @@ def level_hunt():
 
 @check
 def level_hunt_let_be():
-    """An enemy beyond the leash is let be; so is one that no push brings nearer, though every push moves the unit, and for
+    """An enemy beyond the leash is left alone; so is one that no push brings nearer, though every push moves the unit, and for
     longer each time."""
     with put_back():
         change(LEVEL_HUNT_LEASH=5.0)        # (within the usual one the fight's whole range reaches it)
@@ -213,7 +214,7 @@ STANDS_AT = {"unit centre": [0.0, 0.0, 1.0]}
 
 
 def waits_for(expr):
-    return [(1, 40, 21, expr, 0, [21, 0])]
+    return [LevelThread(1, 40, 21, expr, 0, [21, 0])]
 
 
 def standing_answer(**more):

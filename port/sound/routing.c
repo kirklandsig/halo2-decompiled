@@ -35,7 +35,7 @@ struct front_rear { double front, rear; };
    has equal ones.
 
    A place or a distance at infinity counts as a very large one, here and in
-   the rooms' loss. Infinity times zero, or over itself, is not a number, and
+   the rooms' loss. Infinity times zero, or over itself, is NaN, and
    one such gain would stay in a room's lines and in a return's filter and
    silence every sound from then on. */
 static struct sound_pair spatial_gains(const struct source_settings *source, double *beyond_near,

@@ -495,33 +495,60 @@ def session_in_memory():
     return mem, addrs, window
 
 
-@check
-def facts_from_a_stand_in_memory():
-    """read_facts reads the session variant's engine and team bits, a slot's team and handicap, the finish countdown,
-    the tick, a game options screen's rows and the session's players, and the table has words for them; from an empty
-    memory it reads nothing, and of a session that is not live no variant and no players."""
-    mem, addrs, window = session_in_memory()
+# Check that even the four local player slots are empty in zeroed memory.
+def empty_memory_yields_no_facts(addrs):
     assert read_facts(FakeMemory(), addrs) == {
         "variant": None, "players": [None] * 4, "finish": None, "tick": None, "options": None,
         "session players": None, "edited variant": None}
-    facts = read_facts(mem, addrs)
-    players = {"own": 0, "host": 0, "leader": 0, "players": [[0, 0, 0, 1, 3, 1, 3], [2, 1, 0, -1, 2, 0, 2]]}
+
+
+# Check the variant's engine and team bits, the local slot, both players, the countdown, the tick and the option rows.
+def the_live_reading_matches_the_stand_in(facts, players, window):
     assert facts == {"variant": [1, 1], "players": [None, [-1, 3], None, None], "finish": [1, 205], "tick": 1234,
                      "options": [window, 0x16, [0x2, 0x16, None]], "session players": players,
                      "edited variant": None}, facts
+
+
+# Check how the table describes each part of the reading.
+def the_table_shows_the_live_session(facts, window):
     words = facts_words((12.5, facts))
     for part in ("12.5: lobby variant engine 1, teams;", "players (team/handicap) - -1/3 - -",
                  "session players 0 0.0 1/3 *hl | 2 1.0 none>0/2", "finish countdown on, 205 ticks left", "tick 1234",
                  "game options in window %s, category 0x16, rows' settings 0x2 0x16 -" % window):
         assert part in words, (part, words)
-    # a record's change is a new reading; the tick's and the countdown's own are not
+
+
+# Check that the watch notices a change to the second player's requested and assigned teams.
+def a_team_change_gives_a_new_reading(facts, players):
     moved = dict(players, players=[[0, 0, 0, 1, 3, 1, 3], [2, 1, 0, 1, 2, 1, 2]])
     assert facts_key(dict(facts, **{"session players": moved})) != facts_key(facts)
+
+
+# Check that the watch ignores passing ticks until the finish countdown runs out.
+def the_countdown_gives_a_new_reading_at_zero(facts):
     ticking = [dict(facts, tick=tick, finish=[1, left]) for tick, left in ((1, 100), (2, 99), (2, 0))]
     assert facts_key(ticking[0]) == facts_key(ticking[1]) != facts_key(ticking[2])
+
+
+# Check that the reader ignores the variant and player records still in memory after the session ends.
+def an_inactive_session_yields_no_variant_or_players(mem, addrs):
     mem.put(SESSION + SESSION_STATE, 9)
     facts = read_facts(mem, addrs)
     assert facts["variant"] is None and facts["session players"] is None, facts
+
+
+@check
+def facts_from_a_stand_in_memory():
+    """Check what the runner reads from memory, how the table reports it and when the watch records a change."""
+    mem, addrs, window = session_in_memory()
+    empty_memory_yields_no_facts(addrs)
+    facts = read_facts(mem, addrs)
+    players = {"own": 0, "host": 0, "leader": 0, "players": [[0, 0, 0, 1, 3, 1, 3], [2, 1, 0, -1, 2, 0, 2]]}
+    the_live_reading_matches_the_stand_in(facts, players, window)
+    the_table_shows_the_live_session(facts, window)
+    a_team_change_gives_a_new_reading(facts, players)
+    the_countdown_gives_a_new_reading_at_zero(facts)
+    an_inactive_session_yields_no_variant_or_players(mem, addrs)
 
 
 @check

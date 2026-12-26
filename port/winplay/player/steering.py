@@ -17,6 +17,12 @@ RATE_KEPT = 12                  # recent walks used to estimate distance per rea
 RATE_JUMP = 2.0                 # reject rates above this multiple of the estimate, e.g. when the unit is carried
 
 
+def move_stick_of(steps):
+    """Where the first of STEPS puts the move stick, (right, forward), or None where that is another step."""
+    action, words, *_ = steps[0] if steps else (None, ())
+    return tuple(map(float, words[1:3])) if action == "stick" and words[0] == "left" else None
+
+
 class Steering:
     """The pushes of the move stick, and what a walk moves the unit in a read."""
 
@@ -33,7 +39,7 @@ class Steering:
         first = self.untrack()
         if hold != self.trigger_may_be_on:
             first.append(("down", ["right-trigger", "1"]) if hold else ("up", ["right-trigger"]))
-        if self.left_on and not (steps and steps[0][0] == "stick" and steps[0][1][0] == "left"):
+        if self.left_on and move_stick_of(steps) is None:
             first.append(("stick", ["left", "0", "0"]))
         self.trigger_may_be_on, self.left_on = hold, go
         VolumeAnswer._push(self, view, pad, now, second, r, kind, first + list(steps), note, notes=notes, **extra)
@@ -43,9 +49,10 @@ class Steering:
         Turn toward the nearer side of the rim. This applies to fights, retreats and fetches too."""
         holes = self.ways["holes"] if self.ways and not self.ways_off and self.frame is not None else ()
         u = r.get("unit centre") if r and holes else None
-        if u is None or not steps or steps[0][0] != "stick" or len(steps[0]) > 2 or steps[0][1][0] != "left":
+        stick = move_stick_of(steps)
+        if u is None or stick is None or len(steps[0]) > 2:
             return steps, note
-        x, y = float(steps[0][1][1]), float(steps[0][1][2])
+        x, y = stick
         share = math.hypot(x, y)
         if share < 0.1:
             return steps, note
@@ -53,7 +60,8 @@ class Steering:
         go = was = yaw + math.degrees(math.atan2(-x, y))
         far = self.pace() * (reads or LEVEL_SEARCH_READS) + HOLE_COAST
         for hole in holes:
-            at, rim = frame_to_world(self.frame, hole[:3]), hole[3]
+            *place, rim = hole
+            at = frame_to_world(self.frame, place)
             away = flat(u, at)
             if abs(u[2] - at[2]) > HOLE_HIGH or away - rim > far:
                 continue

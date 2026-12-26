@@ -342,6 +342,8 @@ CASES = [
         ("DID NOT PASS", "Your copy of the game's executable (default.xbe) is not beside the maps folder.")], None),
     ("a settings file with lines nobody can use", {"program": "settings"}, [
         ("to know", "The settings file, settings.txt, has lines that the game cannot use (21 of them)")], None),
+    ("a settings file beside the program", {"program": "a file beside it"}, [
+        ("to know", "There is a settings.txt beside the game's program, and the game does not read it.")], None),
     ("one such line", {"program": "one setting"}, [("to know", "The settings file, settings.txt, has lines that the game cannot use (1 of them)")], None),
     ("no fixed memory", {"program": "memory"}, [("DID NOT PASS", "The game's program starts and cannot have the memory")], None),
     ("a double click", {"window": True, "pads": ()}, [("to know", "No gamepad is plugged in.")], None),

@@ -13,6 +13,7 @@ way by then has to be beaten.
 On a car that carries it the places it came by are in the air behind the car: they are forgotten, and it stops for nothing.
 """
 
+import collections
 import math
 
 from winplay.driver_rules import Rule, at_arm, goal_now, stand_still, step_at
@@ -24,7 +25,8 @@ WAITING = (1, 2)                                # 2: it waits for as long as it 
 SINCE = "g_checkpoint_sequence_globals+0x8"     # the tick the request was made at
 HOLDS = "g_checkpoint_sequence_globals+0x10"    # the object that held it back at the game's last look, or NOBODY
 NOBODY = 0xffffffff
-ASKED = (STAGE, SINCE, HOLDS)
+REQUEST_READS = (STAGE, SINCE, HOLDS)
+Request = collections.namedtuple("Request", "stage since holder", defaults=(None, None, None))     # as they are read
 
 # the game's own times, in ticks of a thirtieth of a second
 REQUEST_LASTS = 240             # a request's; the unit stops no longer for one without an end
@@ -58,22 +60,22 @@ OFF_TRAIL = 1.5                 # so far over or under its trail's newest place,
 
 def may_stop(driver, tick):
     """Whether the unit is at nothing that a stop or a step back would spoil, as a lift that carries it on."""
-    s, step = driver.s, step_at(driver, goal_now(driver))
-    return not 0 <= tick - s.get("carried_at", -CARRIED_TICKS) < CARRIED_TICKS and (step[0] if step else None) in STOP_STEPS and \
-        not any(s.get(k) for k in BUSY) and (s.get("vit_now") or (0, 0, 0, 1))[3] >= SHIELD_LOW
+    s, (what, *_), vitality = driver.s, step_at(driver, goal_now(driver)) or (None,), driver.s.get("vitality")
+    return not 0 <= tick - s.get("carried_at", -CARRIED_TICKS) < CARRIED_TICKS and what in STOP_STEPS and \
+        not any(s.get(k) for k in BUSY) and (vitality is None or vitality.shield >= SHIELD_LOW)
 
 
 def in_the_way(driver, pos, tick):
     """The enemies that hold a checkpoint back by the game's rule, as far as it can be told from what is read of them."""
     s, got = driver.s, []
-    saw = s.setdefault("saw", {})
+    saw = s.setdefault("saw_unit_at", {})
     for a in s.get("actors") or ():
-        if not driver.enemy(a[2]):
+        if not driver.enemy(a.team):
             continue
-        d, sees = math.dist(a[3], pos), driver.sees(a)
+        d, sees = math.dist(a.place, pos), driver.sees(a)
         if sees:
-            saw[a[0]] = tick
-        lately = 0 <= tick - saw.get(a[0], -SAW_TICKS - 1) <= SAW_TICKS
+            saw[a.record] = tick
+        lately = 0 <= tick - saw.get(a.record, -SAW_TICKS - 1) <= SAW_TICKS
         if d <= NEAR_ANYHOW or lately and d <= NEAR_AND_SAW or sees and d <= NEAR_AND_SEES:
             got.append(a)
     return got
@@ -101,19 +103,19 @@ def way_back(trail, pos, foes, most):
 class Checkpoint(Rule):
     """Stops the unit or leads it back to safety while the game waits to make a checkpoint.
     s["keeping"] tracks the stop, the last free tick or tick in retreat, the return path and whether retreat was tried.
-    s["kept_at"] records when the unit gave up waiting. s["went_for"] records which request it went back for and when."""
+    s["gave_up_at"] records when the unit gave up waiting. s["went_for"] records which request it went back for and when."""
 
     USES = ("enemy", "fight", "fight_end", "later_level", "later_sample", "log", "retreat_step", "sees", "send", "shield", "where")
-    WATCHES = ASKED
+    WATCHES = REQUEST_READS
 
     def later_sample(self, seconds, tick, reads, scripts, pos, fw):
-        self.s["asked"] = tuple(reads.get(w) for w in ASKED)
+        self.s["request"] = Request(*(reads.get(w) for w in REQUEST_READS))
         if tick is not None and pos is not None:
             self.note_carried(tick, pos)
         return super().later_sample(seconds, tick, reads, scripts, pos, fw)
 
     def forget_trail(self):
-        for k in ("trail", "trail_full"):
+        for k in ("trail", "trail_healed"):
             self.s.pop(k, None)
 
     def note_carried(self, tick, pos):
@@ -123,21 +125,21 @@ class Checkpoint(Rule):
         newest = (s.get("trail") or [pos])[-1]
         if not s.get("retreat") and abs(pos[2] - newest[2]) > max(OFF_TRAIL, flat(pos, newest)):
             self.forget_trail()
-        was, mark = s.get("height"), s.get("ride_mark")
-        if was and 0 < tick - was[0] < 60 and abs(pos[2] - was[1]) >= CARRIED_RISE * (tick - was[0]):
+        (last, height), (since, mark) = s.get("height") or (tick, None), s.get("ride_mark") or (None, None)
+        if 0 < tick - last < 60 and abs(pos[2] - height) >= CARRIED_RISE * (tick - last):
             s["carried_at"] = tick
         s["height"] = (tick, pos[2])
-        since = tick - mark[0] if mark else -1
-        if CARRIED_OVER <= since < 2 * CARRIED_OVER and flat(pos, mark[1]) >= CARRIED_SPEED * since:
+        long = tick - since if mark else -1
+        if CARRIED_OVER <= long < 2 * CARRIED_OVER and flat(pos, mark) >= CARRIED_SPEED * long:
             s["carried_at"] = tick
             self.forget_trail()
-        if not 0 <= since < CARRIED_OVER:
+        if not 0 <= long < CARRIED_OVER:
             s["ride_mark"] = (tick, pos)
 
     def request_left(self, tick):
         """The ticks left for the stop, or 0 if there is no request or too little time for three looks."""
         s = self.s
-        stage, since, _ = s.get("asked") or (None, None, None)
+        stage, since, _ = s.get("request") or Request()
         if not s.get("later") or stage not in WAITING or not isinstance(since, int):
             return 0
         begun = since if stage == 1 else (s.get("keeping") or {"since": tick})["since"]     # (without an end: from the stop on)
@@ -155,9 +157,9 @@ class Checkpoint(Rule):
         if k["back"]:
             i = min(range(len(k["back"])), key=lambda n: math.dist(k["back"][n], pos))
             s["return"], s["return_from"] = k["back"][i + 1:], tick
-        waits = (s.get("asked") or (None,))[0] in WAITING
+        waits = (s.get("request") or Request()).stage in WAITING
         if waits and not first:
-            s["kept_at"] = tick
+            s["gave_up_at"] = tick
         self.log("t%d the game %s, after %d ticks at %s" % (
             tick, "still waits, and something comes first" if first else "still waits: on" if waits else
             "has made its checkpoint, or waits no more", tick - k["since"], self.where(pos)))
@@ -167,22 +169,22 @@ class Checkpoint(Rule):
         s = self.s
         if (s.get("keeping") or {"since": tick})["since"] > tick:
             s.pop("keeping")                    # (the level was set back since)
-        if s.get("kept_at", -NEXT_STOP) > tick:
-            s.pop("kept_at")
+        if s.get("gave_up_at", -NEXT_STOP) > tick:
+            s.pop("gave_up_at")
         k, left = s.get("keeping"), self.request_left(tick)
         foes = in_the_way(self, pos, tick) if left else []
         if not left:
             if k:
                 self.end_keeping(tick, pos)
             return False
-        if 0 <= tick - s.get("kept_at", -NEXT_STOP) < NEXT_STOP:
+        if 0 <= tick - s.get("gave_up_at", -NEXT_STOP) < NEXT_STOP:
             return False
         if not may_stop(self, tick) or at_arm(self, pos):
             if k:
                 self.end_keeping(tick, pos, True)
             return False
         # (after a look, what the game itself has found counts too)
-        held = foes or bool(k) and tick - k["since"] >= NEXT_LOOK and s["asked"][2] not in (None, NOBODY)
+        held = foes or bool(k) and tick - k["since"] >= NEXT_LOOK and s["request"].holder not in (None, NOBODY)
         if k is None:
             k = s["keeping"] = {"since": tick, "free": tick, "back": [], "went": self.went_back(tick)}
             stand_still(self)
@@ -205,26 +207,26 @@ class Checkpoint(Rule):
     def went_back(self, tick):
         """Whether the unit has gone back for this request already, in this life."""
         request, at = self.s.get("went_for") or (None, 0)
-        return request == self.s["asked"][1] and at <= tick
+        return request == self.s["request"].since and at <= tick
 
     def go_back(self, k, tick, pos, left):
         """The one way back for a request: away from everybody, not only from those in the way."""
         s = self.s
-        path = way_back(s.get("trail") or [], pos, [a[3] for a in s.get("actors") or () if self.enemy(a[2])],
+        path = way_back(s.get("trail") or [], pos, [a.place for a in s.get("actors") or () if self.enemy(a.team)],
                         BACK_SPEED * max(0, left - THREE_LOOKS))
         k["went"] = True
         if path:
-            s["retreat_path"], k["back"], s["went_for"] = list(path), path[::-1] + [pos], (s["asked"][1], tick)
+            s["retreat_path"], k["back"], s["went_for"] = list(path), path[::-1] + [pos], (s["request"].since, tick)
             self.log("t%d back out of their sight, to %s by %d places" % (tick, self.where(path[-1]), len(path)))
 
     def shield(self, seconds, tick, pos, fw):
-        self.s["stops_asked"] = tick
+        self.s["keeps_asked_at"] = tick
         return self.keeps(seconds, tick, pos, fw) or super().shield(seconds, tick, pos, fw)
 
     def fight(self, seconds, tick, pos, fw, *more, **named):
         # (the driver does not ask shield() near the middle of the volume it goes for, where many a request is made)
         s = self.s
-        if s.get("stops_asked") != tick and self.keeps(seconds, tick, pos, fw):
+        if s.get("keeps_asked_at") != tick and self.keeps(seconds, tick, pos, fw):
             if (s.get("fight") or {}).get("on"):
                 self.fight_end(tick, "the game waits to make a checkpoint")
             return True

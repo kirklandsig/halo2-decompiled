@@ -51,7 +51,7 @@
      half, as a Windows one may by up to one tick of its timer.
 
    - port_strict_window lets the test open a console handle.
-     A console write waits up to ten seconds for port_strict_selecting
+     A console write waits up to a minute for port_strict_selecting
      to clear, as if the player has selected text in the window.
      port_strict_lines counts completed writes.
    - A nonzero port_strict_language overrides the user's UI language.
@@ -459,8 +459,8 @@ int __stdcall port_strict_WriteConsoleW(void *window, const unsigned short *text
 	(void)text;
 	(void)reserved;
 	/* (the test clears it in a moment; a caller that waits here itself is
-	   let go after ten seconds, so that its check can fail) */
-	for (waited = 0; port_strict_selecting && waited < 10000; waited += 5)
+	   let go after a minute, so that its check can fail) */
+	for (waited = 0; port_strict_selecting && waited < 60000; waited += 5)
 		SleepEx(5, 0);
 	__atomic_fetch_add(&port_strict_lines, 1, __ATOMIC_SEQ_CST);
 	*written = length;

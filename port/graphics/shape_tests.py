@@ -8,7 +8,7 @@ import shutil
 import test_settings
 from graphics_tools import OUT, ROOT, SOFTWARE_VULKAN_DEVICE, build_test, run_built, run_test_program
 
-LEVELS_SHAPES = 59               # the ways of a level's 24 materials
+LEVELS_SHAPES = 62               # the ways of a level's 24 materials
 # the shapes kept from run to run: the test that draws with the most of them, and the fewest pipelines its draws need
 SHAPES_TEST = "pixel_test.cpp"
 SHAPES_AT_LEAST = 60
@@ -42,8 +42,8 @@ LEVELS_RUNS = (("damage", ["damage", 4000], None), ("headless", ["levels", LEVEL
 # the game's own passes (own_test.cpp): the shapes no material names made before their draws, on a computer's first
 # start and later
 OWN_TEST = "own_test.cpp"
-OWN_PASSES = 137        # all of them, and those drawn on more maps than one
-OWN_USUAL = 38
+OWN_PASSES = 214        # all of them, and those drawn on more maps than one
+OWN_USUAL = 39
 # (a room as large as the list: own_test.cpp's presents fill it with other pipelines, but the game's unused passes stay)
 OWN_RUNS = (("headless", 1, None), ("first", 0, {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_USUAL}),
             ("every", 1, {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_PASSES, "HALO2_PORT_OWN_SHAPES": "2"}),
@@ -53,8 +53,8 @@ OWN_RUNS = (("headless", 1, None), ("first", 0, {"HALO2_PORT_VULKAN_PIPELINES": 
             ("off", 1, {"HALO2_PORT_OWN_SHAPES": "0"}),
             # (a level's shapes not wanted: these have a setting of their own)
             ("alone", 1, {"HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_LEVEL_SHAPES": "0"}))
-OWN_ROOM = 173          # room for all of them, and for some of the file's OWN_FILED
-OWN_FILED = 147
+OWN_FILED = 147         # the other list's shapes (fill_own_list), and a room for all the passes and some of these
+OWN_ROOM = OWN_PASSES + 36
 
 
 def run_shapes_test(objs, log, report):

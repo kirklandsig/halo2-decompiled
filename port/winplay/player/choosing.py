@@ -33,9 +33,9 @@ class Choosing:
         self.distances = {}                     # each wait's box from the unit when first read, for the report
         self.hop = None                         # the note of the wait gone for now
         self.gone = 0                           # new reads of the scripts in a row in which nobody waits for it
-        Choosing.anew(self)
+        Choosing.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.passed, self.left = [], set()      # the waits passed since the last set back; those left alone
 
@@ -49,12 +49,14 @@ class Choosing:
             if wait in tests:
                 return wait
             self.hold["to"], self.hold["why"] = round(second, 1), "script %d no longer waits for volume %d" % wait
-            self._row(second, "the hold on volume %d ends: %s" % (wait[1], self.hold["why"]), None)
+            _, vol = wait
+            self._row(second, "the hold on volume %d ends: %s" % (vol, self.hold["why"]), None)
             self.hold = None
         if self.ways and not self.ways_off:
             for wait in waits:
-                if wait[1] in self.ways["holds"] and wait not in self.held_done and self.waiting(wait) and \
-                        self.ways_here(self.read_box(wait[1]).get("volume count")):
+                _, vol = wait
+                if vol in self.ways["holds"] and wait not in self.held_done and self.waiting(wait) and \
+                        self.ways_here(self.read_box(vol).get("volume count")):
                     return wait
         return None
 
@@ -62,11 +64,14 @@ class Choosing:
         """Every wait that could be gone for now."""
         goals = self.goals()
         if held is not None:
-            return [Wanted(1, held[0], held[1], None)]
+            return [Wanted(1, *held, None)]
         if goals:
             got = [Wanted(1 + self.goal_rank(vol), script, vol, None) for script, vol in self.goal_waits(tests)]
             change = self.goal_change(threads)
-            return got + ([Wanted(1 + change[0], *change[1:])] if change is not None else [])
+            if change is not None:
+                rank, script, vol, row = change
+                got.append(Wanted(1 + rank, script, vol, row))
+            return got
         if tests is None:
             return []                   # (the scripts have not been read)
         got = [Wanted(1, script, vol, None) for script, vol in waits]
@@ -189,6 +194,15 @@ class Choosing:
         size = [round(e, 2) for e in extents]
         self.facts = {"count": box.get("volume count"), "extents": size,
                       "centre to the player": round(flat(r["point"], self.centre), 2)}
+        # The hop, the way to one wait and what came of it. All of it goes to the report, so its names are words:
+        #   script, index, read at      the wait, and when it was chosen
+        #   view at, began              when the player's own view was there, and the walk with it
+        #   nearest, inside at, passed at     how near the unit came, when it was in the box, and when the wait had passed
+        #   extents, distance           the box's size, and how far its middle was
+        #   no way near, out, structure whether no way was near; whether the unit has to be out of the box; the change of the
+        #                               level's structure that it is for
+        #   search, uses, dropped       the notes of its search and of its switches (switches.py), and when it was dropped (doors.py)
+        #   through, through at         the volume it goes on to from the box, and since when (level.py, walking.py)
         self.hop = {"script": c.script, "index": c.volume, "read at": round(second, 1), "view at": None, "began": None,
                     "inside at": None, "passed at": None, "nearest": None, "extents": size,
                     "distance": round(flat(r["unit centre"], self.centre), 2)}

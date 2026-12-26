@@ -24,11 +24,11 @@
    colour but for a texel or for a level) at a place a texel a pixel or another
    power of two further, begun anywhere on a grid of 1/256 or off it, or any
    other step. The other kind is a few triangles weighed through 1/w or not,
-   whose coordinates may lie millions of texels away or be no numbers. One draw
+   whose coordinates may lie millions of texels away or be NaN. One draw
    in four has a depth test, over a buffer that hides blocks of it, and may
    write the depth. Half of the new passes other than glow have a moved read: random mappings,
    coordinates that are the same all over or change along the pass, and now and
-   then one that is no number, so its groups go the longer way. Now and then a
+   then one that is NaN, so its groups go the longer way. Now and then a
    texture's bytes change between two draws, with the wait the device makes;
    and now and then the draw before is made again over new bytes, as the game
    makes its glow in every frame, or over the same ones a little to the side.

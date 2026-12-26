@@ -1,7 +1,9 @@
 """The view outside a fight, the game's pace, and how often the driver looks."""
 import os
 
+from driver.enemies import Actor
 from driver.levels import level3
+from driver.pace import PaceSample
 from tests.common import AHEAD, ORIGIN, Skip, check, facing, fighter, load_drive
 
 
@@ -53,12 +55,12 @@ def view_on_the_floor():
     d.rest(facing(0, 0), 1200)
     assert len(sent) == 6, sent
 
-    d, sent, _ = fighter([(40, 6, 3, (11.0, 0.0, 0.0))])
+    d, sent, _ = fighter([Actor(40, 6, 3, (11.0, 0.0, 0.0))])
     assert not d.quiet(ORIGIN, facing(0, 0), 1000) and not sent
-    d.s["actors"] = [(40, 6, 3, (13.0, 0.0, 0.0)), (41, 2, 2, (3.0, 0.0, 0.0))]
+    d.s["actors"] = [Actor(40, 6, 3, (13.0, 0.0, 0.0)), Actor(41, 2, 2, (3.0, 0.0, 0.0))]
     assert d.quiet(ORIGIN, facing(0, 0), 1010) and pushes(sent)[0][1] < 0.0, sent
     assert not d.quiet(ORIGIN, facing(0, -65), 1030) and len(sent) == 2
-    d.s["actors"] = [(40, 6, 3, (8.0, 0.0, 0.0))]
+    d.s["actors"] = [Actor(40, 6, 3, (8.0, 0.0, 0.0))]
     assert d.quiet(ORIGIN, facing(0, -65), 1040) and pushes(sent)[1][1] > 0.0, sent
     assert not d.quiet(ORIGIN, facing(0, 3), 1060) and "rested" not in d.s
     d.s["goal"], d.s["actors"] = level3.GOALS.index(46), []
@@ -80,13 +82,13 @@ def view_pace():
     estimate. With no usable readings, assume 8 ticks per second."""
     d, _, _ = fighter([])
     assert d.ticks_a_second() == 8.0
-    d.s["pace"] = [(10.0 + k, 1000 + 30 * k) for k in range(6)]
+    d.s["pace_samples"] = [PaceSample(10.0 + k, 1000 + 30 * k) for k in range(6)]
     assert d.ticks_a_second() == 30.0
-    steps = [(10.0 + 0.25 * k, 1000 + 7 * k) for k in range(40)]
+    steps = [PaceSample(10.0 + 0.25 * k, 1000 + 7 * k) for k in range(40)]
     last, tick = steps[-1]
-    d.s["pace"] = steps + [(last + 5.0, tick + 9)]
+    d.s["pace_samples"] = steps + [PaceSample(last + 5.0, tick + 9)]
     assert d.ticks_a_second() < 28.0
-    d.s["pace"] += [(last + 5.0 + 0.25 * k, tick + 9 + 7 * k) for k in range(1, 6)]
+    d.s["pace_samples"] += [PaceSample(last + 5.0 + 0.25 * k, tick + 9 + 7 * k) for k in range(1, 6)]
     assert d.ticks_a_second() == 28.0
 
 
@@ -135,7 +137,7 @@ def sampling_interval():
     for pace, own, want in ((30, 0.12, 1.0 / 3.0), (5, 0.12, 1.0), (60, 0.25, 0.25)):
         d = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
         d.sampler = type("Sampler", (), {"every": own})()
-        d.s["pace"] = [(k * 0.5, int(k * 0.5 * pace)) for k in range(10)]
+        d.s["pace_samples"] = [PaceSample(k * 0.5, int(k * 0.5 * pace)) for k in range(10)]
         d.sample_rate(500)
         assert abs(d.sampler.every - want) < 0.02, (pace, own, d.sampler.every)
     # In a fight, aim for 4 ticks, capped at 0.4 seconds. Use the configured interval until the first pace sample.
@@ -144,6 +146,6 @@ def sampling_interval():
         d.sampler = type("Sampler", (), {"every": 0.12})()
         d.s["fight"] = {"on": True}
         if pace:
-            d.s["pace"] = [(k * 0.5, int(k * 0.5 * pace)) for k in range(10)]
+            d.s["pace_samples"] = [PaceSample(k * 0.5, int(k * 0.5 * pace)) for k in range(10)]
         d.sample_rate(500)
         assert abs(d.sampler.every - want) < 0.02, (pace, d.sampler.every)

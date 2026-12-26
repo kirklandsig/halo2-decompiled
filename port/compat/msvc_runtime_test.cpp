@@ -663,7 +663,7 @@ static void test_mathematics(void)
 	CHECK(fabs(atan2(1.0, -1.0) - 2.356194490192345) < 1e-15 && fabs(atan2(-1.0, -1.0) + 2.356194490192345) < 1e-15);
 	CHECK(atan2(0.0, 1.0) == 0.0 && atan2(1.0, 0.0) > 1.57 && atan2(-1.0, 0.0) < -1.57);
 	{
-		double beyond = acos(1.5), below = log(-1.0);	/* no number, as a library's */
+		double beyond = acos(1.5), below = log(-1.0);	/* NaN, as a library's */
 		CHECK(beyond != beyond && below != below);
 	}
 #if defined(__i386__)

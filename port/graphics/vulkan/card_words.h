@@ -1,5 +1,6 @@
 /* port/graphics/vulkan/card_words.h: compute shaders and a shared buffer for the Vulkan
    backend's pixel conversions on the card.
+   Part of graphics_vulkan.c.
 
    One shader packs depth and stencil into the game's words or extracts depth as floats.
    The other converts between rows and swizzled order (pixel_order.h).
@@ -108,7 +109,7 @@ static int port_vk_words_ready(void)
 	return 1;
 }
 
-/* the buffer, at least bytes long (made anew, after a wait for the host
+/* the buffer, at least bytes long (made again, after a wait for the host
    device, when it is smaller), and the set naming it */
 static int port_vk_words_room(VkDeviceSize bytes)
 {

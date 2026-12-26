@@ -5,6 +5,7 @@
 
    What differs between the hosts, their sockets above all, is in
    online_host_posix.c and online_host_windows.c, behind online_host_system.h.
+   The list of the PC's network cards is kept by online_host_cards.c.
    The headset is in voice_headset.c, and what only tests ask for in
    online_host_lag.c and online_host_trace.c. This file needs C's library and
    POSIX's clock alone, which a Windows build gets from the runtime's host layer
@@ -36,7 +37,7 @@ static unsigned char port_net_address_bytes[4];
 static unsigned int port_net_base = PORT_NET_PORT_BASE_DEFAULT;
 static int port_net_base_error;           /* not 0: the port chooses its base, and none was free */
 static int port_net_base_own_choice;      /* PORT_ONLINE_PORT_BASE was absent or invalid */
-static struct timespec port_net_scanned;  /* the last look at the interfaces (port_net_look) */
+static unsigned int port_net_looked;      /* the number of the last look at the cards (port_net_look) */
 static int port_net_address_missed;       /* no interface held it at the last look */
 static time_t port_net_address_missed_time;   /* and at none since this one */
 static int port_net_address_kept;         /* port_net_keep's */
@@ -218,84 +219,6 @@ static void port_net_read_broadcast_settings(void)
 	port_net_report_unread(&list_said, "PORT_ONLINE_LINK_BASES", unread, "numbers from 0 to 65535");
 }
 
-/* ---- the machine's cards ---- */
-
-static struct port_net_card port_net_cards[PORT_NET_CARDS_MAX];
-static int port_net_card_count = -1;      /* -1: the host did not say, or was not asked yet */
-static unsigned char port_net_way_out[4]; /* the card the system sends to far hosts from; zeros: none was found */
-static struct timespec port_net_cards_looked;
-
-/* asks the host for its cards and for the way out */
-static void port_net_look_at_cards(void)
-{
-	port_net_card_count = port_net_host_cards(port_net_cards, PORT_NET_CARDS_MAX);
-	if (port_net_card_count <= 0 || port_net_host_way_out(port_net_way_out))
-		memset(port_net_way_out, 0, 4);
-	clock_gettime(CLOCK_MONOTONIC, &port_net_cards_looked);
-}
-
-/* Refreshes the list of network cards and the way out for address checks
-   and broadcasts. Asks once a second unless the host failed to give the list. */
-static void port_net_know_cards(void)
-{
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	if (port_net_card_count < 0 || now.tv_sec != port_net_cards_looked.tv_sec)
-		port_net_look_at_cards();
-}
-
-static int port_net_is_zero(const unsigned char *address)
-{
-	return !(address[0] | address[1] | address[2] | address[3]);
-}
-
-void port_net_card_broadcast(struct port_net_card *card, int broadcasts)
-{
-	int k;
-	for (k = 0; k < 4; k++)
-		card->broadcast[k] = broadcasts ? (unsigned char)(card->address[k] | ~card->mask[k]) : 0;
-	/* a network of one or two machines has no such address, and without a
-	   mask there is nothing to work one out from */
-	if (port_net_is_zero(card->mask) || card->mask[3] >= 254)
-		memset(card->broadcast, 0, 4);
-}
-
-int port_net_best_address(unsigned char *address)
-{
-	int i, best = 0;
-	port_net_look_at_cards();
-	for (i = 0; i < port_net_card_count; i++)
-	{
-		const struct port_net_card *card = &port_net_cards[i];
-		int worth = port_net_interface_worth(card->address, !port_net_is_zero(card->broadcast),
-			!memcmp(card->address, port_net_way_out, 4));
-		if (worth > best)
-		{
-			best = worth;
-			memcpy(address, card->address, 4);
-		}
-	}
-	return best ? 0 : -1;
-}
-
-/* the card that holds address, as they were at the last look, or NULL */
-static const struct port_net_card *port_net_card_of(const unsigned char *address)
-{
-	int i;
-	for (i = 0; i < port_net_card_count; i++)
-	{
-		if (!memcmp(port_net_cards[i].address, address, 4))
-			return &port_net_cards[i];
-	}
-	return NULL;
-}
-
-int port_net_holds_address(const unsigned char *address)
-{
-	port_net_look_at_cards();
-	return port_net_card_of(address) != NULL;
-}
-
 /* ---- the machine's name and its other addresses ---- */
 
 static unsigned char port_net_name[PORT_NET_NAME];
@@ -326,27 +249,28 @@ static unsigned long long port_net_hardware_sum(void)
 
 /* the addresses of the other cards, at most PORT_NET_OTHERS; those that
    cannot broadcast come last: a private network's tunnel */
-static void port_net_other_addresses(unsigned char *others)
+static void port_net_other_addresses(const struct port_net_card_list *list, unsigned char *others)
 {
 	int i, broadcasts, count = 0;
 	memset(others, 0, PORT_NET_OTHERS * 4);
 	for (broadcasts = 1; broadcasts >= 0; broadcasts--)
 	{
-		for (i = 0; i < port_net_card_count && count < PORT_NET_OTHERS; i++)
+		for (i = 0; i < list->count && count < PORT_NET_OTHERS; i++)
 		{
-			if (port_net_is_zero(port_net_cards[i].broadcast) != broadcasts && memcmp(port_net_cards[i].address, port_net_address_bytes, 4))
-				memcpy(others + 4 * count++, port_net_cards[i].address, 4);
+			const struct port_net_card *card = &list->cards[i];
+			if (port_net_is_zero(card->broadcast) != broadcasts && memcmp(card->address, port_net_address_bytes, 4))
+				memcpy(others + 4 * count++, card->address, 4);
 		}
 	}
 }
 
 /* whether a card has come with an address that the machine's does not name:
    a VPN that was started after the game. One that went is no matter */
-static int port_net_card_came(void)
+static int port_net_card_came(const struct port_net_card_list *list)
 {
 	unsigned char now[PORT_NET_OTHERS * 4];
 	int i, k;
-	port_net_other_addresses(now);
+	port_net_other_addresses(list, now);
 	for (i = 0; i < PORT_NET_OTHERS && !port_net_is_zero(now + 4 * i); i++)
 	{
 		for (k = 0; k < PORT_NET_OTHERS && memcmp(now + 4 * i, port_net_others + 4 * k, 4); k++)
@@ -379,7 +303,7 @@ static void port_net_take_address(void)
 		/* as a hardware address that was made up says of itself */
 		port_net_name[0] = (unsigned char)((port_net_name[0] & 0xfc) | 2);
 	}
-	port_net_other_addresses(port_net_others);
+	port_net_other_addresses(port_net_newest_cards(), port_net_others);
 }
 
 /* ---- the port base ---- */
@@ -560,7 +484,7 @@ static void port_net_take_given(const char *text)
 	if (!said && !port_net_address_found)
 		fputs("port online: PORT_ONLINE_ADDRESS is no address (four numbers with points between them), so there is no system "
 			"link. Write one of this PC's there, or take the setting out: then the game chooses\n", stderr);
-	else if (!said && parsed[0] != 127 && !port_net_holds_address(parsed))
+	else if (!said && parsed[0] != 127 && !port_net_card_of(port_net_newest_cards(), parsed))
 		fputs("port online: this PC does not have the address that PORT_ONLINE_ADDRESS names now, so the others are not "
 			"found. Write its present one there, or take the setting out: then the game chooses\n", stderr);
 	said = 1;
@@ -587,16 +511,17 @@ void port_net_know_settings(void)
 		port_net_take_given(text);
 	else
 	{
-		port_net_address_found = port_net_best_address(port_net_address_bytes) == 0;
-		clock_gettime(CLOCK_MONOTONIC, &port_net_scanned);
+		const struct port_net_card_list *list = port_net_newest_cards();
+		port_net_address_found = port_net_best_address(list, port_net_address_bytes) == 0;
+		port_net_looked = list->look;
 		port_net_address_missed = 0;
 	}
 	port_net_take_address();
 	port_net_settings_read = 1;
 }
 
-/* the look at the interfaces, once a second (online_host.h): whether the
-   address stays the port's.
+/* the look at the list of the PC's cards, about one a second (online_host.h):
+   whether the address stays the port's.
    - It stays while an interface holds it, and with a session on while any
      interface is up.
    - With none it stays for a while longer. That counts from the first look that
@@ -607,21 +532,27 @@ void port_net_know_settings(void)
    So the game sees the link go down, and stops its transport and starts it
    again: only then does it ask for its own address
    (transport_title_address_update 0x7a9b0). */
-static void port_net_look(time_t now)
+static void port_net_look(void)
 {
+	const struct port_net_card_list *list = port_net_newest_cards();
 	unsigned char other[4];
+	struct timespec now;
+	if (list->look == port_net_looked)
+		return;
+	port_net_looked = list->look;
+	clock_gettime(CLOCK_MONOTONIC, &now);
 	if (!port_net_address_found)
 	{
-		port_net_address_found = port_net_best_address(port_net_address_bytes) == 0;
+		port_net_address_found = port_net_best_address(list, port_net_address_bytes) == 0;
 		port_net_address_missed = 0;
 		port_net_take_address();
 		return;
 	}
-	if (port_net_holds_address(port_net_address_bytes) || (port_net_address_kept && port_net_card_count > 0))
+	if (port_net_card_of(list, port_net_address_bytes) || (port_net_address_kept && list->count > 0))
 	{
 		port_net_address_missed = 0;
-		if (port_net_address_kept || port_net_best_address(other) ||
-			(!memcmp(other, port_net_address_bytes, 4) && !port_net_card_came()))
+		if (port_net_address_kept || port_net_best_address(list, other) ||
+			(!memcmp(other, port_net_address_bytes, 4) && !port_net_card_came(list)))
 			return;
 	}
 	else
@@ -629,9 +560,9 @@ static void port_net_look(time_t now)
 		if (!port_net_address_missed)
 		{
 			port_net_address_missed = 1;
-			port_net_address_missed_time = now;
+			port_net_address_missed_time = now.tv_sec;
 		}
-		if (now - port_net_address_missed_time < (port_net_address_kept ? PORT_NET_ADDRESS_WAIT_KEPT :
+		if (now.tv_sec - port_net_address_missed_time < (port_net_address_kept ? PORT_NET_ADDRESS_WAIT_KEPT :
 			PORT_NET_ADDRESS_WAIT))
 			return;
 	}
@@ -648,15 +579,7 @@ int PORT_NET_CALL port_net_title(unsigned char *address, unsigned int *base)
 	if (!port_net_settings_read)
 		port_net_know_settings();
 	else if (!port_net_address_given)
-	{
-		struct timespec now;
-		clock_gettime(CLOCK_MONOTONIC, &now);
-		if (now.tv_sec != port_net_scanned.tv_sec)
-		{
-			port_net_look(now.tv_sec);
-			port_net_scanned = now;
-		}
-	}
+		port_net_look();
 	if (base)
 		*base = port_net_base;
 	if (address)
@@ -690,21 +613,21 @@ int PORT_NET_CALL port_net_own(unsigned char *name, unsigned char *others)
 /* whether the system has a way of its own to an address, and not the one to
    far hosts. A VPN can give each PC an address alone in its network, and a
    way to each other PC's: those are near, though no card's network holds them */
-static int port_net_has_own_way(const unsigned char *address)
+static int port_net_has_own_way(const struct port_net_card_list *list, const unsigned char *address)
 {
 	unsigned char from[4];
-	return !port_net_host_way_to(address, from) && port_net_card_of(from) && memcmp(from, port_net_way_out, 4);
+	return !port_net_host_way_to(address, from) && port_net_card_of(list, from) && memcmp(from, list->way_out, 4);
 }
 
 int PORT_NET_CALL port_net_place(const unsigned char *address)
 {
+	const struct port_net_card_list *list = port_net_newest_cards();
 	int i, k;
-	port_net_know_cards();
-	if (port_net_card_of(address) || (port_net_address_found && !memcmp(address, port_net_address_bytes, 4) && port_net_address_given))
+	if (port_net_card_of(list, address) || (port_net_address_found && !memcmp(address, port_net_address_bytes, 4) && port_net_address_given))
 		return PORT_NET_PLACE_OWN;
-	for (i = 0; i < port_net_card_count; i++)
+	for (i = 0; i < list->count; i++)
 	{
-		const struct port_net_card *card = &port_net_cards[i];
+		const struct port_net_card *card = &list->cards[i];
 		if (!memcmp(address, card->broadcast, 4))
 			return PORT_NET_PLACE_NOBODY;
 		for (k = 0; k < 4 && !((address[k] ^ card->address[k]) & card->mask[k]); k++)
@@ -719,7 +642,7 @@ int PORT_NET_CALL port_net_place(const unsigned char *address)
 	}
 	if (address[0] == 127 && port_net_address_bytes[0] != 127)
 		return PORT_NET_PLACE_NOBODY;
-	return port_net_has_own_way(address) ? PORT_NET_PLACE_NEAR : PORT_NET_PLACE_FAR;
+	return port_net_has_own_way(list, address) ? PORT_NET_PLACE_NEAR : PORT_NET_PLACE_FAR;
 }
 
 /* the lines of one kind that are still to be written */
@@ -814,6 +737,7 @@ static int port_net_add_ways(struct port_net_way *ways, int count, int room, con
 int PORT_NET_CALL port_net_broadcast(struct port_net_way *ways, int room)
 {
 	static const unsigned char everywhere[4] = { 255, 255, 255, 255 }, this_pc[4] = { 127, 255, 255, 255 };
+	const struct port_net_card_list *list;
 	unsigned char host[4];
 	unsigned int bases[PORT_NET_LINK_BASES_MAX + 2], base;
 	int count = 0, base_count = 0, i, j;
@@ -837,10 +761,10 @@ int PORT_NET_CALL port_net_broadcast(struct port_net_way *ways, int room)
 	}
 	if (host[0] == 127)
 		return port_net_add_ways(ways, 0, room, this_pc, bases, base_count);
-	port_net_know_cards();
-	for (i = 0; i < port_net_card_count; i++)
+	list = port_net_newest_cards();
+	for (i = 0; i < list->count; i++)
 	{
-		const struct port_net_card *card = &port_net_cards[i];
+		const struct port_net_card *card = &list->cards[i];
 		if (!port_net_is_zero(card->broadcast) && (!port_net_address_given || !memcmp(card->address, host, 4)))
 			count = port_net_add_ways(ways, count, room, card->broadcast, bases, base_count);
 	}

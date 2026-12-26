@@ -1,5 +1,5 @@
 /* port/window/window_test_lost.c: for test.py's lost mode, a stand-in for
-   the window library on Linux: the library itself (linked behind this
+   SDL 2, the window library on Linux: the library itself (linked behind this
    file, which answers first), whose renderer can be told to fail to take
    frames, as one does whose graphics device is lost while the screen is
    locked or after the PC slept. */

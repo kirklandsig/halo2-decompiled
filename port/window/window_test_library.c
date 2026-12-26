@@ -1,6 +1,6 @@
 /* port/window/window_test_library.c: checks of the window's common part
    (window.c and the files of window_parts.h) and of its library backend (window_library.c) on Linux with
-   the window library made up here: this program is linked with the port's
+   the window library, SDL 2, made up here: this program is linked with the port's
    own objects of the two, and the linker hands it their calls of the
    loader and of the clock (test.py). So any call of the library can be
    missing or fail at the moment a check needs, the window can be without
@@ -9,8 +9,8 @@
    here as well: the gamepad's state is only kept. Each part runs in a
    process of its own, as the window opens once in a program.
 
-   With no word every check except threads is made, as "PASS <part> <what>" or "FAIL
-   <part> <what>". With the word threads (test.py builds the program a
+   With no argument every check except threads is made, as "PASS <part> <what>" or "FAIL
+   <part> <what>". With the argument threads (test.py builds the program a
    second time for that, with the compiler's race detector and the calls
    renamed by the compiler, as the linker would hand over the detector's
    own too) the window is opened, drawn, read and answered from three
@@ -324,7 +324,8 @@ int main(int argc, char **argv)
 		part_tap, part_loads, part_dark, part_loads_rate, part_loads_without,
 		part_place, part_place_without, part_unplugged, part_unplugged_without,
 		part_display_gone, part_display_gone_without,
-		part_late_mouse, part_placed_pointer, part_capture_fails_once, part_minimised_rest, part_minimised_rest_asked, part_size_while_minimised,
+		part_late_mouse, part_placed_pointer, part_pointer_back, part_capture_fails_once,
+		part_minimised_rest, part_minimised_rest_wayland, part_minimised_rest_asked, part_size_while_minimised,
 		part_scaled, part_scaled_card, part_scaled_processor, part_scaled_surface,
 		part_return_click,
 		part_follow, part_close_level, part_close_twice, part_close_elsewhere, part_close_shared, part_close_loading,

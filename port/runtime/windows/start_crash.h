@@ -13,13 +13,35 @@ const char *__cdecl port_host_code_memory_name(const void *address, unsigned int
 
 /* ---- the crash filter ---- */
 
-/* whether an access violation (its record: what it did at word 5, the address
-   at 6, the instruction's at 3) is the run of a place that holds no code. The
+/* EXCEPTION_RECORD: what happened. For an access violation the words tell what it did
+   (0 read, 1 wrote, 8 ran) and at which address */
+struct port_exception
+{
+	unsigned long code, flags;
+	struct port_exception *before;
+	unsigned long address; /* the instruction's */
+	unsigned long word_count;
+	unsigned long did, place;
+	unsigned long more_words[13];
+};
+typedef char port_exception_size[sizeof(struct port_exception) == 80 &&
+	__builtin_offsetof(struct port_exception, place) == 24 ? 1 : -1];
+
+/* EXCEPTION_POINTERS: what the system gives the filter. The registers are start_places.h's */
+struct port_crash
+{
+	struct port_exception *exception;
+	struct port_registers *registers;
+};
+
+#define PORT_ACCESS_VIOLATION 0xc0000005ul
+
+/* whether an access violation is the run of a place that holds no code. The
    system says so (8) where memory has its no-run mark on; without it, the
    address is the instruction's own */
-static int port_crash_ran(const unsigned long *record)
+static int port_crash_ran(const struct port_exception *exception)
 {
-	return record[5] == 8 || record[6] == record[3];
+	return exception->did == 8 || exception->place == exception->address;
 }
 
 /* the crash report's line, for the exception given and the faulting
@@ -28,29 +50,24 @@ static int port_crash_ran(const unsigned long *record)
    stack pointer itself bad, does not fault again in here. A function of
    its own, so the filter's own frame stays small: after a stack overflow
    a fresh thread writes the line */
-static __attribute__((noinline)) void port_crash_line(void *information, unsigned long stack_limit,
+static __attribute__((noinline)) void port_crash_line(const struct port_crash *crash, unsigned long stack_limit,
 	unsigned long stack_upper)
 {
-	/* EXCEPTION_POINTERS: the record (its code at offset 0, its address
-	   at 12, its word count at 16 and, for an access violation, what it
-	   did at 20 (0 read, 1 wrote, 8 ran) and the address at 24) and the
-	   context (x86: the stack pointer at 0xc4) */
-	unsigned long *record = ((unsigned long **)information)[0];
-	unsigned char *context = ((unsigned char **)information)[1];
-	unsigned long *stack = *(unsigned long **)(context + 0xc4);
+	const struct port_exception *exception = crash->exception;
+	unsigned long *stack = (unsigned long *)crash->registers->esp;
 	unsigned long base = (unsigned long)__ImageBase;
 	char text[600], *at = text;
 	at = port_text(at, "port windows: crash: exception ");
-	at = port_hex(at, record[0]);
+	at = port_hex(at, exception->code);
 	at = port_text(at, " at ");
-	at = port_hex(at, record[3]);
+	at = port_hex(at, exception->address);
 	at = port_text(at, " (image base ");
 	at = port_hex(at, base);
 	at = port_text(at, ")");
-	if (record[0] == 0xc0000005ul && record[4] >= 2)
+	if (exception->code == PORT_ACCESS_VIOLATION && exception->word_count >= 2)
 	{
-		at = port_text(at, port_crash_ran(record) ? "; running " : record[5] ? "; writing " : "; reading ");
-		at = port_hex(at, record[6]);
+		at = port_text(at, port_crash_ran(exception) ? "; running " : exception->did ? "; writing " : "; reading ");
+		at = port_hex(at, exception->place);
 	}
 	/* the callers, most recent first */
 	at = port_callers(at, stack, stack_limit, stack_upper);
@@ -62,11 +79,11 @@ static __attribute__((noinline)) void port_crash_line(void *information, unsigne
 	if (port_host_code_memory_name)
 	{
 		unsigned int offset = 0;
-		const char *name = port_host_code_memory_name((const void *)record[3], &offset);
+		const char *name = port_host_code_memory_name((const void *)exception->address, &offset);
 		if (name)
 		{
 			at = port_text(text, "port windows: the crash is in written code: ");
-			at = port_hex(at, record[3]);
+			at = port_hex(at, exception->address);
 			at = port_text(at, " is byte ");
 			at = port_hex(at, offset);
 			at = port_text(at, " of the block \"");
@@ -92,25 +109,24 @@ static __attribute__((noinline)) void port_crash_line(void *information, unsigne
    words that the line is written and that the places are */
 struct port_crash_report
 {
-	void *information;
+	const struct port_crash *crash;
 	unsigned long thread, stack_limit, stack_upper;
 	int overflow, places;
 	volatile long said, listed;
 };
 
 /* the threads' places at a crash: the thread that crashed first, from
-   the exception's context (x86: the instruction pointer at 0xb8, the
-   stack pointer at 0xc4) */
+   the exception's registers */
 static void port_crash_places(const struct port_crash_report *report)
 {
-	const unsigned char *context = ((unsigned char **)report->information)[1];
+	const struct port_registers *registers = report->crash->registers;
 	struct port_thread_context crashed;
 	crashed.id = report->thread;
-	crashed.eip = *(const unsigned long *)(context + 0xb8);
-	crashed.esp = *(const unsigned long *)(context + 0xc4);
+	crashed.eip = registers->eip;
+	crashed.esp = registers->esp;
 	crashed.stack_low = report->stack_limit;
 	crashed.stack_top = report->stack_upper;
-	/* a request's list being written is let finish (two seconds at most) */
+	/* a request's list that is being written may finish (two seconds at most) */
 	port_places_take(2000);
 	port_threads_places(&crashed, 0);
 }
@@ -161,12 +177,12 @@ static int port_report_there;
    a line of their own. Every function of the game keeps a frame pointer, so
    these are its callers and nothing older, however deep the stack. Most of the
    port's own functions keep none: one that uses the register for something else
-   breaks the way, and without any frame there is no line. STACK_LIMIT and
-   STACK_UPPER as for port_crash_line, CONTEXT with the frame pointer at 0xb4 */
+   breaks the way, and without any frame there is no line. FRAME is that thread's
+   frame pointer, STACK_LIMIT and STACK_UPPER as for port_crash_line */
 #define PORT_REPORT_FRAMES 32
-static void port_crash_frames(const unsigned char *context, unsigned long stack_limit, unsigned long stack_upper)
+static void port_crash_frames(unsigned long frame, unsigned long stack_limit, unsigned long stack_upper)
 {
-	unsigned long frame = *(const unsigned long *)(context + 0xb4), code_start, code_end;
+	unsigned long code_start, code_end;
 	char text[64 + PORT_REPORT_FRAMES * 11], *at = port_text(text, "port windows: the frames at the crash:");
 	int found = 0;
 	port_code_span(&code_start, &code_end);
@@ -195,28 +211,28 @@ static void port_crash_frames(const unsigned char *context, unsigned long stack_
    this line to the player (launch_windows.c looks for its first words). It ends with
    the file to send, where the program's folder has what makes it. STACK_LIMIT
    and STACK_UPPER as for port_crash_line */
-static void port_crash_in_words(void *information, unsigned long stack_limit, unsigned long stack_upper)
+static void port_crash_in_words(const struct port_crash *crash, unsigned long stack_limit, unsigned long stack_upper)
 {
 	static volatile long said;
 	static char text[500];
-	const unsigned long *record = ((unsigned long **)information)[0];
-	const unsigned long stack = *(const unsigned long *)(((unsigned char **)information)[1] + 0xc4);
+	const struct port_exception *exception = crash->exception;
+	const unsigned long stack = crash->registers->esp;
 	char *at = text;
 	const char *words = "a fault";
 	size_t i;
 	if (__atomic_exchange_n(&said, 1, __ATOMIC_SEQ_CST) != 0)
 		return;
-	port_crash_frames(((const unsigned char **)information)[1], stack_limit, stack_upper);
+	port_crash_frames(crash->registers->ebp, stack_limit, stack_upper);
 	for (i = 0; i < sizeof(port_crash_words) / sizeof(port_crash_words[0]); i++)
-		if (port_crash_words[i].code == record[0])
+		if (port_crash_words[i].code == exception->code)
 			words = port_crash_words[i].words;
 	at = port_text(at, "port windows: the program crashed: ");
-	if (record[0] == 0xc0000005ul && record[4] >= 2)
+	if (exception->code == PORT_ACCESS_VIOLATION && exception->word_count >= 2)
 	{
-		const int ran = port_crash_ran(record);
-		at = port_text(at, ran ? "it ran memory that holds no code, at " : record[5] ?
+		const int ran = port_crash_ran(exception);
+		at = port_text(at, ran ? "it ran memory that holds no code, at " : exception->did ?
 			"it wrote to memory it does not have, at " : "it read memory it does not have, at ");
-		at = port_hex(at, record[6]);
+		at = port_hex(at, exception->place);
 		if (ran && stack >= stack_limit && stack <= stack_upper - 4)
 		{
 			/* the place says nothing; who called it is on top of the stack */
@@ -230,11 +246,11 @@ static void port_crash_in_words(void *information, unsigned long stack_limit, un
 	else
 		at = port_text(at, words);
 	at = port_text(at, "; ");
-	at = port_text_whose(at, record[3]);
+	at = port_text_whose(at, exception->address);
 	at = port_text(at, ", exception ");
-	at = port_hex(at, record[0]);
+	at = port_hex(at, exception->code);
 	at = port_text(at, " at ");
-	at = port_hex(at, record[3]);
+	at = port_hex(at, exception->address);
 	at = port_text(at, " (the line \"port windows: crash:\" further up has its callers)");
 	if (port_report_there)
 		at = port_text(at, ". For help send report.txt, which " PORT_REPORT_FILE " beside the program makes");
@@ -254,7 +270,7 @@ static long __stdcall port_crash_report_thread(void *argument)
 	if (report->overflow)
 	{
 		port_log_ready();
-		port_crash_line(report->information, report->stack_limit, report->stack_upper);
+		port_crash_line(report->crash, report->stack_limit, report->stack_upper);
 		__atomic_store_n(&report->said, 1, __ATOMIC_SEQ_CST);
 		port_motors_off();
 	}
@@ -264,7 +280,7 @@ static long __stdcall port_crash_report_thread(void *argument)
 		__atomic_store_n(&report->listed, 1, __ATOMIC_SEQ_CST);
 		port_motors_off();
 	}
-	port_crash_in_words(report->information, report->stack_limit, report->stack_upper);
+	port_crash_in_words(report->crash, report->stack_limit, report->stack_upper);
 	/* should a stream's lock be held, the thread that crashed ends the
 	   process after its wait */
 	_flushall();
@@ -318,7 +334,8 @@ static long __stdcall port_crashed(void *information)
 	   top and its lowest committed address, from the thread information
 	   block (NT_TIB: StackBase at 4, StackLimit at 8) */
 	unsigned long stack_upper, stack_limit, me = port_thread_id(), first = 0;
-	int overflow = **(unsigned long **)information == PORT_STACK_OVERFLOW;
+	const struct port_crash *crash = (const struct port_crash *)information;
+	int overflow = crash->exception->code == PORT_STACK_OVERFLOW;
 	struct port_crash_report report;
 	__asm__ volatile("movl %%fs:4, %0" : "=r"(stack_upper));
 	__asm__ volatile("movl %%fs:8, %0" : "=r"(stack_limit));
@@ -339,7 +356,7 @@ static long __stdcall port_crashed(void *information)
 		if (!overflow)
 		{
 			port_log_ready();
-			port_crash_line(information, stack_limit, stack_upper);
+			port_crash_line(crash, stack_limit, stack_upper);
 		}
 		for (;;)
 			SleepEx(0xfffffffful, 0);
@@ -347,7 +364,7 @@ static long __stdcall port_crashed(void *information)
 	if (!overflow)
 	{
 		port_log_ready();
-		port_crash_line(information, stack_limit, stack_upper);
+		port_crash_line(crash, stack_limit, stack_upper);
 		port_motors_off();
 	}
 	/* the run's last list of threads: this report's, unless the time
@@ -357,10 +374,10 @@ static long __stdcall port_crashed(void *information)
 		__ATOMIC_SEQ_CST);
 	if (!overflow && !report.places)
 	{
-		port_crash_in_words(information, stack_limit, stack_upper);
+		port_crash_in_words(crash, stack_limit, stack_upper);
 		port_end_process(3);
 	}
-	report.information = information;
+	report.crash = crash;
 	report.thread = me;
 	report.stack_limit = stack_limit;
 	report.stack_upper = stack_upper;
@@ -369,9 +386,9 @@ static long __stdcall port_crashed(void *information)
 	report.listed = 0;
 	port_wait_for_crash_report(&report);
 	if (overflow && !__atomic_load_n(&report.said, __ATOMIC_SEQ_CST))
-		port_crash_line(information, stack_limit, stack_upper);
+		port_crash_line(crash, stack_limit, stack_upper);
 	port_motors_off();
-	port_crash_in_words(information, stack_limit, stack_upper);
+	port_crash_in_words(crash, stack_limit, stack_upper);
 	port_end_process(3);
 }
 

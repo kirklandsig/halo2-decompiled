@@ -3,7 +3,9 @@ import math
 import struct
 
 from driver import aim, levels, look, objects, shooting
+from driver.enemies import Actor
 from driver.levels import level7
+from driver.watches import Vitality
 from tests.common import ORIGIN, check, load_drive, walk_of
 from tests.worlds import ToyAim
 
@@ -75,8 +77,8 @@ def on_the_move(**state):
     d = drive.Driver(lambda lines: sent.extend(l.replace("-0.000", "0.000") for l in lines), lambda: "",
                      lambda text: None, [], drive.parse_opts([]))
     d.look, d.now = look.Look(ToyAim.CURVE, ToyAim.THRESHOLD, ToyAim.RAMPS, ToyAim.SPEED), 5.0
-    d.s.update(origin=ORIGIN, fa=0.0, team=1, goal=0, passed=[], view=(0.0, -3.6), rounds=(60, 0), pending=dict(PUSH),
-               actors=[(3, 60, 3, (0.0, 4.0, 0.0), 2, 2.0)])
+    d.s.update(origin=ORIGIN, start_facing=0.0, team=1, goal=0, passed=[], view=(0.0, -3.6), rounds=(60, 0), pending=dict(PUSH),
+               actors=[Actor(3, 60, 3, (0.0, 4.0, 0.0), 2, 2.0)])
     d.s.update(state)
     return d, sent
 
@@ -129,11 +131,11 @@ def no_fire_on_the_move():
     """Not before a jump, in a fight, at one that does not see the unit or at one of its own; nor on a way beside an
     edge, where the feet would follow the view off it."""
     for state in ({"pending": dict(PUSH, careful=True)}, {"fight": {"on": True}},
-                  {"actors": [(3, 60, 3, (0.0, 4.0, 0.0), 0, 2.0)]}, {"actors": [(3, 60, 1, (0.0, 4.0, 0.0), 3, 2.0)]}):
+                  {"actors": [Actor(3, 60, 3, (0.0, 4.0, 0.0), 0, 2.0)]}, {"actors": [Actor(3, 60, 1, (0.0, 4.0, 0.0), 3, 2.0)]}):
         d, sent = on_the_move(**state)
         assert not d.moving(106, ORIGIN) and not sent, (state, sent)
     for name in levels.NO_PASSING_SHOTS:
-        d, sent = on_the_move(level=7, goal=level7.GOALS.index(name), actors=[(3, 60, 4, (0.0, 4.0, 0.0), 2, 2.0)])
+        d, sent = on_the_move(level=7, goal=level7.GOALS.index(name), actors=[Actor(3, 60, 4, (0.0, 4.0, 0.0), 2, 2.0)])
         assert d.goals[d.s["goal"]] == name and not d.moving(106, ORIGIN) and not sent, (name, sent)
         d.s["goal"] = level7.GOALS.index(4030)
         assert d.moving(106, ORIGIN) and sent, name
@@ -162,8 +164,8 @@ def up_to_one_for_a_blow():
     """One at arm's length, nothing left to fire and the shield nearly gone: the feet go up to it for a blow,
     not away from it. With rounds left they do not."""
     for rounds, up in (((0, 0), True), ((60, 0), False)):
-        d, sent = on_the_move(rounds=rounds, pending=None, actors=[(3, 60, 3, (1.4, 0.0, 0.0), 2, 0.7)],
-                              vit_now=(30.0, 70.0, 1.0, 0.1), hit_at=95, trail=[(-3.0, 0.0, 0.0), ORIGIN])
+        d, sent = on_the_move(rounds=rounds, pending=None, actors=[Actor(3, 60, 3, (1.4, 0.0, 0.0), 2, 0.7)],
+                              vitality=Vitality(30.0, 70.0, 1.0, 0.1), hit_at=95, trail=[(-3.0, 0.0, 0.0), ORIGIN])
         f = d.s["fight"] = dict(on=True, since=90, bursts=2, harm=0.0, dry=3, pushes=1, none=0, at_it=0, blows=0,
                                 steps=0, dodges=0)
         d.aim_and_fire(f, 100, ORIGIN, 0.0, -3.6, 1.4, d.s["actors"][0], d.s["actors"])

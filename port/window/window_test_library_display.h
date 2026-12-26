@@ -1,6 +1,7 @@
-/* port/window/window_test_library_display.h: window_test_library.c checks
-   window placement after full screen, display removal, minimising the
-   window, driver selection and what happens when no window is visible. */
+/* port/window/window_test_library_display.h: part of window_test_library.c.
+   Checks window placement after full screen, display removal, minimising the
+   window, driver selection and what happens when no window is visible, with a
+   simulated SDL 2 ("the library"). */
 
 /* a desktop on which the way back puts the window lower by its title bar */
 static void part_place(void)
@@ -139,6 +140,8 @@ static void part_minimised_rest(void)
 	frames(1);
 	check("rest", "the window open: the display is kept from its screen saver", !library.saver);
 	push_focus(0);
+	present();
+	check("rest", "another program's window in front, the game's still seen: kept from it all the same", !library.saver);
 	push_window(7);
 	present();
 	check("rest", "minimised: the display may go to its rest", library.saver);
@@ -146,6 +149,19 @@ static void part_minimised_rest(void)
 	push_focus(1);
 	present();
 	check("rest", "shown again: kept from it again", !library.saver);
+}
+/* a Wayland desktop tells of a minimised window only that it has lost the focus */
+static void part_minimised_rest_wayland(void)
+{
+	driver_name = "wayland";
+	present();
+	frames(1);
+	push_focus(0);
+	present();
+	check("rest", "a Wayland window without the focus: the display may go to its rest", library.saver);
+	push_focus(1);
+	present();
+	check("rest", "the focus back: kept from it again", !library.saver);
 }
 static void part_minimised_rest_asked(void)
 {
@@ -239,6 +255,8 @@ static void part_wayland_not_there(void)
 	wayland(NULL, NULL, "wayland", "[wayland][]", "where that does not start, by the library's own choice");
 	check("wayland", "and its own handlers of the signals stay off at that start too: with them Ctrl+C and the close "
 		"would not end the program", !library.handlers);
+	check("wayland", "and it has the game's name at that start too, for a desktop that shows what keeps the display awake",
+		library.named);
 }
 static void part_wayland_other(void)
 {

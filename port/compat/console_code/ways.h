@@ -1,11 +1,12 @@
 /* Infer how a console function receives arguments and returns a float.
    Try register and stack assignments against the port's results. Keep the
-   highest-scoring assignment and count ties. */
+   highest-scoring assignment and count ties.
+   Part of test.c. */
 
 enum { TRIES = 600, FIRST_TRIES = 50 };
 enum { SAME, NEAR, OTHERWISE, NO_ANSWER }; /* NO_ANSWER: one of the two does not come back */
 
-/* whether both words, as floats, are no numbers */
+/* whether both words, as floats, are NaN */
 static int both_nan(unsigned a, unsigned b)
 {
 	return (a & 0x7fffffff) > 0x7f800000 && (b & 0x7fffffff) > 0x7f800000;

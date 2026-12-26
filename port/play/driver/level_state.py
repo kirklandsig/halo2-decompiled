@@ -6,7 +6,7 @@ import struct
 from driver import watches
 from driver.geometry import box, centre
 from driver.levels import level3, level4
-from driver.watches import four, number, triple
+from driver.watches import number, triple
 
 VOLUMES_MOST = 512          # more than any level has: a count past this is not one
 
@@ -20,19 +20,20 @@ class LevelState:
 
     def device(self, n):
         """How far the device with that script object number has gone, 0 to 1, or None where it is not read."""
-        return self.s.get("dev", {}).get(n)
+        return self.s.get("devices", {}).get(n)
 
     def thread(self, n):
         """What script n last evaluated (threads below), or None when it is not among the scripts kept."""
         return self.s.get("threads", {}).get(n)
 
-    def shield_now(self):
-        """The unit's shield, 1 when full and more when overcharged, 0 where it is not read."""
-        return (self.s.get("vit_now") or (0.0,) * 4)[3]
+    def shield_now(self, unread=0.0):
+        """The unit's shield, 1 when full and more when overcharged, UNREAD where it is not read."""
+        vitality = self.s.get("vitality")
+        return vitality.shield if vitality else unread
 
     def healed(self):
         """Whether the shield is full, or nearly."""
-        return (self.s.get("vit_now") or (0.0,) * 4)[3] >= 0.95
+        return self.shield_now() >= 0.95
 
     def tell_game_state(self, seconds, tick, reads, pos):
         """The game's difficulty and its last checkpoint, to the log when they change."""
@@ -64,19 +65,18 @@ class LevelState:
         and a script as s368. (The later levels' play tells of its scripts itself.)"""
         s = self.s
         try:
-            running = scripts[1] if scripts else None
+            _, running = scripts or (None, None)
             if not running or s.get("later"):
                 return
             seen = s.setdefault("threads", {})
             told = {3: level3.WATCHED_SCRIPTS, 4: level4.WATCHED_SCRIPTS}.get(self.level)
             for thread in running:
-                if told is None or thread[2] in told:
-                    what = ",".join("%s%s" % (frame[0][0], frame[1] if len(frame) > 1 else "")
-                                    for frame in thread[5][:4])
-                    if seen.get(thread[2]) != what:
-                        seen[thread[2]] = what
-                        self.log("t%d script %d now in %s at %s" % (tick, thread[2], what, self.where(pos)))
-            alive = set(thread[2] for thread in running)
+                if told is None or thread.script in told:
+                    what = ",".join("%s%s" % (kind[0], "" if n is None else n) for kind, n in watches.calls_of(thread)[:4])
+                    if seen.get(thread.script) != what:
+                        seen[thread.script] = what
+                        self.log("t%d script %d now in %s at %s" % (tick, thread.script, what, self.where(pos)))
+            alive = set(thread.script for thread in running)
             for n in [n for n in seen if n not in alive]:
                 del seen[n]
                 self.log("t%d script %d has ended" % (tick, n))
@@ -84,19 +84,19 @@ class LevelState:
             pass
 
     def vitality(self, seconds, tick, reads, pos):
-        """The unit's body and shield, in s["vit_now"] as (the most of each, what is left of each as a share)."""
-        s, seen = self.s, self.s.setdefault("ex", {})
-        now, was = four(reads.get(watches.VITALITY)), seen.get("vit")
-        s["vit_now"] = now
-        if now and (was is None or abs(now[2] - was[2]) > 0.005 or abs(now[3] - was[3]) > 0.02):
+        """The unit's body and shield, in s["vitality"] as watches.Vitality."""
+        s, seen = self.s, self.s.setdefault("told", {})
+        now, was = watches.vitality(reads.get(watches.VITALITY)), seen.get("vit")
+        s["vitality"] = now
+        if now and (was is None or abs(now.body - was.body) > 0.005 or abs(now.shield - was.shield) > 0.02):
             self.log("%.1f s t%d: body %.2f of %.2f, shield %.2f of %.2f at %s" % (
-                seconds, tick, now[2], now[0], now[3], now[1], self.where(pos)))
+                seconds, tick, now.body, now.most_body, now.shield, now.most_shield, self.where(pos)))
             seen["vit"] = now
 
     def globals(self, seconds, tick, reads, pos):
         """The scripts' globals, in s["globals"] by number (a boolean: its low byte), and the
         structure that is loaded."""
-        s, seen = self.s, self.s.setdefault("ex", {})
+        s, seen = self.s, self.s.setdefault("told", {})
         was = self.script_global(21)
         read = dict((n, reads.get(watches.global_spec(n))) for n in watches.GLOBALS)
         s["globals"] = dict((n, v & 0xff if isinstance(v, int) else None) for n, v in read.items())
@@ -114,7 +114,7 @@ class LevelState:
 
     def flags(self, tick, reads, pos):
         """The third level's cutscene flags."""
-        seen = self.s.setdefault("ex", {})
+        seen = self.s.setdefault("told", {})
         for n in sorted(watches.FLAGS):
             place = triple(reads.get(watches.FLAGS[n]))
             if place and seen.get("flag%d" % n) != place:
@@ -123,8 +123,8 @@ class LevelState:
                     tick, n, self.where(place), math.dist(place, pos)))
 
     def devices(self, tick, reads, pos):
-        """The devices of the goals, in s["dev"] by number."""
-        s, seen = self.s, self.s.setdefault("ex", {})
+        """The devices of the goals, in s["devices"] by number."""
+        s, seen = self.s, self.s.setdefault("told", {})
         for n in watches.DEVICES_WATCHED:
             _, at, *numbers = watches.device_specs(n)
             place, (power, position) = triple(reads.get(at)), (number(reads.get(w)) for w in numbers)
@@ -132,7 +132,7 @@ class LevelState:
                 seen["dp%d" % n] = place
                 self.log("t%d: device %d at %s, %.2f from the unit" % (tick, n, self.where(place),
                                                                        math.dist(place, pos)))
-            s.setdefault("dev", {})[n] = position if place else None
+            s.setdefault("devices", {})[n] = position if place else None
             shown = tuple(None if v is None else round(v, 1) for v in (power, position))
             if place and seen.get("dv%d" % n) != shown:
                 seen["dv%d" % n] = shown
@@ -141,7 +141,7 @@ class LevelState:
 
     def switches(self, reads):
         """The structure switches: the volumes in which the level goes over from one structure to another."""
-        seen, n = self.s.setdefault("ex", {}), reads.get(watches.SWITCHES)
+        seen, n = self.s.setdefault("told", {}), reads.get(watches.SWITCHES)
         if not isinstance(n, int) or not 0 < n < 64 or seen.get("switches") == n:
             return
         seen["switches"] = n
@@ -184,7 +184,7 @@ class LevelState:
         if have and s.get("kill_said") != now:
             s["kill_said"] = now
             self.log("t%d volumes that kill: %s; on now: %s" % (
-                tick, "; ".join("%d (middle %s, %.1f by %.1f by %.1f)" % ((n, self.where(centre(b))) + tuple(b[4]))
+                tick, "; ".join("%d (middle %s, %.1f by %.1f by %.1f)" % ((n, self.where(centre(b))) + tuple(b.extent))
                                 for n, b in have),
                 ", ".join(str(n) for n, _ in on) or "none"))
         s["kill"] = on

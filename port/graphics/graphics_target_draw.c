@@ -138,7 +138,7 @@ static void port_target_swap(struct port_target_list *one, struct port_target_li
 	*other = list;
 }
 
-/* 1 where some corner's w is not at or past near, a w that is no number among them (port_clip_w's own test,
+/* 1 where some corner's w is not at or past near, a w that is NaN among them (port_clip_w's own test,
    graphics_triangles_cut.c). With no such corner port_clip_near would give the same list back */
 static int port_near_cut_needed(struct port_triangle const *triangles, unsigned count, float near)
 {
@@ -222,7 +222,7 @@ static unsigned port_target_cut_guard(struct port_target_list *triangles, unsign
    A triangle goes where its three corners lie more than a pixel outside the same side of the rectangle. A pixel is
    drawn where its middle lies in the triangle, so neither path has one there, however the corners are rounded. This
    holds for a corner at or behind the eye too: the cuts above leave none with no depth test and on w, and on z both
-   paths draw at the corners' places in the window. A coordinate that is no number rules out neither side on its axis.
+   paths draw at the corners' places in the window. A coordinate that is NaN rules out neither side on its axis.
 
    The list is packed only where about one in eight or more go, since the kept triangles after the first one left
    out are moved. A draw that a visibility test counts keeps its list where all would go, so that the test has its answer.
@@ -358,7 +358,7 @@ static void port_target_bias(struct port_triangle *triangles, unsigned count, st
 		across = ((at[1] - at[0]) * y2 - (at[2] - at[0]) * y1) / twice;
 		down = ((at[2] - at[0]) * x1 - (at[1] - at[0]) * x2) / twice;
 		most = fabsf(across) > fabsf(down) ? fabsf(across) : fabsf(down);
-		/* (no area, or a corner of no number: nothing to draw or no slope) */
+		/* (no area, or a corner of NaN: nothing to draw or no slope) */
 		if (!(most < 1.0e30f))
 			most = 0.0f;
 		for (k = 0; k < 3; k++)
@@ -381,7 +381,7 @@ static void port_target_bias(struct port_triangle *triangles, unsigned count, st
 	}
 }
 
-/* A texture coordinate that is infinite or no number at one corner is none anywhere in the triangle, and each path
+/* A texture coordinate that is infinite or NaN at one corner is NaN anywhere in the triangle, and each path
    would draw something else by accident: the floor under an object, which the texture of the object's shadow darkens,
    black by the one and unchanged by the other.
 
@@ -571,7 +571,7 @@ static int port_places_written(struct port_named_triangles const *named, unsigne
 		return 0;
 	for (i = 0; i < count; i++)
 		port_triangle_of_places(&out->at[i], vertices, named->corners[i]);
-	/* (a coordinate of no number is a matter of the whole triangle, which shares its corners with others) */
+	/* (a coordinate of NaN is a matter of the whole triangle, which shares its corners with others) */
 	if (named->nowhere)
 		port_target_places(out->at, count, pixel);
 	return 1;

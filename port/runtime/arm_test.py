@@ -109,7 +109,7 @@ class ArmTools:
                 Path(word).unlink(missing_ok=True)
         if done.returncode == 0:
             os.replace(program, program + ".arm")
-            Path(program).write_text("#!/bin/sh\nexec %s \"%s.arm\" \"$@\"\n" % (" ".join(self.start), program))
+            Path(program).write_text("#!/bin/sh\nexec %s \"$0.arm\" \"$@\"\n" % " ".join(self.start))
             os.chmod(program, 0o755)
         return done
 

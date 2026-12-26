@@ -62,14 +62,15 @@ class LookTests:
         got = self.read_counts(samples)
         if got is None:
             return
-        second, now = got[0], got[1:]
+        second, g17, g18 = got
+        now = (g17, g18)
         before, self.seen_counts = self.seen_counts, now
         if before is None or now == before:
             return
         # (a count that is lower was set back and counted again)
-        rose = [new - old if new >= old else max(new, 0) for new, old in zip(now, before)]
-        told = {"run second": round(second, 1), "17": now[0], "18": now[1]}
-        for way in ["normal"] * rose[0] + ["inverted"] * rose[1]:
+        normal, inverted = rose = [new - old if new >= old else max(new, 0) for new, old in zip(now, before)]
+        told = {"run second": round(second, 1), "17": g17, "18": g18}
+        for way in ["normal"] * normal + ["inverted"] * inverted:
             self.passes.append(dict(told, way=way, asked="up" if self.asked_way() > 0 else "down"))
             self.answers += 1
         if not any(rose):
@@ -127,7 +128,7 @@ class LookTests:
     def tap_look(self, pad, now, second, samples, r):
         """One tap of the look stick the way the test asks, or none when the view is there."""
         want = self.asked_way()
-        there, word = angles(r[2])[0] * want, "up" if want > 0 else "down"
+        there, word = angles(r.direction)[0] * want, "up" if want > 0 else "down"
         if there >= LOOK_HOLD:
             if not self.holding:
                 self.holding = True
@@ -147,8 +148,8 @@ class LookTests:
     def camera_quiet(self, samples, second):
         """Whether the camera held still before SECOND, by two reads at least."""
         got = self.window(samples, second - max(LOOK_TAP_QUIET * self.pace, 2.0 * self.frame_time), second)
-        return len(got) >= 2 and all(distance(got[0][1], p) < 0.05 and max(abs(a) for a in turn(got[0][2], d)) < LOOK_HELD
-                                     for _, p, d in got)
+        return len(got) >= 2 and all(distance(got[0].point, read.point) < 0.05 and
+                                     max(abs(a) for a in turn(got[0].direction, read.direction)) < LOOK_HELD for read in got)
 
     # ---- what a push did
 
@@ -157,8 +158,8 @@ class LookTests:
         t = self.tap
         if t["ended"] is None:
             made = pad.made_lines.get(t["line"])
-            if made and made[1] >= 1:
-                t["ended"] = second - max(0.0, now - made[0])
+            if made and made.notes >= 1:
+                t["ended"] = second - max(0.0, now - made.at)
             elif second - t["began"] > DEVICE_LOST:
                 t["ended"] = second
             else:
@@ -189,8 +190,8 @@ class LookTests:
 
     def learn_look(self, t, after, row):
         """Which way the stick tilts the view, and by how much a read, from the camera before and AFTER the tap T."""
-        change = angles(after[2])[0] - angles(t["before"][2])[0]
-        moved, turned = distance(t["before"][1], after[1]), abs(turn(t["before"][2], after[2])[1])
+        change = angles(after.direction)[0] - angles(t["before"].direction)[0]
+        moved, turned = distance(t["before"].point, after.point), abs(turn(t["before"].direction, after.direction)[1])
         row.update({"up-down change": round(change, 1), "moved": round(moved, 2), "turned": round(turned, 1)})
         if moved >= LOOK_STILL or abs(change) < LOOK_TAP_MOVED:
             self.unanswered_taps += 1
@@ -207,14 +208,14 @@ class LookTests:
                     "the stick's way %s" % ("inverted" if way else "normal")])
         else:
             self.against = 0
-        if way == self.inverted and abs(angles(after[2])[0]) < 80.0:
+        if way == self.inverted and abs(angles(after.direction)[0]) < 80.0:
             self.look_rate = max(1.0, min(40.0, 0.5 * self.look_rate + 0.5 * abs(change) / t["reads"]))
 
     def judge_turn(self, t, after, row):
         """What a turn between two walk tries did."""
         row["what"] = "a turn right of %d reads between two walk tries" % t["reads"]
         if after is not None:
-            got = turn(t["before"][2], after[2])[1]
+            got = turn(t["before"].direction, after.direction)[1]
             row["turned"] = round(got, 1)
             if abs(got) >= 0.5:
                 if got > 0:
@@ -224,7 +225,7 @@ class LookTests:
 
     def judge_try(self, t, after, row):
         """Whether the player walked."""
-        moved = distance(t["before"][1], after[1]) if after is not None else 0.0
+        moved = distance(t["before"].point, after.point) if after is not None else 0.0
         walked = moved >= WALKED
         row.update({"what": "a walk tried (%d reads)" % t["reads"], "answered": walked, "moved": round(moved, 2)})
         if not walked:

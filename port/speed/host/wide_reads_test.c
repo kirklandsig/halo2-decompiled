@@ -12,7 +12,7 @@
    out; what is told of the bytes written over is what the rasteriser tells:
    that memory's own change, a change anywhere, or, before some draw writes it,
    that draws write it. Its spans walk along rows near each other, as a
-   triangle's do (some jump anywhere, some coordinates are no number or far
+   triangle's do (some jump anywhere, some coordinates are NaN or far
    away), and each goes three ways, in three bands of their own: all four
    parts and the counts must be the same bits. How many spans went the shorter
    way is counted too, by kind, and how many could try it on cube maps. After
@@ -398,7 +398,7 @@ static void test_random_volume(struct port_sampler *s)
 }
 
 /* the places and the levels of eight pixels in a volume, now and then one
-   that is no number or very far */
+   that is NaN or very far */
 TEST_STEPS static void test_random_span(struct port_sampler const *s, TEST_W(vec) in[25], TEST_W(vec) lods[PORT_TEXTURE_STAGES])
 {
 	float from[3], step[3], out = test_next(2) ? 1.0f : 3.0f;
@@ -516,8 +516,8 @@ static void test_new_line(struct test_line *line)
 	line->lod = test_next(3) ? 0.0f : 8.0f * test_part();
 }
 
-/* the next eight pixels of the line, begun anew when FRESH; now and then in
-   the middles of texels, or with one that is no number or very far */
+/* the next eight pixels of the line, begun again when FRESH; now and then in
+   the middles of texels, or with one that is NaN or very far */
 TEST_STEPS static void test_line_span(struct test_line *line, struct port_sampler const *s, int fresh, TEST_W(vec) in[25],
 	TEST_W(vec) lods[PORT_TEXTURE_STAGES])
 {

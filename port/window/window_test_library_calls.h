@@ -1,6 +1,6 @@
 /* port/window/window_test_library_calls.h: part of window_test_library.c.
-   Use the simulated library and clock to check logging, long-running
-   counters, drawing and loading failures, and concurrent window calls. */
+   Checks logging, long-running counters, drawing and loading failures, and
+   concurrent window calls with a simulated clock and a simulated SDL 2 ("the library"). */
 
 /* Send more distinct notes than the window remembers (32 in window.c).
    A repeated note must still appear just once. */

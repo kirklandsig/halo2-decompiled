@@ -1,6 +1,7 @@
 /* port/graphics/vulkan/corners_wide.h: write a triangle's three corners and record to the buffer
    using SSE, 160 floats in all. host/wide_test.c checks that every float the shader uses
    matches port_vk_record_one (corners.h) bit for bit.
+   Part of graphics_vulkan.c.
 
    - Use one lane per corner for positions. Compute the area in double precision so the products
      of step differences (each difference below 2^25) and their difference are exact.
@@ -202,6 +203,7 @@ struct port_vk_wide
 	__m128i step_x, step_y;       /* the same in the rasteriser's steps */
 	__m128 over;                  /* one over each w, and over the size of the area in steps */
 	float area_sign;
+	float corners_z;              /* the corners' z on the card (port_vk_one_corners_z) */
 	/* the planes' shared numbers, each in all four lanes: the edges (of corners 0 and 1, and of 2 and 0), one over
 	   the denominator, one over each corner's w */
 	__m128 dx01, dx20, dy01, dy20, inverse, over_w[3];
@@ -264,7 +266,7 @@ PORT_VK_WIDE void port_vk_wide_edges(struct port_vk_wide *t)
 	t->over_w[2] = PORT_VK_SPLAT(t->over, 2);
 }
 
-/* a stage's planes (port_vk_planes_four's steps), straight to the record. The lanes set where one is not a number */
+/* a stage's planes (port_vk_planes_four's steps), straight to the record. The lanes set where one is NaN */
 PORT_VK_WIDE __m128 port_vk_wide_stage(struct port_vk_corners const *from, struct port_vk_wide const *t, DWORD stage,
 	float *to)
 {
@@ -287,13 +289,15 @@ PORT_VK_WIDE __m128 port_vk_wide_stage(struct port_vk_corners const *from, struc
 /* Write the triangle's record. The main plane holds 1/w for texture planes or depth on w,
    otherwise z for depth on z, otherwise zeros. tail packs the fifth plane value with the
    first corner's float offset, the perspective flag and the signed reciprocal of the area.
+   Set t->corners_z too, which follows from that plane.
    Return 0 if the 1/w or texture plane calculations produce a NaN. */
 PORT_VK_WIDE int port_vk_wide_record(struct port_vk_recording const *draw, struct port_vk_corners const *from,
-	struct port_vk_wide const *t, float first_corner, float *record)
+	struct port_vk_wide *t, float first_corner, float *record)
 {
 	__m128 plane = _mm_setzero_ps(), z_place = plane, bad = plane;
 	__m128 tail = _mm_setr_ps(0.0f, first_corner, 1.0f, _mm_cvtss_f32(PORT_VK_SPLAT(t->over, 3)) * t->area_sign);
 	DWORD stage;
+	t->corners_z = 0.5f;
 	if (draw->make || draw->pixel->depth == 2)
 	{
 		__m128 const da01 = _mm_sub_ss(t->over_w[0], t->over_w[1]), da20 = _mm_sub_ss(t->over_w[2], t->over_w[0]);
@@ -302,6 +306,12 @@ PORT_VK_WIDE int port_vk_wide_record(struct port_vk_recording const *draw, struc
 		plane = _mm_movelh_ps(_mm_unpacklo_ps(t->over_w[0], q1), _mm_unpacklo_ps(q2, t->fx));
 		bad = _mm_cmpunord_ps(plane, plane);
 		tail = _mm_move_ss(tail, t->fy);
+		if (draw->pixel->depth == 2)
+		{
+			float const over[3] = { _mm_cvtss_f32(t->over_w[0]), _mm_cvtss_f32(q1), _mm_cvtss_f32(q2) };
+			t->corners_z = port_vk_nearest(over, _mm_cvtss_f32(t->dx01), _mm_cvtss_f32(t->dy01), _mm_cvtss_f32(t->dx20),
+				_mm_cvtss_f32(t->dy20), draw->pixel->depth_offset ? draw->pixel->depth_offset_units : 0.0f);
+		}
 	}
 	if (draw->pixel->depth != 2 && draw->shape_depth == 1)
 	{
@@ -364,7 +374,7 @@ PORT_VK_WIDE void port_vk_wide_corners(struct port_vk_corners const *from, struc
 	__m128 const sx = _mm_cvtepi32_ps(t->step_x), sy = _mm_cvtepi32_ps(t->step_y);
 	__m128 x = _mm_mul_ps(_mm_mul_ps(_mm_add_ps(_mm_mul_ps(sx, step), half), scale), w);
 	__m128 y = _mm_mul_ps(_mm_mul_ps(_mm_add_ps(_mm_mul_ps(sy, step), half), scale), w);
-	__m128 z = _mm_mul_ps(half, w), last = w;
+	__m128 z = _mm_mul_ps(_mm_set1_ps(t->corners_z), w), last = w;
 	__m128 fog = from->fog, over = t->over, place_x = sx, place_y = sy;
 	__m128 place[3], rest[3];
 	int i;

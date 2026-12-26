@@ -36,7 +36,7 @@ class Aim:
         self.rule, self.rule_at = None, None        # the rule, and when it was read
         self.tracked = False                        # whether steps of the aim may still wait in the script
         self.look_lag = LOOK_LAG                    # seconds from the aim's steps to their making, learnt
-        self.tracks = [0, 0, 0, 0.0]                # its samples, those on the enemy, those that call for fire, the seconds
+        self.tracks, self.tracked_for = [0, 0, 0], 0.0     # its samples, those on the enemy, those that call for fire; the seconds
         # what may need letting go after a push: the trigger, the move stick
         self.trigger_may_be_on, self.left_on = False, False
         self.threw_at = None                        # when a grenade was last thrown
@@ -136,21 +136,21 @@ class Aim:
         self.tracked = self.trigger_may_be_on = True
         f["aim"] = {"at": now, "v": v, "long": long, "view": (yaw, pitch), "more": more, "held": held,
                     "near": max(abs(e) for e in wants) <= LOOK_CONE,
-                    "lines": tuple(n for n, q in zip(made, steps) if q[0] == "stick" and q[1][0] == "right")}
+                    "lines": tuple(n for n, (action, words, *_) in zip(made, steps) if action == "stick" and words[0] == "right")}
         if last is not None:
-            self.tracks[3] += min(1.0, now - last["at"])
+            self.tracked_for += min(1.0, now - last["at"])
         self.note_aim(second, r, s, (side, up), on, firing)
         return True
 
     def enemy_speed(self, o):
         """How fast the enemy O moves, from its last places."""
         f, at = self.fight, self.vital_at
-        last, speed = f.get("seen at"), f.get("speed", (0.0, 0.0, 0.0))
-        if last is None or last[0] != o["index"]:
+        (index, seen, place), speed = f.get("seen at") or (None, None, None), f.get("speed", (0.0, 0.0, 0.0))
+        if index != o["index"]:
             speed, f["seen at"] = (0.0, 0.0, 0.0), (o["index"], at, o["at"])
-        elif at > last[1]:
-            step = [(a - b) / (at - last[1]) for a, b in zip(o["at"], last[2])]
-            if at - last[1] <= 1.0 and max(abs(x) for x in step) < ENEMY_FAST:
+        elif at > seen:
+            step = [(a - b) / (at - seen) for a, b in zip(o["at"], place)]
+            if at - seen <= 1.0 and max(abs(x) for x in step) < ENEMY_FAST:
                 speed = tuple(0.5 * a + 0.5 * b for a, b in zip(speed, step))
             f["seen at"] = (o["index"], at, o["at"])
         f["speed"] = speed
@@ -163,12 +163,13 @@ class Aim:
         begun, ended = (made.get(n) for n in last["lines"])
         if begun is not None and not last.get("told"):
             last["told"] = True
-            self.look_lag = 0.9 * self.look_lag + 0.1 * min(0.5, max(0.0, begun[0] - last["at"]))
-        begins = (begun[0] if begun is not None else last["at"] + self.look_lag) + frame
-        ends = ended[0] + frame if ended is not None else begins + last["long"]
+            self.look_lag = 0.9 * self.look_lag + 0.1 * min(0.5, max(0.0, begun.at - last["at"]))
+        begins = (begun.at if begun is not None else last["at"] + self.look_lag) + frame
+        ends = ended.at + frame if ended is not None else begins + last["long"]
         left = min(ends, now + self.look_lag + frame) - max(begins, seen)
         ran = min(seen, ends) - begins
-        for k, went in enumerate((off(last["view"][0], view[0]), view[1] - last["view"][1])):
+        (yaw_then, pitch_then), (yaw, pitch) = last["view"], view
+        for k, went in enumerate((off(yaw_then, yaw), pitch - pitch_then)):
             v = last["v"][k]
             if not v:
                 continue
@@ -230,7 +231,8 @@ class Aim:
             self.tracks[k] += one
         if second - f.get("aim told", -1e9) >= LOOK_TOLD:
             f["aim told"] = second
+            reads, on_it, _ = n
             self._row(second, "the fight, the view kept on an enemy %.2f away (body %.2f, shield %.2f; %.1f and %.1f degrees "
                               "off; on it at %d of %d reads)%s" % (
-                                  (o["distance"], o["body"], o["shield"]) + off_it + (n[1], n[0]) + (
+                                  (o["distance"], o["body"], o["shield"]) + off_it + (on_it, reads) + (
                                       ", backing away" if s.keep else "",)), r)

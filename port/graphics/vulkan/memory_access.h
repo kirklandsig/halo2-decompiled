@@ -1,7 +1,8 @@
 /* port/graphics/vulkan/memory_access.h: brings memory up to date before the game or the software
    path reads or writes it, copying back newer pixels and carried bytes. It names the depth format
    for the log and records which texture reads and clears require copies for the notes. At present
-   time the optional check compares a target's image with memory. */
+   time the optional check compares a target's image with memory.
+   Part of graphics_vulkan.c. */
 
 /* the depth buffer's format, for the log */
 char const *port_vulkan_depth_format_name(void)

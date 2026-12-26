@@ -3,6 +3,7 @@ waits for by their number, and which change of them the unit goes for."""
 
 from winplay import memory, player_report
 from winplay.player import scripts_read, structures, waits
+from winplay.script_threads import LevelThread
 from winplay.tests.support import check
 from winplay.tests.level_worlds import StructureWorld, level_world_run, still_answer
 
@@ -133,7 +134,7 @@ class WaveWorld(StructureWorld):
 
 @check
 def level_row_back():
-    """The row of the structure table that leads back to a structure the answer left is let be while the scripts first seen
+    """The row of the structure table that leads back to a structure the answer left is left alone while the scripts first seen
     since then wait at a volume, and gone for once they wait on the index themselves. A script of the level before, read at a
     volume's wait as that level ended, does not keep it shut."""
     boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 20: ((6.0, 3.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff),
@@ -157,7 +158,7 @@ def level_row_back_from_save():
         """The volumes gone for with the structure index at INDEX, a table of one ROW and a script that WANTS an index."""
         lv.structure_now, lv.structure_rows = lambda: index, lambda: [dict(zip(("row", "volume", "from", "to"), row))]
         waits_on = ("call", 13, None, [("call", 510, None, []), ("value", 5, wants)])
-        return [x[1] for x in lv.structure_waits([(0x00830000, 387, 13, waits_on, 0, [13, 21, 0])], 900.0)]
+        return [x[1] for x in lv.structure_waits([LevelThread(0x00830000, 387, 13, waits_on, 0, [13, 21, 0])], 900.0)]
     lv = still_answer()
     lv.resumed, lv.frame = True, ((0.0, 0.0, 0.0), 0.0)
     lv.ways = {"level": None, "file": "stand-in", "ways": {21: [[3.0, 5.0, 0.0], [3.0, 7.0, 0.0]]}}

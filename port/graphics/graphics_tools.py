@@ -81,9 +81,17 @@ def processor_seconds(process):
     return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
 
 
+def no_card_limit(env):
+    """The environment without the backend's limit on a wait for the card (HALO2_PORT_VULKAN_WAIT), where a test does not make
+    a card hang or name a limit itself. The processor draws in these tests, and a busy PC can take longer than the limit over
+    one frame: the backend then gives the card up, and a test that reads the frame gets the picture before it."""
+    return env if "WATCH_HANG" in env else dict({"HALO2_PORT_VULKAN_WAIT": "0"}, **env)
+
+
 def run_test_program(command, env, most=PROCESSOR_SECONDS, still=STILL_SECONDS):
     """Run a test program. Return its output, its error output and its exit status, or "timeout" for a program that was
     stopped at one of the limits above. Without /proc the clock limits it instead."""
+    env = no_card_limit(env)
     with subprocess.Popen([str(word) for word in command], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                           text=True, errors="replace", env=env) as program:
         started = moved_at = time.monotonic()

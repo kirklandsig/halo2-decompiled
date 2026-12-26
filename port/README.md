@@ -14,6 +14,7 @@ what it leaves out, under the terms of the [LICENSE](../LICENSE).
 | know why something fails | [When something fails](docs/trouble.md) |
 | change the code | [First steps for work](#first-steps-for-work) |
 | understand how it works | [How the pieces fit together](#how-the-pieces-fit-together) |
+| use it for another game | [For another game of the same console](docs/another_game.md): it needs that game's source |
 
 ## What works today
 
@@ -150,6 +151,7 @@ Each folder's README is short and lists its pages by subject. These concern the 
 | [Map packs](docs/map_packs.md) | how to add your own, and what the log says of them |
 | [When something fails](docs/trouble.md) | what you see and what it is, exit statuses, virus scanners |
 | [The tests](docs/tests.md) | the main test commands for each folder |
+| [For another game of the same console](docs/another_game.md) | what it needs, and which files know this game |
 | [What only a Windows PC can show](docs/windows_by_hand.md) | what `check-pc.exe` looks at, and [what a person looks at](docs/windows_by_hand.md#what-a-person-looks-at) |
 | [The compiler](compat/docs/compiler.md) | which compiler, each flag and why, what other compilers do |
 | [The C library](compat/docs/c_library.md) | [the host's C library](compat/docs/c_library.md#the-hosts-c-library), [host differences](compat/docs/c_library.md#host-differences), the clock |
@@ -216,7 +218,8 @@ also lists the environment variables for tests and finding faults.
 ## How to help
 
 Play it, try what stands under [What a person looks at](docs/windows_by_hand.md#what-a-person-looks-at), and tell
-[the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316). For code,
+[the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316). For a port of another game see
+[For another game of the same console](docs/another_game.md). For code,
 [CONTRIBUTING.md](../CONTRIBUTING.md) says how a change is sent, and these rules hold in `port/`:
 
 - **Keep the matching build intact.** Change `src/` or `include/` only where the game would not run or would give a

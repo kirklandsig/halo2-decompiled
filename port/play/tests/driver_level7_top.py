@@ -4,13 +4,15 @@ import math
 import struct
 
 from driver import geometry, levels, watches
+from driver.enemies import Actor
 from driver.levels import level6, level7, level7_top
 from driver.levels.level7_top import HANGS_BY, TOP_MIDDLE
+from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, Waits, a_driver, check
 
 NORTH = (0.0, 1.0, 0.0)
 SOUTH_END, EAST_PART = (-0.6, -13.4, 93.65), (13.0, 7.3, 93.65)
-AFTER_TWO = ((0.989, 0.003, 0.150), (-0.016, 0.996, 0.086), (-0.150, -0.087, 0.985)), HANGS_BY     # how the floor hangs
+AFTER_TWO = geometry.Axes((0.989, 0.003, 0.150), (-0.016, 0.996, 0.086), (-0.150, -0.087, 0.985), HANGS_BY)     # how the floor hangs
 
 
 class Objects:
@@ -108,7 +110,7 @@ def objects_are_found_by_number():
 @check
 def floor_that_swings():
     """The walk over it from the south to the last part in the east, as it lies at first and after two cuts: in steps of
-    14 ticks at the most, each to a place that is floor where the floor now is, and with no jump at what blocks one."""
+    14 ticks at most, each to a place that is floor where the floor now is, and with no jump at what blocks one."""
     for swings in (False, True):
         d, _, logs = a_driver()
         d.begin_level(1.0, 100, ORIGIN, "cut7", "a check")
@@ -138,7 +140,7 @@ def floor_that_swings():
         assert tick < 9000 and len(steps) > 15 and max(ticks for _, ticks in steps) <= 14, (swings, tick, at, steps)
         assert not any("under or over" in l for l in logs), logs
         d.reset_walk()
-        d.s.update(hint_fail=1, hint_i=1)
+        d.s.update(known_fails=1, known_point=1)
         jumps.clear()
         d.walk_web("part 378", d.swung((0.0, -14.95, 94.3)), 1.3, 1.0, tick + 100, at, NORTH)
         assert not any(jumps), jumps
@@ -155,11 +157,11 @@ def blade_is_fetched_and_a_part_is_struck():
     turn; none while the floor swings, nor while the part is proof against harm, nor once it is cut."""
     objects, mark = Objects((93, 0x100, 0), (378, 0x101, 1)), (0.0, -15.0, 94.5)
     objects.set(0, 93, mark, 0.0)
-    w = Top("cut7", objects, globals={3: 0, 30: 0, 36: 0}, dev={372: 0.5})
+    w = Top("cut7", objects, globals={3: 0, 30: 0, 36: 0}, devices={372: 0.5})
     d, reads = w.d, w.reads
     d.cut7(1.0, 600, reads, (0.0, 0.5, 60.0), NORTH)
     assert w.rested.pop() and not w.walked
-    d.s["dev"] = {372: 1.0}
+    d.s["devices"] = {372: 1.0}
     for n in range(8):
         d.cut7(1.0, 700 + 20 * n, reads, TOP_MIDDLE, NORTH)
     assert set(w.walked) == {"a blade"} and not w.lines_sent, (w.walked, w.lines_sent)
@@ -189,12 +191,12 @@ def blade_is_fetched_and_a_part_is_struck():
 @check
 def crew_is_awaited():
     """Before the first cut the unit stays in the middle, or goes back there, while one of the crew is about; for 900
-    ticks at the most, and again after a set back or at another place."""
+    ticks at most, and again after a set back or at another place."""
     w = Top("cut7", Objects())
     for tick, x, crew, stays in ((1000, 0.0, 5.0, True), (1100, 2.5, 5.0, True), (1200, 0.0, 32.0, False),
                                  (1950, 0.0, 5.0, False), (900, 0.0, 5.0, True)):
         w.walked.clear()
-        w.d.s["actors"] = [(7, 68, 4, (x + crew, 0.5, 92.1), 3, 1.0)]
+        w.d.s["actors"] = [Actor(7, 68, 4, (x + crew, 0.5, 92.1), 3, 1.0)]
         assert w.d.awaits_crew("the middle", TOP_MIDDLE, 1.0, tick, (x, 0.5, 92.1), NORTH) == stays == bool(w.walked)
         assert bool(w.rested) == (stays and not x), (tick, w.rested)
         w.rested.clear()
@@ -206,20 +208,20 @@ def blows_at_the_crew():
     blow at one farther off or on another level, for the blow carries the unit to its mark. A gun is changed for
     the blade first, and the blade for the gun, if more than two rounds are left, where the blow would carry the
     unit over an edge."""
-    w, at = Waits("cut7", vit_now=(1, 1, 1.0, 0.5)), (0.0, 0.5, 92.1)
+    w, at = Waits("cut7", vitality=Vitality(1, 1, 1.0, 0.5)), (0.0, 0.5, 92.1)
     w.slow_look(looks=1)
     for place in ((1.5, 0.5, 94.6), (3.0, 0.5, 92.1), (1.5, 0.5, 91.3)):
-        w.d.s["actors"] = [(7, 68, 4, place, 3, 1.0)]
+        w.d.s["actors"] = [Actor(7, 68, 4, place, 3, 1.0)]
         assert not w.d.strike(2000, at, NORTH, True) and not w.looks, place
-    w.d.s["actors"] = [(6, 69, 5, (0.5, 0.5, 94.0), 3, 1.0), (7, 68, 4, (1.5, 0.5, 92.2), 3, 1.0),
-                       (8, 68, 4, (-1.9, 0.5, 92.1), 3, 1.0)]
+    w.d.s["actors"] = [Actor(6, 69, 5, (0.5, 0.5, 94.0), 3, 1.0), Actor(7, 68, 4, (1.5, 0.5, 92.2), 3, 1.0),
+                       Actor(8, 68, 4, (-1.9, 0.5, 92.1), 3, 1.0)]
     turned = []
     w.d.look_to = lambda place, *_: turned.append(place[:2]) or len(turned) == 1
     for tick, pulls in ((2000, 0), (2004, 1), (2008, 1), (2032, 1), (2036, 2)):
         assert w.d.strike(tick, at, NORTH, True) and w.presses("right-trigger") == pulls, (tick, w.lines_sent)
     assert set(turned) == {(1.5, 0.5)} and w.d.s["cutting"] == 2036, turned
     assert w.d.strike(2040, at, NORTH, False) and "y-button" in w.lines_sent[-1], w.lines_sent
-    neck, narrow = (0.0, 6.3, 92.1), [(7, 68, 4, (1.3, 6.3, 92.1), 3, 1.0)]
+    neck, narrow = (0.0, 6.3, 92.1), [Actor(7, 68, 4, (1.3, 6.3, 92.1), 3, 1.0)]
     for rounds, blade, press in (((0, 80), True, "y-button"), ((80, 0), False, "right-trigger 24t"),
                                  ((0, 0), True, "right-trigger 6t"), ((0, 0), False, "y-button")):
         w.d.s.update(actors=narrow, rounds=rounds, swapped=0, struck7=0)
@@ -228,20 +230,20 @@ def blows_at_the_crew():
     w.d.look_to = lambda *a: mosts.append(a[-1]) or True
     for what in ("a blow with the blade", "shots"):
         for far in (0.4, 1.9):
-            w.d.pull_at((7, 68, 4, (far, 0.5, 92.1), 3, 1.0), what, 3100, at, NORTH)
+            w.d.pull_at(Actor(7, 68, 4, (far, 0.5, 92.1), 3, 1.0), what, 3100, at, NORTH)
     assert 35.0 < mosts[0] <= 40.0 and mosts[1:] == [14.0] * 3, mosts           # (how far off it may still look)
 
 
 @check
 def landing_is_cleared():
-    """Under the core those near that see the unit are shot at from where it stands, 600 ticks at the most; nobody who
+    """Under the core those near that see the unit are shot at from where it stands, 600 ticks at most; nobody who
     does not, nor one farther off, nor with a blade or an empty gun in the hand."""
     at = (0.1, 12.9, 15.0)
     for y, sight, rounds, weapon, tick, shoots in ((9.9, 3, 60, 1, 2000, True), (9.9, 3, 60, 1, 2650, False),
                                                    (9.9, 0, 60, 1, 2000, False), (7.9, 3, 60, 1, 2000, False),
                                                    (9.9, 3, 0, 1, 2000, False), (9.9, 3, 60, 2, 2000, False)):
-        w = Waits(4050, vit_now=(1, 1, 1.0, 0.5), rounds=(rounds, 0), weapon=weapon, blades=[2], landing7=1990,
-                  actors=[(7, 89, 4, (0.1, y, 15.0), sight, 1.0)])
+        w = Waits(4050, vitality=Vitality(1, 1, 1.0, 0.5), rounds=(rounds, 0), weapon=weapon, blades=[2], landing7=1990,
+                  actors=[Actor(7, 89, 4, (0.1, y, 15.0), sight, 1.0)])
         w.slow_look(looks=0)
         assert w.d.clears_landing(tick, at, NORTH) == shoots == bool(w.presses("right-trigger")), (y, sight, tick)
 
@@ -253,11 +255,11 @@ def parts_come_before_all_else():
     d, calls = Waits("cut7").d, []
     for name in ("cut7", "restored", "shield", "fight"):
         setattr(d, name, lambda *_, name=name: calls.append(name) or True)
-    d.s.update(passed=[("ride7", 1900)], max_tick=2040, restored={"tick": 2030, "n": 3}, vit_now=(1, 1, 1.0, 0.5))
+    d.s.update(passed=[("ride7", 1900)], max_tick=2040, restored={"tick": 2030, "n": 3}, vitality=Vitality(1, 1, 1.0, 0.5))
     d.play(9.0, 2044, {watches.VOLUMES: level7.VOLUMES}, None, (0.0, 0.5, 92.1), NORTH)
     assert calls == ["cut7"], calls
     for goal, stands in (("core8", False), (4053, True)):
-        d = Waits(goal, restored={"tick": 3000, "n": 2}, fw_seen=NORTH).d
+        d = Waits(goal, restored={"tick": 3000, "n": 2}, facing=NORTH).d
         assert d.restored(9.0, 3010, ORIGIN) is stands and ("restored" in d.s) is stands, goal
 
 
@@ -267,16 +269,16 @@ def down_from_the_top_floor():
     The floor hangs lower after the third cut, which does not count as a descent. The unit strikes nearby enemies
     first and waits for the others at the last stand."""
     objects = Objects((93, 0x100, 0), (378, 0x101, 1), (5, 0x102, 1))
-    w = Top("down7", objects, globals={3: 1}, dev={372: 1.0})
+    w = Top("down7", objects, globals={3: 1}, devices={372: 1.0})
     plate = level7.CORE_LIFT[:2]
     w.d.down7(1.0, 1500, w.reads, (8.0, 6.0, 93.65), NORTH)
     assert w.walked[-1] == "the plate" and not w.lines_sent
     w.walked.clear()
     w.d.s.update(blades=[0x50003], weapon=0x50003)
-    w.d.s["actors"] = [(7, 70, 4, (8.6, 6.0, 93.65), 3, 1.0)]
+    w.d.s["actors"] = [Actor(7, 70, 4, (8.6, 6.0, 93.65), 3, 1.0)]
     w.d.down7(1.0, 1540, w.reads, (8.0, 6.0, 93.65), NORTH)
     assert w.presses("press right-trigger") == 1 and not w.walked, (w.lines_sent, w.walked)
-    w.d.s.update(actors=[(7, 70, 4, (-8.0, 6.0, 93.65), 3, 1.0)], stand7=level7_top.STANDS[380][0])
+    w.d.s.update(actors=[Actor(7, 70, 4, (-8.0, 6.0, 93.65), 3, 1.0)], stand7=level7_top.STANDS[380][0])
     w.d.down7(1.0, 1550, w.reads, (8.0, 6.0, 93.65), NORTH)
     assert w.walked.pop() == "the last stand" and not w.walked
     w.d.s["actors"] = []
@@ -303,7 +305,7 @@ def down_from_the_top_floor():
 def core_once_more():
     """The unit crosses the core to its north door even with enemies there. It takes the drop from the brink
     and presses A to skip the scene that takes it out of the vehicle and into the hall."""
-    w = Waits("core8", threads={278: "f1"}, actors=[(5, 0, 6, (3.0, 3.0, 25.0), 2, 1.0)])
+    w = Waits("core8", threads={278: "f1"}, actors=[Actor(5, 0, 6, (3.0, 3.0, 25.0), 2, 1.0)])
     pushed = []
     w.d.push, w.d.hunt = lambda pos, fw, to, *_, **__: pushed.append(to), lambda *_: False
     assert w.stands("core8", (-4.4, 0.4, 25.0), 2000)
@@ -340,7 +342,7 @@ def down_the_cores_ramp():
             off = off or (here if low else None)
             here = (x, y, 24.7 if low else 28.65 + (min(max(y, 6.05), 6.9) - 6.05) / 0.85 * 1.35)
         else:                                           # (the view first: turned here as the push asks)
-            i = d.s.get("hint_i", 9)
+            i = d.s.get("known_point", 9)
             to = lead[i] if i < len(lead) else level7.CORE_INSIDE
             way = geometry.heading(here, to)
             facing = (math.cos(way), math.sin(way), 0.0)
@@ -373,7 +375,7 @@ def flight_of_the_seventh_level():
     d.begin_level(1.0, 100, ORIGIN, "scene7", "a check")
     sent = []
     d.send_timed = lambda lines, *_: sent.extend(l for _, l in lines)
-    d.s.update(seat={"handle": 9, "seat": 0}, view=(0.0, 0.0), fw_seen=AHEAD, globals={})
+    d.s.update(seat={"handle": 9, "seat": 0}, view=(0.0, 0.0), facing=AHEAD, globals={})
     at = (-0.5, -18.2, 12.0)
     for k in range(400):
         d.fly(1.0, 6000 + 10 * k, at)
@@ -415,7 +417,7 @@ def last_room():
     w.d.hunt = lambda *_: False
     for tick, there, presses in ((6000, True, 0), (6200, False, 0), (6310, False, 1), (6400, False, 1),
                                  (6470, False, 2)):
-        w.d.s["actors"] = [(5, 0, 6, (130.0, 1.0, 40.0), 2, 1.0)] * there
+        w.d.s["actors"] = [Actor(5, 0, 6, (130.0, 1.0, 40.0), 2, 1.0)] * there
         assert w.wait("boss7", (126.0, 0.1, 40.0), tick) and not w.passed and w.presses("a-button") == presses, tick
     d, _, logs = a_driver()
     d.begin_level(1.0, 5800, ORIGIN, "boss7", "a check")
@@ -428,8 +430,8 @@ def last_room():
 def one_of_three_that_counts():
     """Of three as strong as each other the one that the room's script waits for, though the others are nearer; the
     others once it is gone; and all alike before any other goal."""
-    three = [(1, 137, 6, (127.0, 0.1, 40.0), 3, 2.0), (2, 136, 6, (128.0, 0.1, 40.0), 3, 2.0),
-             (3, 135, 6, (131.0, 0.1, 43.0), 3, 2.0)]
+    three = [Actor(1, 137, 6, (127.0, 0.1, 40.0), 3, 2.0), Actor(2, 136, 6, (128.0, 0.1, 40.0), 3, 2.0),
+             Actor(3, 135, 6, (131.0, 0.1, 43.0), 3, 2.0)]
     at = (126.0, 0.1, 40.0)
     for who, them, wanted in ((3, three, three[2:]), (1, three[:2], three[:2])):
         w = Waits("boss7", actors=them)

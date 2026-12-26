@@ -41,7 +41,6 @@
 #ifdef _WIN32
 #include "../runtime/host_windows.h" /* the same calls on Windows */
 #include "../runtime/windows/dlfcn.h"
-char *__cdecl _fullpath(char *whole, const char *path, size_t size);
 #else
 #define _GNU_SOURCE
 #define _FILE_OFFSET_BITS 64

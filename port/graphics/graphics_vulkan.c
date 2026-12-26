@@ -257,6 +257,50 @@ static char const *port_vk_card_called(struct port_vk_card const *card)
 	return card->type == VK_PHYSICAL_DEVICE_TYPE_CPU ? "the processor's own graphics driver" : "the graphics card";
 }
 
+/* the log says once, at the start, which devices there are, which is taken and what chooses another: on a PC with two
+   (a laptop's own card and the one in its processor), or where none has the name asked for, so that the player need
+   not guess the names. PLACE: the one taken, or -1 */
+static void port_vk_devices_say(struct port_vk_card const *all, uint32_t count, int place, char const *wanted)
+{
+	static int told;
+	char list[1024];
+	size_t used = 0;
+	uint32_t i;
+	if (told || (count < 2 && !(wanted && place < 0)))
+		return;
+	told = 1;
+	list[0] = 0;
+	for (i = 0; i < count && used < sizeof(list) - 1; i++)
+		used += (size_t)snprintf(list + used, sizeof(list) - used, "%s%s (%s)", i ? ", " : "", all[i].name,
+			all[i].type == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? "a card of its own" :
+			all[i].type == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? "a card in the processor" :
+			all[i].type == VK_PHYSICAL_DEVICE_TYPE_CPU ? "the processor's own driver, no card" : "of another kind");
+	if (place < 0)
+		fprintf(stderr, "graphics: %u Vulkan device%s: %s; none has the name HALO2_PORT_VULKAN_DEVICE asks for (%s): "
+			"write a part of one of these names there, or take the setting out\n",
+			(unsigned)count, count == 1 ? "" : "s", list, wanted);
+	else
+		fprintf(stderr, "graphics: %u Vulkan devices: %s; taken: %s%s\n", (unsigned)count, list, all[place].name,
+			wanted ? ", the first that HALO2_PORT_VULKAN_DEVICE names" :
+			" (HALO2_PORT_VULKAN_DEVICE with a part of a name takes another)");
+}
+
+/* a card as the backend tells it from another */
+static struct port_vk_card port_vk_card_of(VkPhysicalDevice device)
+{
+	port_vk_physical_device_properties properties;
+	struct port_vk_card card;
+	memset(&properties, 0, sizeof(properties));
+	vkGetPhysicalDeviceProperties(device, &properties);
+	properties.deviceName[sizeof(properties.deviceName) - 1] = 0;
+	memset(&card, 0, sizeof(card));
+	card.vendor = properties.vendorID;
+	card.device = properties.deviceID;
+	card.type = properties.deviceType;
+	snprintf(card.name, sizeof(card.name), "%s", properties.deviceName);
+	return card;
+}
+
 /* the card to open, of those an instance has. HALO2_PORT_VULKAN_DEVICE names it by a part of its
    name. Without that, at the start (ANY), it is the first card of its own, else the first that
    shares the processor's memory, else the first that is not a software device, else the first.
@@ -269,8 +313,7 @@ static int port_vk_choose(VkInstance instance, int take, struct port_vk_card con
 	VkPhysicalDevice *out, struct port_vk_card *card, int *left, char const **why)
 {
 	VkPhysicalDevice devices[16];
-	static struct port_vk_card all[16];      /* (the start's alone: one thread) */
-	static int told;
+	struct port_vk_card all[16];
 	uint32_t count = 0, i;
 	int best = -1, place = -1, others = 0, software = 0;
 	char const *wanted = getenv("HALO2_PORT_VULKAN_DEVICE");
@@ -288,23 +331,12 @@ static int port_vk_choose(VkInstance instance, int take, struct port_vk_card con
 		return -1;
 	for (i = 0; i < count; i++)
 	{
-		port_vk_physical_device_properties properties;
-		struct port_vk_card one;
+		struct port_vk_card const one = all[i] = port_vk_card_of(devices[i]);
 		int rank;
-		memset(&properties, 0, sizeof(properties));
-		vkGetPhysicalDeviceProperties(devices[i], &properties);
-		properties.deviceName[sizeof(properties.deviceName) - 1] = 0;
-		memset(&one, 0, sizeof(one));
-		one.vendor = properties.vendorID;
-		one.device = properties.deviceID;
-		one.type = properties.deviceType;
-		snprintf(one.name, sizeof(one.name), "%s", properties.deviceName);
-		if (take == PORT_VK_TAKE_ANY)
-			all[i] = one;
 		if (wanted && !strstr(one.name, wanted))
 			continue;
-		/* a card of its own before one that shares the processor's memory,
-		   before any other; of two alike the first */
+		/* a card of its own before one that shares the processor's memory, before any other kind, and the
+		   processor's own driver last (port/window/demo_cards.py has the same order) */
 		rank = one.type == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3 : one.type == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 :
 			one.type == VK_PHYSICAL_DEVICE_TYPE_CPU ? 0 : 1;
 		if (take != PORT_VK_TAKE_ANY)
@@ -320,7 +352,7 @@ static int port_vk_choose(VkInstance instance, int take, struct port_vk_card con
 		*left += rank > 0 && !wanted;
 		if (wanted)
 			rank = 4;    /* (the first with that name) */
-		if (rank > best)
+		if (rank > best)             /* (of two alike the first) */
 		{
 			best = rank;
 			place = (int)i;
@@ -331,31 +363,8 @@ static int port_vk_choose(VkInstance instance, int take, struct port_vk_card con
 	*why = others ? "only another graphics device is there" : software ? "only the processor's own graphics driver is there" :
 		wanted ? "no Vulkan device has the name HALO2_PORT_VULKAN_DEVICE asks for" : "the host has no Vulkan device";
 	*left -= best > 0 && *left > 0;
-	/* a PC with two cards (a laptop's own and the one in its processor), or
-	   a name asked for that no device has: the log says once, at the start,
-	   which devices there are, which is taken and what chooses another.
-	   Without it the log named the one taken alone, and a name that fitted
-	   none left the player to guess the names */
-	if (take == PORT_VK_TAKE_ANY && !told && (count > 1 || (wanted && place < 0)))
-	{
-		char list[1024];
-		size_t used = 0;
-		told = 1;
-		list[0] = 0;
-		for (i = 0; i < count && used < sizeof(list) - 1; i++)
-			used += (size_t)snprintf(list + used, sizeof(list) - used, "%s%s (%s)", i ? ", " : "", all[i].name,
-				all[i].type == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? "a card of its own" :
-				all[i].type == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? "a card in the processor" :
-				all[i].type == VK_PHYSICAL_DEVICE_TYPE_CPU ? "the processor's own driver, no card" : "of another kind");
-		if (place < 0)
-			fprintf(stderr, "graphics: %u Vulkan device%s: %s; none has the name HALO2_PORT_VULKAN_DEVICE asks for (%s): "
-				"write a part of one of these names there, or take the setting out\n",
-				(unsigned)count, count == 1 ? "" : "s", list, wanted);
-		else
-			fprintf(stderr, "graphics: %u Vulkan devices: %s; taken: %s%s\n", (unsigned)count, list, all[place].name,
-				wanted ? ", the first that HALO2_PORT_VULKAN_DEVICE names" :
-				" (HALO2_PORT_VULKAN_DEVICE with a part of a name takes another)");
-	}
+	if (take == PORT_VK_TAKE_ANY)
+		port_vk_devices_say(all, count, place, wanted);
 	return place;
 }
 

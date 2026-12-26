@@ -1,7 +1,8 @@
 /* port/graphics/vulkan/pipelines.h: the table of pipelines. A draw finds the one for its shape and state here. One that is
    missing is taken from those made ahead (shapes_ahead.h) or made at the draw; while a thread makes it, the draw uses the
    pipeline of its open shape. One that the driver refused is asked for again later, and those unused for long are given
-   back. */
+   back.
+   Part of graphics_vulkan.c. */
 
 /* ---- pipelines given back ----
 
@@ -629,6 +630,32 @@ static void port_vk_why_compiled(struct port_vk_shape_record const *record, int 
 	fprintf(stderr, "\n");
 }
 
+/* Gives ENTRY the draw's own pipeline: the one a thread made for RECORD, waited for if the thread has it in hand, else
+   made here. LISTED and STATE are the record's place on the list and how far it is there. */
+static void port_vk_pipeline_make(struct port_vulkan_pipeline *entry, struct port_vulkan_pipeline_key const *key,
+	struct port_vk_shape_record const *record, int listed, int state)
+{
+	uint64_t before;
+	if (state == PORT_VK_SHAPE_IN_HAND)
+		port_slow_count(PORT_SLOW_SHADERS_IN_HAND, 1);
+	entry->made = port_vk_shapes_take(record, &entry->pipeline);
+	if (entry->made)
+		return;
+	before = port_vk_why_wanted() ? port_vk_nanoseconds() : 0;
+	port_slow_count(PORT_SLOW_SHADERS, 1);
+	entry->made = port_vk_make_key_pipeline(port_vk_shaders[key->shader].module, record->shape.depth_read != 0, key,
+		&entry->pipeline);
+	if (port_vk_why_wanted())
+		port_vk_why_compiled(record, listed, state, port_vk_nanoseconds() - before);
+	port_vk_shapes_counts[4]++;
+	port_vk_level_now.own++;
+	if (!entry->made)
+	{
+		entry->refused++;
+		entry->second = port_vk_second;
+	}
+}
+
 /* Finds or makes the pipeline for this draw. The open shape can stand in while a worker makes
    the requested pipeline or if the driver refuses it. port_vk_pipeline_last identifies the pipeline
    returned. Returns VK_NULL_HANDLE if a new entry cannot fit or neither pipeline is available. */
@@ -683,25 +710,7 @@ static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *
 	}
 	port_vk_pipeline_last = i;
 	entry->stands = 0;
-	if (state == PORT_VK_SHAPE_IN_HAND)
-		port_slow_count(PORT_SLOW_SHADERS_IN_HAND, 1);
-	entry->made = port_vk_shapes_take(&record, &entry->pipeline);
-	if (!entry->made)
-	{
-		uint64_t const before = port_vk_why_wanted() ? port_vk_nanoseconds() : 0;
-		port_slow_count(PORT_SLOW_SHADERS, 1);
-		entry->made = port_vk_make_key_pipeline(port_vk_shaders[key->shader].module, record.shape.depth_read != 0, key,
-			&entry->pipeline);
-		if (port_vk_why_wanted())
-			port_vk_why_compiled(&record, listed, state, port_vk_nanoseconds() - before);
-		port_vk_shapes_counts[4]++;
-		port_vk_level_now.own++;
-		if (!entry->made)
-		{
-			entry->refused++;
-			entry->second = port_vk_second;
-		}
-	}
+	port_vk_pipeline_make(entry, key, &record, listed, state);
 	/* An entry using the open pipeline already holds a reference to its
 	   own shader. Keep that reference on success and drop it on failure.
 	   The refusal entry still needs the shader until port_vk_refusals_forget. */

@@ -24,11 +24,11 @@ class Hunts:
 
     def fresh(self):
         self.hunt, self.hunts = None, []    # the hunt that is on; each one's note
-        Hunts.anew(self)
+        Hunts.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
-        self.hunt_left = {}                 # an enemy's index: until when it is let be
+        self.hunt_left = {}                 # an enemy's index: until when it is left alone
         self.hunt_times = {}                # and how often it was
         self.plan_hunted = {}               # when a way to each was last asked for
 
@@ -58,10 +58,10 @@ class Hunts:
         for rank, group in enumerate(goals[1:]):
             for vol in group:
                 rule = afters.get(vol) if vol in flies and vol not in self.flown else None
-                if rule is None or self.globals_read(rule["tests"])[0]:
+                if rule is None or self.globals_hold(rule["tests"]):
                     continue
                 before = [v for v in goals[rank] if not isinstance(v, str)]
-                if self.passed[-1][1] in before if self.passed else any(self.in_box(v, self.unit_at) for v in before):
+                if self.last_passed() in before if self.passed else any(self.in_box(v, self.unit_at) for v in before):
                     return True
         return False
 
@@ -128,7 +128,7 @@ class Hunts:
 
     @staticmethod
     def hunt_vain(h, o, u):
-        """Whether the enemy O is to be let be: the pushes at it gain nothing, or lead too far from the stand."""
+        """Whether the enemy O is to be left alone: the pushes at it gain nothing, or lead too far from the stand."""
         ahead = [u[k] + (o["at"][k] - u[k]) / o["distance"] for k in (0, 1)]
         return h["blocked"] >= HUNT_BLOCKED or h["stale"] >= HUNT_STALE or \
             flat(ahead, h["at"]) > max(LEVEL_HUNT_LEASH, flat(u, h["at"]))

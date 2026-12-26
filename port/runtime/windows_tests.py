@@ -20,6 +20,7 @@ import shutil
 import time
 
 import output_checks
+import pc_check
 import saves_test
 import test_tools as tools
 import windows_start_tests
@@ -200,7 +201,9 @@ STRICT = ("windows/strict_system.h", "-DPORT_STRICT_SYSTEM", "windows/strict_sys
 STRICT_LINK = ["/IGNORE:4217"]
 # the calls a test puts its own in place of: log_test.cpp makes the one that cuts the log slow, files_test.cpp has Windows
 # name no folder for the user and a disk that has no room
-WRAPS = {"saves_test.cpp": ["/WRAP:" + call for call in saves_test.WINDOWS_WRAPS],
+CLOCK_WRAPS = ["/WRAP:port_host_clock_gettime", "/WRAP:port_host_nanosleep"]     # test_clock.h
+WRAPS = {"gamepad_script_test.cpp": CLOCK_WRAPS, "gamepad_windows_test.cpp": CLOCK_WRAPS,
+         "saves_test.cpp": ["/WRAP:" + call for call in saves_test.WINDOWS_WRAPS],
          "log_test.cpp": ["/WRAP:port_host_ftruncate"],
          "times_test.cpp": ["/WRAP:port_host_localtime_r"],
          "drives_test.cpp": ["/WRAP:port_host_unlink", "/WRAP:port_player_say_end"],
@@ -465,7 +468,7 @@ def run_namesakes(build, part, program):
                 "; failing: " + ", ".join(results.bad) if results.bad else ""))
     part.lines += results.failures() + ["  not checked: " + ", ".join(missing)] * bool(missing)
     part.programs += 1
-    part.count(results, wrong)
+    part.count(results, wrong, "the test of the names")
     shutil.rmtree(root)
 
 
@@ -518,7 +521,7 @@ class FamilyTest:
         results.add(refusals + found)
         part.say("%s under Wine: %d of %d checks pass" % (self.family, results.passed, results.count))
         part.lines += results.failures()
-        part.count(results, bool(results.bad))
+        part.count(results, bool(results.bad), self.family)
 
     def run_once(self, part, name, extra, refusals):
         mode, letters = extra.get("HALO2_PORT_TEST_MODE"), extra.get("HALO2_PORT_ROOT") == "LETTERS"
@@ -532,7 +535,10 @@ class FamilyTest:
         env = self.environment(extra, root, small, letters)
         settings_run = output_checks.SettingsRun(extra, root, "Z:") if self.test == output_checks.SETTINGS_TEST else None
         out_path = self.build.out / (self.stem + (".%s" % mode if mode else ".letters" if letters else "") + ".out")
-        output, errors, code, problems = self.start(self.program_for(mode, root, part.log), mode, env, out_path, part.log)
+        program = self.program_for(mode, root, part.log)
+        if settings_run:
+            program = settings_run.program(program)
+        output, errors, code, problems = self.start(program, mode, env, out_path, part.log)
 
         results = tools.Results()
         results.add(refusals)
@@ -543,11 +549,8 @@ class FamilyTest:
             results.add(output_checks.ERROR_CHECKS[self.test](output, errors, mode))
         if self.test in output_checks.FILE_CHECKS:
             results.add(output_checks.FILE_CHECKS[self.test](root, output, mode))
-        # a run whose checks all pass can fail as a whole: by its status, or by ending before its last line
-        status = STATUS.get(mode, 0) & 0xff   # (Linux sees a status's lowest byte)
-        problems += ["exit %s, not %d" % (code, status)] * (code != status) + \
-            ["no line 'done ok'"] * ("\ndone ok" not in "\n" + output)
-        self.report(part, name, code, results, problems, output)
+        self.report(part, name, code, results, output)
+        part.judge(name, results, output, code, STATUS.get(mode, 0) & 0xff, problems)   # (Linux sees a status's lowest byte)
         for folder in filter(None, (root, small)):
             shutil.rmtree(folder)
 
@@ -593,15 +596,12 @@ class FamilyTest:
             time.sleep(output_checks.PLACES_LATE.get(mode, 0))
         return output, pathlib.Path(str(out_path) + ".err").read_text(errors="replace"), code, problems
 
-    def report(self, part, name, code, results, problems, output):
+    def report(self, part, name, code, results, output):
         notes = [line[len("NOTE "):] for line in output.splitlines() if line.startswith("NOTE ")]
         part.say("%s under Wine (exit %s): %d of %d checks pass; %d calls pass all theirs (%s)%s%s"
                  % (name, code, results.passed, results.count, len(results.good), ", ".join(results.good),
                     "; failing: " + ", ".join(results.bad) if results.bad else "", "".join("; " + note for note in notes)))
         part.lines += results.failures()
-        if problems and not results.bad:
-            part.say("  FAIL %s: %s" % (name, "; ".join(problems)))
-        part.count(results, bool(results.bad or not results.count or problems))
 
 
 # ---------------------------------------------------------------------------
@@ -644,7 +644,7 @@ class HostLayerTest:
                  % (shows, code, results.passed, results.count, len(results.good), ", ".join(results.good),
                     "; failing: " + ", ".join(results.bad) if results.bad else ""))
         part.lines += results.failures()
-        part.count(results, bool(results.bad or not results.count or code != 0 or "\ndone ok" not in "\n" + output))
+        part.judge("the host layer's C and POSIX calls" + shows, results, output, code)
         shutil.rmtree(root)
         return part
 
@@ -667,7 +667,8 @@ class HostLayerTest:
         part.say("the system's own message window under Wine, on a desktop with no display (exit %s): %d of %d checks pass"
                  % (code, results.passed, results.count))
         part.lines += results.failures()
-        part.count(results, bool(results.bad or not results.count or not output.endswith("done ok\n")))
+        # (the explorer's status is its own and says nothing of the program's)
+        part.judge("the system's own message window", results, output, 0)
         return part
 
 
@@ -691,6 +692,8 @@ def run_all(args, lists):
         program, objects = link_namesakes(build, whole)
         check_guard(build, whole, objects)
         control = link_control(build)
+        if not args.family:
+            build_pc_check(whole, args.windows_dlls)
         wine, why_not = build.probe.wine_ready() if args.wine else (None, "give --wine to run them")
         if wine:
             build.use_wine(wine)
@@ -708,6 +711,17 @@ def run_all(args, lists):
         (build.out / "windows.log").write_text("\n".join(build.log + whole.log))
         (build.out / "summary.txt").write_text(text)
     return 1 if whole.failed else 0
+
+
+def build_pc_check(whole, windows_dlls):
+    """Builds check-pc.exe (pc_check.py), which has the network's Windows part and the runtime in it: a change to either
+    that it does not follow would otherwise show only when a player's folder is made. pc_check_test.py runs it."""
+    folder = pc_check.OUT / "suite"
+    try:
+        pc_check.Builder("msvcrt", folder, windows_dlls).program()
+        whole.say("the check of the PC, %s: builds" % pc_check.PROGRAM)
+    except RuntimeError as error:
+        whole.say("the check of the PC, %s: %s" % (pc_check.PROGRAM, error), True)
 
 
 def run_parts(build, whole, families, with_host, with_start):
@@ -742,6 +756,7 @@ def summarise(build, whole, family):
     left = [name for name in exported if name not in passing]
     whole.say("on Windows (%s.dll): %d test programs under Wine (%d runs%s), %d of %d checks pass; the runtime's Windows objects "
               "export %d calls, %d pass every check there%s"
-              % (build.library, whole.programs, whole.runs, ", %d of them wrong" % whole.wrong_runs if whole.wrong_runs else "",
+              % (build.library, whole.programs, whole.runs, ", %d of them wrong: %s" % (
+                  len(whole.wrong_runs), "; ".join(whole.wrong_runs)) if whole.wrong_runs else "",
                  whole.passed, whole.checks, len(exported), len(passing),
                  "; not passing or not run: " + ", ".join(left) if left else ""))

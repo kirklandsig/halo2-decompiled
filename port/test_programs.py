@@ -1,0 +1,41 @@
+"""port/test_programs.py: the small programs that tests write and start.
+
+The system starts no program that somebody may still write to ("Text
+file busy"). A test with several threads can come to that by chance: a
+start that another thread makes while this one writes the file takes the
+open file along, and holds it for a moment more. So a stand-in program
+is written here, or handed to ready_to_start() when it was copied.
+
+It needs nothing else of the port, as test_settings.py beside it.
+Python 3's standard library only.
+"""
+import fcntl
+import pathlib
+import time
+
+# seconds after which something else than a start holds the file open
+STANDS_STILL = 60
+
+
+def ready_to_start(path):
+    """Returns the program's path when nobody has it open to write to it any more"""
+    end = time.monotonic() + STANDS_STILL
+    with open(path, "rb") as program:
+        while True:
+            try:
+                # (a lease for reading is given only while nobody writes)
+                fcntl.fcntl(program, fcntl.F_SETLEASE, fcntl.F_RDLCK)
+                fcntl.fcntl(program, fcntl.F_SETLEASE, fcntl.F_UNLCK)
+                return path
+            except BlockingIOError:
+                if time.monotonic() > end:
+                    raise
+                time.sleep(0.002)
+
+
+def write_program(path, text):
+    """Writes a program that a test can start at once"""
+    path = pathlib.Path(path)
+    path.write_text(text)
+    path.chmod(0o755)
+    return ready_to_start(path)

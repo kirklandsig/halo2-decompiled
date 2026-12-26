@@ -37,21 +37,31 @@ holds](../../docs/map_packs.md).
 * If `content` lies beside `maps` when you choose the game folder, the app
   copies the packs with the game's files. They take the place of all packs
   that the app had.
-* To add packs later, tap **Add map packs** and choose `content` or the
-  folder containing it. The app replaces each folder of the same name
-  directly under `content`. If that folder holds several packs, include
-  all the ones you want to keep.
+* To add packs later, tap **Add map packs** and choose `content`, the
+  folder containing it, or one pack's own folder. The app replaces each
+  folder of the same name directly under `content`. If that folder holds
+  several packs, include all the ones you want to keep.
 * By cable, put the folder `content` into
   `Android/data/io.github.kirklandsig.halo2port/files/game/`, beside `maps`.
 
-The first page shows how many packs it found. Start a custom game to see
-the maps. Some stay hidden until your profile has reached the last campaign
-level. A map made for a later version may appear but fail to start.
-See [Map packs](../../docs/map_packs.md) for other causes.
+A pack may lie up to four folders deep, as in the game on a PC. The app
+copies each pack's own files and nothing else. The first page shows how
+many packs it found, and names each folder that it left out with the reason:
 
-If a map is missing or does not start, return to the first page and tap
-**Share report**. The report identifies packs by number and leaves out
-folder and map names.
+| The first page says | What to do |
+| --- | --- |
+| a file in this folder is still packed | unpack the ZIP file into a folder of its own. The app opens no ZIP file |
+| the pack lies too many folders deep | move its folder straight into `content` |
+| the folder has maps but no `patch.lvl`, or a pack has no map | copy the pack again, with all its files |
+
+Start a custom game to see the maps. Some stay hidden until your profile has
+reached the last campaign level. A map made for a later version may appear
+but fail to start. After the game the first page says which packs the game
+could not use, and why. See [Map packs](../../docs/map_packs.md) for other
+causes.
+
+If a map is still missing or does not start, tap **Share report**. The
+report identifies packs by number and leaves out folder and map names.
 
 ## Play
 

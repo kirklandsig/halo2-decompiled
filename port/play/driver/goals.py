@@ -68,22 +68,22 @@ class Goals:
 
     def has_frame(self, seconds, tick, pos, fw):
         """Whether the start's frame is taken, in which the third level's places are written (s["origin"],
-        s["fa"]): the unit's place 1.5 s into the play, and its facing, which settles some ticks later; nothing
+        s["start_facing"]): the unit's place 1.5 s into the play, and its facing, which settles some ticks later; nothing
         turns the view until then."""
         s = self.s
         if "origin" not in s:
             if seconds < s["play"] + 1.5:
                 return False
-            s["origin"], s["fa"] = pos, math.atan2(fw[1], fw[0])
+            s["origin"], s["start_facing"] = pos, math.atan2(fw[1], fw[0])
             self.log("%.1f s tick %d: the start's frame taken (world %.2f %.2f %.2f, facing %.1f degrees)" % (
-                seconds, tick, pos[0], pos[1], pos[2], math.degrees(s["fa"])))
-        if not s.get("fa_settled") and tick >= 15:
-            s["fa_settled"] = True
+                seconds, tick, pos[0], pos[1], pos[2], math.degrees(s["start_facing"])))
+        if not s.get("start_facing_settled") and tick >= 15:
+            s["start_facing_settled"] = True
             facing = math.atan2(fw[1], fw[0])
-            if abs(facing - s["fa"]) > 0.02:
+            if abs(facing - s["start_facing"]) > 0.02:
                 self.log("t%d the start's facing settled at %.1f degrees (taken at %.1f): the frame turned" % (
-                    tick, math.degrees(facing), math.degrees(s["fa"])))
-                s["fa"] = facing
+                    tick, math.degrees(facing), math.degrees(s["start_facing"])))
+                s["start_facing"] = facing
         return True
 
     def on_moving_ground(self, seconds, tick, reads, pos):
@@ -138,7 +138,7 @@ class Goals:
                 or (s.get("ride") or s.get("seat")) and self.ride(seconds, tick, reads, pos))
 
     def in_a_jump(self, tick):
-        """A jump that has begun is let end: a fight or a retreat would drop the steps still to come, the crouch
+        """A jump that has begun is allowed to end: a fight or a retreat would drop the steps still to come, the crouch
         in the air among them."""
         jump = self.s.get("pending") or {}
         return (jump.get("up") or jump.get("jump")) and \
@@ -146,13 +146,13 @@ class Goals:
 
     def in_danger(self, seconds, tick, pos, fw, goal, volume):
         """The runs, retreats and fights, in the order of who may break off whom."""
-        s, foes = self.s, [a for a in self.s.get("actors") or () if self.enemy(a[2])]
+        s, foes = self.s, [a for a in self.s.get("actors") or () if self.enemy(a.team)]
         hit = tick - s.get("hit_at", -10000) <= 100
         runs = self.rush(seconds, tick, pos, goal, volume) or self.refuge(seconds, tick, pos) or self.lure(tick, pos)
         # (a retreat strikes first at one at the unit's side after a recent hit. While the hit is recent
         # the fight has first turn with any within step_away)
         side = self.o["step_away"] if (s.get("fight") or {}).get("on") else 1.5
-        if not runs and s.get("retreat") is not None and hit and any(math.dist(a[3], pos) <= side for a in foes) and \
+        if not runs and s.get("retreat") is not None and hit and any(math.dist(a.place, pos) <= side for a in foes) and \
                 self.fight(seconds, tick, pos, fw, True):
             return True
         if not runs and not self.nearly_inside(pos, goal, volume, foes) and self.shield(seconds, tick, pos, fw):
@@ -168,9 +168,9 @@ class Goals:
         """Within 2.5 of the volume's middle at its height the unit goes on in, whatever its shield, except at volume
         17 while an enemy near sees it."""
         if volume is None or flat(pos, centre(volume)) >= 2.5 or \
-                not -1.0 <= local(pos, volume)[2] <= volume[4][2] + 1.0:
+                not -1.0 <= local(pos, volume)[2] <= volume.extent[2] + 1.0:
             return False
-        return goal != 17 or not any(self.sees(a) and math.dist(a[3], pos) <= 7.0 for a in foes)
+        return goal != 17 or not any(self.sees(a) and math.dist(a.place, pos) <= 7.0 for a in foes)
 
     def waits_for_others(self, seconds, tick, reads, pos, fw):
         """The stand in a volume until all players have stayed in it long enough or the wait runs out."""
@@ -193,7 +193,7 @@ class Goals:
     def waits_for_door(self, seconds, tick, pos, fw, goal):
         """The wait for a door that a script unlocks late: in cover, on the way to it, or where the unit stands."""
         s, why = self.s, self.hold(goal, tick)
-        if why and (goal == 21 and self.hunt(seconds, tick, pos, fw, 20.0 if tick - s["passed"][-1][1] < 1200 else 40.0)
+        if why and (goal == 21 and self.hunt(seconds, tick, pos, fw, 20.0 if tick - self.passed_at() < 1200 else 40.0)
                     or self.shelter(goal, tick, pos, fw)):
             return True
         if why and self.walks_to_door(goal, pos):
@@ -218,7 +218,7 @@ class Goals:
         own file (DOORS). Each gives (whether it is open, or None where that is not read; the ticks it is waited for at
         the most, or None for no end; the words for the log; the ticks to which they round the wait down)."""
         s, door = self.s, levels.DOORS.get(goal)
-        since = tick - s["passed"][-1][1] if s.get("passed") else 0
+        since = tick - self.passed_at(tick)
         if door is None or s.get("hold_open") == goal:
             return None
         is_open, most, words, step = door(self)
@@ -232,10 +232,10 @@ class Goals:
     def walks_to_door(self, goal, pos):
         """Whether the walk goes on during the third level's waits, along the known way as far as before the door."""
         s, way = self.s, self.ways.get(goal)
-        if goal not in (2, 21) or not way or not self.o["hints"] or s.get("hint_off"):
+        if goal not in (2, 21) or not way or not self.o["hints"] or s.get("known_over"):
             return False
         if goal == 21:
-            return "search" not in s and s.get("hint_i", 0) < len(way) - 1
+            return "search" not in s and s.get("known_point", 0) < len(way) - 1
         # (to the foot of the ramp before it)
         return s.get("search", {}).get("goal") != goal and self.frame(pos)[2] > -5.7
 
@@ -247,7 +247,7 @@ class Goals:
             self.log("t%d the goal is now volume %s: the walk begins again at %s" % (tick, goal, self.where(pos)))
         way = (goal, tuple(self.ways.get(goal) or ()))
         if s.get("walk_way") != way:
-            if s.get("walk_way") is not None or "search" in s or "hint_i" in s:
+            if s.get("walk_way") is not None or "search" in s or "known_point" in s:
                 self.reset_walk()           # (the driver's files were changed in a run that goes on)
                 self.log("t%d the known way to volume %s is new: the walk begins again at %s" % (
                     tick, goal, self.where(pos)))
@@ -281,11 +281,18 @@ class Goals:
         if since >= levels.DWELL.get(goal, 100) if passed is None else passed:
             self.passed(seconds, tick, pos, "inside %d ticks" % since)
 
+    def passed_at(self, none=None):
+        """The tick at which the last goal was passed, NONE before the first."""
+        if not self.s.get("passed"):
+            return none
+        _, tick = self.s["passed"][-1]
+        return tick
+
     def passed_by_script(self, seconds, tick, pos, goal):
         """A goal whose script shows that it is past its wait: the unit may have been driven out of the volume again
         before the walk counted it."""
-        passed = self.s["passed"]
-        since = tick - passed[-1][1] if passed else None
+        last = self.passed_at()
+        since = None if last is None else tick - last
         why = self.script_is_past(goal, since)
         if not why and since is not None and since >= 30 and goal in level4.TOLD and \
                 self.script_global(level4.TOLD[goal]):
@@ -309,6 +316,6 @@ class Goals:
         self.reset_walk()
         if goal in level3.DOOR_SHUTS:
             s.pop("trail", None)
-            s.pop("trail_full", None)
+            s.pop("trail_healed", None)
         self.log("%.1f s t%d: goal %s done (%s) at %s; next %s" % (seconds, tick, goal, note,
                                                                    self.where(pos), self.goal))

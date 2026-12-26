@@ -2,6 +2,7 @@
 import math
 
 from driver import boarding, driving, geometry, levels, watches
+from driver.enemies import Actor
 from driver.levels import level4, level5
 from tests.common import check, load_drive
 from tests.worlds import ToyRide
@@ -53,7 +54,7 @@ def enemy_ahead(w):
     """An enemy 12 before the vehicle, wherever it goes."""
     def actors(*_):
         h = math.radians(w.head)
-        w.driver.s.update(actors=[(0, 60, 3, (w.at[0] + 12.0 * math.cos(h), w.at[1] + 12.0 * math.sin(h), w.at[2]), 3,
+        w.driver.s.update(actors=[Actor(0, 60, 3, (w.at[0] + 12.0 * math.cos(h), w.at[1] + 12.0 * math.sin(h), w.at[2]), 3,
                                    1.0)], team=1)
     w.driver.actors = actors
 
@@ -323,10 +324,10 @@ def vehicle_slows_before_a_lip():
     w.seat, seen = 1, []
     while w.t < 60.0 and geometry.flat(w.driver.frame(w.at), ROAD[k + 1]) > 3.0:
         w.run(0.2)
-        seen.append((w.driver.frame(w.at)[:2], w.feet[1], w.driver.s.get("tilt_at", 0) > w.tick - 31))
+        seen.append((w.driver.frame(w.at)[:2], w.feet[1], w.driver.s.get("tips_at", 0) > w.tick - 31))
     x, y, far = min(level4.SLOW, key=lambda q: math.dist(q[:2], (-34.6, 802.4)))
     before = [q for q in seen if math.dist(q[0], (x, y)) < far - 2.0]           # (samples are up to 1.7 apart)
     assert before and all(abs(stick - level4.SLOW_STICK) < 0.01 and often for _, stick, often in before), before
     assert seen[-1][1] == 1.0, seen[-3:]
     for x, y, far in level4.SLOW:
-        assert min(geometry.off_line(a, b, (x, y))[0] for a, b in zip(ROAD, ROAD[1:])) < 1.5, (x, y)
+        assert min(geometry.off_line(a, b, (x, y)).beside for a, b in zip(ROAD, ROAD[1:])) < 1.5, (x, y)

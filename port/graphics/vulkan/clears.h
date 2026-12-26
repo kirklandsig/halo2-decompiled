@@ -1,4 +1,5 @@
 /* port/graphics/vulkan/clears.h: the Vulkan backend's clears of a target's color, depth or stencil.
+   Part of graphics_vulkan.c.
 
    A separate pass can cost a phone another load and store of the whole target (state.h).
    Record the clear in the open pass when it fits. Otherwise save it for the start of the

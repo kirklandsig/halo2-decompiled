@@ -3,6 +3,7 @@ for it in volumes, walls and stairs."""
 
 from winplay import geometry
 from winplay.player import common, device, level, saves, scripts_read, structures, view, volume
+from winplay.script_threads import LevelThread
 from winplay.tests.worlds import DEVICE_COLS, DeviceWorld, VOLUME_COLS, VolumeWorld, volume_box
 
 
@@ -22,7 +23,7 @@ class LevelScripts:
     def newest(self):
         w = self.world
         if self.read_at is None or w.t - self.read_at >= self.every:
-            self.read_at, self.threads = w.t, w.threads()
+            self.read_at, self.threads = w.t, [LevelThread(*thread) for thread in w.threads()]
         return self.threads, self.read_at
 
     def game_time(self):

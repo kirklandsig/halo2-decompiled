@@ -14,7 +14,7 @@ from runner.press_times import (
     FrameWatcher, frame_lines, linux_counter, press_frames, read_parts, read_samples, timed_presses,
     windows_counter, write_samples)
 from runner.screens import WINDOWS
-from tests.common import check, not_built, scratch_root, written
+from tests.common import check, not_built, scratch_root, wait_for, written
 
 
 def draw_picture(path, lines, shift=0, width=160, height=120):
@@ -134,17 +134,15 @@ def the_frames_of_a_press_are_counted_to_its_finished_screen():
 
 FRAMES_STAND_IN = """
 /* a program whose memory is laid out as the window manager's: a screen that
-   opens for ten frames, then stands still, one frame each 20 ms */
+   opens for ten frames, then stands still. It goes on to the next frame when
+   it is given a byte */
 #include <stdio.h>
 #include <string.h>
-#include <time.h>
-#include <unistd.h>
 static unsigned char manager[0x700], screen[0x80], old[0x80];
 static unsigned int frames;
 static void put(unsigned char *at, unsigned int value) { memcpy(at, &value, 4); }
 int main(void)
 {
-	struct timespec frame = {0, 20000000};
 	int i;
 	put(manager + 0x40c, (unsigned int)(size_t)screen);
 	put(screen + 0x70, 0x13);
@@ -164,7 +162,8 @@ int main(void)
 			put(manager + 0x40c + 0x28, 0);
 		}
 		put(manager + 0x20, i * 20);
-		nanosleep(&frame, 0);
+		if (getchar() == EOF)
+			return 1;
 		frames++;
 	}
 	return 0;
@@ -174,25 +173,29 @@ int main(void)
 
 @check
 def the_frames_are_read_from_a_running_program():
-    """Check that FrameWatcher sees at least 50 of the stand-in's 60 frames, reads both animation lengths
-    during the transition and stops when the program exits."""
+    """Check that FrameWatcher sees each of the stand-in's 60 frames, which go on once they are seen, reads both animation
+    lengths during the transition and stops when the program exits."""
     with tempfile.TemporaryDirectory() as d:
         src, image = os.path.join(d, "frames.c"), os.path.join(d, "frames")
         written(src, FRAMES_STAND_IN)
         p = subprocess.run(["clang", "-m32", "-no-pie", "-O0", "-o", image, src], capture_output=True, text=True)
         if p.returncode:
             not_built("clang", p)
-        game = subprocess.Popen([image], stdout=subprocess.PIPE, text=True)
+        game = subprocess.Popen([image], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         manager, frames = [int(x) for x in game.stdout.readline().split()]
         watcher = FrameWatcher(game.pid, lambda: {"manager": manager, "frames": (frames, "<I"), "jobs": None},
                                WINDOWS, time.time(), every=0.002)
         watcher.start()
-        game.wait(60)
-        watcher.join(10)
+        for frame in range(60):
+            assert wait_for(lambda: watcher.samples and watcher.samples[-1][1] == frame), "frame %d was not seen" % frame
+            game.stdin.write("+")
+            game.stdin.flush()
+        game.wait(300)
+        watcher.join(300)
         assert not watcher.is_alive(), "the watcher outlives its program"
         got = watcher.samples
         read = [s for s in got if s[8] is not None]   # the last look can fall on the moment at which the program ends
-        assert len(set(s[1] for s in got)) >= 50 and len(got) - len(read) <= 1 and read[-1][8] == 0x13, got[-3:]
+        assert set(range(60)) <= set(s[1] for s in got) and len(got) - len(read) <= 1 and read[-1][8] == 0x13, got[-3:]
         moving = [s for s in got if s[9]]
         assert moving and all(s[8:] == (0x13, 1, 320, 250) for s in moving) and moving[-1][1] in (9, 10), moving[-2:]
         assert all(b[3] >= a[3] and b[4] >= a[4] for a, b in zip(got, got[1:])), "a processor time that goes back"

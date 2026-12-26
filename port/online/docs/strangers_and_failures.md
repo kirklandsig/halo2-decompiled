@@ -28,6 +28,9 @@ datagrams, but the key alone cannot tell it who sent one.
 Nothing in a datagram is signed or encrypted. So:
 
 - A stranger can use the announced key to interfere with a join.
+- A stranger that repeats a member's request to join puts that member out. The
+  host takes the request for the member's own, as from a PC that comes back
+  after its program ended, and closes the old connection.
 - A machine that can send from a member's own host address can speak for that
   member, and so end the session.
 - Whoever can read the network's traffic can read the game's.
@@ -63,7 +66,9 @@ came free` when the next try succeeds.
 The game asks every frame whether the link is up. When it is not, it stops its
 transport, which ends its session. With `PORT_ONLINE_ADDRESS` set, the port
 uses the address given. Otherwise it checks the network cards at most once
-a second.
+a second, from a [list that a thread of its own asks for](how_it_works.md#machines-and-datagrams).
+If the system does not answer for 10 seconds, the log says so once and the game
+goes on with the cards it knows.
 
 - Outside a session, a better card or a new address can make the port choose
   again. If the old address disappears, the port waits 3 seconds.

@@ -2,7 +2,7 @@
 
 report_text() puts the sections together, one function each: the settings, how the gamepad was played, what was reached,
 where it stopped, the gamepad's steps, the threads, the frames, and what the run left behind. What the answers did is in
-player_report.py. report_again() writes a finished run's report anew."""
+player_report.py. report_again() writes a finished run's report again."""
 
 import json
 import os
@@ -140,10 +140,10 @@ def reached_text(settings, summary):
     """The addresses left, the frames, the title screen and the start-up values."""
     lines, room, r = [], summary.get("room"), summary.get("reached", {})
     if room:
-        low, last = room["lowest"], room["last"]
+        (low_at, low_held, low_free), (last_at, _, last_free) = room["lowest"], room["last"]
         lines.append("addresses (below 4 GB, read %d times, %g s apart): the largest free piece was %d MB at its lowest, at run "
                      "second %.0f with %d MB held; %d MB at the last read, at %.0f" % (
-                         room["reads"], ROOM_EVERY, low[2], low[0], low[1], last[2], last[0]))
+                         room["reads"], ROOM_EVERY, low_free, low_at, low_held, last_free, last_at))
     if settings.get("frames") or settings.get("every") or settings.get("at"):
         frames = "frame %s (the newest the device wrote, at %s of the run; it writes one a second at most)" % (
             r.get("frames", "?"), shown(r.get("frames_last_changed"), "%.1f s", "no time"))

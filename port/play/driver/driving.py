@@ -7,7 +7,7 @@ from driver.levels import level4, level5
 from driver.look import LET_GO
 
 # the vehicle tips over: its upward axis under TIP and falling, or under TIP_LOST, from where one in two went on to
-# the ground; some 10 ticks later. The stick is let go for TIP_LONG ticks at the most, for a slope of the road can
+# the ground; some 10 ticks later. The stick is let go for TIP_LONG ticks at most, for a slope of the road can
 # hold the axis there all the way
 TIP, TIP_LOST, TIP_LONG = 0.7, 0.4, 45
 # a way a tick under which it stands, and for so long that something holds it
@@ -71,7 +71,7 @@ class Driving:
                 self.press_out()
             return True
         speed = math.hypot(*seat["speed"][:2])
-        yaw, pitch = s.get("view") or self.view(s["fw_seen"])
+        yaw, pitch = s.get("view") or self.view(s["facing"])
         want = self.way_on(tick, reads, r, at, road, along, speed)
         err, turn = half_turn(want - yaw), half_turn(want - bearing((0.0, 0.0), seat["forward"]))
         self.learn_gain(r, yaw)
@@ -96,7 +96,7 @@ class Driving:
         return True
 
     def ride_so_far(self, seconds, tick, pos, seat):
-        """The state of the ride, begun anew in another vehicle and after a set back into this one."""
+        """The state of the ride, begun again in another vehicle and after a set back into this one."""
         s, r = self.s, self.s.get("ride")
         if r and r["tick"] <= tick and r["handle"] == seat["handle"]:
             return r
@@ -143,10 +143,10 @@ class Driving:
         stretch, 0 to 1 and past 1)."""
         if r["i"] is None:
             r["i"] = max(1, min(range(len(road)), key=lambda k: flat(road[k], at) + 4.0 * abs(road[k][2] - at[2])))
-        (off, along, _), r["i"] = min(((off_line(road[k - 1], road[k], at), k)
-                                       for k in range(max(1, r["i"] - 1), min(len(road), r["i"] + 4))),
-                                      key=lambda x: x[0][0] + max(0.0, abs(x[0][2] - at[2]) - 1.5))
-        return off, along
+        line, r["i"] = min(((off_line(road[k - 1], road[k], at), k)
+                            for k in range(max(1, r["i"] - 1), min(len(road), r["i"] + 4))),
+                           key=lambda found: found[0].beside + max(0.0, abs(found[0].height - at[2]) - 1.5))
+        return line.beside, line.along
 
     def way_on(self, tick, reads, r, at, road, along, speed):
         """The way to drive, in degrees round: to a place on the road farther ahead at higher speed, round
@@ -154,7 +154,7 @@ class Driving:
         if tick - r.get("looked", -1000) >= 10:
             r["looked"], r["others"] = tick, self.others(reads, r, at, road)
         ahead = road_ahead(road, r["i"], along, max(3.5, min(9.0, 3.0 + 10.0 * speed)))
-        return bearing(at, round_bumps(at, ahead, r["bumps"] + r["others"])) + math.degrees(self.s["fa"])
+        return bearing(at, round_bumps(at, ahead, r["bumps"] + r["others"])) + math.degrees(self.s["start_facing"])
 
     def others(self, reads, r, at, road):
         """The other vehicles near, as round_bumps takes them, each with the side that the road passes it by. What is no
@@ -166,8 +166,8 @@ class Driving:
                 continue
             clear = 1.1 + 0.55 * self.rides(True)[v.kind]               # (no wider, or it is a pillar that is hit)
             a, b = min(((road[k - 1], road[k]) for k in range(max(1, r["i"] - 1), min(len(road), r["i"] + 5))),
-                       key=lambda ab: off_line(ab[0], ab[1], q)[0])
-            if v.speed < 0.05 and off_line(a, b, q)[0] >= clear - 0.2:
+                       key=lambda line: off_line(*line, q).beside)
+            if v.speed < 0.05 and off_line(a, b, q).beside >= clear - 0.2:
                 continue                    # (it stands beside the road)
             # (how far left of it the road is)
             left = ((b[0] - a[0]) * (a[1] - q[1]) - (b[1] - a[1]) * (a[0] - q[0])) / max(1e-6, flat(a, b))
@@ -185,12 +185,12 @@ class Driving:
     def learn_gain(r, yaw):
         """Adjusts r["gain"] for the seat's own look speed by comparing the last turn asked for with the turn
         the push made. The gain scales both axes of the next turn."""
-        last = r.get("push")
-        if not last or abs(last[1]) <= 6.0:
+        last_yaw, asked = r.get("push") or (yaw, 0.0)
+        if abs(asked) <= 6.0:
             return
-        did = half_turn(yaw - last[0])
-        if did * last[1] > 0.0:
-            r["gain"] = min(3.0, max(0.4, 0.8 * r["gain"] + 0.2 * r["gain"] * last[1] / did))
+        did = half_turn(yaw - last_yaw)
+        if did * asked > 0.0:
+            r["gain"] = min(3.0, max(0.4, 0.8 * r["gain"] + 0.2 * r["gain"] * asked / did))
 
     # ---- the stick
 
@@ -212,14 +212,14 @@ class Driving:
             if r["slow"] >= STANDS_FOR:
                 r.update(slow=0, held=r["held"] + 1, held_at=max(r.get("held_at", 0.0), gone))
                 r["back"], stick = tick + 30 + 10 * (r["held"] % 4), -1.0
-                self.bump(r, at, heading((0.0, 0.0), seat["forward"]) - self.s["fa"], road)
+                self.bump(r, at, heading((0.0, 0.0), seat["forward"]) - self.s["start_facing"], road)
                 self.log("t%d the vehicle stands at %s, %.1f off the road, %+.0f degrees to turn: back (%d); round "
                          "it: %s" % (
                     tick, self.where(pos), off, turn, r["held"], self.standing_by(reads, pos, r["handle"])))
             elif r["held"] and gone > r["held_at"] + 10.0:
                 r["held"] = 0               # (well past it on the road)
         if stick > level4.SLOW_STICK and any(math.hypot(at[0] - x, at[1] - y) <= far for x, y, far in level4.SLOW):
-            stick, self.s["tilt_at"] = level4.SLOW_STICK, tick
+            stick, self.s["tips_at"] = level4.SLOW_STICK, tick
         return stick
 
     @staticmethod
@@ -227,15 +227,15 @@ class Driving:
         """What holds the vehicle, 1.0 before its middle, kept with the side to pass it by: the road's at first,
         changing sides every other time from the third on."""
         q = at[0] + math.cos(way), at[1] + math.sin(way)
-        old = [b for b in r["bumps"] if math.dist(b["at"], q) < 2.0]
+        old = next((b for b in r["bumps"] if math.dist(b["at"], q) < 2.0), None)
         if old:
-            old[0]["n"] += 1
-            if old[0]["n"] % 2:
-                old[0]["side"] = -old[0]["side"]
+            old["n"] += 1
+            if old["n"] % 2:
+                old["side"] = -old["side"]
             return
         a, b = min(((road[k - 1], road[k]) for k in range(max(1, r["i"] - 1), min(len(road), r["i"] + 2))),
-                   key=lambda ab: off_line(ab[0], ab[1], q)[0])
-        k = max(0.0, min(1.0, off_line(a, b, q)[1]))
+                   key=lambda line: off_line(*line, q).beside)
+        k = max(0.0, min(1.0, off_line(a, b, q).along))
         to = a[0] + k * (b[0] - a[0]) - q[0], a[1] + k * (b[1] - a[1]) - q[1]
         r["bumps"].append({"at": q, "n": 1, "side": 1 if to[1] * math.cos(way) - to[0] * math.sin(way) >= 0.0 else -1})
 
@@ -244,7 +244,7 @@ class Driving:
         TIP_LOST can start another tip. One that rode slowly forward onto something then backs up for 30 ticks."""
         was, r["up"] = r.get("up"), (tick, up)
         if up < 0.9:
-            self.s["tilt_at"] = tick
+            self.s["tips_at"] = tick
         if up >= 0.8:
             r.pop("tip", None)
             return False
@@ -296,11 +296,11 @@ class Driving:
     def gun(self, pos, yaw, pitch):
         """How many degrees the view goes up, a little down along the road or to the nearest enemy if ahead,
         and whether to fire at that one."""
-        foe = min(self.foes(pos, SIGHT), key=lambda a: math.dist(a[3], pos), default=None)
+        foe = min(self.foes(pos, SIGHT), key=lambda a: math.dist(a.place, pos), default=None)
         if foe is None:
             return -4.0 - pitch, False
-        far, aside = flat(foe[3], pos), abs(half_turn(bearing(pos, foe[3]) - yaw))
-        up = math.degrees(math.atan2(foe[3][2] - pos[2] - 0.2, max(0.5, far))) if aside <= 25.0 else -4.0
+        far, aside = flat(foe.place, pos), abs(half_turn(bearing(pos, foe.place) - yaw))
+        up = math.degrees(math.atan2(foe.place[2] - pos[2] - 0.2, max(0.5, far))) if aside <= 25.0 else -4.0
         near = 3.5 if self.level == 5 else 0.0              # (that one's shot bursts)
         return up - pitch, aside <= max(6.0, math.degrees(math.atan2(0.8, max(0.5, far)))) and near <= far <= SHOT
 

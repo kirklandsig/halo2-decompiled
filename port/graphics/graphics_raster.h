@@ -103,7 +103,7 @@ struct port_named_triangles
 	unsigned count;
 	unsigned before_guard;   /* how many the cull left, before the guard lines cut them */
 	unsigned past;           /* of the count, those wholly past one side of the rectangle */
-	int nowhere;             /* 1 where a coordinate the draw reads is no number at some vertex */
+	int nowhere;             /* 1 where a coordinate the draw reads is NaN at some vertex */
 };
 /* The same triangles port_assemble makes with two-sided lighting off, after every cut, the cull and the
    step, from the draw's different vertices and the order it names them in
@@ -115,8 +115,8 @@ struct port_named_triangles
    1: out has them, the vertices' places are moved to the step, and what the
    cuts and the cull dropped is counted. 0: the used vertices and counts are
    restored, and port_assemble has to make the draw: lines and points, a list
-   with no triangle, a corner of no number with the depth on w (but in a
-   triangle wholly before the near plane), one of no number or at or behind
+   with no triangle, a corner of NaN with the depth on w (but in a
+   triangle wholly before the near plane), one of NaN or at or behind
    the eye with the depth on z and no cut at its range, no room, no memory */
 int port_assemble_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertices, unsigned used, unsigned room,
 	unsigned const *order, unsigned count, struct port_pixel_state const *pixel, int pixel_on, DWORD const rectangle[4],

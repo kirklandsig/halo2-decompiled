@@ -22,7 +22,14 @@ def parts(expr):
     """(an expression's kind, its function or index, its arguments); (None, None, ()) for one that runs nothing."""
     if not isinstance(expr, (tuple, list)) or not expr or expr[0] not in ("call", "script"):
         return None, None, ()
-    return expr[0], expr[1], expr[-1] or ()
+    kind, number, *_, arguments = expr
+    return kind, number, arguments or ()
+
+
+def constant(expr):
+    """(A constant's type, its value); (None, None) for any other expression."""
+    kind, *more = expr if isinstance(expr, (tuple, list)) and expr else (None,)
+    return tuple(more) if kind == "value" else (None, None)
 
 
 def expr_calls(expr):
@@ -38,10 +45,10 @@ def structure_wanted(expr):
     kind, _, args = parts(expr)
     if kind != "call":
         return None
-    if any(parts(a)[0] == "call" and parts(a)[1] in LEVEL_GO_ON for a in args):
-        for a in args:
-            if a and a[0] == "value" and isinstance(a[2], int):
-                return a[2] & 0xffff
+    if any(called == "call" and number in LEVEL_GO_ON for called, number, _ in map(parts, args)):
+        for _, value in map(constant, args):
+            if isinstance(value, int):
+                return value & 0xffff
     return next((got for got in map(structure_wanted, args) if got is not None), None)
 
 
@@ -58,8 +65,9 @@ def tested_volumes(expr, tests, turned=False):
     """Yields the trigger volumes an expression tests objects in, as (volume, negated) in order, including repeats.
     TESTS lists functions whose first argument is a volume. Each enclosing NOT flips the negation flag."""
     kind, function, args = parts(expr)
-    if kind == "call" and function in tests and args and args[0][0] == "value":
-        yield args[0][2] & 0xffff, turned
+    _, volume = constant(args[0]) if args else (None, None)
+    if kind == "call" and function in tests and volume is not None:
+        yield volume & 0xffff, turned
     if kind == "call" and function == LEVEL_NOT:
         turned = not turned
     for a in args:
@@ -81,8 +89,9 @@ def always_false(expr):
     """Checks whether an expression can only be false.
     Recognizes a false boolean constant, a block ending in such an expression, or an ALL with such an argument.
     Only the low byte of a boolean value counts."""
-    if isinstance(expr, (tuple, list)) and expr and expr[0] == "value":
-        return expr[1] == LEVEL_BOOLEAN and isinstance(expr[2], int) and not expr[2] & 0xff
+    kind_of_value, value = constant(expr)
+    if kind_of_value is not None:
+        return kind_of_value == LEVEL_BOOLEAN and isinstance(value, int) and not value & 0xff
     kind, function, args = parts(expr)
     if kind != "call" or not args:
         return False

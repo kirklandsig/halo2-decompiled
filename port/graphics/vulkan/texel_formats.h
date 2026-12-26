@@ -1,42 +1,14 @@
-/* port/graphics/vulkan/texel_formats.h: a texture's texels as an image holds them: bytes, fours or four floats */
+/* port/graphics/vulkan/texel_formats.h: a texture's texels as an image holds them: bytes, fours or four floats.
+   Part of graphics_vulkan.c. */
 
-/* textures as images of bytes. The software path's texel reads
-   (graphics_texel_reads.c's port_texel_bytes and port_block_texel, which
-   port_sampler_decode runs over a level) give each channel of the formats
-   below as a whole number k over that channel's divisor d, k from 0 to d:
-   its tables port_over_255, port_over_63, port_over_31 and port_over_15 hold
-   the single-precision divisions (1.0 is 255 over 255, 0.0 is 0 over 255).
-   Such a texture's image is one of bytes (VK_FORMAT_R8G8B8A8_UNORM, red
-   first) holding each k; the fragment shaders take each k back from the byte
-   read and divide it by its channel's divisor (graphics_shader_texture.c's
-   port_shader_texel_of_bytes, as for a render target's own image, with each stage's
-   divisors in the uniforms: port_vk_pixel_uniforms), the same
-   single-precision division, so the same value as the software path's. A
-   texel is a quarter of the bytes. llvmpipe reads a byte texel for eight
-   pixels with one gather instruction and a four-float texel a pixel at a
-   time with plain loads; on the host measured the gather is the slower, and
-   with the division the byte images cost it 2 to 7% more time in a level,
-   so they are off by default there.
-
-   A graphics card has them by default. It keeps the texels it has just read
-   close by, so four reads side by side cost it little, and an image of
-   fours is four times the bytes to write, to send to the card and to keep
-   in its memory: where a view turns or something new comes in sight, up to
-   108 MB of them in one frame, which used the ring up three times over with
-   a wait for the card each time. And a shape is then the same whatever the
-   bitmap's format is (the divisors come with the draw), so a level has fewer
-   shapes to make ahead, and a particle whose bitmap is of another format
-   than its material's draws with one that is there.
-
-   The byte readers give k directly. Where both decline, every channel is
-   checked (k over d must be the decoded value, bit for bit). If one fails,
-   the texture and its format use four floats from then on, or rounded bytes
-   in the lighter way. Volumes use four floats except in the lighter way.
-   Raw depths and other unlisted formats use four floats.
-   HALO2_PORT_VULKAN_TEXTURE_BYTES: 1, images of bytes; 0, of fours, or four
-   floats where those are off too; unset, 1 on a card and 0 where the
-   processor draws (port_vk_texture_bytes_mode, above). The lighter way has
-   them always: a card filters no fours */
+/* Textures as images of bytes. The software path reads each channel of most formats as a
+   whole number k over that channel's divisor d, and an image of bytes holds each k. The
+   fragment shaders divide the k they read by d (port_shader_texel_of_bytes), so the value is
+   the software path's, bit for bit. HALO2_PORT_VULKAN_TEXTURE_BYTES: 1, images of bytes; 0,
+   of fours, or four floats where those are off too; unset, 1 on a card and 0 where the
+   processor draws (port_vk_texture_bytes_mode, above). The lighter way has them always: a
+   card filters no fours. ../docs/vulkan.md, "The texels of an image", has which format
+   becomes what, and why each driver has its own default */
 static unsigned char port_vk_bytes_refused[256];     /* formats whose byte encoding failed */
 /* the counts (port_vulkan_texture_byte_counts): images made of bytes, of
    four floats (not a render target's own), fillings of bytes, failed
@@ -57,19 +29,11 @@ static int port_vk_texture_bytes_on(void)
 	return port_vk_texture_bytes_mode;
 }
 
-/* textures as images of fours. A filtered read weighs four texels, and a
-   fetch is what a read costs on the driver that draws on the processor: in a
-   level the texel reads are three quarters of its threads' time, and as much
-   for a texel of four bytes as for one of four floats. So each texel of such an image
-   holds the bytes of the four texels a read there weighs: its own, the one
-   after it, the one below and the one below and after, the texture taken to
-   repeat (graphics_shader_texture.c's port_shader_level_texels says how a read that does
-   not repeat uses it): one fetch where there were four, in the memory of
-   the four floats. The bytes are the images of bytes'
-   (port_vulkan_texture_level), and the same formats have them. The shaders
-   must know of it, so it goes with the constants in the shader's key
-   (HALO2_PORT_VULKAN_FIXED_STATE); HALO2_PORT_VULKAN_TEXTURE_BYTES=1 comes
-   before it */
+/* Textures as images of fours. Each texel holds the bytes of the four texels that a
+   filtered read there weighs: its own, the one after it, the one below and the one below and
+   after, so such a read is one fetch in the place of four (../docs/vulkan.md, "The texels of
+   an image"). The shaders must know of it, so it goes with the constants in the shader's key
+   (HALO2_PORT_VULKAN_FIXED_STATE). HALO2_PORT_VULKAN_TEXTURE_BYTES=1 comes before it */
 static unsigned long long port_vk_four_counts[2];    /* images made, fillings */
 
 static int port_vk_texture_fours_on(void)

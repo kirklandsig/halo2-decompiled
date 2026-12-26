@@ -7,7 +7,7 @@
    then as the settings ask. A draw is a few triangles weighed through 1/w or
    not, of one to four stages that read textures of every kind, half of each
    often black or with an alpha of 0, some of one colour, with borders, several
-   levels, up to four reads a pixel and a coordinate that is no number now and
+   levels, up to four reads a pixel and a coordinate that is NaN now and
    then; its colour program is random (inputs, mappings, dot products, the
    multiplexer, the outputs' steps, the last sum), and so are its blend, its
    channels, its depth test and its stencil. Colour, depth and every count must

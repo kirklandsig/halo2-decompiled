@@ -1,8 +1,10 @@
+// The text about the last run that a player can share, without paths or names.
 package io.github.kirklandsig.halo2port;
 
 final class Report {
-    // Only keep diagnostics from known subsystems. A path can contain
-    // spaces, and the first line of the circular log can start mid-name.
+    // The log's lines that go into the text: only diagnostics from known subsystems. A path
+    // can contain spaces, and the first line of the circular log can start mid-name.
+    // The result 2 is "a fixed place in memory that the game needs was taken" (docs/app_calls.md).
     static String tail(String log, int result) {
         boolean room = result == 2 || (result != 0 && (log.contains("no room for") || log.contains("no low address")));
         StringBuilder text = new StringBuilder();
@@ -37,6 +39,19 @@ final class Report {
             }
         }
         return text.toString();
+    }
+
+    // What the game found wrong with the player's map packs, a line for each behind its folder's name. For the player's
+    // own screen: the report leaves the names out.
+    static String packFaults(String log) {
+        StringBuilder lines = new StringBuilder();
+        for (String line : log.split("\n")) {
+            String[] parts = line.split(" The folder: ");
+            if (parts.length == 2 && parts[0].startsWith("port runtime: map packs: fault: "))
+                lines.append("\n\n").append(parts[1].substring(parts[1].lastIndexOf('/') + 1)).append(": ")
+                        .append(parts[0].replaceFirst("port runtime: map packs: fault: (pack [0-9]+: )?", ""));
+        }
+        return lines.toString();
     }
 
     static String make(String build, String model, String android, String driver, String log) {

@@ -2,7 +2,8 @@
    the target that the draw itself draws into, read as it was before the draw, a picture drawn a level at a time, each
    level of which is a target of its own; and a depth buffer, whose words are read as colours or as depths. The copy lies
    in the texture table like any texture and is kept for the next time. At the end is the same work for a depth buffer's
-   image that is parked: its words go to the carry buffer. */
+   image that is parked: its words go to the carry buffer.
+   Part of graphics_vulkan.c. */
 
 static void port_vk_texture_layout(VkCommandBuffer commands, struct port_vulkan_texture *texture, uint32_t layout);
 

@@ -7,16 +7,16 @@ from driver.look import LET_GO
 
 # a vehicle this far off is gone to, and one that the unit was just thrown from is still its own
 NEAR, OWN_NEAR = 16.0, 3.0
-MOVES = 0.05                # its speed a second at or above which it is let come to a stop first
+MOVES = 0.05                # its speed a second at or above which it is allowed to stop first
 AGAIN = 6000                # ticks one that could not be entered is left alone, or one that was fetched
 ACTION = "+0 press x-button 35t"            # the action button, held as long as getting in or out asks
-WALKS, TRIES = 25, 6        # pushes toward one, and presses beside it, at the most
+WALKS, TRIES = 25, 6        # pushes toward one, and presses beside it, at most
 # the seat is within reach from so near; pushes made there that did not bring the unit to its place, after which it
 # presses from where it is: something wedges it in
 IN_REACH, PUSHES = 1.25, 4
 ON_FOOT = ("board", "pending", "retreat", "take", "rush", "return", "hunted")                  # what a seat ends
 # what a ride ends: no way back leads past it
-WALKED = ("trail", "trail_full", "retreat", "restored", "return", "take")
+WALKED = ("trail", "trail_healed", "retreat", "restored", "return", "take")
 
 
 class Boarding:
@@ -252,7 +252,7 @@ class Boarding:
 
     def fetch(self, tick, reads, pos):
         """On foot on the fourth level's road with the shield up and no recent hit: back to a vehicle nobody drives,
-        RIDE_BACK of road at the most, and to one that has carried the unit before any other; each once in AGAIN ticks.
+        RIDE_BACK of road at most, and to one that has carried the unit before any other; each once in AGAIN ticks.
         True when a walk to one begins."""
         s = self.s
         if not self.o["ride"] or self.level != 4 or s["goal"] < level4.GOALS.index(level4.RIDE_FROM) or \
@@ -273,8 +273,8 @@ class Boarding:
         # (by the road's places to the one nearest it, and only from there straight to it)
         road, q = level4.ROAD, self.frame(v.place)
         a, b = min(((road[k - 1], road[k]) for k in range(max(1, there), min(len(road), there + 2))),
-                   key=lambda ab: off_line(ab[0], ab[1], q)[0])
-        k = max(0.0, min(1.0, off_line(a, b, q)[1]))
+                   key=lambda line: off_line(*line, q).beside)
+        k = max(0.0, min(1.0, off_line(a, b, q).along))
         last = tuple(m + k * (n - m) for m, n in zip(a, b))
         s["return"] = [self.unframe(q) + (q[2] + s["origin"][2],) for q in road[there:here + 1][::-1] + (last,)]
         s["return_from"], s["fetching"] = tick + 900, v.handle          # (1,800 ticks in all for a walk of this length)
@@ -287,7 +287,7 @@ class Boarding:
         """The index of the road's place nearest to one, or None where the road is more than most off."""
         road = level4.ROAD
         k = min(range(len(road)), key=lambda k: flat(road[k], q) + 4.0 * abs(road[k][2] - q[2]))
-        off = min(off_line(road[j - 1], road[j], q)[0] for j in range(max(1, k), min(len(road), k + 2)))
+        off = min(off_line(road[j - 1], road[j], q).beside for j in range(max(1, k), min(len(road), k + 2)))
         return k if off <= most and abs(road[k][2] - q[2]) <= 2.0 else None
 
     def to_fetch(self, tick, pos, v, here):

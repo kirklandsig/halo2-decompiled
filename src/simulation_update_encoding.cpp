@@ -284,6 +284,11 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
 	{
 		long player_slot = bitstream_read_number(stream, k_session_index_bits);
 		long player_index = NONE;
+#if GAME_BUILD
+		// The network can run before the game has made its table of players.
+		if (!g_player_records)
+			return false;
+#endif
 		if (player_slot != NONE)
 			player_index = (*(short *)(g_player_records->data + g_player_records->size * player_slot +
 				(long)offsetof(s_player_datum, identifier))

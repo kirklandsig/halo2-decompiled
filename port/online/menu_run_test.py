@@ -46,13 +46,14 @@ if os.fork() == 0:
     os._exit(0)
 '''
 
-# Keep the program alive long enough to find its ELF header in memory.
+# The program goes on until the test has found its ELF header in memory, and writes IMAGE.over beside it.
 # Its stderr and exit status identify what the runner must collect.
-IMAGE = "#include <stdio.h>\n#include <unistd.h>\nint main(void)\n{\n\tfprintf(stderr, \"it runs\\n\");\n" \
-        "\tusleep(1500000);\n\treturn 7;\n}\n"
+IMAGE = "#include <stdio.h>\n#include <unistd.h>\nint main(int count, char **words)\n{\n\tchar over[4096];\n" \
+        "\tsnprintf(over, sizeof(over), \"%s.over\", words[0]);\n\tfprintf(stderr, \"it runs\\n\");\n" \
+        "\twhile (count == 1 && access(over, F_OK) != 0)\n\t\tusleep(10000);\n\treturn 7;\n}\n"
 
 
-def wait(poll, seconds=30.0):
+def wait(poll, seconds=120.0):
     """Return the first truthy result of poll(), or fail after seconds."""
     until = time.time() + seconds
     while time.time() < until:
@@ -90,6 +91,8 @@ def a_copy_runs_on_its_own_desktop(link, d):
         mem.seek(copies[0].base)
         assert mem.read(4) == b"\x7fELF"
     assert copies[0].proc.poll() is None
+    with open(image + ".over", "w"):
+        pass
     start = time.time()
     copies[0].follower(copies[0].proc.stderr, start)        # returns once the copy has ended
     assert [l for _, l in copies[0].lines] == ["it runs"], copies[0].lines

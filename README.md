@@ -648,6 +648,8 @@ People who took part without a merged pull request of their own:
   not start on a Retroid Pocket 6 (#2387), then confirmed the mend (#2391) with
   the first report of the console's speed on Android. Their clip of an Elite's
   shield led to a fault in our shaders (#2387, #2401).
+- [kgrao18](https://github.com/kgrao18): ran the Mac app on an M1, and their
+  log led to two faults in it (#2458), both mended in the build after.
 
 If you took part and are not named here, or your entry leaves something out,
 open an issue and it will be put right.

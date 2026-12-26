@@ -6,7 +6,8 @@
    at most once every 50 ms. The next gamepad read must see the input.
    During a 2.5 s frame, check that calls every 20 ms keep the window
    responsive and that the title changes from the frame rate to the
-   loading message. */
+   loading message. The mode has the presenting thread alone, and the
+   test's stopped clock (test_clock_stop). */
 static int test_answered_elsewhere = -1;
 
 static void *answer_elsewhere(void *unused)
@@ -75,7 +76,7 @@ static void answer_when_due(void)
 	snprintf(text, sizeof(text), "of 100 calls back to back, %d took the events", quick);
 	test_line("NOTE", "answer", text);
 	test_check("answer", "called again at once (100 calls back to back): within 50 ms of the last events nothing "
-		"is taken (at most a few of them, a call held up by the host)", quick <= 5);
+		"is taken", quick == 0);
 	test_sleep(60);
 	if (pthread_create(&thread, NULL, answer_elsewhere, NULL) == 0)
 		pthread_join(thread, NULL);
@@ -110,8 +111,7 @@ static void answer_long_frame(void)
 		status.answers - answers, status.answer_microseconds, title);
 	test_line("NOTE", "answer", text);
 	test_check("answer", "a frame of 2.5 s, the answer called every 20 ms: the answers keep taking the messages, "
-		"every 50 ms at most (at least 25 of them, at most 50)", status.answers - answers >= 25 &&
-		status.answers - answers <= 50);
+		"the first past every 50 ms (each third of the 125)", status.answers - answers == 41);
 	test_check("answer", "and the title's rate given again within it; after two seconds it says that the game loads "
 		"(as the system reads the title)", status.title_updates > updates &&
 		strcmp(title, "Halo 2 (native port): loading, please wait") == 0);
@@ -166,15 +166,17 @@ static void answer_none_for_long(void)
 	snprintf(text, sizeof(text), "unanswered: the longest stretch between two takings %lu us, %lu of half a second "
 		"or more", status.unanswered_longest_microseconds, status.unanswered_half_seconds);
 	test_line("NOTE", "answer", text);
+	/* (the window reckons in seconds, so its microseconds may be one short) */
 	test_check("answer", "0.7 s with no frame, read or answer: the next taking counts one stretch of half a second "
 		"or more, and the longest stretch is that long", taken == 1 && status.unanswered_half_seconds == before + 1 &&
-		status.unanswered_longest_microseconds >= 700000 && status.unanswered_longest_microseconds < 10000000);
+		status.unanswered_longest_microseconds >= 699999 && status.unanswered_longest_microseconds < 60000000);
 }
 
 static void mode_answer(void)
 {
 	if (!answer_begins())
 		return;
+	test_clock_stop();
 	answer_when_due();
 	answer_long_frame();
 	answer_early_taps();

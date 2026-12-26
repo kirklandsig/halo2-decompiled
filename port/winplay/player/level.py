@@ -2,7 +2,7 @@
 
 The level's own script threads say what it waits for, mostly that the player stands in a trigger volume. LevelAnswer goes for
 these waits one after another until the level is over. What it does on the way is in the modules beside this one, a class for
-each part with that part's state: fresh() has all of it, and calls anew() for what is kept only until a set back. This one
+each part with that part's state: fresh() has all of it, and calls begin_again() for what is kept only until a set back. This one
 holds them together: what is read at each look, the order in which the parts are asked, what happens at the volume itself,
 and what a way back to a checkpoint or another level makes of it all."""
 
@@ -342,8 +342,9 @@ class LevelAnswer(*PARTS, VolumeAnswer):
     def note_passed(self, second):
         """The wait gone for has passed: its script is stood for next."""
         self.passed.append(self.target)
-        self.went[self.target[1]] = self.time_high or 0
-        self.stand_for, self.stand_doing = [self.target[0], second], None
+        script, vol = self.target
+        self.went[vol] = self.time_high or 0
+        self.stand_for, self.stand_doing = (script, second), None
         self.hop["passed at"] = round(second, 1)
 
     def go_step(self, view, pad, now, second, samples, r, seen, tests):
@@ -591,12 +592,12 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             self.back_at = second
 
     def forget_moment(self, gt):
-        """Resets the parts of the player that define anew when the level goes back to game time GT.
+        """Resets the parts of the player that define begin_again() when the level goes back to game time GT.
         Forgets the waits passed or left alone but keeps the volumes passed and structures left by GT."""
         self.drop_wait()
         for part in PARTS:
-            if "anew" in vars(part):
-                part.anew(self)
+            if "begin_again" in vars(part):
+                part.begin_again(self)
         self.went = dict((v, at) for v, at in self.went.items() if at <= gt)
         self.structures_left = dict((k, at) for k, at in self.structures_left.items() if at <= gt)
         self.blocked = self.no_gain = 0
@@ -631,7 +632,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             "began at run second": None if self.first_polled_at is None else round(self.first_polled_at, 1),
             "waits": self.waits, "hops": self.hops, "passed": [list(t) for t in self.passed],
             "left alone": sorted(list(t) for t in self.left),
-            "distances": [[k[0], k[1], d] for k, d in sorted(self.distances.items())],
+            "distances": [[*k, d] for k, d in sorted(self.distances.items())],
             "walks": self.walks, "turns": self.turns, "steps aside": self.steps_aside, "stalls": self.stalls,
             "seconds inside": round(inside, 1), "row count": len(self.rows), "problem": self.problem, "stands": self.stands,
             "struck down": list(self.cuts),
@@ -648,7 +649,8 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         first = None
         if self.frame_read is not None and self.frame is not None:
             place, way = self.frame_read
-            first = [round(x, 2) for x in world_to_frame(self.frame, place)] + [round(off(math.degrees(self.frame[1]), way), 1)]
+            _, facing = self.frame
+            first = [round(x, 2) for x in world_to_frame(self.frame, place)] + [round(off(math.degrees(facing), way), 1)]
         return {"file": ways.get("file"), "level": ways.get("level"), "not used": self.ways_off, "frame from": self.frame_from,
                 "ways": dict((str(v), len(q)) for v, q in sorted(ways["ways"].items())),
                 "holds": sorted(ways["holds"]), "avoid": sorted(ways["avoid"]), "holes": len(ways["holes"]),
@@ -668,8 +670,8 @@ class LevelAnswer(*PARTS, VolumeAnswer):
                 "weapons gone to": self.takes, "weapons fetched": self.fetches,
                 "weapons no player may take": sorted(self.arms_barred.values(), reverse=True),
                 "loaded": self.loaded, "grenades": self.grenades,
-                "aim by the look rule": self.tracks[:3] + [round(self.tracks[3], 1)],
-                "told": [[k[0], k[1], n, rounds, round(took, 2)]
+                "aim by the look rule": self.tracks + [round(self.tracked_for, 1)],
+                "told": [[*k, n, rounds, round(took, 2)]
                          for k, (n, rounds, took) in sorted(self.told.items(), key=str)]}
         return {"reads kept": self.vital_rows, "last": last, "hits": self.hits, "deaths": self.deaths,
                 "retreats": self.retreats, "retreat": self.retreat_on, "fight": self.fight_on, "fights": self.fights,

@@ -241,24 +241,26 @@ PORT_W_INLINE void PORT_W(fours)(DWORD *at, size_t down, wide_ivec v)
 #undef PORT_W_FIRST_PAIRS
 #undef PORT_W_LAST_PAIRS
 
-/* a span's pixels from their colours: the alpha test, the blend, the
-   depth, the stencil and the bytes; the pixels written. ADJACENT 2: a whole
-   span whose columns are two apart */
-PORT_W_INLINE unsigned long PORT_W(finish)(struct port_raster_wide const *w, int const *column, int const *row,
-	int const *depth, unsigned lanes, int adjacent, wide_vec out[4])
+/* BITS marks the lanes that still write. ADJACENT is 1 for consecutive
+   columns or 2 for a full span of even columns (APART), otherwise 0. */
+struct PORT_W(writing)
 {
-	struct port_pixel_state *pixel = w->pixel;
-	DWORD *pixels[PORT_WIDE_LANES], *depths[PORT_WIDE_LANES];
-	int c, bits = (1 << lanes) - 1, apart = adjacent == 2;
-	unsigned lane;
+	unsigned lanes;
+	int bits, adjacent, apart;
+};
+
+/* Discard pixels killed by a texel's zero alpha, then count and discard those that fail the alpha test.
+   If any even column drops out, write the survivors individually. */
+PORT_W_INLINE int PORT_W(keep_alpha)(struct port_pixel_state *pixel, struct PORT_W(writing) *span, wide_vec const out[4])
+{
 	/* the pixels a texel's alpha of 0 leaves out (PORT_PIXEL_LEFT_OUT) */
 	if (__builtin_expect(pixel->kill != 0, 0))
 	{
-		bits &= ~port_w_bits((wide_ivec)out[3] == port_w_splati(PORT_PIXEL_LEFT_OUT));
-		if (!bits)
+		span->bits &= ~port_w_bits((wide_ivec)out[3] == port_w_splati(PORT_PIXEL_LEFT_OUT));
+		if (!span->bits)
 			return 0;
-		if (apart && bits != PORT_W_ALL)
-			adjacent = apart = 0;
+		if (span->apart && span->bits != PORT_W_ALL)
+			span->adjacent = span->apart = 0;
 	}
 	/* the alpha test (the alpha to the nearest whole 255th: a value that is
 	   not a number converts to 0x80000000, above every reference) */
@@ -267,17 +269,30 @@ PORT_W_INLINE unsigned long PORT_W(finish)(struct port_raster_wide const *w, int
 		wide_ivec alpha = port_w_nearest(PORT_W(clamp)(out[3]) * port_w_splat(255.0f)), turn = port_w_splati(0x80000000u);
 		int kept = port_w_bits(PORT_W(compares)(port_raster_compare_bits(pixel->alpha_function), alpha ^ turn,
 			port_w_splati(pixel->alpha_reference) ^ turn));
-		pixel->counts->alpha_tested_out += (unsigned long)__builtin_popcount((unsigned)(bits & ~kept));
-		bits &= kept;
-		if (!bits)
+		pixel->counts->alpha_tested_out += (unsigned long)__builtin_popcount((unsigned)(span->bits & ~kept));
+		span->bits &= kept;
+		if (!span->bits)
 			return 0;
-		/* (a pixel of a span two columns apart is missing: each by
-		   itself, below) */
-		if (apart && bits != PORT_W_ALL)
-			adjacent = apart = 0;
+		if (span->apart && span->bits != PORT_W_ALL)
+			span->adjacent = span->apart = 0;
 	}
-	/* where the pixels are */
-	if (adjacent)
+	return 1;
+}
+
+struct PORT_W(targets)
+{
+	DWORD *pixels[PORT_WIDE_LANES], *depths[PORT_WIDE_LANES];
+};
+
+/* Locate the first pair of colour and depth words or a pair per lane for scattered pixels.
+   Unused lanes read the first pixel. */
+PORT_W_INLINE void PORT_W(locate_pixels)(struct port_raster_wide const *w, struct PORT_W(writing) const *span,
+	int const *column, int const *row, struct PORT_W(targets) *to)
+{
+	struct port_pixel_state const *pixel = w->pixel;
+	DWORD **pixels = to->pixels, **depths = to->depths;
+	unsigned lane;
+	if (span->adjacent)
 	{
 		pixels[0] = (DWORD *)(w->target->bits + (size_t)row[0] * w->target->pitch) + column[0];
 		depths[0] = pixel->depth || pixel->stencil ?
@@ -286,128 +301,167 @@ PORT_W_INLINE unsigned long PORT_W(finish)(struct port_raster_wide const *w, int
 	else
 		for (lane = 0; lane < PORT_WIDE_LANES; lane++)
 		{
-			unsigned from = lane < lanes ? lane : 0;
+			unsigned from = lane < span->lanes ? lane : 0;
 			pixels[lane] = (DWORD *)(w->target->bits + (size_t)row[from] * w->target->pitch) + column[from];
 			depths[lane] = pixel->depth || pixel->stencil ?
 				(DWORD *)(pixel->depth_bits + (size_t)row[from] * pixel->depth_pitch) + column[from] : NULL;
 		}
-	if (pixel->blend)
-	{
-		wide_ivec words;
-		wide_vec d[4];
-		float constant[4];
-		if (apart)
-			words = PORT_W(evens)(pixels[0]);
-		else if (adjacent)
-			words = port_w_load(pixels[0]);
-		else
+}
+
+/* Blend the span's colours with the target and count the lanes that survived both alpha checks. */
+PORT_W_INLINE void PORT_W(blend)(struct port_raster_wide const *w, struct PORT_W(writing) const *span,
+	DWORD *const *pixels, wide_vec out[4])
+{
+	struct port_pixel_state *pixel = w->pixel;
+	int c;
+	wide_ivec words;
+	wide_vec d[4];
+	float constant[4];
+	if (span->apart)
+		words = PORT_W(evens)(pixels[0]);
+	else if (span->adjacent)
+		words = port_w_load(pixels[0]);
+	else
 #if PORT_WIDE_LANES == 8
-			words = (wide_ivec){ (int)*pixels[0], (int)*pixels[1], (int)*pixels[2], (int)*pixels[3], (int)*pixels[4],
-				(int)*pixels[5], (int)*pixels[6], (int)*pixels[7] };
+		words = (wide_ivec){ (int)*pixels[0], (int)*pixels[1], (int)*pixels[2], (int)*pixels[3], (int)*pixels[4],
+			(int)*pixels[5], (int)*pixels[6], (int)*pixels[7] };
 #else
-			words = (wide_ivec){ (int)*pixels[0], (int)*pixels[1], (int)*pixels[2], (int)*pixels[3] };
+		words = (wide_ivec){ (int)*pixels[0], (int)*pixels[1], (int)*pixels[2], (int)*pixels[3] };
 #endif
-		d[0] = PORT_W(byte)(port_w_down(words, 16) & 0xff);
-		d[1] = PORT_W(byte)(port_w_down(words, 8) & 0xff);
-		d[2] = PORT_W(byte)(words & 0xff);
-		d[3] = PORT_W(byte)(port_w_down(words, 24));
-		if (pixel->operation == 0x8007 || pixel->operation == 0x8008)
-			for (c = 0; c < 4; c++)
-				out[c] = PORT_W(clamp)(pixel->operation == 0x8007 ? port_w_select(out[c] < d[c], out[c], d[c]) :
-					port_w_select(out[c] > d[c], out[c], d[c]));
-		else
-		{
-			wide_vec made[4];
-			for (c = 0; c < 4; c++)
-				constant[c] = (float)((pixel->blend_color >> (c == 3 ? 24 : 16 - 8 * c)) & 0xff) / 255.0f;
-			for (c = 0; c < 4; c++)
-			{
-				wide_vec s, t;
-				/* a part the target does not take is not worked out */
-				if (!(w->mask & (c == 3 ? 0xff000000u : 0xff0000u >> (8 * c))))
-				{
-					made[c] = out[c];
-					continue;
-				}
-				s = out[c] * PORT_W(factor)(pixel->source_factor, out, d, constant, c);
-				t = d[c] * PORT_W(factor)(pixel->destination_factor, out, d, constant, c);
-				made[c] = PORT_W(clamp)(pixel->operation == 0x800a ? s - t : pixel->operation == 0x800b ? t - s : s + t);
-			}
-			for (c = 0; c < 4; c++)
-				out[c] = made[c];
-		}
-		pixel->counts->blended += (unsigned long)__builtin_popcount((unsigned)bits);
-	}
-	if (pixel->depth && pixel->writes_depth)
+	d[0] = PORT_W(byte)(port_w_down(words, 16) & 0xff);
+	d[1] = PORT_W(byte)(port_w_down(words, 8) & 0xff);
+	d[2] = PORT_W(byte)(words & 0xff);
+	d[3] = PORT_W(byte)(port_w_down(words, 24));
+	if (pixel->operation == 0x8007 || pixel->operation == 0x8008)
+		for (c = 0; c < 4; c++)
+			out[c] = PORT_W(clamp)(pixel->operation == 0x8007 ? port_w_select(out[c] < d[c], out[c], d[c]) :
+				port_w_select(out[c] > d[c], out[c], d[c]));
+	else
 	{
-		if (apart)
-			PORT_W(fours)(depths[0], pixel->depth_pitch, (PORT_W(evens)(depths[0]) & 0xff) | port_w_up(*(wide_ivec const *)depth, 8));
-		else if (adjacent && bits == PORT_W_ALL)
-			port_w_store(depths[0], (port_w_load(depths[0]) & 0xff) | port_w_up(*(wide_ivec const *)depth, 8));
-		else
-			for (lane = 0; lane < lanes; lane++)
-				if (bits & (1 << lane))
-				{
-					DWORD *word = adjacent ? depths[0] + lane : depths[lane];
-					*word = ((DWORD)depth[lane] << 8) | (*word & 0xffu);
-				}
-	}
-	if (pixel->stencil && apart)
-		PORT_W(fours)(depths[0], pixel->depth_pitch, PORT_W(stencil)(pixel, pixel->stencil_pass, PORT_W(evens)(depths[0])));
-	else if (pixel->stencil && adjacent && bits == PORT_W_ALL)
-		port_w_store(depths[0], PORT_W(stencil)(pixel, pixel->stencil_pass, port_w_load(depths[0])));
-	else if (pixel->stencil)
-		for (lane = 0; lane < lanes; lane++)
-			if (bits & (1 << lane))
-			{
-				DWORD *word = adjacent ? depths[0] + lane : depths[lane];
-				*word = port_pixel_stencil_word(pixel, pixel->stencil_pass, *word);
-			}
-	/* port_word_nearest's bytes, a part a vector */
-	if (w->mask)
-	{
-		wide_ivec word = { 0 };
-		DWORD __attribute__((aligned(32))) words[PORT_WIDE_LANES];
+		wide_vec made[4];
+		for (c = 0; c < 4; c++)
+			constant[c] = (float)((pixel->blend_color >> (c == 3 ? 24 : 16 - 8 * c)) & 0xff) / 255.0f;
 		for (c = 0; c < 4; c++)
 		{
-			wide_vec v = out[c] - port_w_splat(PORT_RASTER_NUDGE);
-			wide_vec sum = v * port_w_splat(255.0f) + port_w_splat(8388608.0f);
-			wide_ivec byte = ((wide_ivec)sum | (v >= port_w_splat(1.0f))) & 0xff & (v > port_w_splat(0.0f));
-			word |= port_w_up(byte, c == 3 ? 24 : 16 - 8 * c);
+			wide_vec s, t;
+			/* a part the target does not take is not worked out */
+			if (!(w->mask & (c == 3 ? 0xff000000u : 0xff0000u >> (8 * c))))
+			{
+				made[c] = out[c];
+				continue;
+			}
+			s = out[c] * PORT_W(factor)(pixel->source_factor, out, d, constant, c);
+			t = d[c] * PORT_W(factor)(pixel->destination_factor, out, d, constant, c);
+			made[c] = PORT_W(clamp)(pixel->operation == 0x800a ? s - t : pixel->operation == 0x800b ? t - s : s + t);
 		}
-		if (apart)
-		{
-			if (w->mask != 0xffffffffu)
-				word = (word & port_w_splati(w->mask)) | (PORT_W(evens)(pixels[0]) & port_w_splati(~w->mask));
-			PORT_W(fours)(pixels[0], w->target->pitch, word);
-		}
-		else if (adjacent && bits == PORT_W_ALL)
-		{
-			if (w->mask != 0xffffffffu)
-				word = (word & port_w_splati(w->mask)) | (port_w_load(pixels[0]) & port_w_splati(~w->mask));
-			port_w_store(pixels[0], word);
-		}
-		else
-		{
-			port_w_store(words, word);
-			for (lane = 0; lane < lanes; lane++)
-				if (bits & (1 << lane))
-				{
-					DWORD *at = adjacent ? pixels[0] + lane : pixels[lane];
-					*at = (*at & ~w->mask) | (words[lane] & w->mask);
-				}
-		}
+		for (c = 0; c < 4; c++)
+			out[c] = made[c];
 	}
-	if (apart)
+	pixel->counts->blended += (unsigned long)__builtin_popcount((unsigned)span->bits);
+}
+
+/* Write the new depths, keeping the low byte of each word for the stencil. */
+PORT_W_INLINE void PORT_W(write_depth)(struct port_pixel_state const *pixel, struct PORT_W(writing) const *span,
+	DWORD *const *depths, int const *depth)
+{
+	unsigned lane;
+	if (span->apart)
+		PORT_W(fours)(depths[0], pixel->depth_pitch, (PORT_W(evens)(depths[0]) & 0xff) | port_w_up(*(wide_ivec const *)depth, 8));
+	else if (span->adjacent && span->bits == PORT_W_ALL)
+		port_w_store(depths[0], (port_w_load(depths[0]) & 0xff) | port_w_up(*(wide_ivec const *)depth, 8));
+	else
+		for (lane = 0; lane < span->lanes; lane++)
+			if (span->bits & (1 << lane))
+			{
+				DWORD *word = span->adjacent ? depths[0] + lane : depths[lane];
+				*word = ((DWORD)depth[lane] << 8) | (*word & 0xffu);
+			}
+}
+
+/* Apply the stencil pass operation to the surviving lanes. */
+PORT_W_INLINE void PORT_W(write_stencil)(struct port_pixel_state const *pixel, struct PORT_W(writing) const *span,
+	DWORD *const *depths)
+{
+	unsigned lane;
+	if (pixel->stencil && span->apart)
+		PORT_W(fours)(depths[0], pixel->depth_pitch, PORT_W(stencil)(pixel, pixel->stencil_pass, PORT_W(evens)(depths[0])));
+	else if (pixel->stencil && span->adjacent && span->bits == PORT_W_ALL)
+		port_w_store(depths[0], PORT_W(stencil)(pixel, pixel->stencil_pass, port_w_load(depths[0])));
+	else if (pixel->stencil)
+		for (lane = 0; lane < span->lanes; lane++)
+			if (span->bits & (1 << lane))
+			{
+				DWORD *word = span->adjacent ? depths[0] + lane : depths[lane];
+				*word = port_pixel_stencil_word(pixel, pixel->stencil_pass, *word);
+			}
+}
+
+/* Round each channel as in port_word_nearest and write only the bytes selected by the draw's mask. */
+PORT_W_INLINE void PORT_W(write_colour)(struct port_raster_wide const *w, struct PORT_W(writing) const *span,
+	DWORD *const *pixels, wide_vec const out[4])
+{
+	int c;
+	unsigned lane;
+	wide_ivec word = { 0 };
+	DWORD __attribute__((aligned(32))) words[PORT_WIDE_LANES];
+	for (c = 0; c < 4; c++)
+	{
+		wide_vec v = out[c] - port_w_splat(PORT_RASTER_NUDGE);
+		wide_vec sum = v * port_w_splat(255.0f) + port_w_splat(8388608.0f);
+		wide_ivec byte = ((wide_ivec)sum | (v >= port_w_splat(1.0f))) & 0xff & (v > port_w_splat(0.0f));
+		word |= port_w_up(byte, c == 3 ? 24 : 16 - 8 * c);
+	}
+	if (span->apart)
+	{
+		if (w->mask != 0xffffffffu)
+			word = (word & port_w_splati(w->mask)) | (PORT_W(evens)(pixels[0]) & port_w_splati(~w->mask));
+		PORT_W(fours)(pixels[0], w->target->pitch, word);
+	}
+	else if (span->adjacent && span->bits == PORT_W_ALL)
+	{
+		if (w->mask != 0xffffffffu)
+			word = (word & port_w_splati(w->mask)) | (port_w_load(pixels[0]) & port_w_splati(~w->mask));
+		port_w_store(pixels[0], word);
+	}
+	else
+	{
+		port_w_store(words, word);
+		for (lane = 0; lane < span->lanes; lane++)
+			if (span->bits & (1 << lane))
+			{
+				DWORD *at = span->adjacent ? pixels[0] + lane : pixels[lane];
+				*at = (*at & ~w->mask) | (words[lane] & w->mask);
+			}
+	}
+}
+
+/* Write a shaded span and return the number of pixels it contributes to a visibility test.
+   ADJACENT 2 means a whole span whose columns are two apart. */
+PORT_W_INLINE unsigned long PORT_W(finish)(struct port_raster_wide const *w, int const *column, int const *row,
+	int const *depth, unsigned lanes, int adjacent, wide_vec out[4])
+{
+	struct port_pixel_state *pixel = w->pixel;
+	struct PORT_W(targets) to;
+	struct PORT_W(writing) span = { lanes, (1 << lanes) - 1, adjacent, adjacent == 2 };
+	if (!PORT_W(keep_alpha)(pixel, &span, out))
+		return 0;
+	PORT_W(locate_pixels)(w, &span, column, row, &to);
+	if (pixel->blend)
+		PORT_W(blend)(w, &span, to.pixels, out);
+	if (pixel->depth && pixel->writes_depth)
+		PORT_W(write_depth)(pixel, &span, to.depths, depth);
+	PORT_W(write_stencil)(pixel, &span, to.depths);
+	if (w->mask)
+		PORT_W(write_colour)(w, &span, to.pixels, out);
+	if (span.apart)
 		return 4ul * PORT_WIDE_LANES;
 	if (w->half)
 	{
-		/* (two pixels each, or four: a visibility test's count is the
-		   game's) */
-		PORT_W(twice)(w, pixels, depths, bits, lanes, adjacent);
-		return (w->half == 2 ? 4ul : 2ul) * (unsigned long)__builtin_popcount((unsigned)bits);
+		/* Count both rows and, for half == 2, both columns. */
+		PORT_W(twice)(w, to.pixels, to.depths, span.bits, span.lanes, span.adjacent);
+		return (w->half == 2 ? 4ul : 2ul) * (unsigned long)__builtin_popcount((unsigned)span.bits);
 	}
-	return (unsigned long)__builtin_popcount((unsigned)bits);
+	return (unsigned long)__builtin_popcount((unsigned)span.bits);
 }
 
 /* a span of one triangle's pixels, from their edges to the target */
@@ -655,8 +709,8 @@ static __attribute__((noinline)) void PORT_W(carry_begin)(struct port_raster_wid
 
 /* a triangle's or a row's last pixels, too few for a span (the lanes past
    them take the first one's numbers): behind the draw's that wait, or,
-   where a level of detail is not a number or the stages go pixel by pixel
-   or use dot products, a span of their own */
+   where a level of detail is NaN or a stage looks at an earlier one's
+   texel, a span of their own */
 static __attribute__((noinline)) unsigned long PORT_W(rest)(struct port_raster_wide const *w, struct PORT_W(waiting) *p,
 	unsigned lanes)
 {
@@ -1254,133 +1308,197 @@ PORT_W_INLINE unsigned long PORT_W(part_out)(struct port_raster_wide const *w, s
 	return written;
 }
 
-/* the rows; the pixels written. APART: the columns from one lane to the
-   next, 1, or 2 where the even ones alone are worked out */
+/* SPAN is the width of a group in columns. APART is the step between lanes.
+   BITS marks the surviving lanes. PLACES and DOWN give the horizontal
+   positions and the row's contribution to the depth plane. */
+struct PORT_W(group)
+{
+	long column, row, end;
+	DWORD *depths;
+	int apart, span, bits;
+	wide_ivec columns, rows_at, depth;
+	wide_vec places, down;
+};
+
+/* Keep the lanes inside the triangle and on a set bit of the stipple pattern.
+   For edges that need more than 32 bits, row_far already trimmed the row. */
+PORT_W_INLINE void PORT_W(keep_covered)(struct port_raster_wide const *w, struct PORT_W(edges) const *e,
+	struct PORT_W(row) const *r, struct PORT_W(group) *g, int holes)
+{
+	long remaining = g->end - g->column;
+	g->bits = remaining >= g->span - g->apart ? PORT_W_ALL : (1 << (remaining / g->apart + 1)) - 1;
+	g->depth = (wide_ivec){ 0 };
+	if (e->fits)
+		g->bits &= port_w_bits((r->at[0] > e->edge_threshold[0]) & (r->at[1] > e->edge_threshold[1]) &
+			(r->at[2] > e->edge_threshold[2]));
+	if (holes)
+		g->bits &= PORT_W(holes_keep)(w->holes[g->row & 31], g->column, g->apart);
+}
+
+/* Keep the lanes that pass the stencil and depth tests and count the failures. */
+PORT_W_INLINE void PORT_W(test_group)(struct port_raster_wide const *w, struct PORT_W(group) *g,
+	DWORD depth_kind, int stencil, struct PORT_W(left_out) *out)
+{
+	wide_ivec words = PORT_W(words_at)(g->depths, g->column, (long)w->pixel->depth_width, g->apart);
+	if (stencil)
+		g->bits = PORT_W(stencil_passes)(w, g->depths, g->column, depth_kind, g->depth, words, g->bits, g->apart, out);
+	else
+	{
+		int kept = PORT_W(depth_passes)(w, g->depth, words);
+		if (g->bits & ~kept)
+			out->tested += (unsigned long)__builtin_popcount((unsigned)(g->bits & ~kept));
+		g->bits &= kept;
+	}
+}
+
+/* Whole groups go straight to the pixel stage. Other lanes wait here
+   until they fill a span or the row or triangle ends. */
+struct PORT_W(spans)
+{
+	struct PORT_W(waiting) waits, whole;
+	unsigned pending;
+	unsigned long written;
+	int perspective, holes, meets, tested;
+};
+
+/* Draw a whole group or queue the surviving lanes and draw any span they complete.
+   Return the number of groups to advance, including any drawn in the same run. */
+PORT_W_INLINE int PORT_W(draw_group)(struct port_raster_wide const *w, struct PORT_W(edges) const *e,
+	struct PORT_W(row) const *r, struct PORT_W(group) const *g, struct PORT_W(spans) *s)
+{
+	wide_vec edge[3];
+	/* Set up the triangle at its first surviving pixel. */
+	if (w->late)
+		port_raster_set_up(w);
+	if (s->perspective)
+		PORT_W(row_shares)(r, edge);
+	if (g->bits == PORT_W_ALL)
+	{
+		int i;
+		struct PORT_W(waiting) *whole = &s->whole;
+		int run = 1;
+		*(wide_ivec *)whole->column = port_w_splati(g->column) + g->columns;
+		*(wide_ivec *)whole->row = g->rows_at;
+		*(wide_ivec *)whole->depth = g->depth;
+		if (s->perspective)
+			for (i = 0; i < 3; i++)
+				*(wide_vec *)whole->edge[i] = edge[i];
+		s->written += PORT_W(whole_out)(w, e, r, whole, g->column, g->row, g->end, g->apart,
+			!s->holes && !s->meets && !s->tested, &run);
+		return run;
+	}
+	else
+	{
+		s->pending = PORT_W(wait)(&s->waits, s->pending, g->bits, port_w_splati(g->column) + g->columns,
+			g->rows_at, g->depth, edge, s->perspective);
+		if (s->pending >= PORT_WIDE_LANES)
+			s->written += PORT_W(part_out)(w, &s->waits, &s->pending);
+		return 1;
+	}
+}
+
+/* Find the row's columns and prepare the edges and depth plane at the first group.
+   Return zero for skipped rows and rows outside the triangle. */
+PORT_W_INLINE int PORT_W(begin_row)(struct port_raster_wide const *w, struct PORT_W(edges) *e, struct PORT_W(row) *r,
+	struct PORT_W(group) *g, int tested)
+{
+	struct port_pixel_state const *pixel = w->pixel;
+	if (w->half && (g->row & 1))
+		return 0;
+	r->narrow = 1;
+	r->first = 0;
+	r->last = w->right - w->left;
+	if (!(e->fits ? PORT_W(row_near)(w, e, r, g->row, g->apart) :
+			PORT_W(row_far)(w, e, r, g->row, g->columns, g->apart)))
+		return 0;
+	g->depths = tested ? (DWORD *)(pixel->depth_bits + (size_t)g->row * pixel->depth_pitch) : NULL;
+	g->places = port_w_float(port_w_splati(w->left + r->first) + g->columns);
+	g->down = port_w_splat(w->dddy * ((float)g->row - w->fy));
+	g->rows_at = port_w_splati(g->row);
+	g->end = w->left + r->last;
+	return 1;
+}
+
+/* Add the triangle's rejected pixels in this band to the draw's counts. */
+PORT_W_INLINE void PORT_W(count_rejected)(struct port_pixel_counts *counts, struct PORT_W(left_out) const *out)
+{
+	counts->depth_clipped += out->clipped;
+	counts->depth_tested_out += out->tested;
+	counts->stencil_tested_out += out->stencil;
+}
+
+/* Draw the triangle's rows in this band and return the number of pixels written.
+   APART is the distance between columns, 1 normally or 2 for even columns only. */
 PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DWORD depth_kind, int stencil, int holes,
 	int apart)
 {
-	int const span = PORT_WIDE_LANES * apart;   /* a group's columns */
-	struct PORT_W(waiting) waits, whole;
+	struct PORT_W(spans) s;
 	struct PORT_W(edges) e;
+	struct PORT_W(group) g;
 	struct PORT_W(left_out) left_out = { 0, 0, 0 };
 	struct port_pixel_state *pixel = w->pixel;
 	struct port_raster_carry *carry = w->carry;
-	unsigned long written = 0;
-	unsigned pending = 0;
-	int i, tested = depth_kind || stencil, perspective = w->perspective;
-	int each_row = port_pixel_plan_rows_apart(w->plan), meets;
-	long skipped, row = port_raster_first_row(w->top, w->band, w->bands, &skipped);
-	wide_vec group = port_w_splat((float)span);
-	wide_vec depth0 = port_w_splat(w->depth0), dddx = port_w_splat(w->dddx), fx = port_w_splat(w->fx);
-	wide_ivec columns = PORT_W(count)() * apart;
-	if (row > w->bottom)
+	long skipped;
+	wide_vec step, depth0, dddx, fx;
+	g.span = PORT_WIDE_LANES * apart;
+	s.written = 0;
+	s.pending = 0;
+	s.holes = holes;
+	s.tested = depth_kind || stencil;
+	s.perspective = w->perspective;
+	g.row = port_raster_first_row(w->top, w->band, w->bands, &skipped);
+	step = port_w_splat((float)g.span);
+	depth0 = port_w_splat(w->depth0);
+	dddx = port_w_splat(w->dddx);
+	fx = port_w_splat(w->fx);
+	g.apart = apart;
+	g.columns = PORT_W(count)() * apart;
+	if (g.row > w->bottom)
 		return 0;
-	/* whether a pixel of an earlier triangle that waits may be one of this
-	   one's */
-	meets = carry->pending && w->left <= carry->right && w->right >= carry->left && w->top <= carry->bottom &&
+	/* A waiting pixel of an earlier triangle may cover the same spot. */
+	s.meets = carry->pending && w->left <= carry->right && w->right >= carry->left && w->top <= carry->bottom &&
 		w->bottom >= carry->top;
-	PORT_W(edges_of)(w, &e, columns, span);
-	for (; row <= w->bottom; row += (row + 1) % PORT_RASTER_BAND_ROWS ? 1 : 1 + skipped)
+	PORT_W(edges_of)(w, &e, g.columns, g.span);
+	for (; g.row <= w->bottom; g.row += (g.row + 1) % PORT_RASTER_BAND_ROWS ? 1 : 1 + skipped)
 	{
 		struct PORT_W(row) r;
-		DWORD *depths;
-		long column, end;
-		wide_vec places, down;
-		wide_ivec rows_at;
-		if (w->half && (row & 1))
+		if (!PORT_W(begin_row)(w, &e, &r, &g, s.tested))
 			continue;
-		r.narrow = 1;
-		r.first = 0;
-		r.last = w->right - w->left;
-		if (!(e.fits ? PORT_W(row_near)(w, &e, &r, row, apart) : PORT_W(row_far)(w, &e, &r, row, columns, apart)))
-			continue;
-		depths = tested ? (DWORD *)(pixel->depth_bits + (size_t)row * pixel->depth_pitch) : NULL;
-		places = port_w_float(port_w_splati(w->left + r.first) + columns);
-		down = port_w_splat(w->dddy * ((float)row - w->fy));
-		rows_at = port_w_splati(row);
-		end = w->left + r.last;
-		for (column = w->left + r.first; column <= end; column += span)
+		for (g.column = w->left + r.first; g.column <= g.end; g.column += g.span)
 		{
-			int bits = end - column >= span - apart ? PORT_W_ALL : (1 << ((end - column) / apart + 1)) - 1;
-			wide_ivec depth = { 0 };
-			if (e.fits)
-				bits &= port_w_bits((r.at[0] > e.edge_threshold[0]) & (r.at[1] > e.edge_threshold[1]) &
-					(r.at[2] > e.edge_threshold[2]));
-			if (holes)
-				bits &= PORT_W(holes_keep)(w->holes[row & 31], column, apart);
-			if (meets && bits && (PORT_W(waits_here)(carry, column, rows_at, apart) & bits))
+			PORT_W(keep_covered)(w, &e, &r, &g, s.holes);
+			if (s.meets && g.bits && (PORT_W(waits_here)(carry, g.column, g.rows_at, apart) & g.bits))
 			{
-				written += PORT_W(carry_out)(w);
-				meets = 0;
+				s.written += PORT_W(carry_out)(w);
+				s.meets = 0;
 			}
-			if (depth_kind && bits)
-				bits = PORT_W(depths_of)(pixel, depth_kind, (depth0 + dddx * (places - fx)) + down, bits, &depth, &left_out);
-			if (tested && bits)
+			if (depth_kind && g.bits)
+				g.bits = PORT_W(depths_of)(pixel, depth_kind, (depth0 + dddx * (g.places - fx)) + g.down,
+					g.bits, &g.depth, &left_out);
+			if (s.tested && g.bits)
+				PORT_W(test_group)(w, &g, depth_kind, stencil, &left_out);
+			if (g.bits)
 			{
-				wide_ivec words = PORT_W(words_at)(depths, column, (long)pixel->depth_width, apart);
-				if (stencil)
-					bits = PORT_W(stencil_passes)(w, depths, column, depth_kind, depth, words, bits, apart, &left_out);
-				else
+				int run = PORT_W(draw_group)(w, &e, &r, &g, &s);
+				if (run > 1)
 				{
-					int kept = PORT_W(depth_passes)(w, depth, words);
-					if (bits & ~kept)
-						left_out.tested += (unsigned long)__builtin_popcount((unsigned)(bits & ~kept));
-					bits &= kept;
+					int i;
+					g.column += --run * g.span;
+					g.places += step * (float)run;
+					for (i = 0; i < 3 && e.fits; i++)
+						r.at[i] -= e.ahead[i] * run;
 				}
 			}
-			if (bits)
-			{
-				wide_vec edge[3];
-				/* the triangle's first pixel here */
-				if (w->late)
-					port_raster_set_up(w);
-				if (perspective)
-					PORT_W(row_shares)(&r, edge);
-				if (bits == PORT_W_ALL)
-				{
-					int run = 1;
-					*(wide_ivec *)whole.column = port_w_splati(column) + columns;
-					*(wide_ivec *)whole.row = rows_at;
-					*(wide_ivec *)whole.depth = depth;
-					if (perspective)
-						for (i = 0; i < 3; i++)
-							*(wide_vec *)whole.edge[i] = edge[i];
-					written += PORT_W(whole_out)(w, &e, &r, &whole, column, row, end, apart, !holes && !meets && !tested, &run);
-					if (run > 1)
-					{
-						column += --run * span;
-						places += group * (float)run;
-						for (i = 0; i < 3 && e.fits; i++)
-							r.at[i] -= e.ahead[i] * run;
-					}
-				}
-				else
-				{
-					pending = PORT_W(wait)(&waits, pending, bits, port_w_splati(column) + columns, rows_at, depth, edge,
-						perspective);
-					if (pending >= PORT_WIDE_LANES)
-						written += PORT_W(part_out)(w, &waits, &pending);
-				}
-			}
-			places += group;
-			if (perspective || e.fits)
+			g.places += step;
+			if (s.perspective || e.fits)
 				PORT_W(row_on)(&r, &e);
 		}
-		if (pending && each_row)
-		{
-			written += PORT_W(rest)(w, &waits, pending);
-			pending = 0;
-		}
 	}
-	if (pending)
-		written += PORT_W(rest)(w, &waits, pending);
-	if (tested)
-	{
-		pixel->counts->depth_clipped += left_out.clipped;
-		pixel->counts->depth_tested_out += left_out.tested;
-		pixel->counts->stencil_tested_out += left_out.stencil;
-	}
-	return written;
+	if (s.pending)
+		s.written += PORT_W(rest)(w, &s.waits, s.pending);
+	if (s.tested)
+		PORT_W(count_rejected)(pixel->counts, &left_out);
+	return s.written;
 }
 
 /* most draws test a depth on w and no stencil: their rows with nothing else

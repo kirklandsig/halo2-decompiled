@@ -1,7 +1,8 @@
 /* port: a stand-in for the host's sound library, so that no test touches a real
    microphone or loudspeaker. A recording stream gives a sound file once and then
    silence; a playing stream writes what it gets to a file, with no header. Both
-   keep the pace of a real device. The tests of the sound headset use it
+   keep the pace of a real device, by the PC's clock or by a test's own
+   (stand_in_go_on). The tests of the sound headset use it
    (online_native_test.cpp, online_windows_test.c). It also stands in for the
    sound output of a whole game.
 
@@ -78,6 +79,98 @@ static void stand_in_log(int number, const char *what, int recording, unsigned l
 		fclose(log);
 	}
 	pthread_mutex_unlock(&stand_in_count_lock);
+}
+
+/* ---- the streams' clock ----
+   It is the PC's until a test takes it over. From then on it stands still, and
+   only stand_in_go_on moves it, which returns when each stream has handled all
+   that is due. So the blocks come at the same moments on a busy PC. */
+
+#define STAND_IN_STREAMS 4
+
+/* whether a stream has handled all that is due and waits for a later time */
+typedef int stand_in_waits(void *stream);
+
+static pthread_mutex_t stand_in_clock_lock = PTHREAD_MUTEX_INITIALIZER;
+static int stand_in_tests_clock;       /* a test moves the clock */
+static long long stand_in_moment;      /* nanoseconds: the test's time, or how far the PC's clock is ahead of the streams' */
+static struct { void *stream; stand_in_waits *waits; } stand_in_streams[STAND_IN_STREAMS];
+
+static long long stand_in_pc_time(void)
+{
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return (long long)now.tv_sec * 1000000000 + now.tv_nsec;
+}
+
+/* the streams' time, in nanoseconds */
+static long long stand_in_time(void)
+{
+	long long now;
+	pthread_mutex_lock(&stand_in_clock_lock);
+	now = stand_in_tests_clock ? stand_in_moment : stand_in_pc_time() - stand_in_moment;
+	pthread_mutex_unlock(&stand_in_clock_lock);
+	return now;
+}
+
+/* puts a stream that is now open in the list, or with waits NULL takes it out */
+static void stand_in_listed(void *stream, stand_in_waits *waits)
+{
+	int i;
+	pthread_mutex_lock(&stand_in_clock_lock);
+	for (i = 0; i < STAND_IN_STREAMS && stand_in_streams[i].stream != (waits ? NULL : stream); i++)
+		;
+	if (i < STAND_IN_STREAMS)
+	{
+		stand_in_streams[i].stream = waits ? stream : NULL;
+		stand_in_streams[i].waits = waits;
+	}
+	pthread_mutex_unlock(&stand_in_clock_lock);
+}
+
+/* 1: the clock stands still from now on, for stand_in_go_on to move. 0: it goes on
+   from there with the PC's, so that a stream which is to end does not wait for ever */
+void stand_in_clock(int tests)
+{
+	long long now = stand_in_time();
+	pthread_mutex_lock(&stand_in_clock_lock);
+	stand_in_moment = tests ? now : stand_in_pc_time() - now;
+	stand_in_tests_clock = tests;
+	pthread_mutex_unlock(&stand_in_clock_lock);
+}
+
+static int stand_in_all_wait(int streams)
+{
+	int i, waiting = 0;
+	for (i = 0; i < STAND_IN_STREAMS; i++)
+	{
+		void *stream;
+		stand_in_waits *waits;
+		pthread_mutex_lock(&stand_in_clock_lock);
+		stream = stand_in_streams[i].stream;
+		waits = stand_in_streams[i].waits;
+		pthread_mutex_unlock(&stand_in_clock_lock);
+		waiting += stream && waits(stream);
+	}
+	return waiting == streams;
+}
+
+/* moves the test's clock on, and waits until so many streams are open and each has
+   handled what is due: 0, or -1 when they have not after a minute */
+int stand_in_go_on(int milliseconds, int streams)
+{
+	const struct timespec moment = { 0, 300000 };
+	long long most = stand_in_pc_time() + 60000000000LL;
+	pthread_mutex_lock(&stand_in_clock_lock);
+	stand_in_moment += (long long)milliseconds * 1000000;
+	pthread_mutex_unlock(&stand_in_clock_lock);
+	while (!stand_in_all_wait(streams))
+	{
+		if (stand_in_pc_time() > most)
+			return -1;
+		nanosleep(&moment, NULL);
+	}
+	return 0;
 }
 
 /* the file a stream of this form reads or writes: the headset's form

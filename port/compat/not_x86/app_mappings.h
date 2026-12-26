@@ -1,6 +1,7 @@
 /* Tracks the game's mappings so the app can release them at shutdown.
    A MAP_FIXED request may replace pages only inside a listed mapping.
-   The game can also borrow unused pages from the Java heap. */
+   The game can also borrow unused pages from the Java heap.
+   Part of app_image.c. */
 static struct mapping
 {
 	void *start;
@@ -122,8 +123,10 @@ void *port_app_mmap(void *start, size_t size, int prot, int flags, int fd, off_t
 		struct mapping *mapping = malloc(sizeof(*mapping));
 		if (mapping)
 		{
-			/* Try the address as a hint. Enforce MAP_FIXED_NOREPLACE ourselves, except for borrowed pages. */
-			result = mmap(start, size, prot, flags & ~MAP_FIXED_NOREPLACE, fd, offset);
+			/* A kernel without MAP_FIXED_NOREPLACE takes the address as a hint, so its answer is held against the place
+			   below. The flag is passed on all the same: for a hint that is taken, the emulator of the tests looks for
+			   another place, and with pages of 16 KB it finds none in one process of fifty (ENOMEM in place of EEXIST) */
+			result = mmap(start, size, prot, flags, fd, offset);
 			if (result != MAP_FAILED && (flags & MAP_FIXED_NOREPLACE) && result != start)
 			{
 				munmap(result, size);

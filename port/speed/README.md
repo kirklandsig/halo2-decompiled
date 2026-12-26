@@ -57,7 +57,7 @@ The drawing's own files, in the order a draw goes through them:
 | `graphics_raster.c`, `graphics_raster_plain.c`, `graphics_raster_list.c`, `graphics_raster_hidden.c` | which pixels of a band a draw's triangles cover (the *raster stage*), several side by side; the same one after another; which bands each triangle has pixels in; the parts of a triangle that lie behind what is drawn |
 | `graphics_pixel.c`, `graphics_samplers.c`, `graphics_texel_reads.c`, `graphics_pixel_colour.c` | a draw's state, a pixel's tests and blend; the draw's textures; a pixel's texture reads; its colour program: one pixel at a time, the plain way (the *pixel stage*, with the rows down to `graphics_kept.c`) |
 | `graphics_plan.c` | what is worked out once a draw for all its pixels, its *plan* |
-| `graphics_plan_reads.c`, `graphics_plan_colour.c`, `graphics_plan_levels.c`, `graphics_plan_unchanged.c` | from the plan: a pixel's texture reads, its colour program, its levels of detail, and which pixels a draw leaves as they were |
+| `graphics_plan_colour.c`, `graphics_plan_levels.c`, `graphics_plan_unchanged.c` | from the plan: a pixel's color program, its levels of detail, and which pixels a draw leaves as they were |
 | `graphics_wide.c` | from the plan: four or eight pixels side by side, the way nearly every draw goes |
 | `graphics_combiners.c`, `graphics_combiners_eight.c` | a draw's colour program as machine code for four pixels; for eight, as code or as a list of steps |
 | `graphics_kept.c` | textures' levels kept worked out |
@@ -88,7 +88,7 @@ says how to run the frames with one of them, and what each host test proves.
 
 | Page | What it has |
 | --- | --- |
-| [How a frame is drawn on the processor](docs/how_a_frame_is_drawn.md) | [The words used here](docs/how_a_frame_is_drawn.md#the-words-used-here), [From the game's call to a draw](docs/how_a_frame_is_drawn.md#from-the-games-call-to-a-draw), [The queue](docs/how_a_frame_is_drawn.md#the-queue), [The bands](docs/how_a_frame_is_drawn.md#the-bands), [A triangle in a band](docs/how_a_frame_is_drawn.md#a-triangle-in-a-band), [A pixel's colour](docs/how_a_frame_is_drawn.md#a-pixels-colour), [Passes over the whole screen](docs/how_a_frame_is_drawn.md#passes-over-the-whole-screen), [Fewer pixels, when asked](docs/how_a_frame_is_drawn.md#fewer-pixels-when-asked) |
+| [How a frame is drawn on the processor](docs/how_a_frame_is_drawn.md) | [From the game's call to a draw](docs/how_a_frame_is_drawn.md#from-the-games-call-to-a-draw), [The queue](docs/how_a_frame_is_drawn.md#the-queue), [The bands](docs/how_a_frame_is_drawn.md#the-bands), [A triangle in a band](docs/how_a_frame_is_drawn.md#a-triangle-in-a-band), [A pixel's colour](docs/how_a_frame_is_drawn.md#a-pixels-colour), [Passes over the whole screen](docs/how_a_frame_is_drawn.md#passes-over-the-whole-screen), [Fewer pixels, when asked](docs/how_a_frame_is_drawn.md#fewer-pixels-when-asked) |
 | [How fast it is today](docs/numbers.md) | work a frame by screen and level, a graphics card, small PCs, split screen, memory, which setting for which PC |
 | [How to measure](docs/measuring.md) | [One run](docs/measuring.md#one-run), [On a small PC](docs/measuring.md#on-a-small-pc), [A walk through the levels](docs/measuring.md#a-walk-through-the-levels), [Two forms of the drawing](docs/measuring.md#two-forms-of-the-drawing), [Rules worth keeping](docs/measuring.md#rules-worth-keeping), [What the tables show](docs/measuring.md#what-the-tables-show), [How the sampler works](docs/measuring.md#how-the-sampler-works) |
 | [The tests of the drawing](docs/tests.md) | the settings to run a change with, each host test |
@@ -111,8 +111,9 @@ Every setting of the drawing is in [Settings](../docs/settings.md).
   are only too faint to change a byte (an eighth of the pass that lights
   walls) are still worked out.
 - *Draws that still go a pixel at a time.* `port_plan_begin_in` in
-  `graphics_plan.c` lists the cases. One is a final colour calculation
-  that reads `V1 + R0` without limiting the sum to 1.
+  `graphics_plan.c` and `port_plan_wide_of` in `graphics_wide.c` list the cases.
+  One is a final color calculation that reads `V1 + R0` without limiting the
+  sum to 1. Another is a draw that reads other pixels of the picture it draws on.
 - *The game's main thread.* It makes the draws and writes their triangles into the
   queue, 16 to 20 ms a frame in the levels with the game's own work, and nothing
   else can share it. The queue keeps whole triangles; keeping vertices, each
@@ -139,5 +140,6 @@ one, and its tests ran on emulated models of six older ones); a real ARM
 processor (an emulator's time says nothing).
 
 **Not known:** the console's own rules under
-[Choices](../graphics/docs/picture_rules.md#choices-the-games-code-does-not-settle), and how the water looks near a
-shore: its rule is tested against numbers worked out from the game's own, and no frame with a shore has been seen yet.
+[Choices](../graphics/docs/picture_rules.md#choices-the-games-code-does-not-settle), and whether the water
+looks as it does there. Its rule is tested against numbers worked out from the game's own. In a late level's frames it
+lies at the rocks with foam along them and no seam, but no picture of the console has been held beside them.

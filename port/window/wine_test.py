@@ -1,8 +1,9 @@
 """port/window/wine_test.py: the Windows program of the window's test under Wine, with no display. The window's Windows objects
 and window_test_windows.c are linked with the runtime's host layer and the port's Windows start-up (import libraries are made
 from the export lists of Wine's own DLLs) and run on a desktop of Wine's own that has no display driver, where a window opens,
-takes drawing and gives its pixels back. The program ends itself, by a watchdog at the latest; nothing of Wine is ever stopped,
-and it runs only in a prefix that needs no update. test.py runs it with --wine."""
+takes drawing and gives its pixels back. The program ends itself, by a watchdog at the latest; nothing of Wine is ever stopped.
+The caller's prefix must need no update. The runs are in one of the test's own, made from it (port/test_wine_folder.py), so no
+other program of Wine's changes what the display reads. test.py runs it with --wine."""
 
 import argparse
 import os
@@ -10,12 +11,16 @@ import pathlib
 import re
 import shutil
 import subprocess
+import sys
 import time
 
 from test_tools import (asked_for, CHANGES, changes_check, CLEARED, EVENTS_RE, frame_lines, frame_summary,
     key_states, key_states_differ, KEYS_ALONE, KEYS_REFUSED, keys_scripts, KEYS_TWINS, literal, OUT, RATE_RE,
     ROOM_CASES, ROOT, run, SCRIPT_LINES, state_said, STATE_SETTING, symbols, TEST_MAP, TEST_ROOM, walk_value,
     windows_cc)
+
+sys.path.append(str(ROOT / "port"))
+import test_wine_folder  # noqa: E402  (port/test_wine_folder.py)
 
 # --wine: the Windows test program, the C library DLL it links against,
 # the system DLLs its objects import from, its modes, and the status of a
@@ -57,6 +62,8 @@ PC_MAP = ("keyboard,pc,a:pause,b:numlock,x:lctrl,y:wheelup,start:key100,dpup:up,
           "dpdown:key135,dpleft:key104,dpright:key137,back:key115,-lefty:w,+lefty:s,walk:lshift,"
           "rightx:mousex,righty:mousey,lefttrigger:mouseright,righttrigger:mouseleft,platform:Windows,")
 WINDOWS_CLOSE_STATUS = 0xC000013A
+# seconds after which a mode is held to stand still: its own watchdog ends it before (window_test_windows.c)
+STANDS_STILL = 700
 
 
 def coff_exports(tools, dll):
@@ -112,10 +119,11 @@ def windows_path(path):
     return "Z:" + str(path).replace("/", "\\")
 
 
-def wine_link(tools, probe, exe, objects, libraries, log):
-    """one Windows program, linked"""
+def wine_link(tools, probe, exe, objects, libraries, log, wraps=()):
+    """one Windows program, linked; WRAPS: the calls it has its own in front of"""
     return run([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/SUBSYSTEM:CONSOLE", "/ENTRY:" + probe.WINDOWS_ENTRY,
-                "/NODEFAULTLIB", "/SAFESEH:NO", "/LARGEADDRESSAWARE", "/OUT:" + str(exe)] + objects + libraries, log)
+                "/NODEFAULTLIB", "/SAFESEH:NO", "/LARGEADDRESSAWARE", "/OUT:" + str(exe)] + list(wraps) + objects + libraries,
+               log)
 
 
 def wine_environment():
@@ -512,6 +520,8 @@ class WineModes:
         file(".bat").write_text('@echo off\r\n"%s" %s "%s"%s 2> "%s"\r\necho status %%errorlevel%% > "%s"\r\n' % (
             windows_path(self.exe), word, windows_path(file(".out")), more, windows_path(file(".err")),
             windows_path(file(".status"))))
+        for end in (".out", ".err", ".status"):     # (a run before this one may have left them)
+            file(end).unlink(missing_ok=True)
         cmd = [self.wine] + where + ["cmd", "/c", windows_path(file(".bat"))]
         with open(file(".wine.out"), "wb") as o, open(file(".wine.err"), "wb") as e:
             process = subprocess.Popen(cmd, cwd=ROOT, env=self.settings(mode, own), stdin=subprocess.DEVNULL, stdout=o, stderr=e)
@@ -523,7 +533,7 @@ class WineModes:
         file = lambda end: self.out / (given + end)
         read = lambda end: file(end).read_text(errors="replace").replace("\r", "") if file(end).exists() else ""
         waited = 0.0
-        while not file(".status").exists() and waited < 150:
+        while not file(".status").exists() and waited < STANDS_STILL:
             time.sleep(0.5)
             waited += 0.5
         time.sleep(0.2)
@@ -574,7 +584,7 @@ class WineModes:
         result, status_file = self.out / (mode + ".out"), self.out / (mode + ".status")
         holds = lambda: result.exists() and "hold begins" in result.read_text(errors="replace")
         waited = 0.0
-        while waited < 150 and not status_file.exists() and not holds():
+        while waited < STANDS_STILL and not status_file.exists() and not holds():
             time.sleep(0.2)
             waited += 0.2
         other = None
@@ -595,7 +605,8 @@ class WineModes:
         30 to 150 ms. Wine can shrink a window it places then to nothing (docs/desktops.md, "Full screen
         and the display's size"). The test program logs a MOMENT each time it sees no size.
 
-        Each retry notes the first failed check. WINE_TRIES limits the total runs per mode."""
+        Each retry notes the first failed check. WINE_TRIES limits the total runs per mode. The folder is the
+        test's own (wine_checks), so only its own programs make such moments."""
         checks, notes = self.checks, self.notes
         for mode in filter(asked_for, WINE_MODES):
             for tried in range(1, WINE_TRIES + 1):
@@ -629,13 +640,14 @@ def wine_checks(probe, win_objs, log, linux_done):
     if not libraries:
         return [("FAIL", "windows", wrong)], [], None
     exe = out / "window_test_windows.exe"
-    p = wine_link(tools, probe, exe, own + shared, libraries, log)
+    p = wine_link(tools, probe, exe, own + shared, libraries, log, ["/WRAP:port_host_clock_gettime"])
     if p.returncode != 0 or not exe.exists():
         return [("FAIL", "windows", "the Windows test did not link: %s" % (p.stdout + p.stderr).strip()[-1500:])], [], None
-    env = wine_environment()
+    env = dict(wine_environment(), WINEPREFIX=str(test_wine_folder.own_prefix(test_wine_folder.callers_prefix(), out / "prefix")))
     modes = WineModes(wine, exe, out, env, log, linux_done)
     modes.checks.append(("PASS", "windows", "the Windows test links with the window's objects, the runtime's host layer and "
                          "the port's Windows start-up (%s)" % WINE_C_LIBRARY))
-    modes.checks += wine_alone(probe, tools, own, shared, libraries, wine, out, env, log)
-    modes.every()
+    with test_wine_folder.kept_up(wine, env):
+        modes.checks += wine_alone(probe, tools, own, shared, libraries, wine, out, env, log)
+        modes.every()
     return modes.checks, modes.notes, None

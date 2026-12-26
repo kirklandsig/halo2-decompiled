@@ -1,5 +1,6 @@
 /* port/graphics/vulkan/light_corners.h: a draw's triangles written into the corners' buffer for the lighter
-   way: three corners of 32 floats each */
+   way: three corners of 32 floats each.
+   Part of graphics_vulkan.c. */
 
 /* Where a triangle with the depth on w lies, by its three w (the fourth lane is
    not read). OUTSIDE the depth clip planes it is not drawn; one that CROSSES the

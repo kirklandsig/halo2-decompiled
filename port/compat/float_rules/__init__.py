@@ -1,4 +1,5 @@
-"""port/compat/float_rules: which floats the console rounds, and where; float_unit.py compiles by it.
+"""port/compat/float_rules: a compiler pass over LLVM's text form (LLVM IR, the .ll files): it keeps in double each float
+that the console did not round. float_unit.py compiles the game's files with it.
 
 The console's compiler keeps a float on the processor's old float unit (x87) for as long as it can, and there a value has
 the precision of a double: it is rounded to a float only when it is stored. Neither a cast to float, nor a local variable
@@ -6,24 +7,25 @@ with a name, nor the return from a function rounds it. clang does what the C++ s
 so the last digit of a result can differ; and that digit decides on which side of a plane a point lies, or whether a body
 at rest stays there.
 
-What lies on the float unit follows rules that hold for every file, so this program applies them to clang's intermediate
-form, between its optimiser and its code writer, and the game's source stays as it is:
+What lies on the float unit follows rules that hold for every file, so the pass applies them to LLVM's text form,
+between clang's optimiser and its code writer, and the game's source stays as it is. The words are a compiler's: a basic
+block is a run of instructions without a branch, its predecessors are the blocks that branch to it, a value is live from
+where it is made to its last use, and an edge leads from one block to another:
 
 - in a file the console builds without SSE arithmetic (its own line of flags says so, or --whole here) every step of float
   arithmetic is on the float unit, across branches and loops too;
 - in the others only this is: the result of a root, a sine and their like, of a function that returns a float, of a
   conversion from a double, an unsigned 32-bit integer or a 64-bit integer; what is worked out from such a value
-  in the same stretch of code
-  without a branch; an expression that serves nothing but one of these, or a return; and a variable that nothing else reads
-  in the stretch where it is made. A return ends its stretch, also where clang leads several to one place: each has its own
-  value on the float unit, where a variable that is returned has one place in memory. Numbers read from memory for several
+  in the same basic block; an expression that serves nothing but one of these, or a return; and a variable that nothing
+  else reads in the block where it is made. A return ends its block, also where clang leads several to one place: each has
+  its own value on the float unit, where a variable that is returned has one place in memory. Numbers read from memory for several
   uses, and parts of a function's own variable that it has written, are SSE's, but a variable of the float unit may start
   from them;
 - a value waits on the float unit for its next use while nothing but the unit reads it. The unit is a stack. A value is
   stored instead, and so rounded, when a call of another function lies between, when SSE or a loop reads it, when one that
   was put there before it has to go first, used up or thrown away (of three that take turns the third is stored), or when
   two branches on its way have an arm that does without it. A variable that an arm works on in place (t *= x) lies at the
-  bottom on every way and does not count, nor does an arm that gives the variable another value. A step right behind the
+  bottom on every path and does not count, nor does an arm that gives the variable another value. A step right behind the
   store that begins with the value still finds it unrounded, and a sum of squares begins with the square of the value made
   last. A function defined in a class or marked inline is no call if it calls none itself and is not in
   float_returns.txt. The root of a vector
@@ -32,7 +34,7 @@ form, between its optimiser and its code writer, and the game's source stays as 
 - in a file with SSE a variable that the arms of a branch set is in memory where they meet, so each arm rounds what it sets;
   and behind a branch the float unit reads a field that the function has stored from memory, where a variable is SSE's;
 - a choice between two floats, a step that one arm alone has, and the truth of a comparison that is kept or is one part of a
-  condition, are branches on the console, though clang folds them: a stretch ends there;
+  condition, are branches on the console, though clang folds them: a basic block ends there;
 - a float that becomes a byte or another unsigned number, (byte)(x * 255.0f), is worked out on the unit and cut off there;
   one that becomes a signed number is SSE's unless only its low byte is used;
 - in a file without SSE a field that a value read through another pointer was added to (field += *step) is read back

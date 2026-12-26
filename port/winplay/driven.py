@@ -73,10 +73,11 @@ class View:
         s = self.sampler
         s.take(read_mem, seconds, pid)
         self.pid, self.seconds, self.errors, self.number = pid, seconds, errors, self.number + 1
-        self.scripts = s.samples[-1][2]
+        _, _, self.scripts, *_ = s.samples[-1]
         self.reads = {}
-        if s.watched and s.watched[-1][0] == seconds:
-            self.reads = dict((w[0], v) for w, v in zip(s.watches, s.watched[-1][1]))
+        read_at, values = s.watched[-1] if s.watched else (None, ())
+        if read_at == seconds:
+            self.reads = dict((spec, v) for (spec, *_), v in zip(s.watches, values))
         # the sampler keeps every reading for its tables; a sitting takes some 75,000 and none is read again
         del s.samples[:-2], s.watched[:-2]
 
@@ -332,7 +333,7 @@ class Sitting:
 
     def account(self, status):
         """What became of the run: (its lines, whether the program crashed)."""
-        args, took, tick = self.args, sorted(self.took), self.view.scripts[0] if self.view.scripts else "-"
+        args, took, tick = self.args, sorted(self.took), next(iter(self.view.scripts or ()), "-")
         crashes = [text for _, text in self.reader.lines if "crash: exception" in text or "a missing function" in text]
         how = self.ended or "status %s%s" % (status, " (the program's own time limit)" if status == TIME_STATUS else "")
         lines = ["%s: %s.dll, tag %s, %s" % (args.name, args.library, args.tag, " ".join(self.opts)),

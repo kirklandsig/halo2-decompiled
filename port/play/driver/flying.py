@@ -60,7 +60,7 @@ class Flying:
     def steer(self, tick, pos, r, to, speed, ticks, moved):
         """The sticks for a sample: the view toward a place, and the move stick at speed ahead once the way is before
         it. True when it has just been found to stand, and goes back."""
-        yaw, pitch = self.s.get("view") or self.view(self.s["fw_seen"])
+        yaw, pitch = self.s.get("view") or self.view(self.s["facing"])
         side = half_turn(bearing(pos, to) - yaw)
         up = math.degrees(math.atan2(to[2] - pos[2], max(flat(to, pos), 0.5))) - pitch
         ahead = 0.0 if abs(side) > 70.0 else speed
@@ -152,8 +152,8 @@ class Flying:
         while r["i"] < last and (math.dist(pos, line[r["i"]]) < (6.0 if r["i"] < last - 1 else 4.0) or r["i"] and
                                  self.is_past(line, r["i"], pos)):
             r["i"] += 1
-        r["sag"] = max(-6.0,
-                       min(14.0, r.get("sag", 0.0) + 0.012 * ticks * (pos[2] - self.along(line, r["i"], pos, 0.0)[2])))
+        _, _, height = self.along(line, r["i"], pos, 0.0)
+        r["sag"] = max(-6.0, min(14.0, r.get("sag", 0.0) + 0.012 * ticks * (pos[2] - height)))
         x, y, z = self.along(line, r["i"], pos, LEAD)
         to = line[max(0, r["i"] - 2)] if r.get("away", -1) > tick else (x, y, z - r["sag"])
         if self.steer(tick, pos, r, to, 1.0, ticks, moved):

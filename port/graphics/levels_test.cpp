@@ -557,9 +557,9 @@ static void damage_part(int tries)
 	port_level_passes(count_pass, NULL);
 	sound = told;
 	/* 17 materials have one program and 4 have two. Count each program
-	   with and without stipple. The other 3 materials each have three
-	   variants: stencil on, stencil off, and stencil on with stipple. */
-	TEST_CHECK("damage", "every way of every material is told of", sound == (17 + 4 * 2) * 2 + 3 * 3);
+	   with and without stipple. The other 3 materials each have four
+	   variants: stencil on and off, each with and without stipple. */
+	TEST_CHECK("damage", "every way of every material is told of", sound == (17 + 4 * 2) * 2 + 3 * 4);
 	TEST_CHECK("damage", "the passes come in the order of how likely a draw is", told_early == 0 && told_far);
 	memcpy(render, D3D__RenderState, sizeof(render));
 	memcpy(stages, D3D__TextureState, sizeof(stages));

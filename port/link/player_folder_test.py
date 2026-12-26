@@ -323,15 +323,14 @@ def check_needs(check):
             (card / "vendor").write_text("0x1002\n")
             if not bare:
                 # what the C library's package brings: the loader, which starts here, and the mathematical part
-                (root / "lib" / "ld-linux.so.2").write_text("#!/bin/sh\nexit 0\n")
-                (root / "lib" / "ld-linux.so.2").chmod(0o755)
+                script(root / "lib" / "ld-linux.so.2", "exit 0\n")
                 (root / "usr" / "lib32" / "libm.so.6").write_bytes(b"\x7fELF\x01\x01\x01" + bytes(11) + b"\x03" + bytes(45))  # (3: this processor's 32-bit kind)
             for name, (data, program) in files.items():
                 (folder / name).write_bytes(data)
                 (folder / name).chmod(0o755 if program else 0o644)
+                first.test_programs.ready_to_start(folder / name)
             for name in ("ldconfig", "apt-cache"):               # this PC's own lists say nothing of that one
-                (pc / "bin" / name).write_text("#!/bin/sh\n")
-                (pc / "bin" / name).chmod(0o755)
+                script(pc / "bin" / name, "")
             q = subprocess.run(["sh", str(folder / "check-pc.sh")], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env={
                 "PATH": "%s:/usr/bin:/bin" % (pc / "bin"), "HOME": str(pc / "home"), "PORT_PC_CHECK_ROOT": str(root)})
             install, own, others = PACKAGES[system]
@@ -379,6 +378,7 @@ class Player(first.Place):
         self.folder = self.base / "the game"
         self.folder.mkdir()
         shutil.copyfile(image, self.folder / "halo2-port")  # its mark lost, as some ways of unpacking do
+        first.test_programs.ready_to_start(self.folder / "halo2-port")
         (self.folder / "play.sh").write_text(maker.linux_start({}))
         (self.folder / "check-pc.sh").write_text('printf "the check [%s] [%s]\\n" "$HALO2_PORT_DRIVE_D" "$*"\n')
 
@@ -747,8 +747,7 @@ FIRST = "HALO2_PORT_FILE_FIRST"
 
 def script(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("#!/bin/sh\n" + text)
-    path.chmod(0o755)
+    first.test_programs.write_program(path, "#!/bin/sh\n" + text)
 
 
 class Start:
@@ -950,8 +949,7 @@ class PC:
         if system:
             (self.base / "os-release").write_text(SYSTEMS[system])
             self.words += ["--ro-bind", str(self.base / "os-release"), os.path.realpath("/etc/os-release")]
-        subprocess.run(self.words + self.list_words + ["-C", self.OWN + "/list"], check=True, capture_output=True)
-        os.replace(self.base / "own" / "list", self.base / "list")
+        self.list_libraries()
         self.words += ["--ro-bind", str(self.base / "list"), "/etc/ld.so.cache", "--remount-ro", "/" + "home", "--chdir", "/"]
 
     def system(self, lacks):
@@ -966,6 +964,14 @@ class PC:
             if os.path.isdir(other):
                 words += ["--ro-bind", str(self.base / "none"), other]
         return words
+
+    def list_libraries(self):
+        """Makes this PC's own list of libraries, BASE/list, inside it. A sandbox that fails is told of with its own words."""
+        p = subprocess.run(self.words + self.list_words + ["-C", self.OWN + "/list"], capture_output=True, text=True, errors="replace")
+        if p.returncode:
+            raise RuntimeError("the made-up PC in %s made no list of its libraries: status %d, and it said: %s" % (
+                self.base.name, p.returncode, (p.stdout + p.stderr).strip()[-2000:] or "nothing"))
+        os.replace(self.base / "own" / "list", self.base / "list")
 
     def command(self, *words, **env):
         env = dict({"HOME": self.OWN, "PATH": self.path}, **env)

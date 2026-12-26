@@ -1,5 +1,6 @@
 """The feet in a fight: steps from side to side under fire, back from an enemy too near, up to one for a blow, and past
 a friend in the line of fire."""
+import collections
 import math
 
 from driver import levels
@@ -9,6 +10,7 @@ from driver.look import move_stick
 STEP, DODGE = 10, 16        # the ticks of a step, and of one to the side under fire
 STEP_WIDE, DODGE_WIDE = 0.6, 1.15           # and how far each goes
 STUCK = 0.2                 # a step that moved the unit less than this met a wall
+Move = collections.namedtuple("Move", "second vx vy")       # what the feet do from a second on, for the aim
 
 
 class Steps:
@@ -76,11 +78,11 @@ class Steps:
 
     def step_up(self, f, tick, pos, a):
         """A step toward the enemy a, for a blow."""
-        self.begin_step(f, tick, pos, heading(pos, a[3]), aside=f.get("aside", 1))
+        self.begin_step(f, tick, pos, heading(pos, a.place), aside=f.get("aside", 1))
         f["charges"] = f.get("charges", 0) + 1
         if f["charges"] == 1:
             self.log("t%d actor %d stands after %d full bursts%s: up to it for a blow" % (
-                tick, a[0], int(f.get("worked", 0)), ", both weapons dry" if self.dry() else ""))
+                tick, a.record, int(f.get("worked", 0)), ", both weapons dry" if self.dry() else ""))
 
     def step_past(self, f, tick, pos, yaw):
         """A step to one side, out of the line behind a friend; to the other where that one has no footing, and none
@@ -98,14 +100,15 @@ class Steps:
         back over the place it began from. What the feet do from when is kept in f["moves"], for the aim."""
         s = self.s
         home = f.setdefault("home", pos)
-        now = sum((s.get("vit_now") or (0, 0, 1.0, 1.0))[2:4])
+        vitality = s.get("vitality")
+        now = vitality.body + vitality.shield if vitality else 2.0
         f["lost"], f["whole"] = f.get("lost", 0.0) + max(0.0, f.get("whole", now) - now), now
         if f.get("step"):
             return
-        f["moves"] = [m for m in f.get("moves", []) if m[0] <= self.now]
+        f["moves"] = [move for move in f.get("moves", []) if move.second <= self.now]
         if d <= self.o["step_away"] or tick - s.get("hit_at", -10000) > 100:
             return
-        way = heading(pos, a[3])
+        way = heading(pos, a.place)
         beside = math.sin(heading(pos, home) - way) * flat(home, pos)
         side = f["side"] = -f.get("side", 1) if abs(beside) < 0.35 else (1 if beside > 0 else -1)
         way += math.radians(90.0 * side)
@@ -115,6 +118,6 @@ class Steps:
         f["dodges"] += 1
         pace = self.running_pace()
         begins, fast = self.now + self.felt_after(pace), SPEED * 30.0 * min(1.0, pace / 30.0)
-        v = fast * math.cos(way), fast * math.sin(way)
-        f["moves"] = [m for m in f["moves"] if m[0] < begins][-3:] + [
-            (begins, v[0], v[1]), (begins + (DODGE + 3) / pace, -v[0], -v[1])]          # (and then most likely back)
+        vx, vy = fast * math.cos(way), fast * math.sin(way)
+        f["moves"] = [move for move in f["moves"] if move.second < begins][-3:] + [
+            Move(begins, vx, vy), Move(begins + (DODGE + 3) / pace, -vx, -vy)]          # (and then most likely back)

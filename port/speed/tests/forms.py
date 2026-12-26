@@ -91,21 +91,25 @@ def names_of_a_program():
 
 def memory_of_a_run():
     """A program that starts itself again, as the port does for its layout; and one that has ended is ended once more
-    without harm."""
+    without harm. The program goes on at a word of the test's, and says when it has started again."""
     program = compiled("again", (
-        "#include <unistd.h>\nint port_own = 3;\nint main(int c, char **v) { char *w[] = { v[0], \"again\", 0 }; "
-        "usleep(300000); if (c == 1) execv(\"/proc/self/exe\", w); port_own = 5; usleep(3000000); return 0; }\n"), "-O0", "-no-pie")
+        "#include <unistd.h>\nint port_own = 3;\nint main(int c, char **v) { char *w[] = { v[0], \"again\", 0 }, "
+        "word; if (c == 1 && read(0, &word, 1) == 1) execv(\"/proc/self/exe\", w); port_own = 5; "
+        "return write(1, \"5\", 1) + read(0, &word, 1); }\n"), "-O0", "-no-pie")
     if not program:
         return
-    process = subprocess.Popen([program], start_new_session=True)
+    process = subprocess.Popen([program], start_new_session=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
     game = compare_forms.Game(os.path.dirname(program), process, symbols.addresses_of(program, {"port_own"}))
     got = [game.number("port_own")]
-    time.sleep(1.5)
+    process.stdin.write(b"1")
+    process.stdout.read(1)
     got.append(game.number("port_own"))
     game.set({"port_own": 7})
     got.append(game.number("port_own"))
     process.kill()
     process.wait()
+    process.stdin.close()
+    process.stdout.close()
     try:
         game.number("port_own")
         gone = False

@@ -1,5 +1,6 @@
 /* port/graphics/vulkan/carried_ranges.h: which bytes of the console's memory the carry buffer holds in its
-   place, and why there is such a buffer (shared_memory.h has what is done with it)
+   place, and why there is such a buffer (shared_memory.h has what is done with it).
+   Part of graphics_vulkan.c.
 
    ---- targets that share memory ----
 

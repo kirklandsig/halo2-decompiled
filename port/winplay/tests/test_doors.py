@@ -7,6 +7,7 @@ import struct
 
 from winplay import geometry, memory, player_report
 from winplay.player import common, doors, level
+from winplay.script_threads import LevelThread
 from winplay.tests.support import change, check, put_back, scratch_folder
 from winplay.tests.level_worlds import WallWorld, level_world_run
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, FireWorld, SquadWorld, UnitWatcher, fire_world_run
@@ -103,7 +104,7 @@ def level_door_never():
 def level_door_stand():
     """A stand for one script ends as the door of another's volume, which shut the unit out before, opens."""
     _, lv, _, _ = door_run(DoorWorld, RUN_WAY, 30.0)
-    wait = (0x002c0000, 44, 15, ("call", 15, None, [("call", 259, None, []), ("value", 5, 0)]), 0, [15, 21, 0])
+    wait = LevelThread(0x002c0000, 44, 15, ("call", 15, None, [("call", 259, None, []), ("value", 5, 0)]), 0, [15, 21, 0])
     for state, over in (("shut", False), ("open", True)):
         lv.passed, lv.left, lv.stand_for, lv.stand_doing = [(44, 23)], {(40, 9)}, [44, 300.0], None
         lv.shut_out, lv.door_states, lv.kept = {9: 5}, {5: state}, None

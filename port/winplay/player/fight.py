@@ -3,7 +3,7 @@
 It begins when one comes near, or when the unit is hit, and has the unit until none is left, its time is over or the shield
 is low (retreat.py). At each step it takes one enemy, brings the view to it and fires: by the game's own rule for the look
 stick where that is read (aim.py), else a turn, a tilt and a burst at a time. A burst is judged a second later by what the
-enemy has left; one that no burst tells on is let be for a while. An enemy seen with a shield can kill with one stroke, so
+enemy has left; one that no burst tells on is left alone for a while. An enemy seen with a shield can kill with one stroke, so
 the unit walks away from it while it fires. At arm's length it strikes, with a burst after the blow if it can."""
 
 import math
@@ -23,7 +23,7 @@ FIGHT_HIT = 8.0                 # seconds after a hit in which the enemies in it
 FIGHT_FAR = LEVEL_FIGHT_RANGE   # and in a stand for a squad's end, or with a shield, without one
 FIGHT_TOLD = 3.0                # a fight goes on with one further off while a burst has told so lately
 FIGHT_MOST, FIGHT_REST = 60.0, 8.0  # a fight's usual limit in seconds, and the pause before the next;
-FIGHT_LET = 25.0                # so many after one that told on nobody, and an enemy that nothing told on is let be so long,
+FIGHT_LET = 25.0                # so many after one that told on nobody, and an enemy that nothing told on is left alone so long,
 FIGHT_DRY = 4                   # after so many bursts
 FIGHT_ALLY = 8.0                # and so long one with a unit at peace in the line of fire
 FIGHTS_KEPT = 200               # the fights the report keeps
@@ -66,9 +66,9 @@ class Fight:
         self.turn_fast = None                       # degrees a read with the look stick right over, learnt
         self.blows, self.finishes = 0, 0
         self.told = {}                              # what bursts took, by weapon and distance
-        Fight.anew(self)
+        Fight.begin_again(self)
 
-    def anew(self):
+    def begin_again(self):
         """What is kept only until the level is set back."""
         self.fight_rest = None                      # the pause after one: {"from", "until"}
         self.let_be = {}                            # a unit's index: until when it is not fought
@@ -152,6 +152,18 @@ class Fight:
                 "answering": None if self.target is None else list(self.target)}
         if len(self.fights) < FIGHTS_KEPT:
             self.fights.append(note)
+        # (from the target on, what is kept of the one that is aimed at)
+        #   from, note                  when it began, and its note in the report
+        #   target                      the index of the enemy aimed at, None between two
+        #   dry, told at                the bursts in a row that took nothing from it, and when one last did
+        #   fired                       {index, total, weapon, second, ...}: the last burst or blow, until it is judged
+        #   tilts, charges, missed      the pushes up or down for it, the walks up to it, and whether a blow missed it
+        #   low, struck                 (weapon, height) that the view was to be at after a push with the trigger held; (index,
+        #                               strength) of the enemy last struck at
+        #   finish                      since when one that is down is finished off
+        # and of the steady aim (aim.py): aim, the push that is out, {at, v, long, view, more, held, near, lines}; slow, what the
+        # game's aim help leaves of the turns; seen at and speed, the enemy's last (index, second, place) and how fast it goes;
+        # quick, tap and held from, the trigger's pulls; aim told, when the log was last told
         self.fight = {"from": second, "target": None, "dry": 0, "fired": None, "tilts": 0, "charges": 0, "note": note}
         self._row(second, "a fight begins: %d enem%s within %g, the nearest %.2f away%s" % (
             len(foes), "y" if len(foes) == 1 else "ies", LEVEL_FIGHT_RANGE, foes[0]["distance"],
@@ -211,7 +223,7 @@ class Fight:
     # ---- which enemy, and what the last burst did to it
 
     def judge_fire(self, foes, second):
-        """What the burst before did to its target, once that is seen; FOES, without one that is let be for it."""
+        """What the burst before did to its target, once that is seen; FOES, without one that is left alone for it."""
         f, v, fired = self.fight, self.vital, self.fight["fired"]
         if fired is None:
             return foes
@@ -222,8 +234,8 @@ class Fight:
         fell = fired["total"] - (o["body"] + o["shield"] if o is not None else 0.0)
         if fired.get("rounds") is not None:
             left = next((rounds_of(x) for x in self.held_arms() if x["index"] == weapon), fired["rounds"])
-            row = self.told.setdefault((weapon, fired["near"]), [0, 0, 0.0])
-            row[0], row[1], row[2] = row[0] + 1, row[1] + max(0, fired["rounds"] - left), row[2] + max(0.0, fell)
+            bursts, rounds, took = self.told.get((weapon, fired["near"]), (0, 0, 0.0))
+            self.told[weapon, fired["near"]] = bursts + 1, rounds + max(0, fired["rounds"] - left), took + max(0.0, fell)
         if o is None or fell >= TOLD_LEAST:
             note["taken"] = round(note["taken"] + max(0.0, fell), 2)
             f["dry"], f["told at"], self.dry_by[weapon] = 0, second, 0
@@ -241,13 +253,13 @@ class Fight:
         return foes
 
     def let_go_of(self, index, second):
-        """The enemy INDEX is let be for a while."""
+        """The enemy INDEX is left alone for a while."""
         self.let_be[index] = second + FIGHT_LET
         self.fight["note"]["let be"] += 1
         self.fight["target"] = None
 
     def clear_of_allies(self, foes, second, r):
-        """FOES without those behind a unit at peace, which are let be a little: the game breaks an alliance after a few such
+        """FOES without those behind a unit at peace, which are left alone for a little: the game breaks an alliance after a few such
         hits."""
         note, clear = self.fight["note"], []
         for o in foes:
@@ -311,18 +323,18 @@ class Fight:
         pulls, may_have_rounds = self.pulls(hand), hand is None or not self.empty(hand)
         away = max(flat(p, o["at"]), 0.2)
         level = tilt = math.degrees(math.atan2(o["at"][2] - p[2], away)) - pitch
-        low, weapon = f.pop("low", None), None if hand is None else hand["index"]
+        (low_of, low), weapon = f.pop("low", None) or (None, None), None if hand is None else hand["index"]
         if not pulls:
             climb = self.climbs.get(weapon, 0.0)
-            if low is not None and low[0] == weapon:
-                climb = self.climbs[weapon] = climb + 0.5 * (max(0.0, min(CLIMB_MOST, low[1] - level)) - climb)
+            if low is not None and low_of == weapon:
+                climb = self.climbs[weapon] = climb + 0.5 * (max(0.0, min(CLIMB_MOST, low - level)) - climb)
             tilt -= climb / 2.0
         f["quick"] = pulls and self.triggers.get(hand.get("kind")) in TRIGGER_QUICK
         keep = shield and o["distance"] <= KEEP_OFF and not unarmed and may_have_rounds and self.deck is None and \
             self.footing(r["unit centre"], bearing(o["at"], r["unit centre"]), FOOTING_BACK)
         # (a small enemy under the view is missed by blow after blow: after one that took nothing the unit fires instead)
-        struck = f.pop("struck", None)
-        if struck is not None and any(b["index"] == struck[0] and b["body"] + b["shield"] >= struck[1] - 0.05 for b in foes):
+        struck, had = f.pop("struck", None) or (None, None)
+        if struck is not None and any(b["index"] == struck and b["body"] + b["shield"] >= had - 0.05 for b in foes):
             f["missed"] = True
         f["note"]["backed"] = f["note"].get("backed", 0) + (1 if keep else 0)
         return types.SimpleNamespace(
@@ -380,9 +392,9 @@ class Fight:
             reads = extra.get("reads") or FIGHT_NUDGE
             part = min(abs(s.tilt), max(self.pitch_rate, 0.5) * reads) if kind in ("tilt", "fire") else 0.0
             self.fight["low"] = (None if s.hand is None else s.hand["index"], s.level - math.copysign(part, s.tilt))
-        if held or self.trigger_may_be_on or any(step[1][:1] == ["right-trigger"] for step in steps):
+        if held or self.trigger_may_be_on or any(words[:1] == ["right-trigger"] for _, words, *_ in steps):
             extra["fired"] = True
-        if held and any(step[0] == "down" for step in steps):
+        if held and any(action == "down" for action, *_ in steps):
             self.trigger_may_be_on = True
         self._push(view, pad, now, second, r, kind, steps, "the level: the fight, %s%s" % (
             words, ", backing away" if s.keep else ""), notes=notes, hold=held, go=s.keep, quick=True, **extra)
@@ -457,7 +469,7 @@ class Fight:
                                   " and a burst" if len(steps) > 1 else "", o["distance"], o["body"], o["shield"]), notes=2)
 
     def charge(self, view, pad, now, second, r, s):
-        """With no rounds left: up to the enemy, to strike it. One that some pushes do not reach is let be."""
+        """With no rounds left: up to the enemy, to strike it. One that some pushes do not reach is left alone."""
         f, o, u = self.fight, s.enemy, r["unit centre"]
         f["charges"] += 1
         if f["charges"] > LEVEL_ARMS_PUSHES:

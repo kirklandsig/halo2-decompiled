@@ -88,11 +88,13 @@ class MapFile:
 
     def machines(self):
         """The placed machines, each as machine() has it."""
-        return [self.machine(i) for i in range(self.list(self.scenario + MACHINES)[0])]
+        count, _ = self.list(self.scenario + MACHINES)
+        return [self.machine(i) for i in range(count)]
 
     def machine_at(self, index):
         """Where a placed machine's entry begins."""
-        return self.list(self.scenario + MACHINES)[1] + index * MACHINE_SIZE
+        _, first = self.list(self.scenario + MACHINES)
+        return first + index * MACHINE_SIZE
 
     def machine(self, index):
         """(type, script object number, place, turn about the upright, flags) of a placed machine. Flag 1: a door
@@ -130,7 +132,8 @@ class MapFile:
         return 0
 
     def type_tag(self, kind):
-        index = self.word(self.list(self.scenario + TYPES)[1] + kind * TYPE_SIZE + 4)
+        _, first = self.list(self.scenario + TYPES)
+        index = self.word(first + kind * TYPE_SIZE + 4)
         return self.word(self.instances + (index & 0xffff) * INSTANCE + 8)
 
     def shape(self, index):
@@ -147,9 +150,9 @@ class MapFile:
 
         def out(node, v, moved=1.0):
             while 0 <= node < len(nodes):       # (a node's parent comes before it in the list)
-                row = nodes[node]
-                v = [a + moved * b for a, b in zip(turned(row[7:11], v), row[4:7])]
-                node = row[0] if row[0] < node else -1
+                parent, _, _, _, x, y, z, *turn = nodes[node]
+                v = [a + moved * b for a, b in zip(turned(turn, v), (x, y, z))]
+                node = parent if parent < node else -1
             return [moved * place[0] + cos * v[0] - sin * v[1], moved * place[1] + sin * v[0] + cos * v[1],
                     moved * place[2] + v[2]]
         got = []

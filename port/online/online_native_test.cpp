@@ -42,6 +42,9 @@ int __attribute__((cdecl)) port_test_second(const void *state, int size);
 int __attribute__((cdecl)) port_test_is_second(void *state, int size);
 int __attribute__((cdecl)) port_test_wait_child(int child, int milliseconds);
 void __attribute__((cdecl)) port_test_sleep(int milliseconds);
+void __attribute__((cdecl)) port_test_clock(int own);
+void __attribute__((cdecl)) port_test_server_clock(int own);
+int __attribute__((cdecl)) port_test_server_streams(int streams);
 int __attribute__((cdecl)) port_test_free_base(unsigned int *base);
 void __attribute__((cdecl)) port_test_exit(int code);
 int __attribute__((cdecl)) port_test_speech(const char *name, int rate);
@@ -447,7 +450,7 @@ static void addresses(void)
    its own and goes on); its size, or -1 */
 static int receive_one(long s, char *buffer, int size, test_socket_address *from)
 {
-	for (int waited = 0; waited < 5000; waited += 20)
+	for (int waited = 0; waited < 60000; waited += 20)
 	{
 		XNetGetEthernetLinkStatus();           /* transport_update polls it every frame */
 		if (!wait_readable(s, 20))
@@ -611,7 +614,7 @@ static void client_joins(long s, const XNKID *kid, unsigned client_base)
 static int serve_until_done(int child)
 {
 	int status = child > 0 ? -2 : -1;
-	for (int waited = 0; status == -2 && waited < 15000; waited += 10)
+	for (int waited = 0; status == -2 && waited < 60000; waited += 10)
 	{
 		XNetGetEthernetLinkStatus();
 		status = port_test_wait_child(child, 10);
@@ -830,6 +833,15 @@ static void voice_overflow(void)
 	printf("the stack overflow did not end the run%s\n", engine ? "" : " (no voice engine)");
 }
 
+/* A part that has one process and waits by port_test_sleep alone. Its seconds are the
+   test's: none of them passes while a busy PC holds the process up */
+static void by_the_tests_clock(void (*part)(void))
+{
+	port_test_clock(1);
+	part();
+	port_test_clock(0);
+}
+
 int __cdecl main(void)
 {
 	test_second second;
@@ -853,21 +865,22 @@ int __cdecl main(void)
 	port_test_setenv("PORT_ONLINE_ADDRESS", "127.0.0.1");
 	port_test_setenv("PORT_ONLINE_PORT_BASE", "0");
 	startup();
-	accounts();
+	by_the_tests_clock(accounts);
 	datagrams();
 	streams();
 	keys();
 	connections();
 	addresses();
-	qos();
+	by_the_tests_clock(qos);
 	qos_port_taken();
 	peers();
-	last_word();
+	by_the_tests_clock(last_word);
 	outsiders();
-	probes_lost();
+	by_the_tests_clock(probes_lost);
 	broadcasts();
+	port_test_clock(1);                    /* what is said and heard goes by the test's own clock */
 	voice();
-	voice_sound();
+	voice_sound();                         /* and at its end by the PC's again */
 	lag();
 	link_down();
 	check(XOnlineCleanup() == S_OK && WSACleanup() == 0 && XNetCleanup() == 0, "the three clean-up calls (transport_shutdown 0x8d970)");
