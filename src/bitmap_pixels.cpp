@@ -3,7 +3,6 @@
    reading a pixel as a 32-bit color or a palette index, and allocating bitmaps at run time. */
 
 #include "bitmap_sequences.h"
-#include "base_definitions.h"
 #include "real_math_types.h"
 #include <xtl.h>
 #include <string.h>
@@ -14,10 +13,25 @@
 #include "bitmap_layout.h"
 #include "tag_groups.h"
 
-enum { k_cube_face_count = 6 };
+enum
+{
+	k_cube_face_count = 6
+};
+
+#define k_bits_per_byte 8
+#define k_s3tc_block_dimension 4
+#define k_s3tc_block_pixel_count 16
+#define k_s3tc_block_coordinate_mask (k_s3tc_block_dimension - 1)
+#define k_bitmap_display_scale 100.0f
+#define k_opaque_white 0xffffffff
+#define k_opaque_alpha 0xff000000
 
 /* The bits per pixel of each format, 0 for the numbers that no format has. */
-extern short const g_bitmap_bits_per_pixel_table[k_bitmap_format_count] = { 8, 8, 8, 16, 0, 0, 16, 0, 16, 16, 32, 32, 0, 0, 4, 8, 8, 8, 8, 128, 96, 48, 16, 16 };
+extern short const g_bitmap_bits_per_pixel_table[k_bitmap_format_count] =
+{
+	8, 8, 8, 16, 0, 0, 16, 0, 16, 16, 32, 32, 0, 0,
+	4, 8, 8, 8, 8, 128, 96, 48, 16, 16
+};
 
 // Releases the texture of a bitmap and, if it was created at run time, frees its pixels and itself.
 // @retail 0x1359d0
@@ -57,11 +71,6 @@ short bitmap_format_bit_count(short format)
 	return bits;
 }
 
-static inline short bitmap_format_bit_depth(short format)
-{
-	return bitmap_format_bit_count(format);
-}
-
 // Counts the pixels of one mipmap level of a bitmap. A compressed level is padded to whole blocks, and a cube
 // map counts all six faces.
 // @retail 0x1364e0
@@ -71,12 +80,12 @@ long bitmap_level_count_pixels(s_bitmap_element const *bitmap, short mipmap_inde
 	short width = bitmap->width >> mipmap_index > 1 ? bitmap->width >> mipmap_index : 1;
 	if (bitmap->flags & k_bitmap_is_compressed_flag)
 	{
-		width += -width & 3;
+		width += -width & k_s3tc_block_coordinate_mask;
 	}
 	short height = bitmap->height >> mipmap_index > 1 ? bitmap->height >> mipmap_index : 1;
 	if (bitmap->flags & k_bitmap_is_compressed_flag)
 	{
-		height += -height & 3;
+		height += -height & k_s3tc_block_coordinate_mask;
 	}
 	depth = bitmap->depth >> mipmap_index > 1 ? bitmap->depth >> mipmap_index : 1;
 	long pixels = height * width * depth;
@@ -96,8 +105,8 @@ long bitmap_count_bytes_all_levels(s_bitmap_element const *bitmap)
 	{
 		pixels += bitmap_level_count_pixels(bitmap, mipmap_index);
 	}
-	short bits = bitmap_format_bit_depth(bitmap->format);
-	return bits * pixels / 8;
+	short bits = bitmap_format_bit_count(bitmap->format);
+	return bits * pixels / k_bits_per_byte;
 }
 
 // For compressed bitmaps the row size averages the bytes of a block over its four rows.
@@ -107,10 +116,10 @@ long bitmap_get_row_size(s_bitmap_element const *bitmap, short mipmap_index)
 	short width = bitmap->width >> mipmap_index > 1 ? bitmap->width >> mipmap_index : 1;
 	if (bitmap->flags & k_bitmap_is_compressed_flag)
 	{
-		width += -width & 3;
+		width += -width & k_s3tc_block_coordinate_mask;
 	}
-	short bits = bitmap_format_bit_depth(bitmap->format);
-	return bits * width / 8;
+	short bits = bitmap_format_bit_count(bitmap->format);
+	return bits * width / k_bits_per_byte;
 }
 
 // The same as bitmap_format_bit_count. The format comes twice, in two sizes, to match the original's code.
@@ -133,10 +142,10 @@ long bitmap_compute_mipmap_size(short width, short height, short mipmap_index, s
 	long format_index = format;
 	if (format_index >= _bitmap_format_dxt1 && format_index <= _bitmap_format_dxt5)
 	{
-		mipmap_width += -mipmap_width & 3;
-		mipmap_height += -mipmap_height & 3;
+		mipmap_width += -mipmap_width & k_s3tc_block_coordinate_mask;
+		mipmap_height += -mipmap_height & k_s3tc_block_coordinate_mask;
 	}
-	short row_size = bitmap_format_lookup_bits(format, format_index) * mipmap_width / 8;
+	short row_size = bitmap_format_lookup_bits(format, format_index) * mipmap_width / k_bits_per_byte;
 	if (alignment > 0)
 	{
 		row_size = (row_size + alignment - 1) & ~(alignment - 1);
@@ -144,11 +153,14 @@ long bitmap_compute_mipmap_size(short width, short height, short mipmap_index, s
 	return row_size * mipmap_depth * mipmap_height;
 }
 
-__declspec(noinline) long bitmap_compute_total_size(short width, short height, short depth, short format, short alignment, long mipmap_count);
+// Keep the sum over levels out of line in the original compiler.
+__declspec(noinline) long bitmap_compute_total_size(short width, short height, short depth,
+	short format, short alignment, long mipmap_count);
 
 // Adds up the bytes of the full size and of mipmap_count smaller levels.
 // @retail 0x1366d0
-long bitmap_compute_total_size(short width, short height, short depth, short format, short alignment, long mipmap_count)
+long bitmap_compute_total_size(short width, short height, short depth,
+	short format, short alignment, long mipmap_count)
 {
 	long total = 0;
 	for (short mipmap_index = 0; mipmap_index <= (short)mipmap_count; mipmap_index++)
@@ -209,13 +221,13 @@ s_bitmap_element *bitmap_allocate_at_run_time(short width, short height, short m
 // Returns the address of a pixel in a mipmap level of a flat bitmap. The levels follow each other from the
 // largest on, and those of a compressed bitmap take at least 4 pixels a side.
 // @retail 0x135a30
-void *bitmap_locate_pixel(s_bitmap_element const *bitmap, short mipmap_index, short x, short y)
+void *bitmap_locate_pixel(s_bitmap_element const *bitmap, short mipmap_index, short column, short row)
 {
 	short width = bitmap->width;
 	long offset = 0;
-	short minimum = (bitmap->flags & k_bitmap_is_compressed_flag) ? 4 : 1;
+	short minimum = (bitmap->flags & k_bitmap_is_compressed_flag) ? k_s3tc_block_dimension : 1;
 	short height = bitmap->height;
-	long bits = bitmap_format_bit_depth(bitmap->format);
+	long bits = bitmap_format_bit_count(bitmap->format);
 
 	for (short i = 0; i < mipmap_index; i++)
 	{
@@ -224,19 +236,20 @@ void *bitmap_locate_pixel(s_bitmap_element const *bitmap, short mipmap_index, sh
 		height = minimum > height >> 1 ? minimum : height >> 1;
 	}
 
-	return (byte *)bitmap->base_address + bits * (x + y * width + offset) / 8;
+	return (byte *)bitmap->base_address + bits * (column + row * width + offset) / k_bits_per_byte;
 }
 
 // Returns the address of a pixel in a mipmap level of a volume bitmap. Each level also halves the depth.
 // @retail 0x135af0
-void *bitmap_pixel_address_volume(s_bitmap_element const *bitmap, short x, short y, short z, short mipmap_index)
+void *bitmap_pixel_address_volume(s_bitmap_element const *bitmap, short column, short row, short slice,
+	short mipmap_index)
 {
 	short width = bitmap->width;
-	short minimum = (bitmap->flags & k_bitmap_is_compressed_flag) ? 4 : 1;
+	short minimum = (bitmap->flags & k_bitmap_is_compressed_flag) ? k_s3tc_block_dimension : 1;
 	short height = bitmap->height;
 	short depth = bitmap->depth;
 	long offset = 0;
-	long bits = bitmap_format_bit_depth(bitmap->format);
+	long bits = bitmap_format_bit_count(bitmap->format);
 
 	for (short i = 0; i < mipmap_index; i++)
 	{
@@ -246,18 +259,19 @@ void *bitmap_pixel_address_volume(s_bitmap_element const *bitmap, short x, short
 		depth = 1 > depth >> 1 ? 1 : depth >> 1;
 	}
 
-	return (byte *)bitmap->base_address + bits * (x + width * (y + height * z) + offset) / 8;
+	return (byte *)bitmap->base_address + bits * (column + width * (row + height * slice) + offset) / k_bits_per_byte;
 }
 
 // Returns the address of a pixel on a face of a cube map. The six faces of one level lie together, before the
 // faces of the next smaller level.
 // @retail 0x135c00
-void *bitmap_pixel_address_cube(s_bitmap_element const *bitmap, short x, short y, short face, short mipmap_index)
+void *bitmap_pixel_address_cube(s_bitmap_element const *bitmap, short column, short row, short face,
+	short mipmap_index)
 {
 	long offset = 0;
-	short minimum = (bitmap->flags & k_bitmap_is_compressed_flag) ? 4 : 1;
+	short minimum = (bitmap->flags & k_bitmap_is_compressed_flag) ? k_s3tc_block_dimension : 1;
 	short size = bitmap->width;
-	long bits = bitmap_format_bit_depth(bitmap->format);
+	long bits = bitmap_format_bit_count(bitmap->format);
 
 	for (short i = 0; i < mipmap_index; i++)
 	{
@@ -265,11 +279,11 @@ void *bitmap_pixel_address_cube(s_bitmap_element const *bitmap, short x, short y
 		size = minimum > size >> 1 ? minimum : size >> 1;
 	}
 
-	return (byte *)bitmap->base_address + bits * (x + size * (y + size * face) + offset) / 8;
+	return (byte *)bitmap->base_address + bits * (column + size * (row + size * face) + offset) / k_bits_per_byte;
 }
 
-/* The palette of _bitmap_format_palette_normals: normal vectors packed as colors. Only the last entry has an alpha of 0. */
-dword g_bitmap_normal_palette_table[256] =
+// Normal vectors packed as colors. Only the last palette entry is transparent.
+dword g_bitmap_normal_palette_table[k_bitmap_normal_palette_count] =
 {
 	0xff7e7eff, 0xff7e7fff, 0xff7e80ff, 0xff7e81ff, 0xff7f7eff, 0xff7f7fff, 0xff7f80ff, 0xff7f81ff,
 	0xff807eff, 0xff807fff, 0xff8080ff, 0xff8081ff, 0xff817eff, 0xff817fff, 0xff8180ff, 0xff8181ff,
@@ -307,10 +321,10 @@ dword g_bitmap_normal_palette_table[256] =
 
 inline real real_from_half_float(word value);
 
-/* Scales a component of a floating point format by 100 and limits it to the range 0 to 1. */
+// Scale floating point channels, including alpha, before packing them for display.
 static __forceinline real bitmap_display_component(real value)
 {
-	value *= 100.0f;
+	value *= k_bitmap_display_scale;
 	return value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
 }
 
@@ -321,7 +335,8 @@ dword bitmap_decode_pixel(void const *pixels, short format, long index)
 {
 	switch (format)
 	{
-	case _bitmap_format_red_5_green_6_blue_5: /* the high bits of a color fill the low ones that it lacks */
+	// Repeat the high bits of each short channel to fill an eight-bit channel.
+	case _bitmap_format_red_5_green_6_blue_5:
 		{
 			dword value = ((word const *)pixels)[index];
 			long result = 0xffffffe0 | (value >> 11);
@@ -339,7 +354,7 @@ dword bitmap_decode_pixel(void const *pixels, short format, long index)
 			result = (result << 5) | ((value >> 5) & 0x1f);
 			result = (result << 3) | ((value >> 7) & 7);
 			result = (result << 5) | (value & 0x1f);
-			return (result << 3) | ((value >> 2) & 7) | ((value >> 15) * 0xff000000);
+			return (result << 3) | ((value >> 2) & 7) | ((value >> 15) * k_opaque_alpha);
 		}
 	case _bitmap_format_alpha_4_color_4:
 		{
@@ -355,6 +370,8 @@ dword bitmap_decode_pixel(void const *pixels, short format, long index)
 			result = (result << 4) | blue;
 			return (result << 4) | blue;
 		}
+
+	// Keep packed colors intact and expand a gray value across all three channels.
 	case _bitmap_format_color_8:
 	case _bitmap_format_alpha_8_color_8:
 		return ((dword const *)pixels)[index];
@@ -379,10 +396,14 @@ dword bitmap_decode_pixel(void const *pixels, short format, long index)
 			result = (result << 8) | intensity;
 			return (result << 8) | intensity;
 		}
+
+	// Normal maps have a built-in palette. Other palettes belong to the caller.
 	case _bitmap_format_palette_normals:
 		return g_bitmap_normal_palette_table[((byte const *)pixels)[index]];
-	case _bitmap_format_palette: /* an index into a palette the caller looks up (lightmap_sample_bitmap) */
+	case _bitmap_format_palette:
 		return ((byte const *)pixels)[index];
+
+	// Convert floating point components to display colors.
 	case _bitmap_format_alpha_color_floats:
 		{
 			color4f color = ((color4f const *)pixels)[index];
@@ -402,7 +423,10 @@ dword bitmap_decode_pixel(void const *pixels, short format, long index)
 		}
 	case _bitmap_format_color_half_floats:
 		{
-			struct s_half_color { word red, green, blue; };
+			struct s_half_color
+			{
+				word red, green, blue;
+			};
 			s_half_color color = ((s_half_color const *)pixels)[index];
 			color4f converted;
 			converted.alpha = 1.0f;
@@ -411,60 +435,64 @@ dword bitmap_decode_pixel(void const *pixels, short format, long index)
 			converted.blue = bitmap_display_component(real_from_half_float(color.blue));
 			return pack_color4f(&converted);
 		}
+
+	// Supply opaque alpha and leave the missing channel black.
 	case _bitmap_format_red_8_green_8: /* red in the low byte, green in the high byte */
 		{
 			dword value = ((word const *)pixels)[index];
 			return ((value | 0xffffff00) << 16) | (value & 0xffffff00);
 		}
 	case _bitmap_format_green_8_blue_8: /* blue in the low byte, green in the high byte */
-		return ((word const *)pixels)[index] | 0xff000000;
+		return ((word const *)pixels)[index] | k_opaque_alpha;
 	default:
 		return 0;
 	}
 }
 
-#include "compressed_block_color.h"
-struct S3TCBlockRGB;
-struct S3TCBlockRGBA_explicit;
 bool g_bitmap_pixel_read_out_of_bounds;
 
 // Reads a color or palette index from a compressed, swizzled or linear mipmap level at pixels. Only the
 // start of a compressed block is checked against the bitmap memory given by base and size. If it falls
 // outside, the read sets g_bitmap_pixel_read_out_of_bounds and uses the first pixel at base.
 // @retail 0x136140
-dword __fastcall bitmap_read_pixel(void const *base, long size, void const *pixels, short x, word unsigned_y, word unsigned_width, short height, short format, word flags)
+dword __fastcall bitmap_read_pixel(void const *base, long size, void const *pixels, short column, word unsigned_row,
+	word unsigned_width, short height, short format, word flags)
 {
-	short y = unsigned_y;
+	short row = unsigned_row;
 	short width = unsigned_width;
 	if (flags & k_bitmap_is_compressed_flag)
 	{
+		// Keep the inline lookup and its long result for the original compiler.
 		long bits = 0;
 		if (format != NONE)
 			bits = g_bitmap_bits_per_pixel_table[format];
-		short block_bytes = (short)((short)bits * 16 / 8); // of 16 pixels
-		byte const *block = (byte const *)pixels + ((short)(y / 4) * width / 4 + (short)(x / 4)) * block_bytes;
-		x &= 3;
-		y &= 3;
+		short block_bytes = (short)((short)bits * k_s3tc_block_pixel_count / k_bits_per_byte);
+		byte const *block = (byte const *)pixels +
+			((short)(row / k_s3tc_block_dimension) * width / k_s3tc_block_dimension +
+				(short)(column / k_s3tc_block_dimension)) * block_bytes;
+		column &= k_s3tc_block_coordinate_mask;
+		row &= k_s3tc_block_coordinate_mask;
 		if (block < base || block >= (byte const *)base + size)
 		{
 			if (!g_bitmap_pixel_read_out_of_bounds)
 				g_bitmap_pixel_read_out_of_bounds = true;
 			block = (byte const *)base;
-			x = y = 0;
+			column = row = 0;
 		}
 		dword result;
 		switch (format)
 		{
 		case _bitmap_format_dxt1:
-			s3tc_decode_dxt1_pixel((S3TCBlockRGB const *)block, (S3TC_COLOR *)&result, x, y);
+			s3tc_decode_dxt1_pixel((S3TCBlockRGB const *)block, (S3TC_COLOR *)&result, column, row);
 			break;
 		case _bitmap_format_dxt3:
-			s3tc_decode_dxt3_pixel((S3TCBlockRGBA_explicit const *)block, (S3TC_COLOR *)&result, x, y);
+			s3tc_decode_dxt3_pixel((S3TCBlockRGBA_explicit const *)block, (S3TC_COLOR *)&result, column, row);
 			break;
 		case _bitmap_format_dxt5:
-			s3tc_decode_dxt5_pixel((S3TCBlockRGBA_interpolated const *)block, (S3TC_COLOR *)&result, x, y);
+			s3tc_decode_dxt5_pixel((S3TCBlockRGBA_interpolated const *)block, (S3TC_COLOR *)&result, column, row);
 			break;
-		default: return 0;
+		default:
+			return 0;
 		}
 		return result;
 	}
@@ -472,14 +500,15 @@ dword __fastcall bitmap_read_pixel(void const *base, long size, void const *pixe
 	if (flags & k_bitmap_is_swizzled_flag)
 	{
 		dword offsets[2];
-		bitmap_get_swizzled_offsets(width, x, y, height, offsets);
+		bitmap_get_swizzled_offsets(width, column, row, height, offsets);
 		index = offsets[0] | offsets[1];
 	}
 	else
-		index = y * width + x;
+		index = row * width + column;
 	return bitmap_decode_pixel(pixels, format, index);
 }
 
+// Using the shared rounding helper here changes the code for bitmap_sample_color.
 __forceinline long bitmap_round(real value)
 {
 	long result;
@@ -503,10 +532,12 @@ dword bitmap_sample_color(s_bitmap_element const *bitmap, point2f const *uv, rea
 			mipmap = 0;
 		short width = bitmap->width >> mipmap > 1 ? bitmap->width >> mipmap : 1;
 		if (bitmap->flags & k_bitmap_is_compressed_flag)
-			width += -width & 3;
+			width += -width & k_s3tc_block_coordinate_mask;
 		short height = bitmap->height >> mipmap > 1 ? bitmap->height >> mipmap : 1;
 		if (bitmap->flags & k_bitmap_is_compressed_flag)
-			height += -height & 3;
+			height += -height & k_s3tc_block_coordinate_mask;
+
+		// Wrap about pixel centers, including negative coordinates.
 		short x;
 		if (!(width & (width - 1)))
 			x = bitmap_round(width * uv->x - 0.5f) & (width - 1);
@@ -517,6 +548,8 @@ dword bitmap_sample_color(s_bitmap_element const *bitmap, point2f const *uv, rea
 			y = bitmap_round(height * uv->y - 0.5f) & (height - 1);
 		else
 			y = (bitmap_round(height * uv->y - 0.5f) % height + height) % height;
+
+		// Find the start of the chosen level before decoding its pixel layout.
 		void *pixels;
 		switch (bitmap->type)
 		{
@@ -530,7 +563,8 @@ dword bitmap_sample_color(s_bitmap_element const *bitmap, point2f const *uv, rea
 			pixels = bitmap_pixel_address_cube(bitmap, 0, 0, 0, mipmap);
 			break;
 		}
-		return bitmap_read_pixel(bitmap->base_address, bitmap->level_sizes[0], pixels, x, y, width, height, bitmap->format, bitmap->flags);
+		return bitmap_read_pixel(bitmap->base_address, bitmap->level_sizes[0], pixels,
+			x, y, width, height, bitmap->format, bitmap->flags);
 	}
-	return 0xffffffff;
+	return k_opaque_white;
 }

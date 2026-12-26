@@ -8,34 +8,18 @@
 #include "unit_record.h"
 #include "collision_damage_eligibility.h"
 
-/* the part of an object read here; in a biped, physics_mode is the physics mode */
-struct s_collision_damage_biped_view
+static inline s_object_header_datum *collision_damage_object_header_get(long object_index)
 {
-	byte unknown000[0x3dc];
-	char physics_mode;
-};
-
-struct s_collision_damage_object_header
-{
-	short identifier;
-	byte flags;
-	byte type;
-	byte unknown04[4];
-	s_collision_damage_biped_view *object;
-};
-
-static inline s_collision_damage_object_header *collision_damage_object_header_get(long object_index)
-{
-	return &((s_collision_damage_object_header *)g_object_headers->data)[object_index & 0xffff];
+	return &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
 }
 
-/* whether the object is a biped in a melee lunge */
 static inline bool object_is_lunging_biped(long object_index)
 {
-	s_collision_damage_object_header *header = collision_damage_object_header_get(object_index);
+	s_object_header_datum *header = collision_damage_object_header_get(object_index);
 	bool result = false;
 
-	if (((1 << header->type) & k_object_biped_flag) && header->object->physics_mode == _biped_physics_lunge)
+	if (((1 << header->type) & k_object_biped_flag) &&
+		(char)((s_biped_record *)header->object)->physics_mode == _biped_physics_lunge)
 	{
 		result = true;
 	}
@@ -48,8 +32,9 @@ static inline bool object_is_lunging_biped(long object_index)
 long collision_damage_object_is_eligible(long object_index)
 {
 	bool is_lunging = false;
-	s_collision_damage_object_header *header = collision_damage_object_header_get(object_index);
-	if (((1 << header->type) & k_object_biped_flag) && header->object->physics_mode == _biped_physics_lunge)
+	s_object_header_datum *header = collision_damage_object_header_get(object_index);
+	if (((1 << header->type) & k_object_biped_flag) &&
+		(char)((s_biped_record *)header->object)->physics_mode == _biped_physics_lunge)
 		is_lunging = true;
 	return !is_lunging;
 }

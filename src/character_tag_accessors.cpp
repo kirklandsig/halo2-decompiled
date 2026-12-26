@@ -1,18 +1,21 @@
 // @flags /O2 /Gr
-/* The accessors of a character tag (include/character_tag_accessors.h). Each goes through the character and
-   the ones it inherits from until it finds what it looks for: a block that is not empty, or in a keyed block
-   the element for a weapon, a grenade type or a vehicle. */
+// A character inherits settings from its parent. Simple lookups stop at the first
+// nonempty block. Weapon, grenade and vehicle lookups keep going until the key matches.
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "slot_handler.h"
+#include "actor_behavior.h"
+#include "actor_behavior_cover_triggers.h"
+#include "actor_behavior_evasion.h"
+#include "actor_shared_records.h"
 #include "ai_actor.h"
 #include "actor_styles.h"
 #include "squads.h"
 #include "character_tag_accessors.h"
 #include "actor_unit_management.h"
 
-/* Slots in s_ai_style::block_indices (slot 9 selects weapon range overrides in actor_styles.cpp). */
+// A style lists its choices in a different order from the blocks in a character.
+// Style slot 9 selects weapon ranges separately in ai_style_weapon_range_index.
 enum
 {
 	_style_block_index_crouch = 0,
@@ -27,7 +30,7 @@ enum
 	_style_block_index_swarm = 10
 };
 
-/* Slots in s_character_definition::style_blocks. */
+// The order of the blocks in s_character_definition::style_blocks.
 enum
 {
 	_character_style_block_swarm = 0,
@@ -42,21 +45,16 @@ enum
 	_character_style_block_idle_animation = 9
 };
 
+// Only partial views or file-local definitions exist for these blocks.
 #define k_character_swarm_settings_size 0x28
-#define k_character_wait_range_size 0x8
 #define k_character_crouch_settings_size 0x10
-#define k_character_melee_settings_size 0x40
-#define k_character_evasion_settings_size 0x14
-#define k_character_cover_settings_size 0x40
 #define k_character_retreat_settings_size 0x4c
-#define k_character_tracking_settings_size 0x14
 #define k_character_search_settings_size 0x24
 #define k_character_idle_animation_settings_size 0xc
 
-/* Alert state cutoffs and entry indices in s_character_definition::situation_entries. */
+// Perception uses different entries in a vehicle, at high alert and at or below baseline.
 enum
 {
-	k_perception_low_alert_state = 1,
 	k_perception_high_alert_state = 4
 };
 
@@ -64,8 +62,8 @@ enum
 #define _perception_situation_high_alert 2
 #define _perception_situation_low_alert 3
 
-/* The character's general settings; the first byte holds flags. Like the next six, it gives 0 if neither the
-   character nor any that it inherits from has the block. */
+// These seven lookups return a block address as a long, or zero if the whole chain lacks it.
+// The general settings start with the character flags, including k_character_flying_flag.
 // @retail 0x1e4990
 long character_general_settings_get(long character_index)
 {
@@ -81,12 +79,13 @@ long character_general_settings_get(long character_index)
 				break;
 			}
 			character_index = character->parent_index;
-		} while (character_index != NONE);
+		}
+		while (character_index != NONE);
 	}
 	return result;
 }
 
-/* the values per difficulty that squad_get_character_substitution_chance uses to replace the character */
+// The squad uses these chances to substitute another character at the chosen difficulty.
 // @retail 0x1e49d0
 long character_get_difficulty_values(long character_index)
 {
@@ -102,7 +101,8 @@ long character_get_difficulty_values(long character_index)
 				break;
 			}
 			character_index = character->parent_index;
-		} while (character_index != NONE);
+		}
+		while (character_index != NONE);
 	}
 	return result;
 }
@@ -122,7 +122,8 @@ long character_vitality_settings_get(long character_index)
 				break;
 			}
 			character_index = character->parent_index;
-		} while (character_index != NONE);
+		}
+		while (character_index != NONE);
 	}
 	return result;
 }
@@ -142,12 +143,13 @@ long character_movement_settings_get(long character_index)
 				break;
 			}
 			character_index = character->parent_index;
-		} while (character_index != NONE);
+		}
+		while (character_index != NONE);
 	}
 	return result;
 }
 
-/* two durations in seconds */
+// Delays before the first and second lines when a player stares at the character.
 // @retail 0x1e4a90
 long character_get_player_stare_delays(long character_index)
 {
@@ -163,7 +165,8 @@ long character_get_player_stare_delays(long character_index)
 				break;
 			}
 			character_index = character->parent_index;
-		} while (character_index != NONE);
+		}
+		while (character_index != NONE);
 	}
 	return result;
 }
@@ -183,7 +186,8 @@ long character_vehicle_settings_get(long character_index)
 				break;
 			}
 			character_index = character->parent_index;
-		} while (character_index != NONE);
+		}
+		while (character_index != NONE);
 	}
 	return result;
 }
@@ -203,14 +207,15 @@ long character_taunt_settings_get(long character_index)
 				break;
 			}
 			character_index = character->parent_index;
-		} while (character_index != NONE);
+		}
+		while (character_index != NONE);
 	}
 	return result;
 }
 
-/* These ten lookups search the character and its parents for the first nonempty block, or return NULL.
-   A nonzero style choice is one-based. Zero selects default_index. Without a style or if
-   the index reaches or exceeds the block count, the actor uses the first element. */
+// For these ten blocks a nonzero style choice counts from one. Zero uses the
+// style's default index, which counts from zero. Without a style or when the
+// choice is too high, the actor uses the first entry of the first nonempty block.
 // @retail 0x1e4b50
 void *actor_get_character_swarm_settings(long actor_index)
 {
@@ -219,21 +224,22 @@ void *actor_get_character_swarm_settings(long actor_index)
 
 	while (character_index != NONE)
 	{
-		short index = 0;
+		short settings_index = 0;
 		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_swarm])
-				index = style->block_indices[_style_block_index_swarm] - 1;
+				settings_index = style->block_indices[_style_block_index_swarm] - 1;
 			else
-				index = style->default_index;
+				settings_index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
 		if (character->style_blocks[_character_style_block_swarm].count > 0)
 		{
-			if (index < character->style_blocks[_character_style_block_swarm].count)
-				result = character->style_blocks[_character_style_block_swarm].address + index * k_character_swarm_settings_size;
+			if (settings_index < character->style_blocks[_character_style_block_swarm].count)
+				result = character->style_blocks[_character_style_block_swarm].address +
+					settings_index * k_character_swarm_settings_size;
 			else
 				result = character->style_blocks[_character_style_block_swarm].address;
 			break;
@@ -252,21 +258,22 @@ void *actor_get_character_crouch_settings(long actor_index)
 
 	while (character_index != NONE)
 	{
-		short index = 0;
+		short settings_index = 0;
 		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_crouch])
-				index = style->block_indices[_style_block_index_crouch] - 1;
+				settings_index = style->block_indices[_style_block_index_crouch] - 1;
 			else
-				index = style->default_index;
+				settings_index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
 		if (character->style_blocks[_character_style_block_crouch].count > 0)
 		{
-			if (index < character->style_blocks[_character_style_block_crouch].count)
-				result = character->style_blocks[_character_style_block_crouch].address + index * k_character_crouch_settings_size;
+			if (settings_index < character->style_blocks[_character_style_block_crouch].count)
+				result = character->style_blocks[_character_style_block_crouch].address +
+					settings_index * k_character_crouch_settings_size;
 			else
 				result = character->style_blocks[_character_style_block_crouch].address;
 			break;
@@ -285,21 +292,22 @@ void *actor_get_character_evasion_settings(long actor_index)
 
 	while (character_index != NONE)
 	{
-		short index = 0;
+		short settings_index = 0;
 		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_evasion])
-				index = style->block_indices[_style_block_index_evasion] - 1;
+				settings_index = style->block_indices[_style_block_index_evasion] - 1;
 			else
-				index = style->default_index;
+				settings_index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
 		if (character->style_blocks[_character_style_block_evasion].count > 0)
 		{
-			if (index < character->style_blocks[_character_style_block_evasion].count)
-				result = character->style_blocks[_character_style_block_evasion].address + index * k_character_evasion_settings_size;
+			if (settings_index < character->style_blocks[_character_style_block_evasion].count)
+				result = character->style_blocks[_character_style_block_evasion].address +
+					settings_index * (long)sizeof(s_character_evade_settings);
 			else
 				result = character->style_blocks[_character_style_block_evasion].address;
 			break;
@@ -318,21 +326,22 @@ void *actor_get_character_cover_settings(long actor_index)
 
 	while (character_index != NONE)
 	{
-		short index = 0;
+		short settings_index = 0;
 		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_cover])
-				index = style->block_indices[_style_block_index_cover] - 1;
+				settings_index = style->block_indices[_style_block_index_cover] - 1;
 			else
-				index = style->default_index;
+				settings_index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
 		if (character->style_blocks[_character_style_block_cover].count > 0)
 		{
-			if (index < character->style_blocks[_character_style_block_cover].count)
-				result = character->style_blocks[_character_style_block_cover].address + index * k_character_cover_settings_size;
+			if (settings_index < character->style_blocks[_character_style_block_cover].count)
+				result = character->style_blocks[_character_style_block_cover].address +
+					settings_index * (long)sizeof(s_character_cover_thresholds);
 			else
 				result = character->style_blocks[_character_style_block_cover].address;
 			break;
@@ -351,21 +360,22 @@ void *actor_get_character_tracking_settings(long actor_index)
 
 	while (character_index != NONE)
 	{
-		short index = 0;
+		short settings_index = 0;
 		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_tracking])
-				index = style->block_indices[_style_block_index_tracking] - 1;
+				settings_index = style->block_indices[_style_block_index_tracking] - 1;
 			else
-				index = style->default_index;
+				settings_index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
 		if (character->style_blocks[_character_style_block_tracking].count > 0)
 		{
-			if (index < character->style_blocks[_character_style_block_tracking].count)
-				result = character->style_blocks[_character_style_block_tracking].address + index * k_character_tracking_settings_size;
+			if (settings_index < character->style_blocks[_character_style_block_tracking].count)
+				result = character->style_blocks[_character_style_block_tracking].address +
+					settings_index * (long)sizeof(s_character_tracking_settings);
 			else
 				result = character->style_blocks[_character_style_block_tracking].address;
 			break;
@@ -384,21 +394,22 @@ void *actor_get_character_search_settings(long actor_index)
 
 	while (character_index != NONE)
 	{
-		short index = 0;
+		short settings_index = 0;
 		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_search])
-				index = style->block_indices[_style_block_index_search] - 1;
+				settings_index = style->block_indices[_style_block_index_search] - 1;
 			else
-				index = style->default_index;
+				settings_index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
 		if (character->style_blocks[_character_style_block_search].count > 0)
 		{
-			if (index < character->style_blocks[_character_style_block_search].count)
-				result = character->style_blocks[_character_style_block_search].address + index * k_character_search_settings_size;
+			if (settings_index < character->style_blocks[_character_style_block_search].count)
+				result = character->style_blocks[_character_style_block_search].address +
+					settings_index * k_character_search_settings_size;
 			else
 				result = character->style_blocks[_character_style_block_search].address;
 			break;
@@ -417,21 +428,22 @@ void *actor_get_character_retreat_settings(long actor_index)
 
 	while (character_index != NONE)
 	{
-		short index = 0;
+		short settings_index = 0;
 		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_retreat])
-				index = style->block_indices[_style_block_index_retreat] - 1;
+				settings_index = style->block_indices[_style_block_index_retreat] - 1;
 			else
-				index = style->default_index;
+				settings_index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
 		if (character->style_blocks[_character_style_block_retreat].count > 0)
 		{
-			if (index < character->style_blocks[_character_style_block_retreat].count)
-				result = character->style_blocks[_character_style_block_retreat].address + index * k_character_retreat_settings_size;
+			if (settings_index < character->style_blocks[_character_style_block_retreat].count)
+				result = character->style_blocks[_character_style_block_retreat].address +
+					settings_index * k_character_retreat_settings_size;
 			else
 				result = character->style_blocks[_character_style_block_retreat].address;
 			break;
@@ -450,21 +462,22 @@ void *actor_get_character_melee_settings(long actor_index)
 
 	while (character_index != NONE)
 	{
-		short index = 0;
+		short settings_index = 0;
 		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_melee])
-				index = style->block_indices[_style_block_index_melee] - 1;
+				settings_index = style->block_indices[_style_block_index_melee] - 1;
 			else
-				index = style->default_index;
+				settings_index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
 		if (character->style_blocks[_character_style_block_melee].count > 0)
 		{
-			if (index < character->style_blocks[_character_style_block_melee].count)
-				result = character->style_blocks[_character_style_block_melee].address + index * k_character_melee_settings_size;
+			if (settings_index < character->style_blocks[_character_style_block_melee].count)
+				result = character->style_blocks[_character_style_block_melee].address +
+					settings_index * (long)sizeof(s_character_melee_settings);
 			else
 				result = character->style_blocks[_character_style_block_melee].address;
 			break;
@@ -475,7 +488,7 @@ void *actor_get_character_melee_settings(long actor_index)
 	return result;
 }
 
-/* the range of seconds that the wait behavior lasts */
+// Lower and upper bounds in seconds for the wait behavior.
 // @retail 0x1e5030
 void *actor_get_character_wait_range(long actor_index)
 {
@@ -484,21 +497,22 @@ void *actor_get_character_wait_range(long actor_index)
 
 	while (character_index != NONE)
 	{
-		short index = 0;
+		short settings_index = 0;
 		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_wait])
-				index = style->block_indices[_style_block_index_wait] - 1;
+				settings_index = style->block_indices[_style_block_index_wait] - 1;
 			else
-				index = style->default_index;
+				settings_index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
 		if (character->style_blocks[_character_style_block_wait].count > 0)
 		{
-			if (index < character->style_blocks[_character_style_block_wait].count)
-				result = character->style_blocks[_character_style_block_wait].address + index * k_character_wait_range_size;
+			if (settings_index < character->style_blocks[_character_style_block_wait].count)
+				result = character->style_blocks[_character_style_block_wait].address +
+					settings_index * (long)sizeof(s_character_wait_range);
 			else
 				result = character->style_blocks[_character_style_block_wait].address;
 			break;
@@ -517,21 +531,22 @@ void *actor_get_idle_animation_settings(long actor_index)
 
 	while (character_index != NONE)
 	{
-		short index = 0;
+		short settings_index = 0;
 		s_ai_style *style = (s_ai_style *)actor_get_style(actor_index);
 		if (style)
 		{
 			if (style->block_indices[_style_block_index_idle_animation])
-				index = style->block_indices[_style_block_index_idle_animation] - 1;
+				settings_index = style->block_indices[_style_block_index_idle_animation] - 1;
 			else
-				index = style->default_index;
+				settings_index = style->default_index;
 		}
 
 		s_character_definition *character = character_definition_get(character_index);
 		if (character->style_blocks[_character_style_block_idle_animation].count > 0)
 		{
-			if (index < character->style_blocks[_character_style_block_idle_animation].count)
-				result = character->style_blocks[_character_style_block_idle_animation].address + index * k_character_idle_animation_settings_size;
+			if (settings_index < character->style_blocks[_character_style_block_idle_animation].count)
+				result = character->style_blocks[_character_style_block_idle_animation].address +
+					settings_index * k_character_idle_animation_settings_size;
 			else
 				result = character->style_blocks[_character_style_block_idle_animation].address;
 			break;
@@ -542,7 +557,7 @@ void *actor_get_idle_animation_settings(long actor_index)
 	return result;
 }
 
-/* the firing patterns of the actor's character for a weapon tag, or NULL */
+// Firing patterns have their own weapon table and can come from a different parent.
 // @retail 0x1e5300
 void *actor_get_character_firing_pattern_settings(long actor_index, long weapon_tag_index)
 {
@@ -581,7 +596,6 @@ void *actor_get_current_weapon_settings(long actor_index)
 	return result;
 }
 
-/* the settings of the actor's character for a weapon tag, or NULL */
 // @retail 0x1e5280
 void *actor_get_character_weapon_settings(long actor_index, long weapon_tag_index)
 {
@@ -609,7 +623,7 @@ done:
 	return result;
 }
 
-/* the settings of the actor's character for the type of grenade its unit has selected, or NULL */
+// The unit selects a grenade type. The character supplies the throwing rules for it.
 // @retail 0x1e5380
 void *actor_get_current_grenade_settings(long actor_index)
 {
@@ -652,8 +666,6 @@ done:
 	return result;
 }
 
-struct s_actor_looking_properties;
-
 // @retail 0x1e5160
 s_actor_looking_properties *character_looking_settings_get(long character_index)
 {
@@ -669,14 +681,14 @@ s_actor_looking_properties *character_looking_settings_get(long character_index)
 				break;
 			}
 			character_index = character->parent_index;
-		} while (character_index != NONE);
+		}
+		while (character_index != NONE);
 	}
 	return result;
 }
 
-/* The perception settings of the actor's character for its situation: the second entry in a vehicle, the
-   third at alert state 4 or more, the fourth at alert state 1 or less, else the first. An entry that the
-   block is too short for is passed over. */
+// In each block try the vehicle entry first, then the current alert level.
+// Even a single default entry takes precedence over all of the parent's settings.
 // @retail 0x1e51a0
 void *actor_get_character_perception_settings(long actor_index)
 {
@@ -688,17 +700,22 @@ void *actor_get_character_perception_settings(long actor_index)
 		s_character_definition *character = character_definition_get(character_index);
 		if (character->situation_entries.count > _perception_situation_vehicle && actor->vehicle_index != NONE)
 		{
-			result = character->situation_entries.address + _perception_situation_vehicle * k_character_situation_entry_size;
+			result = character->situation_entries.address +
+				_perception_situation_vehicle * (long)sizeof(s_sight_range_settings);
 			break;
 		}
-		if (character->situation_entries.count > _perception_situation_high_alert && actor->alert_state >= k_perception_high_alert_state)
+		if (character->situation_entries.count > _perception_situation_high_alert &&
+			actor->alert_state >= k_perception_high_alert_state)
 		{
-			result = character->situation_entries.address + _perception_situation_high_alert * k_character_situation_entry_size;
+			result = character->situation_entries.address +
+				_perception_situation_high_alert * (long)sizeof(s_sight_range_settings);
 			break;
 		}
-		if (character->situation_entries.count > _perception_situation_low_alert && actor->alert_state <= k_perception_low_alert_state)
+		if (character->situation_entries.count > _perception_situation_low_alert &&
+			actor->alert_state <= k_alert_baseline)
 		{
-			result = character->situation_entries.address + _perception_situation_low_alert * k_character_situation_entry_size;
+			result = character->situation_entries.address +
+				_perception_situation_low_alert * (long)sizeof(s_sight_range_settings);
 			break;
 		}
 		if (character->situation_entries.count > 0)
@@ -711,8 +728,7 @@ void *actor_get_character_perception_settings(long actor_index)
 	return result;
 }
 
-/* the settings of the actor's character for a vehicle, by the tag index of the vehicle's definition, or
-   NULL */
+// The key is the vehicle definition, so all instances of that vehicle use the same entry.
 // @retail 0x1e5450
 s_tag_element *actor_get_character_vehicle_entry(long actor_index, long definition_index)
 {
@@ -726,10 +742,10 @@ s_tag_element *actor_get_character_vehicle_entry(long actor_index, long definiti
 
 		while (i < character->vehicle_entries.count)
 		{
-			s_tag_element *element = &((s_tag_element *)character->vehicle_entries.address)[i];
-			if (element->key == definition_index)
+			s_tag_element *vehicle = &((s_tag_element *)character->vehicle_entries.address)[i];
+			if (vehicle->key == definition_index)
 			{
-				result = element;
+				result = vehicle;
 				goto done;
 			}
 			i++;

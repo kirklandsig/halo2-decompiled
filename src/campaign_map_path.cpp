@@ -5,20 +5,16 @@
 #include "level_catalog.h"
 #include "campaign_map_path.h"
 
-enum
-{
-	k_campaign_map_path_length = 256
-};
-
-/* The campaign lookup reads these fields from the start of the game options. */
+// The options start at game_type, inside the current game. Keep this interior
+// pointer for the null test and for both lookups by filename.
 struct s_loading_map_view
 {
 	long game_type;
 	byte unknown04[0x14 - 4];
-	long campaign_id;
-	long map_id;
-	char map_path[k_campaign_map_path_length];
+	s_campaign_path_entry level;
 };
+CHECK_OFFSET(s_loading_map_view, level, 0x14);
+CHECK_OFFSET(s_loading_map_view, level.map_path, 0x1c);
 
 // Returns the path of the map that follows the current one in the campaign, or NULL. If the options do not
 // give the campaign, both IDs come from the map filename. The repeated lookup matches the original's code.
@@ -29,15 +25,15 @@ char *campaign_get_next_map_path()
 	s_loading_map_view *map = (s_loading_map_view *)&g_current_game->game_type;
 	if (map && map->game_type == _game_state_campaign)
 	{
-		long campaign_id = map->campaign_id;
-		long map_id = map->map_id;
+		long campaign_id = map->level.campaign_id;
+		long map_id = map->level.map_id;
 		if (campaign_id == NONE)
 		{
-			s_campaign_path_entry *entry = level_find_campaign_by_filename(map->map_path);
+			s_campaign_path_entry *entry = level_find_campaign_by_filename(map->level.map_path);
 			campaign_id = NONE;
 			if (entry)
 				campaign_id = entry->campaign_id;
-			entry = level_find_campaign_by_filename(map->map_path);
+			entry = level_find_campaign_by_filename(map->level.map_path);
 			map_id = NONE;
 			if (entry)
 				map_id = entry->map_id;

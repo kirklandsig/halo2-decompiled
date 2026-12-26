@@ -3,6 +3,7 @@
    of the slot for a new copy. */
 
 #include "base_definitions.h"
+#include "files.h"
 #include <string.h>
 #include "async.h"
 #include "map_tags_and_load_progress.h"
@@ -11,17 +12,16 @@
 #include <stddef.h>
 #include "cache_copy_globals.h"
 #include "cache_file_record.h"
-#include "cache_file_table.h"
 #include "cache_file_slots.h"
 #include "cache_file_size_limits.h"
 
 // Returns the slot of an e_map_dependency, or NONE.
 // @retail 0x214c70
-long cache_file_slot_from_type(long type)
+long cache_file_slot_from_type(long dependency)
 {
 	long result = NONE;
 
-	switch (type)
+	switch (dependency)
 	{
 	case _map_dependency_main_menu:
 		result = _cache_file_slot_main_menu;
@@ -38,10 +38,10 @@ long cache_file_slot_from_type(long type)
 
 // Returns the cache file of an e_map_dependency, or NULL.
 // @retail 0x214c30
-s_cache_file *cache_file_from_type(long type)
+s_cache_file *cache_file_from_type(long dependency)
 {
 	s_cache_file *result = NULL;
-	long slot = cache_file_slot_from_type(type);
+	long slot = cache_file_slot_from_type(dependency);
 
 	if (slot != NONE)
 	{
@@ -50,12 +50,12 @@ s_cache_file *cache_file_from_type(long type)
 	return result;
 }
 
-/* The slot range includes both endpoints. The size limit is in bytes. */
+// Search by slot range. The rows do not follow the order of e_map_type.
 struct s_cache_file_limits
 {
-	long first;
-	long last;
-	long size;
+	long first_slot;
+	long last_slot;
+	long maximum_bytes;
 };
 
 const s_cache_file_limits g_cache_file_limits_table[k_map_type_count] =
@@ -76,7 +76,7 @@ static __forceinline s_cache_file_limits const *cache_file_limits_find(long inde
 	{
 		s_cache_file_limits const *limits = &g_cache_file_limits_table[i];
 
-		if (index >= limits->first && index <= limits->last)
+		if (index >= limits->first_slot && index <= limits->last_slot)
 		{
 			result = limits;
 			break;
@@ -93,7 +93,7 @@ __forceinline long cache_file_size_limit(long index)
 
 	if (limits)
 	{
-		result = limits->size;
+		result = limits->maximum_bytes;
 	}
 	return result;
 }
@@ -143,11 +143,14 @@ __forceinline s_cache_header *cache_file_get_header(s_cache_file *file)
 bool cache_file_header_read(long index)
 {
 	s_cache_file *file = &g_cache_file_table.files[index];
+	// The asynchronous reader updates the byte count and completion flag.
 	bool volatile done = false;
 	dword volatile bytes_read = 0;
-	bool volatile result = false;
-	char path[256];
+	// Keep the failure result in its own stack slot for the original compiler.
+	bool volatile read_succeeded = false;
+	char path[k_file_path_capacity];
 
+	// The path is still built here even though the read uses the open handle.
 	cache_file_path_from_slot(index, path, sizeof(path));
 	s_cache_header *header = cache_file_get_header(file);
 	async_read_queue_task(*(s_file_handle *)&file->handle, header, sizeof(*header), 0,
@@ -164,7 +167,7 @@ bool cache_file_header_read(long index)
 	{
 		return true;
 	}
-	return result;
+	return read_succeeded;
 }
 
 /* the time when the map in a file was last used */
@@ -181,6 +184,7 @@ __forceinline FILETIME cache_file_current_time(void)
 	return result;
 }
 
+// Keep the replacement test out of line in the slot search.
 __declspec(noinline) bool cache_file_slot_is_worse_than(long current_best, long candidate);
 
 // Prefers the second slot for replacement if it has an older timestamp, a higher size limit or a future
@@ -202,16 +206,16 @@ bool cache_file_slot_is_worse_than(long current_best, long candidate)
 		result = false;
 		goto done;
 	}
-	s_cache_file const *first = &g_cache_file_table.files[current_best];
-	s_cache_file const *second = &g_cache_file_table.files[candidate];
+	s_cache_file const *best_file = &g_cache_file_table.files[current_best];
+	s_cache_file const *candidate_file = &g_cache_file_table.files[candidate];
 
-	if (CompareFileTime(cache_file_time(first), &now) > 0)
+	if (CompareFileTime(cache_file_time(best_file), &now) > 0)
 	{
 		goto done;
 	}
-	if (CompareFileTime(cache_file_time(second), &now) <= 0 &&
+	if (CompareFileTime(cache_file_time(candidate_file), &now) <= 0 &&
 		(dword)cache_file_size_limit_out_of_line(current_best) >= (dword)cache_file_size_limit_out_of_line(candidate) &&
-		CompareFileTime(cache_file_time(second), cache_file_time(first)) >= 0)
+		CompareFileTime(cache_file_time(candidate_file), cache_file_time(best_file)) >= 0)
 	{
 		goto done;
 	}
@@ -223,40 +227,40 @@ done:
 // Chooses the slot that a new map of an e_map_type is copied to, or NONE. The file that the game reads now and
 // files that are too small are left out.
 // @retail 0x214b80
-long cache_file_choose_slot(short type, dword size)
+long cache_file_choose_slot(short map_type, dword map_size)
 {
 	long result = NONE;
-	long first;
-	long last;
+	long first_slot;
+	long last_slot;
 
-	switch (type)
+	switch (map_type)
 	{
 	case _map_type_shared:
-		first = _cache_file_slot_shared;
-		last = _cache_file_slot_shared;
+		first_slot = _cache_file_slot_shared;
+		last_slot = _cache_file_slot_shared;
 		break;
 	case _map_type_campaign_shared:
-		first = _cache_file_slot_campaign_shared;
-		last = _cache_file_slot_campaign_shared;
+		first_slot = _cache_file_slot_campaign_shared;
+		last_slot = _cache_file_slot_campaign_shared;
 		break;
 	case _map_type_multiplayer:
-		first = _cache_file_slot_multiplayer;
-		last = _cache_file_slot_multiplayer;
+		first_slot = _cache_file_slot_multiplayer;
+		last_slot = _cache_file_slot_multiplayer;
 		break;
 	case _map_type_campaign:
-		first = _cache_file_slot_campaign_0;
-		last = _cache_file_slot_campaign_1;
+		first_slot = _cache_file_slot_campaign_0;
+		last_slot = _cache_file_slot_campaign_1;
 		break;
 	case _map_type_main_menu:
-		first = _cache_file_slot_main_menu;
-		last = _cache_file_slot_main_menu;
+		first_slot = _cache_file_slot_main_menu;
+		last_slot = _cache_file_slot_main_menu;
 		break;
 	default:
 		__assume(0);
 	}
-	for (long index = first; index <= last; index++)
+	for (long index = first_slot; index <= last_slot; index++)
 	{
-		if (g_cache_file_table.current != index && (dword)cache_file_size_limit(index) >= size &&
+		if (g_cache_file_table.current != index && (dword)cache_file_size_limit(index) >= map_size &&
 			cache_file_slot_is_worse_than(result, index))
 		{
 			result = index;

@@ -7,7 +7,6 @@
 #include "globals.h"
 #include "data_array.h"
 #include "real_math_types.h"
-
 #include <string.h>
 #include "camera_scripting_view.h"
 #include "object_datum.h"
@@ -48,71 +47,62 @@ void object_get_root_matrix(long object_index, transform4x3f *matrix)
 	}
 }
 
-/* The change of the scripted camera's field of view, inside its state. The times are in seconds and the
-   angles in radians; current is the angle that the change starts from. */
-struct s_field_of_view_transition
-{
-	byte unknown00[4];
-	real time;
-	real duration;
-	real current;
-	real target;
-};
+#define k_seconds_per_script_tick (1.0f / 30.0f)
+#define k_radians_per_script_degree 0.017453292f
+#define k_real_exponent_mask 0x7f800000
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 static inline bool real_is_finite(real value)
 {
-	return (*(long *)&value & 0x7f800000) != 0x7f800000;
+	return (*(long *)&value & k_real_exponent_mask) != k_real_exponent_mask;
 }
 
 /* Interpolates the angle linearly during a cutscene. Outside a cutscene or with a zero target,
    the default field of view applies. */
-__forceinline real field_of_view_current(s_field_of_view_transition *state)
+__forceinline real field_of_view_current(s_camera_scripting_storage *state)
 {
 	real current = g_camera_default_fov;
-	if (g_cutscene_globals && g_cutscene_globals->is_playing && state->target != 0.0f)
+	if (g_cutscene_globals && g_cutscene_globals->is_playing && state->field_of_view.target != 0.0f)
 	{
-		if (state->time >= state->duration)
+		if (state->field_of_view.time >= state->field_of_view.duration)
 		{
-			current = state->target;
+			current = state->field_of_view.target;
 		}
 		else
 		{
-			real fraction = state->time / state->duration;
+			real fraction = state->field_of_view.time / state->field_of_view.duration;
 
 			fraction = PIN(fraction, 0.0f, 1.0f);
-			real start = state->current;
+			real start = state->field_of_view.start;
 
-			current = (state->target - start) * fraction + start;
+			current = (state->field_of_view.target - start) * fraction + start;
 		}
 	}
 	return current;
 }
-
-#define k_seconds_per_script_tick (1.0f / 30.0f)
-#define k_radians_per_script_degree 0.017453292f
 
 // Starts changing the scripted camera's field of view to an angle in degrees over a number of ticks, 30 to
 // the second. An angle outside the allowed range ends any change, and the default field of view applies.
 // @retail 0x16c740
 void __stdcall camera_scripting_set_field_of_view(real degrees, short ticks)
 {
-	s_field_of_view_transition *state = (s_field_of_view_transition *)g_camera_scripting_globals;
+	s_camera_scripting_storage *state = g_camera_scripting_globals;
 
-	if (state->current == 0.0f)
+	if (state->field_of_view.start == 0.0f)
 	{
-		state->current = g_camera_default_fov;
+		state->field_of_view.start = g_camera_default_fov;
 	}
+	// Sample the old transition before replacing it so a new command starts at the same angle.
 	real current = field_of_view_current(state);
-	real *transition = &state->time;
-	state->current = current;
-	state->duration = (real)ticks * k_seconds_per_script_tick;
-	state->target = degrees * k_radians_per_script_degree;
-	state->time = 0.0f;
-	if (!(real_is_finite(state->target) && state->target >= g_camera_minimum_fov &&
-		state->target <= g_camera_maximum_fov))
+	real *transition = &state->field_of_view.time;
+	state->field_of_view.start = current;
+	state->field_of_view.duration = (real)ticks * k_seconds_per_script_tick;
+	state->field_of_view.target = degrees * k_radians_per_script_degree;
+	state->field_of_view.time = 0.0f;
+	if (!(real_is_finite(state->field_of_view.target) &&
+		state->field_of_view.target >= g_camera_minimum_fov && state->field_of_view.target <= g_camera_maximum_fov))
 	{
-		memset(transition, 0, 4 * sizeof(real));
+		memset(transition, 0, sizeof(state->field_of_view));
 	}
 }

@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
 /* Operations on boxes along the axes: growing one until it holds a set of points, and listing its edges. */
-#include "base_definitions.h"
 #include "quaternion_and_segment_math.h"
 #include "box_points.h"
 #include "box3f_points_and_edges.h"
@@ -25,13 +24,13 @@ box3f *box3f_include_points(box3f *rectangle,
 	return rectangle;
 }
 
-// Lists the twelve edges of a box as pairs of points and returns their number. It always writes all twelve;
-// maximum_edge_count is not used.
+// Writes all twelve edges regardless of maximum_edge_count. The rows below trace
+// the bottom face, join it to the top and trace the top face.
 // @retail 0x11fa40
 long box3f_get_edges(box3f const *rectangle,
 	long maximum_edge_count, rectangle3d_edge edges[])
 {
-	/* corners as box3f_get_corners numbers them: bit 0 is the high x, bit 1 the high y, bit 2 the high z */
+	// Corner bits 0, 1 and 2 select the high x, y and z coordinates respectively.
 	long edge_vertices[k_box3f_edge_count][2] =
 	{
 		{ 0, 2 }, { 2, 3 }, { 3, 1 }, { 1, 0 },

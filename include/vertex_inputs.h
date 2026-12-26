@@ -69,6 +69,10 @@ enum e_vertex_element_format
 /* The layouts of g_vertex_stream_descriptor_table (src/render_device.cpp) that the code uses by number */
 enum e_vertex_layout
 {
+	_vertex_layout_position = 1,
+	_vertex_layout_packed_position = 2,
+	_vertex_layout_position_and_node = 3,
+	_vertex_layout_packed_position_and_node = 4,
 	_vertex_layout_texture_coordinates = 24,  /* two numbers, as for the next one */
 	_vertex_layout_lightmap_coordinates = 30,
 	_vertex_layout_packed_lightmap_coordinates = 31,  /* two 16-bit values for -1 to 1 */

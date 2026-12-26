@@ -11,6 +11,7 @@
 #include "vector_products.h"
 #include "quaternion_and_segment_math.h"
 #include "camera_storage.h"
+#include "structure_geometry.h"
 #include "matrix_transform.h"
 #include "projection_axis.h"
 #include "box_points.h"
@@ -43,10 +44,8 @@ enum
 
 bool g_breakable_surface_effects_enabled = true;
 
-struct s_bsp3d;
-
-/* The parts of a collision bsp: surfaces, edges and vertices. The edges around a surface form a ring: each
-   edge lies between two surfaces and has a next edge for each of them. */
+// The edge walk needs an unsigned first edge and the two links around each face.
+// The shared BSP view reads a signed first edge and ends at the surface list.
 struct s_collision_surface
 {
 	short plane_index;
@@ -79,46 +78,8 @@ struct s_bsp_part
 	s_collision_vertex *vertices;
 };
 
-struct s_instanced_geometry_definition
-{
-	byte unknown00[0x70];
-	s_bsp_part collision_part;
-	byte unknownb0[0xc8 - 0xb0];
-};
-
-struct s_instanced_geometry_instance
-{
-	transform4x3f matrix;
-	short definition_index;
-	byte unknown36[0x58 - 0x36];
-};
-
-struct s_structure_material
-{
-	byte unknown00[8];
-	short physics_material_index;
-	byte unknown0a[0x14 - 0xa];
-};
-
-struct s_structure_bsp_view
-{
-	byte unknown00[0x10];
-	s_structure_material *materials;
-	byte unknown14[0x13c - 0x14];
-	s_instanced_geometry_definition *instanced_geometry_definitions;
-	long instance_count;
-	s_instanced_geometry_instance *geometry_placements;
-};
-
-struct s_global_material_view
-{
-	byte unknown00[0x34];
-	long breakable_surface_tag_index;
-	byte unknown38[0xb4 - 0x38];
-};
-
-/* The breaking effect of a damage effect tag (at +0xb0): the speed given to the particles along the direction
-   of the damage and away from its position. Each speed falls to zero at its radius. */
+// Fragments move both along the impact direction and away from the damage origin.
+// Each speed has its own radius and falloff exponent.
 struct s_damage_breaking_effect
 {
 	real forward_velocity;
@@ -135,15 +96,11 @@ struct s_damage_effect_view
 	s_damage_breaking_effect breaking_effect;
 };
 
-struct s_surface_shatter_event
-{
-	long definition_index;
-	byte unknown04[0x1c - 4];
-	s_location location;
-	byte unknown24[0x30 - 0x24];
-	point3f position;
-	vector3f direction;
-};
+CHECK_SIZE(s_collision_surface, 8);
+CHECK_SIZE(s_collision_edge, 0xc);
+CHECK_SIZE(s_collision_vertex, 0x10);
+CHECK_SIZE(s_bsp_part, 0x40);
+CHECK_OFFSET(s_damage_effect_view, breaking_effect, 0xb0);
 
 inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out);
 
@@ -162,7 +119,7 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 		return;
 
 	/* Select the structure or instanced geometry collision BSP and resolve the breakable surface tag. */
-	s_structure_bsp_view const *structure = (s_structure_bsp_view const *)g_loaded_level_section;
+	s_structure_bsp_tag const *structure = g_loaded_level_section;
 	transform4x3f const *matrix;
 	s_bsp_part const *bsp;
 
@@ -173,13 +130,14 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 	}
 	else
 	{
-		bsp = &structure->instanced_geometry_definitions[structure->geometry_placements[instance_index].definition_index].collision_part;
-		matrix = &structure->geometry_placements[instance_index].matrix;
+		bsp = (s_bsp_part const *)&structure->instance_definitions[structure->instances[instance_index].definition_index].bsp;
+		matrix = &structure->instances[instance_index].transform;
 	}
 
 	s_collision_surface const *first_surface = &bsp->surfaces[surface_index];
 	long material_index = first_surface->material_index;
-	s_global_material_view const *material = (s_global_material_view const *)global_material_get(structure->materials[first_surface->material_index].physics_material_index);
+	s_breakable_surface_material_view const *material = (s_breakable_surface_material_view const *)
+		global_material_get(structure->entries[first_surface->material_index].bsp_material_index);
 
 	if (material->breakable_surface_tag_index == NONE)
 		return;
@@ -232,15 +190,17 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 					break;
 				}
 			}
-			if (adjacent != NONE && bsp->surfaces[adjacent].breakable_number == breakable_index && bsp->surfaces[adjacent].material_index == material_index)
+			if (adjacent != NONE && bsp->surfaces[adjacent].breakable_number == breakable_index &&
+				bsp->surfaces[adjacent].material_index == material_index)
 				surfaces[surface_count++] = adjacent;
 			edge_index = edge->edge_indices[side];
-		} while (edge_index != collision_surface->first_edge_index);
+		}
+		while (edge_index != collision_surface->first_edge_index);
 
-		/* Build a local 2D grid frame on the surface plane and measure its bounds. */
+		// Center the first grid on the projected hit. Neighboring faces start at a vertex.
 		point3f origin;
 		if (surface == surface_index)
-			point_offset_along_vector(&event->position, &plane.n, 0.0f - plane_distance_to_point(&plane, &event->position), &origin);
+			point_offset_along_vector(&event->origin, &plane.n, 0.0f - plane_distance_to_point(&plane, &event->origin), &origin);
 		else
 			origin = points[0];
 
@@ -255,6 +215,7 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 		plane3f v_plane;
 		plane3f_from_normal_and_point(&v_plane, &v_axis, &origin);
 
+		// Measure this grid in the plane and the whole break in world space.
 		for (long j = 0; j < point_count; ++j)
 		{
 			point3f const *point = &points[j];
@@ -285,6 +246,7 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 				spacing = k_default_particle_spacing;
 			system->set_location(&event->location);
 
+			// Round inward to keep cell centers inside the grid bounds.
 			short_rectangle2d cells;
 			if (spacing != 0.0f)
 			{
@@ -306,6 +268,7 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 				cells.left = 0;
 			}
 
+			// Jitter each sample before testing it against the face polygon.
 			for (short y = cells.top; y <= cells.bottom; ++y)
 			{
 				for (short x = cells.left; x <= cells.right; ++x)
@@ -327,7 +290,7 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 					vector3f velocity = *g_real_math_zero_vector3d;
 					s_damage_breaking_effect const *breaking = &TAG_GET(s_damage_effect_view, event->definition_index)->breaking_effect;
 					vector3f offset;
-					vector3d_from_points3d(&event->position, &point, &offset);
+					vector3d_from_points3d(&event->origin, &point, &offset);
 					real distance = normalize3d(&offset);
 
 					if (breaking->outward_radius > 0.0f)

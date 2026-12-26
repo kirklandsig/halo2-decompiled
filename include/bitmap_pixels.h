@@ -20,18 +20,22 @@ long __fastcall bitmap_count_bytes_all_levels(s_bitmap_element const *bitmap);
 /* For compressed bitmaps the row size averages the bytes of a block over its four rows. */
 long __fastcall bitmap_get_row_size(s_bitmap_element const *bitmap, short mipmap_index);
 
-/* Allocates a flat bitmap. If flag 0x800 is set or pixel allocation fails, the bitmap still comes back
-   with a null base_address. */
+/* Allocates a flat bitmap. With k_bitmap_without_pixels_flag or a failed pixel allocation,
+   the bitmap still comes back with a null base_address. */
 s_bitmap_element *__fastcall bitmap_allocate_at_run_time(
 	short width, short height, short mipmap_count, short format, word flags);
 
 /* Returns the address of a pixel in a mipmap level of a flat bitmap. The levels follow each other from the
    largest on, and those of a compressed bitmap take at least 4 pixels a side. */
-void *__fastcall bitmap_locate_pixel(s_bitmap_element const *bitmap, short mipmap_index, short x, short y);
+void *__fastcall bitmap_locate_pixel(s_bitmap_element const *bitmap, short mipmap_index, short column, short row);
 
 /* Samples the nearest pixel at wrapping texture coordinates on the first slice or face. */
 dword __fastcall bitmap_sample_color(s_bitmap_element const *bitmap, point2f const *uv, real detail);
 
-extern dword g_bitmap_normal_palette_table[256];
+enum
+{
+	k_bitmap_normal_palette_count = 256
+};
+extern dword g_bitmap_normal_palette_table[k_bitmap_normal_palette_count];
 
 #endif

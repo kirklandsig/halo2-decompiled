@@ -8,13 +8,9 @@
 #include <string.h>
 #include "breakable_surface_state.h"
 
-enum
-{
-	k_breakable_surface_state_size = 0x4201,
-	k_breakable_word_count = 8
-};
-
-#define k_breakable_surface_state_allocation_size 0x4204
+// Round the allocation up to a dword. A map reset fills only the state itself.
+#define k_breakable_surface_state_allocation_size (((long)sizeof(s_breakable_surface_state) + 3) & ~3)
+#define k_all_surfaces_intact 0xff
 
 byte *g_breakable_surface_state;
 
@@ -29,7 +25,7 @@ void breakable_surface_initialize()
 	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
 	g_breakable_surface_state = base;
 	g_breakable_surface_slot_tables.active_slot_count = 0;
-	for (long i = 0; i < k_breakable_word_count; i++)
+	for (long i = 0; i < (long)NUMBEROF(g_breakable_surface_slot_tables.slot_identifiers); i++)
 	{
 		g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;
 	}
@@ -39,5 +35,5 @@ void breakable_surface_initialize()
 // @retail 0x183ec0
 void breakable_surface_initialize_for_map()
 {
-	memset(g_breakable_surface_state, 0xff, k_breakable_surface_state_size);
+	memset(g_breakable_surface_state, k_all_surfaces_intact, sizeof(s_breakable_surface_state));
 }

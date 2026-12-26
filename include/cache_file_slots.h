@@ -31,10 +31,10 @@ enum e_map_dependency
 };
 
 /* Returns the slot of an e_map_dependency, or NONE. */
-long __fastcall cache_file_slot_from_type(long type);
+long __fastcall cache_file_slot_from_type(long dependency);
 
 /* Returns the cache file of an e_map_dependency, or NULL. */
-s_cache_file *__fastcall cache_file_from_type(long type);
+s_cache_file *__fastcall cache_file_from_type(long dependency);
 
 /* Returns the slot capacity in bytes, or zero for an unknown slot. */
 long __fastcall cache_file_size_limit(long index);
@@ -46,7 +46,7 @@ void __fastcall cache_file_path_from_slot(long index, char *path, long path_size
 bool __fastcall cache_file_header_read(long index);
 
 /* Chooses the slot that a new map of an e_map_type is copied to, or NONE. */
-long __fastcall cache_file_choose_slot(short type, dword size);
+long __fastcall cache_file_choose_slot(short map_type, dword map_size);
 
 extern char const *g_map_slot_suffix;
 
