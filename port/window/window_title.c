@@ -1,11 +1,12 @@
-/* port/window/window_title.c: what the window's title says beside the game's name:
-   that the game loads where its picture says nothing (docs/picture.md, "While the game
-   loads"), the game's frame rate once a second, where that is asked for
-   (HALO2_PORT_WINDOW_TITLE_RATE=1; docs/picture.md, "The frame rate in the title"), and at
-   the player's close that the level is saved or the other players' game left.
+/* port/window/window_title.c: what the window's title says beside the game's name. It says
+   that the game loads while the picture shows nothing of it, and after the player's close
+   what the game still does before it ends. With HALO2_PORT_WINDOW_TITLE_RATE=1 it also has
+   the frame rate, new once a second. (docs/picture.md, "While the game loads" and "The frame
+   rate in the title"; docs/closing.md)
 
-   It is given after a frame's events, and after those of an answer within a long frame,
-   on the thread that presents; what a status tells of it is under the lock. */
+   All of it runs on the thread that presents: after a frame's events, and after an answer
+   within a long frame. A status may be read on any thread, so what it tells is written under
+   the lock. */
 
 #include <pthread.h>
 #include <stdio.h>
@@ -17,6 +18,8 @@
    that time was black and slower than this (frames a second) */
 #define PORT_WINDOW_LOADS 2.0
 #define PORT_WINDOW_SLOW 10.0
+/* and no longer once a picture follows the frame before it within this time (seconds) */
+#define PORT_WINDOW_FLOWS 0.5
 /* a level this many updates old is played, and does not load */
 #define PORT_WINDOW_YOUNG 150
 
@@ -24,25 +27,24 @@ static pthread_mutex_t port_window_title_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static struct
 {
-	/* the rate is asked for; when the title was last given one (at first when the window
-	   opened), and the frames handed to the window by then */
-	int rate;
+	int rate; /* the frame rate is asked for, and the title can be set */
+	/* where the next rate counts from: the last rate, the end of a load or the window's
+	   opening. When that was, and the frames handed to the window by then */
 	double rate_at;
 	unsigned long handed_at;
-	/* the rates given so far, those whose text the title already read, and the last one's
-	   frames and seconds */
-	unsigned long updates, same, frames;
+	/* the rates given so far, and those among them whose text the title already read */
+	unsigned long updates, same;
+	/* the last rate's frames and seconds */
+	unsigned long frames;
 	double seconds;
-	/* the title says that the game loads; it could not be set to say so; when the last
-	   frame came; the black frames in a row, and when the first of them came */
-	int loads, fails;
-	double frame_at;
+	int loads;       /* the title says that the game loads */
+	int fails;       /* it could not be set to say so, and is not asked again */
+	double frame_at; /* when the last frame came */
+	/* the black frames in a row, and when the first of them came */
 	unsigned dark_frames;
 	double dark_at;
-	/* the close's words are given */
-	int closing;
-	/* the title as last set */
-	char text[128];
+	int closing;    /* the close's words are given */
+	char text[128]; /* the title as last set */
 } port_window_title;
 
 void port_window_title_ask(void)
@@ -63,9 +65,27 @@ void port_window_title_opened(double now)
 	pthread_mutex_unlock(&port_window_title_lock);
 }
 
-/* the player closed the window: the title says what the game still does before it ends,
-   once, and nothing else any more. Also while the game stands in a call of the driver,
-   where the picture says nothing. 1 with a close on its way */
+/* the title set to TEXT and kept for a status: 0 where the window cannot set it */
+static int port_window_title_set(const char *text)
+{
+	if (!port_window_backend_used()->title(text))
+		return 0;
+	pthread_mutex_lock(&port_window_title_lock);
+	snprintf(port_window_title.text, sizeof(port_window_title.text), "%s", text);
+	pthread_mutex_unlock(&port_window_title_lock);
+	return 1;
+}
+
+/* the frames handed to the window so far, the one at hand among them: the counts have that
+   one only when all of it is done */
+static unsigned long port_window_title_handed(int source)
+{
+	return port_window_frames_handed() + (source == PORT_WINDOW_AT_FRAME);
+}
+
+/* With a close on its way (1) the title says once what the game still does before it ends,
+   and nothing else after that. An answer within a long frame gives it too: the picture says
+   nothing then */
 static int port_window_title_closing(void)
 {
 	const char *words = port_window_closing_words();
@@ -74,17 +94,18 @@ static int port_window_title_closing(void)
 	{
 		port_window_title.closing = 1;
 		snprintf(text, sizeof(text), "%s: %s", PORT_WINDOW_TITLE, words);
-		port_window_backend_used()->title(text);
+		port_window_title_set(text);
 	}
 	return words != NULL;
 }
 
-/* The title says that the game loads from PORT_WINDOW_LOADS on, until a frame that is not
-   black comes within half a second of the frame before it. A black picture at the game's
-   own pace is the game's, and the loads it has a picture of its own for are left to that
-   picture. The menus' map and a level run their time from their first frames on, which a
-   slow PC still makes ready then: only a time of PORT_WINDOW_YOUNG updates or more is a
-   game that is played, however slowly the PC draws it */
+/* The title says that the game loads after PORT_WINDOW_LOADS seconds with no frame, or with
+   black ones that come slowly. It says so until a picture comes soon after the frame before
+   it (PORT_WINDOW_FLOWS). Black frames at the game's own pace are the game's picture.
+
+   While a level is played the title never says so, however slowly the PC draws. A level's
+   time runs from its first frames on, though, which a slow PC still makes ready, so the
+   level counts as played from PORT_WINDOW_YOUNG updates on */
 static void port_window_title_loading(int source)
 {
 	const double now = port_window_clock(), since = now - port_window_title.frame_at;
@@ -100,37 +121,34 @@ static void port_window_title_loading(int source)
 		const double dark = now - port_window_title.dark_at;
 		loads |= dark >= PORT_WINDOW_LOADS && port_window_title.dark_frames < dark * PORT_WINDOW_SLOW;
 	}
-	else if (since <= 0.5)
+	else if (since <= PORT_WINDOW_FLOWS)
 		loads = 0;
 	if (source == PORT_WINDOW_AT_FRAME)
 		port_window_title.frame_at = now;
 	if (loads == port_window_title.loads || port_window_title.fails)
 		return;
 	words = loads ? PORT_WINDOW_TITLE ": loading, please wait" : PORT_WINDOW_TITLE;
-	if (!port_window_backend_used()->title(words))
+	if (!port_window_title_set(words))
 	{
 		port_window_title.fails = 1;
 		return;
 	}
-	pthread_mutex_lock(&port_window_title_lock);
 	port_window_title.loads = loads;
-	snprintf(port_window_title.text, sizeof(port_window_title.text), "%s", words);
-	pthread_mutex_unlock(&port_window_title_lock);
+	/* the next rate is of the frames after this one */
 	port_window_title.rate_at = now;
-	port_window_title.handed_at = port_window_frames_handed();
+	port_window_title.handed_at = port_window_title_handed(source);
 }
 
-/* The rate: the frames handed to the window since the title was last given one, drawn or
-   not (a hidden window still counts the game's frames), over that time, once it is a
-   second. A rate whose text the title already reads is given without asking the system:
-   the title is right as it is, and a title call is the slowest part of the events under
-   Wine's own desktop, which draws the window's caption again, tens of milliseconds on a
-   busy machine (docs/scripts_and_counts.md, "Where the events' time goes"). A way of making a window that
-   cannot set the title ends the rate; its note says why */
+/* Once a second the title is given the frame rate: the frames handed to the window since the
+   last one, over the time since then. Frames that a hidden window does not draw count too.
+
+   The system is not asked when the title reads the same already. Its call is the slowest
+   part of the events under Wine's own desktop, tens of milliseconds on a busy machine
+   (docs/scripts_and_counts.md, "Where the events' time goes"). A window whose title cannot be
+   set gets no more rates; the backend's note says why */
 static void port_window_title_give_rate(int source)
 {
-	/* (a frame is counted once all of it is done) */
-	const unsigned long handed = port_window_frames_handed() + (source == PORT_WINDOW_AT_FRAME);
+	const unsigned long handed = port_window_title_handed(source);
 	const double now = port_window_clock(), since = now - port_window_title.rate_at;
 	char text[sizeof(port_window_title.text)];
 	int given, same;
@@ -157,8 +175,8 @@ static void port_window_title_give_rate(int source)
 	port_window_count_part(source, PORT_WINDOW_EVENT_TITLE, port_window_clock() - now);
 }
 
-/* whether a frame has anything in it: every pixel of every eighth row, which no picture of
-   the game's slips through (its smallest letters are higher) */
+/* whether a frame shows anything. Every eighth row is looked at, which is enough: the game's
+   smallest letters are higher than that */
 static int port_window_frame_lit(const struct port_window_frame *frame)
 {
 	unsigned x, y;

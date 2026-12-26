@@ -2,6 +2,11 @@
    returns, each rendered once a block, ahead of those it feeds. */
 #include "routing.h"
 
+/* Each room has four returns, the inputs its echo comes back by: front left,
+   front right, rear left and rear right. The first room's have the bins 15 to
+   18, the second's 19 to 22 (sound_driver_initialize). */
+enum { first_return = 15, returns_per_room = 4, last_return = first_return + sound_rooms * returns_per_room - 1 };
+
 /* Put each live input before the buses it feeds. Multiple voices and
    parallel sends then share one evaluation of each input's filter. */
 static void order_bus(LPDIRECTSOUNDBUFFER b, LPDIRECTSOUNDBUFFER *head)
@@ -20,18 +25,17 @@ static void order_bus(LPDIRECTSOUNDBUFFER b, LPDIRECTSOUNDBUFFER *head)
     *head = b;
 }
 
-/* Each room has four returns: front left, front right, rear left and rear
-   right, in the order the driver gives them the speakers' bins 6 to 9
-   (sound_driver_initialize). The rear two take the room's echo for behind. A stopped
-   or muted return is still a configured output. */
+/* A room's echo into its returns: WET into the two in front, WET_BEHIND into
+   the rear two. A stopped or muted return is still a configured output; only
+   a room with none of its own is heard straight from the front pair. */
 void sound_room_return(struct sound_mix *mix, unsigned room, const struct sound_pair *wet,
                        const struct sound_pair *wet_behind, unsigned frames)
 {
-    unsigned base = 15 + 4 * room;
+    unsigned base = first_return + returns_per_room * room;
     int configured = 0;
     for (LPDIRECTSOUNDBUFFER b = sound_device.buffers; b; b = b->next) {
         DWORD bin = b->input_bin;
-        if (bin < base || bin >= base + 4 || !(b->flags & (DSBCAPS_FXIN | DSBCAPS_FXIN2)))
+        if (bin < base || bin >= base + returns_per_room || !(b->flags & (DSBCAPS_FXIN | DSBCAPS_FXIN2)))
             continue;
         configured = 1;
         if (buffer_receives(b, bin)) {
@@ -45,6 +49,8 @@ void sound_room_return(struct sound_mix *mix, unsigned room, const struct sound_
         sound_accumulate(mix->dry, wet, frames, (struct sound_pair){1, 1}, both_ears);
 }
 
+/* The inputs from FIRST up to END, in the order their sounds go through them:
+   each one's sum through its filter and on to where it plays. */
 static void render_buses(struct sound_mix *mix, unsigned frames,
                          LPDIRECTSOUNDBUFFER first, LPDIRECTSOUNDBUFFER end)
 {
@@ -82,13 +88,16 @@ static void render_buses(struct sound_mix *mix, unsigned frames,
     }
 }
 
+/* First the inputs that voices play into, then the rooms, which take what
+   those send them, and then the rooms' returns with all that they feed. */
 void sound_bus_mix(struct sound_mix *mix, unsigned frames)
 {
     LPDIRECTSOUNDBUFFER returns = NULL;
     if (sound_device.image) {
         for (LPDIRECTSOUNDBUFFER b = sound_device.buffers; b; b = b->next) {
             DWORD bin = b->input_bin;
-            if (bin >= 15 && bin <= 22 && sound_device.image->rooms[(bin - 15) / 4] && buffer_receives(b, bin))
+            if (bin >= first_return && bin <= last_return &&
+                sound_device.image->rooms[(bin - first_return) / returns_per_room] && buffer_receives(b, bin))
                 order_bus(b, &returns);
         }
     }

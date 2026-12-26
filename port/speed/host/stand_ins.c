@@ -1,8 +1,8 @@
-/* port/speed/host/stand_ins.c: the port's other files, for a host test of the
-   software drawing alone. port/speed/test.py links it into each such test:
-   what the drawing reads of the device and asks of the runtime, as little of
-   it as a test can do with. All of it is weak, so a test that needs more of a
-   function defines its own. */
+/* port/speed/host/stand_ins.c: in place of the rest of the port, for a host test
+   of the software drawing alone. port/speed/test.py links it into each such
+   test. It has what the drawing reads of the device and asks of the runtime, as
+   little of it as a test can do with. All of it is weak, so a test that needs
+   more of a function defines its own. */
 
 #define _GNU_SOURCE
 #include <stddef.h>
@@ -93,19 +93,4 @@ ALONE int PORT_HOST_CALL port_host_code_memory_free(void *address)
 {
 	(void)address;
 	return 0;
-}
-
-ALONE void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name)
-{
-	(void)length;
-	(void)name;
-	return NULL;
-}
-
-ALONE int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run)
-{
-	(void)at;
-	(void)length;
-	(void)run;
-	return -1;
 }

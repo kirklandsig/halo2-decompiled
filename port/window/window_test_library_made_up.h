@@ -64,6 +64,9 @@ static struct
 	char title[128];              /* last title set */
 	unsigned long titles;         /* calls to my_title */
 	const char *no_driver; /* one that does not start */
+	int no_handlers;       /* the setting that keeps its signal handlers off */
+	int handlers;          /* whether the last start put them in place */
+	int rate;              /* the refresh rate of the window's display, in hertz */
 	long uses;
 	void *real;
 	intptr_t failure;
@@ -78,9 +81,18 @@ static int my_start(uint32_t parts)
 {
 	snprintf(library.drivers + strlen(library.drivers), sizeof(library.drivers) - strlen(library.drivers), "[%s]",
 		library.driver);
-	return library.no_driver && strcmp(library.no_driver, library.driver) == 0 ? -1 : 0;
+	if (library.no_driver && strcmp(library.no_driver, library.driver) == 0)
+		return -1;
+	library.handlers = !library.no_handlers;
+	return 0;
 }
+/* A stop forgets every setting. */
 static void my_stop(void)
+{
+	library.driver[0] = 0;
+	library.no_handlers = 0;
+}
+static void my_stop_text(void)
 {
 }
 static const char *my_error(void)
@@ -91,6 +103,8 @@ static int my_set(const char *name, const char *value)
 {
 	if (strcmp(name, "SDL_VIDEODRIVER") == 0)
 		snprintf(library.driver, sizeof(library.driver), "%s", value);
+	if (strcmp(name, "SDL_NO_SIGNAL_HANDLERS") == 0)
+		library.no_handlers = strcmp(value, "1") == 0;
 	return 1;
 }
 /* Delay window creation to give the other threads time to read the gamepad
@@ -362,9 +376,17 @@ static int my_refresh(void *renderer, int on)
 {
 	return 0;
 }
-static int my_mode(void *window, void *mode)
+/* The window is on the second display. The first one's rate is another. */
+static int my_display_of(void *window)
 {
-	return -1;
+	return 1;
+}
+static int my_display_mode(int display, int *mode)
+{
+	if (display < 0)
+		return -1;
+	mode[3] = display == 1 ? library.rate : 60;
+	return 0;
 }
 
 /* Map each SDL name to its fake implementation and failure result.
@@ -385,7 +407,7 @@ static const struct
 	{"SDL_SetRelativeMouseMode", (void *)my_relative, -1, 1}, {"SDL_GetWindowFlags", (void *)my_flags, 0, 1},
 	{"SDL_GetWindowID", (void *)my_number, 0, 1}, {"SDL_GetCurrentVideoDriver", (void *)my_driver, 0, 1},
 	{"SDL_ConvertPixels", (void *)my_convert, -1, 1}, {"SDL_GetVersion", (void *)my_version, 0, 1},
-	{"SDL_StopTextInput", (void *)my_stop, 0, 0}, {"SDL_GetDisplayUsableBounds", (void *)my_usable, -1, 0},
+	{"SDL_StopTextInput", (void *)my_stop_text, 0, 0}, {"SDL_GetDisplayUsableBounds", (void *)my_usable, -1, 0},
 	{"SDL_SetWindowTitle", (void *)my_title, 0, 0}, {"SDL_HideWindow", (void *)my_hide, 0, 0},
 	{"SDL_GetWindowPosition", (void *)my_get_place, 0, 0}, {"SDL_SetWindowPosition", (void *)my_set_place, 0, 0},
 	{"SDL_CreateRenderer", (void *)my_renderer, 0, 2}, {"SDL_DestroyRenderer", (void *)my_let_go, 0, 2},
@@ -396,7 +418,8 @@ static const struct
 	{"SDL_RenderSetViewport", (void *)my_viewport, -1, 2}, {"SDL_RenderClear", (void *)my_clear, -1, 2},
 	{"SDL_RenderCopy", (void *)my_copy, -1, 2}, {"SDL_RenderPresent", (void *)my_present, 0, 2},
 	{"SDL_RenderReadPixels", (void *)my_read, -1, 2}, {"SDL_SetTextureScaleMode", (void *)my_texture_set, -1, 0},
-	{"SDL_RenderSetVSync", (void *)my_refresh, -1, 0}, {"SDL_GetWindowDisplayMode", (void *)my_mode, -1, 0},
+	{"SDL_RenderSetVSync", (void *)my_refresh, -1, 0}, {"SDL_GetWindowDisplayIndex", (void *)my_display_of, -1, 0},
+	{"SDL_GetCurrentDisplayMode", (void *)my_display_mode, -1, 0},
 	{"SDL_SetRenderTarget", (void *)my_target, -1, 0}, {"SDL_IsScreenSaverEnabled", (void *)my_saver, 0, 0},
 	{"SDL_EnableScreenSaver", (void *)my_saver_on, 0, 0}, {"SDL_DisableScreenSaver", (void *)my_saver_off, 0, 0},
 	{"SDL_ShowWindow", (void *)my_show, 0, 0}, {"SDL_GetNumVideoDisplays", (void *)my_displays, -1, 0},

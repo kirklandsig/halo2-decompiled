@@ -109,6 +109,11 @@ enum
 	PORT_SYSTEM_MOVE_ENDS = 0x232
 };
 
+/* for metric: the main display's size, and that of all the displays */
+#define PORT_SYSTEM_DISPLAY_WIDTH 0
+#define PORT_SYSTEM_DISPLAY_HEIGHT 1
+#define PORT_SYSTEM_DESKTOP_WIDTH 78
+#define PORT_SYSTEM_DESKTOP_HEIGHT 79
 #define PORT_SYSTEM_MINIMISED 1u        /* the kind of a size message */
 #define PORT_SYSTEM_CLASS "port window" /* the name of the window's class */
 

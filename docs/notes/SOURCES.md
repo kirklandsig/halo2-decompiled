@@ -24,14 +24,14 @@ Two statements name calls of the console in words where the record has their nam
   > Every entry was disassembled from the retail XBE with `tools/disasm.py` at `8adcc51` (capstone 5.0.9).
 
   > No emulator, runtime testing, SDK or outside dataset was used. Names are the repository's own, or describe
-  > behaviour.
+  > behavior.
 
 - `liquid_draw_callback.md`, first written by coldspear.
 
   > The function was disassembled from the retail XBE with capstone 5.0.9, through `tools/xbe.py`.
 
   > No emulator, runtime testing, SDK or outside dataset was used. Names are the repository's own, or describe
-  > behaviour.
+  > behavior.
 
 ## [Axes and bounds](axes_and_bounds.md)
 
@@ -41,7 +41,7 @@ Two statements name calls of the console in words where the record has their nam
   > `0x39e50` was disassembled from the retail XBE with capstone 5.0.9, through `tools/xbe.py`, at `e02c566`.
 
   > No emulator, runtime testing, SDK or outside dataset was used. Names are the repository's own, or describe
-  > behaviour.
+  > behavior.
 
 - `rectangle_helpers.md`, first written by Banshee64.
 
@@ -103,7 +103,7 @@ Two statements name calls of the console in words where the record has their nam
 
   > The function and its callees were disassembled from the retail XBE with capstone 5.0.9, through `tools/xbe.py`.
 
-  > No SDK or outside dataset was used. Names are the repository's own, or describe behaviour.
+  > No SDK or outside dataset was used. Names are the repository's own, or describe behavior.
 
 ## [Finding games](finding_games.md)
 
@@ -125,7 +125,7 @@ Two statements name calls of the console in words where the record has their nam
 
   > The function and its callees were disassembled from the retail XBE with capstone 5.0.9, through `tools/xbe.py`.
 
-  > No SDK or outside dataset was used. Names are the repository's own, or describe behaviour.
+  > No SDK or outside dataset was used. Names are the repository's own, or describe behavior.
 
 ## [Flags and bombs](flags_and_bombs.md)
 
@@ -135,7 +135,7 @@ Two statements name calls of the console in words where the record has their nam
   > The function, its caller and the functions cited were disassembled from the retail XBE (the README's SHA-256)
   > with capstone 5.0.7, through `tools/xbe.py` and `tools/disasm.py`.
 
-  > No SDK or outside dataset was used. Names are the repository's own, or describe behaviour.
+  > No SDK or outside dataset was used. Names are the repository's own, or describe behavior.
 
 ## [Footsteps](footsteps.md)
 
@@ -144,7 +144,7 @@ Two statements name calls of the console in words where the record has their nam
 
   > Every entry was disassembled from the retail XBE with capstone 5.0.9, through `tools/xbe.py`.
 
-  > No SDK or outside dataset was used. Names are the repository's own, or describe behaviour.
+  > No SDK or outside dataset was used. Names are the repository's own, or describe behavior.
 
 ## [From bodies to animation nodes](poses_from_bodies.md)
 
@@ -154,7 +154,7 @@ Two statements name calls of the console in words where the record has their nam
   > signing; its 33 section digests verify.
 
   > No emulator, runtime testing, SDK or outside dataset was used. Names are the repository's own, or describe
-  > behaviour.
+  > behavior.
 
 ## [From trigger to projectile](weapons.md)
 
@@ -165,7 +165,7 @@ Two statements name calls of the console in words where the record has their nam
   > The function and its callees were disassembled from the retail XBE with capstone 5.0.9, through `tools/xbe.py`.
 
   > No emulator, runtime testing, SDK or outside dataset was used. Names are the repository's own, or describe
-  > behaviour.
+  > behavior.
 
 - `weapon_barrel_take_shot.md`, first written by coldspear.
 
@@ -174,14 +174,14 @@ Two statements name calls of the console in words where the record has their nam
   > The function and its callees were disassembled from the retail XBE with capstone 5.0.9, through `tools/xbe.py`.
 
   > No emulator, runtime testing, SDK or outside dataset was used. Names are the repository's own, or describe
-  > behaviour.
+  > behavior.
 
 - `weapon_object_type.md`, first written by coldspear.
 
   > Every entry was disassembled from the retail XBE with capstone 5.0.9, through `tools/xbe.py`, at `e02c566`.
 
   > No emulator, runtime testing, SDK or outside dataset was used. Names are the repository's own, or describe
-  > behaviour.
+  > behavior.
 
 ## [Joining a game and choosing a host](joining_games.md)
 
@@ -189,7 +189,7 @@ Two statements name calls of the console in words where the record has their nam
 
   > Our own disassembly and analysis of the retail executable. The lead came from our own published functional
   > recovery, [BirchWoodGod/halo2-decomp](https://github.com/BirchWoodGod/halo2-decomp) (CC0), especially
-  > `ENGINE.md`'s join-request codec notes. Its names were not used here. Each behavioural statement was checked
+  > `ENGINE.md`'s join-request codec notes. Its names were not used here. Each behavioral statement was checked
   > against retail. `"join-request"` is the retail registration string; field roles here are descriptions of
   > accesses, not recovered original symbols. No leaked, internal or third-party symbol data was used. Game and SDK
   > files remain outside the contribution.
@@ -202,13 +202,13 @@ Two statements name calls of the console in words where the record has their nam
   > Implementation follows retail disassembly. The CC0 Halo CE string_compare_ignore_case reference was inspected,
   > but it does not supply this comparator's body. Game and SDK files remain outside the contribution.
 
-## [Light and colour at a surface](surface_lighting.md)
+## [Light and color at a surface](surface_lighting.md)
 
 - `object_lighting.md`, first written by coldspear.
 
   > Every entry was disassembled from the retail XBE with capstone 5.0.9, through `tools/xbe.py`.
 
-  > No SDK or outside dataset was used. Names are the repository's own, or describe behaviour.
+  > No SDK or outside dataset was used. Names are the repository's own, or describe behavior.
 
 - `surface_colour_queries.md`, first written by coldspear.
 
@@ -218,9 +218,9 @@ Two statements name calls of the console in words where the record has their nam
   > Every entry was disassembled from the retail XBE with capstone 5.0.9, through `tools/xbe.py`.
 
   > No emulator, runtime testing, SDK or outside dataset was used. Names are the repository's own, or describe
-  > behaviour.
+  > behavior.
 
-  > No SDK or outside dataset was used. Names are the repository's own, or describe behaviour.
+  > No SDK or outside dataset was used. Names are the repository's own, or describe behavior.
 
 ## [Looping sound tracks](sound_tracks.md)
 
@@ -242,7 +242,7 @@ Two statements name calls of the console in words where the record has their nam
   > Every entry was disassembled from the retail XBE with `tools/disasm.py` at `119b4df` (capstone 5.0.9).
 
   > No emulator, runtime testing, SDK or outside dataset was used. Names are the repository's own, or describe
-  > behaviour.
+  > behavior.
 
 - `object_transforms.md`, first written by coldspear.
 
@@ -251,7 +251,7 @@ Two statements name calls of the console in words where the record has their nam
   > Every entry was disassembled from the retail XBE with `tools/disasm.py` at `119b4df` (capstone 5.0.9).
 
   > No emulator, runtime testing, SDK or outside dataset was used. Names are the repository's own, or describe
-  > behaviour.
+  > behavior.
 
 ## [Object storage and debris](object_memory.md)
 
@@ -270,7 +270,7 @@ Two statements name calls of the console in words where the record has their nam
   > Every entry was disassembled from the retail XBE with `tools/disasm.py` at `8adcc51` (capstone 5.0.9).
 
   > No emulator, runtime testing, SDK or outside dataset was used. Names are the repository's own, or describe
-  > behaviour.
+  > behavior.
 
 ## [Path search and obstacle markers](paths.md)
 
@@ -292,7 +292,7 @@ Two statements name calls of the console in words where the record has their nam
   > The function was disassembled with capstone 5.0.7 through `tools/xbe.py`.
 
   > No emulator, runtime testing, SDK or outside dataset was used. Names are the repository's own, or describe
-  > behaviour.
+  > behavior.
 
 - `unit_request_ticks.md`, first written by BirchWoodGod.
 
@@ -335,7 +335,7 @@ Two statements name calls of the console in words where the record has their nam
   > The function was disassembled with capstone 5.0.7 through `tools/xbe.py`.
 
   > No emulator, runtime testing, SDK or outside dataset was used. Names are the repository's own, retail's strings,
-  > or describe behaviour.
+  > or describe behavior.
 
 ## [Rotating directional lighting](lighting_rotation.md)
 
@@ -344,7 +344,7 @@ Two statements name calls of the console in words where the record has their nam
   > `0x143600` was disassembled from the retail XBE with capstone 5.0.9, through `tools/xbe.py`, at `4c377fb`.
 
   > No emulator, runtime testing, SDK or outside dataset was used. Names are the repository's own, or describe
-  > behaviour.
+  > behavior.
 
 ## [Screen rectangles](screen_quads.md)
 
@@ -365,7 +365,7 @@ Two statements name calls of the console in words where the record has their nam
   > The function, its callers and its callees were disassembled from the retail XBE with capstone 5.0.9, through
   > `tools/xbe.py`.
 
-  > No SDK or outside dataset was used. Names are the repository's own, or describe behaviour.
+  > No SDK or outside dataset was used. Names are the repository's own, or describe behavior.
 
 ## [Sound scenery](placed_sounds.md)
 
@@ -409,7 +409,7 @@ Two statements name calls of the console in words where the record has their nam
   > Every entry was disassembled from the retail XBE with `tools/disasm.py` at `3ea6394` (capstone 5.0.9).
 
   > No emulator, runtime testing, SDK or outside dataset was used. Names are the repository's own, or describe
-  > behaviour.
+  > behavior.
 
 ## [Walking and jumping](walking.md)
 
@@ -417,7 +417,7 @@ Two statements name calls of the console in words where the record has their nam
 
   > The function and its callees were disassembled from the retail XBE with capstone 5.0.9, through `tools/xbe.py`.
 
-  > No SDK or outside dataset was used. Names are the repository's own, or describe behaviour.
+  > No SDK or outside dataset was used. Names are the repository's own, or describe behavior.
 
 ## [What an actor remembers](actor_memory.md)
 
@@ -427,7 +427,7 @@ Two statements name calls of the console in words where the record has their nam
   > A workspace wrapper runs it, and accepts the workspace's XBE by the hash of its bytes after the header.
 
   > No emulator, runtime testing, SDK or outside dataset was used. Names are the repository's own, or describe
-  > behaviour.
+  > behavior.
 
 ## [Wheels and hover points](wheels_and_hover_points.md)
 
@@ -436,4 +436,4 @@ Two statements name calls of the console in words where the record has their nam
   > The function, its callees, its caller and `vehicle_prepare_physics_state` were disassembled from the retail XBE
   > with capstone 5.0.9, through `tools/xbe.py`.
 
-  > No SDK or outside dataset was used. Names are the repository's own, or describe behaviour.
+  > No SDK or outside dataset was used. Names are the repository's own, or describe behavior.

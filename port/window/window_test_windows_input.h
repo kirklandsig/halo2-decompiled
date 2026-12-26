@@ -277,8 +277,8 @@ static void mode_keys(void)
 	int reads = 0, quiet = 0, held = 0;
 	test_check("keys", "the first frame opens the window", present_test_frame() == 1);
 	port_window_read_status(&status);
-	test_check("keys", "the window read the key script by its Windows path: its steps, and the eight lines it "
-		"cannot read left out", status.key_script_steps > 0 && status.key_script_refused == 8 &&
+	test_check("keys", "the window read the key script by its Windows path: its steps, and the nine lines it "
+		"cannot read left out", status.key_script_steps > 0 && status.key_script_refused == 9 &&
 		status.key_script_made == 0 && status.port == 0);
 	if (!test_pad.before_read)
 	{

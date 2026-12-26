@@ -12,6 +12,8 @@
    level to keep then moves with it. */
 enum { follow_window_frames = 5 * sound_output_rate };
 static const double follow_gain = 0.1; /* frames a second for each frame of distance */
+/* The host's part can change by the frames left out or repeated in a window;
+   this many times as much is no drift but a jump. */
 static const double follow_jump = 1.5;
 
 void sound_follow_restart(struct clock_follow *f)
@@ -34,8 +36,9 @@ int sound_follow_change(struct clock_follow *f, unsigned queued)
     return change;
 }
 
-/* The end of a window: its mean level is the level to keep, or is held
-   against it. */
+/* The end of a window. Its mean level is the level to keep, if there is none
+   yet, or is held against that. LEAD is what the queue keeps ahead: a level
+   that is START away from the one to keep is far from it. */
 static void end_window(struct clock_follow *f, unsigned lead)
 {
     double start = lead / 4.0 > sound_host_period ? lead / 4.0 : sound_host_period;
@@ -44,6 +47,9 @@ static void end_window(struct clock_follow *f, unsigned lead)
     double level = now.queued + now.held;
     f->queued = f->held = 0;
     f->samples = f->frames = 0;
+    /* A device with another delay holds more frames or fewer than the one
+       before, while the queue's part stays. The level to keep moves by as many,
+       which this window is the first to show in full. */
     if (f->moved) {
         f->level += now.held - f->before;
         f->moved = f->known = 0;
@@ -65,6 +71,8 @@ static void end_window(struct clock_follow *f, unsigned lead)
         return;
     }
     double off = level - f->level, distance = off < 0 ? -off : off;
+    /* Two windows far away on one side start the following; it ends at half
+       that distance, and is the slower the nearer the level is to that. */
     if (!f->active) {
         int way = distance <= start ? 0 : off > 0 ? 1 : -1;
         if (!way || (way > 0) != (f->strikes > 0))

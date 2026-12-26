@@ -15,10 +15,11 @@ static BYTE __attribute__((aligned(64))) test_bytes[TEST_TEXTURES][TEST_ROOM];
 static DWORD test_palettes[TEST_TEXTURES][256];
 static struct port_sampler test_textures[TEST_TEXTURES];
 
-/* texture WHICH: words and half words in rows or in the swizzled order,
-   greys, a palette, compressed blocks. Its texels or blocks are random, or
-   random with an alpha of 0, or all bytes 0, or it is one colour all over;
-   with DARK some textures have more of the zeros, and whole stretches */
+/* Texture WHICH, of a kind that goes with its number: words and half words in
+   rows or in the swizzled order, greys, a palette, compressed blocks. One in
+   five is one colour all over. In the others each texel or block is random,
+   random with an alpha of 0, or all bytes 0; with DARK most textures have more
+   of the zeros, whole stretches of them. */
 static void test_texture(unsigned which, int dark)
 {
 	static int const kinds[TEST_KINDS] = { PORT_TEXEL_ARGB8888, PORT_TEXEL_ARGB8888, PORT_TEXEL_ARGB4444, PORT_TEXEL_ARGB1555,
@@ -50,7 +51,7 @@ static void test_texture(unsigned which, int dark)
 	for (i = 0; i + unit <= past; i += unit)
 	{
 		BYTE *to = &test_bytes[which][i];
-		unsigned part, like = test_next(zeros ? 12 : 3);
+		unsigned part, like = test_next(zeros ? 12 : 3);        /* 1: an alpha of 0; 2: all bytes 0 */
 		if (one_colour && i)
 		{
 			memcpy(to, test_bytes[which], unit);
@@ -64,7 +65,8 @@ static void test_texture(unsigned which, int dark)
 			to[1] &= kinds[kind] == PORT_TEXEL_ARGB1555 ? 0x7f : kinds[kind] == PORT_TEXEL_A8Y8 ? 0 : 0x0f;
 		else if (like == 1 && kinds[kind] == PORT_TEXEL_DXT1)
 		{
-			/* the second colour the larger: the last index is an alpha of 0 */
+			/* the second colour the larger, and four texels of the last
+			   index, which then is an alpha of 0 */
 			to[1] &= 0x7f;
 			to[3] |= 0x80;
 			to[4 + test_next(4)] = 0xff;
@@ -131,14 +133,16 @@ static void test_random_depth_and_stencil(void)
 /* any texture in STAGE, by any address modes and filters */
 static struct port_sampler *test_random_sampler(unsigned stage)
 {
-	static DWORD const address[] = { 1, 1, 1, 3, 3, 2, 4, 4 };
+	/* (2 is the mirror) */
+	static DWORD const address[] = { D3DTADDRESS_WRAP, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP,
+		2, D3DTADDRESS_BORDER, D3DTADDRESS_BORDER };
 	struct port_sampler *s = &test_pixel.samplers[stage];
 	*s = test_textures[test_next(TEST_TEXTURES)];
 	s->address_u = address[test_next(8)];
 	s->address_v = address[test_next(8)];
-	s->address_w = 1;
+	s->address_w = D3DTADDRESS_WRAP;
 	s->border = test_next(2) ? test_next(0x10000) : test_next(0x10000) * 0x10001u;
-	s->mag_filter = 1 + test_next(2);
+	s->mag_filter = 1 + test_next(2);                       /* D3DTEXF_POINT or D3DTEXF_LINEAR */
 	s->min_filter = test_next(4) ? s->mag_filter : 3 - s->mag_filter;
 	s->mip_reads = s->mip_levels > 1 && test_next(4);
 	s->mip_filter = s->mip_reads ? 1 + test_next(2) : 0;
@@ -187,9 +191,18 @@ static void test_random_triangles(unsigned stages, int weighed, int dark)
 	}
 }
 
-/* ---- a draw of a random program */
+/* ---- a draw of a random program
 
-/* a register an input may read: a texel, most of the time */
+   A stage of a colour program takes four inputs, A to D, a byte each: the
+   register in bits 0 to 3, 0x10 for its alpha, and in bits 5 to 7 a mapping
+   (1 turns a number into what it lacks to 1, so 0x20, that of register 0, is a
+   1). Its results are A times B, C times D and their sum. The registers
+   are 0 nothing, 1 and 2 the constants, 3 the fog's colour, 4 and 5 the first
+   and the second colour, 8 to 11 the texels, 12 (0xc) R0 and 13 R1. The final
+   step also has 14, the second colour and R0 added, and 15, its own E times F.
+   graphics_pixel_colour.c works a program out. */
+
+/* a register an input may read: often a texel */
 static unsigned test_register(void)
 {
 	static unsigned char const others[] = { 0, 1, 2, 3, 4, 4, 5, 12, 12, 12, 13, 13 };
@@ -206,6 +219,8 @@ static DWORD test_inputs(unsigned alpha)
 	return out;
 }
 
+/* where a stage's results go: C times D in bits 0 to 3, A times B in 4 to 7, the
+   sum in 8 to 11 */
 static DWORD test_outputs(int alpha)
 {
 	static unsigned char const to[] = { 0, 12, 12, 13, 13, 8, 9, 4 };
@@ -217,20 +232,22 @@ static DWORD test_outputs(int alpha)
 		sum = 0;
 	out = cd | ab << 4 | sum << 8;
 	if (test_next(5) == 0)
-		out |= test_next(6) << 15;
+		out |= test_next(6) << 15;              /* scaled, or half taken off */
 	if (!alpha && test_next(6) == 0 && !sum)
-		out |= 1u << (12 + test_next(2));
+		out |= 1u << (12 + test_next(2));       /* one of the products a dot product */
 	if (test_next(8) == 0)
-		out |= 1u << 14;
+		out |= 1u << 14;                        /* one of the products by R0's alpha, not the sum */
 	return out;
 }
 
+/* a program of one to four stages: any (WAY 3), any with a plain last step (2),
+   or with it products of texels and colours, as the game's lights are (0, 1) */
 static void test_random_program(void)
 {
 	D3DPIXELSHADERDEF *p = &test_pixel.definition;
 	unsigned i, count = 1 + test_next(4), way = test_next(4), k;
 	memset(p, 0, sizeof(*p));
-	p->PSCombinerCount = 0x11000 | count;
+	p->PSCombinerCount = 0x11000 | count;           /* each stage has constants of its own */
 	for (i = 0; i < count; i++)
 	{
 		p->PSRGBInputs[i] = test_inputs(0);
@@ -261,6 +278,8 @@ static void test_random_program(void)
 		(0x10u | (test_next(6) ? 0 : 0x20) | test_register()) << 8 | (test_next(4) ? 0x80u : test_next(8) << 5);
 	if (way < 3)
 	{
+		/* R0 itself, or R0 by its alpha with R1 added or not; the alpha is
+		   R0's or the first texel's */
 		p->PSFinalCombinerInputsABCD = test_next(3) ? 0x0c : 0x0c1c0000 | test_next(2) * 0x0d;
 		p->PSFinalCombinerInputsEFG = test_next(3) ? 0x1c80 : 0x1880;
 	}
@@ -279,14 +298,19 @@ static void test_random_draw(void)
 	test_random_depth_and_stencil();
 	if (test_next(16))
 	{
+		/* (0 and 1 themselves; 0x300 the draw's colour, 0x302 its alpha, 0x304 the
+		   target's alpha, 0x306 its colour, 0x8001 the blend's own; an odd one below
+		   0x308 is what the one before it lacks to 1) */
 		static DWORD const from[] = { 1, 1, 0x302, 0x302, 0x302, 0x307, 0, 0x306, 0x8001, 0x304 };
 		static DWORD const to[] = { 1, 1, 1, 0x303, 0x303, 0x301, 0, 0x300, 0x302, 0x305 };
 		test_pixel.blend = 1;
 		test_pixel.source_factor = from[test_next(10)];
 		test_pixel.destination_factor = to[test_next(10)];
-		test_pixel.operation = test_next(6) ? 0x8006 : 0x8007 + test_next(5);
+		/* added, most of the time; else the least, the most or either
+		   difference (0x8009 is none) */
+		test_pixel.operation = test_next(6) ? D3DBLENDOP_ADD : 0x8007 + test_next(5);
 		if (test_pixel.operation == 0x8009)
-			test_pixel.operation = 0x8006;
+			test_pixel.operation = D3DBLENDOP_ADD;
 		test_pixel.blend_color = test_word();
 	}
 	test_mask = test_next(2) ? 0xffffffu : test_next(4) ? 0xffffffffu : test_next(2) ? 0xff000000u : 0xff00ff00u;

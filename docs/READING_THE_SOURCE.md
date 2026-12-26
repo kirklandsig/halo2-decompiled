@@ -5,7 +5,8 @@
 Files in `src/` are grouped by subject. Their names often start with the subsystem,
 such as `actor_...`, `sound_...`, `network_...`, `object_...` or `simulation_...`.
 `havok_...` covers both the physics library and the game code that uses it.
-`include/` holds records and declarations shared by several files.
+`include/` holds declarations shared by several files, including records
+(structs and classes that group related fields).
 
 For functions that other files call, look in the corresponding header or the header
 for that subject. For example, `include/weapons.h` declares `weapon_has_ammunition`
@@ -17,27 +18,30 @@ description of a record.
 
 `src/main_map_resources.cpp` declares many dependencies by hand. Including their
 headers changes the order in which the compiler sees some functions. With whole-program
-optimisation, that changes the machine code of 23 network session functions.
+optimization, that changes the machine code of 23 network session functions.
 
-Most functions have a line above them that says what they do. Two indexes help you
-find functions and named global variables.
+Most functions have a comment above them that says what they do. Two indexes help
+you find functions and global variables in the original console executable (retail).
 
 | File | What it lists |
 | --- | --- |
-| [config/functions.csv](../config/functions.csv) | every function of the retail executable: its address, its size, the file it is in and the addresses it calls |
-| [config/globals.csv](../config/globals.csv) | the game's variables: address, name, and what each one holds |
+| [config/functions.csv](../config/functions.csv) | each retail function's address, size in bytes and source file where available |
+| [config/globals.csv](../config/globals.csv) | named globals, their retail addresses and what they hold |
 
-To find a function by its address in the original console executable (retail), run
+The `calls` column in `config/functions.csv` lists the targets of direct calls
+and jumps that pass control to another function instead of returning.
+
+To find a function by its retail address, run
 `rg -i '@retail\s+0x0*163ba0\b' src/` from the repository root. Replace `163ba0`
 with the address in hex. The `0*` allows for leading zeroes. This example finds
 `crc32_add_bytes` in `src/crc.cpp`. Some markers name compiler-generated functions
 and have no body below them.
 
-Look up a named global in `config/globals.csv`. For a name such as `g_4c1a14`,
-the name itself gives the address.
+For a global such as `g_4c1a14`, the name itself gives the retail address in
+hex. These globals need no row in `config/globals.csv`.
 
-You know a name from before December 2026, such as `function_163ba0`?
-[RENAMES.tsv](RENAMES.tsv) has the old names and the new ones.
+To look up an old name such as `function_163ba0`, see
+[RENAMES.tsv](RENAMES.tsv). Its last column gives the new name.
 
 All these names were made here, from what the code does. They are not the original
 developers' names.
@@ -47,18 +51,18 @@ developers' names.
 | Spelling | What it is |
 | --- | --- |
 | `s_name`, `c_name`, `e_name`, `k_name` | a struct, a class, an enum, a constant |
-| `g_name` | a variable of the whole program |
-| `g_<address>` | a variable whose purpose the code does not tell yet |
-| `field_1c`, `unknown_48` | a member of a record at that offset (in hex) whose purpose is not known yet |
-| `pad_02`, `unknown24[...]` | room between the members that are known |
+| `g_name` | a global variable, sometimes private to one file |
+| `g_<address>` | a global whose purpose is unclear |
+| `field_1c`, `unknown_48` | a member of unclear purpose at that byte offset in hex |
+| `pad_02`, `unknown24[...]` | padding or bytes of unknown purpose at that offset in hex |
 
 If a name is unclear, look for where the code sets the value, compares it or passes it on.
 
 ## Records
 
-A record that several files use is in `include/`; one that a single file uses stands above
-the functions that use it. The same memory is sometimes declared twice, once whole and once
-as a short "view" with the few members a file needs.
+Look for a shared record in `include/` and a private one above the functions
+that use it. Some files declare the same record separately. A file may also
+use a short "view" of a larger record that names only the members it needs.
 
 `CHECK_SIZE` checks a record's size and `CHECK_OFFSET` checks a member's byte offset.
 Both use `CHECK_LAYOUT`, which stops compilation if its condition is false.
@@ -76,10 +80,18 @@ is measured and what the compiler does.
 | Comment | What it means |
 | --- | --- |
 | `// @retail 0x163ba0` | the function below is the one at this address of the retail executable |
-| `// @flags /O2 ...` | the compiler options of this file |
+| `// @flags /O2 ...` | compiler options for this file, read from the first 30 lines |
 
-`#if GAME_BUILD` selects code for the playable build. For example, in
-`include/render_state_cache.h` the PC build uses entries in one array for depth
-settings that the retail comparison build declares as separate variables.
-The port itself is in
-[port/](../port/README.md).
+The build adds these options after its defaults. If the file has no such line
+in the first 30 lines, the build takes the options from `config/files.json`.
+
+`#if GAME_BUILD` selects code for the whole-game build and the native port.
+The checker leaves `GAME_BUILD` undefined when it compares functions with retail.
+
+For example, `include/render_state_cache.h` makes `g_render_state_depth_function`
+and `g_render_state_depth_write_enabled` entries in `g_render_state_cache` at
+indices 57 and 64. The first selects the depth comparison. The second controls
+whether drawing writes depth. For the checker, `src/render_device.cpp` defines
+them as separate variables.
+
+The port itself is in [port/](../port/README.md).

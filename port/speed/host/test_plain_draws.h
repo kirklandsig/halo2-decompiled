@@ -18,9 +18,10 @@ static struct port_triangle test_triangles[TEST_TRIANGLES];
 static unsigned test_count;
 static struct port_pixel_state test_pixel;
 static struct port_pixel_counts test_counts;
-static DWORD test_mask;
+static DWORD test_mask;  /* the bits of a colour that the draw may write */
 static int test_plain;   /* no pixel stage: the corners' colours alone */
 
+/* corner I of T at a place, its depth and colours random */
 static void test_corner(struct port_triangle *t, int i, float x, float y, float w)
 {
 	int part;
@@ -39,8 +40,9 @@ static void test_corner(struct port_triangle *t, int i, float x, float y, float 
 /* any depth test, stencil, alpha test, blend and channels */
 static void test_random_state(void)
 {
-	static DWORD const compare[] = { 0x207, 0x207, 0x203, 0x204, 0x201 };
-	static DWORD const steps[] = { 0x1e01, 0x1e00, 0x1e02, 0x150a, 0 };
+	/* (0x201 is less; the last three steps count up, turn the bits round and put 0) */
+	static DWORD const compare[] = { D3DCMP_ALWAYS, D3DCMP_ALWAYS, D3DCMP_LESSEQUAL, D3DCMP_GREATER, 0x201 };
+	static DWORD const steps[] = { D3DSTENCILOP_REPLACE, D3DSTENCILOP_KEEP, 0x1e02, 0x150a, 0 };
 	memset(&test_pixel, 0, sizeof(test_pixel));
 	test_first_colour_alone(&test_pixel);
 	test_pixel.counts = &test_counts;
@@ -51,7 +53,7 @@ static void test_random_state(void)
 	if (test_next(4) == 0)
 	{
 		test_pixel.alpha_test = 1;
-		test_pixel.alpha_function = 0x204;
+		test_pixel.alpha_function = D3DCMP_GREATER;
 		test_pixel.alpha_reference = 100;
 	}
 	if (test_next(4))

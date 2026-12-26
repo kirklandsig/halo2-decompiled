@@ -1,9 +1,9 @@
 # The object tick
 
 `objects_system_create` reserves 2048 object headers, a megabyte for object data and an
-array of object indices for 640 scenario names. Separate cluster partitions hold objects
-that collide and those that do not. At map start the game clears the objects, the index
-array and the partitions.
+array of object indices for 640 scenario names. The map divides space into clusters.
+Each cluster has separate lists for objects that collide and those that do not. At map
+start the game clears the object headers, the index array and both sets of lists.
 
 ## Reading the header flags
 
@@ -19,19 +19,37 @@ array and the partitions.
 | `0x80` | Attached to a parent |
 
 `objects_run_tick_updates` visits active, awake objects before physics, skipping those
-with mask 8. Moving platforms go first. A platform that needs another update marks the
-objects it carries and defers items and projectiles until `objects_finish_tick`. New
-objects also start with mask 8.
+with mask 8. Moving platforms go first. If a platform still has mask 4 and lacks mask 8
+after its update, it searches for up to 1024 units, items and projectiles whose bounding
+spheres touch or overlap its own.
 
-After physics the game visits objects with mask 4 and skips deferred objects. It records
-carrier motion before updating riders. Then it fires [pending shots](weapons.md).
+The platform skips inactive objects, deferred objects and those marked for deletion.
+The first platform to claim an object wakes it and its parents. Items and projectiles
+also get a request for an update after physics and wait until `objects_finish_tick`.
+Items include weapons, equipment and garbage. New objects also start with mask 8.
 
-`objects_finish_tick` handles deferred updates, skipping objects marked for deletion. It fires
-pending shots again before freeing marked objects and their children. Garbage collection comes
-last.
+After physics `objects_update_after_physics` visits objects with mask 4 and skips
+deferred objects. It updates each platform and samples its motion before visiting the
+other objects. Two consecutive samples give the change in pose that riders can use.
+Then the game fires [pending shots](weapons.md).
 
-Cluster changes affect activity separately. An object marked always active counts as inside.
-Machines can supply their own cluster visibility test. Client copies can activate with
-the cluster but escape the usual deactivation or deletion when outside it.
+`objects_finish_tick` clears mask `0x20` on each header it visits. It runs deferred
+updates only for active, awake objects that are not marked for deletion. It clears
+mask 8, runs the usual pre-physics update and then, if mask 4 is set, runs the
+post-physics update.
+
+It fires pending shots again before freeing marked objects and their children. A
+distributed client first detaches children that have their own replication entities.
+The host decides when to delete them. Garbage collection comes last.
+
+Before the object updates, a change in the set of active clusters makes the game
+recheck every object with mask `0x40`. An object marked always active counts as inside.
+Machines can supply their own cluster visibility test. Otherwise the game tests the
+cluster in the object header.
+
+An object inside the active set can activate if it has a cluster and no parent.
+Outside the set, the game leaves client copies alone. For other active objects it
+requests deletion if the object has the delete-on-deactivation flag. Otherwise it
+makes the object inactive.
 
 [game_loop.cpp](../../src/game_loop.cpp) · [moving_platforms.cpp](../../src/moving_platforms.cpp) · [object_lifecycle.cpp](../../src/object_lifecycle.cpp)

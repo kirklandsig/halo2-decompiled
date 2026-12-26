@@ -83,9 +83,9 @@ struct port_window_map
 };
 
 /* the player's map: the port's own, and what HALO2_PORT_WINDOW_MAP_FILE and
-   HALO2_PORT_WINDOW_MAP change in it or put in its place (docs/controls.md, "Your own
-   keys"). own_key: the key the window keeps for the full screen, which no
-   button can have. Whatever cannot be read gets a line in the log */
+   HALO2_PORT_WINDOW_MAP change in it or put in its place (docs/controls.md, "Your
+   own keys"). own_key: the key the window keeps for the full screen, which no
+   button can have. Whatever cannot be used gets a line in the log */
 void port_window_map_read(struct port_window_map *map, unsigned own_key);
 
 /* a key, a mouse button, a notch of the wheel or the mouse's motion by its
@@ -195,10 +195,10 @@ unsigned long port_window_reads(void);
 void port_window_counts_lines(const struct port_window_frame *frame, const struct port_window_picture *picture,
 	int fullscreen);
 void port_window_counts_status(struct port_window_status *status);
-/* a sum of seconds as a whole number of parts of a second (1e6, 1e9), modulo 2 to the
-   32nd where a long holds no more: a sum of microseconds passes that after 71 minutes
-   of a part, and a conversion straight to the status's 32 bits gives a number that has
-   nothing to do with it from then on (2 to the 31st, the same at every reading) */
+/* a sum of seconds for the status, as a whole number of microseconds (parts: 1e6) or
+   nanoseconds (1e9). Where a long has 32 bits it goes round at 2 to the 32nd, for
+   microseconds after 71 minutes, so the difference of two readings stays right. (The
+   compiler's own conversion of so large a sum gives the same number at every reading) */
 unsigned long port_window_whole(double seconds, double parts);
 
 #endif

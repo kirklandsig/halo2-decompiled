@@ -202,6 +202,8 @@ static void part_wayland(void)
 static void part_wayland_not_there(void)
 {
 	wayland(NULL, NULL, "wayland", "[wayland][]", "where that does not start, by the library's own choice");
+	check("wayland", "and its own handlers of the signals stay off at that start too: with them Ctrl+C and the close "
+		"would not end the program", !library.handlers);
 }
 static void part_wayland_other(void)
 {
@@ -216,6 +218,27 @@ static void part_no_wayland(void)
 	unsetenv("WAYLAND_DISPLAY");
 	unsetenv("SDL_VIDEODRIVER");
 	check("wayland", "on another desktop nothing is asked for", present() && strcmp(library.drivers, "[]") == 0);
+}
+
+/* Ask for the wait for the display's refresh on a display with this rate. The
+   opening line must have these words. */
+static void refresh(int rate, const char *words, const char *what)
+{
+	struct port_window_status status;
+	setenv("HALO2_PORT_WINDOW_VSYNC", "1", 1);
+	library.rate = rate;
+	present();
+	port_window_read_status(&status);
+	check("refresh", what, status.refresh_wait && status.refresh_hertz == rate && said(words) == 1);
+}
+static void part_refresh(void)
+{
+	refresh(144, "waiting for the display's refresh (144 Hz)",
+		"with the wait for the refresh the rate is the one the window's display has now");
+}
+static void part_refresh_unknown(void)
+{
+	refresh(0, "waiting for the display's refresh;", "and none is named where the library knows none");
 }
 
 /* Record how often the window tells the runtime that no window is visible,

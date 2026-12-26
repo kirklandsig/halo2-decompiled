@@ -1,53 +1,15 @@
-/* port/window/window_library.c: the window on Linux, through the host's
-   window library, the open-source SDL library's version 2, loaded at run
-   time by its file name (libSDL2-2.0.so.0; HALO2_PORT_WINDOW_LIBRARY
-   names another), the way port/sound/pulse.c loads the sound server's
-   library. On Windows this file is empty: window_system.c opens the
-   window with the system's own calls, and a program that looked for this
-   library's file would find whatever file of that name the PC has. No
-   header of the library is needed: the few calls, structures and numbers
-   used are declared below in the port's own words, from the library's
-   public documentation of its version 2 programming interface.
+/* port/window/window_library.c: the window on Linux, through the host's window library:
+   version 2 of the open-source SDL library, loaded at run time by its file name. (On Windows
+   this file is empty: window_system.c opens the window with the system's own calls.)
 
-   What it does: one window of the frame's size (centred, resizable by the
-   player, and switched to full screen in the desktop's own mode on
-   request; its first size chosen by window.c from the free room of the
-   first display, which the library's usable-bounds call gives, less an
-   allowance for the window's frame), each frame drawn in it one of two
-   ways (HALO2_PORT_WINDOW_RENDERER, docs/picture.md "Two ways to draw"): by the
-   library's 2-D renderer, which takes the frame at its own size into a
-   texture and has the graphics card scale it to the picture's place and
-   clear the bars (auto, the default, takes an accelerated renderer when
-   the library makes one), or into the library's own off-screen pixel
-   surface of the window, each pixel by this code (the picture fitted with
-   bars, window_draw.c), handed to the window system (surface; also auto's way
-   when no accelerated renderer is made). The picture's filter
-   (HALO2_PORT_WINDOW_FILTER, docs/picture.md "Sharp or smooth pixels") is the
-   renderer's scaling of the frame's texture, nearest or linear, and for
-   the sharp filter a pass of the renderer's into a texture at the whole
-   factors' size first; the surface's is window_draw.c's drawing. With
-   HALO2_PORT_WINDOW_VSYNC=1 the renderer is asked to wait for the
-   display's refresh at each hand-over (the library's call that sets it
-   for a renderer, or, in versions without that call, the renderer made
-   with it); the window's surface has no such wait (one note). While the
-   window is hidden or minimised nothing is drawn. The library's event
-   queue is read for the keys (by position), the mouse's buttons, wheel
-   and relative motion, the focus, the window's changes of size and
-   uncovered parts, and the close, at which the window is hidden at once
-   (window.c: the program may still be ending for a while after it). The
-   library's own handlers for the interrupt and termination signals are
-   turned off before it starts (its "no signal handlers" setting), so
-   Ctrl+C and the port's own signals keep their meaning. Only the video
-   part of the library is started: its joystick and game controller parts
-   stay off, since the runtime reads gamepads itself
-   (port/runtime/gamepad_evdev.c). HALO2_PORT_WINDOW_DRIVER picks the
-   library's video driver (its "video driver" setting); the tests use its
-   off-screen and dummy drivers, which open nothing on any display. The
-   library keeps the display's screen saver off while its video is started
-   (its own default, which its "allow screen saver" setting turns round).
-   A renderer whose graphics device is lost for a while (a locked screen,
-   a PC that slept) is waited for before the surface takes over
-   (port_library_try_later). */
+   It opens one window, shows each frame in it by the graphics card or on the window's surface
+   (HALO2_PORT_WINDOW_RENDERER; docs/picture.md, "Two ways to draw"), and hands the library's
+   events on to the window's common part (window_backend.h). Only the library's video part is
+   started: the runtime reads gamepads itself (port/runtime/gamepad_evdev.c). What it does
+   about the ways of a desktop has a table in docs/desktops.md, "A player's first hour".
+
+   No header of the library is needed. The few calls, records and numbers used are declared
+   below in the port's own words, from the public documentation of its version 2 interface. */
 
 #ifndef _WIN32
 
@@ -60,7 +22,7 @@
 
 #include "window_backend.h"
 
-#define PORT_WINDOW_LIBRARY_FILE "libSDL2-2.0.so.0"
+#define PORT_WINDOW_LIBRARY_FILE "libSDL2-2.0.so.0" /* HALO2_PORT_WINDOW_LIBRARY names another */
 
 /* ---- the library's interface, in the port's words ---- */
 
@@ -68,15 +30,13 @@
 #define PORT_LIBRARY_VIDEO 0x20u
 /* a window's position: centred on the display (the first) */
 #define PORT_LIBRARY_CENTRED 0x2fff0000
-/* the room left round a window's inside for the frame the window system
-   puts round it (title bar and borders), which the library can tell only
-   once the window is there: an allowance, in pixels */
+/* an allowance for the frame round a window's inside (title bar and borders), in pixels: the
+   library can tell its size only once the window is there */
 #define PORT_LIBRARY_FRAME_WIDTH 16
 #define PORT_LIBRARY_FRAME_HEIGHT 64
-/* window flags: shown, resizable by the player, full screen in the
-   desktop's own mode (no change of the display's mode); and, as the
-   window's flags call reports it, the keyboard's focus, and the window
-   hidden or minimised */
+/* window flags. Asked for: shown, resizable by the player, full screen in the desktop's own
+   mode (no change of the display's mode). As the window's flags call reports it: hidden,
+   minimised, maximised, with the keyboard's focus */
 #define PORT_LIBRARY_SHOWN 0x4u
 #define PORT_LIBRARY_HIDDEN 0x8u
 #define PORT_LIBRARY_MINIMISED 0x40u
@@ -84,9 +44,8 @@
 #define PORT_LIBRARY_RESIZABLE 0x20u
 #define PORT_LIBRARY_FULLSCREEN_DESKTOP 0x1001u
 #define PORT_LIBRARY_INPUT_FOCUS 0x200u
-/* pixel formats: 32-bit pixels whose bytes in memory are blue, green, red
-   and an unused byte (the first) or alpha (the second), the device's own
-   order */
+/* pixel formats: 32-bit pixels whose bytes in memory are blue, green, red and an unused byte
+   (the first) or alpha (the second), as the device's are */
 #define PORT_LIBRARY_XRGB32 0x16161804u
 #define PORT_LIBRARY_ARGB32 0x16362004u
 /* event kinds, and a window event's own kinds */
@@ -99,10 +58,10 @@
 #define PORT_LIBRARY_BUTTON_UP 0x402u
 #define PORT_LIBRARY_WHEEL 0x403u
 #define PORT_LIBRARY_EXPOSED 3
-#define PORT_LIBRARY_PUT_AWAY 7 /* minimised, and shown again */
-#define PORT_LIBRARY_RESTORED 9
 #define PORT_LIBRARY_RESIZED 5
 #define PORT_LIBRARY_SIZE_CHANGED 6
+#define PORT_LIBRARY_PUT_AWAY 7 /* minimised */
+#define PORT_LIBRARY_RESTORED 9 /* and shown again */
 #define PORT_LIBRARY_FOCUS_GAINED 12
 #define PORT_LIBRARY_FOCUS_LOST 13
 #define PORT_LIBRARY_CLOSE 14
@@ -112,16 +71,13 @@
 #define PORT_LIBRARY_DEVICE_RESET 0x2001u
 /* a wheel event's direction: 1 when the system turns the wheel round */
 #define PORT_LIBRARY_WHEEL_FLIPPED 1u
-/* the 2-D renderer: the kinds asked for (software, or accelerated by the
-   graphics card, and its hand-over waiting for the display's refresh)
-   and, as its information reports them, that wait and its drawing into
-   textures; a texture the program writes often, or one the renderer
-   draws into; no blending; scaling by the nearest texel, or blended from
-   the four texels round a pixel's centre (linear) */
-#define PORT_LIBRARY_RENDER_SOFTWARE 0x1u
-#define PORT_LIBRARY_RENDER_ACCELERATED 0x2u
-#define PORT_LIBRARY_RENDER_REFRESH 0x4u
-#define PORT_LIBRARY_RENDER_TARGETS 0x8u
+/* the 2-D renderer's kinds, as they are asked for and as it reports them */
+#define PORT_LIBRARY_RENDER_SOFTWARE 0x1u    /* drawn on the processor */
+#define PORT_LIBRARY_RENDER_ACCELERATED 0x2u /* or by the graphics card */
+#define PORT_LIBRARY_RENDER_REFRESH 0x4u     /* its hand-over waits for the display's refresh */
+#define PORT_LIBRARY_RENDER_TARGETS 0x8u     /* it can draw into textures */
+/* a texture: one the program writes often, or one the renderer draws into; no blending; scaled
+   by the nearest texel, or blended from the four round a pixel's centre */
 #define PORT_LIBRARY_TEXTURE_STREAMING 1
 #define PORT_LIBRARY_TEXTURE_TARGET 2
 #define PORT_LIBRARY_BLEND_NONE 0
@@ -218,9 +174,11 @@ struct port_library_renderer_info
 	int largest_width, largest_height;
 };
 
+/* ---- the library, and its calls ---- */
+
 static void *port_library;
 static void *port_library_window;
-static const char *port_library_file;
+static const char *port_library_file; /* its name, as it is loaded by */
 
 static int (*port_library_start)(uint32_t parts);
 static void (*port_library_stop)(void);
@@ -241,23 +199,24 @@ static const char *(*port_library_driver)(void);
 static int (*port_library_convert)(int width, int height, uint32_t from_format, const void *from, int from_pitch,
 	uint32_t to_format, void *to, int to_pitch);
 static void (*port_library_version)(struct port_library_version *version);
-static void (*port_library_stop_text)(void); /* optional */
-static int (*port_library_usable)(int display, struct port_library_rect *rect); /* optional */
-static void (*port_library_set_title)(void *window, const char *title); /* optional: the frame rate's title */
-static void (*port_library_get_place)(void *window, int *x, int *y); /* optional, both: the window's place */
+
+/* the calls that an older library may lack: without one the window does without what it is for */
+static void (*port_library_stop_text)(void);
+static int (*port_library_usable)(int display, struct port_library_rect *rect); /* a display's room less its panels */
+static void (*port_library_set_title)(void *window, const char *title);
+static void (*port_library_get_place)(void *window, int *x, int *y); /* both: the window's place kept */
 static void (*port_library_set_place)(void *window, int x, int y);
-static void (*port_library_hide_window)(void *window); /* optional: the window off the display at the close */
-static void (*port_library_show_window)(void *window); /* optional, both: the window put on a display anew */
+static void (*port_library_hide_window)(void *window); /* the window off the display at the close */
+static void (*port_library_show_window)(void *window); /* with this and the next: put on a display anew */
 static int (*port_library_displays)(void);
-/* optional: whether the library lets the display go to its
-   rest, and the calls that let it and do not; it was let since the window
-   was put away */
+/* all three: whether the library lets the display go to its rest, and the calls that let it and
+   do not. RESTING: it was let since the window was put away */
 static int (*port_library_saver_allowed)(void);
 static void (*port_library_saver_on)(void);
 static void (*port_library_saver_off)(void);
 static int port_library_resting;
 
-/* the 2-D renderer's calls: all of them, or no renderer */
+/* the 2-D renderer's calls: all of them, or no renderer. Then those it can do without */
 static void *(*port_library_create_renderer)(void *window, int index, uint32_t kinds);
 static void (*port_library_destroy_renderer)(void *renderer);
 static int (*port_library_renderer_info)(void *renderer, struct port_library_renderer_info *info);
@@ -275,58 +234,55 @@ static int (*port_library_copy)(void *renderer, void *texture, const struct port
 static void (*port_library_render_present)(void *renderer);
 static int (*port_library_read_pixels)(void *renderer, const struct port_library_rect *rect, uint32_t format,
 	void *pixels, int pitch);
-static int (*port_library_texture_scale)(void *texture, int mode); /* optional (newer versions) */
-static int (*port_library_render_target)(void *renderer, void *texture); /* optional: the sharp filter's pass */
-/* optional (newer versions): the renderer's wait for the display's
-   refresh set once it is made; the window's display's mode */
-static int (*port_library_refresh_wait)(void *renderer, int on);
-static int (*port_library_window_mode)(void *window, struct port_library_mode *mode);
+static int (*port_library_texture_scale)(void *texture, int mode);       /* (newer versions) */
+static int (*port_library_render_target)(void *renderer, void *texture); /* for the sharp filter's pass */
+static int (*port_library_refresh_wait)(void *renderer, int on);         /* (newer versions) set once it is made */
+/* both: the display the window is on, and the mode that display is in */
+static int (*port_library_window_display)(void *window);
+static int (*port_library_display_mode)(int display, struct port_library_mode *mode);
 
+/* ---- the ways to draw: what is kept from one frame to the next ---- */
+
+/* the frame in the device's order of bytes, for a window's surface of another format */
 static unsigned char *port_library_scratch;
 static size_t port_library_scratch_size;
 
-/* the way frames are drawn: the renderer (with its texture of the frame's
-   size, remade when the frame's size changes or the renderer's device was
-   lost), or the window's surface while there is none. The frame's texture
-   is scaled linear or by the nearest texel as the filter needs it
-   (port_window_smoothing); for the sharp filter the renderer first draws
-   it into a second texture, its target, at the whole factors' size, each
-   frame pixel repeated, and that texture is drawn linear to the picture.
-   port_library_targets: the renderer draws into textures (the sharp
-   filter's pass; without it the sharp filter is linear) */
+/* The renderer, or NULL while the window's surface draws the frames. It takes each frame into a
+   texture of the frame's size, which is made again when that size changes or the renderer's
+   device was lost, and scales it to the picture linear or by the nearest texel, as the filter
+   needs it (port_window_smoothing). For the sharp filter it first draws that texture into a second
+   one, its target, at the whole factors' size, and scales this one linear to the picture */
 static void *port_library_renderer;
 static void *port_library_texture;
 static unsigned port_library_texture_width, port_library_texture_height;
 static int port_library_texture_lost, port_library_texture_linear;
 static void *port_library_target;
 static unsigned port_library_target_width, port_library_target_height;
+/* whether it can draw into textures: without that the sharp filter is linear */
 static int port_library_targets;
-/* the renderer's hand-over waits for the display's refresh
-   (HALO2_PORT_WINDOW_VSYNC) */
+/* whether its hand-over waits for the display's refresh (HALO2_PORT_WINDOW_VSYNC) */
 static int port_library_waits;
 static char port_library_renderer_name[24];
-/* the renderer draws on the processor (the library's software
-   renderer): its clear is a fill of the whole inside, which a picture
-   covering the inside makes needless (port_library_render) */
+/* whether it draws on the processor (port_library_draw_picture) */
 static int port_library_renderer_software;
-/* for tests (port_window_library_keep_drawn): each frame the renderer
-   draws read back before it goes to the display */
+/* for tests (port_window_library_keep_drawn): each frame that it draws is read back before it goes
+   to the display */
 static int port_library_keep;
 static unsigned char *port_library_drawn;
 static size_t port_library_drawn_size;
 static unsigned port_library_drawn_width, port_library_drawn_height;
 
-/* A display that goes away on a Wayland desktop: unplugged, or a monitor
-   that drops its line as it goes to sleep. Version 2.30.0 of the library
-   gives the display's record back and then reads it, and gives it back once
-   more, unless it was the last display of its list; the program ended there,
-   with the level's progress. The library tells of the display before it does
-   so, and lets a program put its own calls in the place of the one that
-   gives memory back. So what is given back from that event to the next look
-   at the events is kept for a while, and the second time is left out. A
-   version without the fault notices nothing. Only the window's thread is
-   held up so; the kept pieces are some hundred bytes a display, and the
-   oldest goes when their places are used up. */
+/* ---- a display that goes away on a Wayland desktop ----
+
+   It is unplugged, or a monitor drops its line as it goes to sleep. Version 2.30.0 of the
+   library then frees the display's record, reads it and frees it again, unless it was the last
+   display of its list: the program would end there, and the level's progress with it.
+
+   The library tells of the display just before that, and lets a program put a call of its own
+   in the place of its free. So what this thread frees from that event to the next look at the
+   events is kept, and the second free of a piece is left out. The oldest piece is freed when the
+   places are used up; a display takes some hundred bytes. A version without the fault notices
+   nothing. */
 #define PORT_LIBRARY_DISPLAY_EVENT 0x150u
 #define PORT_LIBRARY_DISPLAY_GONE 3
 #define PORT_LIBRARY_KEPT 256
@@ -367,8 +323,7 @@ static int port_library_display_watch(void *nothing, union port_library_event *e
 	return 1;
 }
 
-/* before the library's start: its pieces from then on come back this way;
-   and after it, as a start begins with no watches */
+/* before the library's start: what it frees from then on comes this way */
 static void port_library_keep_displays(void)
 {
 	typedef void *(*make_call)(size_t), *(*make_clear_call)(size_t, size_t), *(*make_again_call)(void *, size_t);
@@ -388,6 +343,7 @@ static void port_library_keep_displays(void)
 		set(make, make_clear, make_again, port_library_keep_or_give_back);
 }
 
+/* after its start, as a start begins with no watches: a display that goes is told of */
 static void port_library_watch_displays(void)
 {
 	void (*watch)(int (*call)(void *, union port_library_event *), void *);
@@ -396,20 +352,20 @@ static void port_library_watch_displays(void)
 		watch(port_library_display_watch, NULL);
 }
 
+/* ---- the opening ---- */
+
+/* no window: the library's file is let go */
 static void port_library_let_go(void)
 {
-	if (port_library_window)
-		port_library_window = NULL;
 	if (port_library)
 		dlclose(port_library);
 	port_library = NULL;
 }
 
-/* HALO2_PORT_WINDOW_VSYNC=1 with a renderer: its hand-over waits for the
-   display's refresh when the library's call that sets it says yes (or, in
-   a version without the call, when the renderer made with the wait reports
-   it); window.c is told, with the display's refresh rate when the library
-   gives it. Otherwise one note says the frames go without the wait */
+/* HALO2_PORT_WINDOW_VSYNC=1 with a renderer: its hand-over waits for the display's refresh when
+   the library's call that sets it says yes, or, in a version without the call, when the renderer
+   made with the wait reports it. window.c is told, with the display's rate where the library gives
+   a likely one (below 1000 Hz). Otherwise a note says that the frames go without the wait */
 static void port_library_wait_for_refresh(void)
 {
 	struct port_library_renderer_info info;
@@ -431,13 +387,14 @@ static void port_library_wait_for_refresh(void)
 		return;
 	}
 	memset(&mode, 0, sizeof(mode));
-	if (port_library_window_mode && port_library_window_mode(port_library_window, &mode) == 0 &&
+	if (port_library_window_display && port_library_display_mode &&
+		port_library_display_mode(port_library_window_display(port_library_window), &mode) == 0 &&
 		mode.refresh_rate > 0 && mode.refresh_rate < 1000)
 		hertz = mode.refresh_rate;
 	port_window_on_refresh_wait(1, hertz);
 }
 
-/* a call that the library lacked, for the message */
+/* the last call looked for that the library lacks, for the message */
 static const char *port_library_lacks = "";
 
 static void *port_library_find(const char *name)
@@ -450,12 +407,13 @@ static void *port_library_find(const char *name)
 
 #define PORT_LIBRARY_CALL(pointer, name) (*(void **)&(pointer) = port_library_find(name)) != NULL
 
-/* the calls of the library's 2-D renderer: 1 when it has all that a renderer needs */
+/* the calls of the 2-D renderer: 1 when the library has all that one needs */
 static int port_library_find_renderer(void)
 {
 	*(void **)&port_library_texture_scale = dlsym(port_library, "SDL_SetTextureScaleMode");
 	*(void **)&port_library_refresh_wait = dlsym(port_library, "SDL_RenderSetVSync");
-	*(void **)&port_library_window_mode = dlsym(port_library, "SDL_GetWindowDisplayMode");
+	*(void **)&port_library_window_display = dlsym(port_library, "SDL_GetWindowDisplayIndex");
+	*(void **)&port_library_display_mode = dlsym(port_library, "SDL_GetCurrentDisplayMode");
 	*(void **)&port_library_render_target = dlsym(port_library, "SDL_SetRenderTarget");
 	return PORT_LIBRARY_CALL(port_library_create_renderer, "SDL_CreateRenderer") &&
 		PORT_LIBRARY_CALL(port_library_destroy_renderer, "SDL_DestroyRenderer") &&
@@ -473,10 +431,12 @@ static int port_library_find_renderer(void)
 		PORT_LIBRARY_CALL(port_library_read_pixels, "SDL_RenderReadPixels");
 }
 
-/* HALO2_PORT_WINDOW_RENDERER: auto (unset: an accelerated renderer when
-   the library makes one, else the surface, without a word), accelerated
-   or software (that renderer, else the surface with a note), surface (no
-   renderer). Called once the window is there */
+/* The way to draw, chosen once the window is there, by HALO2_PORT_WINDOW_RENDERER:
+
+   - auto, the default: an accelerated renderer when the library makes one, else the window's
+     surface without a word;
+   - accelerated or software: that renderer, else the surface with a note;
+   - surface: no renderer. */
 static void port_library_choose_drawing(void)
 {
 	const char *how = port_window_setting("HALO2_PORT_WINDOW_RENDERER");
@@ -497,9 +457,9 @@ static void port_library_choose_drawing(void)
 			port_window_note("the window library has no 2-D renderer; the window's surface draws the frames");
 		return;
 	}
-	/* the wait for the display's refresh: set by its own call once the
-	   renderer is made (the library's software renderer takes it only so),
-	   or, in a version without that call, asked for in the making */
+	/* -1: the first one of the kind that the library can make. The wait for the display's refresh is
+	   set by a call of its own once the renderer is made (the software one takes it only so), or,
+	   in a version without that call, asked for in the making */
 	port_library_renderer = port_library_create_renderer(port_library_window, -1,
 		(how && strcmp(how, "software") == 0 ? PORT_LIBRARY_RENDER_SOFTWARE : PORT_LIBRARY_RENDER_ACCELERATED) |
 		(port_window_refresh_wanted() && !port_library_refresh_wait ? PORT_LIBRARY_RENDER_REFRESH : 0u));
@@ -525,11 +485,9 @@ static void port_library_choose_drawing(void)
 		port_window_note("the window library's renderer cannot draw into a texture; the sharp filter is linear there");
 }
 
-/* a texture of the renderer's for the frame (streaming) or the sharp
-   filter's pass (target): 32-bit pixels, no blending, scaled linear or by
-   the nearest texel (the texture's own scaling call where the library has
-   it; else the library's scaling setting, which a texture takes when it is
-   made) */
+/* a texture for the frame (ACCESS streaming) or the sharp filter's pass (target), of 32-bit
+   pixels without blending. Its scaling is set by a call of its own where the library has that,
+   else by the library's setting, which a texture takes as it is made */
 static void *port_library_make_texture(int access, unsigned width, unsigned height, int linear)
 {
 	void *texture;
@@ -544,18 +502,17 @@ static void *port_library_make_texture(int access, unsigned width, unsigned heig
 	return texture;
 }
 
-/* A renderer that has drawn can fail for a while and then draw again: a
-   graphics card's device is lost while the screen is locked or a question
-   of the system's covers it, when the PC wakes, or when its driver is
-   started anew. So a frame it fails is left out and the next one tried
-   with textures made again, until it has failed for PORT_LIBRARY_PATIENCE
-   seconds of the window's having the focus (behind a locked screen it has
-   none, however long that lasts); then it is given up. */
+/* A renderer that has drawn can fail for a while and then draw again: a graphics card's device
+   is lost while the screen is locked, when the PC wakes, or when its driver is started anew. So a
+   frame it fails is left out, and the next one tried with textures made again. It is given up once
+   it has failed for PORT_LIBRARY_PATIENCE seconds in which the window had the focus (behind a
+   locked screen it has none, however long that lasts). */
 #define PORT_LIBRARY_PATIENCE 3.0
 #define PORT_LIBRARY_PATIENCE_STEP 0.1 /* the most one frame counts for: a PC's sleep is no failing */
 static int port_library_drew, port_library_failing;
 static double port_library_failed_at, port_library_failed_for;
 
+/* the renderer failed a frame: 1 while it may draw again */
 static int port_library_try_later(void)
 {
 	double now = port_window_clock(), step = now - port_library_failed_at;
@@ -580,15 +537,13 @@ static void port_library_drop(void **texture)
 	*texture = NULL;
 }
 
-/* the renderer failed a frame: 0, the frame is left out, while it may
-   draw again; else -1, it is let go, and the window's surface draws from
-   now on (one note) */
+/* the renderer could not do WHAT for a frame. 0: the frame is left out, as it may draw again; -1:
+   it is given up, and the window's surface draws from now on (one note) */
 static int port_library_renderer_failed(const char *what)
 {
 	char text[240];
-	/* a sharp filter's pass that failed half way leaves the renderer
-	   drawing into the pass's texture, whose size it would then tell as the
-	   window's at the next frame */
+	/* a sharp filter's pass that failed half way leaves the renderer drawing into the pass's
+	   texture, whose size it would then tell as the window's at the next frame */
 	if (port_library_targets)
 		port_library_render_target(port_library_renderer, NULL);
 	if (port_library_try_later())
@@ -608,11 +563,10 @@ static int port_library_renderer_failed(const char *what)
 	return -1;
 }
 
-/* On a Wayland desktop the library from 2.30 on opens the window by Wayland
-   itself, where its own choice is the X server inside the desktop. Through
-   that one the pointer was left outside the window after full screen in 14
-   returns of 16, and the game then got no motion and no click; by Wayland in
-   none. SDL_VIDEODRIVER or HALO2_PORT_WINDOW_DRIVER still picks another */
+/* On a Wayland desktop a library from version 2.30 on is asked to open the window by Wayland
+   itself: its own choice is the X server inside the desktop, through which the pointer is mostly
+   left outside the window after full screen, and the game then gets no motion and no click.
+   SDL_VIDEODRIVER or HALO2_PORT_WINDOW_DRIVER picks another */
 static int port_library_wants_wayland(void)
 {
 	struct port_library_version version = {0, 0, 0};
@@ -633,9 +587,9 @@ static int port_library_load(char *why, size_t room)
 	port_library = dlopen(port_library_file, RTLD_NOW | RTLD_LOCAL);
 	if (port_library)
 		return 1;
-	/* a file that is there and cannot be loaded, most often as another library it
-	   needs has no 32-bit form here: the loader's own words name that one, and "not
-	   there" would send the player after the wrong file */
+	/* A file that is there and cannot be loaded most often needs another library that has no
+	   32-bit form here. The loader's own words name that one: "not there" would send the player
+	   after the wrong file */
 	said = dlerror();
 	if (said && strncmp(said, port_library_file, strlen(port_library_file)) != 0)
 		snprintf(why, room, "the window library %s cannot be loaded, as a library it needs is not there or not "
@@ -683,25 +637,31 @@ static int port_library_find_calls(void)
 	return 1;
 }
 
+/* a start of the library's video: 1, or 0. Its handlers of the interrupt and termination
+   signals are told to stay off before each one, as a stop forgets every setting: with them
+   the interrupt that ends the run (port_window_end) would only be one more event */
+static int port_library_try_start(void)
+{
+	port_library_set("SDL_NO_SIGNAL_HANDLERS", "1");
+	return port_library_start(PORT_LIBRARY_VIDEO) == 0;
+}
+
 /* the library's video started, with the driver that was asked for: 1, or 0 */
 static int port_library_start_video(void)
 {
 	const char *driver = port_window_setting("HALO2_PORT_WINDOW_DRIVER");
-	/* before the start: the library's handlers of the interrupt and termination
-	   signals stay off */
-	port_library_set("SDL_NO_SIGNAL_HANDLERS", "1");
 	if (driver)
 		port_library_set("SDL_VIDEODRIVER", driver);
 	else if (port_library_wants_wayland())
 	{
 		/* tried first; where it does not start, the library's own choice */
 		port_library_set("SDL_VIDEODRIVER", "wayland");
-		if (port_library_start(PORT_LIBRARY_VIDEO) == 0)
+		if (port_library_try_start())
 			return 1;
 		port_library_stop();
 		port_library_set("SDL_VIDEODRIVER", "");
 	}
-	return port_library_start(PORT_LIBRARY_VIDEO) == 0;
+	return port_library_try_start();
 }
 
 /* the window itself, in the first display's room less the panels the desktop keeps
@@ -721,7 +681,7 @@ static int port_library_make_window(void)
 		PORT_LIBRARY_CENTRED, (int)width, (int)height, PORT_LIBRARY_SHOWN | PORT_LIBRARY_RESIZABLE);
 	if (!port_library_window)
 		return 0;
-	/* the player may make it small, not nothing */
+	/* the player may make it small, but not nothing */
 	port_library_minimum_size(port_library_window, 64, 48);
 	return 1;
 }
@@ -750,8 +710,8 @@ static int port_library_open(char *why, size_t room)
 #ifndef PORT_APP
 	port_library_watch_displays();
 #endif
-	/* keys only: the library's text input (on by default on a desktop, where it may
-	   open the system's input method window) is turned off */
+	/* keys only: the library's text input is on by default, and may open the system's input method
+	   window */
 	if (port_library_stop_text)
 		port_library_stop_text();
 	if (!port_library_make_window())
@@ -770,6 +730,8 @@ static int port_library_open(char *why, size_t room)
 
 #undef PORT_LIBRARY_CALL
 
+/* ---- the window's size ---- */
+
 static void port_library_resize(unsigned width, unsigned height)
 {
 	port_library_set_size(port_library_window, (int)width, (int)height);
@@ -783,9 +745,11 @@ static void port_library_size(unsigned *width, unsigned *height)
 	*height = h > 0 ? (unsigned)h : 0;
 }
 
-/* the window's surface took a frame, or did not. One it does not take now
-   and then (the window changing its size) is no matter; none for a second
-   is a window that stays as it is with nothing said, so one line says it */
+/* ---- a frame drawn on the window's surface ---- */
+
+/* the surface took a frame, or did not. One left out now and then, as the window changes its size,
+   is no matter; but a window that takes none for a second stands still with nothing said, so one
+   line says it */
 #define PORT_LIBRARY_SURFACE_QUIET 1.0
 static int port_library_surface_took(int took)
 {
@@ -811,8 +775,8 @@ static int port_library_surface_took(int took)
 	return 0;
 }
 
-/* the surface is asked for at each frame: after a change of the window's
-   size the library gives a new one of the new size */
+/* The surface is asked for at each frame: after a change of the window's size the library gives a
+   new one of the new size */
 static int port_library_show_surface(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture)
 {
@@ -837,8 +801,8 @@ static int port_library_show_surface(const unsigned char *pixels, unsigned width
 	}
 	else
 	{
-		/* another surface format: the frame made in the device's order,
-		   then converted by the library */
+		/* a surface of another format: the picture is made in the device's order, then converted
+		   by the library */
 		size_t bytes = (size_t)out_width * out_height * 4;
 		if (bytes > port_library_scratch_size)
 		{
@@ -865,8 +829,10 @@ static int port_library_show_surface(const unsigned char *pixels, unsigned width
 	return updated;
 }
 
-/* the texture of the sharp filter's pass, the frame's size times the factors, made
-   where there is none of that size: 1; 0 when it could not be made */
+/* ---- a frame drawn by the renderer ---- */
+
+/* the texture of the sharp filter's pass, the frame's size times the factors, made where there is
+   none of that size: 1; 0 when it could not be made */
 static int port_library_ready_target(unsigned width, unsigned height)
 {
 	if (width != port_library_target_width || height != port_library_target_height)
@@ -879,8 +845,7 @@ static int port_library_ready_target(unsigned width, unsigned height)
 	return port_library_target != NULL;
 }
 
-/* the frame's texture, scaled linear or by the nearest texel: 1; 0 when it could not
-   be made */
+/* the frame's texture, scaled linear or by the nearest texel: 1; 0 when it could not be made */
 static int port_library_ready_texture(unsigned width, unsigned height, int linear)
 {
 	if (port_library_texture_lost || width != port_library_texture_width || height != port_library_texture_height ||
@@ -905,13 +870,10 @@ static int port_library_ready_texture(unsigned width, unsigned height, int linea
 static int port_library_draw_picture(void *texture, const struct port_window_picture *picture)
 {
 	const struct port_library_rect to = {(int)picture->x, (int)picture->y, (int)picture->width, (int)picture->height};
-	/* The inside is cleared black first. Not by the library's software renderer when the
-	   picture covers the whole of it (the window at the frames' size or a whole scale of
-	   it, with no bars): its clear is a fill of every pixel on the processor, and the copy
-	   then writes every pixel again, with no blend, so nothing of the clear would be seen.
-	   A renderer on a graphics card keeps it: there a clear costs next to nothing, and a
-	   card that draws in tiles reads the old picture back in when a frame starts with none
-	   (docs/scripts_and_counts.md "The window's own cost") */
+	/* The inside is cleared black first, but not by the software renderer when the picture
+	   covers all of it: its clear writes every pixel on the processor, and the copy then writes
+	   each of them again. On a graphics card a clear costs next to nothing, and a card that draws
+	   in tiles would read the old picture back in at a frame that starts with none */
 	const int covered = port_library_renderer_software && to.x == 0 && to.y == 0 &&
 		picture->width == picture->area_width && picture->height == picture->area_height;
 	port_library_viewport(port_library_renderer, NULL);
@@ -924,8 +886,8 @@ static int port_library_draw_picture(void *texture, const struct port_window_pic
 	return to.width <= 0 || to.height <= 0 || port_library_copy(port_library_renderer, texture, NULL, &to) == 0;
 }
 
-/* a test's read-back of what was drawn, made before the hand-over: after it the
-   drawing's buffer may hold anything */
+/* a test's read-back of what was drawn, made before the hand-over: after that the drawing's buffer
+   may hold anything */
 static void port_library_read_back(unsigned width, unsigned height)
 {
 	const size_t bytes = (size_t)width * height * 4;
@@ -944,8 +906,7 @@ static void port_library_read_back(unsigned width, unsigned height)
 	}
 }
 
-/* the hand-over to the display (with the wait for its refresh, whose time is counted
-   apart as well) */
+/* the hand-over to the display. Its time is counted apart as well where it waits for the refresh */
 static void port_library_hand_over(void)
 {
 	const double began = port_window_clock();
@@ -959,9 +920,9 @@ static void port_library_hand_over(void)
 	port_library_failing = 0;
 }
 
-/* how the picture is made from the frame (port_window_smoothing), with the texture of the
-   sharp filter's pass ready where it has one; -1 to leave this frame out, as the renderer
-   fails for a moment. A renderer that cannot make that texture draws linear from then on */
+/* how the picture is made from the frame (port_window_smoothing), with the texture of the sharp
+   filter's pass ready where it has one; -1 to leave this frame out, as the renderer fails for a
+   moment. A renderer that cannot make that texture draws linear from then on */
 static int port_library_smoothing(unsigned width, unsigned height, const struct port_window_picture *picture)
 {
 	unsigned factor_x = 1, factor_y = 1;
@@ -982,11 +943,10 @@ static int port_library_smoothing(unsigned width, unsigned height, const struct 
 	return PORT_WINDOW_LINEAR;
 }
 
-/* By the renderer: the frame at its own size into the texture, and that drawn at the
-   picture's place, scaled there by the nearest texel or linear; for the sharp filter drawn
-   first into the pass's texture at the whole factors' size, which is then drawn linear to
-   the picture. The inside's size is the renderer's output, in the display's pixels. 0 while
-   it fails for a moment (the frame left out), -1 when it gave up (the surface then draws) */
+/* A frame by the renderer: taken into the texture and drawn from there at the picture's place, for
+   the sharp filter by way of the pass's texture. The size of the window's inside is the renderer's
+   output, in the display's pixels. 1 when it is shown, 0 when it is left out, as the renderer fails
+   for a moment, and -1 when it was given up: the surface then draws */
 static int port_library_render(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture)
 {
@@ -1027,9 +987,8 @@ static int port_library_render(const unsigned char *pixels, unsigned width, unsi
 static int port_library_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture)
 {
-	/* hidden or minimised: nothing of the window is seen, so nothing is
-	   drawn (the frame is not in the window; the first frame after the
-	   window comes back is drawn whole) */
+	/* hidden or minimised: nothing of the window is seen, so nothing is drawn. The first frame
+	   after it comes back is drawn whole */
 	if (port_library_window_flags(port_library_window) & (PORT_LIBRARY_HIDDEN | PORT_LIBRARY_MINIMISED))
 		return 0;
 	if (port_library_renderer)
@@ -1059,29 +1018,29 @@ const char *port_window_library_renderer(void)
 	return port_library_renderer ? port_library_renderer_name : NULL;
 }
 
-/* the window's place and size before full screen, and from and
-   until when the way back is looked at. The library put the window's
-   inside where its frame had been, so the window came back lower by its
-   title bar (36 pixels on the desktop measured) and lower again each time.
-   Once the window has its old size, a shift no larger than a frame is
-   undone; a larger one is another place, chosen by the window system */
-static int port_library_place_x, port_library_place_y, port_library_place_width, port_library_place_height;
-static int port_library_place_kept;
-static double port_library_back_from, port_library_back_until;
-#define PORT_LIBRARY_BACK_FROM 0.15 /* the size may still be the one before the change until then */
-#define PORT_LIBRARY_BACK_UNTIL 2.0
-#define PORT_LIBRARY_BACK_MOST 100
+/* ---- full screen, and the way back ---- */
 
-/* A Wayland desktop keeps a full-screen window's old place to itself, and
-   when the display that was on is unplugged meanwhile, the way back puts the
-   window there all the same: nowhere, with the game going on unseen (GNOME
-   46). A Wayland window cannot be moved and is not told where it is, but one
-   that is hidden and shown is a new one to the desktop, which gives it a
-   place on a display that is there. The displays as full screen began; and
-   the window is to be shown anew once it has its size back */
+/* The way back from full screen on X11 puts the window's inside where its frame was, so the window
+   comes back lower by its title bar, and lower again each time. So its place and size before full
+   screen are kept. Once it has its old size again, a shift no larger than a frame is undone; a
+   larger one is another place, chosen by the window system. It is looked at from port_library_back_from
+   on (0: not at all) until port_library_back_until */
+static int port_library_place_x, port_library_place_y, port_library_place_width, port_library_place_height;
+static int port_library_place_kept; /* not of a maximised window: the window system has that one's place */
+static double port_library_back_from, port_library_back_until;
+#define PORT_LIBRARY_BACK_FROM 0.15 /* seconds: the size may still be the one before the change until then */
+#define PORT_LIBRARY_BACK_UNTIL 2.0
+#define PORT_LIBRARY_BACK_MOST 100 /* pixels */
+
+/* A Wayland desktop keeps a full-screen window's old place to itself. When the display that was on is
+   unplugged meanwhile, the way back puts the window there all the same: nowhere, with the game going
+   on unseen. A Wayland window cannot be moved and is not told where it is, but one that is hidden and
+   shown is a new one to the desktop, which gives it a place on a display that is there. So with fewer
+   displays than as full screen began the window is shown anew, once it has its size back */
 static int port_library_displays_before, port_library_show_anew;
 static double port_library_show_at;
 
+/* the window shown anew, when its time has come */
 static void port_library_anew(void)
 {
 	if (!port_library_show_anew || port_window_clock() < port_library_show_at)
@@ -1092,6 +1051,7 @@ static void port_library_anew(void)
 	port_window_on_resize();
 }
 
+/* the window's shift after full screen undone, once it has its old size */
 static void port_library_place_back(void)
 {
 	int x = 0, y = 0, width = 0, height = 0;
@@ -1116,17 +1076,17 @@ static void port_library_place_back(void)
 		port_library_set_place(port_library_window, port_library_place_x, port_library_place_y);
 }
 
-/* the mouse is captured (port_library_capture), and when its last motion
-   came */
+/* ---- the events ---- */
+
+/* the mouse is captured (port_library_capture), and when its last motion came */
 static int port_library_captured;
 static double port_library_moved_at;
-#define PORT_LIBRARY_STILL 1.0
+#define PORT_LIBRARY_STILL 1.0 /* seconds */
 
-/* a motion. The first after a second without one takes the
-   captured mouse again. A Wayland desktop locks the pointer only for a
-   mouse that is there at the capture, and nothing says when it could not:
-   with one plugged in, or awake, only later, the view stopped turning at
-   the window's edge and a click there went to another window */
+/* A motion. The first after a second without one takes the captured mouse again: a Wayland desktop
+   locks the pointer only for a mouse that is there at the capture, and nothing says when it could
+   not. With one plugged in, or awake, only later, the view would stop turning at the window's edge,
+   and a click there would go to another window */
 static void port_library_motion_came(double now)
 {
 	if (port_library_captured && now - port_library_moved_at >= PORT_LIBRARY_STILL)
@@ -1138,21 +1098,19 @@ static void port_library_motion_came(double now)
 	port_library_moved_at = now;
 }
 
-/* when the window last had the focus again after it was gone, on
-   the library's own clock. A press within a moment of it is the click that
-   brought the player back to the window: the library's X window leaves it
-   out, its Wayland one gives it on, and the game fired a shot. A loss
-   counts only when the window had the focus as the last look at the events
-   ended: as it opens the library may make the window a second time, with
-   the focus, none and the focus again in one go */
+/* When the window last had the focus again after it was gone, by the library's own clock (0: never).
+   A press within a moment of that is the click that brought the player back to the window: the
+   library's X window leaves it out, its Wayland one gives it on, and it would be a shot in the game.
+
+   A loss counts only when the window had the focus as the last look at the events ended: as it opens
+   the library may make the window a second time, with the focus, none and the focus again in one go */
 static uint32_t port_library_return_time;
 static int port_library_focus_now, port_library_focus_had, port_library_focus_gone;
 #define PORT_LIBRARY_RETURN_CLICK 50 /* milliseconds */
 
-/* The library keeps the display from its screen saver while its video is
-   started; a window put away in the task bar needs none of that (the PC of
-   a player who left would never rest or lock itself). Not where the
-   player's own setting lets the saver come. */
+/* The library keeps the display from its screen saver while its video is started. A window put away in
+   the task bar (ON) needs none of that: the PC of a player who left would never rest or lock itself.
+   Where the player's own setting lets the saver come, nothing is changed. */
 static void port_library_let_rest(int on)
 {
 	if (!port_library_saver_allowed || !port_library_saver_on || !port_library_saver_off)
@@ -1169,6 +1127,7 @@ static void port_library_let_rest(int on)
 	}
 }
 
+/* one of the window's own events, at TIME by the library's clock */
 static void port_library_window_event(int what, uint32_t time)
 {
 	switch (what)
@@ -1271,9 +1230,8 @@ static void port_library_pump(void)
 	__atomic_store_n(&port_library_display_went, 0, __ATOMIC_RELEASE);
 	port_library_place_back();
 	port_library_anew();
-	/* at most this many a frame, so a flood cannot hold the game; each ask of the
-	   library's queue and each event's handling is timed (docs/scripts_and_counts.md "Where the events'
-	   time goes") */
+	/* at most this many a frame, so a flood cannot hold the game. Each ask of the library's queue and
+	   each event's handling is timed (docs/scripts_and_counts.md, "Where the events' time goes") */
 	for (taken = 0; taken < 4096; taken++)
 	{
 		const double asked = port_window_clock();
@@ -1289,6 +1247,8 @@ static void port_library_pump(void)
 	}
 	port_library_focus_had = port_library_focus_now;
 }
+
+/* ---- the rest of what window.c asks (struct port_window_backend) ---- */
 
 static int port_library_capture(int on)
 {
@@ -1335,9 +1295,8 @@ static void port_library_describe(char *text, size_t room)
 	struct port_library_version version = {0, 0, 0};
 	const char *driver = port_library_driver();
 	const char *name = port_library_file, *at;
-	/* the file's own name, without its folders: a long path given by
-	   HALO2_PORT_WINDOW_LIBRARY would cut the version and the driver off
-	   the line (the line that says the library is missing keeps the path) */
+	/* the file's own name, without its folders: a long path given by HALO2_PORT_WINDOW_LIBRARY would
+	   cut the version and the driver off the line */
 	for (at = port_library_file; *at; at++)
 		if (*at == '/' || *at == '\\')
 			name = at + 1;
@@ -1374,9 +1333,7 @@ static int port_library_title(const char *text)
 	return 1;
 }
 
-/* the player's close: the window hidden, so it leaves the display at once
-   (on a desktop the window system takes it off the screen; the library's
-   window and its renderer are kept until the process ends) */
+/* at the player's close; the library's window and its renderer are kept until the process ends */
 static int port_library_hide(void)
 {
 	if (!port_library_window || !port_library_hide_window)

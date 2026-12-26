@@ -1,35 +1,36 @@
-/* port/speed/host/named_corners_test.c: a draw made from its different
-   vertices (graphics_triangles.c's port_assemble_named) against the whole way
-   the device takes a list of triangles, a host C test of port/speed/test.py's.
-   It links without the pixel stage, whose near and far planes are its own.
+/* port/speed/host/named_corners_test.c: a draw made from its different vertices
+   (port_assemble_named in graphics_triangles.c) against the device's way with
+   the whole list of triangles. A host C test of port/speed/test.py's. It links
+   without the pixel stage, whose near and far planes are its own
+   (test_corners.h).
 
-   Random draws of 3 to 90 corners of every primitive the cull takes, each
-   corner one of up to 40 vertices named again and again, or each vertex named
-   once; some vertices where a cut touches them (before the near plane, at or
-   behind the eye, past the guard lines, outside the depth range, no number),
-   some at the place of another, some with a texture coordinate that is no
-   number; under every cull mode, each depth test, the depth clip on and off,
-   and rectangles that leave many of the triangles outside. In one draw of six
-   most corners lie before the near plane, as a large mesh's do that reaches
-   behind the player.
+   Random draws of every primitive the cull takes: 3 to 90 corners that name up
+   to 40 vertices again and again, or each vertex once. A cut touches some
+   vertices, some lie at the place of another, some have a texture coordinate
+   that is no number. Every cull mode, each depth test, the depth clip on and
+   off, and rectangles that leave many triangles outside. In one draw of six
+   most corners lie before the near plane, as those of a large mesh do that
+   reaches behind the player.
 
-   The device's way: the list written out, port_assemble, the cut its depth
-   test takes, the cull, the guard lines, every corner at its 1/256 step. Where
-   the call answers, its places' triangles must be those, the same bytes in the
-   same order, with the same number left by the cull, the same counts of culled
-   and cut ones, as many of them past one side of the rectangle, and
-   port_named_inside must leave the others, in order. Where it does not answer,
-   the vertices must be as they were and nothing counted.
+   The device's way: the list written out, port_assemble, the cut its depth test
+   takes, the cull, the guard lines, every corner at its 1/256 step. Where the
+   call answers, its triangles must be those:
+   - the same bytes in the same order, and as many left by the cull;
+   - the same counts of culled and cut ones;
+   - as many of them past one side of the rectangle, and port_named_inside must
+     leave the others, in order.
+   Where it does not answer, the vertices must be as they were and nothing
+   counted.
 
-   port_assemble leaves out the triangles wholly before the near plane where
-   the device cuts on w, which needs a depth target: the device's way goes
-   without one first, every such triangle put together, and then with one, and
-   both must leave the same list, bytes, order and counts.
+   port_assemble itself leaves out the triangles wholly before the near plane
+   where the device cuts on w, which needs a depth target. So the device's way
+   goes without one first, with every such triangle put together, and then with
+   one. Both must leave the same list and counts.
 
-   A fault can be put in on purpose (the second argument): 1 the places read
-   before the step, 2 a triangle's corners turned round, 3 the rectangle a
-   pixel in, 4 the depth target there where the device cuts at the eye alone:
-   each must be told.
+   Argument 1: how many draws; 2: a fault put in on purpose, which must be told:
+   1 the places read before the step, 2 a triangle's corners turned round, 3 the
+   rectangle a pixel in, 4 the depth target there where the device cuts at the
+   eye alone.
 
    Prints "named_corners: <draws> draws, <given> given, <cut> of them with a
    cut triangle, <triangles> triangles, <past> past a side, <refused> refused,
@@ -50,6 +51,7 @@ int port_depth_describe(struct D3DPixelContainer const *surface, struct port_tar
 	return surface != NULL;
 }
 
+/* a corner that a cut touches, or one with no place */
 static void test_spoil(struct port_vertex_out *v, float near)
 {
 	switch (test_next(16))
@@ -74,6 +76,8 @@ static float test_step(float at)
 	return fabsf(at) < 1048576.0f ? (float)lrintf(steps) * (1.0f / 256.0f) + 0.5f : at;
 }
 
+/* whether a triangle lies wholly past one side of the rectangle R, which has a
+   pixel of room round it */
 static int test_past(struct port_triangle const *t, DWORD const r[4])
 {
 	float const left = (float)r[0] - 1.0f, top = (float)r[1] - 1.0f, right = (float)r[2] + 1.0f, bottom = (float)r[3] + 1.0f;
@@ -81,6 +85,7 @@ static int test_past(struct port_triangle const *t, DWORD const r[4])
 		(t->y[0] < top && t->y[1] < top && t->y[2] < top) || (t->y[0] > bottom && t->y[1] > bottom && t->y[2] > bottom);
 }
 
+/* what is counted of cuts and culls: the cull's, then the cuts' */
 static void test_counts(unsigned long to[6])
 {
 	to[0] = port_pixel_counts.culled;
@@ -163,7 +168,8 @@ static void test_random_corners(struct test_draw *d, int odd, int behind, float 
 
 static void test_random_draw(struct test_draw *d)
 {
-	static int const kinds[] = { 5, 6, 7, 8, PORT_PRIMITIVE_QUADSTRIP };
+	static int const kinds[] = { D3DPT_TRIANGLELIST, D3DPT_TRIANGLESTRIP, D3DPT_TRIANGLEFAN, D3DPT_QUADLIST,
+		PORT_PRIMITIVE_QUADSTRIP };
 	int odd, behind;
 	float spread;
 	unsigned i;
@@ -208,10 +214,11 @@ static int test_nowhere(struct test_draw const *d)
 	return 0;
 }
 
-/* the device's way once more, with the triangles before the near plane left out
-   as the list is put together: the triangles LEFT of WHOLE, and what they add
-   to the counts, must be those of the way before it, which put TOGETHER so
-   many and took the counts from BEFORE to AFTER. *SHORTS: those left out */
+/* the device's way once more, now with the triangles before the near plane left
+   out as the list is put together. The first time put TOGETHER triangles
+   together, left LEFT of them in WHOLE and took the counts from BEFORE to
+   AFTER: this one must leave the same and add the same. *SHORTS grows by those
+   left out */
 static int test_shorter_list(struct test_draw const *d, int fault, struct port_triangle const *whole, unsigned left,
 	unsigned together, unsigned long const before[6], unsigned long const after[6], unsigned long *shorts)
 {
@@ -280,6 +287,7 @@ static int test_same_inside(struct test_draw const *d, struct port_triangle cons
 	return 1;
 }
 
+/* one random draw both ways */
 static void test_one(struct test_draw *d, int fault, struct test_totals *all)
 {
 	static struct port_triangle a[512], b[4096], now[2048], *whole;
@@ -323,6 +331,7 @@ int main(int argc, char **argv)
 	unsigned long draws = test_count_of(argc, argv, 100000), d;
 	int const fault = argc > 2 ? atoi(argv[2]) : 0;
 	unsigned i;
+	/* (the window's half size and middle, which the device's cuts read) */
 	for (i = 0; i < 4; i++)
 	{
 		port_graphics.vertex_constants[10][i] = 320.0f;

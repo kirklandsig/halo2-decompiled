@@ -1,0 +1,206 @@
+/* port/window/window_test_system_made_up.h: what the two made-up Windows have in
+   common, that of window_test_system.c and that of window_test_walk.c: the
+   system's numbers, the message queue of the window's thread, and the calls
+   whose answer is always the same. Each of the two has its own window, displays,
+   pointer and keyboard. A test includes this after the backend's own files. */
+
+/* ---- the system's numbers ---- */
+
+/* They are written here again from Windows's public documentation, and not taken
+   from the backend's files, so that a wrong one there is found. */
+enum
+{
+	/* the kind of a size message */
+	SIZE_RESTORED = 0, SIZE_MINIMISED = 1, SIZE_MAXIMISED = 2,
+	/* how a window is shown, in its placement */
+	SHOWN_NORMAL = 1, SHOWN_MINIMISED = 2, SHOWN_MAXIMISED = 3,
+	/* flags for SetWindowPos */
+	KEEP_SIZE = 0x1, KEEP_PLACE = 0x2, FRAME_CHANGED = 0x20,
+	/* for SystemParametersInfo: the main display less its task bar; then the
+	   three helps for the keyboard, each asked for and set */
+	WORK_AREA = 0x30, GET_FILTER_KEYS = 0x32, SET_FILTER_KEYS = 0x33, GET_TOGGLE_KEYS = 0x34, SET_TOGGLE_KEYS = 0x35,
+	GET_STICKY_KEYS = 0x3a, SET_STICKY_KEYS = 0x3b,
+	/* the flags of a help: the player uses it; its shortcut works */
+	HELP_ON = 0x1, HELP_SHORTCUT = 0x4,
+	/* keys as a key's message has them: the virtual key, and the scan code */
+	SHIFT = 0x10, CONTROL = 0x11, ESCAPE = 0x1b,
+	ESCAPE_SCAN = 0x01, LEFT_CONTROL_SCAN = 0x1d, LEFT_SHIFT_SCAN = 0x2a, RIGHT_SHIFT_SCAN = 0x36
+};
+/* the styles of a window: it is maximised; it has a title bar */
+#define MAXIMISED 0x01000000u
+#define TITLED 0x00c00000u
+
+/* ---- the one window ---- */
+
+#define THE_WINDOW ((void *)(uintptr_t)0x10)
+/* its border and its title bar, in pixels on a display of the usual density */
+#define FRAME 8
+#define FRAME_TOP 31
+
+/* ---- the message queue of the window's thread ---- */
+
+/* a message whose sender waits for the answer (my_send) */
+struct sent
+{
+	uint32_t message;
+	uintptr_t wparam;
+	intptr_t lparam, answer;
+	int done;
+	struct sent *next;
+};
+
+#define QUEUE_ROOM 256
+static struct
+{
+	pthread_mutex_t lock;
+	pthread_cond_t told; /* something below has changed */
+	struct port_system_message posted[QUEUE_ROOM];
+	int count, waiting; /* the messages posted; the window's thread stands in its wait for one */
+	struct sent *sent, **sent_end;
+	/* the thread that opened the window; the messages sent that were not answered in
+	   time, and those posted for which there was no room */
+	unsigned long owner, late, full;
+} queue = {.lock = PTHREAD_MUTEX_INITIALIZER, .told = PTHREAD_COND_INITIALIZER};
+
+/* Each test's own: the messages that other threads sent, handled one after another. The
+   system does so inside any look at the queue. Called with the queue's lock held, which is
+   let go while a message is handled */
+static void run_sent(void);
+
+/* the first posted message from FIRST to LAST (both 0: any), with the lock held */
+static int take_posted(struct port_system_message *message, uint32_t first, uint32_t last, int remove)
+{
+	int i;
+	for (i = 0; i < queue.count; i++)
+	{
+		if ((first || last) && (queue.posted[i].message < first || queue.posted[i].message > last))
+			continue;
+		*message = queue.posted[i];
+		if (remove)
+		{
+			queue.count--;
+			memmove(&queue.posted[i], &queue.posted[i + 1], (size_t)(queue.count - i) * sizeof(queue.posted[0]));
+		}
+		return 1;
+	}
+	return 0;
+}
+
+static int PORT_SYSTEM_CALL my_wait(struct port_system_message *message, void *window, uint32_t first, uint32_t last)
+{
+	pthread_mutex_lock(&queue.lock);
+	for (;;)
+	{
+		run_sent();
+		if (take_posted(message, first, last, 1))
+			break;
+		queue.waiting = 1;
+		pthread_cond_broadcast(&queue.told);
+		pthread_cond_wait(&queue.told, &queue.lock);
+		queue.waiting = 0;
+	}
+	pthread_mutex_unlock(&queue.lock);
+	return 1;
+}
+
+static int PORT_SYSTEM_CALL my_peek(struct port_system_message *message, void *window, uint32_t first, uint32_t last,
+	uint32_t remove)
+{
+	int taken;
+	pthread_mutex_lock(&queue.lock);
+	run_sent();
+	taken = take_posted(message, first, last, (int)(remove & 1u));
+	pthread_mutex_unlock(&queue.lock);
+	return taken;
+}
+
+static int PORT_SYSTEM_CALL my_post(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam)
+{
+	int posted;
+	pthread_mutex_lock(&queue.lock);
+	posted = queue.count < QUEUE_ROOM;
+	if (posted)
+	{
+		struct port_system_message *one = &queue.posted[queue.count++];
+		memset(one, 0, sizeof(*one));
+		one->window = window;
+		one->message = message;
+		one->wparam = wparam;
+		one->lparam = lparam;
+	}
+	else
+		queue.full++;
+	pthread_cond_broadcast(&queue.told);
+	pthread_mutex_unlock(&queue.lock);
+	return posted;
+}
+
+/* ---- the calls whose answer is always the same ---- */
+
+static void *made_up_open(const char *name, int flags)
+{
+	return (void *)(uintptr_t)1;
+}
+static int made_up_close(void *library)
+{
+	return 0;
+}
+static void *PORT_SYSTEM_CALL my_module(const char *name)
+{
+	return (void *)(uintptr_t)1;
+}
+static void *PORT_SYSTEM_CALL my_cursor(void *instance, const char *name)
+{
+	return NULL;
+}
+static void *PORT_SYSTEM_CALL my_desktop(void)
+{
+	return (void *)(uintptr_t)2;
+}
+static void *PORT_SYSTEM_CALL my_dc(void *window)
+{
+	return (void *)(uintptr_t)3;
+}
+static int PORT_SYSTEM_CALL my_release(void *window, void *dc)
+{
+	return 1;
+}
+static int PORT_SYSTEM_CALL my_stretch_mode(void *dc, int mode)
+{
+	return 1;
+}
+static int PORT_SYSTEM_CALL my_fill(void *dc, int x, int y, int width, int height, uint32_t operation)
+{
+	return 1;
+}
+static int PORT_SYSTEM_CALL my_title(void *window, const char *text)
+{
+	return 1;
+}
+static int PORT_SYSTEM_CALL my_raw(const struct port_system_raw_device *devices, uint32_t count, uint32_t size)
+{
+	return 1;
+}
+static uint32_t PORT_SYSTEM_CALL my_raw_data(void *input, uint32_t command, void *data, uint32_t *size, uint32_t header)
+{
+	return (uint32_t)-1; /* none to be had */
+}
+static int PORT_SYSTEM_CALL my_plain_aware(void)
+{
+	return 1;
+}
+static void PORT_SYSTEM_CALL my_no_ghost(void) {}
+static int PORT_SYSTEM_CALL my_no_editor(uint32_t thread)
+{
+	return 1;
+}
+/* always something new, so that every frame's events are taken */
+static uint32_t PORT_SYSTEM_CALL my_queue_status(uint32_t kinds)
+{
+	return 0xffffffffu;
+}
+/* the program has no text window here (window_test_windows.c has one) */
+static void *PORT_SYSTEM_CALL my_text_window(void)
+{
+	return NULL;
+}

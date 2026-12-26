@@ -1,4 +1,7 @@
-/* Game-ABI check reporting and private readback used only by sound tests. */
+/* What the sound's tests share. The calls of observe_test.c give a clock that
+   the test sets, and a look at what the device keeps to itself. The tests in
+   C++, which call the device as the game does, have CHECK and its report too;
+   those in C have the game's calls by their symbols. */
 #ifndef PORT_SOUND_CHECKS_H
 #define PORT_SOUND_CHECKS_H
 #ifdef __cplusplus
@@ -11,16 +14,19 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-void __cdecl test_clock(DWORD ms);
+/* ---- the clock and the device, from outside (observe_test.c) ---- */
+
+void __cdecl test_clock(DWORD ms); /* from here on the test moves the time */
 void __cdecl test_advance(DWORD ms);
 void __cdecl test_at_frame(DWORD frame);
 DWORD __cdecl test_mix_frame(void);
 int __cdecl test_pulse_attempts(void);
 int __cdecl test_sink_open(void);
 void __cdecl test_real_clock(void);
+/* how many frames the bytes have; the first COUNT of them into OUT */
 DWORD __cdecl test_samples(const WAVEFORMATEX *wave, const BYTE *data, DWORD size, short *out, DWORD count);
 void __cdecl test_watch_free(void *address);
-int __cdecl test_freed(void);
+int __cdecl test_freed(void); /* how often that was given back since */
 int __cdecl test_device_count(void);
 int __cdecl test_buffer_count(void);
 int __cdecl test_stream_count(void);
@@ -42,6 +48,8 @@ const DSEFFECTIMAGELOC *__cdecl test_location(void);
 #ifdef __cplusplus
 int __cdecl printf(const char *, ...);
 }
+
+/* ---- the tests in C++ ---- */
 
 static int failed;
 static void check(const char *name, bool pass, int line)
@@ -103,8 +111,8 @@ static DWORD stream_status(LPDIRECTSOUNDSTREAM s)
     return status;
 }
 #else
-/* The rest is what the tests in C share: they call the device by the game's
-   symbols and write the sounds or numbers test.py judges. */
+/* ---- the tests in C: they write the sounds or numbers that test.py judges ---- */
+
 #include <string.h>
 #include <time.h>
 #include "../runtime/monotonic.h"

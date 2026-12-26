@@ -329,6 +329,7 @@ int main(int argc, char **argv)
 		part_follow, part_close_level, part_close_twice, part_close_elsewhere, part_close_shared, part_close_loading,
 		part_close_opening, part_sleep,
 		part_unseen, part_unseen_asked, part_unseen_asked_here, part_unseen_not, part_unseen_none,
+		part_refresh, part_refresh_unknown,
 		part_wayland, part_wayland_not_there, part_wayland_other, part_wayland_driver, part_no_wayland};
 	unsigned i;
 	if (argc > 1 && strcmp(argv[1], "threads") == 0)

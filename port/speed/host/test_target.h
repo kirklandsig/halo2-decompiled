@@ -17,7 +17,7 @@ static struct port_target test_target_of(DWORD *words, unsigned width, unsigned 
 	target.width = width;
 	target.height = height;
 	target.pitch = width * 4;
-	target.format = 0x12;
+	target.format = 0x12;                   /* four channels of 8 bits, in rows */
 	return target;
 }
 
@@ -71,9 +71,9 @@ static void test_near_and_far(struct port_pixel_state *p)
 static void test_blend_by_alpha(struct port_pixel_state *p)
 {
 	p->blend = 1;
-	p->source_factor = 0x302;
-	p->destination_factor = 0x303;
-	p->operation = 0x8006;
+	p->source_factor = D3DBLEND_SRCALPHA;
+	p->destination_factor = D3DBLEND_INVSRCALPHA;
+	p->operation = D3DBLENDOP_ADD;
 }
 
 /* a number that changes evenly over the target: what it is at the first

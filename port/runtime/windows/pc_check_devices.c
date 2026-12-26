@@ -6,12 +6,15 @@
 #include "../gamepad_windows.h"
 #include "../host_wave.h"
 #include "../../graphics/vulkan_api.h"
-#include "new_process.h"
 
 /* ---- the text window ---- */
 
-/* the port's program at Ctrl+C, in a console of its own that has no
-   window: it sends itself one, and its end must come through exit */
+/* the status Windows gives a program that Ctrl+C ended */
+#define ENDED_BY_CTRL_C 0xc000013aul
+
+/* A program of the port at Ctrl+C. break-self is a part of its own, in a
+   console without a window: it sends itself the event, and must then end
+   through exit, which at_the_end shows. */
 static void at_the_end(void) { _write(1, "the end\n", 8); }
 
 void part_break_self(void)
@@ -22,10 +25,10 @@ void part_break_self(void)
 		*(void **)&send = dlsym(kernel, "GenerateConsoleCtrlEvent");
 	atexit(at_the_end);
 	if (stands_in("abrupt")) /* as with no handler of the port's */
-		TerminateProcess(GetCurrentProcess(), 0xc000013aul);
+		TerminateProcess(GetCurrentProcess(), ENDED_BY_CTRL_C);
 	if (send && !stands_in("deaf"))
-		send(0, 0);
-	pause_ms(6000);
+		send(0, 0); /* Ctrl+C, to every program of this console */
+	pause_ms(6000); /* the event ends the program long before that */
 	TerminateProcess(GetCurrentProcess(), STATUS_LET_GO);
 }
 
@@ -39,21 +42,27 @@ void part_break(void)
 	clock_gettime(CLOCK_MONOTONIC, &start);
 	answer = run_part("break-self", text, sizeof(text), &status, 10);
 	took = milliseconds_since(&start);
-	if (answer == 0 && status == 0xc000013aul && strstr(text, "the end"))
+	if (answer == 0 && status == ENDED_BY_CTRL_C && strstr(text, "the end"))
 		result(PASSED, "Ctrl+C in the text window ends a program of the port, after it has put its things away (%ld ms).", took);
 	else
 		result(FAILED, "Ctrl+C did not end a program of the port as it should (status %lx%s): close the game by its window.", status,
-			answer == 0 && status == 0xc000013aul ? ", its things not put away" : "");
+			answer == 0 && status == ENDED_BY_CTRL_C ? ", its things not put away" : "");
 }
+
+/* ---- the graphics card ---- */
+
+/* the one kind of device that vulkan_api.h has no name for: the port does not ask for it */
+#define VIRTUAL_CARD 3
+#define MOST_CARDS 8
 
 static const char *card_kind(unsigned long type)
 {
 	switch (type)
 	{
-	case 1: return "a graphics card in the processor's package";
-	case 2: return "a graphics card";
-	case 3: return "a virtual machine's graphics card";
-	case 4: return "a software driver (the processor draws)";
+	case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: return "a graphics card in the processor's package";
+	case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU: return "a graphics card";
+	case VIRTUAL_CARD: return "a virtual machine's graphics card";
+	case VK_PHYSICAL_DEVICE_TYPE_CPU: return "a software driver (the processor draws)";
 	default: return "a device of another kind";
 	}
 }
@@ -66,11 +75,11 @@ void part_graphics(void)
 	VkResult (PORT_VKAPI *list)(VkInstance, uint32_t *, VkPhysicalDevice *);
 	void (PORT_VKAPI *properties_of)(VkPhysicalDevice, port_vk_physical_device_properties *);
 	static port_vk_physical_device_properties properties;
-	VkPhysicalDevice devices[8];
+	VkPhysicalDevice devices[MOST_CARDS];
 	VkApplicationInfo application;
 	VkInstanceCreateInfo info;
 	VkInstance instance = NULL;
-	uint32_t count = 8, i;
+	uint32_t count = MOST_CARDS, i;
 	int cards = 0;
 	char plain[80];
 	if (!library)
@@ -101,12 +110,12 @@ void part_graphics(void)
 			"slower. Install the card's current driver, from the card's maker.");
 		return;
 	}
-	for (i = 0; i < count && i < 8; i++)
+	for (i = 0; i < count && i < MOST_CARDS; i++)
 	{
 		memset(&properties, 0, sizeof(properties));
 		properties_of(devices[i], &properties);
 		properties.deviceName[sizeof(properties.deviceName) - 1] = 0;
-		cards += properties.deviceType >= 1 && properties.deviceType <= 3;
+		cards += properties.deviceType >= VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU && properties.deviceType <= VIRTUAL_CARD;
 		result(TO_KNOW, "Vulkan offers %s: %s.", card_kind((unsigned long)properties.deviceType),
 			outside_words(plain, sizeof(plain), properties.deviceName));
 	}
@@ -117,9 +126,20 @@ void part_graphics(void)
 			"current driver, from the card's maker.");
 }
 
+/* ---- sound, music and the microphone ---- */
+
 #define SOUND_BLOCKS 10
 #define SOUND_BLOCK_BYTES 9600 /* 50 ms: 48,000 a second, two channels, 16 bits */
+#define SOUND_PATIENCE_MS 5000 /* the blocks together last 500 */
+#define SOUND_TOO_QUICK_MS 300
+#define SOUND_SLOW_OPEN_MS 1000
 
+/* the sound library's errors that have an advice of their own */
+#define WAVE_NO_SUCH_DEVICE 2
+#define WAVE_DEVICE_TAKEN 4
+#define WAVE_NO_DRIVER 6
+
+/* Opens the default device as the game does, plays half a second of silence and takes the time of both. */
 void part_sound(void)
 {
 	static char silence[SOUND_BLOCKS][SOUND_BLOCK_BYTES];
@@ -139,13 +159,13 @@ void part_sound(void)
 	clock_gettime(CLOCK_MONOTONIC, &start);
 	answer = calls->out_open(&device, PORT_WAVE_DEFAULT_DEVICE, &format, 0, 0, 0);
 	opened = milliseconds_since(&start);
-	if (answer == 2 || answer == 6)
+	if (answer == WAVE_NO_SUCH_DEVICE || answer == WAVE_NO_DRIVER)
 	{
 		result(FAILED, "This PC has no sound device now. The game runs without sound. "
 			"Plug in or switch on a speaker or a headset, and it sounds within about two seconds.");
 		return;
 	}
-	if (answer == 4)
+	if (answer == WAVE_DEVICE_TAKEN)
 	{
 		result(FAILED, "Another program has the sound device to itself. The game stays silent until that "
 			"program lets go: end it.");
@@ -168,7 +188,7 @@ void part_sound(void)
 		if (answer)
 			break;
 	}
-	while (!answer && done < SOUND_BLOCKS && milliseconds_since(&start) < 5000)
+	while (!answer && done < SOUND_BLOCKS && milliseconds_since(&start) < SOUND_PATIENCE_MS)
 	{
 		pause_ms(2);
 		for (done = 0; done < SOUND_BLOCKS && (((volatile struct port_wave_block *)&blocks[done])->flags & PORT_WAVE_DONE);)
@@ -182,12 +202,12 @@ void part_sound(void)
 	else if (done < SOUND_BLOCKS)
 		result(FAILED, "The sound device took half a second of silence and had not played it after 5 s. Choose another device in "
 			"Windows's sound settings.");
-	else if (took < 300)
+	else if (took < SOUND_TOO_QUICK_MS)
 		result(TO_KNOW, "The sound device took half a second of silence in %ld ms: it does not play at a real device's pace.",
 			took);
 	else
 		result(PASSED, "The sound device opened in %ld ms and played half a second of silence in %ld ms.", opened, took);
-	if (opened > 1000)
+	if (opened > SOUND_SLOW_OPEN_MS)
 		result(TO_KNOW, "The sound device was slow to open (%ld ms): the game may be silent for its first seconds.", opened);
 	calls->out_reset(device);
 	for (i = 0; i < SOUND_BLOCKS; i++)
@@ -209,6 +229,31 @@ void part_music(void)
 		result(PASSED, "Windows has its decoder for the game's music, and it starts.");
 }
 
+#define MICROPHONE_KEY "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone"
+
+/* Windows's switches for the microphone: for all of the PC, for the user's programs that did not come from its store, and
+   for the user. The one key's two rows must not follow each other: setting_at takes a key that it was asked for last for the
+   same one, the PC's or the user's */
+static void look_at_microphone_switches(void)
+{
+	static const struct { int of_pc; const char *key; } switches[] = {{1, MICROPHONE_KEY},
+		{0, MICROPHONE_KEY "\\NonPackaged"}, {0, MICROPHONE_KEY}};
+	char text[64];
+	int known = 0, off = 0;
+	size_t i;
+	for (i = 0; i < sizeof(switches) / sizeof(switches[0]); i++)
+		if (setting_at(switches[i].of_pc, switches[i].key, "Value", 0, text, sizeof(text)))
+		{
+			known++;
+			off += !strcmp(text, "Deny");
+		}
+	if (off)
+		result(FAILED, "The microphone is switched off for programs in Windows's privacy settings: the others in a network game "
+			"would not hear you. Switch on \"let desktop apps access your microphone\" there. You hear them all the same.");
+	else if (known)
+		result(PASSED, "Windows's privacy settings let the game use a microphone.");
+}
+
 void part_microphone(void)
 {
 	const char *set = port_setting("HALO2_PORT_SOUND_WINDOWS_LIBRARY");
@@ -218,61 +263,51 @@ void part_microphone(void)
 		*(void **)&count_of = dlsym(library, "waveInGetNumDevs");
 	if (count_of)
 		result(TO_KNOW, "Microphones: %u (counted, not opened).", count_of());
-	{
-		/* Windows's switches for all of the PC, for the user, and for
-		   programs that did not come from its store */
-#define MICROPHONE "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone"
-		char text[64];
-		int known = 0, off = 0;
-		static const struct { int of_pc; const char *key; } switches[] = {{1, MICROPHONE}, {0, MICROPHONE},
-			{0, MICROPHONE "\\NonPackaged"}};
-		size_t i;
-		for (i = 0; i < sizeof(switches) / sizeof(switches[0]); i++)
-			if (setting_at(switches[i].of_pc, switches[i].key, "Value", 0, text, sizeof(text)))
-			{
-				known++;
-				off += !strcmp(text, "Deny");
-			}
-		if (off)
-			result(FAILED, "The microphone is switched off for programs in Windows's privacy settings: the others in a network game "
-				"would not hear you. Switch on \"let desktop apps access your microphone\" there. You hear them all the same.");
-		else if (known)
-			result(PASSED, "Windows's privacy settings let the game use a microphone.");
-	}
+	look_at_microphone_switches();
 }
+
+/* ---- the gamepads ---- */
 
 /* the way out for a gamepad with buttons of its own numbers (gamepad_windows_maps.c, "Maps") */
 #define MAP_LINE "a line for it in settings.txt, HALO2_PORT_GAMEPAD_MAP: the one for Windows in SDL's list of game controllers with " \
 	PORT_MAP_DIGITS " in its first word."
 
+#define LIBRARY_PADS 4 /* the library has four places */
+
+/* a battery as the library tells it: its kind and how full it is */
+enum { BATTERY_KIND, BATTERY_LEVEL, BATTERY_BYTES };
+enum { PLAIN_CELLS = 2, RECHARGED_CELLS = 3 }; /* the kinds that have a level */
+enum { BATTERY_LOW = 1 };                      /* 0 is empty, 3 full */
+
 /* the pads that Windows's gamepad library knows, by its calls in LIBRARY; how
-   many. Each is asked for its motors with a speed of nothing: they stay still,
-   and the gamepad has answered */
+   many. Each is given a speed of nothing for its motors: they stay still, and
+   its answer says whether they would turn */
 static unsigned long look_at_library_pads(void *library)
 {
 	unsigned long (__stdcall *state_of)(unsigned long, void *) = NULL;
 	unsigned long (__stdcall *motors_of)(unsigned long, void *) = NULL;
 	unsigned long (__stdcall *battery_of)(unsigned long, unsigned char, void *) = NULL;
-	unsigned long state[8], port, found = 0, no_motors = 0, low = 0;
+	unsigned long state[8] /* nobody reads it */, port, found = 0, no_motors = 0, low = 0;
 	*(void **)&state_of = dlsym(library, "XInputGetState");
 	*(void **)&motors_of = dlsym(library, "XInputSetState");
 	*(void **)&battery_of = dlsym(library, "XInputGetBatteryInformation");
-	for (port = 0; port < 4; port++)
+	for (port = 0; port < LIBRARY_PADS; port++)
 	{
 		unsigned short still[2] = {0, 0};
-		unsigned char battery[2] = {0, 0}; /* its kind and its level */
+		unsigned char battery[BATTERY_BYTES] = {0, 0};
 		if (state_of(port, state) != 0)
 			continue;
 		found++;
 		no_motors += !motors_of || motors_of(port, still) != 0;
-		low += battery_of && battery_of(port, 0, battery) == 0 && (battery[0] == 2 || battery[0] == 3) && battery[1] <= 1;
+		low += battery_of && battery_of(port, 0, battery) == 0 &&
+			(battery[BATTERY_KIND] == PLAIN_CELLS || battery[BATTERY_KIND] == RECHARGED_CELLS) && battery[BATTERY_LEVEL] <= BATTERY_LOW;
 	}
 	if (found)
 	{
 		result(PASSED, "Gamepads found: %lu.", found);
 		if (no_motors)
 			result(FAILED, "%lu of them did not take a speed for the motors: they will not rumble. "
-			"Plug them in again, or charge them.", no_motors);
+				"Plug them in again, or charge them.", no_motors);
 		if (low)
 			result(TO_KNOW, "The battery is low in %lu of them.", low);
 	}
@@ -280,12 +315,15 @@ static unsigned long look_at_library_pads(void *library)
 }
 
 /* the gamepads that Nintendo's Joy-Con among these pads make, two halves each,
-   and a word about a half that is alone */
+   and a word about a half that is alone. One that a line of the player's says
+   how to read is no half: the game reads it by itself */
 static int pairs_of_halves(const struct port_host_pad *pads, int count)
 {
 	int left = 0, right = 0, grip = 0, pairs, k;
 	for (k = 0; k < count; k++)
 	{
+		if (port_joypad_mapped(pads[k].model))
+			continue;
 		left += pads[k].model == PORT_HOST_JOY_CON_LEFT;
 		right += pads[k].model == PORT_HOST_JOY_CON_RIGHT;
 		grip += pads[k].model == PORT_HOST_JOY_CON_GRIP;
@@ -329,13 +367,14 @@ static void look_at_other_pads(void *library, unsigned long found)
 	listed = listed < PORT_HOST_PADS ? listed : PORT_HOST_PADS;
 	for (k = 0; k < listed; k++)
 	{
-		if (port_host_report_pad(pads[k].model))
+		/* (a line of the player's goes before the pad's own reports, as in the game: gamepad_windows.c) */
+		if (port_joypad_mapped(pads[k].model))
+			mapped = mapped ? mapped : pads[k].model;
+		else if (port_host_report_pad(pads[k].model))
 		{
 			known[port_host_report_pad(pads[k].model)]++;
 			by_reports++;
 		}
-		else if (port_joypad_mapped(pads[k].model))
-			mapped = mapped ? mapped : pads[k].model;
 		else
 		{
 			model = model ? model : pads[k].model;
@@ -391,7 +430,14 @@ void part_gamepads(void)
 
 /* ---- the keyboards ---- */
 
-/* whether a keyboard layout has letters behind the right alt key, and
+/* a layout's language: the low bits of its handle */
+#define LANGUAGE_BITS 0x3ff
+enum { CHINESE = 0x04, JAPANESE = 0x11, KOREAN = 0x12 };
+/* how a sign is typed, in the answer's high byte: with ctrl and alt, which is what the right alt key stands for */
+#define WITH_CTRL_AND_ALT 0x600
+#define MOST_LAYOUTS 32
+
+/* whether a keyboard layout has signs behind the right alt key, and
    whether it is one whose text goes through a window of its own */
 void part_keyboards(void)
 {
@@ -399,7 +445,7 @@ void part_keyboards(void)
 	void *user = dlopen("user32.dll", RTLD_NOW);
 	int (__stdcall *list)(int, void **) = NULL;
 	short (__stdcall *key_of)(port_wide, void *) = NULL;
-	void *layouts[32];
+	void *layouts[MOST_LAYOUTS];
 	int count = 0, i, letters = 0, written = 0;
 	size_t k;
 	if (user)
@@ -408,18 +454,18 @@ void part_keyboards(void)
 		*(void **)&key_of = dlsym(user, "VkKeyScanExW");
 	}
 	if (list && key_of)
-		count = list(32, layouts);
-	for (i = 0; i < count && i < 32; i++)
+		count = list(MOST_LAYOUTS, layouts);
+	for (i = 0; i < count && i < MOST_LAYOUTS; i++)
 	{
-		unsigned int language = (unsigned int)(uintptr_t)layouts[i] & 0x3ff;
+		unsigned int language = (unsigned int)(uintptr_t)layouts[i] & LANGUAGE_BITS;
 		int behind = 0;
 		for (k = 0; signs[k]; k++)
 		{
 			short key = key_of(signs[k], layouts[i]);
-			behind |= key != -1 && (key & 0x600) == 0x600; /* with ctrl and alt */
+			behind |= key != -1 && (key & WITH_CTRL_AND_ALT) == WITH_CTRL_AND_ALT;
 		}
 		letters += behind;
-		written += language == 0x04 || language == 0x11 || language == 0x12;
+		written += language == CHINESE || language == JAPANESE || language == KOREAN;
 	}
 	if (stands_in("german"))
 		letters = 1;
@@ -441,21 +487,28 @@ void part_keyboards(void)
 
 /* ---- the displays ---- */
 
+#define MOST_SCALES 16
+#define SHOWN_DISPLAYS 4    /* the text names no more */
+#define DOTS_AT_100 96      /* dots an inch at a scale of 100% */
+#define EACH_ITS_SCALE (-4) /* a program that is told each display's own scale */
+#define REMOTE_DESKTOP 0x1000
+
 struct port_display
 {
 	unsigned long size;
-	long edges[4], work[4];
+	long edges[4], work[4]; /* left, top, right, bottom */
 	unsigned long flags;
 };
 static int (__stdcall *display_information)(void *display, struct port_display *information);
 static long (__stdcall *display_scale)(void *display, int kind, unsigned int *across, unsigned int *down);
-static unsigned int scales[16];
-static unsigned int displays;
+static unsigned int scales[MOST_SCALES];
+static unsigned int displays; /* how many there are */
 
+/* Windows calls this for each display */
 static int __stdcall one_display(void *display, void *unused, long *edges, intptr_t word)
 {
 	struct port_display information;
-	unsigned int across = 96, down = 96;
+	unsigned int across = DOTS_AT_100, down = DOTS_AT_100;
 	(void)unused;
 	(void)edges;
 	(void)word;
@@ -463,13 +516,13 @@ static int __stdcall one_display(void *display, void *unused, long *edges, intpt
 	information.size = sizeof(information);
 	display_information(display, &information);
 	if (display_scale && display_scale(display, 0, &across, &down) != 0)
-		across = 96;
-	if (displays < 16)
+		across = DOTS_AT_100;
+	if (displays < MOST_SCALES)
 		scales[displays] = across;
 	displays++;
-	if (displays <= 4)
+	if (displays <= SHOWN_DISPLAYS)
 		result(TO_KNOW, "Display %u: %ld x %ld, scale %u%%.", displays, information.edges[2] - information.edges[0],
-			information.edges[3] - information.edges[1], across * 100 / 96);
+			information.edges[3] - information.edges[1], across * 100 / DOTS_AT_100);
 	return 1;
 }
 
@@ -494,17 +547,17 @@ void part_displays(void)
 		return;
 	}
 	if (aware)
-		aware(-4); /* each display's own scale */
+		aware(EACH_ITS_SCALE);
 	each(NULL, NULL, (void *)one_display, 0);
 	if (!displays)
 		result(TO_KNOW, "Windows lists no display.");
-	for (i = 1; i < displays && i < 16; i++)
+	for (i = 1; i < displays && i < MOST_SCALES; i++)
 		differ |= scales[i] != scales[0];
 	if (differ)
 		result(TO_KNOW, "The displays have different scales: please try item 17 of the list for you.");
 	else if (displays == 1)
 		needless(17);
-	if (metric(0x1000) || stands_in("remote"))
+	if (metric(REMOTE_DESKTOP) || stands_in("remote"))
 		result(TO_KNOW, "This is a remote desktop: please try item 21 of the list for you.");
 	else
 		needless(21);

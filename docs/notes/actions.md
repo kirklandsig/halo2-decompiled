@@ -1,30 +1,58 @@
 # Player input and unit actions
 
-`player_apply_unit_action` clears input bits as it handles them. A successful vehicle flip
-clears `k_use_pressed` (mask `0x04`). When `k_use_held` (mask `0x02`) is set, the player
-first tries to use the target. If that fails, the player tries to pick up a weapon instead.
-Either success clears `k_use_held`. All three successes set `0x10` in the player's `flags_word`.
+`players_update_spawns_and_actions` processes valid input for an active unit when control
+is enabled. It calls `player_action_update_latches` to detect presses and releases, records
+the action for hints and calls `player_apply_unit_action` to handle interactions.
+
+A flip request for a valid vehicle target clears `k_use_pressed` (mask `0x04`) regardless
+of whether the vehicle turns over. When `k_use_held` (mask `0x02`) is set, the player
+first tries to use the target. Even a blocked seat counts as handled if the code identifies
+the blocker. If the target handler returns false, the player tries to take a weapon in the
+primary hand. Either handler returning true clears `k_use_held`. All three handlers set
+`0x10` in the player's `flags_word` when they return true.
 
 A secondary pickup tests `k_switch_held` (mask `0x20`) but clears `k_use_held` on success.
 It sets `0x20` in `flags_word` and cancels the local player's pending weapon switch.
+On a switch release the player tries to put away the secondary weapon, then to drop it
+if that fails. Either success sets the same flag, cancels the local switch and clears
+`k_switch_released` (mask `0x80`).
 
-On later ticks `player_action_update_latches` uses these two bits to suppress the
-corresponding input until release.
+On later ticks `player_action_update_latches` uses `0x10` to suppress the use flags
+and `0x20` to suppress the switch flags. It suppresses the release itself before clearing
+the corresponding bit in `flags_word`.
 
-If `k_use_pressed` remains set and either hand holds a weapon, reload clears that bit.
-The seat exit check then accepts either `k_use_pressed` or `k_use_held` (mask `0x06`).
-The first second of the seat entry animation blocks exit. A network client (mode 4)
-sends a simulation event. Other machines use request `0x1d`.
+If `k_use_pressed` remains set and either hand holds a weapon, the function sets the
+reload button, calls `simulation_event_send_weapon_reload` and clears `k_use_pressed`.
 
-On foot outside multiplayer the function counts sprint ticks. A tracking weapon can
-retain a lost target until the elapsed time exceeds five seconds.
+A unit with a parent and a seat index checks for boarding before checking for exit.
+In a boarding seat after the entry animation, machines other than distributed clients
+try to board. A grenade press requests a throw here if boarding fails or the machine
+is a distributed client.
 
-The similarly named `player_apply_action_to_unit` builds a control record. It converts two
-angles to a facing vector, accounts for the seat, projects movement and applies the controls.
+Either `k_use_pressed` or `k_use_held` (mask `0x06`) requests exit. The first second
+of the seat entry animation blocks exit. A distributed client (mode 4) treats the
+request as accepted but sends an event only for a locally controlled unit. Other
+machines use request `0x1d` and check its result. Acceptance sets `0x10` in
+`flags_word` and clears both use bits.
+
+Outside multiplayer a unit without a parent builds up sprint ticks if the movement
+input exceeds the minimum strength and falls inside the forward angle. Other input
+adds rest ticks, which reduce sprint time. An airborne biped adds neither. A unit
+with a parent or in multiplayer resets both counters.
+
+If either weapon is tracking, the player stores the target and marker and resets the
+timer when the target exists and `k_aim_requires_target` is clear. Otherwise the
+player keeps the stored pair until the elapsed time exceeds five seconds. If neither
+weapon is tracking, the player clears the pair and timer immediately.
+
+`players_update_spawns_and_actions` then passes the modified input to
+`player_apply_action_to_unit`. It converts yaw and pitch to a facing vector, accounts
+for the seat, projects horizontal movement and applies the resulting control record.
 
 ## Actions already in progress
 
-`unit_action_advance_active_requests` finds the action block once through `actions_offset`. It
+Bipeds and vehicles call `unit_action_advance_active_requests` before advancing their
+animation channels. The function finds the action block once through `actions_offset`. It
 scans types 0 through 59 in order. The two 32-bit words of `active` start four bytes into the
 block. Each test reads the current bit, so a callback can affect a later type in the same pass.
 
@@ -36,8 +64,10 @@ block. Each test reads the current bit, so a callback can affect a later type in
 
 A false result can therefore coexist with active bits. The scan never visits bits 60 through 63.
 
-The offset field sits at `0x346` in `s_unit_record`. The request table has four callbacks per
-type, named `perform`, `update`, `finished` and `interrupted`. Only the update callback runs in
-this scan.
+The offset field sits at `0x346` in `s_unit_record`. Each request type has four callback
+slots, named `perform`, `update`, `finished` and `interrupted`. Only `perform` is required.
+The scan calls only `update`. A false return clears the bit without calling `finished`
+from the scan.
 
-[player_lifecycle.cpp](../../src/player_lifecycle.cpp) · [player_interaction.cpp](../../src/player_interaction.cpp) · [unit_request_ticks.cpp](../../src/unit_request_ticks.cpp) · [unit_request_dispatch.cpp](../../src/unit_request_dispatch.cpp) · [unit_record.h](../../include/unit_record.h)
+[player_lifecycle.cpp](../../src/player_lifecycle.cpp) · [player_interaction.cpp](../../src/player_interaction.cpp) · [simulation_event_senders.cpp](../../src/simulation_event_senders.cpp)
+[unit_request_ticks.cpp](../../src/unit_request_ticks.cpp) · [unit_request_ticks.h](../../include/unit_request_ticks.h) · [unit_request_dispatch.cpp](../../src/unit_request_dispatch.cpp) · [unit_record.h](../../include/unit_record.h)

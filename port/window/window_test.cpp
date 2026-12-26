@@ -114,9 +114,6 @@ static int (__cdecl *g_screen_saver_on)(void);
    window) */
 static void (__cdecl *g_hide)(void *window);
 static void (__cdecl *g_show)(void *window);
-/* the mode of the display a window is on (its refresh rate, for the wait
-   for the display's refresh) */
-static int (__cdecl *g_window_mode)(void *window, library_mode *mode);
 /* a window's title as the library keeps it (the frame rate in the title) */
 static const char *(__cdecl *g_get_title)(void *window);
 
@@ -141,7 +138,6 @@ static bool load_library()
 	*(void **)&g_screen_saver_on = host_dlsym(g_library, "SDL_IsScreenSaverEnabled");
 	*(void **)&g_hide = host_dlsym(g_library, "SDL_HideWindow");
 	*(void **)&g_show = host_dlsym(g_library, "SDL_ShowWindow");
-	*(void **)&g_window_mode = host_dlsym(g_library, "SDL_GetWindowDisplayMode");
 	*(void **)&g_get_title = host_dlsym(g_library, "SDL_GetWindowTitle");
 	return g_push && g_window_from_id && g_window_surface && g_set_size && g_desktop_mode && g_window_flags;
 }

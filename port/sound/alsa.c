@@ -28,6 +28,7 @@ static struct alsa_stream *stream;
    number and turns them into its own; one named without that does not. */
 static unsigned device_channels;
 
+/* The speaker question loaded the library and left it to the open (output_linux.h). */
 static int kept;
 
 static int (*open_stream)(struct alsa_stream **, const char *, int, int);

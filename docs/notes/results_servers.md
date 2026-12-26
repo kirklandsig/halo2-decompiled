@@ -12,9 +12,13 @@ the key identifier at `0x30` and the key at `0x3a`. Each record occupies `0x4a` 
 with its count and registration fields takes `0x260` bytes. The cache with its validity flag and
 task takes `0x268`.
 
-`online_result_get_address` writes the address through its second argument and returns
-whether it succeeded. It reuses the cached address for the registered index. For a different
-index it clears the old registration before trying the new one. If the old address is
-nonzero, cleanup calls `XNetConnect` on it and clears it before unregistering the key.
+`online_result_get_address` expects an index into a valid list. On success it writes the
+address through its second argument and returns true. It reuses the cached address for the
+registered index. For a different index it clears the old registration before trying the
+new one. If the old address is nonzero, cleanup calls `XNetConnect` on it and clears it
+before unregistering the key.
+
+If key registration or address conversion fails, the function returns false and leaves
+the caller's address untouched. A conversion failure also undoes the new registration.
 
 [online_result_cache.cpp](../../src/online_result_cache.cpp) · [online_result_cache.h](../../include/online_result_cache.h)

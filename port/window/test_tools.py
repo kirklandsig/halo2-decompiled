@@ -141,11 +141,11 @@ KEYS_TWINS = (
 KEYS_ALONE = (
     "+6r mouse 500 0", "+10r mouse 0 0", "+4r mouse 0 -250", "+10r mouse 0 0", "+4r wheel up", "+6r wheel down",
     "+6r press enter 2r", "+4r press backspace 2r", "+4r press r 2r", "+4r press c 2r", "+4r press z 2r   # a comment",
-    "+0.3 press q 0.2",
+    "+0.3 press q 0.2   # " + "a comment longer than the script's reader has room for at once, " * 12,
 )
-# and eight lines it cannot read, each left out with a line that says why
-KEYS_REFUSED = ("12 jump space", "soon press space", "5 press nokey", "5 mouse 3", "5 press space 0", "2.5r tap up",
-                "5 wheel sideways", "7")
+# and the lines it cannot read, each left out with a line that says why
+KEYS_REFUSED = ("12 jump space", "soon press space", "5 press nokey", "5 mouse 3", "5 mouse nan 0", "5 press space 0",
+                "2.5r tap up", "5 wheel sideways", "7")
 
 
 def keys_scripts():

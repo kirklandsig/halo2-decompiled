@@ -5,49 +5,47 @@
 
 #include "output.h"
 
-/* What an output gives the queue. play is called on the queue's own thread
-   with at most sound_host_period frames (each of sound_output_channels()
-   samples, in output.h's order) and may wait for the host; it
-   returns 1 when the host took every frame, 0 on a failure that ends the
-   output. finish is called once for each open: with played set it first
-   lets the host play what it holds, then it releases the host. reserve is the
-   most frames the host keeps ahead of what it plays: a queue that had
-   nothing to give for longer than that has let the host run dry. A nonzero
-   held (the same number) has the queue count that as an underrun itself;
-   with held zero the output counts its own (sound_host_underrun). holding,
-   when the output has it, tells on the queue's thread how many frames the
-   host has taken and not played yet (sound_host_unknown when it cannot
-   say); the queue then follows the device's own clock with it (in
-   host_output.c). All are called on the queue's thread. */
+/* What an output gives the queue, which calls all of it on its own thread. */
 struct sound_host {
     const char *name;
+    /* Hands at most sound_host_period frames to the host, each of
+       sound_output_channels() samples in output.h's order, and may wait for it.
+       1 when the host took every frame, 0 when it failed: the queue then closes
+       the output, and opens it again where it can be. */
     int (*play)(const int16_t *samples, unsigned frames);
+    /* Releases the host, once for each open. With PLAYED set it first lets the
+       host play what it holds. */
     void (*finish)(int played);
+    /* Zero for an output that counts its own underruns (sound_host_underrun).
+       Otherwise the same as RESERVE, and the queue counts them. */
     unsigned held;
+    /* The most frames the host keeps ahead of what it plays: a queue with
+       nothing to give for longer than that has let the host run dry. */
     unsigned reserve;
+    /* How many frames the host has taken and not played yet, or
+       sound_host_unknown. The queue follows the card's own clock with it
+       (clock_follow.h). NULL for an output that never knows. */
     unsigned (*holding)(void);
 };
 #define sound_host_unknown (~0u)
 
-/* Ten milliseconds: the most one host write takes. A hundred: the buffer
-   the server's and the kernel library's outputs ask their hosts for (the
-   server's target fill, the library's latency), as the wave output's ten
-   blocks of ten. That is the default queue's whole lead: what waits in the
-   queue does not help while the thread that hands it on is held up, and a
-   sound is heard as soon as with less in the host's part of the lead. On a
-   PC whose processors all draw, that thread was held up for 50 to 145 ms
-   now and then. */
+/* PERIOD, 10 ms, is the most one write to a host takes. RESERVE, 100 ms, is the
+   buffer that each output asks its host for. That is as much as the default
+   queue keeps ahead in all, so that almost all of it lies with the host: what
+   still waits in the queue does not help while the thread that hands it on is
+   held up, which on a PC whose processors all draw is 50 to 145 ms now and
+   then. */
 enum { sound_host_period = sound_output_rate / 100, sound_host_reserve = sound_output_rate / 10 };
 
-/* Makes a call into a host's library on the queue's thread, with NAME, and
-   waits for it, five seconds at most: 1 when it came back. A library can
-   wait for ever for a server that does not answer; the game then goes on
-   (0) with LATER, a queue for frames of so many CHANNELS: silence until the
-   call comes back and has started an output, which then plays from it (once
-   it has been opened again, with those channels), or has started none,
-   which ends the queue at the mixer's next write. LATER is NULL when no
-   call was made: the thread is still in one a device before was closed
-   under, and until that comes back no output starts. */
+/* Calls FUNCTION with NAME on the queue's thread, for whatever goes into a
+   host's library, and waits five seconds at most: 1 when it came back.
+   A library can wait for ever for a server that does not answer. The game then
+   goes on (0), with a queue in LATER for frames of so many CHANNELS, and hears
+   nothing. When the call does come back and has started an output, that is
+   opened once more, with those channels, and plays from this queue; when it has
+   started none, the mixer's next write ends the queue.
+   LATER is NULL when the call could not be made: the thread is still in the
+   call of an earlier device, and no output starts until it is back. */
 int sound_host_call(void (*function)(const char *name), const char *name, unsigned channels,
                     const struct sound_sink **later);
 

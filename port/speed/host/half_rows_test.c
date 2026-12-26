@@ -1,23 +1,28 @@
-/* port/speed/host/half_rows_test.c: the setting that works out every second
-   row of a scene, a host C test of port/speed/test.py's. It takes
-   graphics_raster.c in whole, to turn the setting on and off.
+/* port/speed/host/half_rows_test.c: the setting that works out every second row
+   of a scene, or every second column of those too (HALO2_PORT_RASTER_HALF). A
+   host C test of port/speed/test.py's. It takes graphics_raster.c in whole, to
+   turn the setting on and off.
 
-   Random draws of a few triangles on a target of 400 rows (rectangles,
-   slivers, meshes of small ones; with the depth test on or off, the stencil's
-   operations, a blend, an alpha test, a mask of channels), each made twice on
-   the same memory, whose rows are alike two by two: with the setting off, then
-   on. With it on a draw with a depth test must leave the even rows as the
-   first one does, the colour, the depth and the stencil, and every odd row as
-   the even one above it; any other draw must leave every row as the first one
-   does. The draws are queued, a group with the setting off and then the same
-   with it on. Argument 2, "whole": the form run is one the setting does not
-   reach, so every draw is the first one's. "count": the form run draws at
-   once, so each draw's answer is its count of pixels, which must be twice that
-   of the draw with the setting off through a stipple pattern that lets the
-   even rows alone through. "columns", alone or after one of these: the
-   setting's second value: the even columns of the even rows as the first draw
-   leaves them, each pixel the same in two columns of two rows, and a count
-   four times that of the pixels of even columns and rows.
+   Each random draw is made twice on the same memory, whose rows are alike two
+   by two: with the setting off, then on. The draws are a few triangles on a
+   target of 400 rows, the least the setting works on. They are queued: a group
+   with the setting off, then the same group with it on.
+
+   With it on, a draw with a depth test must leave the even rows as the first
+   one does, colour, depth and stencil, and every odd row as the even one above
+   it. Any other draw must leave every row as the first one does.
+
+   Argument 1: how many draws. Behind it, one of
+     whole    for a run whose other settings ask for a form of drawing that this
+              one does not reach: every draw must be the first one's
+     count    for a run without the queue, where each draw gives its count of
+              pixels at once. It must be twice the count of the draw with the
+              setting off through a stipple pattern that lets the even rows
+              alone through
+   and, alone or last,
+     columns  the setting's second value. The even columns of the even rows are
+              the first draw's, each pixel stands in two columns of two rows, and
+              a count is four times that of the even columns of the even rows
 
    Prints "half_rows: <draws> draws, <of them> with every second row, <pixels>
    pixels written, <wrong> wrong". */
@@ -41,9 +46,9 @@ struct test_memory
 static struct test_memory test_memories[TEST_WAITING];
 static DWORD test_other[2][TEST_WORDS];
 static unsigned long long test_wrong, test_written, test_halves, test_counted;
-static int test_count_too;   /* the draws' counts are compared as well */
-static int test_whole;   /* a form the setting does not reach */
-static int test_value = 1;   /* the setting's value: 2, every second column too */
+static int test_count_too;      /* "count": the draws' counts are compared as well */
+static int test_whole;          /* "whole": a form the setting does not reach */
+static int test_value = 1;      /* the setting's value: 2 with "columns" */
 
 /* the memory M with the setting on against the draw with it off */
 static void test_compare(struct test_memory const *m)
@@ -74,6 +79,8 @@ static void test_again(struct test_memory const *m)
 	test_plain = m->plain;
 }
 
+/* the stipple pattern that lets through what the setting works out: the even
+   rows, or their even columns (the top bit is column 0) */
 static DWORD test_rows[32];
 
 int main(int argc, char **argv)
@@ -102,6 +109,7 @@ int main(int argc, char **argv)
 			m->plain = test_plain;
 			for (w = 0; w < TEST_WORDS; w++)
 			{
+				/* (the word that this one must be like) */
 				unsigned above = w / TEST_WIDTH % 2 ? w - TEST_WIDTH : w;
 				if (test_value == 2)
 					above -= above & 1;

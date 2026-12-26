@@ -1,16 +1,14 @@
-/* port/window/window_draw.c: where a frame's picture lies in the window, and
-   the frame drawn there by the processor. How large the window is and when a
-   frame is shown is window.c's; the ways of making a window ask here for the
-   picture's place, and draw through port_window_draw where the system or the
-   graphics card does not (window_backend.h).
+/* port/window/window_draw.c: where a frame's picture lies in the window, and the
+   frame drawn there by the processor. The backends ask here for the picture's place,
+   and draw through port_window_draw where the system or the graphics card does not
+   (window_backend.h).
 
-   The picture is the largest of the frame's shape that the window's inside
-   holds, or of a shape a third wider with HALO2_PORT_WIDESCREEN=1, with which
-   the game draws for a wide screen (port/runtime/console.c). It is centred,
-   with black bars round it. HALO2_PORT_WINDOW_FIT=whole takes the largest whole
-   multiple of the frame instead. HALO2_PORT_WINDOW_FILTER says how a picture
-   that is no whole multiple of the frame is made from it (docs/picture.md, "Sharp or
-   smooth pixels"). */
+   The picture is the largest of the frame's shape that the window's inside holds, or
+   of a shape a third wider with HALO2_PORT_WIDESCREEN=1, with which the game draws for
+   a wide screen (port/runtime/console.c). It is centred, with black bars round it.
+   HALO2_PORT_WINDOW_FIT=whole takes the largest whole multiple of the frame instead.
+   HALO2_PORT_WINDOW_FILTER says how a picture that is no whole multiple of the frame is
+   made from it (docs/picture.md, "Sharp or smooth pixels"). */
 
 #include <stdlib.h>
 #include <string.h>
@@ -192,15 +190,15 @@ struct port_window_tap
 	unsigned first, second, weight;
 };
 
-/* the taps of an axis: count picture pixels from size frame pixels, each
-   frame pixel first repeated factor times (sharp; 1 for linear). A
-   picture pixel's centre i + 1/2 falls at (i + 1/2) * size * factor /
-   count in the magnified frame, whose pixels' centres are at j + 1/2: it
-   is blended from the two magnified pixels whose centres are either side
-   of it, by its distance from each (the place rounded to a 256th of a
-   magnified pixel); before the first centre and after the last, the edge
-   pixel alone. The magnified pixel j is the frame's j / factor. The sums
-   need 64 bits (a picture of 16384 from a magnified frame of 16384) */
+/* The taps of an axis: COUNT picture pixels from SIZE frame pixels.
+
+   Each frame pixel is first repeated FACTOR times (sharp; 1 for linear), so the magnified
+   pixel j is the frame's j / FACTOR. The centre of picture pixel i falls at
+   (i + 1/2) * SIZE * FACTOR / COUNT in the magnified frame, where the centres lie at j + 1/2.
+   The pixel is blended from the two whose centres are either side of it, by its distance from
+   each in 256ths. Before the first centre and after the last it is the edge pixel alone.
+
+   The sums need 64 bits (a picture of 16384 from a magnified frame of 16384) */
 static void port_window_taps(unsigned size, unsigned factor, unsigned count, struct port_window_tap *taps)
 {
 	unsigned long long magnified = (unsigned long long)size * factor;
@@ -222,23 +220,24 @@ static void port_window_taps(unsigned size, unsigned factor, unsigned count, str
 	}
 }
 
-/* the blended drawing's tables, kept from one frame to the next while
-   the sizes stay: the columns' and rows' taps (each made for a size, a
-   factor and a count), and two lines of a frame row blended across, each
-   tagged with the frame row it holds during one drawing. A line holds two
-   words a picture pixel: blue and red at 256 times their value (0 to
-   65280) in the low and high halves of the first, green so in the second;
-   blue and red are blended together in one word, as neither half can
-   reach the other */
+/* the blended drawing's tables, kept from one frame to the next */
 static struct
 {
+	/* the columns' and the rows' taps, the room for each, and the size, factor and count
+	   they were made for */
 	struct port_window_tap *columns, *rows;
 	unsigned column_room, row_room;
 	unsigned column_made[3], row_made[3];
+	/* two of the frame's rows, blended across to the picture's width, and which rows they are
+	   (within one drawing). Each has two words a picture pixel: blue and red in the low and
+	   the high half of the first, green in the second, all at 256 times their value (0 to
+	   65280). So blue and red are blended in one go, as neither half can reach the other */
 	unsigned *lines[2];
 	unsigned line_room, line_row[2];
 } port_window_smooth;
 
+/* an axis's taps, made again where the sizes are not those of the last frame; NULL when there
+   is no memory for them */
 static const struct port_window_tap *port_window_smooth_taps(struct port_window_tap **taps, unsigned *room,
 	unsigned made[3], unsigned size, unsigned factor, unsigned count)
 {
@@ -259,8 +258,8 @@ static const struct port_window_tap *port_window_smooth_taps(struct port_window_
 	return *taps;
 }
 
-/* the frame's row blended across into one of the two lines (the one that
-   does not hold the row keep, which the drawing still needs) */
+/* the frame's row blended across: the line that holds it already, or one of the two filled
+   with it now, not the one with the row KEEP, which the drawing still needs */
 static const unsigned *port_window_smooth_line(const unsigned char *pixels, unsigned pitch, unsigned row,
 	unsigned keep, unsigned across)
 {
@@ -316,7 +315,8 @@ static int port_window_smooth_room(unsigned across)
 /* a row of the picture from the two lines it lies between, the lower one's
    weight in 256ths (0: the upper one alone). Each colour is rounded to its
    byte */
-static void port_window_smooth_row(unsigned *to, const unsigned *upper, const unsigned *lower, unsigned weight, unsigned across)
+static void port_window_smooth_row(unsigned *to, const unsigned *upper, const unsigned *lower, unsigned weight,
+	unsigned across)
 {
 	const unsigned other = 256 - weight;
 	unsigned x;
@@ -337,10 +337,9 @@ static void port_window_smooth_row(unsigned *to, const unsigned *upper, const un
 		}
 }
 
-/* the picture blended (port_window_smoothing's linear or sharp, with its
-   factors) into the area, the bars black: each picture row from the two
-   frame rows its taps name, each blended across once per drawing. 0 when
-   the tables cannot be had (the nearest pixel then draws) */
+/* the picture blended into the area (port_window_smoothing's linear or sharp, with its
+   factors), the bars black: each picture row from the two frame rows its tap names. 0 when
+   there is no memory for the tables (the nearest pixel then draws) */
 static int port_window_draw_smooth(unsigned char *area, size_t area_pitch, const unsigned char *pixels,
 	unsigned width, unsigned height, unsigned pitch, const struct port_window_picture *picture, unsigned factor_x,
 	unsigned factor_y)
@@ -379,10 +378,9 @@ static int port_window_draw_smooth(unsigned char *area, size_t area_pitch, const
 
 /* ---- drawing by the nearest pixel ---- */
 
-/* each column of the picture: the byte offset of its frame pixel in a
-   row (kept from one frame to the next while the sizes stay). The sizes
-   are at most 8192 frame pixels and 16384 picture pixels, so the sums
-   stay within 32 bits */
+/* The byte offset in a frame's row of each picture column's pixel, kept from one frame to the
+   next while the sizes stay; NULL when there is no memory for them. The sums stay within 32
+   bits: a frame has 8192 pixels across at most, and a picture 16384 */
 static const unsigned *port_window_columns(unsigned frame_width, unsigned picture_width)
 {
 	static unsigned *columns;
@@ -435,12 +433,12 @@ static void port_window_repeat(unsigned *to, const unsigned char *from, unsigned
 void port_window_draw(unsigned char *area, size_t area_pitch, const unsigned char *pixels, unsigned width,
 	unsigned height, unsigned pitch, const struct port_window_picture *picture)
 {
-	/* the picture's numbers in locals: the stores below could otherwise
-	   be taken to change them */
+	/* the picture's numbers in locals: the compiler could otherwise take the stores below to
+	   change them */
 	const unsigned area_width = picture->area_width, area_height = picture->area_height;
 	const unsigned left = picture->x, top = picture->y, across = picture->width, down = picture->height;
-	/* a whole factor across (the window's first size, and any whole multiple):
-	   each frame pixel repeated; otherwise by the table of columns */
+	/* a whole factor across, as at the window's first size: each frame pixel is repeated.
+	   Otherwise the table of columns names them */
 	const unsigned factor = width && across % width == 0 ? across / width : 0;
 	const unsigned *columns;
 	unsigned y, x, last = 0, factor_x, factor_y;
@@ -459,8 +457,7 @@ void port_window_draw(unsigned char *area, size_t area_pitch, const unsigned cha
 			port_window_black(row, area_width);
 			continue;
 		}
-		/* the frame's row nearest this row's centre; a row the same as the
-		   last one is copied */
+		/* the frame's row nearest this row's centre. The same as the last one: that is copied */
 		source = ((2 * (y - top) + 1) * height) / (2 * down);
 		if (any && source == last)
 		{
