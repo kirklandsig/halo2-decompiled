@@ -5,7 +5,10 @@
 #include "base_definitions.h"
 #include "sound_dsp_fixed_point.h"
 
-#define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
+enum
+{
+	k_fixed24_modulus = 0x1000000
+};
 
 const real g_sound_dsp_fixed24_negative_scale = -8388608.0f;
 const real g_sound_dsp_fixed24_positive_scale = 8388607.0f;
@@ -47,22 +50,22 @@ PRIVATE __forceinline double sound_dsp_scale_positive_fraction(real fraction)
 // value too small for one step gives 0x1000000, as in the original. The jump into the first branch matches
 // the original's code.
 // @retail 0x2221d0
-long sound_dsp_encode_fixed24(real value)
+long sound_dsp_encode_fixed24(real fraction)
 {
-	if (value < -1.0f)
+	if (fraction < -1.0f)
 	{
-		value = -1.0f;
+		fraction = -1.0f;
 encode_negative:
-		return 0x1000000 - (long)sound_dsp_scale_negative_fraction(value);
+		return k_fixed24_modulus - (long)sound_dsp_scale_negative_fraction(fraction);
 	}
-	if (value > 1.0f)
+	if (fraction > 1.0f)
 	{
-		value = 1.0f;
-		return (long)sound_dsp_scale_positive_fraction(value);
+		fraction = 1.0f;
+		return (long)sound_dsp_scale_positive_fraction(fraction);
 	}
-	if (value >= 0.0f)
+	if (fraction >= 0.0f)
 	{
-		return (long)sound_dsp_scale_positive_fraction(value);
+		return (long)sound_dsp_scale_positive_fraction(fraction);
 	}
 	goto encode_negative;
 }

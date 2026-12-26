@@ -5,7 +5,8 @@
 
 struct s_sound_definition;
 
-/* Returns and clears the pending choice saved by sound_playbacks_assign_voices when the data was late. */
-short __fastcall sound_pitch_range_next_permutation(short set_index, s_sound_definition const *definition);
+/* Returns and clears the pending choice saved by sound_playbacks_assign_voices when the data was late.
+   Otherwise draws an unused permutation. */
+short __fastcall sound_pitch_range_next_permutation(short pitch_range_index, s_sound_definition const *definition);
 
 #endif

@@ -10,10 +10,10 @@
 #include <stddef.h>
 #include "game_state_memory.h"
 #include "crc.h"
-#include "globals.h"
 #include "sound_mixbins.h"
 #include "sound_class_definitions.h"
 #include "sound_driver.h"
+#include "sound_playback.h"
 #include <math.h>
 #include "sound_driver_voices_and_fades.h"
 
@@ -22,10 +22,18 @@ enum
 	k_silent_volume = -6400,	/* -64 decibels, in hundredths */
 	k_minimum_volume = -10000,
 	k_3d_buffer_mixbin_count = 5,
-	k_submix_mixbin_count = 6
+	k_submix_mixbin_count = 6,
+	k_impulse_bits_per_sample = 8,
+	k_impulse_alignment_mask = 3,
+	k_default_filter_cutoff_hz = 8000
 };
 
-/* the wave format with natural alignment; the library's own structure is packed */
+#define k_volume_units_per_decade 2000.0f
+#define k_occlusion_low_frequency_ratio 0.25f
+#define k_voice_position_threshold 0.05f
+#define k_voice_attenuation_threshold 0.001f
+
+// Use natural alignment here but clear only the bytes of the packed device format.
 struct s_wave_format
 {
 	word format_tag;
@@ -44,14 +52,14 @@ struct s_mixbin_list
 	DSMIXBINVOLUMEPAIR pairs[k_maximum_mixbin_pairs];
 };
 
-/* The first four volumes are linear gains from 0 to 1 and the fourth is unused.
+/* The driver stores all four linear gains but applies only the first three.
    The filter has a cutoff in hertz and a gain in decibels. */
 struct s_sound_driver_volumes
 {
 	real direct_gain;
 	real direct_hf_gain;
 	real reverb_gain;
-	real volume_d;
+	real fourth_gain;
 	long filter_cutoff;
 	real filter_gain;
 };
@@ -60,10 +68,8 @@ s_sound_effect_parameters g_sound_driver_effect_parameters =
 {
 	true, {0, 0, 0},
 	0, 0, 0, 0,
-	0.0f, 0, 0.0f, 0, 0.25f, 8000, 0.0f
+	0.0f, 0, 0.0f, 0, k_occlusion_low_frequency_ratio, k_default_filter_cutoff_hz, 0.0f
 };
-
-#define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
 /* a gain from 0 to 1 as a volume in hundredths of decibels, from k_silent_volume to 0 */
 PRIVATE inline long sound_gain_to_volume(real gain)
@@ -76,7 +82,7 @@ PRIVATE inline long sound_gain_to_volume(real gain)
 	}
 	else
 	{
-		volume = (long)(log10(gain) * 2000.0f);
+		volume = (long)(log10(gain) * k_volume_units_per_decade);
 		if (volume < k_silent_volume)
 			volume = k_silent_volume;
 		else if (volume > 0)
@@ -129,7 +135,7 @@ PRIVATE __forceinline void sound_driver_create_silent_loop(long one, long zero, 
 	format.samples_per_second = k_sound_driver_impulse_buffer_size;
 	format.average_bytes_per_second = k_sound_driver_impulse_buffer_size;
 	format.block_align = (word)one;
-	format.bits_per_sample = 8;
+	format.bits_per_sample = k_impulse_bits_per_sample;
 	format.extra_size = (word)zero;
 
 	description.dwSize = sizeof(description);
@@ -144,8 +150,9 @@ PRIVATE __forceinline void sound_driver_create_silent_loop(long one, long zero, 
 
 	DirectSoundCreateBuffer(&description, &buffer);
 
+	// The static pool includes alignment padding in its allocation checksum.
 	top = (byte *)g_game_state_block.base + g_game_state_block.size;
-	memory = (byte *)(((dword)top + 3) & ~3);
+	memory = (byte *)(((dword)top + k_impulse_alignment_mask) & ~k_impulse_alignment_mask);
 	aligned_size = (memory - top) + k_sound_driver_impulse_buffer_size;
 	g_game_state_block.size += aligned_size;
 	crc32_add_bytes(&g_game_state_block.checksum, &aligned_size, sizeof(aligned_size));
@@ -162,8 +169,7 @@ PRIVATE __forceinline void sound_driver_create_silent_loop(long one, long zero, 
 // Creates the buffer of one impulse output. It stays silent until sound_driver_trigger_impulse writes a curve
 // into it and turns its volume up.
 // @retail 0x221490
-void sound_driver_create_impulse_buffer(
-	LPDIRECTSOUNDBUFFER *buffer_reference)
+void sound_driver_create_impulse_buffer(LPDIRECTSOUNDBUFFER *buffer_reference)
 {
 	sound_driver_create_silent_loop(1, 0, buffer_reference);
 }
@@ -178,7 +184,7 @@ void s_mixbin_settings::set_on_stream(
 {
 	DSMIXBINS out_mixbins;
 	DSMIXBINVOLUMEPAIR out_pairs[k_maximum_mixbin_pairs];
-	long values[k_mixbin_count];
+	long first_volume[k_mixbin_count];
 	dword changed_mask;
 	dword seen_mask;
 	bool changed;
@@ -198,6 +204,7 @@ void s_mixbin_settings::set_on_stream(
 		DSMIXBINVOLUMEPAIR *list_pairs = list->pairs;
 		changed = false;
 
+		// Check for routing changes or duplicate bins that need a full update.
 		for (i = 0; i < count; i++)
 		{
 			long mixbin = pairs[i].dwMixBin;
@@ -212,7 +219,7 @@ void s_mixbin_settings::set_on_stream(
 				bit = 1 << mixbin;
 				if (seen_mask & bit)
 				{
-					if (pairs[i].lVolume != values[i])
+					if (pairs[i].lVolume != first_volume[i])
 						goto set_all;
 					if (changed_mask & bit)
 						goto set_all;
@@ -221,13 +228,14 @@ void s_mixbin_settings::set_on_stream(
 				changed = true;
 			}
 
+			// Send each bin only once in a volume update.
 			bit = 1 << mixbin;
 			if (!(seen_mask & bit))
 			{
 				out_pairs[out_mixbins.dwMixBinCount].lVolume = volume;
 				seen_mask |= bit;
 				out_pairs[out_mixbins.dwMixBinCount].dwMixBin = mixbin;
-				values[mixbin] = volume;
+				first_volume[mixbin] = volume;
 				out_mixbins.dwMixBinCount++;
 			}
 		}
@@ -242,7 +250,7 @@ set_all:
 }
 
 /* The same for a buffer. A difference sets a flag here instead of jumping to the last call, to match the
-   original's code. */
+   original's code. The duplicate check also reads first_volume by list position. */
 // @retail 0x2216f0
 void s_mixbin_settings::set_on_buffer(
 	s_mixbin_list *list,
@@ -250,7 +258,7 @@ void s_mixbin_settings::set_on_buffer(
 {
 	DSMIXBINS out_mixbins;
 	DSMIXBINVOLUMEPAIR out_pairs[k_maximum_mixbin_pairs];
-	long values[k_mixbin_count];
+	long first_volume[k_mixbin_count];
 	dword changed_mask;
 	dword seen_mask;
 	bool changed;
@@ -269,6 +277,7 @@ void s_mixbin_settings::set_on_buffer(
 		DSMIXBINVOLUMEPAIR *list_pairs = list->pairs;
 		changed = false;
 
+		// Check for routing changes or duplicate bins that need a full update.
 		for (i = 0; i < count; i++)
 		{
 			long mixbin = pairs[i].dwMixBin;
@@ -286,7 +295,7 @@ void s_mixbin_settings::set_on_buffer(
 				bit = 1 << mixbin;
 				if (seen_mask & bit)
 				{
-					if (pairs[i].lVolume != values[i] || (changed_mask & bit))
+					if (pairs[i].lVolume != first_volume[i] || (changed_mask & bit))
 					{
 						set_all = true;
 						break;
@@ -296,13 +305,14 @@ void s_mixbin_settings::set_on_buffer(
 				changed = true;
 			}
 
+			// Send each bin only once in a volume update.
 			bit = 1 << mixbin;
 			if (!(seen_mask & bit))
 			{
 				out_pairs[out_mixbins.dwMixBinCount].lVolume = volume;
 				seen_mask |= bit;
 				out_pairs[out_mixbins.dwMixBinCount].dwMixBin = mixbin;
-				values[mixbin] = volume;
+				first_volume[mixbin] = volume;
 				out_mixbins.dwMixBinCount++;
 			}
 		}
@@ -318,7 +328,8 @@ void s_mixbin_settings::set_on_buffer(
 // @retail 0x221850
 void sound_class_fades_initialize(void)
 {
-	g_sound_class_fades = (s_sound_class_fade *)game_state_reserve_block("", "", k_sound_class_count * sizeof(s_sound_class_fade));
+	g_sound_class_fades = (s_sound_class_fade *)
+		game_state_reserve_block("", "", k_sound_class_count * sizeof(s_sound_class_fade));
 	memset(g_sound_class_fades, 0, k_sound_class_count * sizeof(s_sound_class_fade));
 }
 
@@ -349,11 +360,10 @@ void sound_class_fades_dispose(void)
 	g_sound_class_fades = NULL;
 }
 
-// Moves the level of each class toward its target; delta is the time passed in seconds. One variable holds
+// Moves the level of each class toward its target over the elapsed seconds. One variable holds
 // both the fraction of the step and the time left. Written this way to match the original's code.
 // @retail 0x221900
-void sound_class_fades_update(
-	real delta)
+void sound_class_fades_update(real delta)
 {
 	long i;
 
@@ -387,7 +397,7 @@ void sound_class_fades_update(
 // @retail 0x221980
 void __stdcall sound_classes_fade_by_name(
 	char const *name,
-	long value_bits,
+	long target_bits,
 	real time)
 {
 	char const *search_text = name;
@@ -395,20 +405,21 @@ void __stdcall sound_classes_fade_by_name(
 
 	for (i = 0; i < k_sound_class_count; i++)
 	{
-		if (*g_sound_driver_category_labels_table[i] && strstr(g_sound_driver_category_labels_table[i], search_text))
+		if (*g_sound_driver_category_labels_table[i] &&
+			strstr(g_sound_driver_category_labels_table[i], search_text))
 		{
 			s_sound_class_fade *fade = &g_sound_class_fades[i];
 			/* The level goes through the storage of name to match the original's code. */
-			*(long volatile *)&name = value_bits;
-			real value = *(real *)&name;
+			*(long volatile *)&name = target_bits;
+			real target_db = *(real *)&name;
 			dword target;
 
-			if (value < -64.0f)
+			if (target_db < k_sound_silence_db)
 				target = k_sound_silence_bits;
-			else if (value > 0.0f)
+			else if (target_db > 0.0f)
 				target = 0;
 			else
-				target = value_bits;
+				target = target_bits;
 
 			fade->target = s_decibels(target);
 			fade->time = time < 0.0f ? 0.0f : time;
@@ -434,14 +445,14 @@ PRIVATE inline void set_fade_flag(
 // @retail 0x221a20
 void sound_classes_set_ducking(
 	char const *name,
-	bool set)
+	bool enable_ducking)
 {
 	short i;
 
 	for (i = 0; i < k_sound_class_count; ++i)
 	{
 		if (*g_sound_driver_category_labels_table[i] && strstr(g_sound_driver_category_labels_table[i], name))
-			set_fade_flag(g_sound_class_fades[i], !set);
+			set_fade_flag(g_sound_class_fades[i], !enable_ducking);
 	}
 }
 
@@ -454,8 +465,7 @@ void (__stdcall *const g_sound_fade_callbacks[])(char const *, long, real) =
 // Creates the 3D buffer of a standard voice, into which its stream plays. It goes to the speakers and the
 // reverb. The device's own rolloff and Doppler effect are switched off.
 // @retail 0x220a70
-bool sound_driver_voice_create_buffer(
-	long voice_index)
+bool sound_driver_voice_create_buffer(long voice_index)
 {
 	bool result = false;
 	s_sound_driver_voice *voice = &SOUND_DRIVER_GLOBALS->voices[voice_index];
@@ -512,13 +522,15 @@ short sound_driver_voice_new(
 	s_sound_driver_globals *globals = SOUND_DRIVER_GLOBALS;
 	short voice_index = globals->voice_count;
 
+	// Reserve a voice before creating either buffer. Only failure of the 3D buffer releases it.
 	if (voice_index < k_sound_driver_voice_count)
 	{
 		globals->voice_count = voice_index + 1;
-		bool three_d = flags & _sound_driver_new_voice_3d_flag;
-		bool play = (flags & _sound_driver_new_voice_plays_flag) != 0;
+		bool create_3d_buffer = flags & _sound_driver_new_voice_3d_flag;
+		bool start_3d_buffer = (flags & _sound_driver_new_voice_plays_flag) != 0;
 		s_sound_driver_voice &voice = globals->voices[voice_index];
-		/* the submix, which plays what comes into the mix bin on the direct speakers */
+
+		// Route the input bin to the six direct speaker bins.
 		DSMIXBINVOLUMEPAIR pairs[k_submix_mixbin_count];
 		DSMIXBINS mixbins;
 
@@ -552,15 +564,16 @@ short sound_driver_voice_new(
 			}
 		}
 		result = voice_index;
-		/* the 3D buffer, which places the same mix bin in the world */
-		if (three_d)
+
+		// The optional 3D buffer places the same input in the world and feeds the reverb.
+		if (create_3d_buffer)
 		{
 			DSMIXBINVOLUMEPAIR buffer_pairs[k_3d_buffer_mixbin_count];
 			DSBUFFERDESC buffer_description;
 			memset(&buffer_description, 0, sizeof(buffer_description));
 
 			buffer_description.dwSize = sizeof(buffer_description);
-			buffer_description.dwFlags = (play ? DSBCAPS_FXIN2 : DSBCAPS_FXIN) | DSBCAPS_CTRL3D;
+			buffer_description.dwFlags = (start_3d_buffer ? DSBCAPS_FXIN2 : DSBCAPS_FXIN) | DSBCAPS_CTRL3D;
 			buffer_description.dwInputMixBin = input_mixbin;
 			LPDIRECTSOUND direct_sound = SOUND_DRIVER_GLOBALS->direct_sound;
 			if (SUCCEEDED(IDirectSound_CreateSoundBuffer(direct_sound, &buffer_description, &voice.buffer, NULL)))
@@ -581,12 +594,13 @@ short sound_driver_voice_new(
 				voice.input_mixbin = input_mixbin;
 				IDirectSoundBuffer_SetMaxDistance(voice.buffer, FLT_MAX, DS3D_DEFERRED);
 				IDirectSoundBuffer_SetMinDistance(voice.buffer, FLT_MAX, DS3D_DEFERRED);
-				if (play)
+				if (start_3d_buffer)
 					IDirectSoundBuffer_Play(voice.buffer, 0, 0, 0);
 			}
 			else
 			{
 				result = NONE;
+				// Keep the second lookup after the device call for the original compiler.
 				SOUND_DRIVER_GLOBALS->voice_count--;
 			}
 		}
@@ -601,30 +615,33 @@ short sound_driver_voice_new(
 // Stores the volumes the game sets, limited to 0 to 1, hands them to the effects processor with the next
 // sound_driver_end_frame and marks every voice, so that its next update sends everything.
 // @retail 0x220fd0
-void sound_driver_set_volumes(
-	s_sound_driver_volumes const *volumes)
+void sound_driver_set_volumes(s_sound_driver_volumes const *volumes)
 {
 	s_sound_driver_globals *globals;
 	long volume;
 	long i;
 
-	(globals = SOUND_DRIVER_GLOBALS)->direct_gain = PIN(volumes->direct_gain, 0.0f, 1.0f);
-	globals->direct_hf_gain = PIN(volumes->direct_hf_gain, 0.0f, 1.0f);
-	globals->reverb_gain = PIN(volumes->reverb_gain, 0.0f, 1.0f);
-	globals->volume_d = PIN(volumes->volume_d, 0.0f, 1.0f);
+	(globals = SOUND_DRIVER_GLOBALS)->direct_gain = CLAMP_TO_RANGE(volumes->direct_gain, 0.0f, 1.0f);
+	globals->direct_hf_gain = CLAMP_TO_RANGE(volumes->direct_hf_gain, 0.0f, 1.0f);
+	globals->reverb_gain = CLAMP_TO_RANGE(volumes->reverb_gain, 0.0f, 1.0f);
+	globals->volume_d = CLAMP_TO_RANGE(volumes->fourth_gain, 0.0f, 1.0f);
 	globals->filter_cutoff = volumes->filter_cutoff;
 	globals->filter_gain = volumes->filter_gain;
+
+	// Effect sends take device volumes in hundredths of a decibel.
 	g_sound_driver_effect_parameters.direct = sound_gain_to_volume(globals->direct_gain);
 	g_sound_driver_effect_parameters.direct_hf = sound_gain_to_volume(globals->direct_hf_gain);
 	g_sound_driver_effect_parameters.room_rolloff = 0.0f;
 	g_sound_driver_effect_parameters.obstruction_lf_ratio = 0.0f;
-	g_sound_driver_effect_parameters.occlusion_lf_ratio = 0.25f;
+	g_sound_driver_effect_parameters.occlusion_lf_ratio = k_occlusion_low_frequency_ratio;
 	volume = sound_gain_to_volume(globals->reverb_gain);
-	volume = PIN(volume, k_minimum_volume, 0);
+	volume = CLAMP_TO_RANGE(volume, k_minimum_volume, 0);
 	g_sound_driver_effect_parameters.room = volume;
 	g_sound_driver_effect_parameters.room_hf = volume;
 	g_sound_driver_effect_parameters.filter_cutoff = globals->filter_cutoff;
 	g_sound_driver_effect_parameters.filter_gain = globals->filter_gain;
+
+	// Force every voice to pick up the new mix on its next update.
 	for (i = 0; i < globals->voice_count; i++)
 		globals->voices[i].flags &= ~_sound_driver_voice_valid_flag;
 	g_sound_driver_effect_parameters.dirty = true;
@@ -633,7 +650,7 @@ void sound_driver_set_volumes(
 /* where a level lies between -64 decibels (0) and 0 decibels (1) */
 PRIVATE inline real sound_decibels_to_fraction(s_decibels decibels)
 {
-	return real_inverse_lerp_clamped(-64.0f, 0.0f, decibels.value, true);
+	return real_inverse_lerp_clamped(k_sound_silence_db, 0.0f, decibels.value, true);
 }
 
 // Sends the direct and reverb levels, the obstruction, the occlusion and the filter of a voice to its buffer.
@@ -655,14 +672,17 @@ void sound_driver_voice_environment_set(
 	parameters.lDirectHF = sound_gain_to_volume(globals->direct_hf_gain);
 	parameters.flRoomRolloffFactor = 0.0f;
 	parameters.Obstruction.flLFRatio = 0.0f;
-	parameters.Occlusion.flLFRatio = 0.25f;
+	parameters.Occlusion.flLFRatio = k_occlusion_low_frequency_ratio;
 	attenuation = sound_decibels_to_fraction(decibels);
-	long room = sound_gain_to_volume(globals->reverb_gain) - (long)(6400.0f - attenuation * 6400.0f);
-	parameters.lRoom = PIN(room, k_minimum_volume, 0);
+	long room = sound_gain_to_volume(globals->reverb_gain) -
+		(long)(k_sound_volume_range - attenuation * k_sound_volume_range);
+	parameters.lRoom = CLAMP_TO_RANGE(room, k_minimum_volume, 0);
 	parameters.lRoomHF = parameters.lRoom;
 	parameters.Obstruction.lHFLevel = sound_gain_to_volume(1.0f - voice->obstruction);
 	parameters.Occlusion.lHFLevel = sound_gain_to_volume(1.0f - voice->occlusion);
 	IDirectSoundBuffer_SetI3DL2Source(voice->buffer, &parameters, DS3D_DEFERRED);
+
+	// Use the same filter as the effect sends.
 	filter.dwMode = DSFILTER_MODE_DLS2;
 	filter.dwQCoefficient = 0;
 	filter.adwCoefficients[0] = sound_filter_frequency_coefficient((real)g_sound_driver_effect_parameters.filter_cutoff);
@@ -672,7 +692,7 @@ void sound_driver_voice_environment_set(
 	IDirectSoundBuffer_SetFilter(voice->buffer, &filter);
 }
 
-/* What the game tells about a voice. Positive rates limit the change per update. */
+// The game scales each rate by elapsed time before passing it to the driver.
 struct s_sound_driver_voice_parameters
 {
 	byte flags;	/* e_sound_driver_voice_flag */
@@ -685,18 +705,17 @@ struct s_sound_driver_voice_parameters
 	real obstruction_rate;
 };
 
-/* The flags of a voice (e_sound_driver_voice_flag). Without the valid flag, as at first and after a change of
-   the volumes, the next update sends both position and levels. */
+// Write only the listener bit, preserving the other flags in the same byte.
 struct s_sound_voice_listener_flags
 {
 	byte was_submerged : 1;
 	byte unknown_1 : 7;
 };
 
-/* a change limited to plus or minus a rate */
+// This path limits the change before adding it. Keep the inline helper for the original compiler.
 static __forceinline real sound_voice_limit_occlusion_change(real delta, real rate)
 {
-	return PIN(delta, -rate, rate);
+	return CLAMP_TO_RANGE(delta, -rate, rate);
 }
 
 // Normally a move of 0.05 world units on any axis updates position. A change of 0.001 or more in either
@@ -714,32 +733,40 @@ void sound_driver_voice_update(
 	real occlusion = parameters->occlusion;
 	real obstruction = parameters->obstruction;
 
+	// Position changes are independent of the environment update below.
 	if (force ||
-		!(fabs(parameters->position.x - voice->position.x) < 0.05f) ||
-		!(fabs(parameters->position.y - voice->position.y) < 0.05f) ||
-		!(fabs(parameters->position.z - voice->position.z) < 0.05f))
+		!(fabs(parameters->position.x - voice->position.x) < k_voice_position_threshold) ||
+		!(fabs(parameters->position.y - voice->position.y) < k_voice_position_threshold) ||
+		!(fabs(parameters->position.z - voice->position.z) < k_voice_position_threshold))
 	{
-		/* the device's y axis points up, the game's z axis */
-		IDirectSoundBuffer_SetPosition(voice->buffer, parameters->position.x, parameters->position.z, parameters->position.y, DS3D_DEFERRED);
+		// The device uses Y for height. The game uses Z.
+		IDirectSoundBuffer_SetPosition(voice->buffer,
+			parameters->position.x, parameters->position.z, parameters->position.y, DS3D_DEFERRED);
 		voice->position = parameters->position;
 	}
-	if (!force && fabs(occlusion - voice->occlusion) < 0.001f &&
-		fabs(obstruction - voice->obstruction) < 0.001f &&
+
+	// Small changes accumulate against the last levels sent to the device.
+	if (!force && fabs(occlusion - voice->occlusion) < k_voice_attenuation_threshold &&
+		fabs(obstruction - voice->obstruction) < k_voice_attenuation_threshold &&
 		(voice->flags & _sound_driver_voice_submerged_flag) == submerged)
 	{
 		goto mark_updated;
 	}
-	if (!force && (voice->flags & _sound_driver_voice_submerged_flag) == submerged && !(0.0f >= parameters->obstruction_rate))
+
+	// Apply the limits only while the listener's zone flag stays the same.
+	if (!force && (voice->flags & _sound_driver_voice_submerged_flag) == submerged &&
+		!(0.0f >= parameters->obstruction_rate))
 	{
 		real rate = parameters->obstruction_rate;
-		real *value = &voice->obstruction;
-		*value += PIN(obstruction - *value, -rate, rate);
+		real *current_obstruction = &voice->obstruction;
+		*current_obstruction += CLAMP_TO_RANGE(obstruction - *current_obstruction, -rate, rate);
 	}
 	else
 	{
 		voice->obstruction = obstruction;
 	}
-	if (!force && (voice->flags & _sound_driver_voice_submerged_flag) == submerged && !(0.0f >= parameters->occlusion_rate))
+	if (!force && (voice->flags & _sound_driver_voice_submerged_flag) == submerged &&
+		!(0.0f >= parameters->occlusion_rate))
 	{
 		voice->occlusion += sound_voice_limit_occlusion_change(occlusion - voice->occlusion, parameters->occlusion_rate);
 	}

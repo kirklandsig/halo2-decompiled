@@ -11,7 +11,7 @@ struct s_tag_data;
 
 /* The index selects buffer 0 or 1. The driver accepts mixbin values from 0 to 31 but both buffers
    feed bin 14. The data pointer and identifier both refer to the curve's tag data. The driver refills
-   the buffer only when the identifier changes. It ignores data_size, which holds the address field. */
+   the buffer only when the identifier changes. It ignores data_size, the word after the curve. */
 struct s_looping_impulse_parameters
 {
 	short index;

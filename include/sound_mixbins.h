@@ -53,7 +53,11 @@ struct s_mixbin_settings
 	void set_on_stream(s_mixbin_list *list, LPDIRECTSOUNDSTREAM stream);
 };
 
-/* Silence, -64 decibels, as the bits of a real. */
+/* The driver measures volume in hundredths of a decibel. */
+#define k_sound_silence_db -64.0f
+#define k_sound_volume_range 6400.0f
+
+/* Silence as the bits of a real. */
 #define k_sound_silence_bits 0xc2800000
 /* the same with the type that the constructor of s_decibels takes */
 #define k_sound_silence_dword 0xc2800000ul
@@ -127,9 +131,9 @@ extern s_sound_class_fade *g_sound_class_fades;
 /* A level from -64 to 0 decibels as a volume in hundredths of a decibel, -6400 to 0. */
 inline long sound_decibels_to_volume(s_decibels decibels)
 {
-	real fraction = real_inverse_lerp_clamped(-64.0f, 0.0f, decibels.value, true);
+	real fraction = real_inverse_lerp_clamped(k_sound_silence_db, 0.0f, decibels.value, true);
 
-	return (long)(fraction * 6400.0f - 6400.0f);
+	return (long)(fraction * k_sound_volume_range - k_sound_volume_range);
 }
 
 inline void sound_mixbins_initialize(s_mixbin_settings *settings)

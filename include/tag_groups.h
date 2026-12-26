@@ -19,6 +19,7 @@ enum e_tag_code
 	_tag_code_vehicle_collection = 'vehc',
 	_tag_code_damage = 'jpt!',
 	_tag_code_sound = 'snd!',
+	_tag_code_sound_scenery = 'ssce',
 	_tag_code_looping_sound = 'lsnd',
 	_tag_code_effect = 'effe',
 	_tag_code_light = 'ligh',

@@ -43,7 +43,8 @@ enum e_sound_channel_type
 enum e_sound_format
 {
 	_sound_format_packed = 1,	/* 64 samples in 36 bytes */
-	_sound_format_byte_samples = 4	/* a byte for each sample; the formats without a name have two */
+	_sound_format_byte_samples = 4,	/* a byte for each sample; the formats without a name have two */
+	k_sound_format_count
 };
 
 /* The definition of a sound, the data of its tag. sample_rate_index, type and format select from the tables
@@ -120,18 +121,46 @@ struct s_sound_rate_limit
 	long end_time;
 };
 
+/* Distance limits in world units and pitch limits in cents. */
+struct s_sound_distance_pitch_bounds
+{
+	real minimum_distance;
+	real maximum_distance;
+	byte unknown08[0x18 - 8];
+	short pitch_lower;
+	short pitch_upper;
+	byte unknown1c[0x38 - 0x1c];
+};
+CHECK_SIZE(s_sound_distance_pitch_bounds, 0x38);
+CHECK_OFFSET(s_sound_distance_pitch_bounds, pitch_lower, 0x18);
+
+struct s_sound_permutation;
+struct s_sound_chunk;
+
 /* The sound globals, with the tables that the structs above describe. */
 struct s_sound_globals_definitions_view
 {
-	byte unknown00[0xc];
+	byte unknown00[4];
+	s_sound_distance_pitch_bounds *playback_bounds;
+	byte unknown08[4];
 	s_sound_playback_parameters *playback_parameters;
 	byte unknown10[0xc];
 	s_sound_pitch_bounds *pitch_bounds;
 	byte unknown20[4];
 	s_sound_pitch_range *pitch_ranges;
-	byte unknown28[0x24];
+	byte unknown28[4];
+	s_sound_permutation *permutations;
+	byte unknown30[0x44 - 0x30];
+	s_sound_chunk *chunks;
+	byte unknown48[4];
 	s_sound_rate_limit *rate_limits;
 };
+CHECK_OFFSET(s_sound_globals_definitions_view, playback_bounds, 4);
+CHECK_OFFSET(s_sound_globals_definitions_view, playback_parameters, 0xc);
+CHECK_OFFSET(s_sound_globals_definitions_view, pitch_ranges, 0x24);
+CHECK_OFFSET(s_sound_globals_definitions_view, permutations, 0x2c);
+CHECK_OFFSET(s_sound_globals_definitions_view, chunks, 0x44);
+CHECK_OFFSET(s_sound_globals_definitions_view, rate_limits, 0x4c);
 
 #define SOUND_GLOBALS_DEFINITIONS ((s_sound_globals_definitions_view *)g_sound_globals_definition)
 
@@ -156,7 +185,6 @@ static inline long decibels_add(long a, long b)
 	return *(long *)&result;
 }
 
-struct s_sound_permutation;
 struct s_looping_playback_definition;
 
 /* The size in bytes of the first chunk_count chunks of a permutation. */
@@ -164,7 +192,7 @@ long __fastcall sound_permutation_chunks_size(long chunk_count, s_sound_permutat
 
 /* The number of bytes that play for a duration in seconds, rounded down to whole blocks. */
 long __fastcall sound_format_duration_to_bytes(
-	long encoding, long compression, long sample_rate_index, real duration);
+	long channel_type, long format, long sample_rate_index, real duration);
 
 /* The time in milliseconds that a permutation plays. The natural pitch cancels out, and a higher pitch
    makes the time longer, not shorter, as in the original; the only caller gives 0. */
@@ -175,7 +203,8 @@ real __fastcall sound_definition_permutation_duration(
 short __fastcall sound_definition_rate_limit_pitch_range(
 	long stage_index, s_sound_definition const *definition);
 
-/* Returns the first nonempty range whose playback bounds contain the pitch. */
+/* Prefers the previous range if it still fits, then the first match, then the closest natural bounds.
+   Returns NONE if all ranges are empty. */
 short __fastcall sound_definition_choose_pitch_range(
 	s_looping_playback_definition *playback_definition, short previous, real pitch);
 

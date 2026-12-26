@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include "geometry_cache.h"
+#include "layout_checks.h"
 
 /* The fields of a sound tag that lead to its animation data. The class index selects one of the sound
    classes; the animation index is NONE for a sound without animation data. */
@@ -54,13 +55,21 @@ struct s_sound_permutation_set
 	short permutation_count;
 };
 
-/* The entry index selects the permutation's s_sound_animation_entry. */
+/* The entry index selects the animation curve. Cooperative play uses the stored duration.
+   Other modes compute a duration from the byte count and playback rate. */
 struct s_sound_permutation
 {
 	byte unknown00[5];
 	char entry_index;
-	byte unknown06[0x10 - 6];
+	word cooperative_duration_ms;
+	long byte_count;
+	short first_chunk;
+	short chunk_count;
 };
+CHECK_SIZE(s_sound_permutation, 0x10);
+CHECK_OFFSET(s_sound_permutation, cooperative_duration_ms, 6);
+CHECK_OFFSET(s_sound_permutation, byte_count, 8);
+CHECK_OFFSET(s_sound_permutation, first_chunk, 0xc);
 
 struct s_sound_globals_animation_view
 {

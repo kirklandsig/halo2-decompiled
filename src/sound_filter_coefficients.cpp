@@ -2,44 +2,57 @@
 /* Converts the frequencies and gains of the sound filters to the coefficients that the sound device takes. */
 
 #include "base_definitions.h"
-#include <xtl.h>
 #include <math.h>
 #include "real_math_types.h"
 #include "sound_mixbins.h"
 
-// Converts a cutoff frequency in hertz, for output at 48000 samples per second, to the logarithm of the
-// filter's coefficient: 4096 steps for a factor of 2, as a negative 16 bit number. Above 8000 Hz the result
-// is 0, and below 30 Hz it is the lowest value, 0x8000.
+enum
+{
+	k_filter_minimum_frequency_bits = 0x8000,
+	k_filter_coefficient_mask = 0xffff
+};
+
+#define k_filter_minimum_hz 30.0f
+#define k_filter_maximum_hz 8000.0f
+#define k_device_sample_rate_hz 48000.0f
+#define k_pi 3.14159265f
+#define k_filter_steps_per_natural_log_unit 5909.2788f
+#define k_filter_maximum_gain_db 22.5f
+#define k_filter_attenuation_exponent_per_db -0.115129255f
+#define k_filter_unity_coefficient 32768.0f
+
+// The device stores the logarithm of 2 sin(pi f / sample rate) in 4096 steps per octave.
+// Below the range use the most negative 16-bit code. Above it use zero.
 // @retail 0x21e270
 long sound_filter_frequency_coefficient(real frequency)
 {
-	if (frequency < 30.0f)
+	if (frequency < k_filter_minimum_hz)
 	{
-		return 0x8000;
+		return k_filter_minimum_frequency_bits;
 	}
-	if (frequency > 8000.0f)
+	if (frequency > k_filter_maximum_hz)
 	{
 		return 0;
 	}
 
-	real cycles_per_sample = frequency / 48000.0f;
-	return real_truncate(logf(2.0f * sinf(cycles_per_sample * 3.14159265f)) * 5909.2788f) & 0xffff;
+	real cycles_per_sample = frequency / k_device_sample_rate_hz;
+	return real_truncate(logf(2.0f * sinf(cycles_per_sample * k_pi)) *
+		k_filter_steps_per_natural_log_unit) & k_filter_coefficient_mask;
 }
 
-// Converts a gain in decibels to the factor that lowers a level by as much, in steps of 1/32768. Gains above
-// 22.5 count as 22.5, and the factor is at most 0xffff, just below 2.
+// A positive gain reduces the level. The unsigned coefficient can represent factors just below two.
 // @retail 0x21e2d0
 dword sound_filter_gain_coefficient(real decibels)
 {
-	if (decibels > 22.5f)
+	if (decibels > k_filter_maximum_gain_db)
 	{
-		decibels = 22.5f;
+		decibels = k_filter_maximum_gain_db;
 	}
 
-	dword coefficient = (dword)(expf(decibels * -0.115129255f) * 32768.0f);
-	if (coefficient > 0xffff)
+	dword coefficient = (dword)(expf(decibels * k_filter_attenuation_exponent_per_db) * k_filter_unity_coefficient);
+	if (coefficient > k_filter_coefficient_mask)
 	{
-		coefficient = 0xffff;
+		coefficient = k_filter_coefficient_mask;
 	}
 	return coefficient;
 }

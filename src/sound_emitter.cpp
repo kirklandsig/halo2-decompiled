@@ -4,61 +4,64 @@
 #include "sound_emitter.h"
 #include "game_engine_defaults.h"
 #include "object_base_type.h"
+#include "tag_groups.h"
 
-/* the object casts no shadow; garbage.cpp and equipment.cpp name the bit shadowless */
 enum
 {
-	_sound_emitter_object_flag_16 = 0x10000
+	k_object_shadowless_flag = 0x10000,
+	k_scenario_sound_scenery_offset = 0xd8,
+	k_scenario_sound_scenery_palette_offset = 0xe0
 };
 
-/* The creation callback: makes the object shadowless. The last two arguments are part of the callback's form
-   and are not used. */
 // @retail 0x207b90
-bool __stdcall sound_emitter_create(long object_index, long creation_argument1, long creation_argument2)
+bool __stdcall sound_emitter_create(long object_index, long placement, long failed)
 {
 	s_sound_emitter_datum *scenery = sound_emitter_get(object_index);
 	dword *flags = &scenery->object_flags;
-	*flags |= _sound_emitter_object_flag_16;
+	*flags |= k_object_shadowless_flag;
 	return true;
 }
 
-/* The placement callback: copies the settings of the object's sounds from the scenario. */
+// The looping sound reads these settings unless it has explicit controls.
 // @retail 0x207bc0
 void __stdcall sound_emitter_place(long object_index, s_sound_emitter_placement *placement)
 {
 	s_sound_emitter_datum *scenery = sound_emitter_get(object_index);
-	scenery->sound_overrides[0] = placement->sound_overrides[0];
-	scenery->sound_overrides[1] = placement->sound_overrides[1];
-	scenery->sound_overrides[2] = placement->sound_overrides[2];
-	scenery->sound_overrides[3] = placement->sound_overrides[3];
-	scenery->sound_overrides[4] = placement->sound_overrides[4];
-	scenery->sound_overrides[5] = placement->sound_overrides[5];
-	scenery->sound_overrides[6] = placement->sound_overrides[6];
+	scenery->sound_overrides[_sound_override_distance_mode] = placement->sound_overrides[_sound_override_distance_mode];
+	scenery->sound_overrides[_sound_override_height] = placement->sound_overrides[_sound_override_height];
+	scenery->sound_overrides[_sound_override_minimum_distance] = placement->sound_overrides[_sound_override_minimum_distance];
+	scenery->sound_overrides[_sound_override_maximum_distance] = placement->sound_overrides[_sound_override_maximum_distance];
+	scenery->sound_overrides[_sound_override_inner_cone_angle] = placement->sound_overrides[_sound_override_inner_cone_angle];
+	scenery->sound_overrides[_sound_override_outer_cone_angle] = placement->sound_overrides[_sound_override_outer_cone_angle];
+	scenery->sound_overrides[_sound_override_outer_cone_gain] = placement->sound_overrides[_sound_override_outer_cone_gain];
 }
 
-/* An object type definition as the sound scenery fills it in: name, tag group, object size, the callbacks for
-   creation and placement, one empty callback, and the list of the types it is built from: object, sound
-   scenery. */
+// The sound scenery callbacks occupy the same slots as in s_object_type_definition.
 struct s_sound_emitter_type_definition
 {
 	char const *name;
 	dword group_tag;
 	short datum_size;
-	short unknown0a;
-	short unknown0c;
-	short unknown0e;
+	short scenario_datums_offset;
+	short scenario_palette_offset;
+	short scenario_datum_size;
 	void *unknown10[7];
 	bool (__stdcall *create)(long, long, long);
 	void (__stdcall *place)(long, s_sound_emitter_placement *);
 	void *unknown34[19];
 	void (__stdcall *handler80)(dword);
-	void *types[2];
+	void *type_hierarchy[2];
 	byte unknown8c[0xc8 - 0x8c];
 };
 
+CHECK_SIZE(s_sound_emitter_type_definition, 0xc8);
+CHECK_OFFSET(s_sound_emitter_type_definition, create, 0x2c);
+CHECK_OFFSET(s_sound_emitter_type_definition, type_hierarchy, 0x84);
+
 s_sound_emitter_type_definition g_object_type_sound_scenery =
 {
-	"sound_scenery", 'ssce', 0x148, 0xd8, 0xe0, 0x50,
+	"sound_scenery", _tag_code_sound_scenery, sizeof(s_sound_emitter_datum),
+	k_scenario_sound_scenery_offset, k_scenario_sound_scenery_palette_offset, sizeof(s_sound_emitter_placement),
 	{ NULL, NULL, NULL, NULL, NULL, NULL, NULL },
 	sound_emitter_create,
 	sound_emitter_place,
