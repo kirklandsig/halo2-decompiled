@@ -7,6 +7,17 @@
 #include "base_definitions.h"
 #include "bitstream.h"
 
+enum
+{
+	k_match_update_teams = 1,
+	k_match_update_round_state = 2,
+	k_match_update_game_finished = 4,
+	k_match_update_round_number = 8,
+	k_match_update_round_clock = 0x10,
+	k_match_update_field_count = 5,
+	k_match_update_mask = (1 << k_match_update_field_count) - 1
+};
+
 /* The five parts that are sent on their own, by update flag: 0 the fields about the teams, 1 the state of the
    round, 2 whether the game has finished, 3 the number of the round, 4 the round clock in seconds. The fields
    before team_indices except team_mask have a bit for each team; selectable_teams are among those of

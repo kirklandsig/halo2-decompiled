@@ -563,6 +563,11 @@ struct s_multiplayer_match_state
 	{
 		word match_size_flags;
 		byte match_size_flags_low;
+		struct
+		{
+			byte is_large_match : 1;
+			byte : 7;
+		};
 	};
 	byte unknownc12[2];
 	long engine_index;

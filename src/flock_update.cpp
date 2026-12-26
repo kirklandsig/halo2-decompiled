@@ -5,7 +5,8 @@
 #include "x87_round.h"
 #include "globals.h"
 #include "real_math_types.h"
-#include "actor_shared_records.h"
+#include "scenario_flocks.h"
+#include "layout_checks.h"
 #include "flock_update.h"
 #include "ai.h"
 #include "flock_spawning.h"
@@ -27,69 +28,58 @@ enum e_creature_controller_type
 /* A flock. active_spawn_mask has a bit for each spawn point that lies in an active cluster. */
 struct s_flock_update_state
 {
-	short field_0;
+	short salt;
 	short definition_index;
 	long first_member_index;
 	short member_count;
 	short spawn_delay_ticks;
 	bool has_activity;
-	byte field_d;
+	byte unknown0d;
 	bool can_spawn;
-	byte field_f;
+	byte unknown0f;
 	short active_spawn_mask;
-	word field_12;
-	point3f field_14;
-	real field_20;
-	short field_24;
-	byte field_26[2];
+	word nearby_player_mask;
+	point3f disturbance_position;
+	real disturbance_scale;
+	short disturbance_ticks;
+	byte unknown26[2];
 };
 
 /* The scenario gives spawn_rate in members per second. */
 struct s_flock_population_definition
 {
 	short level_section_index;
-	byte field_2[0x1a];
+	byte unknown02[0x1a];
 	real spawn_rate;
-	byte field_20[0x12];
+	byte unknown20[0x12];
 	short maximum_member_count;
-	byte field_34[0x50];
+	byte unknown34[0x50];
 };
+
+CHECK_SIZE(s_flock_update_state, 0x28);
+CHECK_SIZE(s_flock_population_definition, 0x84);
 
 struct s_scenario_flock_update_view
 {
-	byte field_0[0x350];
+	byte unknown00[0x350];
 	long flock_count;
 	s_flock_population_definition *flocks;
-};
-
-struct s_flock_member_object_view
-{
-	byte field_0[0x134];
-	long controller_type;
-	byte field_138[2];
-	short flock_member_offset;
 };
 
 /* The flock data of a member. can_steer is set while its object is active. */
 struct s_flock_member_activity
 {
-	long field_0;
-	long field_4;
-	long field_8;
+	long flock_index;
+	short destination_index;
+	byte unknown06[2];
+	long next_object_index;
 	bool is_pending_deletion;
-	byte field_d;
+	bool is_moving;
 	bool can_steer;
-	byte field_f;
+	byte unknown0f;
 	short inactive_ticks;
 };
 
-struct s_flock_member_iterator
-{
-	long next_object_index;
-	long object_index;
-};
-
-struct s_flock_object;
 bool flock_update_activity(long flock_index);
 void flock_update_nearby_players(long flock_index);
 s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator);
@@ -116,6 +106,7 @@ void flock_update(long flock_index)
 		s_flock_population_definition *definition = &scenario->flocks[flock->definition_index];
 		if (definition->level_section_index == g_scenario_loaded_structure)
 		{
+			// Only active flocks count down to their next spawn.
 			if (flock_update_activity(flock_index))
 			{
 				if (flock->spawn_delay_ticks > 0)
@@ -136,15 +127,19 @@ void flock_update(long flock_index)
 					}
 				}
 			}
+
+			// Inactive flocks still need to age out their members.
 			if (flock->member_count > 0)
 			{
 				flock_update_nearby_players(flock_index);
 				s_flock_member_iterator member_iterator;
+				// Reload the head from the pool after spawning. A new member goes first.
 				member_iterator.next_object_index = ((s_flock_update_state *)g_ai_flock_pool->data)[flock_index & 0xffff].first_member_index;
 				member_iterator.object_index = NONE;
-				s_flock_member_object_view *member_object;
-				while ((member_object = (s_flock_member_object_view *)flock_member_iterator_next(&member_iterator)) != NULL)
+				s_flock_object *member_object;
+				while ((member_object = flock_member_iterator_next(&member_iterator)) != NULL)
 				{
+					// Keep the conditional lookup here. The shared accessor branches on the controller.
 					s_flock_member_activity *member = member_object->controller_type == _creature_controller_flock ?
 						(s_flock_member_activity *)((byte *)member_object + member_object->flock_member_offset) : NULL;
 					if (member)
@@ -159,7 +154,8 @@ void flock_update(long flock_index)
 						else
 						{
 							member->inactive_ticks++;
-							if (member->inactive_ticks > real_to_long((real)g_game_time_globals->ticks_per_second * k_maximum_inactive_seconds))
+							if (member->inactive_ticks > real_to_long(
+								(real)g_game_time_globals->ticks_per_second * k_maximum_inactive_seconds))
 								member->is_pending_deletion = true;
 						}
 					}

@@ -10,7 +10,9 @@
 #include "game_engine_interface.h"
 #include "language.h"
 #include "real_math_types.h"
-#include <string.h>
+#include "player_queries.h"
+#include "saved_game_variant_types.h"
+#include "layout_checks.h"
 
 #include "view_context_storage.h"
 
@@ -28,14 +30,43 @@
 #include "game_event_sounds.h"
 #include "hud_message_display.h"
 
-/* a reference to a sound tag; the arrays of nine have one for each language */
+#define k_empty_team_score 0x80000000
+
+enum
+{
+	_match_event_game_over = 0x13,
+	_match_event_changed_team = 0x17,
+	_match_event_allows_no_team_45 = 0x2d,
+	k_no_team_name = 8,
+	k_event_text_limit = k_engine_text_capacity - 1
+};
+
+// Audience selects the listener. Requirements and exclusions use a separate numbering.
+enum e_event_audience
+{
+	_audience_cause_player,
+	_audience_cause_team,
+	_audience_effect_player,
+	_audience_effect_team,
+	_audience_anyone
+};
+
+enum e_event_condition
+{
+	_condition_cause_player = 1,
+	_condition_cause_team,
+	_condition_effect_player,
+	_condition_effect_team
+};
+
+// Each language has its own sound tag.
 struct s_event_sound
 {
 	long group;
 	long index;
 };
 
-/* one of the random sounds of a response, chosen by its weight */
+// A variation can override the queue setting as well as the sound.
 struct s_event_sound_permutation
 {
 	struct
@@ -43,15 +74,11 @@ struct s_event_sound_permutation
 		byte uses_sound_queue : 1;
 	} flags;
 	byte unknown01[3];
-	s_event_sound sounds[9];
+	s_event_sound sounds[k_language_count];
 	real weight;
 };
 
-/* A response to an event. audience is the player's part in the event: 0 the cause player, 1 the cause team, 2
-   the effect player, 3 the effect team, 4 anyone. required names something that the event must have, and
-   excluded something that the player must not be; both use 1 for the cause player, 2 for the cause team, 3
-   for the effect player, 4 for the effect team and any other value for no condition. text_display_time is in
-   seconds and belongs to the timer text. */
+// The event must include the required participant. The excluded participant skips this response.
 struct s_event_response
 {
 	struct
@@ -66,7 +93,7 @@ struct s_event_response
 	short required;
 	short excluded;
 	long timer_string_id;
-	long text_display_time;
+	long text_display_seconds;
 	long plural_string_id;
 	byte unknown20[0x3c - 0x20];
 	real sound_delay;
@@ -75,7 +102,7 @@ struct s_event_response
 		byte uses_sound_queue : 1;
 	} sound_flags;
 	byte unknown41[3];
-	s_event_sound sounds[9];
+	s_event_sound sounds[k_language_count];
 	byte unknown8c[0xa0 - 0x8c];
 	long permutation_count;
 	s_event_sound_permutation *permutations;
@@ -94,7 +121,7 @@ struct s_event_globals
 	byte unknown00[0x8c];
 	long strings;
 	byte unknown90[0x98 - 0x90];
-	s_event_response_block blocks[11];
+	s_event_response_block blocks[k_game_event_group_count];
 };
 
 /* the part of the multiplayer globals that is always loaded, with the tag of the team names */
@@ -112,23 +139,17 @@ struct s_event_globals_definition
 	s_event_globals *globals;
 };
 
-/* the iterator of player_iterator_next */
-struct s_player_iterator
-{
-	s_event_player *player;
-	s_record_pool *data;
-	long index;
-	long absolute_index;
-};
+CHECK_SIZE(s_event_sound_permutation, 0x50);
+CHECK_SIZE(s_event_response, 0xa8);
+CHECK_OFFSET(s_event_globals, blocks, 0x98);
 
-bool player_iterator_next(long *iterator);
 long game_engine_event_expand_token(s_event *event, long token_length, word const *token, word *destination, long count);
 void game_engine_event_present_response(long player_index, s_event_response *response, s_event *event);
 
 /* a text buffer, with functions that fill it with the name of a player or a team */
 struct s_event_name_buffer
 {
-	word text[0x100];
+	word text[k_engine_text_capacity];
 	void game_engine_event_player_name(long player_index);
 	void game_engine_event_team_name(long team);
 };
@@ -146,8 +167,7 @@ inline long game_seconds_to_ticks_round(real seconds)
 	return ticks;
 }
 
-// Finds the first response for the event's subtype and an audience whose conditions the event and the player
-// meet. There are no responses for the types 5 and 7, and the original does not guard against such an event.
+// Take the first matching response in tag order. Callers must supply a supported group.
 // @retail 0x19df10
 s_event_response *game_engine_event_find_response(s_event *event, long player_index, long audience)
 {
@@ -155,34 +175,35 @@ s_event_response *game_engine_event_find_response(s_event *event, long player_in
 	s_event_globals *globals = ((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
 	s_event_response_block *block = 0;
 
+	// The table leaves gaps for groups 5 and 7.
 	switch (event->type)
 	{
-	case 0:
-		block = &globals->blocks[0];
+	case _match_event_group:
+		block = &globals->blocks[_match_event_group];
 		break;
-	case 2:
-		block = &globals->blocks[2];
+	case _game_event_group_slayer:
+		block = &globals->blocks[_game_event_group_slayer];
 		break;
-	case 3:
-		block = &globals->blocks[3];
+	case _game_event_group_ctf:
+		block = &globals->blocks[_game_event_group_ctf];
 		break;
-	case 4:
-		block = &globals->blocks[4];
+	case _game_event_group_oddball:
+		block = &globals->blocks[_game_event_group_oddball];
 		break;
-	case 6:
-		block = &globals->blocks[6];
+	case _game_event_group_king_of_the_hill:
+		block = &globals->blocks[_game_event_group_king_of_the_hill];
 		break;
-	case 1:
-		block = &globals->blocks[1];
+	case _game_event_group_kill_bonus:
+		block = &globals->blocks[_game_event_group_kill_bonus];
 		break;
-	case 8:
-		block = &globals->blocks[8];
+	case _game_event_group_juggernaut:
+		block = &globals->blocks[_game_event_group_juggernaut];
 		break;
-	case 9:
-		block = &globals->blocks[9];
+	case _game_event_group_territories:
+		block = &globals->blocks[_game_event_group_territories];
 		break;
-	case 10:
-		block = &globals->blocks[10];
+	case _game_event_group_assault:
+		block = &globals->blocks[_game_event_group_assault];
 		break;
 	}
 
@@ -192,41 +213,43 @@ s_event_response *game_engine_event_find_response(s_event *event, long player_in
 
 		if (response->subtype == event->subtype && response->audience == audience)
 		{
-			bool valid = true;
+			bool has_required_participant = true;
 			bool match;
 
+			// A missing player or team rules out messages that need its name.
 			switch (response->required)
 			{
-			case 1:
-				valid = event->cause_player_index != NONE;
+			case _condition_cause_player:
+				has_required_participant = event->cause_player_index != NONE;
 				break;
-			case 2:
-				valid = event->cause_team != NONE;
+			case _condition_cause_team:
+				has_required_participant = event->cause_team != NONE;
 				break;
-			case 3:
-				valid = event->effect_player_index != NONE;
+			case _condition_effect_player:
+				has_required_participant = event->effect_player_index != NONE;
 				break;
-			case 4:
-				valid = event->effect_team != NONE;
+			case _condition_effect_team:
+				has_required_participant = event->effect_team != NONE;
 				break;
 			}
 
+			// The listener may also belong to an excluded audience.
 			switch (response->excluded)
 			{
-			case 1:
-				match = valid && event->cause_player_index != player_index;
+			case _condition_cause_player:
+				match = has_required_participant && event->cause_player_index != player_index;
 				break;
-			case 2:
-				match = valid && event->cause_team != event_player_get(player_index)->team;
+			case _condition_cause_team:
+				match = has_required_participant && event->cause_team != event_player_get(player_index)->team;
 				break;
-			case 3:
-				match = valid && event->effect_player_index != player_index;
+			case _condition_effect_player:
+				match = has_required_participant && event->effect_player_index != player_index;
 				break;
-			case 4:
-				match = valid && event->effect_team != event_player_get(player_index)->team;
+			case _condition_effect_team:
+				match = has_required_participant && event->effect_team != event_player_get(player_index)->team;
 				break;
 			default:
-				match = valid;
+				match = has_required_participant;
 				break;
 			}
 
@@ -249,11 +272,15 @@ void game_engine_event_notify_player(s_event *event, long player_index)
 	s_event_player *player = event_player_get(player_index);
 	s_event_response *response;
 
-	if (player_index == event->cause_player_index && (response = game_engine_event_find_response(event, player_index, 0)) != 0 ||
-		player_index == event->effect_player_index && (response = game_engine_event_find_response(event, player_index, 2)) != 0 ||
-		player->team == event->cause_team && (response = game_engine_event_find_response(event, player_index, 1)) != 0 ||
-		player->team == event->effect_team && (response = game_engine_event_find_response(event, player_index, 3)) != 0 ||
-		(response = game_engine_event_find_response(event, player_index, 4)) != 0)
+	if (player_index == event->cause_player_index &&
+			(response = game_engine_event_find_response(event, player_index, _audience_cause_player)) != 0 ||
+		player_index == event->effect_player_index &&
+			(response = game_engine_event_find_response(event, player_index, _audience_effect_player)) != 0 ||
+		player->team == event->cause_team &&
+			(response = game_engine_event_find_response(event, player_index, _audience_cause_team)) != 0 ||
+		player->team == event->effect_team &&
+			(response = game_engine_event_find_response(event, player_index, _audience_effect_team)) != 0 ||
+		(response = game_engine_event_find_response(event, player_index, _audience_anyone)) != 0)
 	{
 		game_engine_event_present_response(player_index, response, event);
 	}
@@ -300,7 +327,8 @@ void game_engine_event_format_text(word const *string, long size, word *buffer, 
 			if (!written)
 				source++;
 		}
-	} while (token);
+	}
+	while (token);
 
 	{
 		long length = wcslen(source);
@@ -309,29 +337,18 @@ void game_engine_event_format_text(word const *string, long size, word *buffer, 
 	}
 }
 
-static inline bool game_engine_event_is_teamplay()
-{
-	bool result = false;
-
-	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
-	return result;
-}
-
-/* Expands one token and returns its length. The first eligible name that starts with the token wins.
-   The game type gets a chance to expand unrecognized tokens. If it writes nothing, the token is copied.
-   The scores of the Oddball, King of the Hill and Territories games (3, 4 and 8) are shown as times.
-   In events 0x17 and 0x2d of type 0 a team token gives a name even if there is no team. The tokens with
-   "local" in their names are about the local player whose view is drawn. */
+// The first eligible name starting with the token wins. Local tokens refer to the current view.
+// The game mode can expand other tokens. Unrecognized tokens survive unchanged.
 // @retail 0x19e1c0
 long game_engine_event_expand_token(s_event *event, long token_length, word const *token, word *destination, long count)
 {
-	/* count comes in as the room left at destination and goes out as the number of characters written */
+	// Reuse the capacity argument for the number of characters written.
 	long remaining = count;
 	s_event_name_buffer buffer;
 
 	count = 0;
 
+	// Resolve the two players by their roles in the event.
 	if (!wcsncmp(L"#cause_player", token, token_length) && event && event->cause_player_index != NONE)
 	{
 		buffer.text[0] = 0;
@@ -348,9 +365,13 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		count = remaining > length ? length : remaining;
 		wcsncpy(destination, buffer.text, count);
 	}
+
+	// Two general events can name the no-team entry.
 	else if (!wcsncmp(L"#cause_team", token, token_length) && event)
 	{
-		if (event->type == 0 && (event->subtype == 0x2d || event->subtype == 0x17) || event->cause_team != NONE)
+		if (event->type == _match_event_group &&
+			(event->subtype == _match_event_allows_no_team_45 || event->subtype == _match_event_changed_team) ||
+			event->cause_team != NONE)
 		{
 			buffer.text[0] = 0;
 			buffer.game_engine_event_team_name(event->cause_team);
@@ -361,7 +382,9 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	}
 	else if (!wcsncmp(L"#effect_team", token, token_length) && event)
 	{
-		if (event->type == 0 && (event->subtype == 0x2d || event->subtype == 0x17) || event->effect_team != NONE)
+		if (event->type == _match_event_group &&
+			(event->subtype == _match_event_allows_no_team_45 || event->subtype == _match_event_changed_team) ||
+			event->effect_team != NONE)
 		{
 			buffer.text[0] = 0;
 			buffer.game_engine_event_team_name(event->effect_team);
@@ -370,6 +393,8 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 			wcsncpy(destination, buffer.text, count);
 		}
 	}
+
+	// Show the team score or the best score among its opponents.
 	else if (!wcsncmp(L"#cause_team_score", token, token_length) && event && event->cause_team != NONE)
 	{
 		buffer.text[0] = 0;
@@ -378,22 +403,23 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		if (count < 0)
 			count = remaining;
 	}
-	else if (!wcsncmp(L"#cause_team_opponent_score", token, token_length) && game_engine_event_is_teamplay())
+	else if (!wcsncmp(L"#cause_team_opponent_score", token, token_length) && game_engine_is_team_variant())
 	{
 		long best_score;
 		long team;
-		long mode;
+		long engine_type;
 
 		buffer.text[0] = 0;
-		best_score = 0x80000000;
-		for (team = 0; team < 8; team++)
+		best_score = k_empty_team_score;
+		for (team = 0; team < k_variant_team_limit; team++)
 		{
 			if (game_engine_team_has_players(team) && team != event->cause_team && best_score <= statborg_get_team_score(team))
 				best_score = statborg_get_team_score(team);
 		}
 
-		mode = g_current_game->engine_index;
-		if (mode >= 3 && (mode <= 4 || mode == 8))
+		engine_type = g_current_game->engine_index;
+		if (engine_type >= _match_engine_oddball &&
+			(engine_type <= _match_engine_king_of_the_hill || engine_type == _match_engine_territories))
 			game_engine_format_time(best_score, buffer.text);
 		else
 			unicode_string_format(buffer.text, L"%d", best_score);
@@ -402,6 +428,8 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		if (count < 0)
 			count = remaining;
 	}
+
+	// Use the viewing player for local scores.
 	else if (!wcsncmp(L"#local_player_score", token, token_length))
 	{
 		if (g_render_view_storage.view_context.local_user != NONE)
@@ -434,6 +462,8 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 			}
 		}
 	}
+
+	// Format the target score in the units of this game mode.
 	else if (!wcsncmp(L"#score_to_win", token, token_length))
 	{
 		long score = g_current_game->score_to_win;
@@ -443,6 +473,8 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		if (count < 0)
 			count = remaining;
 	}
+
+	// Respawn time and lives belong to the player, even in a team game.
 	else if (!wcsncmp(L"#local_spawn_time", token, token_length))
 	{
 		long player_index = player_get_index(g_render_view_storage.view_context.local_user);
@@ -465,6 +497,8 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 				count = remaining;
 		}
 	}
+
+	// The round clock supplies the countdown to switching sides.
 	else if (!wcsncmp(L"#switch_side_time", token, token_length))
 	{
 		long seconds = (short)g_multiplayer_match_state->round_time;
@@ -474,9 +508,10 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	}
 	else
 	{
-		long engine_count = g_game_engine_table[g_multiplayer_match_state->engine_index]->get_event_token_text(token, token_length, event, destination, remaining);
-		if (engine_count)
-			count = engine_count;
+		long mode_characters = g_game_engine_table[g_multiplayer_match_state->engine_index]->get_event_token_text(
+			token, token_length, event, destination, remaining);
+		if (mode_characters)
+			count = mode_characters;
 		else
 		{
 			count = remaining > token_length ? token_length : remaining;
@@ -487,37 +522,37 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	return count;
 }
 
-/* The response's queue flag selects the current language or language 0. The first variation whose
-   cumulative weight is below the random draw replaces the default sound and queue flag, but keeps that
-   language. Only queued sounds use the delay, which is given in seconds. */
+// Choose the language before trying variations. A variation can change whether the sound queues.
+// Only queued sounds use the delay.
 // @retail 0x19e770
 void game_engine_event_play_sound(s_event_response *response, s_event *event)
 {
-	long delay;
+	long delay_ticks;
 	long sound_index;
-	bool flag = TEST_FIELD_BIT(response->sound_flags.uses_sound_queue);
-	long language = flag ? get_current_language() : 0;
+	bool use_queue = TEST_FIELD_BIT(response->sound_flags.uses_sound_queue);
+	long language = use_queue ? get_current_language() : _language_english;
 
 	sound_index = response->sounds[language].index;
 	if (response->sound_delay == 0.0f)
-		delay = 0;
+		delay_ticks = 0;
 	else
-		delay = game_seconds_to_ticks_round(response->sound_delay);
+		delay_ticks = game_seconds_to_ticks_round(response->sound_delay);
 
 	if (response->permutation_count > 0)
 	{
-		real random = random_next_real(&g_random_seeds->seed, __FILE__, __LINE__);
-		real sum = 0.0f;
+		real draw = random_next_real(&g_random_seeds->seed, __FILE__, __LINE__);
+		real cumulative_weight = 0.0f;
 		long i;
 
 		for (i = 0; i < response->permutation_count; i++)
 		{
 			s_event_sound_permutation *permutation = &response->permutations[i];
 
-			sum += permutation->weight;
-			if (random > sum)
+			cumulative_weight += permutation->weight;
+			// The first cumulative weight below the draw wins.
+			if (draw > cumulative_weight)
 			{
-				flag = TEST_FIELD_BIT(permutation->flags.uses_sound_queue);
+				use_queue = TEST_FIELD_BIT(permutation->flags.uses_sound_queue);
 				sound_index = permutation->sounds[language].index;
 				break;
 			}
@@ -525,11 +560,10 @@ void game_engine_event_play_sound(s_event_response *response, s_event *event)
 	}
 
 	if (sound_index != NONE)
-		game_event_sound_request(sound_index, delay, event, flag);
+		game_event_sound_request(sound_index, delay_ticks, event, use_queue);
 }
 
-/* Shows a response to a local player, as a message and as a text with a timer, and plays its sound. Once the
-   end of the game has begun, only the event for it (type 0, subtype 0x13) is still shown. */
+// After the finish countdown starts, only the game-over response reaches the local HUD.
 // @retail 0x19e890
 void game_engine_event_present_response(long player_index, s_event_response *response, s_event *event)
 {
@@ -537,23 +571,25 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 	s_event_globals *globals = ((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
 	s_event *const *event_reference = &event; /* used in one test only, to match the original's code */
 
-	if (player->local_index != NONE && (!g_current_game->finish_countdown_started || (*event_reference)->type == 0 && event->subtype == 0x13))
+	if (player->local_index != NONE && (!g_current_game->finish_countdown_started ||
+		(*event_reference)->type == _match_event_group && event->subtype == _match_event_game_over))
 	{
+		// Format both forms before the HUD chooses the message for the count.
 		if (response->string_handle != NONE && response->string_handle != 0)
 		{
-			word string[0x100];
-			word plural_string[0x100];
-			word text[0x100];
-			word plural_text[0x100];
+			word string[k_engine_text_capacity];
+			word plural_string[k_engine_text_capacity];
+			word text[k_engine_text_capacity];
+			word plural_text[k_engine_text_capacity];
 
 			string[0] = 0;
 			localized_text_copy(globals->strings, response->string_handle, string);
-			game_engine_event_format_text(string, 0x100, text, event);
+			game_engine_event_format_text(string, k_engine_text_capacity, text, event);
 			if (TEST_FIELD_BIT(response->flags.plural))
 			{
 				plural_string[0] = 0;
 				localized_text_copy(globals->strings, response->plural_string_id, plural_string);
-				game_engine_event_format_text(plural_string, 0x100, plural_text, event);
+				game_engine_event_format_text(plural_string, k_engine_text_capacity, plural_text, event);
 				hud_message_add_count(player->local_index, text, plural_text, event->f);
 			}
 			else
@@ -562,15 +598,16 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 			}
 		}
 
+		// Timed text has its own string and lifetime.
 		if (response->timer_string_id != NONE && response->timer_string_id != 0)
 		{
-			long seconds = response->text_display_time;
-			word string[0x100];
-			word text[0x100];
+			long seconds = response->text_display_seconds;
+			word string[k_engine_text_capacity];
+			word text[k_engine_text_capacity];
 
 			string[0] = 0;
 			localized_text_copy(globals->strings, response->timer_string_id, string);
-			game_engine_event_format_text(string, 0x100, text, event);
+			game_engine_event_format_text(string, k_engine_text_capacity, text, event);
 			hud_set_timed_event_text(player->local_index, text, game_seconds_to_ticks_round((real)seconds));
 		}
 
@@ -582,15 +619,15 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 // @retail 0x19ea60
 void s_event_name_buffer::game_engine_event_player_name(long player_index)
 {
-	word temp[0x100];
+	word substituted_name[k_engine_text_capacity];
 
-	wcsncpy(text, event_player_get(player_index)->name, 0xff);
-	text[0xff] = 0;
-	wcsncpy(temp, text, 0xff);
-	temp[0xff] = 0;
-	parse_text_substitutions(temp, 0x100);
-	wcsncpy(text, temp, 0xff);
-	text[0xff] = 0;
+	wcsncpy(text, event_player_get(player_index)->name, k_event_text_limit);
+	text[k_event_text_limit] = 0;
+	wcsncpy(substituted_name, text, k_event_text_limit);
+	substituted_name[k_event_text_limit] = 0;
+	parse_text_substitutions(substituted_name, k_engine_text_capacity);
+	wcsncpy(text, substituted_name, k_event_text_limit);
+	text[k_event_text_limit] = 0;
 }
 
 /* Fills the buffer with a team's name; NONE gives the ninth name, for no team. It is inline to match the
@@ -605,7 +642,7 @@ inline void s_event_name_buffer::game_engine_event_team_name(long team)
 	team_names = universal->team_names;
 	if (team_names != NONE)
 	{
-		localized_text_copy(team_names, string_get_text_handle(team == NONE ? 8 : team), text);
+		localized_text_copy(team_names, string_get_text_handle(team == NONE ? (long)k_no_team_name : team), text);
 	}
 }
 
@@ -613,15 +650,16 @@ inline void s_event_name_buffer::game_engine_event_team_name(long team)
 // @retail 0x19eb30
 void game_engine_event_dispatch(s_event *event)
 {
+	// The recipient field is NONE for a broadcast.
 	if (event->a == NONE)
 	{
 		s_player_iterator iterator;
 
 		iterator.data = g_player_records;
-		iterator.absolute_index = NONE;
 		iterator.index = NONE;
+		iterator.datum_index = NONE;
 		while (player_iterator_next((long *)&iterator))
-			game_engine_event_notify_player(event, iterator.index);
+			game_engine_event_notify_player(event, iterator.datum_index);
 	}
 	else
 	{
@@ -629,8 +667,7 @@ void game_engine_event_dispatch(s_event *event)
 	}
 }
 
-// Announces an event on this machine and on the others. A client (mode 4) does nothing here, since it gets
-// the events from the host.
+// Clients receive these announcements from the host.
 // @retail 0x19eb90
 void game_engine_event_send(s_event *event)
 {

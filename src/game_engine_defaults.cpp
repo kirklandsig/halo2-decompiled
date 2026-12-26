@@ -33,17 +33,82 @@
 #include "items.h"
 #include "simulation_entity_create.h"
 
-/* The part of the match state that all engines share, as it is sent to the other machines. w0 holds the
-   teams in play and w2 the team designators that are given out, one bit each; name holds the team of each
-   of the nine designators, or NONE. */
+#include "game_engine_globals_update.h"
+#include "game_variant_validation.h"
+#include "unit_record.h"
+#include "weapons.h"
+#include "teleporters.h"
+#include "layout_checks.h"
+
+enum
+{
+	k_death_marker_changed = 1,
+	k_speed_changed = 2,
+	k_waypoint_changed = 4,
+	k_teleporter_block_changed = 8,
+	k_connection_changed = 0x10,
+	k_lives_changed = 0x20,
+	k_respawn_seconds_changed = 0x80,
+	k_vehicle_ban_changed = 0x100,
+	k_player_active_changed = 0x200,
+	k_respawn_hold_changed = 0x400,
+	k_player_blocking_teleporter_flag = 1 << _teleporter_player_blocking_teleporter_bit,
+	k_player_vehicle_ban_flag = 0x800,
+	k_connection_statistics_words = 8,
+	k_connection_statistics_longs = k_connection_statistics_words * sizeof(word) / sizeof(long)
+};
+
+enum
+{
+	_player_bonus_camouflage = 1,
+	_player_bonus_extra_damage = 2,
+	_player_bonus_damage_resistance = 3,
+	k_slayer_bonus_points_flag = 1,
+	k_slayer_suicide_penalty_flag = 2,
+	k_slayer_death_penalty_flag = 4,
+	k_slayer_point_penalty = -1,
+	k_last_bonus_award = 0xe,
+	k_kill_scoring_selector = 1
+};
+
+enum
+{
+	k_maximum_balls = 3,
+	_weapon_objective_ball = 2,
+	_scenario_marker_oddball_spawn = 4,
+	_objective_slot_neutral = 8,
+	_oddball_event_player_ready = 0,
+	_oddball_event_picked_up = 2,
+	_oddball_event_dropped = 3,
+	_carrier_speed_normal = 1,
+	_carrier_speed_fast = 2,
+	_ball_marker_unclaimed_or_enemy = 0,
+	_ball_marker_unclaimed = 1,
+	_ball_marker_hidden = 3,
+	k_marker_icon_limit = 2,
+	k_player_marker_label = 1,
+	k_ball_marker_icon = 5,
+	k_first_alternate_style_model = 1,
+	k_second_alternate_style_model = 3,
+	_oddball_hill_score_column_label = 0x7000232
+};
+
+#define k_invalid_death_height 500.0f
+#define k_death_position_epsilon 0.0001f
+#define k_ball_marker_height 0.1f
+#define k_ball_home_radius_squared 0.25f
+#define k_carrier_speed_fast_multiplier 1.25f
+#define k_carrier_speed_slow_multiplier 0.75f
+
+// The team designators map the nine bases on the map to teams, or NONE for unused bases.
 struct s_engine_settings
 {
-	word w0;
-	word w2;
+	word teams_in_play;
+	word assigned_teams;
 	word selectable_teams;
 	word playing_teams;
 	word participating_teams;
-	s_name18 name;
+	s_name18 team_designators;
 	byte round_state;
 	byte is_game_finished;
 	word current_round;
@@ -58,7 +123,11 @@ struct s_player_update
 	byte unknown01[3];
 	long respawn_ticks;
 	point3f death_position;
-	long speed_multiplier;
+	union
+	{
+		long speed_multiplier;
+		real speed_scale;
+	};
 	byte is_blocking_teleporter;
 	byte unknown19;
 	short remaining_life_count;
@@ -68,105 +137,52 @@ struct s_player_update
 	byte is_active_in_game;
 	byte is_sitting_out;
 	byte unknown25;
-	word connection_statistics[8];
+	word connection_statistics[k_connection_statistics_words];
 };
 
-struct s_player
-{
-	short identifier;
-	word flags;
-	byte unknown04[0x2c - 4];
-	long unit_index;
-	byte unknown30[0xc0 - 0x30];
-	char team;
-	byte unknownc1[0x164 - 0xc1];
-	long respawn_ticks;
-	byte unknown168[0x170 - 0x168];
-	long respawn_seconds;
-	byte unknown174[0x19c - 0x174];
-	long speed_scale;
-	byte unknown1a0[0x1ac - 0x1a0];
-	short lives_remaining;
-	byte unknown1ae[2];
-	long betrayer_player_index;
-	byte unknown1b4[0x21c - 0x1b4];
-};
+CHECK_SIZE(s_engine_settings, 0x24);
+CHECK_SIZE(s_player_update, 0x38);
+CHECK_OFFSET(s_player_update, speed_scale, 0x14);
+CHECK_OFFSET(s_player_update, betrayer_slot_index, 0x1c);
+CHECK_OFFSET(s_player_update, connection_statistics, 0x26);
 
-struct s_object
-{
-	byte unknown00[0x13c];
-	long owner;
-	byte unknown140[0x17e - 0x140];
-	short objective_index;
-};
-
-struct s_object_header
-{
-	byte unknown00[8];
-	s_object *object;
-};
-
-struct s_stats_state
-{
-	byte unknown00[0xc];
-	long home_marker_indices[1];
-};
-
+// The ball game uses the match's mode-specific storage for home markers and scoring timers.
 struct s_game_engine_data
 {
-	byte unknown00[0x18];
-	char next_point_ticks[3];
+	byte unknown00[0xc];
+	long home_marker_indices[k_maximum_balls];
+	char next_point_ticks[k_maximum_balls];
 };
-
-struct s_tag_b
-{
-	byte unknown00[0x1c];
-	long value;
-};
-
-struct s_tag_a
-{
-	byte unknown00[4];
-	s_tag_b *b;
-};
+CHECK_OFFSET(s_game_engine_data, home_marker_indices, 0xc);
+CHECK_OFFSET(s_game_engine_data, next_point_ticks, 0x18);
 
 s_game_engine_data *g_oddball_game_state;
 /* The death position that stands for none. */
-point3f g_game_engine_invalid_death_position = { 0.0f, 0.0f, 500.0f };
+point3f g_game_engine_invalid_death_position = { 0.0f, 0.0f, k_invalid_death_height };
 
 static inline s_current_game *options()
 {
 	return g_current_game;
 }
 
-static inline s_player *player_try_get(long index)
+static inline s_player_datum *player_try_get(long slot)
 {
-	s_player *player = 0;
+	s_player_datum *player = 0;
 
-	if (index != NONE && index >= 0 && index < g_player_records->high_water_index)
+	if (slot != NONE && slot >= 0 && slot < g_player_records->high_water_index)
 	{
-		s_player *p = (s_player *)(g_player_records->data + g_player_records->size * index);
-		if (p->identifier != 0)
-			player = p;
+		s_player_datum *candidate = (s_player_datum *)(g_player_records->data + g_player_records->size * slot);
+		if (candidate->identifier != 0)
+			player = candidate;
 	}
 	return player;
 }
 
-static inline s_player *player_get(long index)
-{
-	return (s_player *)(g_player_records->data + (index & 0xffff) * 0x21c);
-}
-
-
-static inline c_game_engine_interface *current_engine_peer()
-{
-	return g_game_engine_table[g_multiplayer_match_state->engine_index];
-}
-
+// Keep this inline check separate from the out-of-line opposing-team query.
 static inline bool game_engine_teams_are_hostile(short team, short other_team)
 {
 	bool result = false;
-	c_game_engine_interface *engine = current_engine_peer();
+	c_game_engine_interface *engine = game_engine_get();
 
 	if (engine)
 	{
@@ -175,25 +191,14 @@ static inline bool game_engine_teams_are_hostile(short team, short other_team)
 	return result;
 }
 
-static inline bool game_is_team_game()
-{
-	bool result = false;
-
-	if (current_engine_peer())
-	{
-		result = TEST_FIELD_BIT(options()->variant_flags.bit0);
-	}
-	return result;
-}
-
-// Adds an icon of kind 5 in the given color to a marker, which has room for two. Always returns true.
+// Append a ball icon if there is room. A full list still counts as success.
 // @retail 0x2bcf10
 bool marker_list_add_point(s_marker_list *list, s_color_bits const *color)
 {
-	if (list->count < 2)
+	if (list->count < k_marker_icon_limit)
 	{
-		list->b0 = 1;
-		list->items[list->count].kind = 5;
+		list->b0 = true;
+		list->items[list->count].kind = k_ball_marker_icon;
 		list->items[list->count].a = *color;
 		list->items[list->count].b = *color;
 		list->items[list->count].r = 0.0f;
@@ -207,12 +212,12 @@ bool marker_list_add_point(s_marker_list *list, s_color_bits const *color)
 // @retail 0x2bcf90
 bool marker_list_build_for_item(s_marker_list *list, s_color_bits const *color, long item_index)
 {
-	list->b0 = 1;
-	list->b1 = 0;
-	list->label_index = 1;
+	list->b0 = true;
+	list->b1 = false;
+	list->label_index = k_player_marker_label;
 	item_get_carried_position(item_index, &list->position);
-	list->base_height = 0.1f;
-	list->maximum_lift = 0.1f;
+	list->base_height = k_ball_marker_height;
+	list->maximum_lift = k_ball_marker_height;
 	list->screen_height_offset = 0.0f;
 	list->ignored_object_index = item_index;
 	list->primary_color = *color;
@@ -224,13 +229,12 @@ bool marker_list_build_for_item(s_marker_list *list, s_color_bits const *color, 
 	return true;
 }
 
-// Gives the color of a ball's marker (team is the number of the ball): gray while nobody carries it, the
-// team color of the carrier in team games, else one of two fixed colors, by the type of the player who
-// looks at it.
+// Unclaimed balls are gray. A carried ball uses its carrier's team color in team games
+// and the viewer's HUD style in individual games.
 // @retail 0x2bc5c0
 void ball_marker_color(long ball_index, s_color_bits *color)
 {
-	s_game_engine_object_entry *entry = (s_game_engine_object_entry *)game_engine_find_objective_entry((short)ball_index);
+	s_game_engine_object_entry *entry = game_engine_find_objective_entry((short)ball_index);
 
 	if (entry)
 	{
@@ -240,10 +244,10 @@ void ball_marker_color(long ball_index, s_color_bits *color)
 		{
 			*color = *(s_color_bits *)g_color_rgb_gray;
 		}
-		else if (game_is_team_game())
+		else if (game_engine_is_team_variant())
 		{
 			color3f team_color;
-			long team_index = player_get(player_index)->team;
+			long team_index = PLAYER_DATUM_AT(player_index)->team;
 
 			team_color = team_get_color(team_index);
 			*color = *(s_color_bits *)&team_color;
@@ -258,9 +262,11 @@ void ball_marker_color(long ball_index, s_color_bits *color)
 
 				if (local_player_index != NONE)
 				{
-					byte *player = (byte *)(g_player_records->data + (local_player_index & 0xffff) * 0x21c);
+					// Keep the viewer lookup here to preserve the order of the HUD color loads.
+					s_player_datum *viewer = PLAYER_DATUM_AT(local_player_index);
 
-					if (player[0x88] == 1 || player[0x88] == 3)
+					if (viewer->settings.representation_byte == k_first_alternate_style_model ||
+						viewer->settings.representation_byte == k_second_alternate_style_model)
 					{
 						marker = (s_color_bits *)&g_hud_marker_style_colors[1].red;
 					}
@@ -277,12 +283,12 @@ void ball_marker_color(long ball_index, s_color_bits *color)
 
 PRIVATE __forceinline real team_ball_offset_squared(point3f const *home, point3f const *position)
 {
-    vector3f delta;
-    vector3d_from_points3d(position, home, &delta);
-    real result = delta.k * delta.k;
-    result += delta.i * delta.i;
-    result += delta.j * delta.j;
-    return result;
+	vector3f delta;
+	vector3d_from_points3d(position, home, &delta);
+	real result = delta.k * delta.k;
+	result += delta.i * delta.i;
+	result += delta.j * delta.j;
+	return result;
 }
 
 // Tells whether a ball that nobody carries is more than half a world unit away from its home marker.
@@ -290,7 +296,7 @@ PRIVATE __forceinline real team_ball_offset_squared(point3f const *home, point3f
 bool ball_is_away_from_home(long ball_index)
 {
 	bool result = false;
-	s_game_engine_object_entry *entry = (s_game_engine_object_entry *)game_engine_find_objective_entry((short)ball_index);
+	s_game_engine_object_entry *entry = game_engine_find_objective_entry((short)ball_index);
 
 	if (entry && entry->carrier_unit_index == NONE)
 	{
@@ -301,7 +307,7 @@ bool ball_is_away_from_home(long ball_index)
 			point3f position;
 
 			object_get_world_position(entry->object_index, &position);
-			if (team_ball_offset_squared(&home, &position) > 0.25f)
+			if (team_ball_offset_squared(&home, &position) > k_ball_home_radius_squared)
 			{
 				result = true;
 			}
@@ -310,32 +316,28 @@ bool ball_is_away_from_home(long ball_index)
 	return result;
 }
 
-// The round changes to a new state.
 // @retail 0x72c70
 void c_game_engine::on_round_state_changed(long)
 {
 }
 
 /* A callback that does nothing. In the original it is the same code as c_game_engine::on_round_state_changed. */
-void __stdcall callback_ignore_argument(dword value)
+void __stdcall callback_ignore_argument(dword unused)
 {
 }
 
-// Gives the type of the engine's simulation entity.
 // @retail 0x99810
 long c_game_engine::get_simulation_entity_type()
 {
 	return _simulation_entity_slayer_globals;
 }
 
-// Gives the number of the game type.
 // @retail 0x9a280
 long c_game_engine::get_type()
 {
 	return _match_engine_oddball;
 }
 
-// This machine takes over the game.
 void c_game_engine::on_authority_transfer()
 {
 }
@@ -347,7 +349,6 @@ long c_game_engine::get_event_token_text(long, long, long, long, long)
 	return 0;
 }
 
-// Prepares a round.
 // @retail 0x24dc40
 bool c_game_engine::prepare_round()
 {
@@ -359,11 +360,11 @@ void c_game_engine::add_spawn_influences(long, long)
 {
 }
 
-// Lets the engine change the ticks that are left in the round.
+// A mode can extend the round here. The default keeps the original clock.
 // @retail 0x24dd40
-long c_game_engine::get_round_ticks_remaining(long a, bool, bool)
+long c_game_engine::get_round_ticks_remaining(long ticks_remaining, bool, bool)
 {
-	return a;
+	return ticks_remaining;
 }
 
 // @retail 0x24dd60
@@ -372,11 +373,10 @@ long c_game_engine::get_objective_top_scorer(long)
 	return NONE;
 }
 
-// Tells whether two teams are enemies.
 // @retail 0x24dd70
-bool c_game_engine::teams_are_hostile(short a, short b)
+bool c_game_engine::teams_are_hostile(short team, short other_team)
 {
-	return a != b;
+	return team != other_team;
 }
 
 // Gives the event to announce for a kill; the default has none.
@@ -386,270 +386,277 @@ long c_game_engine::get_kill_event(long, long, bool)
 	return NONE;
 }
 
-// Tells whether the rules give a player bonus b: 1 is camouflage, 2 more damage, 3 less damage taken. Here
-// the game variant gives them to everyone or to no one.
+// The default bonuses apply to every player in the variant.
 // @retail 0x24dda0
-bool c_game_engine::player_has_bonus(long, long b)
+bool c_game_engine::player_has_bonus(long, long bonus_type)
 {
 	bool result = false;
-	if (b == 2)
+	if (bonus_type == _player_bonus_extra_damage)
 		result = options()->variant_flags.has_damage_bonus;
-	else if (b == 3)
+	else if (bonus_type == _player_bonus_damage_resistance)
 		result = options()->variant_flags.has_damage_resistance;
-	else if (b == 1)
+	else if (bonus_type == _player_bonus_camouflage)
 		result = options()->variant_flags.grants_combat_trait;
 	return result;
 }
 
 // Gives the engine's status message for a player; the default has none.
 // @retail 0x24de40
-long c_game_engine::get_player_status_message(long, byte *b)
+long c_game_engine::get_player_status_message(long, byte *allow_override)
 {
-	*b = 1;
+	*allow_override = true;
 	return NONE;
 }
 
 // Sets the sent state of a player to its first values: a speed factor of 1, no last betrayer and all else 0.
 // @retail 0x24de50
-void c_game_engine::initialize_player_state(long, long, real *out)
+void c_game_engine::initialize_player_state(long, long, real *state)
 {
-	memset(out, 0, 0x38);
-	out[5] = 1.0f;
-	((long *)out)[7] = NONE;
+	memset(state, 0, sizeof(s_player_update));
+	((s_player_update *)state)->speed_scale = 1.0f;
+	((s_player_update *)state)->betrayer_slot_index = NONE;
 }
 
 // Sets the sent state of the match to its first values: all 0, and no designator given to a team.
 // @retail 0x24e320
 void c_game_engine::initialize_shared_settings(s_engine_settings *settings)
 {
-	memset(settings, 0, 0x24);
-	memset(&settings->name, 0xff, sizeof(settings->name));
+	memset(settings, 0, sizeof(s_engine_settings));
+	memset(&settings->team_designators, 0xff, sizeof(settings->team_designators));
 }
 
-// Brings the sent state of the match up to date. mask tells which parts to look at, and the bits of those
-// that changed are added to changed: 1 the teams, 2 the state of the round, 4 the end of the game, 8 the
-// number of the round, 0x10 the round clock.
+// Compare only the requested settings. Mark each changed group for transmission.
 // @retail 0x24e360
 void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_settings *settings)
 {
-	s_multiplayer_match_state *g = g_multiplayer_match_state;
+	s_multiplayer_match_state *match = g_multiplayer_match_state;
 
-	if (mask & 1)
+	if (mask & k_match_update_teams)
 	{
-		if (settings->w0 != g->teams_in_play || settings->w2 != g->assigned_teams || settings->selectable_teams != g->selectable_teams ||
-			settings->playing_teams != g->playing_teams || settings->participating_teams != g->participating_teams ||
-			memcmp(&settings->name, &g->name, sizeof(s_name18)) != 0)
+		if (settings->teams_in_play != match->teams_in_play || settings->assigned_teams != match->assigned_teams ||
+			settings->selectable_teams != match->selectable_teams ||
+			settings->playing_teams != match->playing_teams || settings->participating_teams != match->participating_teams ||
+			memcmp(&settings->team_designators, &match->name, sizeof(s_name18)) != 0)
 		{
-			settings->w0 = g->teams_in_play;
-			settings->w2 = g->assigned_teams;
-			settings->selectable_teams = g->selectable_teams;
-			settings->playing_teams = g->playing_teams;
-			settings->participating_teams = g->participating_teams;
-			settings->name = g->name;
-			*changed |= 1;
+			settings->teams_in_play = match->teams_in_play;
+			settings->assigned_teams = match->assigned_teams;
+			settings->selectable_teams = match->selectable_teams;
+			settings->playing_teams = match->playing_teams;
+			settings->participating_teams = match->participating_teams;
+			settings->team_designators = match->name;
+			*changed |= k_match_update_teams;
 		}
 	}
-	if (mask & 2)
+	if (mask & k_match_update_round_state)
 	{
-		if (settings->round_state != g->round_state)
+		if (settings->round_state != match->round_state)
 		{
-			settings->round_state = (byte)g->round_state;
-			*changed |= 2;
+			settings->round_state = (byte)match->round_state;
+			*changed |= k_match_update_round_state;
 		}
 	}
-	if (mask & 4)
+	if (mask & k_match_update_game_finished)
 	{
-		if ((bool)settings->is_game_finished != g->has_finished)
+		if ((bool)settings->is_game_finished != match->has_finished)
 		{
-			settings->is_game_finished = g->has_finished != 0;
-			*changed |= 4;
+			settings->is_game_finished = match->has_finished != 0;
+			*changed |= k_match_update_game_finished;
 		}
 	}
-	if (mask & 8)
+	if (mask & k_match_update_round_number)
 	{
-		if (settings->current_round != g->current_round_index)
+		if (settings->current_round != match->current_round_index)
 		{
-			settings->current_round = g->current_round_index;
-			*changed |= 8;
+			settings->current_round = match->current_round_index;
+			*changed |= k_match_update_round_number;
 		}
 	}
-	if (mask & 0x10)
+	if (mask & k_match_update_round_clock)
 	{
-		if (settings->round_time != g->round_time)
+		if (settings->round_time != match->round_time)
 		{
-			settings->round_time = g->round_time;
-			*changed |= 0x10;
+			settings->round_time = match->round_time;
+			*changed |= k_match_update_round_clock;
 		}
 	}
 }
 
-// Applies the match state received from the host. The mask values are the same as in build_shared_settings. Mask 0x04
-// starts the countdown to the end of the game, whatever is_game_finished says.
+// Receiving the finish flag starts the countdown regardless of the value sent with it.
 // @retail 0x24e490
 bool c_game_engine::apply_shared_settings(byte mask, s_engine_settings *settings)
 {
-	if (mask & 1)
+	if (mask & k_match_update_teams)
 	{
-		s_multiplayer_match_state *g = g_multiplayer_match_state;
-		g->teams_in_play = settings->w0;
-		g->assigned_teams = settings->w2;
-		g->selectable_teams = settings->selectable_teams;
-		g->playing_teams = settings->playing_teams;
-		g->participating_teams = settings->participating_teams;
-		g->name = settings->name;
+		s_multiplayer_match_state *match = g_multiplayer_match_state;
+		match->teams_in_play = settings->teams_in_play;
+		match->assigned_teams = settings->assigned_teams;
+		match->selectable_teams = settings->selectable_teams;
+		match->playing_teams = settings->playing_teams;
+		match->participating_teams = settings->participating_teams;
+		match->name = settings->team_designators;
 		players_reapply_configurations();
 		game_results_mark_active_teams();
 	}
-	s_multiplayer_match_state *g = g_multiplayer_match_state;
-	if (mask & 2)
+	s_multiplayer_match_state *match = g_multiplayer_match_state;
+	if (mask & k_match_update_round_state)
 	{
-		if (g->round_state != settings->round_state)
+		if (match->round_state != settings->round_state)
 		{
 			game_engine_on_round_state_changed(settings->round_state);
-			g = g_multiplayer_match_state;
-			g->round_state = settings->round_state;
+			match = g_multiplayer_match_state;
+			match->round_state = settings->round_state;
 		}
 	}
-	if (mask & 4)
+	if (mask & k_match_update_game_finished)
 		game_finish_countdown_start();
-	if (mask & 8)
-		g->current_round_index = settings->current_round;
-	if (mask & 0x10)
-		g->round_time = settings->round_time;
+	if (mask & k_match_update_round_number)
+		match->current_round_index = settings->current_round;
+	if (mask & k_match_update_round_clock)
+		match->round_time = settings->round_time;
 	return true;
 }
 
-// Takes over the parts of a player's state that arrived from the machine in charge: 1 the respawn time and
-// the place of death, 2 the speed, 4 the marker, 8 whether the player blocks a teleporter, 0x10 the
-// connection statistics, 0x20 the lives left, 0x40 the last betrayer, 0x80 the respawn time to show, 0x100
-// the ban from vehicles, 0x200 active in the game, 0x400 sitting out. Returns false if there is no such
-// player.
+// Apply the fields sent by the host. An empty player slot rejects the update.
 // @retail 0x24e0e0
 bool c_game_engine::apply_player_update(short player_index, dword mask, long, s_player_update *update)
 {
-	long index = player_index;
-	s_player *player = player_try_get(index);
+	long slot = player_index;
+	s_player_datum *player = player_try_get(slot);
 	bool result = false;
 
 	if (player)
 	{
-		if (mask & 1)
+		// Restart the death marker even when the host repeats the same position.
+		if (mask & k_death_marker_changed)
 		{
 			player->respawn_ticks = update->respawn_ticks;
-			g_multiplayer_match_state->players[index].death_marker_duration_ticks = (word)update->respawn_ticks;
-			g_multiplayer_match_state->players[index].death_marker_remaining_ticks = (word)update->respawn_ticks;
-			g_multiplayer_match_state->players[index].death_position = update->death_position;
-			if (fabs(g_multiplayer_match_state->players[index].death_position.x - g_game_engine_invalid_death_position.x) < 0.0001f &&
-				fabs(g_multiplayer_match_state->players[index].death_position.y - g_game_engine_invalid_death_position.y) < 0.0001f &&
-				fabs(g_multiplayer_match_state->players[index].death_position.z - g_game_engine_invalid_death_position.z) < 0.0001f)
-				g_multiplayer_match_state->players[index].has_death_marker = 0;
+			g_multiplayer_match_state->players[slot].death_marker_duration_ticks = (word)update->respawn_ticks;
+			g_multiplayer_match_state->players[slot].death_marker_remaining_ticks = (word)update->respawn_ticks;
+			g_multiplayer_match_state->players[slot].death_position = update->death_position;
+			if (fabs(g_multiplayer_match_state->players[slot].death_position.x - g_game_engine_invalid_death_position.x) <
+					k_death_position_epsilon &&
+				fabs(g_multiplayer_match_state->players[slot].death_position.y - g_game_engine_invalid_death_position.y) <
+					k_death_position_epsilon &&
+				fabs(g_multiplayer_match_state->players[slot].death_position.z - g_game_engine_invalid_death_position.z) <
+					k_death_position_epsilon)
+				g_multiplayer_match_state->players[slot].has_death_marker = 0;
 			else
-				g_multiplayer_match_state->players[index].has_death_marker = 1;
+				g_multiplayer_match_state->players[slot].has_death_marker = 1;
 		}
-		if (mask & 2)
-			player->speed_scale = update->speed_multiplier;
-		if (mask & 4)
-			g_multiplayer_match_state->players[index].waypoint_action = update->waypoint_action;
-		if (mask & 8)
+
+		// Apply movement and waypoint changes independently of the respawn timer.
+		if (mask & k_speed_changed)
+			*(long *)&player->speed_scale = update->speed_multiplier;
+		if (mask & k_waypoint_changed)
+			g_multiplayer_match_state->players[slot].waypoint_action = update->waypoint_action;
+		if (mask & k_teleporter_block_changed)
 		{
 			if (update->is_blocking_teleporter)
-				player->flags |= 0x4;
+				player->flags_word |= (long)k_player_blocking_teleporter_flag;
 			else
-				player->flags &= ~0x4;
+				player->flags_word &= ~(long)k_player_blocking_teleporter_flag;
 		}
-		if (mask & 0x10)
-			memcpy(&g_multiplayer_match_state->connection_statistics[index * 4], update->connection_statistics, 16);
-		if (mask & 0x20)
-			player->lives_remaining = update->remaining_life_count;
-		if (mask & 0x40)
+		if (mask & k_connection_changed)
+			memcpy(&g_multiplayer_match_state->connection_statistics[slot * (long)k_connection_statistics_longs],
+				update->connection_statistics, sizeof(update->connection_statistics));
+		if (mask & k_lives_changed)
+			player->remaining_life_count = update->remaining_life_count;
+
+		// Only the slot travels over the network. Rebuild the index with the local identifier.
+		if (mask & k_betrayer_changed)
 		{
-			long owner = update->betrayer_slot_index;
-			s_player *op = player_try_get(owner);
-			long value = NONE;
-			if (op)
+			long betrayer_slot = update->betrayer_slot_index;
+			s_player_datum *betrayer = player_try_get(betrayer_slot);
+			long betrayer_index = NONE;
+			if (betrayer)
 			{
-				value = NONE;
-				if (owner != NONE)
-					value = (((s_player *)(g_player_records->data + g_player_records->size * owner))->identifier << 16) | owner;
+				betrayer_index = NONE;
+				// Keep the second lookup so the identifier is read after validating the slot.
+				if (betrayer_slot != NONE)
+					betrayer_index = (((s_player_datum *)(g_player_records->data +
+						g_player_records->size * betrayer_slot))->identifier << 16) | betrayer_slot;
 			}
-			player->betrayer_player_index = value;
+			player->betrayer_player_index = betrayer_index;
 		}
-		if (mask & 0x80)
+
+		// The displayed countdown and the restrictions on play have separate flags.
+		if (mask & k_respawn_seconds_changed)
 			player->respawn_seconds = update->respawn_seconds;
-		if (mask & 0x100)
+		if (mask & k_vehicle_ban_changed)
 		{
 			if (update->has_vehicle_entry_ban)
-				player->flags |= 0x800;
+				player->flags_word |= (long)k_player_vehicle_ban_flag;
 			else
-				player->flags &= ~0x800;
+				player->flags_word &= ~(long)k_player_vehicle_ban_flag;
 		}
-		if (mask & 0x200)
+		if (mask & k_player_active_changed)
 		{
 			if (update->is_active_in_game)
-				player->flags |= 0x1;
+				player->flags_word |= (long)k_player_connected_flag;
 			else
-				player->flags &= ~0x1;
+				player->flags_word &= ~(long)k_player_connected_flag;
 		}
-		if (mask & 0x400)
+		if (mask & k_respawn_hold_changed)
 		{
 			if (update->is_sitting_out)
-				player->flags |= 0x4000;
+				player->flags_word |= (long)k_player_respawn_hold_flag;
 			else
-				player->flags &= ~0x4000;
+				player->flags_word &= ~(long)k_player_respawn_hold_flag;
 		}
 		result = true;
 	}
 	return result;
 }
 
+// The flag and bomb modes accept zero in this same slot.
 // @retail 0x2bc1a0
-bool c_kill_scoring_engine::v4(long a)
+bool c_kill_scoring_engine::v4(long selector)
 {
 	bool result = false;
 
-	switch (a)
+	switch (selector)
 	{
-	case 1:
+	case k_kill_scoring_selector:
 		result = true;
 		break;
 	}
 	return result;
 }
 
-// Outside mode 4, a kill earns a point and a betrayal costs one unless victim flag 0x2 is set.
-// In engine_flags, mask 2 penalizes suicide under the same condition and mask 4 penalizes every death.
-// Mask 1 adds a point for awards 0 to 14 and one for killing a leader, including ties.
+// Skip the base kill or betrayal score for a victim who left. The death penalty still applies.
+// Bonus points for an award and for killing a leader can stack.
 // @retail 0x2bc000
 void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool suicide_or_betrayal, long award)
 {
-	if (options()->simulation_mode != 4)
+	if (options()->simulation_mode != _simulation_distributed_client)
 	{
-		if (killer != NONE && !(player_get(victim)->flags & 0x2))
+		if (killer != NONE && !(PLAYER_DATUM_AT(victim)->flags_word & k_player_has_left_flag))
 		{
 			if (!suicide_or_betrayal)
 				game_engine_add_player_score(1, killer);
-			else if (victim != killer || (options()->engine_flags & 2))
-				game_engine_add_player_score(NONE, killer);
+			else if (victim != killer || (options()->engine_flags & k_slayer_suicide_penalty_flag))
+				game_engine_add_player_score(k_slayer_point_penalty, killer);
 		}
-		if (options()->engine_flags & 4)
-			game_engine_add_player_score(NONE, victim);
-		if (options()->engine_flags & 1)
+		if (options()->engine_flags & k_slayer_death_penalty_flag)
+			game_engine_add_player_score(k_slayer_point_penalty, victim);
+		if (options()->engine_flags & k_slayer_bonus_points_flag)
 		{
-			long valid = 0;
-			if (award != NONE && award >= 0 && award <= 0xe)
-				valid = 1;
+			long bonus_points = 0;
+			if (award != NONE && award >= 0 && award <= k_last_bonus_award)
+				bonus_points = 1;
 			if (killer != NONE && killer != victim && !suicide_or_betrayal)
 			{
-				long team;
+				long excluded_team;
 				if (game_engine_is_team_game())
-					team = player_get(killer)->team;
+					excluded_team = PLAYER_DATUM_AT(killer)->team;
 				else
-					team = NONE;
-				long r = game_engine_get_player_rank(victim, team, 0);
-				if (r / 2 == 0)
-					valid++;
+					excluded_team = NONE;
+				long victim_rank = game_engine_get_player_rank(victim, excluded_team, _rank_current_round);
+				// The low bit records a tie. Both ranks zero and one lead.
+				if (victim_rank / 2 == 0)
+					bonus_points++;
 			}
-			game_engine_add_player_score(valid, killer);
+			game_engine_add_player_score(bonus_points, killer);
 		}
 	}
 }
@@ -661,130 +668,130 @@ bool c_ball_possession_engine::initialize_for_map()
 	s_stats *stats = &g_multiplayer_match_state->stats;
 	memset(stats, 0, sizeof(s_stats));
 	g_oddball_game_state = (s_game_engine_data *)stats;
-	long *p = (long *)((byte *)stats + 0xc);
-	p[0] = NONE;
-	p[1] = NONE;
-	p[2] = NONE;
-	marker_find_matching(0, 0.0f, 4, 8, NONE, 3, p, 0.0f);
+	long *home_markers = (long *)((byte *)stats + (long)offsetof(s_game_engine_data, home_marker_indices));
+	home_markers[0] = NONE;
+	home_markers[1] = NONE;
+	home_markers[2] = NONE;
+	marker_find_matching(0, 0.0f, _scenario_marker_oddball_spawn, _objective_slot_neutral, NONE,
+		k_maximum_balls, home_markers, 0.0f);
 	return true;
 }
 
-// Sends the event that opens the ball game (type 4, subtype 0) for a player whose machine became ready.
 // @retail 0x2bc370
-void c_ball_possession_engine::on_player_ready(long a)
+void c_ball_possession_engine::on_player_ready(long player_index)
 {
-	if (options()->simulation_mode != 4)
+	if (options()->simulation_mode != _simulation_distributed_client)
 	{
-		s_event e;
-		e.type = 4;
-		e.subtype = 0;
-		e.a = a;
-		e.cause_player_index = NONE;
-		e.cause_team = NONE;
-		e.effect_player_index = NONE;
-		e.effect_team = NONE;
-		e.f = 0;
-		e.g = NONE;
-		simulation_event_send_game_engine(&e);
-		game_engine_event_dispatch(&e);
+		s_event event;
+		// Set the recipient directly so the opening message goes to just this player.
+		event.type = _game_event_group_oddball;
+		event.subtype = _oddball_event_player_ready;
+		event.a = player_index;
+		event.cause_player_index = NONE;
+		event.cause_team = NONE;
+		event.effect_player_index = NONE;
+		event.effect_team = NONE;
+		event.f = 0;
+		event.g = NONE;
+		simulation_event_send_game_engine(&event);
+		game_engine_event_dispatch(&event);
 	}
 }
 
-// Gives the speed factor of a player: 1, and for one who carries a ball 0.75, 1 or 1.25 by the game variant.
+// The variant changes the speed of ball carriers only.
 // @retail 0x2bc3d0
-real c_ball_possession_engine::get_player_speed_multiplier(long a)
+real c_ball_possession_engine::get_player_speed_multiplier(long player_index)
 {
 	real result = 1.0f;
 
-	if (player_find_unit_item_of_type(a, 2) != NONE)
+	if (player_find_unit_item_of_type(player_index, _weapon_objective_ball) != NONE)
 	{
 		switch (options()->ball_carrier_speed)
 		{
-		case 1:
+		case _carrier_speed_normal:
 			result = 1.0f;
 			break;
-		case 2:
-			result = 1.25f;
+		case _carrier_speed_fast:
+			result = k_carrier_speed_fast_multiplier;
 			break;
 		default:
-			result = 0.75f;
+			result = k_carrier_speed_slow_multiplier;
 			break;
 		}
 	}
 	return result;
 }
 
-// Picking up ball a starts a one-second timer for the first point. If unit b has a player,
-// event type 4, subtype 2 announces the pickup.
+// Start the scoring timer on pickup. Only a player-controlled carrier triggers an announcement.
 // @retail 0x2bc420
-void c_ball_possession_engine::on_objective_picked_up(long a, long b)
+void c_ball_possession_engine::on_objective_picked_up(long item_index, long unit_index)
 {
 	s_record_pool *objects = g_object_headers;
-	long index = ((s_object_header *)objects->data)[a & 0xffff].object->objective_index;
+	long ball_index = ((s_weapon_firing_view *)
+		((s_object_header_datum *)objects->data)[item_index & 0xffff].object)->objective_index;
 
-	if (index >= 0 && index < 3)
+	if (ball_index >= 0 && ball_index < k_maximum_balls)
 	{
-		g_oddball_game_state->next_point_ticks[index] = (char)g_game_time_globals->ticks_per_second;
-		if (b != NONE)
+		g_oddball_game_state->next_point_ticks[ball_index] = (char)g_game_time_globals->ticks_per_second;
+		if (unit_index != NONE)
 		{
-			s_object *object = ((s_object_header *)objects->data)[b & 0xffff].object;
+			s_unit_record *carrier = (s_unit_record *)((s_object_header_datum *)objects->data)[unit_index & 0xffff].object;
 
-			if (object->owner != NONE)
+			if (carrier->controlling_player != NONE)
 			{
-				long owner = object->owner;
-				s_event e;
+				long carrier_player = carrier->controlling_player;
+				s_event event;
 
-				game_engine_event_initialize_inline(&e, 4, 2);
-				e.cause_player_index = owner;
-				e.cause_team = event_player_get(owner)->team;
-				game_engine_event_send(&e);
+				game_engine_event_initialize_inline(&event, _game_event_group_oddball, _oddball_event_picked_up);
+				event.cause_player_index = carrier_player;
+				event.cause_team = event_player_get(carrier_player)->team;
+				game_engine_event_send(&event);
 			}
 		}
 	}
 }
 
-// If unit b has a player, event type 4, subtype 3 announces the drop. The scoring timer for ball a
-// stops even if there is no unit or player.
+// Stop scoring when the ball drops, even if no player controlled the carrier.
 // @retail 0x2bc4f0
-void c_ball_possession_engine::on_objective_dropped(long a, long b)
+void c_ball_possession_engine::on_objective_dropped(long item_index, long unit_index)
 {
-	s_object_header *headers = (s_object_header *)g_object_headers->data;
-	long index = headers[a & 0xffff].object->objective_index;
+	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
+	long ball_index = ((s_weapon_firing_view *)headers[item_index & 0xffff].object)->objective_index;
 
-	if (index >= 0 && index < 3)
+	if (ball_index >= 0 && ball_index < k_maximum_balls)
 	{
-		if (b != NONE)
+		if (unit_index != NONE)
 		{
-			s_object *object = headers[b & 0xffff].object;
+			s_unit_record *carrier = (s_unit_record *)headers[unit_index & 0xffff].object;
 
-			if (object->owner != NONE)
+			if (carrier->controlling_player != NONE)
 			{
-				long owner = object->owner;
-				s_event e;
+				long carrier_player = carrier->controlling_player;
+				s_event event;
 
-				game_engine_event_initialize_inline(&e, 4, 3);
-				e.cause_player_index = owner;
-				e.cause_team = event_player_get(owner)->team;
-				game_engine_event_send(&e);
+				game_engine_event_initialize_inline(&event, _game_event_group_oddball, _oddball_event_dropped);
+				event.cause_player_index = carrier_player;
+				event.cause_team = event_player_get(carrier_player)->team;
+				game_engine_event_send(&event);
 			}
 		}
-		g_oddball_game_state->next_point_ticks[index] = NONE;
+		g_oddball_game_state->next_point_ticks[ball_index] = NONE;
 	}
 }
 
 // Weakens the camouflage of a player who carries a ball, unless the rules give the player camouflage.
 // @retail 0x2bc920
-void c_ball_possession_engine::update_player(long a)
+void c_ball_possession_engine::update_player(long player_index)
 {
-	if (player_get(a)->unit_index != NONE)
+	if (PLAYER_DATUM_AT(player_index)->unit_index != NONE)
 	{
-		if (player_find_unit_item_of_type(a, 2) != NONE)
+		if (player_find_unit_item_of_type(player_index, _weapon_objective_ball) != NONE)
 		{
 			c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
-			if (!engine->player_has_bonus(a, 1))
+			if (!engine->player_has_bonus(player_index, _player_bonus_camouflage))
 			{
-				if (options()->simulation_mode != 4)
-					player_weaken_camouflage(a);
+				if (options()->simulation_mode != _simulation_distributed_client)
+					player_weaken_camouflage(player_index);
 			}
 		}
 	}
@@ -795,11 +802,11 @@ void c_ball_possession_engine::update_player(long a)
 // @retail 0x2bcbb0
 void c_ball_possession_engine::update()
 {
-	if (options()->simulation_mode != 4)
+	if (options()->simulation_mode != _simulation_distributed_client)
 	{
 		for (long i = 0; i < options()->mode_setting; i++)
 		{
-			if (((s_stats_state *)g_oddball_game_state)->home_marker_indices[i] != NONE)
+			if (g_oddball_game_state->home_marker_indices[i] != NONE)
 			{
 				if (game_engine_find_objective_entry((short)i))
 					oddball_update_ball(i);
@@ -810,33 +817,22 @@ void c_ball_possession_engine::update()
 	}
 }
 
-// Writes a fixed text of the game's global string list into the buffer that a points to.
+// Oddball and King of the Hill share a localized score column heading.
 // @retail 0x2bd910
-void c_oddball_hill_engine_base::format_score_column_label(long a)
+void c_oddball_hill_engine_base::format_score_column_label(long buffer)
 {
 	s_tag_header_globals *view = g_globals_tag;
 
 	if (view && view->index != NONE)
 	{
-		s_tag_a *tag = (s_tag_a *)g_tag_instances[view->index & 0xffff].data;
-		long value = tag->b->value;
-		if (value != NONE)
-			localized_text_copy(value, 0x7000232, (word *)a);
+		s_multiplayer_globals *tag = (s_multiplayer_globals *)g_tag_instances[view->index & 0xffff].data;
+		long string_list = tag->elements->string_list_tag_index;
+		if (string_list != NONE)
+			localized_text_copy(string_list, _oddball_hill_score_column_label, (word *)buffer);
 	}
 }
 
-/* What player_iterator_next steps through: the current player, then the position in the players. */
-struct s_player_iterator_view
-{
-	s_player *player;
-	s_record_pool *array;
-	long index;
-	long next;
-};
-
-// Draws the markers of the balls and, in team games, of the teammates on the HUD of a local player. In marker
-// mode 0 a ball has a marker unless a teammate carries it, in mode 1 only while nobody does, and in the other
-// modes never. Except in mode 3, the marker of a teammate who carries a ball gets an icon for the ball.
+// Show loose balls and enemy carriers separately from the icons on teammate markers.
 // @retail 0x2bc6e0
 void c_ball_possession_engine::draw_player_hud(long local_player)
 {
@@ -846,28 +842,30 @@ void c_ball_possession_engine::draw_player_hud(long local_player)
 	{
 		player_index = g_local_player_assignments->entries[local_player];
 	}
-	s_player *player = player_get(player_index);
-	long mode = options()->ball_marker_mode;
+	s_player_datum *player = PLAYER_DATUM_AT(player_index);
+	long marker_mode = options()->ball_marker_mode;
 	long ball_count = options()->mode_setting;
 	s_color_bits color;
 	s_marker_list list;
 
+	// Decide which balls get a marker of their own.
 	for (long ball_index = 0; ball_index < ball_count; ball_index++)
 	{
-		s_game_engine_object_entry *entry = (s_game_engine_object_entry *)game_engine_find_objective_entry((short)ball_index);
+		s_game_engine_object_entry *entry = game_engine_find_objective_entry((short)ball_index);
 
 		ball_marker_color(ball_index, &color);
 		if (entry)
 		{
-			switch (mode)
+			switch (marker_mode)
 			{
-			case 0:
-				if (entry->carrier_player_index != NONE && !game_engine_teams_are_hostile(player_get(entry->carrier_player_index)->team, player->team))
+			case _ball_marker_unclaimed_or_enemy:
+				if (entry->carrier_player_index != NONE &&
+					!game_engine_teams_are_hostile(PLAYER_DATUM_AT(entry->carrier_player_index)->team, player->team))
 				{
 					continue;
 				}
 				break;
-			case 1:
+			case _ball_marker_unclaimed:
 				if (entry->carrier_player_index != NONE)
 				{
 					continue;
@@ -882,28 +880,30 @@ void c_ball_possession_engine::draw_player_hud(long local_player)
 			}
 		}
 	}
-	if (player_index != NONE && game_is_team_game() && player->unit_index != NONE)
-	{
-		s_player_iterator_view iterator;
 
-		iterator.array = g_player_records;
-		iterator.next = NONE;
+	// Add the ball icon to a teammate's marker unless the variant hides all balls.
+	if (player_index != NONE && game_engine_is_team_variant() && player->unit_index != NONE)
+	{
+		s_player_iterator iterator;
+
+		iterator.data = g_player_records;
 		iterator.index = NONE;
+		iterator.datum_index = NONE;
 		while (player_iterator_next((long *)&iterator))
 		{
-			long other = iterator.index;
+			long teammate_index = iterator.datum_index;
 
-			if (other != player_index)
+			if (teammate_index != player_index)
 			{
 				if (!game_engine_teams_are_hostile(iterator.player->team, player->team))
 				{
-					if (player_marker_build(other, &list))
+					if (player_marker_build(teammate_index, &list))
 					{
-						long unit = player_find_unit_item_of_type(other, 2);
+						long ball_object_index = player_find_unit_item_of_type(teammate_index, _weapon_objective_ball);
 
-						if (unit != NONE && mode != 3)
+						if (ball_object_index != NONE && marker_mode != _ball_marker_hidden)
 						{
-							long ball_index = ((s_object_header *)g_object_headers->data)[unit & 0xffff].object->objective_index;
+							long ball_index = ((s_weapon_firing_view *)OBJECT_DATUM_AT(ball_object_index))->objective_index;
 
 							ball_marker_color(ball_index, &color);
 							marker_list_add_point(&list, &color);
