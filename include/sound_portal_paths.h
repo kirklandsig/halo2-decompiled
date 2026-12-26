@@ -1,5 +1,5 @@
-/* Finds the ambient loops and sound environments that reach a listener from the clusters around it: which
-   ones are in range, through which cluster portal each comes, and how loud it is. */
+/* Background loops and reverbs reach the listener through cluster portals. Each sound takes its
+   shortest path, counting both distance to the portal and travel between clusters. */
 
 #ifndef SOUND_PORTAL_PATHS_H
 #define SOUND_PORTAL_PATHS_H
@@ -59,13 +59,16 @@ CHECK_OFFSET(s_listener_environment_definition, radius, 0x28);
 struct s_portal_path_bsp;
 union point3f;
 
-/* Lists loops by shortest path, adding cluster travel to portal distance. */
+/* Write up to 64 loop indices, nearest first. The local loop has distance zero and uses the nearest
+   exit to a different loop, or NONE. A sound's own range takes precedence over maximum_range.
+   Optional outputs give gains (real dB bits), portals, destination clusters and the number found.
+   Without count, fill unused entries up to the level's loop count with NONE and silence. */
 void __stdcall sound_portal_find_ambient_paths(
 	s_portal_path_bsp *bsp, long cluster_index, point3f const *point, real maximum_range, long *indices,
 	long *gains, long *portals, long *clusters, long *count);
 
-/* Does for the sound environments what sound_portal_find_ambient_paths does for the ambient loops, but
-   lists only the nearest two. */
+/* Use the same ordering and optional outputs for environments. Write at most two entries,
+   including any unused entries when count is NULL. */
 void __stdcall sound_portal_find_environment_paths(
 	s_portal_path_bsp *bsp, long cluster_index, point3f const *point, real maximum_range, long *indices,
 	long *gains, long *portals, long *clusters, long *count);

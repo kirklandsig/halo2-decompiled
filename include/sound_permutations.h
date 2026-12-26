@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 
-/* The replay timer of a sound, which sound_set_cooldown starts: 31 steps. */
+/* sound_set_cooldown stores a timer of up to 31 steps after the permutation history bits. */
 enum
 {
 	k_sound_cooldown_bit_count = 5
@@ -15,14 +15,15 @@ enum
 
 struct s_sound_permutation_choice;
 
-/* Returns seconds, using the whole sound's duration if either index is NONE. */
+/* Return seconds, or zero for a missing sound. NONE in either field selects the duration of the whole sound. */
 real __fastcall sound_permutation_choice_duration(
 	long definition_index, s_sound_permutation_choice const *reference);
 
 /* A random number from lower to upper - 1. Steps g_random_seeds->seed. */
 long __fastcall sound_random_range(short lower, short upper);
 
-/* Chooses the permutation of a sound to play next and records it in the history. */
+/* For one pitch range, pick a variation and update separate history if present. Otherwise write NONE
+   to both indices. The optional all_used reports a single choice or a pick that filled the history mask. */
 void __fastcall sound_choose_permutation(
 	long definition_index, s_sound_permutation_choice *reference, bool *all_used);
 
@@ -34,7 +35,7 @@ short __fastcall sound_permutation_history_get_mask(long definition_index, dword
    The caller must ensure history exists. */
 bool __fastcall sound_permutation_history_set_mask(long definition_index, dword mask);
 
-/* Tells whether the replay timer of a sound, which sound_set_cooldown starts, still runs. */
+/* Return true only for a sound with one pitch range and a nonzero timer in separate history. */
 bool __fastcall sound_is_on_cooldown(long definition_index);
 
 /* Every 56.25 seconds of campaign time, rounded to ticks, reduces each nonzero replay timer by one. Only

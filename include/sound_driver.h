@@ -1,7 +1,5 @@
-/* The sound driver, the layer between the game's sounds and the sound device: its state, with the channels
-   that stream sounds, the voices that place them in the world, and the reverbs around the listener. The
-   driver's functions are in sound_driver_initialization.cpp, sound_driver_channels.cpp,
-   sound_driver_channel_properties.cpp and sound_driver_voices_and_fades.cpp. */
+/* The sound driver streams recorded sounds through channels, places voices around the listener and
+   mixes in the echoes of the two environments the listener can hear. */
 
 #ifndef SOUND_DRIVER_H
 #define SOUND_DRIVER_H
@@ -22,7 +20,9 @@ enum
 	k_sound_driver_reverb_count = 2,
 	k_sound_driver_impulse_count = 2,
 	k_sound_effect_send_count = 3,	/* left, right and reverb */
-	k_sound_driver_impulse_buffer_size = 1000,
+	k_sound_driver_impulse_buffer_size = 1000, /* samples */
+	k_sound_driver_mix_levels = 2, /* front and rear */
+	k_sound_effect_settings_bytes = 0x30,
 	k_reverb_output_count = 4	/* the speakers that each reverb plays to */
 };
 
@@ -49,7 +49,7 @@ enum
 /* The flags of a voice and of the parameters for its update. */
 enum e_sound_driver_voice_flag
 {
-	_sound_driver_voice_submerged_flag = 0x1,	/* the listener is under water; in a voice, at the last update */
+	_sound_driver_voice_submerged_flag = 0x1,	/* listener underwater at the last update */
 	_sound_driver_voice_valid_flag = 0x2	/* the stored position and levels were sent to the device */
 };
 
@@ -68,7 +68,7 @@ struct s_sound_driver_voice
 	LPDIRECTSOUNDBUFFER submix;
 };
 
-/* the reverb of an environment; its levels are in decibels, its times in seconds */
+/* The driver keeps the last reverb for each environment. Levels are in decibels and times in seconds. */
 struct s_sound_driver_reverb
 {
 	byte unknown00[8];
@@ -83,13 +83,12 @@ struct s_sound_driver_reverb
 	real reverb_delay;
 	real diffusion;
 	real density;
-	real hf_reference;
+	real hf_reference; /* hertz */
 	byte unknown38[0x48 - 0x38];
 };
 
-/* The directions from which the reverb of an environment comes: a range of angles in radians. From how
-   much of a speaker's half of the circle the range covers, sound_driver_end_frame works out the speaker's
-   volume, changed by scale and offset. */
+/* The driver sets each speaker level from the fraction of its half circle covered by this
+   range of angles in radians, adjusted by scale and offset. */
 struct s_sound_driver_occlusion
 {
 	real minimum;
@@ -98,8 +97,7 @@ struct s_sound_driver_occlusion
 	real offset;
 };
 
-/* the sends to the effects, as the driver sees them (g_sound_driver_effects, whose class c_sound_effects
-   is in sound_stream_codecs.cpp) */
+/* The driver calls these three methods of c_sound_effects to route sound to the effects processor. */
 class c_sound_driver_effects
 {
 public:
@@ -108,11 +106,9 @@ public:
 	virtual void set_i3dl2(void *parameters, long unused) = 0;
 };
 
-/* The state of the driver. The channels stand in three groups by the type of their stream (first_channel and
-   last_channel): mono, stereo and WMA. effect_levels_a, effect_levels_b and effect_settings together are the
-   settings of the effect sends (s_sound_effect_settings in sound_stream_codecs.cpp), and effect_mixbins,
-   effect_buffers_a and effect_buffers_b are their buffers (s_sound_effect_buffers there). submix_buffers are
-   the four speakers of each reverb. */
+/* The driver groups channels by stream type (mono, stereo or WMA). The effect sends read one
+   s_sound_effect_settings starting at effect_levels_a and one s_sound_effect_buffers starting
+   at effect_mixbins. Each reverb feeds four speaker submixes. */
 struct s_sound_driver_globals
 {
 	bool is_initialized;
@@ -124,7 +120,7 @@ struct s_sound_driver_globals
 	byte unknown000a[2];
 	s_sound_stream channels[k_sound_driver_channel_count];
 	short first_channel[k_sound_channel_type_count];
-	short last_channel[k_sound_channel_type_count];
+	short last_channel[k_sound_channel_type_count]; /* inclusive */
 	s_sound_driver_voice voices[k_sound_driver_voice_count];
 	point3f listener_position;
 	vector3f listener_forward;
@@ -135,15 +131,15 @@ struct s_sound_driver_globals
 	s_sound_driver_occlusion occlusions[k_sound_driver_reverb_count];
 	bool reverb_dirty[k_sound_driver_reverb_count];
 	bool occlusion_dirty[k_sound_driver_reverb_count];
-	dword effect_levels_a[2];
-	dword effect_levels_b[2];
-	byte effect_settings[0x30];
+	dword effect_levels_a[k_sound_driver_mix_levels]; /* direct levels in decibels, as real bits */
+	dword effect_levels_b[k_sound_driver_mix_levels]; /* split levels in the same form */
+	byte effect_settings[k_sound_effect_settings_bytes];
 	long effect_mixbins[k_sound_effect_send_count];
 	LPDIRECTSOUNDBUFFER effect_buffers_a[k_sound_effect_send_count];
 	LPDIRECTSOUNDBUFFER effect_buffers_b[k_sound_effect_send_count];
 	LPDIRECTSOUNDBUFFER submix_buffers[k_sound_driver_reverb_count * k_reverb_output_count];
 	LPDIRECTSOUNDBUFFER impulse_buffers[k_sound_driver_impulse_count];
-	long impulse_ids[k_sound_driver_impulse_count];
+	long impulse_ids[k_sound_driver_impulse_count]; /* last curve, initially NONE */
 	DSCAPS caps;
 	LPDIRECTSOUND direct_sound;
 	c_sound_driver_effects *effects;
@@ -151,13 +147,13 @@ struct s_sound_driver_globals
 	real direct_gain;
 	real direct_hf_gain;
 	real reverb_gain;
-	real volume_d;
-	long filter_cutoff;
-	real filter_gain;
+	real volume_d; /* fourth gain from sound_driver_set_volumes, clamped to [0, 1] */
+	long filter_cutoff; /* hertz */
+	real filter_gain; /* decibels */
 	dword last_reset_count;
 };
 
-/* the parameters of the effect sends; when dirty is set, they are sent at the end of the frame */
+/* The driver sends changed settings at frame end. Direct and room levels are in hundredths of a decibel. */
 struct s_sound_effect_parameters
 {
 	bool dirty;
@@ -171,13 +167,11 @@ struct s_sound_effect_parameters
 	real obstruction_lf_ratio;
 	long occlusion_hf_level;
 	real occlusion_lf_ratio;
-	long filter_cutoff;
-	real filter_gain;
+	long filter_cutoff; /* hertz */
+	real filter_gain; /* decibels */
 };
 
 extern s_sound_effect_parameters g_sound_driver_effect_parameters;
-
-struct s_bink_sound_settings;
 
 /* movie_player.h declares the pointer for the few fields that the movie player reads */
 #define SOUND_DRIVER_GLOBALS ((s_sound_driver_globals *)g_sound_driver_globals)

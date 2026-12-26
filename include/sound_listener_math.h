@@ -1,12 +1,12 @@
-/* Builds a matrix from a position and two axes, and turns a world vector into the frame of a matrix. The
-   sound listeners (sound_playback.cpp) use both, the vehicles (vehicles.cpp) the second. */
+/* Build a listener frame and express world velocity along its forward, left and up axes.
+   Vehicles use the same velocity transform. */
 
 #ifndef SOUND_LISTENER_MATH_H
 #define SOUND_LISTENER_MATH_H
 
 #include "vector_products.h"
 
-/* Like matrix4x3_from_forward_and_up, this sets scale to 1, the origin to zero and left to up x forward. */
+/* Build a unit-scale frame at the origin. The left axis is up crossed with forward. */
 static inline void matrix4x3_from_axes_inline(transform4x3f *out, vector3f const *forward, vector3f const *up)
 {
 	out->scale = 1.0f;
@@ -16,15 +16,15 @@ static inline void matrix4x3_from_axes_inline(transform4x3f *out, vector3f const
 	real_point3d_set(&out->position, 0.0f, 0.0f, 0.0f);
 }
 
-/* This is the inline form of matrix4x3_from_position_and_axes. */
-static inline void matrix4x3_from_point_and_axes_inline(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up)
+/* Use the supplied position as the origin of the frame. */
+static inline void matrix4x3_from_point_and_axes_inline(
+	transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up)
 {
 	matrix4x3_from_axes_inline(out, forward, up);
 	out->position = *position;
 }
 
-/* Like matrix4x3_unapply_vector, this undoes rotation and scale without applying translation.
-   The result gives the components along forward, left and up. */
+/* Undo rotation and scale without applying translation. The matrix must have nonzero scale. */
 static inline void world_vector_to_listener(transform4x3f const *matrix, vector3f const *vector, vector3f *result)
 {
 	real x = vector->i;

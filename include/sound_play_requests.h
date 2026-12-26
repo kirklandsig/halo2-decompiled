@@ -1,4 +1,5 @@
-/* Starts sounds: at a place in the world, on a node or marker of an object, or without a place. */
+/* Sounds can stay at one point, follow an object or play without a position. The play calls returning
+   a long give the playing sound index, or NONE if playback fails. */
 
 #ifndef SOUND_PLAY_REQUESTS_H
 #define SOUND_PLAY_REQUESTS_H
@@ -21,7 +22,8 @@ void __fastcall sound_marker_initialize(
 	short node_index, point3f const *position, vector3f const *direction, long tag_index, long object_index,
 	s_sound_source_description *description);
 
-/* Starts a sound and returns its index or NONE. */
+/* Start the sound and any companion effect. A variant selects a recording only if it supplies
+   both indices. Successful playback can extend the time other sounds stay quiet. Ignore tag NONE. */
 long __fastcall sound_play_request(s_sound_request const *request, long tag_index);
 
 /* Plays a sound at a fixed place in the world. */
@@ -41,7 +43,8 @@ long __fastcall sound_play_queued_event(real scale, long tag_index);
 /* Plays a sound without a place, with the platform playback settings of a label. Ignores variant. */
 long __fastcall sound_play_nonspatial_with_label(s_sound_label_play const *play);
 
-/* The source must supply an initial location or the request returns NONE. */
+/* Ask the source for an initial location after adjusting the requested spatial mode for local players.
+   Return NONE if the source cannot supply it. variant can point to an s_sound_permutation_choice. */
 long __fastcall sound_play_from_object(
 	long object_index, long tag_index, long spatialization, s_sound_marker const *marker,
 	s_sound_source_callbacks const *source, real scale, long platform_playback, char const *variant);
@@ -64,13 +67,13 @@ long __fastcall sound_play_node_with_label(
 /* Plays a sound that follows a marker of an object, or the object's first node if it has no such marker. */
 long __fastcall sound_play_on_marker(long object_index, long marker_name, s_sound_label_play const *play);
 
-/* Plays a sound where a marker of an object is now; it does not follow the marker. Of play only the sound
-   and the scale are used. */
+/* Sample the marker once and play relative to the camera using only the tag and scale from play. */
 long __fastcall sound_play_at_marker_position(
 	long object_index, s_sound_label_play const *play, long marker_name);
 
-/* Requests a flyby when the closest approach to an active camera falls within the audible radius and on
-   this tick's path, including its start but excluding its end. */
+/* Return true if a flyby was requested, even if it failed to play. direction is the displacement
+   this tick. The nearest approach must lie on that segment (end excluded) and strictly inside the
+   audible radius. Skip inactive cameras and the shooter's own first-person or follow view. */
 bool __fastcall sound_play_projectile_flyby(
 	long local_player_index, long firing_player_index, long tag_index, s_location const *location,
 	point3f const *origin, vector3f const *direction);

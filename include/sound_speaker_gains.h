@@ -1,4 +1,4 @@
-/* How loud a sound is: by its distance, and at each speaker by the direction it comes from. */
+/* Distance reduces the overall level of a sound. Its direction in listener space sets the gain at each speaker. */
 
 #ifndef SOUND_SPEAKER_GAINS_H
 #define SOUND_SPEAKER_GAINS_H
@@ -16,7 +16,7 @@ enum e_sound_speaker
 	_sound_speaker_rear_right,
 	_sound_speaker_center,
 	k_sound_speaker_count,
-	k_sound_corner_speaker_count = 4	/* without the center */
+	k_sound_corner_speaker_count = _sound_speaker_center	/* without the center */
 };
 
 /* For a positive minimum and a maximum at least 0.0001 higher, gain is 1 up to the minimum and 0 from the
@@ -28,6 +28,7 @@ real __fastcall sound_distance_get_gain(real minimum, real maximum, real distanc
    give a gain of 1. */
 real __fastcall sound_speaker_get_gain(point3f const *direction, long speaker, bool linear);
 
+/* Write front left, front right, rear left and rear right gains in that order. */
 void __fastcall sound_get_four_speaker_gains(point3f const *direction, real *gains, bool linear);
 
 /* The same for all five speakers. The center one comes last. */

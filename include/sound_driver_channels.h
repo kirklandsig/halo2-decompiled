@@ -1,5 +1,5 @@
-/* The channels of the sound driver, each a stream that plays chunks of sound data, and what the driver
-   does once a frame: the filters and effects of the channels, the listener and the reverbs around it. */
+/* Each channel plays a stream of sound data. Every frame the driver updates the streams,
+   their effects and the echoes around the listener. */
 
 #ifndef SOUND_DRIVER_CHANNELS_H
 #define SOUND_DRIVER_CHANNELS_H
@@ -13,51 +13,56 @@ struct s_sound_channel_parameters;
 struct s_sound_listener;
 struct s_sound_driver_reverb;
 
-/* Takes new effect sends into use in place of the old ones, or sets up the same ones again, with the
-   current mix and room. */
+extern real g_sound_driver_reverb_gain;
+extern const s_sound_driver_reverb g_sound_driver_default_reverb;
+
+/* Dispose of the previous sends and initialize effects with the current mix and room settings.
+   Passing the current effects resets them. */
 void __fastcall sound_driver_set_effects(c_sound_driver_effects *effects);
 
-/* Creates the stream of a channel, which can hold two packets at a time. */
+/* Create a two-packet stream of the given channel type. Return false if creation fails. */
 bool __fastcall sound_driver_create_channel(long channel_index, long type);
 
 void __fastcall sound_driver_pause_impulses(void);
 void __fastcall sound_driver_resume_impulses(void);
 
-/* Sets the headroom, from 0 to 7, of one of the 32 mix bins. The scripts use it. */
+/* Clamp headroom to 0 through 7. Ignore mix bins outside 0 through 31. */
 void __fastcall sound_driver_set_mixbin_headroom(long mixbin, long headroom);
 
 /* Starts the active streams of one controller at the same moment. */
 void __stdcall sound_driver_synchronize_controller_streams(long controller_index);
 
-/* Returns how fast a channel plays its sound, 1 being the normal speed. */
+/* Return playback speed relative to the recording, with 1 for normal speed. Sample rates
+   other than 22050 and 44100 Hz use the pitch adjustment for 32000 Hz. */
 real __fastcall sound_driver_channel_playback_rate(long channel_index, long sample_rate_index);
 
-/* Tells the game which channels and voices it can give to a sound. */
+/* Fill in the inclusive channel ranges by type, the channels in each stream state and the free voices. */
 void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usage);
 
 /* Stops the channel and saves a nonnegative byte offset for the next ADPCM chunk. WMA ignores it. A
    channel with a controller stays paused until sound_driver_synchronize_controller_streams starts it. */
 void __fastcall sound_driver_reset_channel(long channel_index, long offset);
 
-/* Takes over the levels and settings of a sound mix for the effect sends (sound_mix_apply). */
+/* Copy front and rear levels for direct and split sends and the following 48 bytes of settings.
+   Reinitialize the sends with the new mix. */
 void __stdcall sound_driver_apply_mix(dword const *direct_levels, dword const *split_levels, void const *settings);
 
-/* Restarts the looping buffer at full volume. A new identifier replaces its 1000 samples with values from
-   the curve at 0.001 intervals from 0 through 0.999. The buffer still feeds bin 14 for any valid bin. */
+/* Ignore invalid mix bins or buffer indices. Restart the loop at full volume on bin 14.
+   A changed identifier resamples the curve at intervals of 0.001 from 0 through 0.999. */
 void __stdcall sound_driver_trigger_impulse(s_looping_impulse_parameters const *impulse);
 
-/* Shuts the driver down: releases its streams, its voices, the sound device and the WMA decoder. */
+/* Release streams, voices, the sound device and the WMA decoder. */
 void __fastcall sound_driver_dispose(void);
 
 /* Skip the component count and apply the blocks that follow it to the sound processor. */
 void __fastcall sound_driver_apply_effect_blocks(dword size, dword const *buffer);
 
-/* Sets the filter of a channel when interpolation has changed, and sends the effect data. */
+/* Ignore NULL parameters. Send effect data and update the filter for interpolation changes of
+   at least 0.0001. With force, always update the filter, set oscillators and clear unused settings. */
 void __fastcall sound_driver_apply_channel_effects(
 	long channel_index, s_sound_channel_parameters const *parameters, bool force);
 
-/* Ends the driver's frame: sends the room and reverb settings that have changed, lets the sound device
-   take over all settings of the frame at once, and gives the streams more data. */
+/* Send changed room and reverb settings, commit deferred changes and feed the streams. */
 void __fastcall sound_driver_end_frame(void);
 
 /* Takes over the listener's direction and the environments around it. Reverb settings that differ are
@@ -65,9 +70,7 @@ void __fastcall sound_driver_end_frame(void);
    driver starts up. */
 void __fastcall sound_driver_set_listener(s_sound_listener const *listener);
 
+/* Reload effects after a device reset, service the device and flush stopped streams with no chunks. */
 void __fastcall sound_driver_begin_frame(void);
-
-extern real g_sound_driver_reverb_gain;
-extern const s_sound_driver_reverb g_sound_driver_default_reverb;
 
 #endif

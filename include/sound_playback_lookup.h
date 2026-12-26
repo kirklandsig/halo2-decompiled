@@ -1,4 +1,5 @@
-/* Finds playback settings for a sound. */
+/* Sounds can use their own playback settings or ones named in the scenario or globals.
+   Music tracks can keep playing after their object is gone. */
 
 #ifndef SOUND_PLAYBACK_LOOKUP_H
 #define SOUND_PLAYBACK_LOOKUP_H
@@ -17,13 +18,15 @@ struct s_sound_platform_playback_settings
 };
 CHECK_SIZE(s_sound_platform_playback_settings, 0x34);
 
-/* Checks whether any track of a looping sound uses sound class 0x20 or 0x26. Such a sound is played
-   detached from its object, and sounds_after_load can let sounds of these classes go on. */
+/* Return true if any track names a sound in the music or cinematic music class. */
 bool __fastcall looping_sound_has_detached_track(long tag_index);
 
+/* Search the scenario first, then globals. Return NONE for zero, NONE or an unknown label.
+   The explicit no-settings label has its own handle so it can suppress the default. */
 long __fastcall sound_platform_playback_from_label(long label);
 
-/* Resolves a platform playback handle, using the sound tag for NONE and kind zero. */
+/* Resolve a handle to settings or NULL. NONE and kind zero use the sound tag. Other kinds
+   select globals, the scenario or no settings. */
 void *__fastcall sound_get_platform_playback(long tag_index, long handle);
 
 #endif

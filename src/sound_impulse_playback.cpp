@@ -33,8 +33,10 @@ CHECK_SIZE(s_sound_source_description, sizeof(s_sound_marker));
    An angle in the sound's playback bounds requests listener-relative placement, even without an object.
    label selects platform playback or is NONE. A nonzero duration_address receives seconds or 0 on failure. */
 // @retail 0x189cd0
-void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_index, real scale,
-	long first_decibels, long second_decibels, long label, long duration_address)
+void __stdcall sound_impulse_slot_play_permutation(
+	long tag_index, long object_index, real scale,
+	long first_decibels, long second_decibels,
+	long label, long duration_address)
 {
 	/* The script supplies two gains in decibels (hs_sound_play_with_gains). Playback ignores both.
 	   Their addresses are taken to match the original's code. */

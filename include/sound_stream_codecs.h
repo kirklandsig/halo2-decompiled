@@ -1,6 +1,5 @@
-/* Streamed sounds: a stream of the sound device that is fed with cached chunks of sound data through a codec.
-   The codec either decodes WMA data (g_sound_stream_wma_codec) or passes the chunks on as they are
-   (g_sound_stream_pcm_codec). */
+/* Each sound channel queues up to two cached chunks. The device plays ADPCM straight from the cache.
+   The WMA decoder fills a pair of packet buffers instead. */
 
 #ifndef SOUND_STREAM_CODECS_H
 #define SOUND_STREAM_CODECS_H
@@ -13,14 +12,17 @@ class c_sound_stream_codec;
 
 enum
 {
-	k_maximum_stream_chunks = 2
+	k_maximum_stream_chunks = 2,
+	k_sound_cache_usage_words = 0x90,
+	k_stream_level_bytes = 0xc
 };
 
-/* For each started PCM chunk, mark_cache_usage sets its cache entry bit and increments its count. */
-struct s_sound_cache_usage
+enum
 {
-	dword flags[0x90];
-	byte counts[1];
+	k_wma_packet_count = 2,
+	k_wma_packet_size = 0x10000,
+	k_wma_output_capacity = 0x4000,	/* in all games but the main menu, which fills whole packets */
+	k_wma_main_menu_output_capacity = k_wma_packet_size
 };
 
 /* How many chunks a stream has to play. */
@@ -33,10 +35,17 @@ enum e_sound_stream_state
 	k_sound_stream_state_count
 };
 
+/* For each started ADPCM chunk, the PCM codec marks the cache entry and increments its count. */
+struct s_sound_cache_usage
+{
+	dword flags[k_sound_cache_usage_words];
+	byte counts[1]; /* start of the trailing array, indexed by cache entry */
+};
+
 /* A streamed sound. The codec has taken the first started_count of its chunks. */
 struct s_sound_stream
 {
-	byte voice_index;
+	byte voice_index; /* 0xff for no output voice */
 	char state : 3;	/* e_sound_stream_state */
 	char channel_count : 3;	/* e_sound_channel_type after decoding, mono or stereo */
 	char unknown01_6 : 2;
@@ -44,17 +53,17 @@ struct s_sound_stream
 	char started_count : 3;
 	char unknown02_6 : 2;
 	byte is_initialized : 2;
-	byte flushing : 1;
-	byte is_last_chunk : 1;
-	byte unknown03_4 : 4;
-	byte last_interpolation[4];
-	long pitch;
+	byte flushing : 1; /* suppress further submissions from the completion callback */
+	byte is_last_chunk : 1; /* completion need not request more data */
+	byte channel_flags : 4; /* includes prepared and source_mixed in the channel view */
+	byte last_interpolation[sizeof(real)]; /* filter interpolation on the last update */
+	long pitch; /* device steps, 4096 per octave */
 	long gain;	/* a gain in decibels, held as real bits */
-	byte unknown10[0xc];
+	byte level_bytes[k_stream_level_bytes]; /* level, voice gain and level offset in s_sound_channel */
 	s_sound_chunk *chunks[k_maximum_stream_chunks];
 	IDirectSoundStream *stream;
-	long controller_index;
-	long offset;
+	long controller_index; /* NONE if the stream starts on its own */
+	long offset; /* bytes to skip in the next ADPCM packet */
 	c_sound_stream_codec *codec;
 };
 
@@ -69,41 +78,21 @@ public:
 	virtual bool get_packet(s_sound_stream *stream, XMEDIAPACKET *packet) { return false; }
 	virtual void packet_submitted(s_sound_stream *stream, XMEDIAPACKET *packet) {}
 	virtual void packet_failed(s_sound_stream *stream, XMEDIAPACKET *packet) {}
-	virtual void chunk_finished(s_sound_stream *stream, s_sound_chunk *chunk, long unused) {}
+	virtual void chunk_finished(s_sound_stream *stream, s_sound_chunk *chunk, long completion_status) {}
 	virtual void stop() {}
 	virtual bool can_submit(s_sound_stream *stream, bool submitted) { return false; }
 };
 
-void sound_stream_flush(s_sound_stream *stream);
-void sound_stream_add_chunk(s_sound_stream *stream, s_sound_chunk *chunk);
-void sound_stream_release_chunk(s_sound_stream *stream, s_sound_chunk *chunk);
-bool sound_stream_create(s_sound_stream *stream, c_sound_stream_codec *codec, DSSTREAMDESC *description, short channel_count);
-void sound_stream_stop(s_sound_stream *stream);
-void sound_stream_reset(s_sound_stream *stream);
-void sound_stream_set_envelope(s_sound_stream *stream, real attack, real release);
-void sound_stream_update(s_sound_stream *stream);
-void sound_stream_release_chunks(s_sound_stream *stream);
-
-/* The fields of the WMA codec (c_wma_codec in sound_stream_codecs.cpp) that other files use: how much of a
-   packet it fills, and the memory for its two packets, NULL while there is none. */
+/* One stream at a time uses the WMA decoder. The memory manager uses this view of c_wma_codec
+   to supply both packet buffers and set the output limit. */
 struct s_sound_wma_codec_view
 {
 	void *vtable;
-	long stream;
-	long decoder;
-	long position;
-	long output_capacity;
-	void *decoded_samples;
-};
-
-#define SOUND_WMA_CODEC ((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)
-
-enum
-{
-	k_wma_packet_count = 2,
-	k_wma_packet_size = 0x10000,
-	k_wma_output_capacity = 0x4000,	/* in all games but the main menu, which fills whole packets */
-	k_wma_main_menu_output_capacity = k_wma_packet_size
+	long stream; /* address of the attached s_sound_stream */
+	long decoder; /* address of the active decoder, zero when released */
+	long position; /* bytes decoded */
+	long output_capacity; /* bytes per packet */
+	void *decoded_samples; /* both packets, NULL outside the shared memory stage */
 };
 
 class c_wma_codec;
@@ -111,5 +100,36 @@ class c_pcm_codec;
 
 extern c_wma_codec g_sound_stream_wma_codec;
 extern c_pcm_codec g_sound_stream_pcm_codec;
+
+#define SOUND_WMA_CODEC ((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)
+
+/* Unless stopped, resume a paused stream, start an asynchronous release and stop the codec. */
+void sound_stream_flush(s_sound_stream *stream);
+
+/* Lock and append the chunk if there is room. Start the codec if no chunk has started. */
+void sound_stream_add_chunk(s_sound_stream *stream, s_sound_chunk *chunk);
+
+/* Unlock the first started chunk and shift the queue. The caller must pass that first chunk. */
+void sound_stream_release_chunk(s_sound_stream *stream, s_sound_chunk *chunk);
+
+/* Attach the codec and set the creation flag in description. Return whether the device created
+   the stream. Pass the channel type (mono, stereo or WMA). */
+bool sound_stream_create(
+	s_sound_stream *stream, c_sound_stream_codec *codec, DSSTREAMDESC *description, short channel_type);
+
+/* Halt the device and unlock chunks only in the no-chunks state. Clear both counts in every state. */
+void sound_stream_stop(s_sound_stream *stream);
+
+/* Set a quarter-second release. Halt an empty stream immediately and flush a playing one. */
+void sound_stream_reset(s_sound_stream *stream);
+
+/* Set attack and release in seconds with full sustain. */
+void sound_stream_set_envelope(s_sound_stream *stream, real attack, real release);
+
+/* Feed packets while both codec and device are ready. Signal a discontinuity if any were submitted. */
+void sound_stream_update(s_sound_stream *stream);
+
+/* Unlock all remaining chunks from the tail and clear chunk_count. Leave started_count and state alone. */
+void sound_stream_release_chunks(s_sound_stream *stream);
 
 #endif

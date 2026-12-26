@@ -1,18 +1,11 @@
-/* How the level and effects change a sound: whether it reaches a listener at all, how much walls, portals
-   and doors between them hold it back, and the parameter blocks that its sound effects send to the
-   sound processor. */
+/* Walls, portals and doors change how much sound reaches each listener. Playback settings route
+   the sound to effects and supply the parameters sent to the sound processor. */
 
 #ifndef SOUND_TRANSMISSION_AND_EFFECTS_H
 #define SOUND_TRANSMISSION_AND_EFFECTS_H
 
 #include "base_definitions.h"
 #include "real_math_types.h"
-
-struct s_sound_transmission_view;
-struct s_sound_effect_request;
-struct s_sound_playback_effects;
-struct s_sound_effect_buffer;
-struct s_voice_position_batch;
 
 /* What the functions of an effect can follow. */
 enum e_effect_input
@@ -24,23 +17,32 @@ enum e_effect_input
 	k_effect_input_count
 };
 
-/* The inputs of the functions of an effect, and the direction of the sound. */
+struct s_sound_transmission_view;
+struct s_sound_effect_request;
+struct s_sound_playback_effects;
+struct s_sound_effect_buffer;
+struct s_voice_position_batch;
+
+/* A loop or effect track supplies these values to the curves that set processor parameters. */
 struct s_effect_inputs
 {
 	real values[k_effect_input_count];
-	vector3f direction;
+	vector3f direction; /* listener-relative position, zero for a standalone track */
 };
 
-/* A missing listener is unreachable. */
+/* NONE is unreachable. Ambient and non-world sounds reach any other listener. A world sound needs
+   known clusters and either a shared leaf or cluster, or a cluster distance times scale below 256.
+   Playback passes listener distance divided by maximum distance as scale. */
 bool __fastcall sound_listener_is_unreachable(
 	long listener_index, s_sound_transmission_view const *sound, real scale);
 
-/* Sets the voice effect and the mix bin of a sound that is about to start, from the first component of its
-   effect. The effect of its own playback settings goes before that of its class. */
+/* Use the first component of the selected effect, falling back to the sound tag's default when
+   the selected settings have no effect. Set only the voice buffer and mix bin the component supplies. */
 void __fastcall sound_effect_set_request_routing(long tag_index, s_sound_effect_request *request);
 
-/* The sound can override the class filter, pitch oscillator and filter oscillator separately. A valid
-   effect on either the class or the sound triggers construction of the sound's effect blocks. */
+/* Start with the sound tag's defaults. Selected settings override the filter and each oscillator
+   independently. A valid effect in either enables the selected playback's parameter blocks.
+   With neither, set the effect size to zero. */
 void __fastcall sound_playback_build_effects(
 	long tag_index, long handle, s_effect_inputs const *inputs, s_sound_playback_effects *effects);
 
@@ -49,8 +51,9 @@ void __fastcall sound_playback_build_effects(
 void __fastcall sound_platform_build_effect_buffer(
 	long handle, s_sound_effect_buffer *buffer, s_effect_inputs const *inputs);
 
-/* Tests the sounds of one listener. First each cluster on the far side of a door that matters to the
-   camera's cluster gets the highest gain of all such doors, from sound_portal_get_obstruction. */
+/* For entries belonging to this listener, measure obstruction through walls and occlusion through
+   doors. Use the strongest door gain for each far cluster. Leave the batch alone without a camera
+   in a known cluster. */
 void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voice_position_batch *batch);
 
 #endif

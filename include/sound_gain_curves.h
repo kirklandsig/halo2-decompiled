@@ -5,12 +5,6 @@
 
 #include "base_definitions.h"
 
-/* Converts decibels, limited to -64 to 0, to a linear gain from about 0.0006 to 1. */
-real __fastcall sound_decibels_to_gain(real decibels);
-
-/* Converts linear gain to decibels and limits the result to the range from -64 to 0. */
-long __fastcall sound_gain_to_decibels(real gain);
-
 /* The curves along which a gain changes. Any other number gives the end of the range at once. */
 enum e_sound_gain_curve
 {
@@ -20,7 +14,13 @@ enum e_sound_gain_curve
 	_sound_gain_curve_smooth_step	/* in linear gain */
 };
 
-/* Blends from silence to a gain in decibels along a curve, as scale goes from 0 to 1. */
+/* Converts decibels, limited to -64 to 0, to a linear gain from about 0.0006 to 1. */
+real __fastcall sound_decibels_to_gain(real decibels);
+
+/* Return the bits of a real level from -64 to 0 dB. Nonpositive gain gives silence, gain above 1 gives 0 dB. */
+long __fastcall sound_gain_to_decibels(real gain);
+
+/* Clamp scale to [0, 1] and blend from -64 dB to gain in decibels. Return the bits of the real result. */
 long __stdcall sound_gain_from_silence(long curve, real gain, real scale);
 
 #endif

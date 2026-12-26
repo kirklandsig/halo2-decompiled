@@ -1,5 +1,4 @@
-/* The impulse of a sound effect: a curve that one of the two impulse buffers of the sound driver plays.
-   sound_effect_get_impulse_parameters finds it in the tags and sound_driver_trigger_impulse plays it. */
+/* A sound effect can supply a curve for the driver to play repeatedly in one of two impulse buffers. */
 
 #ifndef SOUND_EFFECT_IMPULSES_H
 #define SOUND_EFFECT_IMPULSES_H
@@ -21,6 +20,8 @@ struct s_looping_impulse_parameters
 	long identifier;
 };
 
+/* Use the first template and entry, preferring the first override curve. Without a curve, set data
+   to NULL and mixbin and identifier to NONE. The caller supplies the buffer index. */
 void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_impulse_parameters *parameters);
 
 #endif
