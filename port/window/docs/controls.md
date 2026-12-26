@@ -126,7 +126,8 @@ For a file called `keys.txt` beside `settings.txt`, put this in `settings.txt`:
 The window starts with the default map, reads the file from top to bottom,
 then applies `HALO2_PORT_WINDOW_MAP`. Changes add up. A whole map replaces
 everything before it. Lines beginning with `#` are ignored. A line with
-`platform:Linux` or `platform:Windows` applies on that system alone.
+`platform:Linux`, `platform:Windows` or `platform:Mac` applies on that system
+alone.
 
 The window skips gamepad lines. To use one file for both, give
 `HALO2_PORT_GAMEPAD_MAP_FILE` the same file name.

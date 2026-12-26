@@ -6,7 +6,7 @@
 The files of port/macos/app and port/macos/host that need little of Apple's are built with clang against small stand-ins
 for Apple's headers (HEADERS and CALLS, below) and run: the copying of a disc image, the application's executable, the
 heap, the threads' stacks, the program's end, the player's language and the answers without a network. Of the sound the
-lists of files alone are looked at (port/macos/sound/build.py). This shows the files' own work and nothing of Apple's side. It needs clang; no game data, no window, some seconds."""
+lists of files alone are looked at (port/macos/sound/build.py), and of the keyboard the lines that are for one system. This shows the files' own work and nothing of Apple's side. It needs clang; no game data, no window, some seconds."""
 
 import ast
 import concurrent.futures
@@ -345,6 +345,26 @@ void SDL_FlushEvents(uint32_t from, uint32_t to) {}
 void SDL_Delay(uint32_t ms) {}
 """
 
+# window_map.c for a Mac, with the lines of a player's keys as the program's words
+KEYS = """
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#define __APPLE__ 1
+#include "%s"
+int main(int count, char **words)
+{
+	int i;
+	for (i = 1; i < count; i++)
+	{
+		struct port_window_piece line = {words[i], strlen(words[i])};
+		printf("%%d ", port_window_is_for_keys(line));
+	}
+	return 0;
+}
+"""
+
 CC = ["clang", "-std=gnu11", "-O1", "-g", "-w", "-isystem", str(OUT / "apple"), "-include", str(OUT / "apple" / "apple.h")]
 
 
@@ -535,6 +555,14 @@ def ends():
     return bad
 
 
+def keyboard_lines():
+    """port/window/window_map.c, built as for a Mac: which lines of a player's keys are for this system."""
+    program = build("keys", [KEYS % (ROOT / "port" / "window" / "window_map.c")], flags=["-Wno-everything", "-Wl,--gc-sections", "-ffunction-sections"])
+    lines = {"a:k": "1", "a:k, platform:Mac": "1", "a:k, Platform : mac": "1", "a:k, platform:Linux": "0", "a:k, platform:Windows": "0"}
+    got = dict(zip(lines, run(program, *lines).stdout.split()))
+    return check(got == lines, "keys: a line with platform:Mac is for this system, one with another word is not", got)
+
+
 def sound_lists():
     """port/macos/sound/build.py makes four programs of port/sound's files, each from a list. What a file of a list asks of
     port/sound must be in the same list, or in the Mac's own files."""
@@ -578,7 +606,7 @@ def main():
         path = OUT / "apple" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("#pragma once\n" + text)
-    parts = disc_images, application, heap, threads, network, language, ends, sound_lists
+    parts = disc_images, application, heap, threads, network, language, ends, keyboard_lines, sound_lists
     with concurrent.futures.ThreadPoolExecutor(len(parts)) as pool:
         bad = sum(pool.map(lambda part: part(), parts))
     print("%d failed" % bad)

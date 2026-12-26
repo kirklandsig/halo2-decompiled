@@ -199,7 +199,14 @@ static int port_window_field(struct port_window_piece *line, struct port_window_
 	return 1;
 }
 
-/* a line can be for one system alone: platform:Windows, platform:Linux */
+/* a line can be for one system alone: platform:Windows, platform:Linux, platform:Mac */
+#ifdef _WIN32
+#define PORT_WINDOW_SYSTEM "windows"
+#elif defined(__APPLE__)
+#define PORT_WINDOW_SYSTEM "mac"
+#else
+#define PORT_WINDOW_SYSTEM "linux"
+#endif
 static int port_window_is_platform(struct port_window_piece field, int *here)
 {
 	const size_t colon = port_window_until(field, ':');
@@ -208,11 +215,7 @@ static int port_window_is_platform(struct port_window_piece field, int *here)
 	if (colon == field.length || !port_window_named(word.at, word.length, "platform"))
 		return 0;
 	system = port_window_trimmed(field.at + colon + 1, field.length - colon - 1);
-#ifdef _WIN32
-	*here = port_window_named(system.at, system.length, "windows");
-#else
-	*here = port_window_named(system.at, system.length, "linux");
-#endif
+	*here = port_window_named(system.at, system.length, PORT_WINDOW_SYSTEM);
 	return 1;
 }
 
