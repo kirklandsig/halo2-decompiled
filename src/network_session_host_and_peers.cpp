@@ -4395,6 +4395,7 @@ bool __stdcall network_session_handle_election(c_network_game_session *session,
 			else
 			{
 				long owner = session->owner_index;
+				// If the host still answers, the refusal identifies it.
 				if (network_observer_channel_is_responsive(session->observer, owner, host_state->channel_index))
 				{
 					if (same_previous_host)
