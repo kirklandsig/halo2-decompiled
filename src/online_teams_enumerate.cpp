@@ -4,8 +4,6 @@
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
-#include "data_array.h"
-#include "globals.h"
 #include "online_tasks.h"
 #include "online_teams_enumerate.h"
 

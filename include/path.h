@@ -88,6 +88,12 @@ struct s_path_location
 	byte unknown04[0x18];
 };
 
+enum
+{
+	k_path_search_maximum_nodes = 1024,
+	k_path_heap_root = 1
+};
+
 /* A node of the search, seen from its place in the heap on. The whole node (0x44 bytes) starts 0x40 bytes
    earlier. */
 struct s_path_node_heap_view
@@ -124,10 +130,10 @@ struct s_path_search_state
 	byte unknownad;
 	short node_count;
 	byte unknownb0[0xf0 - 0xb0];
-	s_path_node_heap_view nodes[1023];
+	s_path_node_heap_view nodes[k_path_search_maximum_nodes - 1];
 	byte unknown_pad[4];
 	short heap_count;
-	path_heap_entry heap[1024];
+	path_heap_entry heap[k_path_search_maximum_nodes];
 	byte unknown120b2[0x140b8 - 0x120b2];
 	s_path_settings settings;
 	byte flight_points[0x14188 - 0x140d4];

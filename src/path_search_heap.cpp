@@ -2,29 +2,23 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "path.h"
+#include "actor_path_maneuvers.h"
 #include <string.h>
 
 // @flags /O2 /Gr
 
-/* the structure bsp's pathfinding data (g_loaded_level_section) */
-struct s_structure_bsp_path_view
-{
-	byte unknown00[0xc4];
-	long pathfinding_count;
-	void *pathfinding;
-};
+enum { k_path_no_destination = 0 };
 
-// Prepares a search in the current structure. Without a location no link is left out. Without settings all of
-// them are zero, which allows no surface records, only the edges between sectors. The last parameter shares
-// its place in the state with the pointer to an avoidance cache, so 0 also means that there is none.
+// Without a location no link is excluded. Without settings only ordinary edges are allowed.
+// The last parameter shares storage with the avoidance cache pointer. Zero means no cache.
 // @retail 0x271300
 void path_search_initialize(s_path_search_state *state, s_path_location const *location, s_path_settings const *settings,
 	s_path_source const *source, long flags)
 {
-	s_structure_bsp_path_view *bsp;
-	void *pathfinding;
+	s_evasion_structure *bsp;
+	s_pathfinding_data *pathfinding;
 
-	state->destination_valid = 0;
+	state->destination_valid = k_path_no_destination;
 	state->closest_node_index = NONE;
 	state->node_count = 0;
 	state->heap_count = 0;
@@ -37,7 +31,7 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 		state->location.exclusion_mask = 0;
 		state->location.entry_count = 0;
 	}
-	bsp = (s_structure_bsp_path_view *)g_loaded_level_section;
+	bsp = (s_evasion_structure *)g_loaded_level_section;
 	pathfinding = NULL;
 	if (bsp->pathfinding_count > 0)
 	{
@@ -58,14 +52,14 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 	state->flight_point_count = 0;
 }
 
-// Moves a heap entry up while its parent costs more, and keeps the heap index of each moved node right.
+// Move cheaper entries toward the root. Each displaced node must still know its heap slot.
 // @retail 0x271e50
 PRIVATE void path_heap_sift_up(s_path_search_state *state, short index)
 {
 	short node = state->heap[index].node;
 	short cost = state->heap[index].cost;
 
-	while (index > 1)
+	while (index > k_path_heap_root)
 	{
 		short parent = index >> 1;
 		short parent_node = state->heap[parent].node;
@@ -85,7 +79,7 @@ PRIVATE void path_heap_sift_up(s_path_search_state *state, short index)
 	state->nodes[node].heap_index = index;
 }
 
-// Moves a heap entry down while a child costs less, and keeps the heap index of each moved node right.
+// Fill the gap with the cheaper child until the displaced entry fits.
 // @retail 0x271ef0
 PRIVATE void path_heap_sift_down(s_path_search_state *state, short index)
 {
@@ -99,9 +93,9 @@ PRIVATE void path_heap_sift_down(s_path_search_state *state, short index)
 		short best = index;
 		short best_node = node;
 		short best_cost = cost;
-		short i = 0;
+		short child_number = 0;
 		short child = index * 2;
-		for (; i < 2; i++, child++)
+		for (; child_number < 2; child_number++, child++)
 		{
 			if (child >= state->heap_count)
 			{

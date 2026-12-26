@@ -46,7 +46,9 @@ struct s_shape_block_table
 	s_impact_tag_block shape_trees;
 	byte unknowna8[4];
 	byte *tree_code;
-	byte unknownb0[0x108 - 0xb0];
+	byte unknownb0[0xc8 - 0xb0];
+	long node_count;
+	byte unknowncc[0x108 - 0xcc];
 	s_impact_tag_block phantom_shapes;
 };
 CHECK_SIZE(s_shape_block_table, 0x110);
@@ -69,6 +71,7 @@ CHECK_OFFSET(s_shape_block_table, shape_lists, 0x90);
 CHECK_OFFSET(s_shape_block_table, list_children, 0x98);
 CHECK_OFFSET(s_shape_block_table, shape_trees, 0xa0);
 CHECK_OFFSET(s_shape_block_table, tree_code, 0xac);
+CHECK_OFFSET(s_shape_block_table, node_count, 0xc8);
 CHECK_OFFSET(s_shape_block_table, phantom_shapes, 0x108);
 
 /* Gets the shape that a type and an index name, or null for an unknown type. In the first six blocks the

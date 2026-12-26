@@ -3,34 +3,43 @@
 #include "base_definitions.h"
 #include <string.h>
 #include "player_configuration_appearance.h"
+#include "player_team_colors.h"
+#include "recent_player_records.h"
 
-// The cached player stores all four colors in one word of 32 bits.
+// The cache holds four palette indices in one 32-bit value. The menu copies
+// them as a signed long and the remaining appearance fields one byte at a time.
 struct s_player_status_source
 {
-	byte unknown00[0x4c];
+	byte unknown00[offsetof(s_recent_player, colors)];
 	long colors;
 	byte model;
 	byte emblem_foreground;
 	byte emblem_background;
 	byte emblem_flags;
 };
+CHECK_OFFSET(s_player_status_source, emblem_flags, offsetof(s_recent_player, emblem_flags));
 
-// The lists read the colors from value and the model and emblem from flags.
 struct s_player_status_values
 {
-	long value;
-	byte flags[4];
+	long colors;
+	byte model;
+	byte emblem_foreground;
+	byte emblem_background;
+	byte emblem_flags;
 	long unknown08;
 	long unknown0c;
 };
+CHECK_SIZE(s_player_status_values, sizeof(s_player_appearance));
+CHECK_OFFSET(s_player_status_values, model, offsetof(s_player_appearance, model));
+CHECK_OFFSET(s_player_status_values, emblem_flags, offsetof(s_player_appearance, emblem_flags));
 
 // @retail 0x80de0
-void player_configuration_get_appearance(s_player_status_values *values, const s_player_status_source *source)
+void player_configuration_get_appearance(s_player_status_values *appearance, const s_player_status_source *source)
 {
-	memset(values, 0, sizeof(*values));
-	values->value = source->colors;
-	values->flags[0] = source->model;
-	values->flags[1] = source->emblem_foreground;
-	values->flags[2] = source->emblem_background;
-	values->flags[3] = source->emblem_flags;
+	memset(appearance, 0, sizeof(*appearance));
+	appearance->colors = source->colors;
+	appearance->model = source->model;
+	appearance->emblem_foreground = source->emblem_foreground;
+	appearance->emblem_background = source->emblem_background;
+	appearance->emblem_flags = source->emblem_flags;
 }

@@ -8,9 +8,21 @@
 #include <xtl.h>
 #include <xonline.h>
 #include "data_array.h"
-#include "globals.h"
 #include "online_tasks.h"
 #include "online_teams.h"
+
+enum
+{
+	k_task_slot_mask = 0xffff,
+	k_task_salt_shift = 16,
+	k_clan_member_enumeration_flags = 1,
+
+	// Only the combinations required for each rank are known.
+	k_clan_leader_privilege_1 = 1,
+	k_clan_leader_privilege_2 = 2,
+	k_clan_change_members_privilege_1 = 4,
+	k_clan_change_members_privilege_2 = 8
+};
 
 /* This version of online_task_try_get extracts the salt before checking the slot index to match
    the original's code. */
@@ -20,17 +32,17 @@ static inline s_online_operation_record *online_task_try_get_salted(long task_in
 
 	if (task_index != NONE)
 	{
-		s_record_pool *data = g_online_tasks;
-		long index = task_index & 0xffff;
-		long salt = task_index >> 16;
+		s_record_pool *tasks = g_online_tasks;
+		long index = task_index & k_task_slot_mask;
+		long salt = task_index >> k_task_salt_shift;
 
-		if (index < data->high_water_index)
+		if (index < tasks->high_water_index)
 		{
-			byte *datum = data->data + data->size * index;
+			byte *record = tasks->data + tasks->size * index;
 
-			if (*(short *)datum != 0 && *(short *)datum == salt)
+			if (((s_online_operation_record *)record)->salt != 0 && ((s_online_operation_record *)record)->salt == salt)
 			{
-				result = (s_online_operation_record *)datum;
+				result = (s_online_operation_record *)record;
 			}
 		}
 	}
@@ -135,6 +147,7 @@ long online_team_member_set_rank(long controller_index, XUID const *team, XONLIN
 				break;
 			case _clan_rank_may_change_members:
 				properties.dwPrivileges |= k_clan_change_members_privileges;
+				// Fall through to grant the invitation privilege too.
 			case _clan_rank_may_invite:
 				properties.dwPrivileges |= k_clan_member_privileges;
 			case _clan_rank_lowest:
@@ -189,13 +202,12 @@ long online_team_member_remove(long controller_index, XUID const *team, XUID con
 	return task_index;
 }
 
-/* gets the teams of a user as soon as the task has results: count holds the room in teams and comes back
-   with the number found */
+// The caller supplies the capacity in count and gets back the number of teams available so far.
 // @retail 0xabd00
 void online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *teams)
 {
 	s_online_operation_record *task = online_task_try_get_salted(task_index);
-	DWORD result = 0;
+	DWORD result_count = 0;
 
 	if (task && online_logon_connected())
 	{
@@ -203,14 +215,14 @@ void online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *tea
 
 		if (status == _online_task_has_first_results || online_task_poll(task_index) == _online_task_finished)
 		{
-			result = *count;
-			XOnlineTeamEnumerateGetResults((XONLINETASK_HANDLE)task->handle, &result, teams);
+			result_count = *count;
+			XOnlineTeamEnumerateGetResults((XONLINETASK_HANDLE)task->handle, &result_count, teams);
 		}
 	}
-	*count = result;
+	*count = result_count;
 }
 
-/* gets the details of a team as soon as the task has results, otherwise zeros */
+// Team details are available with the first results, even before the task finishes.
 // @retail 0xabdb0
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details)
 {
@@ -228,7 +240,7 @@ void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *de
 	}
 }
 
-/* creates a team with the user as its first member, who gets every privilege */
+// The founding member gets every privilege.
 // @retail 0xabe60
 long online_team_create(long controller_index, XONLINE_TEAM_PROPERTIES const *properties)
 {
@@ -275,7 +287,7 @@ long online_team_members_enumerate(long controller_index, XUID const *team)
 
 		if (task)
 		{
-			if (SUCCEEDED(XOnlineTeamMembersEnumerate(controller_index, *team, 1, NULL,
+			if (SUCCEEDED(XOnlineTeamMembersEnumerate(controller_index, *team, k_clan_member_enumeration_flags, NULL,
 				(XONLINETASK_HANDLE *)&task->handle)))
 			{
 				task->flags = _online_task_started_flag;
@@ -293,25 +305,23 @@ long online_team_members_enumerate(long controller_index, XUID const *team)
 	return task_index;
 }
 
-/* gets the members of a team once the task is finished: count holds the room in members and comes back
-   with the number found */
+// The caller supplies the capacity in count and gets back zero until enumeration finishes.
 // @retail 0xac1b0
 void online_team_members_enumerate_get_results(long task_index, DWORD *count, XUID *members)
 {
 	s_online_operation_record *task = online_task_try_get_salted(task_index);
-	DWORD result = 0;
+	DWORD result_count = 0;
 
 	if (task && online_logon_connected() && online_task_poll(task_index) == _online_task_finished)
 	{
-		result = *count;
-		XOnlineTeamMembersEnumerateGetResults((XONLINETASK_HANDLE)task->handle, &result, members);
+		result_count = *count;
+		XOnlineTeamMembersEnumerateGetResults((XONLINETASK_HANDLE)task->handle, &result_count, members);
 	}
-	*count = result;
+	*count = result_count;
 }
 
-/* Returns zeroed details unless the lookup succeeds after the task finishes. Turns the
-   service's privilege bits back into the rank. The low five bits are enough for the leader's, although
-   online_team_member_set_rank grants all bits with it. */
+// A failed lookup leaves the member blank. All five low privileges qualify a leader,
+// even though setting the rank grants every privilege.
 // @retail 0xac250
 void online_team_member_get_details(long task_index, XUID const *user_id, XONLINE_TEAM_MEMBER *member)
 {
@@ -324,17 +334,20 @@ void online_team_member_get_details(long task_index, XUID const *user_id, XONLIN
 		{
 			DWORD privileges = member->TeamMemberProperties.dwPrivileges;
 
-			if ((privileges & 1) && (privileges & 2) && (privileges & 4) && (privileges & 8) && (privileges & 0x10))
+			if ((privileges & k_clan_leader_privilege_1) && (privileges & k_clan_leader_privilege_2) &&
+				(privileges & k_clan_change_members_privilege_1) && (privileges & k_clan_change_members_privilege_2) &&
+				(privileges & k_clan_member_privileges))
 			{
 				member->TeamMemberProperties.dwPrivileges = _clan_rank_leader;
 			}
-			else if ((privileges & 4) && (privileges & 8) && (privileges & 0x10))
+			else if ((privileges & k_clan_change_members_privilege_1) && (privileges & k_clan_change_members_privilege_2) &&
+				(privileges & k_clan_member_privileges))
 			{
 				member->TeamMemberProperties.dwPrivileges = _clan_rank_may_change_members;
 			}
 			else
 			{
-				if (privileges & 0x10)
+				if (privileges & k_clan_member_privileges)
 					member->TeamMemberProperties.dwPrivileges = _clan_rank_may_invite;
 				else
 					member->TeamMemberProperties.dwPrivileges = _clan_rank_lowest;

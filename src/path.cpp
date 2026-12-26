@@ -7,6 +7,9 @@
 #include "globals.h"
 #include "path_point_positions.h"
 #include "actor_shared_records.h"
+#include "actor_path_maneuvers.h"
+#include "ai_globals_definition.h"
+#include "layout_checks.h"
 #include "vector_products.h"
 #include "dot_product_jki.h"
 #include <float.h>
@@ -21,19 +24,18 @@
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
+// The jump and vertical surface types are shared with actor movement.
 enum e_path_surface_type
 {
 	_path_surface_edge = 0,
-	_path_surface_jump = 1,
-	_path_surface_vertical = 2,
 	_path_surface_climb = 5,
 	_path_surface_perch_jump = 6
 };
 
 enum
 {
-	k_path_search_maximum_nodes = 1024,
-	k_path_search_heap_capacity = 1025,
+	// This view includes the spare entry before the hash table.
+	k_path_search_heap_capacity = k_path_search_maximum_nodes + k_path_heap_root,
 	k_path_hash_table_size = 4096,
 	k_path_location_maximum_entries = 3,
 	k_path_result_maximum_steps = 4,
@@ -42,7 +44,13 @@ enum
 	k_path_maximum_outgoing_links = 64,
 	k_path_exclusion_mask_maximum = 32,
 	k_path_maximum_quantized_cost = 32767,
-	_obstacle_action_shoot = 6,
+	k_path_transition_steps = 2,
+	k_empty_hash_byte = 0xff,
+	k_missing_sector = 0xffff,
+	k_actor_slot_mask = 0xffff,
+	_vertical_with_endpoints = 0,
+	_vertical_near_entry = 1,
+	_vertical_distinct_entry = 3,
 	_behavior_shoot_obstacle = 9,
 	k_shoot_obstacle_request_priority = 3,
 	_behavior_insert_after = 3
@@ -56,6 +64,15 @@ enum
 #define k_sector_wall_mask 0x3c0
 #define k_sector_blocks_same_kind_bit 12
 #define k_sector_blocks_same_kind_flag 0x1000
+#define k_edge_requires_clearance_bit 7
+#define k_block_jump_flag 1
+#define k_climb_marker_0_flag 0x400
+#define k_climb_marker_1_flag 0x800
+#define k_climb_marker_2_flag 0x1000
+#define k_climb_surface_0_flag 1
+#define k_climb_surface_1_flag 2
+#define k_climb_surface_2_flag 4
+#define k_path_minimum_start_height -1000.0f
 #define k_direction_lookahead_distance 0.8f
 #define k_edge_clearance_radius_scale 1.2f
 #define k_maximum_step_distance_squared 1600.0f
@@ -67,7 +84,7 @@ enum
 #define k_search_cutoff_scale 10.0f
 #define k_link_projection_minimum_length_squared 16.0f
 
-/* This view of s_path_source exposes the attractor settings and the starting path point. */
+// This view reads the broken-surface and avoidance bytes of s_path_source as bools.
 struct s_path_input_view
 {
 	real radius;
@@ -88,7 +105,11 @@ struct s_path_input_view
 	real link_penalty;
 };
 
-/* The goal occupies part of s_path_search_state. */
+CHECK_SIZE(s_path_input_view, sizeof(s_path_source));
+CHECK_OFFSET(s_path_input_view, start, offsetof(s_path_source, point));
+CHECK_OFFSET(s_path_input_view, attractor_point, offsetof(s_path_source, attractor_point));
+
+// Without a destination the search records costs for later distance queries.
 struct s_path_destination_view
 {
 	byte unknown00[0x54];
@@ -98,9 +119,8 @@ struct s_path_destination_view
 	real destination_radius;
 };
 
-/* What a link crosses: its type and an index. Type NONE is a sector edge, with the edge's index. The other
-   types are surface records, with the surface's index: 1 a jump, 2 a vertical movement, 5 a climb and 6 a
-   jump onto a perch. A node keeps the target it was entered through. */
+// An ordinary crossing saves the edge index with type NONE. A special move saves
+// the surface index and its type so the actor can reconstruct the transition.
 struct s_path_link_target
 {
 	short type;
@@ -126,14 +146,17 @@ struct s_path_node_key_view
 	real attractor_distance;
 	real path_distance;
 	real cost;
-	real estimated_distance;
+	real estimated_cost;
 	short quantized_cost;
 	short depth;
 	short heap_index;
 	short unknown42;
 };
 
-/* The heap in s_path_search_state starts at entry 1. Its entries and the hash table index nodes. */
+CHECK_SIZE(s_path_node_key_view, sizeof(s_path_node_heap_view));
+CHECK_OFFSET(s_path_node_key_view, heap_index, 0x40);
+
+// The heap orders open nodes by cost. The hash table finds them again by sector.
 struct s_path_lookup_view
 {
 	byte unknown00[0xb0];
@@ -143,13 +166,18 @@ struct s_path_lookup_view
 	short hash_table[k_path_hash_table_size];
 };
 
-/* Each entry identifies a link the next search may exclude by type and edge or surface index. */
+CHECK_OFFSET(s_path_lookup_view, heap_count, offsetof(s_path_search_state, heap_count));
+CHECK_OFFSET(s_path_lookup_view, hash_table, 0x120b6);
+
+// Reconstruction copies link targets here for later attempts.
 struct s_path_location_entry_view
 {
 	short link_type;
 	short unknown02;
 	long edge_or_surface_index;
 };
+
+CHECK_SIZE(s_path_location_entry_view, sizeof(s_path_link_target));
 
 /* Each set bit excludes its saved link. The bit after the last link lets avoidance retry
    without destructible obstacles in the blocking group. */
@@ -160,11 +188,13 @@ struct s_path_location_view
 	s_path_location_entry_view entries[k_path_location_maximum_entries];
 };
 
+CHECK_SIZE(s_path_location_view, sizeof(s_path_location));
+
 /* A link gives the next sector and the segment along which the search can enter it. */
 struct s_path_link_view
 {
 	long node_index;
-	short flags;
+	short sector_flags;
 	short unknown06;
 	s_path_link_target target;
 	s_path_node_position point;
@@ -174,19 +204,25 @@ struct s_path_link_view
 	bool uses_entry_position;
 };
 
-/* The search keeps the closest point found so far as a fallback if the goal sector is unreachable. */
+// The fallback keeps both the remaining distance and the estimated total cost.
+// Only the former determines whether the point is inside the goal radius.
 struct s_path_closest_view
 {
 	byte unknown00[0x90];
 	short node_index;
 	short unknown92;
 	real distance;
-	real estimated_distance;
+	real estimated_cost;
 	s_path_node_position point;
 };
 
-/* Only edges with bit 7 set can be saved for exclusion. The search also checks their width
-   against the actor's diameter unless it found the edge through a surface record. */
+CHECK_OFFSET(s_path_closest_view, node_index, offsetof(s_path_search_state, closest_node_index));
+CHECK_OFFSET(s_path_closest_view, distance, 0x94);
+CHECK_OFFSET(s_path_closest_view, estimated_cost, 0x98);
+CHECK_OFFSET(s_path_closest_view, point, 0x9c);
+
+// An edge marked for clearance can be excluded on a retry. Only crossings
+// from the sector ring also test its width against the actor's diameter.
 struct s_path_edge_view
 {
 	word vertices[2];
@@ -196,22 +232,44 @@ struct s_path_edge_view
 	word nodes[2];
 };
 
-/* A surface record as a jump (types 1 and 6) lays it out: a segment to leave from and one to land on. The
-   other types use the same words differently, see path_collect_outgoing_links. */
+// The four words after next depend on the move. For an ordinary edge the
+// first two form the single index in s_pathfinding_surface.
 struct s_path_surface_link_view
 {
 	short type;
 	short next;
-	word takeoff_start_vertex_index;
-	word takeoff_end_vertex_index;
-	word landing_start_vertex_index;
-	word landing_end_vertex_index;
+	union
+	{
+		word edge_index_words[2];
+		struct
+		{
+			word takeoff_start_vertex_index;
+			word takeoff_end_vertex_index;
+			word landing_start_vertex_index;
+			word landing_end_vertex_index;
+		};
+		struct
+		{
+			word destination_sector;
+			word first_vertex;
+			word second_vertex;
+			union
+			{
+				word vertical_mode;
+				word climb_direction_vertex;
+			};
+		};
+	};
 	byte transition_flags;
 	signed char jump_type_mask;
 	word destination_node_index;
 	short source_output_index;
 	short destination_output_index;
 };
+
+CHECK_OFFSET(s_path_surface_link_view, edge_index_words, offsetof(s_pathfinding_surface, index));
+CHECK_SIZE(s_path_surface_link_view, sizeof(s_pathfinding_surface));
+CHECK_OFFSET(s_path_surface_link_view, vertical_mode, offsetof(s_pathfinding_surface, vertical_mode));
 
 /* This view of s_pathfinding_data uses the edge and surface layouts above. */
 struct s_path_links_data_view
@@ -238,7 +296,7 @@ struct s_path_step_view
 	s_path_node_position point;
 };
 
-/* On an actor's route, object_index and type identify a remaining obstacle and how to deal with it. */
+/* On an actor's route, object_index and obstacle_action identify a remaining obstacle and how to deal with it. */
 struct s_path_result_view
 {
 	bool valid;
@@ -251,7 +309,7 @@ struct s_path_result_view
 	byte step_index;
 	s_path_step_view steps[k_path_result_maximum_steps];
 	long object_index;
-	short type;
+	short obstacle_action;
 	bool is_goal_obstructed;
 	s_path_location_view location;
 };
@@ -265,7 +323,7 @@ PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path
 
 PRIVATE void path_heap_sift_up(s_path_search_state *state, short index);
 PRIVATE void path_heap_push(s_path_search_state *state, short node_index, short cost);
-short path_find_search_node(s_path_search_state *state, long node_index);
+// The original compiler must keep sampling out of line in path_estimate_distance.
 PRIVATE __declspec(noinline) void path_attractor_sample_segment(point3f const *attractor,
 	point3f const *start, point3f const *end, point3f *out);
 
@@ -293,7 +351,6 @@ void path_source_configure_influence(s_path_source *source, point3f const *point
 	input->avoids_attractor = avoids_attractor;
 }
 
-// Checks whether this edge is excluded from the sector trace.
 // @retail 0x270600
 PRIVATE bool path_location_has_blocked_edge(long edge_index, s_path_location const *location)
 {
@@ -311,9 +368,8 @@ PRIVATE bool path_location_has_blocked_edge(long edge_index, s_path_location con
 	return result;
 }
 
-// Goes back along the route from the sector while a straight line from the point still reaches the waypoint,
-// and returns the last one reached. is_path_start tells whether that is the start of the path.
-// False when the search never came to the sector.
+// Walk back toward the start while a straight line still reaches each parent.
+// Stop at a blockage or a change of coordinate frame. An unseen sector has no approach point.
 // @retail 0x270640
 PRIVATE bool path_find_approach_point(s_path_search_state *state, s_path_node_position const *point,
 	long node_index, bool *is_path_start, s_path_node_position *out)
@@ -403,7 +459,7 @@ bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target 
 			// Link the route forward from the start so the direction walk can follow it.
 			short child = NONE;
 			short current = index;
-			real accumulated = 0.0f;
+			real lookahead_distance = 0.0f;
 			do
 			{
 				node = &lookup->nodes[current];
@@ -412,14 +468,15 @@ bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target 
 				current = node->parent;
 			}
 			while (current != NONE);
+
 			// Aim at the first entry at least 0.8 units along the route. If that entry is the last
 			// or the route runs out sooner, aim at the target itself.
 			current = child;
-			while (current != NONE && accumulated < k_direction_lookahead_distance)
+			while (current != NONE && lookahead_distance < k_direction_lookahead_distance)
 			{
 				node = &lookup->nodes[current];
 				current = node->child;
-				accumulated += node->entry_distance;
+				lookahead_distance += node->entry_distance;
 			}
 			s_path_node_position const *end = current == NONE ? target : &node->entry_point;
 			path_point_vector_between(&input->start, end, direction);
@@ -468,6 +525,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 		steps[i].link_index = NONE;
 		steps[i].unknown02 = 0;
 	}
+
 	// Walk parents back to the start, saving excludable links and filling steps in route order.
 	short count = 0;
 	while (node_index != NONE)
@@ -475,13 +533,13 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 		node = &lookup->nodes[node_index];
 		if (link_count < maximum_links)
 		{
-			s_path_links_data_view const *data = (s_path_links_data_view const *)state->pathfinding;
-			bool usable = false;
+			s_path_links_data_view const *pathfinding = (s_path_links_data_view const *)state->pathfinding;
+			bool can_exclude = false;
 			if (node->target.type != NONE)
-				usable = true;
-			else if (node->target.index >= 0 && node->target.index < data->edge_count)
-				usable = TEST_FIELD_BIT(((dword)data->edges[node->target.index].flags >> 7) & 1);
-			if (usable)
+				can_exclude = true;
+			else if (node->target.index >= 0 && node->target.index < pathfinding->edge_count)
+				can_exclude = TEST_FIELD_BIT(((dword)pathfinding->edges[node->target.index].flags >> k_edge_requires_clearance_bit) & 1);
+			if (can_exclude)
 			{
 				memcpy(&links[link_count], &node->target, sizeof(*links));
 				link_count++;
@@ -505,9 +563,11 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 				if (previous->target.type == NONE)
 					edge_indices[node->depth] = previous->target.index;
 			}
+
 			// Build explicit entry and exit endpoints for jumps, climbs and vertical entries.
 			if (node->target.type == _path_surface_vertical &&
-				((s_path_links_data_view const *)state->pathfinding)->surfaces[node->target.index].landing_end_vertex_index == 0)
+				((s_path_links_data_view const *)state->pathfinding)->surfaces[node->target.index].vertical_mode ==
+					_vertical_with_endpoints)
 				needs_transition = true;
 			if (node->target.type == _path_surface_jump || node->target.type == _path_surface_perch_jump ||
 				node->target.type == _path_surface_climb || needs_transition)
@@ -529,6 +589,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 		previous = node;
 		node_index = node->parent;
 	}
+
 	// On edges longer than 2.4 radii, move the crossing as close as possible to the previous
 	// point while staying at least 1.2 radii from both ends.
 	real margin = input->radius * k_edge_clearance_radius_scale;
@@ -560,14 +621,15 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 					vector3f_add_scaled((vector3f const *)first_vertex, &edge_vector, projection, (vector3f *)&point->point);
 				}
 			}
+
 			// Truncate the route after the first edge crossing beyond 40 units from the start.
-			real distance;
+			real distance_squared;
 			s_path_node_position const *origin = &input->start;
 			if (origin->output_index == point->output_index)
 			{
 				vector3f delta;
 				vector3d_from_points3d(&origin->point, &point->point, &delta);
-				distance = length_sq3f(&delta);
+				distance_squared = length_sq3f(&delta);
 			}
 			else
 			{
@@ -592,9 +654,9 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 				}
 				vector3f delta;
 				vector3d_from_points3d(&start, &end, &delta);
-				distance = length_sq3f(&delta);
+				distance_squared = length_sq3f(&delta);
 			}
-			if (distance > k_maximum_step_distance_squared && index < count - 1)
+			if (distance_squared > k_maximum_step_distance_squared && index < count - 1)
 			{
 				count = index + 1;
 				complete = false;
@@ -616,7 +678,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 {
 	s_actor_view *actor = NULL;
 	if (actor_index != NONE)
-		actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * (long)sizeof(s_actor_view));
+		actor = (s_actor_view *)(g_actors->data + (actor_index & k_actor_slot_mask) * (long)sizeof(s_actor_view));
 	s_path_input_view const *input = (s_path_input_view *)&state->source;
 	s_path_destination_view const *destination = (s_path_destination_view *)state;
 	s_path_closest_view const *closest = (s_path_closest_view *)state;
@@ -624,6 +686,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 	result->valid = false;
 	result->location = *(s_path_location_view *)&state->location;
 	result->is_goal_obstructed = false;
+
 	// Pick the goal sector if reached, or the closest fallback point strictly inside the goal radius.
 	if (destination->destination_valid)
 	{
@@ -643,14 +706,17 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 		}
 		if (index != NONE)
 		{
-			// Reconstruct and smooth the route, then run obstacle avoidance unless the actor ignores obstacles.
-			s_path_step_view reconstructed_route[k_path_reconstructed_maximum_steps], simplified_route[k_path_result_maximum_steps], final_steps[k_path_result_maximum_steps];
+			// Smooth the full route before fitting it into the actor's four steps.
+			s_path_step_view reconstructed_route[k_path_reconstructed_maximum_steps],
+				simplified_route[k_path_result_maximum_steps], final_steps[k_path_result_maximum_steps];
 			s_path_location_entry_view links[k_path_maximum_collected_links];
 			short smoothed_count = 0, final_count = 0, link_count = 0;
 			bool complete = true, success = true;
 			short raw_count = path_reconstruct_steps(actor_index, state, result, index, k_path_reconstructed_maximum_steps,
 				reconstructed_route, &complete, &link_count, links, k_path_maximum_collected_links);
 			path_smooth_steps(state, raw_count, reconstructed_route, &smoothed_count, simplified_route, &complete);
+
+			// Actors that ignore obstacles can use the smoothed steps directly.
 			if (actor && actor->ignores_obstacles)
 			{
 				final_count = smoothed_count > k_path_result_maximum_steps ? k_path_result_maximum_steps : smoothed_count;
@@ -658,17 +724,20 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 			}
 			else
 			{
-				long object_index = NONE, type = NONE;
+				long object_index = NONE, obstacle_action = NONE;
+				// The bit above the saved links also requests obstacle avoidance.
 				bool avoid = state->forces_obstacle_avoidance;
 				if (!avoid && result->location.exclusion_mask > 0)
 					avoid = (result->location.exclusion_mask / (1 << (byte)result->location.entry_count)) % 2 == 1;
 				success = avoidance_build_path_steps(actor_index, state, smoothed_count, simplified_route, avoid,
-					&final_count, final_steps, &complete, &object_index, &type, &result->is_goal_obstructed);
+					&final_count, final_steps, &complete, &object_index, &obstacle_action, &result->is_goal_obstructed);
 				if (success)
 				{
 					result->object_index = object_index;
-					result->type = (short)type;
-					if (object_index != NONE && actor_index != NONE && (short)type == _obstacle_action_shoot)
+					result->obstacle_action = (short)obstacle_action;
+
+					// Give the actor a short chance to shoot through the obstruction.
+					if (object_index != NONE && actor_index != NONE && (short)obstacle_action == _obstacle_shoot)
 					{
 						real duration = (real)g_game_time_globals->ticks_per_second * k_shoot_obstacle_request_seconds;
 						long ticks;
@@ -681,9 +750,10 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 				else
 				{
 					result->object_index = NONE;
-					result->type = NONE;
+					result->obstacle_action = NONE;
 				}
 			}
+
 			// With no exclusions yet, save the first, last and middle links among the eligible
 			// links collected in reverse order (up to ten).
 			if (result->location.exclusion_mask == 0)
@@ -695,9 +765,11 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 					location->entries[1] = links[link_count - 1];
 				if (link_count > 2)
 					location->entries[2] = links[link_count / 2];
-				location->entry_count = link_count < 0 ? 0 : link_count > k_path_location_maximum_entries ? k_path_location_maximum_entries : link_count;
+				location->entry_count = link_count < 0 ? 0 :
+					link_count > k_path_location_maximum_entries ? k_path_location_maximum_entries : link_count;
 			}
-			// Commit the final steps and update destination info, or advance the exclusion mask on failure.
+
+			// A partial route keeps its original goal. A complete one ends at its last step.
 			if (success)
 			{
 				result->complete = complete;
@@ -754,23 +826,26 @@ PRIVATE bool path_search_seed(s_path_search_state *state)
 	{
 		return false;
 	}
-	long node_count = *(long *)state->pathfinding;
+	// Reject an invalid starting sector before indexing the sector table.
+	long node_count = ((s_pathfinding_data *)state->pathfinding)->node_count;
 	if (input->start_node_index >= 0 && input->start_node_index < node_count &&
-		input->start.point.z > -1000.0f)
+		input->start.point.z > k_path_minimum_start_height)
 	{
 		real distance;
 		long quantized;
 		if (destination->destination_valid)
 		{
 			distance = path_point_distance(&input->start, &destination->destination);
-			quantized = (long)(distance * 10.0f);
+			quantized = (long)(distance * k_path_cost_quantization_scale);
 		}
 		else
 		{
 			distance = 0.0f;
 			quantized = 0;
 		}
-		if (quantized < 32767)
+
+		// The first node has no incoming link or travel cost.
+		if (quantized < k_path_maximum_quantized_cost)
 		{
 			s_pathfinding_node *sector = &((s_pathfinding_data *)state->pathfinding)->nodes[input->start_node_index];
 			short index = state->node_count++;
@@ -784,22 +859,24 @@ PRIVATE bool path_search_seed(s_path_search_state *state)
 			node->path_distance = 0.0f;
 			node->attractor_distance = FLT_MAX;
 			node->cost = 0.0f;
-			node->estimated_distance = distance;
+			node->estimated_cost = distance;
 			node->quantized_cost = (short)quantized;
 			node->depth = 0;
-			node->blocks_same_kind = (sector->flags >> 12) & 1;
-			node->is_wall_sector = (sector->flags & 0x3c0) != 0;
+			node->blocks_same_kind = (sector->flags >> k_sector_blocks_same_kind_bit) & 1;
+			node->is_wall_sector = (sector->flags & k_sector_wall_mask) != 0;
 			node->uses_entry_position = false;
 			node->target.type = NONE;
 			node->target.index = NONE;
+
+			// The start is also the fallback until a closer point is found.
 			if (destination->destination_valid)
 			{
 				state->closest_node_index = index;
-				*(real *)((byte *)state + 0x94) = distance;
-				*(s_path_node_position *)((byte *)state + 0x9c) = input->start;
-				*(real *)((byte *)state + 0x98) = distance;
+				((s_path_closest_view *)state)->distance = distance;
+				((s_path_closest_view *)state)->point = input->start;
+				((s_path_closest_view *)state)->estimated_cost = distance;
 			}
-			lookup->hash_table[(node->node_index & 511) * 8] = index;
+			lookup->hash_table[(node->node_index & k_path_hash_bucket_mask) * k_path_hash_bucket_stride] = index;
 			path_heap_push(state, index, (short)quantized);
 			result = true;
 		}
@@ -807,8 +884,8 @@ PRIVATE bool path_search_seed(s_path_search_state *state)
 	return result;
 }
 
-// Runs the search from the start. A failure moves the exclusion mask on: from 0 to 32, which leaves out
-// nothing, from 32 back to 0, and any other value to the next one.
+// Restart the search with the saved exclusions. Failure alternates between zero and
+// the high bit when no links are excluded. Other masks advance one combination at a time.
 // @retail 0x2715a0
 bool path_search_run(byte *buffer)
 {
@@ -817,11 +894,11 @@ bool path_search_run(byte *buffer)
 	s_path_closest_view *closest = (s_path_closest_view *)state;
 	bool result = false;
 	state->node_count = 0;
-	state->heap_count = 1;
-	memset(lookup->hash_table, 0xff, sizeof(lookup->hash_table));
+	state->heap_count = k_path_heap_root;
+	memset(lookup->hash_table, k_empty_hash_byte, sizeof(lookup->hash_table));
 	closest->node_index = NONE;
 	closest->distance = FLT_MAX;
-	closest->estimated_distance = FLT_MAX;
+	closest->estimated_cost = FLT_MAX;
 	if (path_search_seed(state))
 	{
 		result = path_expand_open_nodes(state);
@@ -848,16 +925,16 @@ bool path_search_run(byte *buffer)
 static __forceinline short path_heap_pop(s_path_search_state *state)
 {
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
-	if (state->heap_count <= 1)
+	if (state->heap_count <= k_path_heap_root)
 	{
 		return NONE;
 	}
-	short index = state->heap[1].node;
+	short index = state->heap[k_path_heap_root].node;
 	lookup->nodes[index].heap_index = NONE;
-	if (--state->heap_count > 1)
+	if (--state->heap_count > k_path_heap_root)
 	{
-		state->heap[1] = state->heap[state->heap_count];
-		path_heap_sift_down(state, 1);
+		state->heap[k_path_heap_root] = state->heap[state->heap_count];
+		path_heap_sift_down(state, k_path_heap_root);
 	}
 	return index;
 }
@@ -930,6 +1007,7 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 	s_path_closest_view *closest = (s_path_closest_view *)state;
 	s_path_location_view *location = (s_path_location_view *)&state->location;
 	real radius = k_path_minimum_clearance_radius > input->radius ? k_path_minimum_clearance_radius : input->radius;
+	// Keep the no-goal return value in memory across the search loop.
 	bool volatile result = true;
 	real link_penalty = input->link_penalty;
 	s_path_link_view links[k_path_maximum_outgoing_links];
@@ -937,6 +1015,7 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 	while ((index = path_heap_pop(state)) != NONE)
 	{
 		s_path_node_key_view *node = &lookup->nodes[index];
+
 		// Stop on reaching the goal sector or when the cheapest open node exceeds the cost cutoff.
 		if (destination->destination_valid)
 		{
@@ -947,13 +1026,15 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 				closest->point = destination->destination;
 				break;
 			}
-			real limit = k_search_cutoff_minimum_distance > closest->distance ? k_search_cutoff_minimum_distance : closest->distance;
-			if (node->estimated_distance > limit * k_search_cutoff_scale + closest->estimated_distance)
+			real limit = k_search_cutoff_minimum_distance > closest->distance ?
+				k_search_cutoff_minimum_distance : closest->distance;
+			if (node->estimated_cost > limit * k_search_cutoff_scale + closest->estimated_cost)
 			{
 				break;
 			}
 		}
-		// Filter outgoing links by backtracking, sector flags, exclusions, broken surfaces and clearance.
+
+		// Reject immediate returns and sectors this actor cannot cross.
 		short count = path_collect_outgoing_links((s_pathfinding_data *)state->pathfinding, node, links, state);
 		for (short i = 0; i < count; ++i)
 		{
@@ -962,10 +1043,12 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 			{
 				continue;
 			}
-			if (!(link->flags & k_sector_walkable_flag) || (node->blocks_same_kind && (link->flags & k_sector_blocks_same_kind_flag)))
+			if (!(link->sector_flags & k_sector_walkable_flag) || (node->blocks_same_kind && (link->sector_flags & k_sector_blocks_same_kind_flag)))
 			{
 				continue;
 			}
+
+			// A retry can exclude individual links by type and index.
 			bool blocked = false;
 			if (state->location.exclusion_mask > 0)
 			{
@@ -980,12 +1063,14 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 					}
 				}
 			}
-			if (blocked || (!input->can_cross_broken_surfaces && (link->flags & k_sector_breakable_flag) &&
+			if (blocked || (!input->can_cross_broken_surfaces && (link->sector_flags & k_sector_breakable_flag) &&
 				pathfinding_sector_has_broken_surface((s_pathfinding_data *)state->pathfinding,
 					&((s_pathfinding_data *)state->pathfinding)->nodes[link->node_index])))
 			{
 				continue;
 			}
+
+			// A narrow edge can still be reached through a special surface link.
 			real length_squared = link->vector.i * link->vector.i +
 				link->vector.j * link->vector.j + link->vector.k * link->vector.k;
 			if (link->requires_clearance && !link->is_surface_link && (radius * 2.0f) * (radius * 2.0f) > length_squared)
@@ -995,26 +1080,29 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 			s_path_node_position point;
 			vector3f_add_scaled((vector3f const *)&link->point.point, &link->vector, 0.5f, (vector3f *)&point.point);
 			point.output_index = link->point.output_index;
+
 			// With a goal and a link longer than both four units and the diameter, project the
 			// goal onto the link, leaving a radius at each end. Otherwise use the midpoint.
 			if (destination->destination_valid && length_squared > k_link_projection_minimum_length_squared &&
 				length_squared > (radius * 2.0f) * (radius * 2.0f))
 			{
+				// Keep the rounded length separate from the squared length used below.
 				real const &length = (real)sqrt(length_squared);
 				vector3f to_destination;
 				path_point_vector_between(&link->point, &destination->destination, &to_destination);
-				real t = dot3f(&link->vector, &to_destination) / length_sq3f(&link->vector);
+				real fraction = dot3f(&link->vector, &to_destination) / length_sq3f(&link->vector);
 				real margin = radius / length;
-				if (margin > t)
+				if (margin > fraction)
 				{
-					t = margin;
+					fraction = margin;
 				}
-				else if (t > 1.0f - margin)
+				else if (fraction > 1.0f - margin)
 				{
-					t = 1.0f - margin;
+					fraction = 1.0f - margin;
 				}
-				vector3f_add_scaled((vector3f const *)&link->point.point, &link->vector, t, (vector3f *)&point.point);
+				vector3f_add_scaled((vector3f const *)&link->point.point, &link->vector, fraction, (vector3f *)&point.point);
 			}
+
 			// Score the candidate entry with attractor weight, link penalty and goal heuristic.
 			real distance = path_point_distance(&node->entry_point, &point);
 			real entry_distance = distance;
@@ -1046,19 +1134,20 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 				}
 			}
 			real cost = node->cost + entry_cost;
-			real estimated_distance = cost;
+			real estimated_cost = cost;
 			real destination_distance;
 			if (destination->destination_valid)
 			{
 				destination_distance = path_point_distance(&point, &destination->destination);
-				estimated_distance = destination_distance + cost;
+				estimated_cost = destination_distance + cost;
 			}
-			long quantized = (long)(estimated_distance * k_path_cost_quantization_scale);
+			long quantized = (long)(estimated_cost * k_path_cost_quantization_scale);
 			if (quantized >= k_path_maximum_quantized_cost || (input->distance_limit_valid && path_distance > input->distance_limit))
 			{
 				continue;
 			}
-			// Allocate or improve the child node, assign its step depth and update the open heap.
+
+			// A cheaper route can replace the entry point of a node still in the heap.
 			short next = path_link_child_node(state, link, quantized);
 			if (next == NONE)
 			{
@@ -1073,23 +1162,26 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 			child->attractor_distance = attractor_distance;
 			child->path_distance = path_distance;
 			child->cost = cost;
-			child->estimated_distance = estimated_distance;
+			child->estimated_cost = estimated_cost;
 			child->quantized_cost = (short)quantized;
-			child->blocks_same_kind = ((dword)link->flags >> k_sector_blocks_same_kind_bit) & 1;
-			child->is_wall_sector = (link->flags & k_sector_wall_mask) > 0;
+			child->blocks_same_kind = ((dword)link->sector_flags >> k_sector_blocks_same_kind_bit) & 1;
+			child->is_wall_sector = (link->sector_flags & k_sector_wall_mask) > 0;
 			child->uses_entry_position = link->uses_entry_position;
 			child->target = link->target;
+
+			// Reserve two steps for moves that need separate start and end points.
 			switch (child->target.type)
 			{
 			case _path_surface_jump:
 			case _path_surface_climb:
 			case _path_surface_perch_jump:
-				child->depth = node->depth + 2;
+				child->depth = node->depth + k_path_transition_steps;
 				break;
 			case _path_surface_vertical:
-				if (*(short *)((byte *)&((s_pathfinding_data *)state->pathfinding)->surfaces[child->target.index] + 0xa) == 0)
+				if (((s_pathfinding_data *)state->pathfinding)->surfaces[child->target.index].vertical_mode ==
+					_vertical_with_endpoints)
 				{
-					child->depth = node->depth + 2;
+					child->depth = node->depth + k_path_transition_steps;
 				}
 				else
 				{
@@ -1100,6 +1192,8 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 				child->depth = node->depth + 1;
 				break;
 			}
+
+			// A cheaper entry can only move up in the heap.
 			if (child->heap_index == NONE)
 			{
 				path_heap_push(state, next, (short)quantized);
@@ -1109,6 +1203,7 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 				state->heap[child->heap_index].cost = (short)quantized;
 				path_heap_sift_up(state, child->heap_index);
 			}
+
 			// Update the closest fallback node if this entry lies nearer to the goal.
 			if (destination->destination_valid)
 			{
@@ -1118,7 +1213,7 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 					closest->node_index = next;
 					closest->distance = destination_distance;
 					closest->point = entry_point;
-					closest->estimated_distance = estimated_distance;
+					closest->estimated_cost = estimated_cost;
 				}
 			}
 		}
@@ -1134,7 +1229,7 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 	return result;
 }
 
-// Adds a node to the open heap. When the heap is full, the node is dropped.
+// Slot zero is unused. At the limit the node stays in the hash table without a heap entry.
 // @retail 0x271fd0
 PRIVATE void path_heap_push(s_path_search_state *state, short node_index, short cost)
 {
@@ -1159,12 +1254,14 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 	s_pathfinding_node const *nodes = pathfinding->nodes;
 	long node_index = node->node_index;
 	short output_index = node->entry_point.output_index;
+
+	// Visit special exits first. The settings select allowed surface types by bit.
 	short surface_index = nodes[node_index].first_surface;
 	if (pathfinding->surface_count > 0 && surface_index != NONE)
 	{
 		do
 		{
-			if (count >= 64)
+			if (count >= k_path_maximum_outgoing_links)
 			{
 				break;
 			}
@@ -1174,10 +1271,11 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 			{
 				switch (surface->type)
 				{
-				case 0:
+				case _path_surface_edge:
 				{
-					// Type 0 stores one edge index across the first two vertex words.
-					long edge_index = *(long const *)&surface->takeoff_start_vertex_index;
+					// Keep the long read through the two words. Using the shared
+					// surface pointer changes the stack frame for the whole walk.
+					long edge_index = *(long const *)&surface->edge_index_words;
 					s_path_edge_view const *edge = (s_path_edge_view const *)&pathfinding->edges[edge_index];
 					word next_node = edge->nodes[node_index != edge->nodes[1]];
 					if ((long)next_node != NONE && next_node != (word)NONE)
@@ -1186,27 +1284,28 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 						link->node_index = next_node;
 						link->target.index = edge_index;
 						link->target.type = NONE;
-						link->flags = nodes[next_node].flags;
+						link->sector_flags = nodes[next_node].flags;
 						point3f const *first_vertex = &pathfinding->vertices[edge->vertices[0]];
 						point3f const *second_vertex = &pathfinding->vertices[edge->vertices[1]];
 						link->point.point = *first_vertex;
 						link->point.output_index = output_index;
 						vector3d_from_points3d(first_vertex, second_vertex, &link->vector);
-						link->requires_clearance = ((dword)edge->flags >> 7) & 1;
+						link->requires_clearance = ((dword)edge->flags >> k_edge_requires_clearance_bit) & 1;
 						link->is_surface_link = true;
 						link->uses_entry_position = false;
 						++count;
 					}
 					break;
 				}
-				case 1:
-				case 6:
+				case _path_surface_jump:
+				case _path_surface_perch_jump:
 				{
 					if ((long)surface->takeoff_start_vertex_index == NONE || (long)surface->takeoff_end_vertex_index == NONE ||
 						(long)surface->landing_start_vertex_index == NONE || (long)surface->landing_end_vertex_index == NONE)
 					{
 						break;
 					}
+					// At least one permitted jump height must match the surface.
 					if (!state->settings.ignores_jump_mask &&
 						(state->settings.jump_type_mask & surface->jump_type_mask) <= 0)
 					{
@@ -1217,18 +1316,23 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					{
 						break;
 					}
-					short flags = nodes[next_node].flags;
+					short sector_flags = nodes[next_node].flags;
+
+					// On a wall the entry must already be near the takeoff point.
 					if (node->is_wall_sector)
 					{
 						vector3f delta;
 						vector3d_from_points3d(&pathfinding->vertices[surface->takeoff_start_vertex_index],
 							&node->entry_point.point, &delta);
-						if (delta.i * delta.i + delta.j * delta.j + delta.k * delta.k > 0.09f)
+						if (delta.i * delta.i + delta.j * delta.j + delta.k * delta.k > k_entry_proximity_squared)
 						{
 							break;
 						}
 					}
-					if (!(surface->transition_flags & 1) && surface->source_output_index != surface->destination_output_index)
+
+					// For a jump between different frames, test the endpoints in world space.
+					if (!(surface->transition_flags & k_block_jump_flag) &&
+						surface->source_output_index != surface->destination_output_index)
 					{
 						point3f const *from_vertex = &pathfinding->vertices[surface->takeoff_start_vertex_index];
 						point3f const *end_vertex = &pathfinding->vertices[surface->landing_start_vertex_index];
@@ -1236,10 +1340,10 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 						path_node_point_to_world(surface->source_output_index, from_vertex, &start);
 						path_node_point_to_world(surface->destination_output_index, end_vertex, &end);
 						bool traversable = false;
-						for (short type = 0; type < 6; ++type)
+						for (short jump_type = 0; jump_type < k_jump_height_count; ++jump_type)
 						{
-							long bit = 1 << type;
-							if ((state->settings.jump_type_mask & bit) && path_is_jump_feasible(type, &start, NULL, &end, NULL))
+							long bit = 1 << jump_type;
+							if ((state->settings.jump_type_mask & bit) && path_is_jump_feasible(jump_type, &start, NULL, &end, NULL))
 							{
 								traversable = true;
 								break;
@@ -1254,6 +1358,8 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 							break;
 						}
 					}
+
+					// The next sector starts along the landing segment.
 					point3f const *link_point = &pathfinding->vertices[surface->landing_start_vertex_index];
 					point3f const *link_end = &pathfinding->vertices[surface->landing_end_vertex_index];
 					s_path_link_view *link = &links[count];
@@ -1262,77 +1368,76 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 					link->node_index = surface->destination_node_index;
 					link->requires_clearance = true;
 					link->is_surface_link = true;
-					link->flags = flags | 1;
+					link->sector_flags = sector_flags | k_sector_walkable_flag;
 					link->point.point = *link_point;
 					link->point.output_index = surface->destination_output_index;
-					link->uses_entry_position = surface->type == 6;
+					link->uses_entry_position = surface->type == _path_surface_perch_jump;
 					vector3d_from_points3d(link_point, link_end, &link->vector);
 					++count;
 					break;
 				}
-				// Types 2 and 5 store the destination sector first, then vertex indices.
-				// Type 2 ends with a mode. Modes 1 and 2 require the entry point to be
-				// within 0.3 units of the first vertex in the horizontal plane.
-				case 2:
+				case _path_surface_vertical:
 				{
-					if ((long)surface->takeoff_end_vertex_index == NONE || (long)surface->landing_start_vertex_index == NONE)
+					if ((long)surface->first_vertex == NONE || (long)surface->second_vertex == NONE)
 					{
 						break;
 					}
-					word next_node = surface->takeoff_start_vertex_index;
+					word next_node = surface->destination_sector;
 					if ((long)next_node == NONE || next_node == (word)NONE)
 					{
 						break;
 					}
-					point3f const *point = &pathfinding->vertices[surface->takeoff_end_vertex_index];
-					if (surface->landing_end_vertex_index == 1 || surface->landing_end_vertex_index == 2)
+					point3f const *point = &pathfinding->vertices[surface->first_vertex];
+					// Only horizontal separation matters for these two modes.
+					if (surface->vertical_mode == _vertical_near_entry || surface->vertical_mode == _vertical_exit)
 					{
 						real dx = node->entry_point.point.x - point->x;
 						real dy = node->entry_point.point.y - point->y;
-						if (dy * dy + dx * dx > 0.09f)
+						if (dy * dy + dx * dx > k_entry_proximity_squared)
 						{
 							break;
 						}
 					}
 					s_path_link_view *link = &links[count];
 					link->target.index = surface_index;
-					link->target.type = 2;
-					link->node_index = surface->takeoff_start_vertex_index;
-					link->flags = nodes[link->node_index].flags | 1;
+					link->target.type = _path_surface_vertical;
+					link->node_index = surface->destination_sector;
+					link->sector_flags = nodes[link->node_index].flags | k_sector_walkable_flag;
 					link->point.point = *point;
 					link->point.output_index = output_index;
 					link->vector = *g_real_math_zero_vector3d;
 					link->requires_clearance = true;
 					link->is_surface_link = true;
-					link->uses_entry_position = surface->landing_end_vertex_index == 3;
+					link->uses_entry_position = surface->vertical_mode == _vertical_distinct_entry;
 					++count;
 					break;
 				}
-				case 5:
+				case _path_surface_climb:
 				{
-					if ((long)surface->takeoff_end_vertex_index == NONE || (long)surface->landing_start_vertex_index == NONE ||
-						(long)surface->landing_end_vertex_index == NONE)
+					if ((long)surface->first_vertex == NONE || (long)surface->second_vertex == NONE ||
+						(long)surface->climb_direction_vertex == NONE)
 					{
 						break;
 					}
-					word next_node = surface->takeoff_start_vertex_index;
+					word next_node = surface->destination_sector;
 					if ((long)next_node == NONE || next_node == (word)NONE)
 					{
 						break;
 					}
-					long flags = state->settings.marker_flags;
-					if (!(((flags & 0x400) && (surface->transition_flags & 1)) ||
-						((flags & 0x800) && (surface->transition_flags & 2)) ||
-						((flags & 0x1000) && (surface->transition_flags & 4))))
+					// The actor and the surface must allow the same climb type.
+					long marker_flags = state->settings.marker_flags;
+					if (!(((marker_flags & k_climb_marker_0_flag) && (surface->transition_flags & k_climb_surface_0_flag)) ||
+						((marker_flags & k_climb_marker_1_flag) && (surface->transition_flags & k_climb_surface_1_flag)) ||
+						((marker_flags & k_climb_marker_2_flag) && (surface->transition_flags & k_climb_surface_2_flag))))
 					{
 						break;
 					}
-					point3f const *point = &pathfinding->vertices[surface->landing_start_vertex_index];
+					point3f const *point = &pathfinding->vertices[surface->second_vertex];
 					s_path_link_view *link = &links[count];
 					link->target.index = surface_index;
-					link->target.type = 5;
-					link->node_index = surface->takeoff_start_vertex_index;
-					link->flags = nodes[link->node_index].flags;
+					link->target.type = _path_surface_climb;
+					link->node_index = surface->destination_sector;
+					link->sector_flags = nodes[link->node_index].flags;
 					link->point.point = *point;
 					link->point.output_index = output_index;
 					link->vector = *g_real_math_zero_vector3d;
@@ -1350,7 +1455,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 	}
 	/* A walkable sector still enters the ring with 64 links. The equality test after each edge
 	   can miss the limit if the first edge adds another link. The original does the same. */
-	if ((nodes[node_index].flags & 1) || (count == 0 && node->parent == NONE))
+	if ((nodes[node_index].flags & k_sector_walkable_flag) || (count == 0 && node->parent == NONE))
 	{
 		long edge_index = nodes[node_index].first_edge;
 		do
@@ -1358,14 +1463,14 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 			s_path_edge_view const *edge = (s_path_edge_view const *)&pathfinding->edges[edge_index];
 			bool reverse = node_index == edge->nodes[1];
 			long next_node = edge->nodes[!reverse];
-			if (next_node != NONE && next_node != 0xffff)
+			if (next_node != NONE && next_node != k_missing_sector)
 			{
 				s_path_link_view *link = &links[count];
 				link->target.index = edge_index;
 				link->node_index = next_node;
 				link->target.type = NONE;
-				link->flags = nodes[next_node].flags;
-				link->requires_clearance = ((dword)edge->flags >> 7) & 1;
+				link->sector_flags = nodes[next_node].flags;
+				link->requires_clearance = ((dword)edge->flags >> k_edge_requires_clearance_bit) & 1;
 				link->is_surface_link = false;
 				link->uses_entry_position = false;
 				point3f const *first_vertex = &pathfinding->vertices[edge->vertices[0]];
@@ -1375,7 +1480,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 				vector3d_from_points3d(first_vertex, second_vertex, &link->vector);
 				++count;
 			}
-			if (count == 64)
+			if (count == k_path_maximum_outgoing_links)
 			{
 				break;
 			}
@@ -1402,17 +1507,18 @@ short path_find_search_node(s_path_search_state *state, long node_index)
 	return result;
 }
 
-static inline real squared_length_ijk(vector3f const *v)
+// Keep the two orders of addition used by the sampling and cost calculations.
+static inline real squared_length_ijk(vector3f const *vector)
 {
-	real sum = v->i * v->i;
-	sum += v->j * v->j;
-	sum += v->k * v->k;
+	real sum = vector->i * vector->i;
+	sum += vector->j * vector->j;
+	sum += vector->k * vector->k;
 	return sum;
 }
 
 // Picks the point of the segment from which the distance to the attractor is measured. The offset runs from
 // the attractor to the start, so the projection has the opposite sign of the nearest point's. Outside the
-// segment the end is used, on either side. The original does the same.
+// segment either side selects the end.
 // @retail 0x272740
 PRIVATE void path_attractor_sample_segment(point3f const *attractor,
 	point3f const *start, point3f const *end, point3f *out)
@@ -1424,16 +1530,16 @@ PRIVATE void path_attractor_sample_segment(point3f const *attractor,
 	{
 		vector3f offset;
 		vector3d_from_points3d(attractor, start, &offset);
-		real t = dot3f_jki(&offset, &delta) / length_squared;
-		if (t < 0.0f || t > 1.0f)
+		real fraction = dot3f_jki(&offset, &delta) / length_squared;
+		if (fraction < 0.0f || fraction > 1.0f)
 		{
 			*out = *end;
 		}
 		else
 		{
-			out->x = delta.i * t + start->x;
-			out->y = delta.j * t + start->y;
-			out->z = delta.k * t + start->z;
+			out->x = delta.i * fraction + start->x;
+			out->y = delta.j * fraction + start->y;
+			out->z = delta.k * fraction + start->z;
 		}
 	}
 	else
@@ -1442,15 +1548,15 @@ PRIVATE void path_attractor_sample_segment(point3f const *attractor,
 	}
 }
 
-static inline real squared_length_kij(vector3f const *v)
+static inline real squared_length_kij(vector3f const *vector)
 {
-	real sum = v->k * v->k;
-	sum += v->i * v->i;
-	sum += v->j * v->j;
+	real sum = vector->k * vector->k;
+	sum += vector->i * vector->i;
+	sum += vector->j * vector->j;
 	return sum;
 }
 
-// How much the attractor adds to a segment's cost: its weight at the center, falling to zero at its radius.
+// The attractor adds its full weight at the center, falling to zero at its radius.
 // distance_out gets the distance, or FLT_MAX at or beyond the radius. The projection has the same
 // reversed sign as in path_attractor_sample_segment.
 // @retail 0x272810
@@ -1472,16 +1578,16 @@ PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path
 	{
 		vector3f offset;
 		vector3d_from_points3d(&local_attractor, &start->point, &offset);
-		real t = dot3f(&offset, &delta) / length_squared;
-		if (t < 0.0f || t > 1.0f)
+		real fraction = dot3f(&offset, &delta) / length_squared;
+		if (fraction < 0.0f || fraction > 1.0f)
 		{
 			closest = local_end;
 		}
 		else
 		{
-			closest.x = delta.i * t + start->point.x;
-			closest.y = delta.j * t + start->point.y;
-			closest.z = delta.k * t + start->point.z;
+			closest.x = delta.i * fraction + start->point.x;
+			closest.y = delta.j * fraction + start->point.y;
+			closest.z = delta.k * fraction + start->point.z;
 		}
 	}
 	else

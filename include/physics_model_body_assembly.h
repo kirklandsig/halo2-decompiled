@@ -21,7 +21,8 @@ struct s_physics_rigid_body
 {
 	short node_index;
 	short region;
-	byte unknown04[0x18 - 4];
+	short permutation;
+	byte unknown06[0x18 - 6];
 	union { byte flags; word flags_word; };
 	byte unknown1a[2];
 	short replacement;
@@ -40,6 +41,7 @@ struct s_physics_rigid_body
 };
 CHECK_SIZE(s_physics_rigid_body, 0x90);
 CHECK_OFFSET(s_physics_rigid_body, region, 2);
+CHECK_OFFSET(s_physics_rigid_body, permutation, 4);
 CHECK_OFFSET(s_physics_rigid_body, flags, 0x18);
 CHECK_OFFSET(s_physics_rigid_body, flags_word, 0x18);
 CHECK_OFFSET(s_physics_rigid_body, replacement, 0x1c);

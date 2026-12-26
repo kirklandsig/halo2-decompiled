@@ -1,13 +1,11 @@
 // @flags /O2 /Gr
-/* The player profiles, each kept in a saved game file of type 0 under the player's name: making one with a
-   random appearance, filling in the defaults of a guest, finding, reading and repairing one, and saving it.
-   Also looks up the colors that a player's appearance names. */
+/* Saved profiles keep a player's appearance, controls and campaign progress.
+   A guest starts with the same defaults but has no file. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "real_math_types.h"
-#include "saved_game_file_tasks.h"
 #include "player_profile_storage.h"
 #include "bit_vector.h"
 #include <string.h>
@@ -31,7 +29,9 @@ enum
 	k_default_button_layout = 0,
 	k_default_thumbstick_layout = 0,
 	k_profile_subtitle_setting_count = 3,
-	k_default_profile_subtitles = 0
+	k_default_profile_subtitles = 0,
+	k_default_profile_type_flags = 0,
+	k_new_profile_flags = 0
 };
 
 // The palette precedes the multiplayer globals reference in the globals tag.
@@ -70,8 +70,8 @@ color3f player_color_from_index(long index)
 	return result;
 }
 
-/* Gets the furthest campaign level that the profile reached on any difficulty, and that difficulty. The higher
-   difficulty wins a tie. The results are NONE and the normal difficulty when it reached none. */
+// Choose the highest known campaign map ID, breaking ties in favor of the harder difficulty.
+// With no saved progress, return NONE and normal difficulty.
 // @retail 0x1a06f0
 void player_profile_get_highest_key(s_player_profile *profile, long *best_map_id, long *best_difficulty)
 {
@@ -105,20 +105,21 @@ void player_profile_clear_to_defaults(s_player_profile *profile)
 	profile->appearance.emblem_background = k_default_profile_emblem;
 	bit_vector_set(&profile->flags, _profile_default_bit, true);
 	profile->look_sensitivity = k_default_look_sensitivity;
-	profile->type_flags = 0;
+	profile->type_flags = k_default_profile_type_flags;
 	profile->button_layout = k_default_button_layout;
 	profile->thumbstick_layout = k_default_thumbstick_layout;
 }
 
 // Both guest profiles use the same controls except for vertical look.
 // @retail 0x1a07b0
-void player_profile_initialize(s_player_profile *profile, long type)
+void player_profile_initialize(s_player_profile *profile, long look_direction)
 {
 	memset(profile, 0, sizeof(s_player_profile));
 	wide_string_copy(profile->name, L"Guest", k_saved_profile_name_capacity - 1);
 	profile->appearance.colors[0] = k_default_profile_outer_color;
 	profile->appearance.colors[1] = k_default_profile_inner_color;
 	profile->appearance.colors[2] = k_default_profile_inner_color;
+	// Keep the last color and flag writes through pointers for the original store order.
 	char *last_color = &profile->appearance.colors[3];
 	*last_color = k_default_profile_outer_color;
 	profile->appearance.emblem_foreground = k_default_profile_emblem;
@@ -126,8 +127,8 @@ void player_profile_initialize(s_player_profile *profile, long type)
 	dword *flags = &profile->flags;
 	*flags |= k_profile_default_flag;
 	profile->look_sensitivity = k_default_look_sensitivity;
-	profile->type_flags = 0;
-	switch (type)
+	profile->type_flags = k_default_profile_type_flags;
+	switch (look_direction)
 	{
 	case _profile_normal_look:
 		profile->button_layout = k_default_button_layout;
@@ -144,8 +145,8 @@ void player_profile_initialize(s_player_profile *profile, long type)
 	}
 }
 
-/* Reads a profile from its saved game file. Afterwards it ends the name, sets a wrong subtitle setting to 0
-   and clears an invalid appearance, even if the read failed. */
+// Terminate the name and repair invalid subtitles and appearance. If the read fails,
+// apply those repairs to the caller's existing profile.
 // @retail 0x1a0850
 bool player_profile_fetch(long file_index, s_player_profile *profile)
 {
@@ -196,7 +197,7 @@ bool player_profile_store(long file_index, s_player_profile *profile)
 // @retail 0x1a0560
 bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings *settings, long *file_index)
 {
-	long count = k_saved_game_location_count;
+	long match_count = k_saved_game_location_count;
 	wchar_t file_name_buffer[k_saved_game_title_capacity];
 	long indices[k_saved_game_location_count];
 	bool result = false;
@@ -205,8 +206,8 @@ bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings 
 	if (*name)
 	{
 		// The catalog writes the number of matches into the low word of the capacity.
-		saved_game_list_by_type(k_saved_game_no_controller, _saved_game_type_profile, (word *)&count, indices, true);
-		for (long index = 0; index < (word)count; index++)
+		saved_game_list_by_type(k_saved_game_no_controller, _saved_game_type_profile, (word *)&match_count, indices, true);
+		for (long index = 0; index < (word)match_count; index++)
 		{
 			wchar_t const *file_name = (wchar_t *)saved_game_copy_file_title(indices[index], (word *)file_name_buffer);
 			if (!_wcsicmp(file_name, name))
@@ -231,7 +232,7 @@ bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings 
 	return result;
 }
 
-/* Returns a random number from 0 to below the range and steps the seed in g_random_seeds. */
+// Each color and emblem choice advances the game random seed once.
 PRIVATE inline long player_profile_random(long range)
 {
 	g_random_seeds->seed = g_random_seeds->seed * k_random_multiplier + k_random_increment;
@@ -250,7 +251,7 @@ long __stdcall player_profile_make(long controller_index, word *name)
 		player_profile_initialize(&profile, _profile_normal_look);
 
 		// A saved profile starts with random colors and no campaign progress.
-		profile.flags = 0;
+		profile.flags = k_new_profile_flags;
 		profile.appearance.colors[0] = (byte)player_profile_random(k_random_profile_color_count);
 		profile.appearance.colors[1] = (byte)player_profile_random(k_random_profile_color_count);
 		profile.appearance.colors[2] = (byte)player_profile_random(k_random_profile_color_count);
@@ -258,10 +259,13 @@ long __stdcall player_profile_make(long controller_index, word *name)
 		profile.appearance.emblem_foreground = (byte)player_profile_random(k_player_emblem_foreground_count);
 		profile.appearance.emblem_background = (byte)player_profile_random(k_player_emblem_background_count);
 		wide_string_copy(profile.name, (wchar_t const *)name, k_saved_profile_name_capacity - 1);
-		profile.furthest_levels[0] = NONE;
-		profile.furthest_levels[1] = NONE;
-		profile.furthest_levels[2] = NONE;
-		profile.furthest_levels[3] = NONE;
+
+		profile.furthest_levels[_game_difficulty_easy] = NONE;
+		profile.furthest_levels[_game_difficulty_normal] = NONE;
+		profile.furthest_levels[_game_difficulty_heroic] = NONE;
+		profile.furthest_levels[_game_difficulty_legendary] = NONE;
+
+		// Release the new slot if the first save fails.
 		if (!saved_game_file_write_synchronous(file_index, &profile, sizeof(profile), profile.name))
 		{
 			saved_game_file_remove_from_storage(file_index);

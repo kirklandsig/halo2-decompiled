@@ -102,7 +102,8 @@ CHECK_OFFSET(s_firing_position_search, uses_flag_bonus, 0x698);
 CHECK_OFFSET(s_firing_position_search, preferred_flags, 0x69a);
 
 void actor_initialize_path_source(long actor_index, s_path_source *source);
-bool path_estimate_distance(byte *buffer, long unknown, s_actor_point_target const *target, real *distance, long a, long b);
+bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target const *target,
+	real *distance, long attractor_distance_out, long direction_out);
 s_reference firing_position_search_with_fallback(s_firing_position_search *search, long actor_index, s_firing_position_candidate_view *entry, long *displaced_actor_index_out, byte *buffer, bool *has_valid_search_path_out);
 void actor_refresh_target_scores(long actor_index);
 

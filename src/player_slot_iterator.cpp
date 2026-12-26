@@ -2,10 +2,8 @@
 /* The step from one of the four local player slots to the next. */
 
 #include "base_definitions.h"
-#include "ui_widget_base.h"
-#include "record_pool.h"
 
-/* Returns the slot after a slot: the first after NONE, and NONE after the last. */
+// NONE starts the walk. Any index at or beyond the last slot ends it.
 // @retail 0x190262
 long player_slot_iterate_next(long index)
 {

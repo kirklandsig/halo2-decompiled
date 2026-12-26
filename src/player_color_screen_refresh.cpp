@@ -2,20 +2,15 @@
 /* The update of the screen where a player picks one of the four colors of the profile. The rest of the
    screen is in profile_and_variant_screens.cpp. */
 
-#include <string.h>
 #include "base_definitions.h"
-#include "globals.h"
-#include <xtl.h>
-#include <xonline.h>
 #include "screen_widgets.h"
-#include "dialog_screens.h"
 #include "user_interface_lists.h"
-#include "ui_widget_base.h"
 #include "window_channels.h"
 #include "settings_and_options_screens.h"
-#include "record_pool.h"
+#include "player_team_colors.h"
+#include "player_model_names.h"
 
-enum { k_last_player_color = 17 };
+enum { k_last_player_color = k_player_palette_count - 1 };
 
 /* A screen that edits the profile settings. It keeps a copy of them to restore. */
 class c_profile_setting_screen : public c_screen_with_menu
@@ -47,26 +42,27 @@ public:
 	long index;
 };
 
-// Puts the focused color into the edited profile, unless the screen is closing, and shows the profile's
-// colors on the two player models. A value that is no color leaves it as it was.
+// While the screen is open, preview the focused color if it is valid or NONE.
+// Refresh both widgets so only the model chosen in the profile is visible.
 // @retail 0x2cb350
 void c_player_color_screen::update_tree()
 {
 	if (!ANIMATION_FLAG(animation, _animation_closing_bit))
 	{
 		short color = (short)list.get_focused_datum();
-		long index = this->index;
-		long previous_color = (char)g_window_manager.profile_edit.settings.colors[index];
-		long valid_color = color < -1 ? -1 : (color > k_last_player_color ? k_last_player_color : color);
-		if (valid_color == color)
-			previous_color = color;
-		g_window_manager.profile_edit.settings.colors[index] = (byte)previous_color;
+		long color_slot = this->index;
+		long profile_color = (char)g_window_manager.profile_edit.settings.colors[color_slot];
+		long clamped_color = color < NONE ? NONE : (color > k_last_player_color ? k_last_player_color : color);
+		if (clamped_color == color)
+			profile_color = color;
+		g_window_manager.profile_edit.settings.colors[color_slot] = (byte)profile_color;
 	}
-	c_ui_model_view *model = (c_ui_model_view *)find_child(_ui_widget_model, 0, false);
+
+	c_ui_model_view *model = (c_ui_model_view *)find_child(_ui_widget_model, _profile_model_first, false);
 	if (model)
-		model_widget_show_player(model, (dword const *)g_window_manager.profile_edit.settings.colors, 0);
-	model = (c_ui_model_view *)find_child(_ui_widget_model, 1, false);
+		model_widget_show_player(model, (dword const *)g_window_manager.profile_edit.settings.colors, _profile_model_first);
+	model = (c_ui_model_view *)find_child(_ui_widget_model, _profile_model_second, false);
 	if (model)
-		model_widget_show_player(model, (dword const *)g_window_manager.profile_edit.settings.colors, 1);
+		model_widget_show_player(model, (dword const *)g_window_manager.profile_edit.settings.colors, _profile_model_second);
 	c_ui_widget::update_tree();
 }
