@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "impacts.h"
 #include "physics_model_blocks.h"
+#include "physics_constraint_iterator.h"
 
 enum
 {
@@ -92,14 +93,6 @@ s_impact_tag_block *physics_model_constraint_block_get(
 	}
 	return block;
 }
-
-/* the place in a walk over the constraints (physics_constraint_iterator.h) */
-struct s_physics_constraint_iterator
-{
-	byte *physics;
-	short type;
-	short index;
-};
 
 // Skips empty blocks to find the first constraint. Both iterator functions stop at the prismatic
 // block even when it is exhausted. physics_model_constraint_iterator_get_element then returns NULL.

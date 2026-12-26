@@ -91,7 +91,6 @@ enum
 	k_initial_location_exhausted_time = -1000,
 	k_effect_step_limit = 8,  /* delays and durations that an effect goes through in one update */
 	k_effect_flare_limit = 64,  /* lens flares of one effect */
-	k_seconds_per_minute = 60,
 	k_location_flags_per_word = 16,
 	k_effect_default_node = 0,
 	k_first_effect_event = 0,
@@ -100,8 +99,6 @@ enum
 	_tag_code_coln = 'coln',
 };
 
-#define k_datum_index_mask 0xffff
-#define k_datum_salt_shift 16
 #define k_effect_initial_step_seconds 1.0f
 #define k_effect_default_inverse_lifetime 1.0f
 #define k_effect_time_consumed -1.0f
@@ -123,7 +120,7 @@ s_effect_source *g_effect_current_source;
 // Scripts can enable a different set of parts for bipeds that died more than a second ago.
 bool g_effect_dead_biped_parts_enabled;
 
-// Only units supply player_index. Only bipeds supply death_time.
+// Units supply player_index and death_time. Effects check death_time only on bipeds.
 struct s_effect_object
 {
 	long definition_index;
@@ -198,13 +195,13 @@ static inline s_effect_datum *effect_try_and_get(long effect_index)
 	if (effect_index != NONE)
 	{
 		s_record_pool *pool = g_effects;
-		long index = effect_index & k_datum_index_mask;
+		long index = effect_index & k_record_pool_index_mask;
 
 		if (index < pool->high_water_index)
 		{
 			s_effect_datum *effect = (s_effect_datum *)(pool->data + pool->size * index);
 
-			if (effect->salt != 0 && effect->salt == (effect_index >> k_datum_salt_shift))
+			if (effect->salt != 0 && effect->salt == (effect_index >> k_record_pool_salt_shift))
 				result = effect;
 		}
 	}
@@ -404,7 +401,7 @@ PRIVATE __forceinline s_effect_datum *effect_pool_iterator_next(s_record_pool_it
 		return 0;
 	s_effect_datum *result = (s_effect_datum *)(pool->data + pool->size * index);
 	iterator->index = index;
-	iterator->datum_index = (result->salt << k_datum_salt_shift) | index;
+	iterator->datum_index = (result->salt << k_record_pool_salt_shift) | index;
 	return result;
 }
 
@@ -438,11 +435,11 @@ PRIVATE __declspec(noinline) s_object *effect_try_get_object(long object_index, 
 
 	if (object_index != NONE)
 	{
-		long index = object_index & k_datum_index_mask;
+		long index = object_index & k_record_pool_index_mask;
 		if (index < g_object_headers->high_water_index)
 		{
 			s_object_header_datum *candidate = (s_object_header_datum *)(g_object_headers->data + g_object_headers->size * index);
-			if (candidate->identifier && candidate->identifier == (object_index >> k_datum_salt_shift))
+			if (candidate->identifier && candidate->identifier == (object_index >> k_record_pool_salt_shift))
 				header = candidate;
 		}
 	}
@@ -461,7 +458,7 @@ void effects_update_locations(void)
 	long effect_index = data_datum_index(g_effects, record_pool_get_next_used_index(g_effects, 0));
 	while (effect_index != NONE)
 	{
-		long index = effect_index & k_datum_index_mask;
+		long index = effect_index & k_record_pool_index_mask;
 		s_effect_datum *effect = (s_effect_datum *)g_effects->data + index;
 		if (effect->object_index != NONE)
 		{
@@ -775,7 +772,7 @@ void effect_detach_from_object(long effect_index)
 	}
 }
 
-// Stop emission. Return false only if the effect must stay until its last particle system is gone.
+// Stop emission. Return true if the effect is missing or freed immediately, false while particle systems remain.
 // @retail 0x177610
 bool effect_finish(long effect_index)
 {
@@ -838,7 +835,7 @@ bool effects_delete_one_cosmetic(void)
 			break;
 		}
 		effect_index = data_datum_index(effects, record_pool_get_next_used_index(effects,
-			effect_index == NONE ? 0 : (effect_index & k_datum_index_mask) + 1));
+			effect_index == NONE ? 0 : (effect_index & k_record_pool_index_mask) + 1));
 	}
 	return result;
 }
@@ -948,8 +945,8 @@ void effect_start_event(long effect_index, short event_index)
 	}
 }
 
-// Uses the first nonempty list of markers and skips first person weapon markers within it.
-// Returns false if that list yields no cluster, even if later lists have markers.
+// Uses the first marker outside the first person weapon view in the first nonempty list.
+// Returns false if it yields no cluster, even if later markers would.
 // @retail 0x1789f0
 bool effect_update_location(s_effect_datum *effect)
 {
@@ -1054,7 +1051,7 @@ bool effect_object_is_shown(long root_index, long object_index)
 {
 	bool result = false;
 
-	if (((s_object_header_datum *)g_object_headers->data)[root_index & k_datum_index_mask].flags & k_object_header_active)
+	if (((s_object_header_datum *)g_object_headers->data)[root_index & k_record_pool_index_mask].flags & k_object_header_active)
 	{
 		if (!object_or_parent_hidden(object_index))
 			result = true;
@@ -1259,6 +1256,7 @@ void effect_fill_location_indices(long *location_indices, long head_index)
 }
 
 // Return NONE if creation fails or the initial update removes the effect.
+// Save sampled lighting colors in the caller's parameters for reuse.
 // @retail 0x175fa0
 long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 {
@@ -1440,7 +1438,7 @@ long effect_new_from_impact(
 }
 
 // Starts an effect on an object that follows the object's functions. The function names are those for the two scales,
-// tint_color_index says which of the object's tint colors to use.
+// tint_color_index says which of the object's tint colors to use. Zero skips the tint lookup.
 // @retail 0x1766b0
 long effect_new_as_object_attachment(
 	long object_index, long tag_index, long scale_a_function, long scale_b_function, short tint_color_index)
@@ -1493,8 +1491,8 @@ long effect_start_at_object_position(
 	return effect_new_from_parameters(&parameters);
 }
 
-// Starts an effect at a named object marker. The up and down markers use its world position and
-// follow node_index, which defaults to node zero.
+// Starts an effect at a named object marker or, on a miss, the object's first node.
+// The up and down markers use that position and follow node_index, which defaults to node zero.
 // @retail 0x176870
 void effect_start_at_named_marker(
 	s_effect_owner const *owner, long object_index, long marker_name, real scale_a, long tag_index,
@@ -1525,7 +1523,7 @@ void effect_start_at_named_marker(
 }
 
 // Starts an effect attached to a node of an object, at markers that the caller supplies. With follows_functions it
-// follows the object's functions.
+// ignores the supplied scales, tint and direction and leaves both function names empty.
 // @retail 0x176970
 void effect_new_on_object_node(
 	s_effect_owner const *owner, real scale_a, long tag_index, long object_index, short node_index,
@@ -1928,8 +1926,8 @@ void effect_emit_particle_system(
 	}
 }
 
-// Checks the biped and view modes, then tests only the first matching location for water placement.
-// If it passes, links the new system and emits with a zero time step.
+// Checks the biped and view modes, then tests the first matching location for water placement.
+// If it passes, links the new system and emits at each eligible marker with a zero time step.
 // @retail 0x178eb0
 s_particle_system_datum *effect_create_particle_system(long effect_index, long definition_index)
 {
@@ -2187,9 +2185,9 @@ event_done:
 
 #pragma inline_depth()
 
-// Returns true if the effect is deleted, including when its object disappears. A root in a cluster
-// supplies velocity and location. For sustained or function-driven effects, visibility and the first
-// scale function control stopping and restarting. The velocity pointer matches the original's code.
+// Returns true on deletion except when inactivity ends a sustained effect without object functions.
+// A root in a cluster supplies velocity and location. Visibility and the first scale function control
+// stopping and restarting for function-driven effects. The velocity pointer matches the original's code.
 // @retail 0x1794e0
 bool __stdcall effect_update_from_object(long effect_index)
 {
@@ -2243,7 +2241,7 @@ bool __stdcall effect_update_from_object(long effect_index)
 				active = false;
 			}
 
-			// The tag decides whether inactivity ends the effect or allows a restart.
+			// Only effects driven by object functions can pause on inactivity when the tag allows it.
 			if (!active)
 			{
 				if (!TEST_FIELD_BIT(definition->ends_when_inactive))
@@ -2521,7 +2519,7 @@ void effect_create_part(
 	switch (part->base_group_tag)
 	{
 	case _tag_code_character:
-		// Skip first person weapon markers; pass the active duration as the spawn slot's delay in ticks.
+		// Swarms skip first person weapon markers. The slot records the event's active duration in ticks.
 		if (part->tag_index != NONE && !(location->node_index != NONE &&
 			(location->node_index & k_effect_node_is_first_person_flag)))
 		{
@@ -2537,7 +2535,7 @@ void effect_create_part(
 		break;
 	case _tag_code_damage:
 	{
-		// Center the blast on the marker and aim its cone along the marker axis.
+		// Center the blast at the part's final position and aim its cone along the part's forward axis.
 		s_effect_damage_data damage;
 
 		damage.material_index = NONE;
@@ -2891,7 +2889,7 @@ bool effects_any_near_player(void)
 			}
 		}
 		effect_index = data_datum_index(g_effects, data_find_index(g_effects,
-			effect_index == NONE ? 0 : (effect_index & k_datum_index_mask) + 1));
+			effect_index == NONE ? 0 : (effect_index & k_record_pool_index_mask) + 1));
 	}
 done:
 	return result;
@@ -2908,7 +2906,7 @@ PRIVATE inline real effect_event_fraction_remaining(s_effect_datum const *effect
 	return result;
 }
 
-// Queue flares and light beams and update liquid opacity for this view.
+// Queue flares and light beams for this view and update liquid opacity on the object.
 // @retail 0x179880
 void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effect_index)
 {
@@ -2967,7 +2965,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 							scale *= 1.0f - curve_evaluate_transition(1.0f - remaining, flare->transition);
 						}
 						lens_flare_queue_for_view(part->tag_index, object_is_in_first_person_view(effect->object_index),
-							_visibility_slot_effect_flare, effect_index & k_datum_index_mask, flare_index,
+							_visibility_slot_effect_flare, effect_index & k_record_pool_index_mask, flare_index,
 							&position, &forward, (color3f const *)&effect->tint_color, 1.0f, scale, 1.0f);
 						++flare_index;
 					}
@@ -3055,7 +3053,7 @@ void effects_submit_visible_parts(void)
 			effect_submit_beams(effect);
 		}
 		effect_index = data_datum_index(g_effects, data_find_index(g_effects,
-			effect_index == NONE ? 0 : (effect_index & k_datum_index_mask) + 1));
+			effect_index == NONE ? 0 : (effect_index & k_record_pool_index_mask) + 1));
 	}
 }
 
@@ -3076,7 +3074,7 @@ void effects_advance_tick(void)
 				effect_advance_events(effect_index, dt);
 		}
 		effect_index = data_datum_index(g_effects, data_find_index(g_effects,
-			effect_index == NONE ? 0 : (effect_index & k_datum_index_mask) + 1));
+			effect_index == NONE ? 0 : (effect_index & k_record_pool_index_mask) + 1));
 	}
 }
 
@@ -3099,7 +3097,7 @@ void effects_advance_frame(real dt)
 			while (particle_system_index != NONE);
 		}
 		effect_index = data_datum_index(g_effects, data_find_index(g_effects,
-			effect_index == NONE ? 0 : (effect_index & k_datum_index_mask) + 1));
+			effect_index == NONE ? 0 : (effect_index & k_record_pool_index_mask) + 1));
 	}
 	particle_systems_advance_roots(dt);
 }
@@ -3153,7 +3151,7 @@ void effects_set_first_person_weapon(long user_index, long object_index, bool at
 			effect->weapon_view_index = NONE;
 		}
 		effect_index = data_datum_index(g_effects, data_find_index(g_effects,
-			effect_index == NONE ? 0 : (effect_index & k_datum_index_mask) + 1));
+			effect_index == NONE ? 0 : (effect_index & k_record_pool_index_mask) + 1));
 	}
 }
 
@@ -3203,7 +3201,7 @@ bool effect_sustain_with_motion(
 	return result;
 }
 
-// Rebuilds marker locations after a model change for the first effect slot only. An empty slot ends
+// Rebuilds marker locations after a model change for the first effect slot only. An empty effect slot ends
 // the search even if later slots have effects.
 // @retail 0x17b1d0
 void object_update_effect_locations(long object_index)
@@ -3333,7 +3331,7 @@ void __stdcall effects_on_object_deleted(long object_index)
 		if (DATUM(effects, s_effect_datum, effect_index)->object_index == object_index)
 			effect_leave_object(effect_index);
 		effect_index = data_datum_index(effects, data_find_index(effects,
-			effect_index == NONE ? 0 : (effect_index & k_datum_index_mask) + 1));
+			effect_index == NONE ? 0 : (effect_index & k_record_pool_index_mask) + 1));
 	}
 }
 
@@ -3433,7 +3431,7 @@ PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *pool, long ind
 {
 	long datum_index = NONE;
 	if (index != NONE)
-		datum_index = (((short *)(pool->data + pool->size * index))[0] << k_datum_salt_shift) | index;
+		datum_index = (((short *)(pool->data + pool->size * index))[0] << k_record_pool_salt_shift) | index;
 	return datum_index;
 }
 
@@ -3482,7 +3480,7 @@ void effects_submit_for_menu(void)
 					system_index = system->next_index;
 				}
 				effect_index = effect_pool_datum_index(g_effects, record_pool_get_next_used_index(g_effects,
-					effect_index == NONE ? 0 : (effect_index & k_datum_index_mask) + 1));
+					effect_index == NONE ? 0 : (effect_index & k_record_pool_index_mask) + 1));
 			}
 		}
 	}

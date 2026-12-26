@@ -5,6 +5,7 @@
    the results of the game when it ends. */
 
 #include "base_definitions.h"
+#include "game_time_conversion.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
@@ -140,8 +141,8 @@ enum
 	_text_report_buttons = 0x6000765
 };
 
-/* What the buttons do, for a member of the party during the report and for everybody else, on a tab with the
-   online actions and on one without them. */
+/* What the buttons do, for a party member other than the leader during the report and for everybody else,
+   with and without prompts for online actions. */
 enum e_report_prompt
 {
 	_report_prompt_member_with_actions,
@@ -173,7 +174,7 @@ enum
 /* 1 / k_report_fade_time */
 #define k_report_fade_rate 0.0005f
 
-/* the gray in which the row of a player who has left is written */
+/* the gray in which the name of a player who has left is written */
 #define k_absent_player_gray 0.3f
 
 /* c_postgame_statistics_list::row_kind */
@@ -653,14 +654,6 @@ s_postgame_team::s_postgame_team()
 	place[0] = 0;
 }
 
-/* The name of a player or a team, as the match's events write it. */
-struct s_event_name_buffer
-{
-	word text[k_report_text_capacity];
-	void game_engine_event_player_name(long player_index);
-	void game_engine_event_team_name(long team);
-};
-
 // Copies the final results of a multiplayer game into the rows of the statistics screen.
 // @retail 0x232d77
 void postgame_statistics_build_rows()
@@ -708,7 +701,7 @@ void postgame_statistics_build_rows()
 			team_score_or_player_standing[0] = 0;
 			for (long column = 0; column < g_postgame_player_count; column++)
 				g_postgame_players[row].kills_against_player[column] =
-					game_results_get_player_versus_statistic(player, players[column], 0);
+					game_results_get_player_versus_statistic(player, players[column], (long)_versus_kills);
 			g_postgame_players[row].medal_count = 0;
 			g_postgame_players[row].medals = 0;
 			/* Count every medal, but show only the highest medal earned in each of two groups,
@@ -833,7 +826,7 @@ void postgame_statistics_build_rows()
 	}
 }
 
-/* Shows the player's name, emblem, level and team color. The row is gray if the player is absent
+/* Shows the player's name, emblem, level and team color. The name is gray if the player is absent
    from the current live session. The original checks whether the player is local and ignores the result. */
 // @retail 0x233f0f
 void c_postgame_statistics_list::show_row(long row, c_ui_widget *item)
@@ -896,7 +889,7 @@ void postgame_update_voice_icon(c_postgame_statistics_list *list, long row, c_ui
 			}
 			else
 			{
-				frame = 2;
+				frame = _voice_icon_cannot_speak;
 			}
 			bitmap_widget_set_frame((c_ui_image *)bitmap, frame);
 			bitmap->is_visible = true;
@@ -1001,8 +994,8 @@ c_postgame_accuracy_list::c_postgame_accuracy_list(bool selection_disabled, word
 {
 }
 
-/* Opens the online actions for the chosen player. It does nothing when the user is a guest or is not logged
-   on, in the campaign and in an offline lobby, and for the user's own row and the row of a guest. */
+/* Opens the online actions for the chosen player. It does nothing when the user is a guest or the console is
+   not logged on, in the campaign and in an offline lobby, and for the user's own row and the row of a guest. */
 // @retail 0x23403c
 void c_postgame_statistics_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -1094,13 +1087,6 @@ void c_postgame_team_standings_list::fill_row(c_ui_widget *item, long row)
 	}
 }
 
-/* A buffer that strings of the screen's string list load into. */
-struct s_string_buffer
-{
-	word text[k_report_text_capacity];
-	void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
-};
-
 /* postgame_statistics_build_rows already chose the two statistics for each game type.
    Keep the separate branches. Only Slayer's average life needs formatting as minutes and seconds. */
 // @retail 0x2342e9
@@ -1175,7 +1161,7 @@ void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 		if (g_postgame_statistics_game_type == _match_engine_slayer)
 		{
 			format.load((c_widget *)get_screen(), _text_report_minutes_and_seconds);
-			unicode_string_format(primary_text, format.text, primary / 60, primary % 60);
+			unicode_string_format(primary_text, format.text, primary / k_seconds_per_minute, primary % k_seconds_per_minute);
 		}
 		else
 		{
@@ -1555,6 +1541,7 @@ c_postgame_statistics_screen::c_postgame_statistics_screen(
 // @retail 0x233289 deleting c_postgame_statistics_screen
 
 // Creates the statistics screen that opens after a game and queues it in its window.
+// Without a suitable window it returns a freed screen.
 // @retail 0x23334f
 c_ui_screen *__stdcall postgame_create_match_report(s_screen_parameters *parameters)
 {
@@ -1570,7 +1557,7 @@ c_ui_screen *__stdcall postgame_create_match_report(s_screen_parameters *paramet
 }
 
 // Creates the statistics screen that the lobby opens for the last game, without voice icons and online
-// actions.
+// actions. Without a suitable window it returns a freed screen.
 // @retail 0x233395
 c_ui_screen *__stdcall postgame_last_game_statistics_screen_load(s_screen_parameters *parameters)
 {
@@ -1588,6 +1575,7 @@ c_ui_screen *__stdcall postgame_last_game_statistics_screen_load(s_screen_parame
 // @retail 0x232d4e
 screen_load_proc c_postgame_statistics_screen::get_load_proc()
 {
+	/* Even a lobby review reopens as the postgame report. */
 	return postgame_create_match_report;
 }
 
@@ -1726,7 +1714,7 @@ void c_postgame_statistics_screen::update_tree()
 			prompt = !can_leave;
 			empty_message = accuracy_tab.find_child(_ui_widget_label, 6, false);
 		}
-		/* without the online actions, the second pair of prompts */
+		/* A lobby review can still show the prompts for online actions. */
 		if (!online_is_logged_on() || session_lobby_is_campaign() || session_lobby_is_offline())
 		{
 			if (prompt < _report_prompt_member)
@@ -1750,8 +1738,8 @@ bool __stdcall postgame_on_leave_confirmed(long controller_index)
 	return true;
 }
 
-/* A press of B or Back closes the screen that the lobby opened, takes the party back to the lobby
-   when the user leads it, and else asks whether to leave the game. */
+/* A press of B or Back closes the screen that the lobby opened, requests a return to the lobby
+   when the local machine leads the party, and else asks whether to leave the party and match. */
 // @retail 0x233792
 bool c_postgame_statistics_screen::handle_back(s_widget_event *event)
 {

@@ -29,7 +29,7 @@ enum
 #define k_checkpoint_check_interval_seconds 0.33f
 #define k_checkpoint_timeout_seconds 8.0f
 
-// The last save tick travels with the saved game. NONE means there is no cooldown.
+// The cooldown start tick travels with the saved game. NONE means there is no cooldown.
 long *g_checkpoint_last_save_time;
 
 /* Each tells whether something holds back a checkpoint; where it takes a pointer, it gives the object
@@ -58,7 +58,7 @@ PRIVATE inline bool checkpoint_cooldown_is_over(void)
 	return false;
 }
 
-// Reserves space in the game state for the tick of the last checkpoint.
+// Reserves space in the game state for the tick when the checkpoint cooldown starts.
 // @retail 0x225f80
 void checkpoint_sequence_allocate(void)
 {
@@ -241,7 +241,7 @@ void checkpoint_sequence_update(void)
 			return;
 		}
 
-		// A successful check on the timeout tick has already saved and returned.
+		// A third consecutive safe check on the timeout tick has already requested a save and returned.
 		// Only a wait-until-safe request can keep retrying.
 		if (g_checkpoint_sequence_globals.stage != _checkpoint_stage_wait_until_safe &&
 			(real)(game_time->game_time - g_checkpoint_sequence_globals.start_time) *

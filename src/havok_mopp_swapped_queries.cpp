@@ -9,7 +9,7 @@
 #include "havok_mopp_cast.h"
 
 // Reverse the path and use the original direction to map hits back to the moving body.
-// The optional second collector receives contacts at the start of the cast.
+// The optional second collector shifts starting contacts by the original displacement times their signed separation.
 // @retail 0x2eb7d0
 void __cdecl havok_mopp_query_linear_cast_swapped(void const *mopp_body, void const *other_body, void const *input, void *collector, void *start_collector)
 {

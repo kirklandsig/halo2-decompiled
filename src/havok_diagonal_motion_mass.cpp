@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 // The motion stores inverse mass both on the body and alongside the three inverse moments of inertia.
+// Unlike the base setter, this requires nonzero mass.
 #include "havok_diagonal_motion.h"
 
 // @retail 0x31aaa0

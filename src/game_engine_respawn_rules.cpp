@@ -32,7 +32,7 @@ bool player_is_out_of_lives(long player_index)
 
 // Living players take places under living_player_limit first. Dead players with lives left take the
 // remaining places in order of death, with lower player slots first on ties. In a team game only
-// teammates compete for these places. The caller checks the player's own lives separately.
+// teammates compete for these places. Check the player's own lives separately.
 // @retail 0x15d770
 bool player_respawn_is_queued(long player_index)
 {
@@ -97,6 +97,7 @@ bool player_respawn_is_queued(long player_index)
 // With team balancing on, count living players and those able to respawn under living_player_limit.
 // The smallest count among teams with players sets the cap, with a minimum of two. On larger teams,
 // living players and then teammates with lives left in death order take priority, even those queued.
+// The balance check requires a valid team for the player.
 // @retail 0x15d920
 bool player_respawn_is_balance_limited(long player_index)
 {

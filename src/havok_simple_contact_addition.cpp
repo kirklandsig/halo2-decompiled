@@ -38,6 +38,7 @@ static __forceinline float havok_contact_get_closing_speed(s_havok_contact_entit
 }
 
 // The event carries contact ID zero, the manager and the two contact bodies.
+// The manager returns zero even if a listener rejects the contact.
 // The world and both entities receive the same event and share its temporary copy of the point.
 // @retail 0x318a90
 unsigned short c_havok_simple_contact_manager::add(s_havok_contact_entity_body const *first,

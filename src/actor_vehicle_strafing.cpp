@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Actors driving vehicles that can strafe steer and control throttle separately. On the first pass,
-   they save the previous yaw and forward throttle. steering_yaw and forward_throttle hold the current
-   yaw and nonnegative forward throttle before clamping. */
+   they save the previous yaw and forward throttle. steering_yaw holds the limited yaw. forward_throttle
+   holds the last nonnegative forward demand before clamping and stays unchanged while strafing. */
 
 #include "angles.h"
 #include "object_kinds.h"
@@ -140,9 +140,10 @@ __forceinline real actor_vehicle_normalize_heading(vector3f *heading)
 
 // Drives forward unless a separate aim or nearby goal requires a different facing, or the turn scores
 // below 0.9 for clearance. In those cases the vehicle can strafe toward the waypoint while turning.
+// Both flag arguments can retain their incoming values.
 // @retail 0x29cbb0
 void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f const *waypoint_offset, vector3f *facing_out,
-	short *movement_axis_out, vector3f *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)
+	short *movement_axis_out, vector3f *throttle_out, bool *is_blocked, bool *reached_waypoint, short pass)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *object = object_get(object_index);
@@ -229,7 +230,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 			real goal_facing_distance = settings->goal_facing_distance;
 			bool use_aim_facing = actor->movement_aiming_valid;
 
-			// Ignore aim when its horizontal projection along the path exceeds half the full distance.
+			// Ignore aim when the horizontal waypoint offset projected onto the aim exceeds half the full distance.
 			// For level travel and a horizontal aim this means an angle under 60 degrees.
 			if (use_aim_facing && dot_product2d((vector2f const *)&actor->movement_aiming_direction,
 				(vector2f const *)waypoint_offset) / distance > k_aim_projection_threshold)
@@ -332,7 +333,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 				throttle = movement;
 			else
 			{
-				// Correct for the current forward speed and limit acceleration.
+				// Correct for speed along the requested facing and limit throttle increases.
 				real speed_scale = actor_get_path_speed_scale(actor_index, object_index, (point2f *)&position,
 					(vector2f *)&path_direction, (vector2f *)&facing, (vector2f *)&forward,
 					has_next_direction ? (vector2f *)&next_direction : NULL, distance, travel_mode != _travel_forward);
@@ -376,7 +377,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 			throttle.i = actor_vehicle_clamp_input(throttle.i);
 			throttle.j = actor_vehicle_clamp_input(throttle.j);
 			throttle.k = actor_vehicle_clamp_input(throttle.k);
-			*is_blocked_out = false;
+			*is_blocked = false;
 			actor->travel_mode = travel_mode;
 		}
 	}
@@ -390,7 +391,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 	*movement_axis_out = _movement_axis_forward;
 	copy_vector(facing_out, &facing);
 	*throttle_out = throttle;
-	if (*is_blocked_out || !actor->is_moving)
+	if (*is_blocked || !actor->is_moving)
 		actor_set_boost(actor_index, false);
 	if (should_jump)
 		actor_request_jump(actor_index);

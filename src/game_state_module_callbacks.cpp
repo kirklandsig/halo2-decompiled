@@ -53,7 +53,6 @@
 
 enum
 {
-	_object_looping_sound_detached_in_cutscene_bit = 6,
 	k_no_sound_rate_limit = 0xff,
 	k_decal_vertex_page_count = 0x500,
 	k_decal_vertex_page_shift = 6,
@@ -62,7 +61,7 @@ enum
 		k_decal_vertex_block_count * sizeof(s_physical_block) + ((k_decal_vertex_block_count + 31) >> 5) * sizeof(dword)
 };
 
-// Save callbacks reset just the clock and ambiences of s_sound_system_view in sound_playback.cpp.
+// The load callback uses this view to reset the clock and ambiences of s_sound_system_view in sound_playback.cpp.
 // This view stores the last update tick as a signed long.
 struct s_sound_system_clock_view
 {
@@ -222,9 +221,9 @@ struct s_game_options_mode_view
 	signed long simulation_mode : 8;
 };
 
-// Brings the simulation in line with the loaded state: the world and its watcher take over the machines and
-// players in it. With k_load_local_machine_only the game goes on without the network: a world that was
-// local already only drops its connections, and any other is started anew.
+// Brings the simulation in line with the loaded state. The watcher finds the local machine and both it and
+// the world rebuild their player lists. With k_load_local_machine_only the game goes on without the network.
+// A world that was local already drops its connections, and any other is started anew.
 // @retail 0x67fc0
 void __stdcall simulation_after_load(dword flags)
 {
@@ -244,7 +243,7 @@ void __stdcall simulation_after_load(dword flags)
 			simulation_leave_map();
 			if (SIMULATION_MODE == _simulation_distributed_client)
 			{
-				// Take over the match before dropping the old network entities.
+				// Take over the match before clearing the game's references to the old network entities.
 				SIMULATION_MODE = _simulation_distributed_authority;
 				void *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 				if (engine)
@@ -270,8 +269,8 @@ void __stdcall simulation_after_load(dword flags)
 	g_simulation_loading_game_state = 0;
 }
 
-// Marks the next tick update, so that the machines that follow this one run the callbacks of a save at the
-// same tick. Synchronous and distributed clients follow another machine themselves and mark nothing.
+// Marks the next running tick update so that synchronous clients run the callbacks of a save at the same
+// tick. Synchronous and distributed clients mark nothing.
 // @retail 0x68090
 void __stdcall simulation_before_save(dword flags)
 {
@@ -363,7 +362,7 @@ void __stdcall sounds_after_load(dword flags)
 				record_pool_get_next_used_index(g_sound_sources, sound_index == NONE ? 0 : (sound_index & k_record_pool_index_mask) + 1));
 		}
 
-		// Give surviving sounds a driver update while the game waits.
+		// Give surviving sounds a driver update if more than a tick has passed since the last update.
 		if (!keep_sounds)
 			sound_driver_stop_all_channels();
 		else
@@ -383,7 +382,8 @@ void __stdcall sounds_after_load(dword flags)
 		looping_sounds_delete_all();
 }
 
-// With k_load_rebind_players_flag, gives the players of the loaded state to the controllers and profiles that are signed in now.
+// With k_load_rebind_players_flag, matches loaded players to signed-in players and finds free controllers
+// for unmatched local players.
 // @retail 0x14b660
 void __stdcall players_rebind_after_load(dword flags)
 {
@@ -603,7 +603,7 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 
 	// Clear only the rate limits referenced by loaded sound tags.
 	iterator.next_index = 0;
-	*(dword *)&iterator.group_tag = _tag_code_sound;
+	*(dword *)&iterator.unsigned_group_tag = _tag_code_sound;
 	while ((tag_datum = cache_list_find_next(&iterator)) != NONE)
 	{
 		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[tag_datum & 0xffff].flags;
@@ -634,8 +634,8 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 	g_object_looping_sound_globals->skip_environment_refresh = 0;
 }
 
-// Takes the physics bodies of the objects out of the world before a save or a load, unless
-// k_save_load_skip_objects_and_sync_flag is set. With k_save_load_detach_bsp_flag it takes out the body of the level too.
+// Takes the physics bodies of the objects out of the world and discards all impacts before a save or a load,
+// unless k_save_load_skip_objects_and_sync_flag is set. With k_save_load_detach_bsp_flag it takes out the level body too.
 // @retail 0x1c3540
 void __stdcall havok_before_save_or_load(dword flags)
 {
@@ -682,14 +682,14 @@ void __stdcall firing_position_owners_after_load(dword flags)
 	g_firing_position_owners->compare_proc = firing_position_is_same_key;
 }
 
-// Copy hint progress to each local profile without writing the profiles to disk.
+// Copy hint progress to each local profile. During play the disk write waits until later.
 // @retail 0x1e6af0
 void __stdcall player_request_state_before_save(dword flags)
 {
 	player_hint_state_save_profiles(0);
 }
 
-// Cancels a checkpoint that waits for a safe moment, unless k_load_keep_pending_checkpoint_flag is set.
+// Cancels any pending checkpoint, unless k_load_keep_pending_checkpoint_flag is set.
 // @retail 0x226030
 void __stdcall checkpoint_sequence_after_load(dword flags)
 {

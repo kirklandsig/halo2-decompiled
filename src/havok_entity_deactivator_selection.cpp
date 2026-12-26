@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// The shared deactivator always keeps the entity awake. The motion deactivator tests
+// The shared deactivator rejects both sleep tests. The motion deactivator tests
 // changes in the entity's position and rotation to decide when it can sleep.
 
 #include "havok_reference.h"

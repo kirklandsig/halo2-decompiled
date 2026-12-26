@@ -45,12 +45,6 @@ enum
 #define k_ground_probe_start_height 0.5f
 #define k_ground_probe_displacement -4.0f
 
-struct plane2f
-{
-	vector2f n;
-	real d;
-};
-
 static inline real dot_product2d(point3f const *point, vector2f const *vector)
 {
 	return point->x * vector->i + point->y * vector->j;
@@ -371,15 +365,15 @@ done:
 	return is_blocked;
 }
 
-// Leave distance untouched when the line is nearly parallel to the plane.
+// Leave the line parameter untouched when the direction has little component along the plane normal.
 // @retail 0x26d370
-bool line_plane_intersection_parameter(point3f const *point, vector3f const *direction, plane3f const *plane, real *distance)
+bool line_plane_intersection_parameter(point3f const *point, vector3f const *direction, plane3f const *plane, real *parameter)
 {
 	bool result = true;
 	real denominator = dot3f(direction, &plane->n);
 	if (fabs(denominator) > k_plane_parallel_dot_tolerance)
 	{
-		*distance = -(plane_distance_to_point(plane, point) / denominator);
+		*parameter = -(plane_distance_to_point(plane, point) / denominator);
 	}
 	else
 	{
@@ -442,17 +436,10 @@ bool path_is_segment_blocked(s_pathfinding_data const *pathfinding, point3f cons
 	return false;
 }
 
-struct s_obstacle_hit
-{
-	real distance;
-	short index;
-	short group;
-};
-
 // Finds the nearest blocking edge or obstacle across the width of the route. A missing start sector
 // always blocks. Unless skip_edge_checks is set, also require an upward-facing start and test the
 // center and both sides for edges. A side hit counts only if the center or the way from the hit to
-// the end is blocked.
+// the end is blocked. Returns true if blocked.
 // @retail 0x26ccb0
 bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles,
 	short ignored_obstacle, point2f const *origin, long sector, long target_sector, point2f const *direction,
@@ -551,7 +538,7 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 }
 
 // Whether nothing is in the way to the target along the ground plane. output_sector then gets the sector that
-// the way ends in.
+// the way ends in. An invalid start sector counts as reachable.
 // @retail 0x26d290
 bool path_find_reachable_sector(point3f const *origin, point3f const *target, long sector_index, long *output_sector)
 {
@@ -642,7 +629,7 @@ long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long
 	return sector_index;
 }
 
-// Finds the sector straight below a point, with an optional path point for the place of the hit. The third
+// Probes straight down from half a unit above the point, with an optional path point for the hit. The third
 // parameter is not used.
 // @retail 0x26d0e0
 long __stdcall path_find_sector_below(point3f const *point, s_path_node_position *output, long unused)

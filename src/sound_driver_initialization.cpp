@@ -23,8 +23,7 @@ enum
 	k_sound_allocation_mask = 3,	/* four-byte alignment */
 	k_speaker_mode_mask = 0xffff,
 	k_surround_speaker_mode = 2,
-	k_surround_enabled_flag = 0x10000,
-	k_default_filter_cutoff_hz = 8000
+	k_surround_enabled_flag = 0x10000
 };
 
 #define k_meters_per_world_unit 3.048f
@@ -87,24 +86,14 @@ public:
 
 c_sound_effects g_sound_driver_effects;
 
-/* sound_system_initialize supplies stream counts and voice counts in mono, stereo, WMA order.
-   The driver skips the three per-type voice counts at 0x6 and uses the standard voice count at 0xc. */
-struct s_sound_driver_counts
-{
-	short channels[k_sound_channel_type_count];
-	byte per_type_voice_count[k_sound_channel_type_count * sizeof(short)];
-	short voices;
-};
-
 CHECK_SIZE(c_sound_effects, 0x48);
 CHECK_SIZE(s_sound_wma_codec_view, 0x18);
-CHECK_OFFSET(s_sound_driver_counts, voices, 0xc);
 
 bool sound_effects_load_image(LPDIRECTSOUND direct_sound);
 void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound);
 void sound_driver_create_impulse_buffer(LPDIRECTSOUNDBUFFER *buffer_reference);
 
-// Stores the speaker mode in surround. The return value says whether the query succeeded.
+// Stores whether surround is enabled in surround. The return value says whether the query succeeded.
 PRIVATE __forceinline bool sound_driver_query_surround(void)
 {
 	DWORD speaker_flags;
@@ -115,8 +104,8 @@ PRIVATE __forceinline bool sound_driver_query_surround(void)
 	return true;
 }
 
-// Reserves the driver state and sets up playback. Failure to open the device, load the effects image or
-// create a channel or standard voice leads to disposal and a false result.
+// Reserves the driver state and sets up playback. Device, image or standard voice failure leads to disposal
+// and a false result. A failed channel can leave a null stream that disposal tries to stop.
 // @retail 0x21e4b0
 bool sound_driver_initialize(s_sound_driver_counts const *counts)
 {
@@ -144,10 +133,10 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 			SOUND_DRIVER_GLOBALS->direct_sound->SetRolloffFactor(0.0f, DS3D_DEFERRED);
 			DirectSoundUseLightHRTF4Channel();
 
-			// Start the listener at the origin and leave sample storage for the WMA codec to allocate later.
+			// Start the listener at the origin and leave WMA sample storage for the shared memory stage.
 			if (sound_effects_load_image(SOUND_DRIVER_GLOBALS->direct_sound))
 			{
-				s_sound_listener listener;
+				s_sound_driver_listener listener;
 				memset(&listener, 0, sizeof(listener));
 				listener.forward = *g_real_math_forward3d;
 				listener.up = *g_real_math_up3d;

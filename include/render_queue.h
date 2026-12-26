@@ -27,7 +27,16 @@ enum
 	k_no_sort_subkey = 0xffff,
 };
 
-struct s_planar_camera_source;
+/* The camera prefix supplies the view axes and clip distances. */
+struct s_planar_camera_source
+{
+	point3f position;
+	vector3f forward;
+	vector3f up;
+	byte unknown24[0x40 - 0x24];
+	real near_distance;
+	real far_distance;
+};
 struct s_planar_camera;
 struct s_bitmap_data;
 struct s_record_sources;
@@ -57,7 +66,8 @@ struct s_sort_record
 };
 CHECK_SIZE(s_sort_record, 0x18);
 
-/* Returns false to omit the record. context comes from the queue draw, handle from the material source.
+/* Returns false to omit the record. context is the active render mode's queue group.
+   The queued material source supplies handle.
    pass selects a group of stages and entry selects a pass within the stage. */
 typedef bool (__stdcall *t_record_fill)(
 	long tag, void *context, long pass, long stage, long entry, void *handle, s_sort_record *record);

@@ -6,12 +6,8 @@
 
 enum e_havok_allocation_tag
 {
-	_havok_allocation_tag_array = 0x12,
 	_havok_allocation_tag_stream = 0x15
 };
-
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 
 extern "C" void __stdcall OutputDebugStringA(char const *text);
 
@@ -64,12 +60,12 @@ struct s_havok_debug_text_buffer
 	long capacity_and_flags;
 	s_havok_debug_text_buffer(long size) : capacity_and_flags(size)
 	{
-		data = (char *)g_havok_block_allocator->allocate_block(size, _havok_allocation_tag_array);
+		data = (char *)g_havok_block_allocator->allocate_block(size, k_havok_array_block_tag);
 	}
 	~s_havok_debug_text_buffer()
 	{
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
-			g_havok_block_allocator->release_block(data, capacity_and_flags & k_havok_array_capacity_mask, _havok_allocation_tag_array);
+			g_havok_block_allocator->release_block(data, capacity_and_flags & k_havok_array_capacity_mask, k_havok_array_block_tag);
 	}
 };
 

@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // Havok runs overlap and closest-point queries with the transformed child first.
 // The collectors restore the caller's shape order when the transform shape comes second.
+// The overlap collector ignores the caller's stop flag.
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"

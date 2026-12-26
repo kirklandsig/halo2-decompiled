@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* The game copies maps from disc to the utility drive ahead of play.
+/* The game copies maps from disc to the hard disk ahead of play.
    If a needed map is still missing, the loading screen keeps the network session
    running while the game waits for the copy. */
 
@@ -275,7 +275,7 @@ static inline long cache_copy_priority_inlined(char const *map_name)
 	return result;
 }
 
-// Background requests return immediately. While waiting for a copy, show the intro or
+// Background and soon requests return true even if refused. While waiting for a copy, show the intro or
 // a progress screen. Only a required map reports failure after the last attempt.
 // @retail 0x163890
 bool __stdcall map_request_and_wait(char const *map_name, long mode)
@@ -330,7 +330,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				}
 				main_globals.intro_movie_pending = false;
 			}
-			/* the copy goes on by a step for each picture */
+			/* the copy advances between pictures as disk operations finish */
 			do
 			{
 				// Show progress only for the map that blocked the load.

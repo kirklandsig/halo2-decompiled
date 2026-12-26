@@ -226,7 +226,7 @@ long font_cache_get_character(long font_slot, long character, s_font_cache_flags
 }
 
 // Starts to load a character's pixels if they are not in the buffer, and marks them as used. Returns whether
-// they are loaded.
+// the read is complete, even if it was short.
 // @retail 0x140870
 bool font_cache_character_load_pixels(long datum_index, s_font_cache_flags flags)
 {
@@ -270,6 +270,7 @@ s_font_character_header *font_cache_get_character_header(long font_slot, long ch
 }
 
 // Loads a character's pixels, waiting for them, and decodes them to 16 bit pixels at the destination.
+// Does not check the decoded pixel count.
 // @retail 0x140960
 bool font_cache_character_copy_pixels(long datum_index, void *destination)
 {
@@ -343,8 +344,8 @@ PRIVATE long font_cache_find_character(long file_index, long character)
 	return datum_index;
 }
 
-// Adds a character to the cache. When the cache is full, it takes the place of the one that was not used for
-// the longest time. Returns NONE if all of them are in use.
+// Adds a character to the cache. When the cache is full, it takes the place of the least recently used
+// character that can give up its slot, keeping its datum index. Returns NONE if all of them are in use.
 // @retail 0x140b80
 PRIVATE long font_cache_new_character(long file_index, long character)
 {
@@ -426,8 +427,8 @@ PRIVATE void font_cache_delete_character(long datum_index)
 	record_pool_release(g_font_glyph_records, datum_index);
 }
 
-// Tells whether a character has to stay: it was used in this frame or the last one, or it is still being
-// read.
+// Tells whether a character has to stay: it was used in this frame or the last one, a header read has
+// yet to be processed, or its pixels are still being read.
 // @retail 0x140d50
 PRIVATE bool font_cache_character_in_use(long datum_index)
 {

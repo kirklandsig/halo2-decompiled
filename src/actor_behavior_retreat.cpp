@@ -48,7 +48,7 @@ void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot);
 // Ends the retreat when no position was found or the actor is safe, and bars it from starting again in the
 // same decision step.
 // @retail 0x1b0270
-short __stdcall actor_behavior_retreat_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_retreat_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_retreat_slot_state *state = (s_retreat_slot_state *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -83,11 +83,12 @@ s_slot_handler_2 g_actor_behavior_retreat =
 		_behavior_retreat_group, {0},
 		actor_behavior_release_reference, 0, 0, 0, actor_behavior_retreat_forget, 0, 0
 	},
-	(t_slot_proc)actor_behavior_retreat_move, actor_behavior_retreat_tick, actor_behavior_retreat_update_controls
+	// Retreat returns its decision as a long, zero or one.
+	(t_slot_start)actor_behavior_retreat_move, actor_behavior_retreat_tick, actor_behavior_retreat_update_controls
 };
 static c_slot_mask_initializer actor_retreat_initialize_mask(g_actor_behavior_retreat.head.mask, g_actor_behavior_retreat_mask);
 
-// Finishing the route to the claimed position always counts as arrival.
+// Finishing the route to the claimed position counts as arrival if the position still exists.
 // Inside the radius, keep moving if the threat is even partly visible.
 // @retail 0x1b02a0
 bool actor_has_reached_retreat_position(long actor_index)
@@ -130,7 +131,7 @@ bool actor_has_reached_retreat_position(long actor_index)
 				s_prop_view_fields *view = prop_view_fields_get(actor->threat_prop_ref_index);
 
 				if (view)
-					threat_visible = view->visibility_rating == _sight_clear || view->visibility_rating == _sight_partial;
+					threat_visible = view->visibility == _sight_clear || view->visibility == _sight_partial;
 				result = !threat_visible;
 			}
 		}
@@ -177,7 +178,8 @@ void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 		request.allows_random_fallback = true;
 	}
 
-	// Claim the position now. The control update sets the movement goal.
+	// Claim the position now, displacing its previous owner. Failure releases the old claim.
+// The control update sets the movement goal.
 	byte *scratch = ai_scratch_buffer_get();
 	s_firing_position_candidate_view candidate;
 	long displaced_actor_index;

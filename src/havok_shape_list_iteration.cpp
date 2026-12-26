@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 // Shape lists use consecutive child indices as keys and return -1 after the last child.
+// Even an empty list starts at key zero.
 // The second word of each entry holds the child's collision filter.
 
 #include "shape_child_list.h"

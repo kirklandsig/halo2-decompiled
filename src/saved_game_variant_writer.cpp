@@ -16,6 +16,7 @@
 // If allocation fails, the game saves synchronously. A standalone save also retries
 // synchronously if the write fails to start. Otherwise its progress screen handles cleanup.
 // Grouped saves leave cleanup to the batch even when the write fails to start.
+// Synchronous fallback can reset the caller's variant to Slayer defaults.
 // @retail 0x215367
 void __stdcall saved_game_store_variant(long controller, long file_index, void *variant, long batch)
 {

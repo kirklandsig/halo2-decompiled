@@ -10,15 +10,11 @@
 #include "object_datum.h"
 #include "object_tag_definitions.h"
 #include "model_tag.h"
+#include "game_engine_globals_update.h"
 
 enum
 {
 	k_no_update_bits = 0x7fffffff,
-	k_teams_flag = 0x1,
-	k_round_state_flag = 0x2,
-	k_game_finished_flag = 0x4,
-	k_current_round_flag = 0x8,
-	k_round_timer_flag = 0x10,
 	k_velocity_flags = k_object_linear_velocity_flag | k_object_angular_velocity_flag
 };
 
@@ -49,15 +45,15 @@ long game_engine_globals_minimum_update_bits(c_game_engine_entity_definition con
 	dword flags = *flags_pointer;
 	long result = k_no_update_bits;
 
-	if (flags & k_teams_flag)
+	if (flags & k_match_update_teams)
 		result = k_teams_update_bits;
-	if ((flags & k_round_state_flag) && result > k_round_state_update_bits)
+	if ((flags & k_match_update_round_state) && result > k_round_state_update_bits)
 		result = k_round_state_update_bits;
-	if ((flags & k_game_finished_flag) && result > k_game_finished_update_bits)
+	if ((flags & k_match_update_game_finished) && result > k_game_finished_update_bits)
 		result = k_game_finished_update_bits;
-	if ((flags & k_current_round_flag) && result > k_current_round_update_bits)
+	if ((flags & k_match_update_round_number) && result > k_current_round_update_bits)
 		result = k_current_round_update_bits;
-	if ((flags & k_round_timer_flag) && result > k_round_timer_update_bits)
+	if ((flags & k_match_update_round_clock) && result > k_round_timer_update_bits)
 		result = k_round_timer_update_bits;
 	if (result == k_no_update_bits)
 		result = 0;

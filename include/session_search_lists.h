@@ -16,7 +16,7 @@ struct s_online_search_globals
 {
 	bool active;                    /* Stays true after the query and probes finish, until online_search_stop. */
 	byte unknown01[3];
-	s_range_input input;            /* The browser sets hopper_identifier to NONE. */
+	s_range_input input;            /* The browser sets hopper_index to NONE. */
 	long task_index;                /* the query of the online service, or NONE */
 	long qos_handle;                /* the probe of the sessions found, or NONE */
 	long capacity;                  /* Number of slots in entries. */

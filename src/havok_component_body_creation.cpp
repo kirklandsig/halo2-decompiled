@@ -41,7 +41,7 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
   s_shape_block_table *physics_model = *(s_shape_block_table **)((byte *)owner + 0x48);
   long first_body_index = body_indices[0];
   s_physics_rigid_body *first_definition = (s_physics_rigid_body *)((byte *)physics_model->rigid_bodies + first_body_index * 0x90);
-  // The first body sets the motion (2 to 5 movable, 6 keyframed, 7 fixed) unless a link to the
+  // The first body sets the requested motion (2 to 5 movable, 6 keyframed, 7 fixed) unless a link to the
   // world fixes the group. The starting pose comes from its node or, without a node, the owner.
   long motion_kind = is_anchored ? 7 : motion_kinds[first_body_index];
   long collision_layer = havok_component_select_collision_layer(component, motion_kind, owner, *highest_level, first_body_index);
@@ -135,7 +135,7 @@ PRIVATE __forceinline bool character_physics_is_point_tracked(long physics_mode)
 }
 
 // Builds a rotation-locked character body that tracks contacts. Only fallen characters have friction.
-// Physics flag bit 6 forces layer 10 for both states. Bit 5 skips body creation altogether.
+// Physics flag bit 6 forces layer 10 for both states. Bit 5 clears the main body index and skips body creation.
 // @retail 0x1d6d00
 void __stdcall havok_component_add_character_body(s_havok_component *component, void *character_physics, byte *physics_state,
  long living_layer, long fallen_layer, bool is_crouched, bool is_fallen)
@@ -168,7 +168,7 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
  zero_inertia.m_col1 = working_vector;
  zero_inertia.m_col2 = working_vector;
 
- // Living characters ignore gravity.
+ // Living characters skip the component's gravity. Walking applies its own.
  if (!is_fallen) component->flags |= 4;
  else component->flags &= ~4;
  // The component tracks contacts (1), locks rotation (2) and has a single root body (0x200).

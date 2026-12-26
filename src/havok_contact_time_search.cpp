@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// The island's narrow phase searches for a time when two moving bodies have contacts that
+// The island's narrow phase searches for a time when two bodies have contacts that
 // meet the separation tolerance. It samples the pair at each trial time.
 #include <math.h>
 #include "havok_contact_stack_storage.h"
@@ -149,7 +149,7 @@ public:
 	void havok_pair_search_contact_time(s_havok_contact_search_input *input, s_havok_timed_collision_pair *pair, s_havok_contact_search_output *output, float tolerance);
 
 	// Reports below tolerance if the listener rejected a contact or any distance is below tolerance,
-	// acceptable if all contacts pass, or no contacts if the list is empty.
+	// otherwise acceptable if all contacts pass, or no contacts if the list is empty.
 	__forceinline long classify(s_havok_contact_search_output const *output, float tolerance)
 	{
 		if (world->contact_threshold_listener->rejection_state == _contact_threshold_state_rejected)
@@ -190,6 +190,7 @@ static float __cdecl havok_contacts_minimum_distance(s_havok_contact_search_outp
 // If the bodies have reached different times, first rewind the later body and search the gap if needed.
 // Halve the time interval after each miss or excessive penetration. If the last sample
 // still penetrates too far, mark the pair -3 to bypass later searches and collect at -1000.
+// A final miss leaves the bodies at their last trial poses.
 // @retail 0x316460
 void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact_search_input *input, s_havok_timed_collision_pair *pair, s_havok_contact_search_output *output, float tolerance)
 {
@@ -254,8 +255,8 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 		}
 	}
 
-	// Search from the start of the step to the earlier body's time, moving both bodies together.
-	// A sample below tolerance moves the next trial earlier. An empty sample moves it later.
+	// Search from the start of the step to the earlier body's time, sampling both bodies together.
+	// A sample below tolerance moves the next trial earlier. An empty sample without rejection moves it later.
 	float time = (first->time < second->time ? first->time : second->time) * 0.5f;
 	float step = time;
 	while (step > world->smallest_step)
@@ -306,8 +307,8 @@ public:
 	void havok_narrow_phase_search_pairs(void const *input);
 };
 
-// search_step counts increments of the separation tolerance. A rejection advances it by one.
-// A sample strictly above the previous tolerance moves it back one. Negative values bypass
+// search_step counts increments of the separation tolerance. A sample below tolerance advances it by one.
+// A passing sample strictly above the previous tolerance moves a positive step back one. Negative values bypass
 // the time search. The handler receives the last sample, even when it is empty.
 // @retail 0x317950
 void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void const *input)

@@ -7,9 +7,9 @@ public:
 	void havok_penetration_generate_retry_offset(long seed, float low, float high, float *out);
 };
 
-// Each component uses the next value in a linear congruential sequence.
-// The caller seeds each retry with its attempt number. The lower offset is added before
-// scaling, so the output starts at (high - low) * low.
+// Only x, y and z are written, using successive values in a linear congruential sequence.
+// After the first retry, the caller seeds each retry with its attempt number. The lower offset
+// is added before scaling, so the output starts at (high - low) * low.
 // @retail 0x309270
 void c_havok_random_vector_generator::havok_penetration_generate_retry_offset(long seed, float low, float high, float *out)
 {

@@ -4,8 +4,7 @@
 
 #include <new>
 #include "havok_hull_description_defaults.h"
-
-#define k_havok_array_unowned_flag 0x80000000
+#include "havok_referenced_objects.h"
 
 struct s_havok_shape_description
 {

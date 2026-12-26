@@ -118,7 +118,7 @@ bool network_session_manager_get_party(c_network_game_session **session)
 	return session_manager_find_party(session);
 }
 
-// Gets the match session that matchmaking joined or hosts, if there is one.
+// Gets the match session, if there is one, even while matchmaking is still joining it.
 // @retail 0x596a0
 bool network_session_manager_get_match(c_network_game_session **session)
 {
@@ -199,7 +199,8 @@ bool network_session_manager_has_active_party(void)
 	return result;
 }
 
-// Makes the online round end early if it belongs to this session, which is about to be left.
+// Makes the online round end early without statistics if it belongs to this session.
+// During a round the session must have a key.
 // @retail 0x598f0
 void network_session_check_tracking(c_network_game_session *session)
 {
@@ -212,8 +213,8 @@ void network_session_check_tracking(c_network_game_session *session)
 
 #include "session_listings.h"
 
-// Updates the current state and the two listings. Makes the online round end early, but with statistics, once
-// its session is gone.
+// Updates the current state and the two listings. Makes the online round end early, but allows statistics,
+// once its session is gone.
 // @retail 0x59940
 void network_session_manager_update(void)
 {
@@ -267,7 +268,7 @@ void network_session_manager_leave_match(bool close)
 	}
 }
 
-/* Closes both sessions and goes to the state without a session at once, not with the next update. */
+/* Closes both sessions and goes to the state without a session at once. A pending state change remains queued. */
 // @retail 0x593e0
 void network_session_manager_reset(void)
 {
@@ -307,7 +308,7 @@ bool network_session_manager_party_is_offline(void)
 	return false;
 }
 
-// Once matchmaking has led to a match, the state that starts the match keeps the status.
+// Successful matchmaking returns the start-match status, even when the party goes straight to post-match.
 // @retail 0x594f0
 long network_session_manager_get_matchmaking_status(void)
 {
@@ -336,7 +337,7 @@ long network_session_manager_get_lobby_status_code(void)
 	return status_code;
 }
 
-// Clears the status that the party's session reports, if this machine leads the party.
+// If this machine leads the party, it clears the lobby status or asks the host to clear it.
 // @retail 0x59530
 void network_session_manager_clear_lobby_status_code(long unused_value)
 {
@@ -503,7 +504,7 @@ void session_property_value_set_gathering(s_session_property_value *value, long 
 	value->remaining_gather_time = 0;
 	value->remaining_start_time = 0;
 	value->kind = _matchmaking_progress_gathering;
-	value->remaining_gather_time = PIN(remaining_gather_time, 0, 1023);
+	value->remaining_gather_time = PIN(remaining_gather_time, 0, k_maximum_progress_seconds);
 }
 
 // Sets matchmaking progress to waiting to start with the remaining seconds clamped to its range.
@@ -517,7 +518,7 @@ void session_property_value_set_waiting_to_start(s_session_property_value *value
 	value->remaining_gather_time = 0;
 	value->remaining_start_time = 0;
 	value->kind = _matchmaking_progress_waiting_to_start;
-	value->remaining_start_time = PIN(remaining_start_time, 0, 1023);
+	value->remaining_start_time = PIN(remaining_start_time, 0, k_maximum_progress_seconds);
 }
 
 // Sets matchmaking progress to searching with clamped search steps, result count and player count.
@@ -532,10 +533,10 @@ void session_property_value_set_searching(s_session_property_value *value, long 
 	value->remaining_gather_time = 0;
 	value->remaining_start_time = 0;
 	value->kind = _matchmaking_progress_searching;
-	value->search_step = PIN(search_step, 0, 15);
-	value->maximum_search_step = PIN(maximum_search_step, 0, 15);
-	value->valid_result_count = PIN(valid_result_count, 0, 63);
-	value->public_player_count = PIN(public_player_count, 0, 1023);
+	value->search_step = PIN(search_step, 0, k_maximum_search_step);
+	value->maximum_search_step = PIN(maximum_search_step, 0, k_maximum_search_step);
+	value->valid_result_count = PIN(valid_result_count, 0, k_maximum_valid_result_count);
+	value->public_player_count = PIN(public_player_count, 0, k_maximum_public_player_count);
 }
 
 // Sets matchmaking progress to waiting for members to be ready and clears all counts and timers.
@@ -555,7 +556,7 @@ void session_property_value_set_waiting_for_members(s_session_property_value *va
 #define SESSION_OWNER ((s_session_owner *)&g_session_lifecycle_state.state)
 #define SESSION_STATE(state) ((s_session_state_view *)&(state))
 
-// Sets up the client, the owner, the ten states and the searches. Only the states of a match keep the
+// Sets up the client, the owner, the ten states and the two listings. Only the states of a match keep the
 // match session open when they begin.
 // @retail 0x58ee0
 bool network_session_manager_initialize(long out_of_band_sender, long channel_monitor, void *session_list,

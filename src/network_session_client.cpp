@@ -33,7 +33,8 @@ __declspec(noinline) long network_session_cancel_reservations(c_network_game_ses
 
 /* Drops the machines of one party from the match: they leave the session, lose their reservations and
    are taken off the roster summary. Disbanding a member can shift indices, so the client looks up each
-   machine again by identity. A host that is leaving keeps its members. */
+   machine again by identity. Disbanding or changing hosts spares the members.
+   Removing the party clears the remaining parties' clan IDs. */
 // @retail 0x6d380
 void __stdcall session_client_remove_party(c_session_client *client, const s_session_id *id)
 {
@@ -162,6 +163,7 @@ static __forceinline void join_request_release_memory(s_allocator_globals *heap,
 }
 
 // @retail 0x6ddb0
+// Removing a queued request also frees it.
 void session_client_remove_request(c_session_client *client, s_session_request *request)
 {
 	s_session_request **link = &client->requests;
@@ -214,15 +216,15 @@ void s_session_owner::session_owner_initialize(long out_of_band_sender, long cha
 	owner->state_change_pending = false;
 }
 
-// session_owner_update enters requested_state when it sees state_change_pending.
-// The owner keeps a copy of the data until the new state takes over.
+// session_owner_update enters requested_state unless it is already current.
+// The owner keeps a copy of the data. A later request replaces the pending one.
 // @retail 0x6df60
 inline void session_owner_request_state(s_session_owner *owner, long manager_state, long data_size, long state_data)
 {
 	owner->state_change_pending = true;
 	owner->requested_state = manager_state;
 	owner->data_size = data_size;
-	long *data = owner->data;
+	long *data = owner->transition_data;
 	*data = 0;
 	if (owner->data_size > 0)
 		memcpy(data, (const void *)state_data, owner->data_size);
@@ -332,7 +334,7 @@ void c_session_state_joining::session_state_joining_clean_up()
 	session_state_joining_reset(state);
 }
 
-/* Matchmaking draws from the second, time-based seed. The range includes lower and excludes upper. */
+/* Matchmaking draws from the second, time-based seed. With the default limits the range is -5536 through 0. */
 static inline short session_random_range(short lower, short upper)
 {
 	dword *seed = &g_random_seeds->seed;
@@ -340,7 +342,7 @@ static inline short session_random_range(short lower, short upper)
 	return lower + (short)(((upper - lower) * (*seed >> 16)) >> 16);
 }
 
-// At startup, matchmaking picks separate random extensions for the search and gathering periods.
+// At startup, matchmaking picks separate random adjustments to the search and gathering periods.
 // @retail 0x70190
 void c_session_state_matchmaking::session_state_matchmaking_initialize(s_session_owner *owner)
 {
@@ -392,7 +394,7 @@ void c_session_state_joining::session_state_joining_check_allowed()
 	}
 }
 
-// The manager looks up the target by session ID and saves the local player identities for the join.
+// The manager copies the XONLINE_FRIEND at target, looks up its session ID and saves the local player identities.
 // can_join_private allows the party to use private slots.
 // @retail 0x6f200
 void c_session_state_joining::session_state_joining_begin_by_id(bool can_join_private, const void *target,
@@ -717,7 +719,7 @@ void online_connection_lost_leave_sessions(void)
 }
 
 // A nonzero reason rejects every waiting request. With zero, the session evaluates each request
-// separately. The client removes each request after sending its reply.
+// separately. The client removes each request after handling it.
 // @retail 0x6dc60 standard
 void __stdcall session_client_answer_all_requests(c_session_client *client, long reason)
 {
@@ -788,7 +790,7 @@ void session_state_joining_update_lookup(c_session_state_joining *self)
 		return;
 	}
 
-	// The second step: the online service has found the session, so ask its host.
+	// The second step waits for the online service to find the session before asking its host.
 	if (state->lookup_task_index != NONE)
 	{
 		switch (online_task_poll(state->lookup_task_index))
@@ -822,7 +824,7 @@ void session_state_joining_update_lookup(c_session_state_joining *self)
 		state->lookup_task_index = NONE;
 	}
 
-	// The third step: the host has answered with the description of the session.
+	// The third step waits for the probe to finish and checks the host's reply.
 	else if (state->qos_lookup_index != NONE)
 	{
 		if (!qos_is_complete(state->qos_lookup_index))
@@ -868,7 +870,7 @@ finish_lookup_update:
 	return;
 }
 
-// The join request carries either the entire party or the saved list of local players.
+// Close any previous joining session first. The request carries the entire party or the saved local players.
 // If the connection cannot start, the host returns the party to the lobby.
 // @retail 0x6fe90 standard
 bool __stdcall session_state_joining_connect(c_session_state_joining *state, bool all_players, bool reserve)

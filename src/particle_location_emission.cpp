@@ -2,6 +2,7 @@
 // The update of a particle location, a place in the world where a particle system emits: its fade by
 // distance, and the emitters it needs.
 
+#include "data_array.h"
 #include "base_definitions.h"
 #include "effects.h"
 #include "particle_location_emission.h"
@@ -10,10 +11,9 @@
 #include "record_pool.h"
 #include "particle_property_inputs.h"
 
-#define k_datum_salt_shift 16
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-// Use the greatest visibility across local views. First person particles bypass the distance test.
+// Use the greatest visibility across the first user_count camera slots. First person particles bypass the distance test.
 // @retail 0x248970
 void particle_location_update_emitters(s_particle_location_datum *location, bool for_first_person, real time_step,
 	s_particle_system_datum *particle_system, real *input_values, transform4x3f const *source_transform)
@@ -24,9 +24,8 @@ void particle_location_update_emitters(s_particle_location_datum *location, bool
 	location->position = source_transform->position;
 	location->uses_view_transform = for_first_person;
 
-	// Test the near and far fade ranges at each viewer's zoom level.
-	// During a cutscene or in the sky, each viewer contributes full visibility.
-	// During a cutscene or in the sky, each viewer contributes full visibility.
+	// Test the near and far fade ranges at each sampled camera's zoom level.
+	// During a cutscene or in the sky, each sampled camera contributes full visibility.
 	if (!for_first_person)
 	{
 		location->distance_fade = 0.f;
@@ -83,7 +82,7 @@ void particle_location_update_emitters(s_particle_location_datum *location, bool
 			s_particle_emitter_datum *linked_emitter = DATUM(emitter_pool, s_particle_emitter_datum, emitter_index);
 			long const &salt = linked_emitter->salt;
 			long const &ordinal = linked_emitter - (s_particle_emitter_datum *)emitter_pool->data;
-			long linked_index = (salt << k_datum_salt_shift) | ordinal;
+			long linked_index = (salt << k_record_pool_salt_shift) | ordinal;
 			linked_emitter->next_index = NONE;
 			if (location->first_emitter_index == NONE)
 				location->first_emitter_index = linked_index;

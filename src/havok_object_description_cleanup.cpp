@@ -3,7 +3,7 @@
 #include "havok_transform_query_volume.h"
 #include "havok_object_description_cleanup.h"
 
-// The description frees the property array only if it owns the storage.
+// The description frees the property array only if it owns the storage. The array fields stay unchanged.
 // @retail 0x30b6f0
 void __cdecl havok_description_release_properties(s_havok_body_property_storage *description)
 {

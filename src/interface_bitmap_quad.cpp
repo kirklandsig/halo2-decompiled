@@ -68,7 +68,7 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 		vertices[_quad_bottom_left].texture_u = vertices[_quad_top_left].texture_u;
 		vertices[_quad_bottom_left].texture_v = vertices[_quad_bottom_right].texture_v;
 
-		// The shader reads the current bitmap through the HUD context.
+		// The shader reads the current bitmap through the shared interface inputs.
 		g_interface_draw_inputs.bitmap_tag = bitmap_tag_index;
 		g_interface_draw_inputs.bitmap_index = bitmap_index;
 		shader_inputs_mark_light_changed();

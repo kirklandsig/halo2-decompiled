@@ -194,14 +194,16 @@ byte online_passcode_from_button(byte button)
 /* Codes 0 to 59 count minutes. From one hour the steps are five minutes, then ten minutes from
    three hours. Code 126 covers ten hours or more. */
 #define ENCODE_MINUTES(result, minutes) \
-	if ((minutes) < 60) \
+	if ((minutes) < k_presence_five_minute_start) \
 		(result) = (byte)(minutes); \
-	else if ((minutes) < 180) \
-		(result) = (byte)(((minutes) - 60) / 5 + 60); \
-	else if ((minutes) < 600) \
-		(result) = (byte)(((minutes) - 180) / 10 + 84); \
+	else if ((minutes) < k_presence_ten_minute_threshold) \
+		(result) = (byte)(((minutes) - k_presence_five_minute_start) / k_presence_five_minute_step + \
+			k_presence_five_minute_start); \
+	else if ((minutes) < k_presence_maximum_minutes) \
+		(result) = (byte)(((minutes) - k_presence_ten_minute_threshold) / k_presence_ten_minute_step + \
+			k_presence_ten_minute_start); \
 	else \
-		(result) = 126
+		(result) = k_presence_time_saturated
 
 // Packs 32 bits for online_friend_get_presence_status. A positive state time takes precedence over session time.
 // If neither is positive, the time code is zero, which the reader displays as one minute in the state.
@@ -356,7 +358,7 @@ extern s_pending_request g_online_daily_message_request;
 
 // With a logon task, cancels pending transfers and disposes of all online tasks. Always clears the slots'
 // online users, stops bandwidth control and runs the transport reset callbacks. Marks the daily message,
-// playlists and network configuration unavailable until the next logon downloads them.
+// playlists and network configuration unavailable until another download or fallback supplies them.
 // @retail 0x6cb60
 void online_logon_end(void)
 {
@@ -381,7 +383,7 @@ void online_logon_end(void)
 }
 
 // Turns the result code of an online file task into an e_online_storage_status and reports it to the
-// request that the task was for. storage_error in online_storage.cpp has the same codes.
+// pending request and closes the task. storage_error in online_storage.cpp has the same error codes.
 // @retail 0x6c4a0
 void online_file_task_finished(long result, long task_index)
 {
@@ -432,7 +434,7 @@ static __forceinline s_online_operation_record *online_task_lookup(long index)
 }
 
 // Closes the controller's friends and clan tasks and removes its user from the logon.
-// Returns the change-users task index, or NONE if the last user left or the task could not start.
+// Removing the last user ends the logon. Returns the change-users task index or NONE if no task starts.
 // @retail 0x6cc10
 long __stdcall online_logon_remove_user(long controller)
 {

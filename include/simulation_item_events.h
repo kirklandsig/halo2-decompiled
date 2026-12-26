@@ -6,9 +6,39 @@
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "real_math_types.h"
+#include <string.h>
 
-/* A projectile effect carries the material index and surface normal only when this flag is set. */
-enum { k_material_effect_flag = 4 };
+/* Only the material effect carries a material index and surface normal. */
+enum e_projectile_effect_flags
+{
+	k_detonation_effect_flag = 1,
+	k_combined_detonation_effect_flag = 2,
+	k_material_effect_flag = 4,
+	k_detonation_sound_flag = 8
+};
+
+// Both player indices travel without their salts.
+struct s_boot_request
+{
+	long player_to_remove;
+	long requesting_player;
+};
+CHECK_SIZE(s_boot_request, 8);
+
+/* The host sends the bomb's position and effect kind. Each machine selects its own effect tag.
+   The bitstream reads the same bytes as an unsigned kind and three coordinates in s_weapon_effect_payload. */
+struct s_bomb_effect_event
+{
+	long kind;
+	point3f position;
+	s_bomb_effect_event()
+	{
+		memset(&position, 0, sizeof(position));
+	}
+};
+CHECK_OFFSET(s_bomb_effect_event, position, 4);
+CHECK_SIZE(s_bomb_effect_event, 0x10);
 
 /* The host checks the revision and both inventory slots before allowing a pickup. */
 struct s_weapon_pickup_payload

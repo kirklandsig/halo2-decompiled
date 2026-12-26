@@ -20,6 +20,7 @@
 #include "crc.h"
 #include "async.h"
 #include "async_write.h"
+#include "bit_vector.h"
 
 enum
 {
@@ -30,10 +31,8 @@ enum
 	k_unknown_player_level = 0xff,
 	k_unknown_player_color = 10,
 
-	k_bits_per_dword_shift = 5,
-	k_bits_per_dword_mask = 31,
 	k_bits_per_dword = 32,
-	k_cache_visited_words = (k_recent_player_limit + k_bits_per_dword_mask) / k_bits_per_dword
+	k_cache_visited_words = (k_recent_player_limit + k_bit_vector_dword_mask) / k_bits_per_dword
 };
 
 #define k_statistic_text_size (k_cached_player_name_length * (long)sizeof(word))
@@ -166,7 +165,7 @@ void player_configuration_cache_unlink_from_use_order(long index)
 		g_recent_players_file.oldest_used_index = entry->previous_used;
 }
 
-// Takes an entry out of the chain that orders the players by when they were last met.
+// Takes an entry out of the chain that orders the recent players list.
 // @retail 0x7fd80
 void player_configuration_cache_unlink_from_met_order(long index)
 {
@@ -273,7 +272,7 @@ void player_configuration_cache_mark_used(long index)
 	}
 }
 
-// Moves an entry to the front of the last met players.
+// Moves an entry to the front of the meeting chain without setting the met flag.
 // @retail 0x7fe40
 void player_configuration_cache_mark_met(long index)
 {
@@ -354,11 +353,11 @@ bool player_configuration_cache_is_valid(void)
 		long index = g_recent_players_file.newest_used_index;
 		for (long j = 0; valid && j < g_recent_players_file.entry_count; j++)
 		{
-			if (visited[index >> k_bits_per_dword_shift] & (1 << (index & k_bits_per_dword_mask)))
+			if (visited[index >> k_bit_vector_dword_shift] & (1 << (index & k_bit_vector_dword_mask)))
 				valid = false;
 			else
 			{
-				visited[index >> k_bits_per_dword_shift] |= 1 << (index & k_bits_per_dword_mask);
+				visited[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
 				s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[index];
 				if (j == 0)
 				{
@@ -393,11 +392,11 @@ bool player_configuration_cache_is_valid(void)
 		long index = g_recent_players_file.newest_met_index;
 		for (long j = 0; valid && j < g_recent_players_file.entry_count; j++)
 		{
-			if (visited[index >> k_bits_per_dword_shift] & (1 << (index & k_bits_per_dword_mask)))
+			if (visited[index >> k_bit_vector_dword_shift] & (1 << (index & k_bit_vector_dword_mask)))
 				valid = false;
 			else
 			{
-				visited[index >> k_bits_per_dword_shift] |= 1 << (index & k_bits_per_dword_mask);
+				visited[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
 				s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[index];
 				if (j == 0)
 				{
@@ -500,7 +499,7 @@ bool player_configuration_cache_load(void)
 }
 
 /* Opens and truncates the file on first use. Waits for the resize or previous write before queuing
-   the whole cache. Returns true once the write is queued, before it finishes. */
+   the whole cache. Returns true once queued. The worker reads the cache itself until the write finishes. */
 // @retail 0x7fb50
 bool player_configuration_cache_save(void)
 {
@@ -757,6 +756,7 @@ long player_configuration_cache_insert(const s_cached_player_identity *identity,
 	long removed_index = NONE;
 	if (g_recent_players_file.entry_count == k_recent_player_limit)
 	{
+		// An empty use list passes validation even here. Unlink then reads entry -1, as in the original.
 		removed_index = g_recent_players_file.oldest_used_index;
 		player_configuration_cache_unlink_from_use_order(g_recent_players_file.oldest_used_index);
 		player_configuration_cache_unlink_from_met_order(removed_index);
@@ -824,7 +824,7 @@ long player_configuration_cache_insert(const s_cached_player_identity *identity,
 			g_recent_players_file.oldest_met_index += index_change;
 	}
 
-	// Fill the open slot from the session properties.
+	// Fill the open slot from the supplied player properties.
 	s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[position];
 	entry->next_used = (short)g_recent_players_file.newest_used_index;
 	entry->previous_used = NONE;
@@ -878,8 +878,8 @@ static __forceinline void player_configuration_cache_mark_shown_used(long index)
 }
 #pragma inline_depth(8)
 
-// Copies the cached player with the given identifier. A player who is not in the cache is added, to be read
-// from the statistics later.
+// Copies the cached player with the given identifier and marks the entry most recently used.
+// A player who is not in the cache is added, to be read from the statistics later.
 // @retail 0x80440
 void player_configuration_cache_get_player(const s_cached_player_identity *identity, s_recent_player *player)
 {

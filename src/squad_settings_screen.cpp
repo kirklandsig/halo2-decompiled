@@ -115,7 +115,7 @@ class c_squad_setting_list : public c_ui_item_list
 public:
 	c_squad_setting_list(word user_flags);
 
-	/* The continue event opens the matchmaking playlists. */
+	/* The continue event opens the matchmaking playlists and passes on to the parent. */
 	virtual bool handle_event(s_widget_event *event);
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
@@ -166,7 +166,7 @@ c_squad_settings_screen::c_squad_settings_screen(long channel, long window_slot,
 // @retail 0x2bbb3a deleting c_squad_settings_screen
 // @retail 0x2bbb58 destructor c_squad_settings_screen
 
-/* Builds the list and shows the privacy button hint only when online.
+/* Builds the list and shows the privacy button hint unless the lobby is offline.
    The unused screen definition index is stored in a volatile variable to match the original's code. */
 // @retail 0x2bbb6d
 void c_squad_settings_screen::load(void *parameters)

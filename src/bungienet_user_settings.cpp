@@ -95,8 +95,8 @@ bool __stdcall bungienet_user_access_level_apply(s_pending_request *request)
 	return true;
 }
 
-/* The received file is applied also after an error. The request code then calls the first function to supply the
-   default. */
+/* After an error the receive callback applies the default. The request code then calls the first function to
+   supply the same default. */
 s_online_file_definition g_bungienet_user_settings_definition =
 {
 	_online_storage_owner_user, L"bungienet_user.dat", 1, NULL,

@@ -6,6 +6,7 @@
 #include "object_queries.h"
 #include "object_set_placement.h"
 #include "simulation_entity_create.h"
+#include "simulation_object_state.h"
 #include "object_attachment.h"
 #include "object_memory_and_update.h"
 #include "havok_object_transform.h"
@@ -15,15 +16,10 @@
 #define k_minimum_world_coordinate -32768.0f
 #define k_maximum_world_coordinate 32768.0f
 
-enum
-{
-	k_object_position_changed = 2,
-	k_object_orientation_changed = 4
-};
-
 // A null position leaves the object in place. A null forward preserves orientation, otherwise up is required.
 // For an object without a parent, any coordinate outside [-32768, 32768] rejects only the position and
 // makes the call return false. The requested physics, node and cluster updates still run.
+// Rejoining clusters can mark the object for deletion.
 // @retail 0xb7430
 bool __stdcall object_set_placement(long object_index, point3f const *position, vector3f const *forward,
 	vector3f const *up, s_location const *location, bool update, bool physics, bool force, bool keep_partition)
@@ -45,7 +41,7 @@ bool __stdcall object_set_placement(long object_index, point3f const *position, 
 			object->position = *position;
 			s_object_common_datum *current = OBJECT_DATUM_AT(object_index);
 			if (current->replication_entity_index != NONE)
-				simulation_entity_mark_changed(current->replication_entity_index, k_object_position_changed);
+				simulation_entity_mark_changed(current->replication_entity_index, k_object_position_flag);
 		}
 	}
 	if (forward)
@@ -54,7 +50,7 @@ bool __stdcall object_set_placement(long object_index, point3f const *position, 
 		object->up = *up;
 		object = OBJECT_DATUM_AT(object_index);
 		if (object->replication_entity_index != NONE)
-			simulation_entity_mark_changed(object->replication_entity_index, k_object_orientation_changed);
+			simulation_entity_mark_changed(object->replication_entity_index, k_object_orientation_flag);
 	}
 	// Physics treats the position as unchanged only for a null pointer, even if the move was rejected.
 	// force allows updates to bodies that require an explicit sync. A block on placement still takes precedence.

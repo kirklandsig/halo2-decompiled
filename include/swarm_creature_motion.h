@@ -7,7 +7,7 @@
 
 union point3f;
 union vector3f;
-struct s_swarm_creature_motion;
+struct s_object_ai_data;
 
 /* Solves a ballistic leap in world units per second. If the required minimum speed is positive and below
    maximum_speed, a failed shot gets one retry at that minimum plus 0.01, possibly above maximum_speed.
@@ -24,7 +24,7 @@ bool __fastcall swarm_creature_get_script_movement(
 
 /* Projects a grounded walker's facing onto the ground plane and uses its normal as up. Falls back to
    the object's axes if that fails. Other creatures derive up from their facing. */
-void __fastcall swarm_creature_align_facing(long object_index, s_swarm_creature_motion *creature);
+void __fastcall swarm_creature_align_facing(long object_index, s_object_ai_data *creature);
 
 /* On the gather order, a nonzero wander direction replaces the facing and sets forward throttle
    to wander_strength. On other orders, adds the scaled wander direction to the throttle.

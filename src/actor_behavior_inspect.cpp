@@ -78,7 +78,7 @@ short __stdcall actor_behavior_inspect_priority(long actor_index)
 	return result;
 }
 
-// Start only after the actor loses clear visual contact.
+// Start only when the actor lacks clear visual contact.
 // @retail 0x1b8540
 bool __stdcall actor_behavior_inspect_start(long actor_index, s_slot *slot)
 {
@@ -157,7 +157,7 @@ void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_sl
 		s_inspection_state *state = (s_inspection_state *)slot->local_variables;
 
 		actor->wants_weapon_raised = true;
-		if (view->visibility_rating != _sight_blocked_near_source)
+		if (view->visibility != _sight_blocked_near_source)
 			state->look_ahead_delay_ticks = g_game_time_globals->ticks_per_second;
 		else if (state->look_ahead_delay_ticks > 0)
 			state->look_ahead_delay_ticks--;
@@ -197,7 +197,7 @@ void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_sl
 }
 
 // @retail 0x1b8c60
-short __stdcall actor_behavior_inspect_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_inspect_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_inspection_slot *state = (s_inspection_slot *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -217,12 +217,12 @@ s_slot_handler_2 g_actor_behavior_inspect =
 			slot_proc_nothing, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_inspect_move, actor_behavior_inspect_tick, actor_behavior_inspect_check_position_look
+	actor_behavior_inspect_move, actor_behavior_inspect_tick, actor_behavior_inspect_check_position_look
 };
 static c_slot_mask_initializer actor_inspect_initialize_mask(g_actor_behavior_inspect.head.mask, g_actor_behavior_inspect_mask);
 
 // Picks a position that overlooks the place where the target is believed to be, or a corner to peek from, and
-// moves there. If there is none, the behavior finishes and is barred for the rest of this decision.
+// moves there. If there is none, the behavior finishes and is barred for the rest of this decision, but returns true.
 // @retail 0x1b85a0
 bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 {

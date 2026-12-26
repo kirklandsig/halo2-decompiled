@@ -521,8 +521,8 @@ static __forceinline void balance_team_add_party(s_balance_team *team, s_balance
 		team->flagged_count++;
 }
 
-// Matchmaking supplies each player's machine index as the party index. With use_parties, players
-// on the same machine stay together. Otherwise each player forms a party.
+// Matchmaking supplies each player's party index from the session summary. With use_parties, players
+// in the same party stay together. Otherwise each player forms a party.
 // Returns false without writing team_indices if the initial assignment exceeds maximum_team_size.
 // On success, writes each player's team after any optional swaps.
 // @retail 0x91fc0
@@ -541,7 +541,7 @@ bool balance_teams(long team_count, long maximum_team_size, bool flag_parties, l
 		parties[party_index].add_player(&player);
 	}
 
-	// Build the pool in aligned storage. A flagged party can swap only with another flagged party.
+	// The pool is built in aligned storage. A flagged party can swap only with another flagged party.
 	long pool_storage[sizeof(s_balance_team) / sizeof(long)];
 	s_balance_team &pool = *(s_balance_team *)pool_storage;
 	balance_team_construct(&pool);
@@ -562,7 +562,7 @@ bool balance_teams(long team_count, long maximum_team_size, bool flag_parties, l
 	bool result = false;
 	if (balance_teams_greedy(&problem, team_count, &pool, maximum_team_size))
 	{
-		// Keep the initial assignment unless a swap improves it.
+		// The initial assignment stands unless a swap improves it.
 		long optimizer_storage[sizeof(s_balance_optimizer) / sizeof(long)];
 		s_balance_optimizer &optimizer = *(s_balance_optimizer *)optimizer_storage;
 		new (optimizer_storage) s_balance_optimizer;
@@ -613,6 +613,7 @@ bool balance_teams_by_count(long team_count, long maximum_team_size, bool flag_p
 }
 
 /* Tests whether the extra players fit as one new party, or individually if use_parties is false.
+   Always supply party_indices. A new party needs the next index.
    Each remaining open slot offsets one player of imbalance before the maximum_imbalance test. */
 // @retail 0x91f00
 bool balance_teams_can_add(long extra_count, long team_count, long maximum_team_size, bool flag_parties,

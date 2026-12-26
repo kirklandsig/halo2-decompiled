@@ -25,9 +25,9 @@ const XONLINE_ATTRIBUTE_SPEC g_online_match_attribute_spec_table[k_online_match_
 
 /* Shortens the seven 64-bit attributes of a found session to its properties. */
 // @retail 0xb4a40
-void online_match_properties_from_attributes(s_long7 *properties, const __int64 *attributes)
+void online_match_properties_from_attributes(s_online_match_property_values *properties, const __int64 *attributes)
 {
-	memset(properties, 0, sizeof(s_long7));
+	memset(properties, 0, sizeof(s_online_match_property_values));
 	properties->values[0] = (long)attributes[0];
 	properties->values[1] = (long)attributes[1];
 	properties->values[2] = (long)attributes[2];
@@ -50,7 +50,7 @@ long online_match_search_build_parameters(s_online_search_parameter *parameters,
 
 	parameters[_online_match_parameter_hopper].data_type = X_ATTRIBUTE_DATATYPE_INTEGER;
 	parameters[_online_match_parameter_hopper].changed = false;
-	parameters[_online_match_parameter_hopper].value = input->hopper_identifier;
+	parameters[_online_match_parameter_hopper].value = input->hopper_index;
 	parameters[_online_match_parameter_average_level].data_type = X_ATTRIBUTE_DATATYPE_INTEGER;
 	parameters[_online_match_parameter_average_level].changed = false;
 	parameters[_online_match_parameter_average_level].value = input->average_level;
@@ -110,9 +110,9 @@ long online_match_search_build_parameters(s_online_search_parameter *parameters,
 	return k_online_match_parameter_count;
 }
 
-/* Fills the k_online_match_attribute_count attributes a session is listed with and returns their number: its six values, the mask of
-   party sizes that still fit, and that mask again as eight flags for 1 to 7 players and for 8 or more, which
-   the flags of a search are compared with. */
+/* Clears count entries, then fills all k_online_match_attribute_count attributes and returns their number.
+   They are the session's six values, the mask of party sizes that still fit, and that mask again as eight flags
+   for 1 to 7 players and for 8 or more, which the flags of a search are compared with. */
 // @retail 0xb4b80
 long online_match_session_build_attributes(long count, s_online_session_attribute *attributes,
 	const s_property_input *properties)
@@ -121,7 +121,7 @@ long online_match_session_build_attributes(long count, s_online_session_attribut
 
 	attributes[0].attribute_id = _online_match_attribute_hopper;
 	attributes[0].changed = true;
-	attributes[0].value = properties->hopper_identifier;
+	attributes[0].value = properties->hopper_index;
 	attributes[1].attribute_id = _online_match_attribute_average_level;
 	attributes[1].changed = true;
 	attributes[1].value = properties->average_level;

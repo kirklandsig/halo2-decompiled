@@ -57,7 +57,8 @@ public:
 };
 
 /* Each visible row can keep one saved profile. NONE marks a free entry. The display name has
-   room for the gamertag in parentheses. */
+   room for the gamertag in parentheses. Cache refresh uses s_profile_list_cached_entry
+   in profile_select_screen.cpp to access the fields without running a constructor. */
 struct s_profile_list_entry
 {
 	s_profile_list_entry();

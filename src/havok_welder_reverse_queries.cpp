@@ -18,7 +18,8 @@ void __cdecl havok_welder_reverse_closest_points(s_havok_child_query_body const 
 }
 
 // Swapping the bodies reverses the cast direction. Both collectors use the original direction
-// to put hits back in the caller's frame. The optional second collector gets contacts at the start.
+// to put hits back in the caller's frame. The optional second collector shifts starting contacts
+// by the original displacement times their signed separation.
 // @retail 0x2f99d0
 void __cdecl havok_welder_reverse_linear_cast(void const *wrapped_body, void const *other_body, void const *input, void *collector, void *start_collector)
 {

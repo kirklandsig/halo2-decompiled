@@ -81,6 +81,7 @@ s_slot_handler_0 g_actor_behavior_choose_weapon =
 };
 
 // When not firing a burst, choose a weapon slot for the target and the nearby group.
+// Returns NONE even when it selects a weapon.
 // @retail 0x257320
 short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *slot)
 {
@@ -101,7 +102,7 @@ short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *s
 		real horizontal_distance = (real)sqrt(y_offset * y_offset + x_offset * x_offset);
 
 		// The second and third markers both look up the weapon in the second slot, as in the original.
-		// Keep the separate unit lookups so the compiler reloads the slots between calls.
+		// Separate unit lookups reload the slots between calls to match the original's code.
 		s_object_marker marker;
 		long weapon_index = ((s_unit_record *)object_get(actor->unit_index))->weapon_object_indices[_weapon_slot_first];
 		if (weapon_index != NONE && object_find_markers(actor->unit_index, _marker_first_weapon_slot, &marker, 1, false) > 0)
@@ -151,9 +152,9 @@ short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *s
 			goto done;
 		}
 
-		// Select the primary weapon and clear the secondary request. Write both slot numbers as unsigned bytes.
-		*(byte *)&unit->desired_primary_slot = (byte)chosen_slot;
-		*(byte *)&unit->desired_secondary_slot = k_no_weapon_slot;
+		// The unit gets the chosen slot for its primary hand and no request for the other hand.
+		unit->desired_primary_slot = (char)chosen_slot;
+		unit->desired_secondary_slot = k_no_weapon_slot;
 	}
 done:
 	return g_actor_behavior_choose_weapon_done;
@@ -215,7 +216,7 @@ bool __stdcall actor_behavior_taunt_start(long actor_index, s_slot *slot)
 // Repeats the melee flurry until time runs out and lets the last flurry finish.
 // The timer advances only when the unit reports its current animation.
 // @retail 0x257290
-short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_taunt_continue;
 	s_actor_view *actor = actor_get(actor_index);

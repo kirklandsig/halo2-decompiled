@@ -284,7 +284,7 @@ void actor_radius_iterator_initialize(s_actor_point_request *request, short team
 }
 
 // Records the strength and unit direction of an impulse on the actor if it is above the threshold of its
-// character. An impulse without a direction counts as one along the world's forward axis.
+// character. A zero vector counts as the world's forward axis. The direction pointer must be valid.
 // @retail 0x1e28b0
 void actor_record_impulse(long actor_index, const vector3f *direction, real magnitude)
 {
@@ -416,7 +416,7 @@ real actor_get_jump_speed(long actor_index)
 }
 
 // Cutscenes can let an actor control a player's unit. Send the same controls
-// to the simulation when the unit has an actor slot and the world is active.
+// to the simulation when the unit has an actor slot and the active world is local or authoritative.
 // @retail 0x1e4390
 void actor_apply_unit_controls(long actor_index)
 {
@@ -619,7 +619,7 @@ void actor_refresh_movement_state(long actor_index)
 		vector3f_normalize_get_length(left);
 		cross3f_staged(&motion->look_direction, left, upward);
 
-		// Cover checks use the unit's vitality, and threat assessment uses its recent damage.
+		// Cover checks use the unit's vitality, and threat assessment uses its lingering damage.
 		motion->body_vitality_bits = object->body_vitality_bits;
 		motion->shield_vitality_bits = object->shield_vitality_bits;
 		motion->recent_body_damage_bits = object->lingering_body_damage_bits;
@@ -707,7 +707,7 @@ void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker
 	if (amount > 0.0f)
 	{
 		long time = g_game_time_globals->game_time;
-		// The first hit can prompt a callout. Later hits must be more than a second apart.
+		// The first hit can prompt a callout. Wait more than a second before requesting another.
 		// Separate lookups keep the compiler from reusing the actor pointer here.
 		if (actor_get(actor_index)->last_damage_callout_time == NONE
 			|| time - actor_get(actor_index)->last_damage_callout_time > g_game_time_globals->ticks_per_second)
@@ -866,7 +866,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 				unit_index = object_new_from_placement(&creation);
 				if (unit_index != NONE)
 				{
-					// For each hand the starting location takes precedence over the squad.
+					// For each weapon the starting location takes precedence over the squad.
 					long primary = NONE, secondary = NONE;
 					short grenade = NONE;
 					s_loaded_scenario *scenario = g_scenario;
@@ -1109,7 +1109,7 @@ void actor_run_behavior_tick(long actor_index)
 	g_ai_current_actor_index = NONE;
 }
 
-// Give active actors turns at sight checks. Refresh all movement before running any behaviors.
+// Give active actors turns at sight checks. Refresh movement for actors that can update before running behaviors.
 // @retail 0x1e2f50
 void actor_update_all()
 {
@@ -1208,7 +1208,7 @@ void actor_update_all()
 		}
 	}
 
-	// Each behavior can now see the other actors at their current positions.
+	// Each behavior can now see the current positions of the other actors that update.
 	actor_iterator_initialize(&iterator, true);
 	while ((actor = (s_actor_view *)actor_iterator_advance(&iterator)) != NULL)
 		if (actor->activity_mode > 0)
@@ -1221,7 +1221,7 @@ enum
 	k_default_swarm_size = 3
 };
 
-// Spawns an actor at the given point in the dead unit's squad and activates it immediately if unsquadded.
+// Spawns an actor at the given point in the dead unit's squad and tries to activate it immediately if unsquadded.
 // For swarms, a nonpositive count defaults to three creatures. If the dead biped
 // had stable support, the swarm gets the platform velocity as an impulse when available.
 // @retail 0x1e0fe0
@@ -1379,7 +1379,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_character_weapon_settings *weapon_options = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
-	// Only a combatant with a running drop timer and a weapon in hand can keep firing.
+	// Only an alert actor with a running drop timer and a weapon in hand can keep firing.
 	if (actor->activity_mode == _activity_alert && actor->alert_state >= k_death_fire_minimum_alert && actor->unit_index != NONE)
 	{
 		s_ai_object *unit = ai_object_get(actor->unit_index);

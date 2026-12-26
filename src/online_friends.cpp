@@ -24,12 +24,6 @@ CHECK_OFFSET(s_online_presence, encoded.state, 3);
 // Subtracting the bias before multiplying gives the upper end of each interval.
 enum
 {
-	k_presence_five_minute_start = 60,
-	k_presence_ten_minute_start = 84,
-	k_presence_time_saturated = 126,
-	k_presence_maximum_minutes = 600,
-	k_presence_five_minute_step = 5,
-	k_presence_ten_minute_step = 10,
 	k_presence_five_minute_bias = 47,
 	k_presence_ten_minute_bias = 65,
 	k_session_five_minute_start = k_presence_first_session_time + k_presence_five_minute_start,
@@ -90,7 +84,7 @@ done:
 	return task_index;
 }
 
-// A separate task watches each signed-in controller's friends list.
+// A separate task watches the selected controller's friends list.
 // @retail 0x8cce0
 long online_friends_enumerate(DWORD controller_index)
 {
@@ -304,27 +298,10 @@ void online_friends_answer_game_invite(DWORD controller_index, const XONLINE_FRI
 		XOnlineFriendsAnswerGameInvite(controller_index, (XONLINE_FRIEND *)friend_record, answers[answer]);
 }
 
-// The player menu passes the start of its XONLINE_FRIEND record as an invitation.
-#pragma pack(push, 1)
-struct s_online_game_invite
-{
-	XUID xuid;
-	char gamertag[XONLINE_GAMERTAG_SIZE];
-	dword friend_state;
-	FILETIME time;
-	XNKID session_id;
-	DWORD title_id;
-};
-#pragma pack(pop)
-CHECK_OFFSET(s_online_game_invite, friend_state, offsetof(XONLINE_FRIEND, dwFriendState));
-CHECK_OFFSET(s_online_game_invite, time, offsetof(XONLINE_FRIEND, gameinviteTime));
-CHECK_OFFSET(s_online_game_invite, session_id, offsetof(XONLINE_FRIEND, sessionID));
-CHECK_OFFSET(s_online_game_invite, title_id, offsetof(XONLINE_FRIEND, dwTitleID));
-
 // This path also handles invitations from players outside the friends list.
-// Here the third answer blocks future invitations from the sender.
+// Here the third answer blocks future invitations from the sender. A successful start opens a wait screen.
 // @retail 0x8d0b0
-void online_game_invite_answer(DWORD controller_index, const s_online_game_invite *invite, long answer)
+void online_game_invite_answer(DWORD controller_index, const XONLINE_FRIEND *invite, long answer)
 {
 	XONLINE_PEER_ANSWER_TYPE answers[k_game_invite_answer_count] =
 	{
@@ -338,10 +315,10 @@ void online_game_invite_answer(DWORD controller_index, const s_online_game_invit
 		if (task)
 		{
 			XONLINE_GAMEINVITE_ANSWER_INFO info;
-			info.dwTitleID = invite->title_id;
-			info.GameInviteTime = invite->time;
-			info.SessionID = invite->session_id;
-			strncpy(info.szInvitingUserGamertag, invite->gamertag, XONLINE_GAMERTAG_SIZE);
+			info.dwTitleID = invite->dwTitleID;
+			info.GameInviteTime = invite->gameinviteTime;
+			info.SessionID = invite->sessionID;
+			strncpy(info.szInvitingUserGamertag, invite->szGamertag, XONLINE_GAMERTAG_SIZE);
 			info.xuidInvitingUser = invite->xuid;
 			if (SUCCEEDED(XOnlineGameInviteAnswer(controller_index, &info, answers[answer], NULL,
 				(PXONLINETASK_HANDLE)&task->handle)))

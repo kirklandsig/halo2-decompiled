@@ -11,8 +11,6 @@
 #include "menu_screens.h"
 #include "player_slots.h"
 
-#define k_datum_index_mask 0xffff
-
 /* The next two are called when the player confirms a dialog. The main loop acts on the flags they set. */
 // @retail 0x2323ab
 bool __stdcall pause_game_quit_confirmed(long controller_index)
@@ -83,7 +81,7 @@ void c_pause_game_list::handle_item(s_controller_reference **controller, long *i
 {
 	c_ui_screen *screen = get_screen();
 
-	switch (*item & k_datum_index_mask)
+	switch (*item & k_record_pool_index_mask)
 	{
 	case _pause_game_item_resume:
 		screen->start_animation(_widget_animation_close);

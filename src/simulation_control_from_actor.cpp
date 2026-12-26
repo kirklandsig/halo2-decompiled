@@ -16,6 +16,7 @@
 
 // The packet stores the target direction as yaw and pitch in radians. Yaw wraps into the range
 // from 0 to 2 pi. Only the two horizontal components of the actor's throttle go into the packet.
+// Reading the weapons clears their pending dry fire flags.
 // @retail 0x824d0
 void simulation_control_from_actor_state(const byte *input_data, s_simulation_control_packet *output, long object_index)
 {
@@ -35,19 +36,19 @@ void simulation_control_from_actor_state(const byte *input_data, s_simulation_co
 
 	// Setting a flag writes a word. Clearing one writes only the low byte.
 	if (input->buttons & k_control_crouch)
-		*(word *)((byte *)output + (long)offsetof(s_simulation_control_packet, buttons)) |= k_packet_crouch;
+		output->buttons |= k_packet_crouch;
 	else
 		output->low_buttons &= ~k_packet_crouch;
 	if (input->buttons & k_control_jump)
-		*(word *)((byte *)output + (long)offsetof(s_simulation_control_packet, buttons)) |= k_packet_jump;
+		output->buttons |= k_packet_jump;
 	else
 		output->low_buttons &= ~k_packet_jump;
 	if (input->buttons & k_control_boost)
-		*(word *)((byte *)output + (long)offsetof(s_simulation_control_packet, buttons)) |= k_packet_boost;
+		output->buttons |= k_packet_boost;
 	else
 		output->low_buttons &= ~k_packet_boost;
 	if (input->buttons & k_control_lower_weapon)
-		*(word *)((byte *)output + (long)offsetof(s_simulation_control_packet, buttons)) |= k_packet_lower_weapon;
+		output->buttons |= k_packet_lower_weapon;
 	else
 		output->low_buttons &= ~k_packet_lower_weapon;
 

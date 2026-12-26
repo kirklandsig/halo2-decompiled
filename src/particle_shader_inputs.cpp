@@ -7,7 +7,7 @@
 
 // @flags /O2 /arch:SSE /Gr /GL-
 
-/* Returns the input a shader asks for by its string id: the system's age (0 to 1) or one of its two random
+/* Returns the input a shader asks for by its string id: the system's normalized age or one of its two random
    numbers, and 0 for any other. g_particle_sprite_shader_context and g_particle_model_shader_context hold it
    as a callback. */
 // @retail 0x173c30

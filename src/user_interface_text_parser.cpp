@@ -27,6 +27,9 @@
 #include "session_local_users.h"
 #include "party_and_match_sessions.h"
 #include "matchmaking_hopper_list.h"
+#include "matchmaking_hopper.h"
+#include "network_qos.h"
+#include "map_tags_and_load_progress.h"
 #include "session_lobby.h"
 #include "window_manager.h"
 #include "level_catalog.h"
@@ -59,8 +62,6 @@ struct s_campaign_path_entry;
 
 struct s_player_clan_roster_entry;
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
-
-real __stdcall map_load_get_progress(byte *map_name, long mode, long type = 0);
 
 /* It begins with the s_gamepad_preferences of the four controllers. */
 extern byte g_input_gamepad_globals[];
@@ -139,7 +140,7 @@ void parse_replace_missing_characters(word *string, long count)
 /* The name of the session's map, which is a campaign level or a multiplayer map. Without one it is the
    campaign level chosen last in the menus, or else the name shown last. */
 // @retail 0x22d5a7
-void __stdcall parse_mapname(long string_handle, word *buffer)
+void __stdcall parse_mapname(long text_token, word *buffer)
 {
 	long campaign_id;
 	long map_id;
@@ -199,7 +200,7 @@ done:
 /* Uses the session's variant or the one being edited. An inactive engine means campaign.
    An unknown engine or missing UI globals leave the last game type on screen. */
 // @retail 0x22d456
-void __stdcall parse_gametype(long string_handle, word *buffer)
+void __stdcall parse_gametype(long text_token, word *buffer)
 {
 	s_ui_globals_definition *globals = ui_definition_get();
 
@@ -250,17 +251,17 @@ done:
 }
 
 // @retail 0x22d503
-void __stdcall parse_variant(long string_handle, word *buffer)
+void __stdcall parse_variant(long text_token, word *buffer)
 {
 	parse_copy((word *)g_parse_last_variant_name, get_game_variant()->name);
 	parse_copy(buffer, g_parse_last_variant_name);
 }
 
-/* The name of the session's matchmaking hopper, or of the last one it had. */
+/* The name of the session's matchmaking hopper, or of the last hopper looked up. */
 // @retail 0x22d52e
-void __stdcall parse_hopper_name(long string_handle, word *buffer)
+void __stdcall parse_hopper_name(long text_token, word *buffer)
 {
-	word name[0x10];
+	word name[k_matchmaking_hopper_name_length];
 	long hopper = network_session_interface_get_hopper_index();
 
 	if (hopper != NONE)
@@ -275,9 +276,9 @@ void __stdcall parse_hopper_name(long string_handle, word *buffer)
 
 /* The description of the same hopper as in parse_hopper_name. */
 // @retail 0x22d566
-void __stdcall parse_hopper_description(long string_handle, word *buffer)
+void __stdcall parse_hopper_description(long text_token, word *buffer)
 {
-	word description[0x80];
+	word description[k_matchmaking_hopper_description_length];
 	long hopper = network_session_interface_get_hopper_index();
 
 	if (hopper != NONE)
@@ -293,7 +294,7 @@ void __stdcall parse_hopper_description(long string_handle, word *buffer)
 /* Without a session variant the motion sensor and teams both show as disabled.
    Both functions declare the buffer pointer volatile to match the original's code. */
 // @retail 0x22d62b
-void __stdcall parse_motion_sensor_enabled(long string_handle, word *volatile buffer)
+void __stdcall parse_motion_sensor_enabled(long text_token, word *volatile buffer)
 {
 	s_game_variant *variant = (s_game_variant *)network_session_interface_get_game_variant();
 	word *output = buffer;
@@ -309,7 +310,7 @@ void __stdcall parse_motion_sensor_enabled(long string_handle, word *volatile bu
 }
 
 // @retail 0x22d655
-void __stdcall parse_teams_enabled(long string_handle, word *volatile buffer)
+void __stdcall parse_teams_enabled(long text_token, word *volatile buffer)
 {
 	s_game_variant *variant = (s_game_variant *)network_session_interface_get_game_variant();
 	word *output = buffer;
@@ -326,13 +327,13 @@ void __stdcall parse_teams_enabled(long string_handle, word *volatile buffer)
 
 /* The vehicle set and build number leave the replacement empty. */
 // @retail 0x22d82c
-void __stdcall parse_nothing(long string_handle, word *buffer)
+void __stdcall parse_nothing(long text_token, word *buffer)
 {
 }
 
-/* Always shows the label for normal difficulty, whatever weapon set the variant specifies. */
+/* Looks up the label for normal difficulty, whatever weapon set the variant specifies. */
 // @retail 0x22d67c
-void __stdcall parse_weapon_set(long string_handle, word *buffer)
+void __stdcall parse_weapon_set(long text_token, word *buffer)
 {
 	ui_definition_get_string(_text_difficulty_normal, buffer);
 }
@@ -340,12 +341,12 @@ void __stdcall parse_weapon_set(long string_handle, word *buffer)
 /* The profile name of one of the four local players or, for any other character, of the profile being edited.
    string_handle is reused for the profile's index, which is not needed. */
 // @retail 0x22d68f
-void __stdcall parse_player_profile_name(long string_handle, word *buffer)
+void __stdcall parse_player_profile_name(long text_token, word *buffer)
 {
 	s_player_profile profile;
 	long player;
 
-	switch (string_handle)
+	switch (text_token)
 	{
 	default:
 		player = NONE;
@@ -368,18 +369,18 @@ void __stdcall parse_player_profile_name(long string_handle, word *buffer)
 		parse_copy(buffer, (wchar_t *)g_window_manager.profile_edit.settings.name);
 		return;
 	}
-	player_slot_get_profile(player, &profile, &string_handle);
+	player_slot_get_profile(player, &profile, &text_token);
 	parse_copy(buffer, profile.name);
 }
 
 /* The gamertag of one of the four local players. Any other character also selects player four. */
 // @retail 0x22d6ee
-void __stdcall parse_player_gamertag(long string_handle, word *buffer)
+void __stdcall parse_player_gamertag(long text_token, word *buffer)
 {
 	XONLINE_USER user;
 	long player;
 
-	switch (string_handle)
+	switch (text_token)
 	{
 	case _text_token_player0_gamertag:
 		player = 0;
@@ -400,7 +401,7 @@ void __stdcall parse_player_gamertag(long string_handle, word *buffer)
 
 /* The minutes and seconds until the lobby's game starts. */
 // @retail 0x22d730
-void __stdcall parse_countdown(long string_handle, word *buffer)
+void __stdcall parse_countdown(long text_token, word *buffer)
 {
 	if (session_lobby_is_starting())
 	{
@@ -417,7 +418,7 @@ void __stdcall parse_countdown(long string_handle, word *buffer)
 
 /* The seconds until a matchmaking game starts. */
 // @retail 0x22d775
-void __stdcall parse_matchmaking_countdown(long string_handle, word *buffer)
+void __stdcall parse_matchmaking_countdown(long text_token, word *buffer)
 {
 	long seconds = network_session_manager_get_countdown_seconds();
 
@@ -433,7 +434,7 @@ void __stdcall parse_matchmaking_countdown(long string_handle, word *buffer)
 
 /* Shows the new content glyph while there are unseen downloads. */
 // @retail 0x22d7a1
-void __stdcall parse_new_content(long string_handle, word *buffer)
+void __stdcall parse_new_content(long text_token, word *buffer)
 {
 	if (g_online_offering_has_unseen_downloads)
 	{
@@ -447,21 +448,22 @@ void __stdcall parse_new_content(long string_handle, word *buffer)
 
 /* The weighted percentage copied for the chosen campaign map and its dependencies. */
 // @retail 0x22d7ce
-void __stdcall parse_map_load_percent(long string_handle, word *buffer)
+void __stdcall parse_map_load_percent(long text_token, word *buffer)
 {
 	real progress = 0.0f;
 	byte *entry = (byte *)window_manager_get_campaign_map();
 
 	if (entry)
 	{
-		progress = map_load_get_progress(entry + offsetof(s_campaign_path_entry, map_path), 0);
+		progress = map_load_get_progress(entry + offsetof(s_campaign_path_entry, map_path),
+			_map_load_progress_fraction, _map_type_campaign);
 	}
 	unicode_string_format(buffer, (const word *)L"%d", (long)(progress * 100.0f));
 }
 
-/* Shows the last player to delay the countdown if the party still has that player's details. */
+/* Shows the player delaying the countdown while the delay is active and the party has that player's details. */
 // @retail 0x22d80b
-void __stdcall parse_name_of_last_person_to_delay_countdown(long string_handle, word *buffer)
+void __stdcall parse_name_of_last_person_to_delay_countdown(long text_token, word *buffer)
 {
 	long player_index = network_session_interface_find_delaying_player();
 
@@ -478,7 +480,7 @@ void __stdcall parse_name_of_last_person_to_delay_countdown(long string_handle, 
 
 /* The name of the party's leader, or the one shown last. */
 // @retail 0x22d82f
-void __stdcall parse_leader(long string_handle, word *buffer)
+void __stdcall parse_leader(long text_token, word *buffer)
 {
 	long player_index = session_party_get_leader();
 
@@ -500,28 +502,19 @@ void __stdcall parse_leader(long string_handle, word *buffer)
    Divide rates by 1024 for display. Only nonzero upload and download rates get a decimal place.
    Without a probe result every token shows 0. */
 // @retail 0x22d85f
-void __stdcall parse_qos(long string_handle, word *buffer)
+void __stdcall parse_qos(long text_token, word *buffer)
 {
-	struct
-	{
-		long probes_sent;
-		long probes_received;
-		long rtt_minimum;
-		long rtt_median;
-		long bandwidth_up;
-		long bandwidth_down;
-		byte unknown18[8];
-	} qos;
+	s_qos_result qos;
 	long estimated_bandwidth;
-	long maximum_machines;
+	long player_limit;
 	long nat_type;
 	long value = 0;
 	real kilobits;
 
 	if (network_session_interface_get_connection_probe((byte *)&qos, &nat_type, &estimated_bandwidth,
-		&maximum_machines))
+		&player_limit))
 	{
-		switch (string_handle)
+		switch (text_token)
 		{
 		case _text_token_qos_probes_sent:
 			value = qos.probes_sent;
@@ -536,13 +529,13 @@ void __stdcall parse_qos(long string_handle, word *buffer)
 			value = qos.rtt_median;
 			break;
 		case _text_token_qos_download_bandwidth:
-			kilobits = (real)qos.bandwidth_down * k_kilobits_per_bit;
+			kilobits = (real)qos.downstream_bits_per_second * k_kilobits_per_bit;
 			goto print_real;
 		case _text_token_qos_upload_bandwidth:
-			kilobits = (real)qos.bandwidth_up * k_kilobits_per_bit;
+			kilobits = (real)qos.upstream_bits_per_second * k_kilobits_per_bit;
 			goto print_real;
 		case _text_token_qos_maximum_machines:
-			value = maximum_machines;
+			value = player_limit;
 			break;
 		case _text_token_qos_nat_type:
 			value = nat_type;
@@ -577,7 +570,7 @@ enum
 
 /* The kind of network and game of the lobby, or the one shown last. */
 // @retail 0x22d93b
-void __stdcall parse_active_multiplayer_protocol(long string_handle, word *buffer)
+void __stdcall parse_active_multiplayer_protocol(long text_token, word *buffer)
 {
 	long name_id;
 
@@ -614,7 +607,7 @@ unchanged:
 
 /* The gamertag of the user who opened the online menu. */
 // @retail 0x22d99e
-void __stdcall parse_live_ui_driver_gamertag(long string_handle, word *buffer)
+void __stdcall parse_live_ui_driver_gamertag(long text_token, word *buffer)
 {
 #if GAME_BUILD
 	/* The original's code has the address of the gamertag as a number, which is right only in the original's
@@ -627,10 +620,10 @@ void __stdcall parse_live_ui_driver_gamertag(long string_handle, word *buffer)
 
 /* The name of the clan of the user who opened the online menu. */
 // @retail 0x22d9b4
-void __stdcall parse_live_ui_driver_clan_name(long string_handle, word *buffer)
+void __stdcall parse_live_ui_driver_clan_name(long text_token, word *buffer)
 {
 	/* two bytes longer than an s_local_clan_info, to match the original's code */
-	byte clan[0x6a4];
+	byte clan[k_local_clan_buffer_size];
 
 	if (local_clan_get((s_local_clan_info *)clan))
 	{
@@ -639,11 +632,11 @@ void __stdcall parse_live_ui_driver_clan_name(long string_handle, word *buffer)
 }
 
 // @retail 0x22d9e0
-void __stdcall parse_hud_quantity(long string_handle, word *buffer)
+void __stdcall parse_hud_quantity(long text_token, word *buffer)
 {
 	long quantity = 0;
 
-	if (string_handle == _text_token_hud_quantity)
+	if (text_token == _text_token_hud_quantity)
 	{
 		quantity = ((s_new_hud_globals *)g_new_hud_state)->text_count;
 	}
@@ -652,11 +645,11 @@ void __stdcall parse_hud_quantity(long string_handle, word *buffer)
 
 /* The name of the player who betrayed the one whose hud is drawn, or ?? without one. */
 // @retail 0x22da0d
-void __stdcall parse_hud_betraying_player(long string_handle, word *buffer)
+void __stdcall parse_hud_betraying_player(long text_token, word *buffer)
 {
 	long player_index = NONE;
 
-	if (string_handle == _text_token_hud_betraying_player)
+	if (text_token == _text_token_hud_betraying_player)
 	{
 		player_index = ((s_new_hud_globals *)g_new_hud_state)->betrayer_player_index;
 	}
@@ -674,27 +667,27 @@ void __stdcall parse_hud_betraying_player(long string_handle, word *buffer)
 
 /* Shows the player's score, the rival's score, the variant name or the clock as on the HUD. */
 // @retail 0x22da65
-void __stdcall parse_hud_scoreboard(long string_handle, word *buffer)
+void __stdcall parse_hud_scoreboard(long text_token, word *buffer)
 {
-	new_hud_get_score_text(string_handle, (s_name_buffer *)buffer);
+	new_hud_get_score_text(text_token, (s_name_buffer *)buffer);
 }
 
 /* The round clock, in multiplayer games only. */
 // @retail 0x22da75
-void __stdcall parse_ge_round_time_left(long string_handle, word *buffer)
+void __stdcall parse_ge_round_time_left(long text_token, word *buffer)
 {
 	word time[0x14];
 
 	if (g_current_game->game_type == _game_state_multiplayer)
 	{
-		game_engine_get_clock_text(string_handle, time, NUMBEROF(time));
+		game_engine_get_clock_text(text_token, time, NUMBEROF(time));
 		parse_copy(buffer, time);
 	}
 }
 
 /* The gamertag of the player that the online screens act on, the target player. */
 // @retail 0x22daa5
-void __stdcall parse_target_player_gamertag(long string_handle, word *buffer)
+void __stdcall parse_target_player_gamertag(long text_token, word *buffer)
 {
 	s_target_player_selection selection;
 	const char *gamertag;
@@ -712,7 +705,7 @@ enum { k_shown_player_limit = 0x10 };
 /* Shows the larger of the party and match counts, capped at 16. A nonpositive count leaves the
    last positive count on screen, or 0 if there has been none. */
 // @retail 0x22dad1
-void __stdcall parse_game_player_count(long string_handle, word *buffer)
+void __stdcall parse_game_player_count(long text_token, word *buffer)
 {
 	/* the numbers from 0 to 16 as texts (string_get_text_handle has more) */
 	long names[k_shown_player_limit + 1];
@@ -755,7 +748,7 @@ void __stdcall parse_game_player_count(long string_handle, word *buffer)
 
 /* The name of the campaign level that the session is set to. */
 // @retail 0x22db96
-void __stdcall parse_coop_level_name(long string_handle, word *buffer)
+void __stdcall parse_coop_level_name(long text_token, word *buffer)
 {
 	long campaign_id = NONE;
 	long map_id = NONE;
@@ -775,7 +768,7 @@ void __stdcall parse_coop_level_name(long string_handle, word *buffer)
 
 /* The description of the campaign level that the session is set to. */
 // @retail 0x22dbe0
-void __stdcall parse_coop_level_description(long string_handle, word *buffer)
+void __stdcall parse_coop_level_description(long text_token, word *buffer)
 {
 	long campaign_id = NONE;
 	long map_id = NONE;
@@ -795,7 +788,7 @@ void __stdcall parse_coop_level_description(long string_handle, word *buffer)
 
 /* The difficulty of the session's campaign game. A session without one shows the normal difficulty. */
 // @retail 0x22dc2a
-void __stdcall parse_coop_difficulty(long string_handle, word *buffer)
+void __stdcall parse_coop_difficulty(long text_token, word *buffer)
 {
 	long name_id;
 
@@ -826,11 +819,11 @@ enum { k_saved_film_shown_blocks = 0x4a2b1e2 };
    saved_film_blocks shows a fixed number; the size of a film belongs to saved_game_size. A playlist has no case here
    and shows 0. */
 // @retail 0x22dc68
-void __stdcall parse_blocks(long string_handle, word *buffer)
+void __stdcall parse_blocks(long text_token, word *buffer)
 {
 	long blocks = 0;
 
-	switch (string_handle)
+	switch (text_token)
 	{
 	case _text_token_player_profile_blocks:
 		blocks = saved_game_file_type_size_in_blocks(_saved_game_type_profile);
@@ -1222,7 +1215,7 @@ void __stdcall parse_target_player_clan_level(long string_handle, word *buffer)
 {
 	s_local_clan_info clan;
 	s_clan_membership membership;
-	long name_id = 0;
+	long name_id = _string_id_none;
 
 	window_manager_get_target_clan((s_target_clan_words *)&clan, (s_target_clan_member_words *)&membership);
 	if (clan.clan_id && membership.member_id)
@@ -1246,12 +1239,12 @@ void __stdcall parse_target_player_clan_level(long string_handle, word *buffer)
 	ui_definition_get_string(name_id, buffer);
 }
 
-/* The rank in the clan of the user who opened the online menu. */
+/* The rank in the clan of the user whose friends list the game loads. */
 // @retail 0x22e0df
 void __stdcall parse_live_ui_driver_clan_level(long string_handle, word *buffer)
 {
 	s_clan_membership membership;
-	long name_id = 0;
+	long name_id = _string_id_none;
 
 	if (player_slot_get_clan_roster_entry(g_online_player_data.controller_index,
 		(s_player_clan_roster_entry *)&membership) && membership.member_id)
@@ -1615,7 +1608,8 @@ s_text_parse_entry g_ui_text_substitutions_table[] =
 
 /* Expands special characters and converts emoticons to glyphs in place. Skip an individual replacement
    if it would leave no room for the terminator. The scan always advances one character, so it checks
-   inserted text after its first character and skips the next character after an empty replacement. */
+   inserted text after its first character and skips the next character after an empty replacement.
+   Replacing emoticons can read two words past the terminator. */
 // @retail 0x22d2ee
 void parse_text_substitutions(word *string, long maximum_length)
 {

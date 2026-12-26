@@ -224,13 +224,13 @@ long const *c_particle_model_interface::names()
 	return model()->names;
 }
 
-/* The shader belongs to the tag that holds the geometry of the particle model. */
+/* The shader belongs to the render tag referenced by the particle model. */
 // @retail 0x224d70
 long const *c_particle_model_interface::shader_reference()
 {
 	s_particle_model_render_tag *render_tag =
 		TAG_GET(s_particle_model_render_tag, model()->render_tag_index);
-	return render_tag->shader_reference;
+	return render_tag->data;
 }
 
 /* Draws the particle models at one location in the selected shader pass using the supplied system

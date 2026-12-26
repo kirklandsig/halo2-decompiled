@@ -70,10 +70,10 @@ enum { k_new_ammunition_warning_flashes = 3 };
 #define k_low_shield_sound_fraction 0.25f
 #define k_low_shield_blink_fraction 0.2f
 
-/* A drop of the shield stays on the display this long before the HUD shows it. */
+/* The HUD holds the old shield level this long after a drop. */
 #define k_shield_drop_hold_seconds 0.5f
 
-/* A unit's aim at a target grows to this once it holds. */
+/* A unit's aim at a target has this strength at full aim. */
 #define k_full_aim_strength 1.0f
 
 /* The bits of new_hud_update_warning_sounds. Each s_interface_sound_entry of the HUD globals tag names the
@@ -197,7 +197,7 @@ void new_hud_update_warning_sounds(long user_index, s_hud_player_status const *s
 }
 
 // Describes what the unit aims at: whether it is a unit that is not hostile, and with a full aim the marks of
-// the target on its model. A target that a charged shot can track counts while a weapon with a layout is charged.
+// the target on its model. A trackable target counts at full aim while either hand's weapon with a layout is charged.
 // @retail 0x13b164
 void new_hud_status_set_target_flags(long object_index, s_hud_player_status *status)
 {
@@ -556,8 +556,8 @@ void new_hud_get_score_text(long text_token, s_name_buffer *buffer)
 	buffer->name[0] = 0;
 }
 
-// Tells whether the HUD is drawn in the current view: it is switched on, no campaign modifier takes it away,
-// and the view is first-person, following or the observer's.
+// Tells whether the current view allows the HUD. It must be switched on, with no campaign modifier taking it
+// away, and the view must be first-person, following or the observer's. The scoreboard can still hide it.
 // @retail 0x13939b
 bool new_hud_is_shown()
 {
@@ -769,8 +769,8 @@ static __forceinline long hud_weapon_battery_used_percent(s_hud_weapon_record co
 	return real_truncate(weapon->battery_used_fraction * 100.0f);
 }
 
-// Gets the warning icon that suits the ammunition of a weapon, or NONE for a weapon without a layout. A weapon
-// without a reserve runs on its battery.
+// Gets the warning icon that suits the ammunition of a weapon, or NONE for a weapon without a layout. With
+// no reserve capacity, a low or empty battery takes precedence over the reserve warnings.
 // @retail 0x13b083
 long new_hud_get_ammunition_warning(long layout_index, s_hud_weapon_record const *weapon)
 {
@@ -804,6 +804,7 @@ long new_hud_get_ammunition_warning(long layout_index, s_hud_weapon_record const
 
 // Warns of few loaded rounds or a low battery with three flashes, and with one more every five seconds. While
 // the trigger is pressed, a low or empty reserve or battery flashes at once and starts the five seconds anew.
+// A busy magazine suppresses the low reserve reminder.
 // @retail 0x13aa27
 void new_hud_update_ammunition_warning(long user_index, byte const *weapon_status_data, byte *warning_state_data,
 	long layout_index, byte const *status_data)
@@ -929,7 +930,7 @@ void new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_we
 		((s_weapon_definition *)g_tag_instances[object->definition_index & 0xffff].data)->hud_layout_index;
 }
 
-// Requests the bitmaps and characters of the widgets a layout shows; false if some are not loaded yet.
+// Requests the visible widgets' bitmaps and characters in the current font. A pending request gives false.
 // @retail 0x13a3c6
 bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *status_data, long weapon_role)
 {
@@ -1065,7 +1066,8 @@ void new_hud_layout_draw(long layout_index, long user_index, byte const *status_
 			{
 				real input_values[k_hud_widget_input_count];
 				new_hud_widget_get_inputs(user_index, widget->input_selectors, input_values, status_data, weapon);
-				new_hud_draw_bitmap_widget(user_index, status_data, (byte const *)widget, input_values);
+				new_hud_draw_bitmap_widget(user_index, (s_hud_player_status const *)status_data, widget,
+					(color4f const *)input_values);
 			}
 			widget_offset += sizeof(s_new_hud_bitmap_widget);
 		}
@@ -1091,7 +1093,7 @@ void new_hud_layout_draw(long layout_index, long user_index, byte const *status_
 	}
 }
 
-// Tells whether everything that the layouts of a HUD status show is loaded, and requests the rest. The
+// Makes this status current and checks its layouts, requesting missing images and characters in the current font. The
 // original asks for the layout of the stowed weapon twice.
 // @retail 0x1393f3
 bool new_hud_status_is_loaded(long user_index, byte *status_data)
@@ -1161,7 +1163,7 @@ bool new_hud_status_is_loaded(long user_index, byte *status_data)
 	return is_loaded;
 }
 
-// Draws all layouts of a HUD status: the weapons, the score display, the unit and its seat. The original
+// Makes this status current and draws all its layouts for the weapons, score display, unit and seat. The original
 // draws the layout of the stowed weapon twice.
 // @retail 0x1394b9
 void new_hud_status_draw(long user_index, byte *status_data)
@@ -1302,7 +1304,8 @@ void __stdcall new_hud_update_local_player(long user_index)
 			(byte *)&user_state->secondary_warning, layout_index, (byte const *)status);
 }
 
-// Updates the shared fade and each active HUD, then clears warning flags and stops loops for unused slots.
+// Updates the shared fade and each active HUD, then releases stored warning sounds and requests that loops
+// stop for unused slots.
 // @retail 0x1391ed
 void new_hud_update(void)
 {

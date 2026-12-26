@@ -187,9 +187,9 @@ public:
 	s_havok_sphere_cast_answer havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit);
 };
 
-// Returns whether the segment enters the capsule and writes the fraction and outward normal on a hit.
+// Returns whether the segment hits the capsule and writes the fraction and outward normal on a hit.
 // A start inside the capsule misses. Entry into the infinite cylinder selects the side or an end cap.
-// The side accepts fraction 1. The sphere test for a cap excludes fraction 1 and tangencies.
+// The side accepts fraction 1 and tangencies. The sphere test for a cap excludes both.
 // @retail 0x2de1b0
 s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit)
 {

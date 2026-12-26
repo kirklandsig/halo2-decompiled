@@ -226,8 +226,8 @@ struct s_object_common_datum
 
 	/* Each pair gives a size in bytes and a byte offset from the start of this object.
 	   A block of size zero has offset NONE. */
-	short root_node_size;  /* stored orientations for pose blending */
-	short root_node_offset;
+	short previous_orientations_size;  /* stored orientations for pose blending */
+	short previous_orientations_offset;
 	short orientations_size;
 	short orientations_offset;
 	short node_matrices_size;
@@ -236,8 +236,8 @@ struct s_object_common_datum
 	short region_permutations_offset;
 	short attachments_size;
 	short attachments_offset;
-	short region_flags_size;
-	short region_flags_offset;
+	short region_states_size;
+	short region_states_offset;
 	short change_colors_size;
 	short change_colors_offset;
 	short animation_state_size;
@@ -335,7 +335,7 @@ CHECK_OFFSET(s_object_common_datum, body_damage_ticks, 0x109);
 CHECK_OFFSET(s_object_common_datum, vitality_flags, 0x10a);
 CHECK_OFFSET(s_object_common_datum, signed_vitality_flags, 0x10a);
 CHECK_OFFSET(s_object_common_datum, vitality_flags_word, 0x10a);
-CHECK_OFFSET(s_object_common_datum, root_node_offset, 0x10e);
+CHECK_OFFSET(s_object_common_datum, previous_orientations_offset, 0x10e);
 CHECK_OFFSET(s_object_common_datum, orientations_size, 0x110);
 CHECK_OFFSET(s_object_common_datum, orientations_offset, 0x112);
 CHECK_OFFSET(s_object_common_datum, node_matrices_size, 0x114);
@@ -344,13 +344,14 @@ CHECK_OFFSET(s_object_common_datum, region_permutations_size, 0x118);
 CHECK_OFFSET(s_object_common_datum, region_permutations_offset, 0x11a);
 CHECK_OFFSET(s_object_common_datum, attachments_size, 0x11c);
 CHECK_OFFSET(s_object_common_datum, attachments_offset, 0x11e);
-CHECK_OFFSET(s_object_common_datum, region_flags_size, 0x120);
-CHECK_OFFSET(s_object_common_datum, region_flags_offset, 0x122);
+CHECK_OFFSET(s_object_common_datum, region_states_size, 0x120);
+CHECK_OFFSET(s_object_common_datum, region_states_offset, 0x122);
 CHECK_OFFSET(s_object_common_datum, change_colors_size, 0x124);
 CHECK_OFFSET(s_object_common_datum, change_colors_offset, 0x126);
 CHECK_OFFSET(s_object_common_datum, animation_state_offset, 0x12a);
 
-/* A slot in g_object_headers. The allocator updates the pointer when the object moves.
+/* A slot in g_object_headers. The allocator uses s_object_allocation_header to update the
+   pointer when the object moves.
    s_object_attachment_header and s_object_default_placement_header read just this pointer. */
 struct s_object_header_datum
 {

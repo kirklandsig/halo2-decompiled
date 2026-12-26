@@ -79,8 +79,8 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
 	s_object_common_datum *entity = (s_object_common_datum *)havok_object_get(moving_component->object_index);
 	// When the opponent has a component, the original looks up the moving component again.
 	// The biped test below therefore checks the same object twice.
-	s_havok_component *other_component = other_component_index != NONE ? havok_component_get(component_index) : NULL;
-	s_object_common_datum *other_object = other_component ? (s_object_common_datum *)havok_object_get(other_component->object_index) : NULL;
+	s_havok_component *moving_component_again = other_component_index != NONE ? havok_component_get(component_index) : NULL;
+	s_object_common_datum *moving_object_again = moving_component_again ? (s_object_common_datum *)havok_object_get(moving_component_again->object_index) : NULL;
 
 	real absolute_speed;
 	havok_vector_length3(((hkRigidBody *)moving)->m_motion->m_linear_velocity, &absolute_speed);
@@ -102,14 +102,14 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
 	if (entity->object_type == _object_kind_biped)
 	{
 		current = (s_biped_record *)havok_object_get(moving_component->object_index);
-		if (current->lunge_countdown && other_object && other_object->object_type == _object_kind_biped)
+		if (current->lunge_countdown && moving_object_again && moving_object_again->object_type == _object_kind_biped)
 		{
 			return false;
 		}
 	}
 	bool result;
 	// A biped outside ragdoll mode also needs enough closing speed unless the contact
-	// glances off a surface. Pairs without a surface pass the face-on test.
+	// fails the surface normal alignment test. Pairs without a surface pass the face-on test.
 	if (current && !current->ragdoll_mode)
 	{
 		real clamped_closing_speed = closing_speed;

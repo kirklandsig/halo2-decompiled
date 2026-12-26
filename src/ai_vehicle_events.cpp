@@ -83,7 +83,7 @@ void ai_player_vehicle_entered(long player_index, long vehicle_index)
 }
 
 // Reserve the seat for ten seconds. The countdown pauses within three units of the vehicle's
-// bounding sphere. Riders watch the player for two seconds.
+// bounding sphere. Riders start with two seconds of attention to the player already accumulated.
 // @retail 0x1bbcc0
 void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_index)
 {

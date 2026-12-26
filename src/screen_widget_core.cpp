@@ -176,7 +176,7 @@ long c_ui_screen::get_definition_value(long block_index, long index)
 // @retail 0x2301c3
 void c_ui_screen::save_focus(s_screen_focus *focus)
 {
-	c_ui_screen *focused_widget = find_focused_descendant();
+	c_ui_widget *focused_widget = find_focused_descendant();
 	long focused_datum = NONE;
 	c_ui_widget *widget = child;
 	c_ui_widget *next = widget ? widget->next : 0;
@@ -240,7 +240,8 @@ bool c_ui_screen::handle_event(s_widget_event *event)
 	return c_ui_widget::handle_event(event);
 }
 
-/* Copies a localized string from the screen's string list. A handle of NONE gives an empty string. */
+/* Call on the screen itself. Copies a localized string into a 256-word buffer.
+   A handle of NONE gives an empty string. */
 // @retail 0x230134
 void c_widget::screen_get_string(long string_handle, word *buffer)
 {
@@ -370,7 +371,7 @@ real screen_get_fade(c_ui_screen *screen)
 }
 
 // A list supplies the low half of its focused record ID. The session lobby supplies its mode.
-// Both are offsets from first_pane_index. The list stays in place when the pane changes.
+// Both are offsets from first_pane_index. The list stays in place, but shared images and models are removed.
 // @retail 0x230427
 void c_ui_screen::select_pane(short *pane_offset)
 {

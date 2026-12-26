@@ -23,28 +23,15 @@
 #include <string.h>
 #include <stddef.h>
 
-/* a sound to play with a label, which is a string handle */
-struct s_sound_label_play
-{
-	long label;
-	long tag_index;
-	real scale;
-	char const *variant;
-};
-
 enum
 {
-	k_minimum_volume = -10000, // Hundredths of a decibel
 	/* the labels of the playback settings for the headset of each controller, as string handles */
 	_platform_playback_headset_1 = 0x14000140,
 	_platform_playback_headset_2 = 0x14000141,
 	_platform_playback_headset_3 = 0x14000142,
 	_platform_playback_headset_4 = 0x14000143
 };
-#define k_datum_index_mask 0xffff
 #define k_radio_cutoff_seconds 0.3f
-#define k_default_voice_range 8.f
-#define k_voice_range_margin 1.5f
 #define k_voice_attenuation_beyond_range 150.f
 
 /* the controller of a session player, or NONE */
@@ -134,7 +121,7 @@ void c_voice_observer::play_sound(long player_index, long tag_index)
 void c_voice_observer::play_radio_effect(long player_index, long radio_effect_index)
 {
 	s_multiplayer_globals_data *settings =
-		((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & k_datum_index_mask].bytes)->data;
+		((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes)->data;
 
 	if (radio_effect_index < settings->radio_sound_count)
 	{
@@ -214,7 +201,8 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 
 // When voice chat considers a remote player dead, play the cutoff sound for local players on the
 // same side if the last radio request was less than 0.3 seconds ago. A mute in either direction suppresses
-// the sound. A cleared timestamp also passes during the first 0.3 seconds of play.
+// the sound. Clear the timestamp even if nobody hears it. A cleared timestamp also passes
+// during the first 0.3 seconds of play.
 // @retail 0x56f60
 void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 {

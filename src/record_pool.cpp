@@ -72,7 +72,7 @@ void data_array_construct(s_record_pool *pool, const char *name, long maximum_co
 }
 
 // Makes a pool use an existing array of records. The records whose salt is not 0 count as in use, and the
-// used bits, the count and the first free index are set from them.
+// used bits, the count and the first free index are set from them. initialize_to_bad overwrites free records.
 // @retail 0x16b6b0
 void record_pool_adopt_records(s_record_pool *pool, long maximum_count, byte *elements)
 {
@@ -282,7 +282,7 @@ void record_pool_clear_new_record(s_record_pool *pool, byte *datum)
 	}
 }
 
-// Frees a record without checking its salt. If it had the highest occupied index, high_water_index
+// Frees a record without checking its bounds, occupancy or salt. If it had the highest occupied index, high_water_index
 // drops to one past the highest remaining record, or zero for an empty pool.
 // @retail 0x16ba40
 void record_pool_release(s_record_pool *pool, long datum_index)

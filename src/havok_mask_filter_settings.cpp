@@ -4,7 +4,7 @@
 #include "havok_mask_filter_callbacks.h"
 
 // @retail 0x2df840
-void c_havok_mask_filter_view::get(s_havok_mask_filter_description *out) const
+void c_havok_mask_filter_view::get(s_havok_mask_filter_settings *out) const
 {
 	for (int i = 0; i < k_collision_group_count; i++)
 	{
@@ -14,7 +14,7 @@ void c_havok_mask_filter_view::get(s_havok_mask_filter_description *out) const
 }
 
 // @retail 0x2df870
-void c_havok_mask_filter_view::set(const s_havok_mask_filter_description *in)
+void c_havok_mask_filter_view::set(const s_havok_mask_filter_settings *in)
 {
 	for (int i = 0; i < k_collision_group_count; i++)
 	{

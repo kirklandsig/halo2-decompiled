@@ -78,7 +78,7 @@ void __stdcall hud_message_item_announce_single(long definition_index, long loca
 	}
 }
 
-/* Ammunition pickups add the number of rounds taken from the other weapon. */
+/* Ammunition pickups add the number of rounds the weapon receives. */
 // @retail 0x191ec4
 void __stdcall hud_message_item_announce_quantity(long local_player_index, long definition_index, short count)
 {
@@ -186,7 +186,7 @@ static __forceinline byte *hud_prompt_get_object_definition(long index)
 	return g_tag_instances[hud_prompt_get_object(index)->definition_index & 0xffff].bytes;
 }
 
-// Chooses the prompt for what the player can do now. A player who waits to respawn is told why. The current
+// Chooses the prompt for what the player can do now. Some respawn delays leave the prompt unchanged. The current
 // interaction target selects the prompt. Without a target, seat actions take precedence over a weapon change,
 // which requires every held weapon to be depleted.
 // @retail 0x19188c
@@ -442,7 +442,7 @@ enum { _interface_tag_teammate_marker = 9 };
 #define k_teammate_marker_depth_scale 100.0f
 #define k_teammate_marker_least_fraction 0.075f
 
-// Draws the marker over a teammate's head. Its visible height shrinks with the distance from the camera.
+// Draws the marker over a teammate's head. Its visible height shrinks with depth in the camera view.
 // @retail 0x191fd8
 void hud_draw_teammate_marker(long player_index)
 {
@@ -478,7 +478,7 @@ void hud_draw_teammate_marker(long player_index)
 	}
 }
 
-// draw_items updates the prompt and draws markers in first person or following views with a unit.
+// draw_items updates the prompt in any view. Only first person or following views with a unit draw markers.
 // draw_messages draws the prompt with the messages. The new HUD checks its own visibility.
 // @retail 0x1917eb
 void hud_draw_for_current_player(void)

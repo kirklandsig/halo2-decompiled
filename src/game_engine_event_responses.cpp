@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The messages and sounds with which a multiplayer game answers its events. An event names a cause (a player
-   and a team) and an effect (a player and a team). Each player gets the response that the multiplayer globals
+   and a team) and an effect (a player and a team). Each recipient gets the response that the multiplayer globals
    have for the event's type and subtype and for the player's part in it: the cause, a teammate of the cause,
    the one affected, a teammate of that one, or anyone else. */
 
@@ -131,14 +131,6 @@ CHECK_OFFSET(s_event_globals, blocks, 0x98);
 
 long game_engine_event_expand_token(s_event *event, long token_length, word const *token, word *destination, long count);
 void game_engine_event_present_response(long player_index, s_event_response *response, s_event *event);
-
-/* a text buffer, with functions that fill it with the name of a player or a team */
-struct s_event_name_buffer
-{
-	word text[k_engine_text_capacity];
-	void game_engine_event_player_name(long player_index);
-	void game_engine_event_team_name(long team);
-};
 
 /* converts seconds to game ticks, rounded to the nearest one */
 inline long game_seconds_to_ticks_round(real seconds)
@@ -323,7 +315,8 @@ void game_engine_event_format_text(word const *string, long size, word *buffer, 
 }
 
 // A token can be a prefix of a longer token name. The first eligible match wins.
-// Status text passes no event. Local tokens use the current view. The game mode gets the last try.
+// Status text passes no event. The opponent score needs one in team games.
+// Local tokens use the current view. The game mode gets the last try.
 // @retail 0x19e1c0
 long game_engine_event_expand_token(s_event *event, long token_length, word const *token, word *destination, long count)
 {
@@ -633,7 +626,7 @@ inline void s_event_name_buffer::game_engine_event_team_name(long team)
 	}
 }
 
-// Presents an event to the one player it is meant for, or to all players.
+// Presents an event to the one player it is meant for, or to all players. Only local players see it.
 // @retail 0x19eb30
 void game_engine_event_dispatch(s_event *event)
 {
@@ -654,8 +647,8 @@ void game_engine_event_dispatch(s_event *event)
 	}
 }
 
-// Announces an event on this machine and on the others. A client (mode 4) does nothing here, since it gets
-// the events from the host.
+// Announces an event on this machine. The distributed host also sends it to the others.
+// A distributed client (mode 4) does nothing here, since it gets the events from the host.
 // @retail 0x19eb90
 void game_engine_event_send(s_event *event)
 {

@@ -27,8 +27,9 @@ enum
 #define k_squad_area_search_flag 2
 #define k_squad_area_preferred_flag 4
 
-// Stop the previous owner if the caller supplies its index. Release the new claim if the requested movement goal fails.
-// An empty reference makes the actor stay put without adding the old position to its history.
+// Ask the previous owner to hold position if supplied. Release the new claim if the requested movement goal fails.
+// An empty reference requests a hold without adding the old position to history.
+// Moving actors in forward flight can pass through their current position.
 // @retail 0x2626b0
 s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index,
 	byte *scratch, bool has_valid_search_path, bool set_movement_goal)

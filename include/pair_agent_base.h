@@ -11,7 +11,8 @@
 class c_havok_pair_agent_base : public c_havok_reference_base
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x1a, s_havok_pair_agent_block, havok_pair_agent_free_block)
+	REFERENCED_NEW_WITH_RELEASE(k_havok_pair_agent_memory_class, s_havok_pair_agent_block,
+		havok_pair_agent_free_block)
 	c_havok_pair_agent_base() {}
 	explicit c_havok_pair_agent_base(e_havok_preserve_reference_count keep) : c_havok_reference_base(keep) {}
 };

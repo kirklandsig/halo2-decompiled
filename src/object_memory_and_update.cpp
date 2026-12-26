@@ -3,6 +3,7 @@
    collection that keeps room for new ones, their update before and after physics, and small functions that
    read or set an object's flags, name, owner and attachments. */
 #include "object_kinds.h"
+#include "scenario_named_objects.h"
 #include "object_masks_storage.h"
 #include "unit_record.h"
 
@@ -64,7 +65,7 @@ enum
 	k_object_smoothing_active = 1
 };
 
-// Sets whether an object stays opaque at any distance.
+// Sets whether an object stays opaque at any distance and uses a fixed detail level.
 // @retail 0xbbf40
 void object_set_never_fades(long object_index, bool never_fades)
 {
@@ -86,7 +87,7 @@ void object_set_uses_scripted_lighting(long object_index, bool use_scripted_ligh
 	}
 }
 
-// Sets whether an object is entered in every cluster when it is connected to the map.
+// Sets whether an object requests every cluster when it is connected to the map.
 // @retail 0xbc150
 void object_set_in_all_clusters(long object_index, bool in_all_clusters)
 {
@@ -290,6 +291,7 @@ s_object_gc_step g_object_garbage_collection_table[] =
 };
 
 // A script request takes precedence over a shortage of memory or a long list of active garbage.
+// Low memory can move surviving objects in memory.
 // @retail 0xbf380
 void objects_collect_garbage()
 {
@@ -316,7 +318,7 @@ void objects_collect_garbage()
 			level = _garbage_active_limit;
 	}
 
-	// Check the shortage again after every action, including each individual deletion.
+	// Check the shortage before each action, including each attempt to delete a garbage object.
 	if (level != NONE)
 	{
 		bool critical = false;
@@ -418,7 +420,7 @@ bool object_definition_request_with_bitmaps(long definition_index)
 	return result;
 }
 
-// Requests the resources an object definition will need, but no bitmaps. Returns whether all are loaded.
+// Skips bitmaps and requests only the first model detail level of each permutation. Returns whether requested resources are ready.
 // @retail 0xbbe90
 bool object_definition_request_without_bitmaps(long definition_index)
 {
@@ -505,13 +507,6 @@ void object_sibling_list_unlink(long *list, long object_index)
 	}
 }
 
-struct s_scenario_name_count_view
-{
-	byte unknown00[0x48];
-	long object_name_count;
-};
-CHECK_OFFSET(s_scenario_name_count_view, object_name_count, 0x48);
-
 // Takes the scenario object name away from an object.
 // @retail 0xbf090
 void object_release_scenario_name(long object_index)
@@ -519,7 +514,7 @@ void object_release_scenario_name(long object_index)
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	if (object->name_index != NONE)
 	{
-		s_scenario_name_count_view *scenario = (s_scenario_name_count_view *)g_scenario;
+		s_scenario_name_table *scenario = (s_scenario_name_table *)g_scenario;
 		object->name_index = NONE;
 		for (short i = 0; i < scenario->object_name_count; i++)
 		{
@@ -603,13 +598,13 @@ long object_find_by_identifier(long const *identifier_words)
 	return result;
 }
 
-// The loop allocator needs the address of a void pointer so it can move the object.
+// The allocator needs the object pointer in s_object_header_datum as a void * so it can move the object.
 struct s_object_allocation_header
 {
-	short salt;
+	short identifier;
 	byte flags;
 	byte type;
-	short cluster;
+	short cluster_index;
 	short size;
 	void *object;
 };
@@ -765,7 +760,7 @@ static __forceinline bool object_relative_has_player(s_object_common_datum *obje
 }
 
 // Checks the object and its descendants for a player-controlled biped or vehicle or an item held
-// by a player. For ancestors, only player-controlled bipeds and vehicles count.
+// by a player. Player-controlled ancestors and a root kept for a campaign player also count.
 // @retail 0xbeb30
 bool __stdcall object_is_tied_to_player(long object_index)
 {
@@ -908,7 +903,7 @@ bool __stdcall object_tick_before_physics(long object_index)
 			if (TEST_FIELD_BIT(object->carried_by_platform))
 				object_request_late_update(object_index);
 
-			// Apply network smoothing and advance animation before the type-specific update.
+			// Apply network smoothing and advance animation blends before the type-specific update.
 			long mode = g_current_game->simulation_mode;
 			if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority &&
 				(object->smoothing_flags & k_object_smoothing_active))
@@ -923,7 +918,7 @@ bool __stdcall object_tick_before_physics(long object_index)
 			keep_awake |= object_advance_timers(object_index);
 			keep_awake |= object_update_tint_colors(object_index);
 
-			// An active child keeps its parent awake.
+			// A child that returns true keeps its parent awake.
 			long child = object->first_child_index;
 			while (child != NONE)
 			{
@@ -946,7 +941,7 @@ bool __stdcall object_tick_before_physics(long object_index)
 	return keep_awake;
 }
 
-// Releases an object's attached lights, looping sounds and effects, and cuts loose its contrails. Returns the
+// Releases an object's attached lights and looping sounds, finishes its effects and cuts loose its contrails. Returns the
 // object's flags.
 // @retail 0xbee60
 dword object_attachments_release(long object_index)

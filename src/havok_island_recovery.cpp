@@ -28,7 +28,6 @@ enum
 	k_recovery_pass_count
 };
 
-#define k_datum_index_mask 0xffff
 #define k_havok_object_counted_flag 1
 
 struct s_havok_pending_island
@@ -111,7 +110,7 @@ void havok_recover_pending_islands()
 								long object_index = havok_component_get(
 									havok_entity_property_get((hkEntity *)body, HAVOK_PROPERTY_COMPONENT_INDEX))->object_index;
 								s_havok_island_object_header *object_header =
-									&((s_havok_island_object_header *)g_object_headers->data)[object_index & k_datum_index_mask];
+									&((s_havok_island_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask];
 								bool cleanup_selection = pass_index > _recovery_pass_defer_bipeds_and_machines ||
 									!(((1 << object_header->object_type) & k_object_biped_flag) ||
 										((1 << object_header->object_type) & k_object_machine_flag));

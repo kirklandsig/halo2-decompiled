@@ -4,7 +4,7 @@
 #ifndef SAVED_GAME_DIRECTORY_SCAN_H
 #define SAVED_GAME_DIRECTORY_SCAN_H
 
-struct s_saved_game_directory_list;
+struct s_saved_game_location_table;
 
 /* Returns buffer with the drive root, or an empty string if the device has no drive letter. Capacity is in bytes. */
 char *__fastcall saved_game_storage_get_root(long memory_unit, char *buffer, short capacity);
@@ -18,6 +18,6 @@ long __fastcall saved_game_storage_count_directories(long memory_unit);
 
 /* Visits directories in the order found. In each, tries filenames in save type order and appends
    the first match. Stops at k_saved_game_location_count entries in all. Skips devices without a drive letter. */
-void __fastcall saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list *list);
+void __fastcall saved_game_storage_list_files(long memory_unit, s_saved_game_location_table *list);
 
 #endif

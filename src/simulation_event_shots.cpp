@@ -62,23 +62,25 @@ PRIVATE __forceinline long event_player(s_object_header_datum const *headers, lo
 	return player;
 }
 
-/* The common part of both impact events. The first scale comes from the angle of impact or
-   damage, the second from the target's remaining vitality. Both are clamped to 0 to 1. */
+/* The sender builds s_projectile_impact_payload in two parts with separate constructors.
+   The common part uses a point and a signed material index. The first scale comes from the angle of impact or
+   damage, the second from the target's remaining vitality. Both are clamped to 0 to 1.
+   The sender builds two sizes with signed indices. The codec reads s_projectile_impact_payload. */
 struct s_collision_event_data
 {
 	long definition_index;
-	real first_effect_scale;
-	real second_effect_scale;
+	real first_scale;
+	real second_scale;
 	vector3f direction;
-	point3f point;
+	point3f position;
 	vector3f normal;
-	short material;
+	short material_index;
 	short unknown32;
 
 	s_collision_event_data()
 	{
-		memset(&first_effect_scale, 0,
-			offsetof(s_collision_event_data, material) - offsetof(s_collision_event_data, first_effect_scale));
+		memset(&first_scale, 0,
+			offsetof(s_collision_event_data, material_index) - offsetof(s_collision_event_data, first_scale));
 	}
 };
 CHECK_SIZE(s_collision_event_data, 0x34);
@@ -100,6 +102,7 @@ CHECK_SIZE(s_collision_target_event_data, 0x3c);
 
 // The host or the firing player's client reports the shot. For immediate attachment,
 // the point is relative to the target node. Other shots have no attachment target.
+// A carried weapon must occupy an inventory slot.
 // @retail 0xa7d50
 void simulation_event_send_weapon_fire(
 	long weapon_index, long barrel_index, long target_index, long node_index, point3f const *point)
@@ -114,7 +117,7 @@ void simulation_event_send_weapon_fire(
 		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes;
 		// Keep the byte stride to preserve the original stack layout.
 		byte *barrel = (byte *)definition->barrels + barrel_index * (long)sizeof(s_control_barrel_definition);
-		if (((s_control_barrel_definition *)barrel)->projectile_mode != _control_projectile_local)
+		if (((s_control_barrel_definition *)barrel)->projectile_mode != _weapon_projectile_local)
 		{
 			// Report a carried weapon by its owner and slot, and a loose weapon by its own index.
 			long owner_index = NONE;
@@ -222,11 +225,11 @@ void simulation_event_send_weapon_fire(
 }
 
 // The host reports impacts only for projectiles with an entity. A hit on an object with an entity
-// includes the hit node and has_stopped, which indicates whether the projectile stopped. Other hits use
+// includes the hit node and a flag for attachment or near rest before the fuse starts. Other hits use
 // the world impact event.
 // @retail 0xa85c0
 void simulation_event_send_projectile_impact(long projectile_index, vector3f const *direction,
-	s_collision_test_result const *collision, bool has_stopped, real first_effect_scale, real second_effect_scale)
+	s_collision_test_result const *collision, bool use_attached_effect, real first_effect_scale, real second_effect_scale)
 {
 	long mode = g_current_game->simulation_mode;
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode))
@@ -247,13 +250,13 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 				packet.target_index = target_index;
 				impact.definition_index = projectile->definition_index;
 				impact.direction = *direction;
-				impact.first_effect_scale = first_effect_scale;
-				impact.second_effect_scale = second_effect_scale;
+				impact.first_scale = first_effect_scale;
+				impact.second_scale = second_effect_scale;
 				impact.normal = collision->plane.n;
-				impact.point = collision->point;
-				impact.material = collision->material_type;
+				impact.position = collision->point;
+				impact.material_index = collision->material_type;
 				impact.node_index = collision->node_index;
-				impact.has_stopped = has_stopped;
+				impact.has_stopped = use_attached_effect;
 				simulation_event_send_excluding_player(NONE, _simulation_event_projectile_object_impact,
 					k_impact_object_count, (long)&packet.target_index, sizeof(impact), &impact,
 					g_network_configuration.simulation_event_settings[_simulation_event_projectile_object_impact].send_timeout);
@@ -267,12 +270,12 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 				} packet;
 				s_collision_event_data &impact = packet.impact;
 				impact.definition_index = projectile->definition_index;
-				impact.first_effect_scale = first_effect_scale;
-				impact.second_effect_scale = second_effect_scale;
+				impact.first_scale = first_effect_scale;
+				impact.second_scale = second_effect_scale;
 				impact.direction = *direction;
 				impact.normal = collision->plane.n;
-				impact.point = collision->point;
-				impact.material = collision->material_type;
+				impact.position = collision->point;
+				impact.material_index = collision->material_type;
 				simulation_event_send_excluding_player(NONE, _simulation_event_projectile_impact,
 					0, 0, sizeof(impact), &impact,
 					g_network_configuration.simulation_event_settings[_simulation_event_projectile_impact].send_timeout);

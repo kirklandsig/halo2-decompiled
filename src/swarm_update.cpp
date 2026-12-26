@@ -63,6 +63,7 @@ void __stdcall swarm_update(long actor_index)
 }
 
 /* Revives the biped and tries to give it an actor in the swarm leader's squad.
+   Consumes the creature even if actor creation fails.
    Only a leader with a clump passes on its target observation. Cleanup eligibility is independent. */
 // @retail 0x28fe50
 void __stdcall swarm_creature_convert_parent_unit(long object_index)

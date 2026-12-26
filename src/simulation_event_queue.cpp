@@ -24,8 +24,7 @@
 
 enum
 {
-	k_free_event_node = 1,
-	_stream_written = 2
+	k_free_event_node = 1
 };
 
 CHECK_OFFSET(c_replication_view_storage, control_channel, 0x5098);
@@ -46,11 +45,11 @@ void simulation_controller_initialize(s_simulation_controller *controller, c_sim
 	long player_slot, long player_datum_index, long control_mode, const t_player_key *key, const s_machine_address *machine)
 {
 	controller->player_index = player_slot;
-	controller->game_player_index = player_datum_index;
+	controller->datum_index = player_datum_index;
 	controller->control_mode = control_mode;
 	memcpy(controller->key, *key, sizeof(controller->key));
 	controller->machine = *machine;
-	controller->has_left_game = false;
+	controller->is_invalidated = false;
 	controller->world = world;
 	controller->is_confirmed = !controller_world_is_authority(world);
 	controller->state_time = NONE;
@@ -139,7 +138,7 @@ long simulation_world_get_controlled_unit(void *world, long index)
 	return unit_index;
 }
 
-// Takes an event out of the queue and frees it.
+// Takes an event out of the queue and frees it. The caller releases any entity holds first.
 // @retail 0x89e70
 void replication_node_remove(s_replication_event_queue *owner, s_replication_event_node *node)
 {
@@ -194,7 +193,7 @@ s_replication_event_node *replication_node_new(s_replication_event_queue *owner)
 		node->definition_index = NONE;
 		node->timeout = NONE;
 		for (long i = 0; i < k_event_entity_limit; i++)
-			(&node->first_entity_index)[i] = NONE;
+			(&node->first_entity_handle)[i] = NONE;
 		node->data = 0;
 		node->size = 0;
 		node->active_mask = 0;
@@ -227,7 +226,7 @@ bool replication_node_set_data(s_replication_event_node *node, long size, const 
 }
 
 // Queues an event about up to two entities for the established views of the machines in the mask. If its
-// type permits delivery during deletion, the entities are not deleted on the other machines while the event is in the queue.
+// type permits delivery during deletion, the queue delays sending deletions for locally owned entities.
 // @retail 0x8b4d0
 void simulation_event_send_to_machines(s_event_distribution *distribution, long type, long entity_count,
 	const long *entities, dword machine_mask, long size, const void *payload, long timeout)
@@ -242,7 +241,7 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 			view_mask |= 1 << view->world_index;
 	}
 
-	// Allocate one shared event for all established views.
+	// Allocate one shared event for the selected views.
 	if (view_mask)
 	{
 		s_replication_event_node *node = replication_node_new(distribution->owner);
@@ -252,11 +251,11 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 			node->definition_index = type;
 			node->timeout = timeout;
 			if (entity_count > 0 && entities[0] != NONE)
-				node->first_entity_index = entities[0];
+				node->first_entity_handle = entities[0];
 			for (long i = 1; i < entity_count; i++)
 			{
 				if (entities[i] != NONE)
-					(&node->first_entity_index)[i] = entities[i];
+					(&node->first_entity_handle)[i] = entities[i];
 			}
 			bool data_copied = true;
 			if (size > 0)
@@ -285,6 +284,7 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 }
 
 // The first control slots belong to players. Actors follow them in each client's view.
+// Preparing controls clears the dry-fire flags it reports.
 // Keep the destination byte-based in both loops so the compiler copies the packet unaligned.
 // @retail 0x69b50
 void simulation_world_distribute_actor_controls(c_simulation_world_state *world, dword mask, const byte *input)
@@ -316,6 +316,7 @@ void simulation_world_distribute_actor_controls(c_simulation_world_state *world,
 }
 
 // Skip players without units and omit the echo to the player's own machine.
+// Preparing controls clears the dry-fire flags it reports.
 // @retail 0x69a00
 void simulation_world_distribute_player_controls(c_simulation_world_state *world, dword mask, const byte *input)
 {
@@ -353,6 +354,7 @@ void simulation_world_distribute_player_controls(c_simulation_world_state *world
 }
 
 // Local client and send-only controllers keep the original action and queue controls for the host.
+// Preparing controls clears reported dry-fire flags even without a view.
 // Only a local client also queues motion. Other modes encode and decode the action locally
 // to give it the precision of a received action.
 // @retail 0x847d0
@@ -378,7 +380,7 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
 		long remainder = stream.size_in_bytes % stream.byte_alignment;
 		if (remainder)
 			stream.size_in_bytes += stream.byte_alignment - remainder;
-		stream.mode = _stream_written;
+		stream.mode = _bitstream_mode_written;
 		bitstream_begin_reading(&stream);
 		player_action_decode(&stream, &controller->action);
 		controller->state_time = g_game_time_globals->game_time;
@@ -395,9 +397,9 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
 		controller->action = *input;
 		s_simulation_control_packet packet;
 		simulation_control_from_player_action(&packet, (const byte *)&controller->action,
-			PLAYER_DATUM_AT(controller->game_player_index)->unit_index);
+			PLAYER_DATUM_AT(controller->datum_index)->unit_index);
 		s_player_object_motion motion;
-		bool valid = simulation_player_get_motion(controller->game_player_index, &motion);
+		bool valid = simulation_player_get_motion(controller->datum_index, &motion);
 		if (destination)
 		{
 			long index = controller->player_index;

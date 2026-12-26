@@ -30,6 +30,7 @@ public:
 };
 
 // Draws a text widget at its anchor, moved by the offset for the layout size and by the widget's functions.
+// Leaves the widget's font set even when characters are loading.
 // @retail 0x22aa16 standard
 void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data, byte const *widget_data,
 	real const *input_values)
@@ -52,7 +53,7 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 		{
 			long layout_size = new_hud_get_layout_size(widget->anchor);
 			point2f forward;
-			point2f up;
+			point2f axis_y;
 			point2f origin;
 			short_rectangle2d clip;
 			short_rectangle2d text_bounds;
@@ -71,8 +72,8 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 			/* Place the text: the anchor, the offset for the layout size, then the widget's functions. */
 			forward.x = 1.0f;
 			forward.y = 0.0f;
-			up.x = 0.0f;
-			up.y = 1.0f;
+			axis_y.x = 0.0f;
+			axis_y.y = 1.0f;
 			new_hud_get_anchor_position(widget->anchor, &origin);
 			switch (layout_size)
 			{
@@ -89,7 +90,7 @@ void __stdcall new_hud_draw_text_widget(long user_index, byte const *status_data
 				origin.y += *(short const *)(widget_data + offsetof(s_text_widget, quarter_y));
 				break;
 			}
-			new_hud_apply_widget_transform(&widget->transform, &origin, &forward, &up);
+			new_hud_apply_widget_transform(&widget->transform, &origin, &forward, &axis_y);
 			origin.x -= g_render_view_storage.camera.left;
 			origin.y -= g_render_view_storage.camera.top;
 

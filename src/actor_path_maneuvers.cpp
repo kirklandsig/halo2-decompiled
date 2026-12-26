@@ -83,7 +83,6 @@ enum
 	_unit_variant_2 = 2,
 	k_pose_start_lookup_flags = 3,
 	_unit_mode_ignores_facing = 0x6000084,
-	_unit_mode_skip_idle_turn = 0x7000039,
 	_animation_mode_retreat = 0x4000089
 };
 
@@ -148,7 +147,7 @@ bool actor_can_evade_along_direction(long actor_index, point2f const *direction,
 			}
 		}
 
-		// Outside the sectors, check headroom and the drop at the far end.
+		// If the sector trace fails or is unavailable, check horizontal clearance and the drop at the far end.
 		if (vertical_distance > 0.0f)
 		{
 			point3f origin;
@@ -458,7 +457,7 @@ bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3
 	return result;
 }
 
-// Start a peek near the cover point. If required, the prop must be within 45 degrees of facing.
+// Start a peek near the cover point. If required, the horizontal direction to the prop must be within 45 degrees of facing.
 // The facing comes last to match the original's code.
 // @retail 0x1f4f40
 bool actor_request_cover_pose(long actor_index, short cover_mode, s_path_node_position const *point, bool face_prop, vector3f const *facing)
@@ -865,7 +864,8 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 }
 
 // Use the lowest jump class on the link, capped by the character's ability.
-// With no mask or a forced jump, keep the character's own speed.
+// With no mask or a forced jump, start at the character's own speed.
+// Low jumps can succeed without queuing a jump.
 // @retail 0x1f8160
 bool actor_try_jump_to_point(long actor_index, signed char const *jump_mask, point3f const *target, bool force)
 {
@@ -922,6 +922,7 @@ bool actor_try_jump_to_point(long actor_index, signed char const *jump_mask, poi
 }
 
 // Follow the vertical surface until the unit can step off or take a perch pose.
+// A rejected exit request still counts as reaching the waypoint.
 // @retail 0x1f5ab0
 void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *input, vector3f *facing_out,
 	short *movement_axis_out, vector3f *movement_out, bool *has_reached_waypoint)
@@ -1049,7 +1050,7 @@ done:
 
 /* Multiplies the goal and velocity scales by the smallest limit from facing, turning, approach
    and following. ignore_facing skips both facing and velocity adjustments. A nonzero pass-through
-   speed replaces the usual speed at the destination for a pass-through goal. */
+   speed replaces the usual approach limit at the destination for a pass-through goal. */
 // @retail 0x1f9e70
 real actor_get_path_speed_scale(long actor_index, long object_index, point2f const *position,
 	vector2f const *path_direction, vector2f const *requested_facing, vector2f const *current_facing,
@@ -1154,7 +1155,7 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 
 /* Turn toward a nearby marker, then try to climb or vault with an optional jump as fallback.
    Returns true once turning or attempting the move, even on failure. An unusable marker or one
-   out of reach returns false. The actor remembers attempts and failed marker checks for five seconds. */
+   out of reach returns false. The actor remembers attempts, missing markers and bad alignment for five seconds. */
 // @retail 0x1f7c70
 bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_action, bool allow_jump, vector3f *direction_out, short *movement_axis_out, vector3f *movement_out)
 {
@@ -1195,7 +1196,7 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_ac
 		direction.k = 0.0f;
 		real distance = vector3f_normalize_get_length(&direction);
 
-		// Approach from the front and align with the marker before committing.
+		// Keep the marker ahead and align with either direction of its left axis before committing.
 		if (distance > 0.0f &&
 			animation.position.x * k_transition_reach_scale > distance &&
 			dot3f(&actor->forward, &direction) > 0.0f)

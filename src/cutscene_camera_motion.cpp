@@ -305,7 +305,8 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 }
 
 // Starts a pan at constant speed from the camera point that was set last to another, over a time in
-// thirtieths of a second. With zero or negative ticks it passes the duration straight to point mode.
+// thirtieths of a second. A pan leaves the camera duration counter unchanged.
+// With zero or negative ticks it passes the duration straight to point mode.
 // @retail 0x16c4f0
 void camera_scripting_pan_to_point(short camera_point_index, short ticks)
 {
@@ -336,7 +337,8 @@ void camera_scripting_pan_to_point(short camera_point_index, short ticks)
 }
 
 // Cuts to the first point and pans to the second. Times are in thirtieths of a second and rates are
-// relative to peak speed. An invalid profile falls back to a constant speed for positive ticks.
+// relative to peak speed. The camera duration counter stays at zero during the pan.
+// An invalid profile falls back to a constant speed for positive ticks.
 // With zero or negative ticks the fallback passes the duration to point mode at the second point.
 // @retail 0x16c5f0
 void camera_scripting_pan_between_points(short camera_point_index, short target_point_index, short ticks, short acceleration_ticks,
@@ -593,7 +595,7 @@ void __stdcall camera_scripting_on_director_update(long unused_camera_state, lon
 	real field_of_view;
 
 	/* Discard blend time left from the previous command. Point mode can still supply a new
-	   blend time below. A pause holds the blend and its timers. */
+	   blend time below. A pause holds the blend and its timers. First-person mode clears both flags. */
 	command->flags = k_camera_command_resets_blend_flag;
 	if (g_game_time_globals->active && g_game_time_globals->is_paused)
 	{

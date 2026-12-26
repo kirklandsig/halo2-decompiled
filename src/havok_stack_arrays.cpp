@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // Temporary arrays of words, pairs and vectors keep the original stack block even if they grow.
-// The destructor returns that block using its original capacity, rounded up to a 16-byte allocation.
+// The destructor returns that block using its original size in bytes, rounded up to a multiple of 16.
 #include "havok_stack_arrays.h"
 
 // @retail 0x30d740

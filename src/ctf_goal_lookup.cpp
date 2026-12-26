@@ -31,7 +31,7 @@ static inline long team_for_base(long slot)
 	return NONE;
 }
 
-// Returns the team whose goal the marker is, or -1.
+// Returns the team whose goal the marker is, or -1. NONE can match an empty goal slot.
 // @retail 0x242b60
 long ctf_goal_get_team(long marker_index)
 {

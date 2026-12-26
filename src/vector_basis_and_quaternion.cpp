@@ -185,7 +185,7 @@ void quaternion_get_angle_and_axis(
 	real w;
 	real vector_length;
 	real radians;
-	*axis = *(vector3f const *)quaternion;
+	*axis = quaternion->vector;
 	w = quaternion->w;
 	vector_length = vector3f_normalize_get_length(axis);
 	radians = (real)atan2(vector_length, w) * 2.f;

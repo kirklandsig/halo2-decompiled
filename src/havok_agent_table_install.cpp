@@ -26,6 +26,7 @@ static inline void havok_contact_factory_replace_reference(c_havok_referenced_ob
 }
 
 // Sets the contact factory for the whole row and column of a collision response type.
+// The new factory and all old factories must be nonnull.
 // @retail 0x2e5a20
 void c_havok_contact_factory_table::set_contact_factory_for_response_type(c_havok_referenced_object *factory, long response_type)
 {

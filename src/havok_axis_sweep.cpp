@@ -275,6 +275,7 @@ void c_havok_axis_sweep::insert_boxes(s_havok_sweep_owner_array const *owners, s
 	((c_havok_sweep_batches *)this)->havok_sweep_add_box_batch(owners, bounds, pairs);
 }
 
+// Requires at least one box. Clears the removed owners' indices.
 void c_havok_axis_sweep::remove_boxes(s_havok_sweep_owner_array const *owners, s_havok_sweep_pair_array *pairs)
 {
 	((c_havok_sweep_batches *)this)->havok_sweep_remove_box_batch(owners, pairs);

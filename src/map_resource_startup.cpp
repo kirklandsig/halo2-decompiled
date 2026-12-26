@@ -23,7 +23,8 @@ dword g_main_map_load_start_time;
 // The pragma and separate wait cases match the original code.
 #pragma inline_depth(0)
 // The loader waits for a copy unless the map is already cached or has failed three times.
-// A copy failure requests an unload. A failure reading the cached map releases its memory stage.
+// A copy failure requests an unload and resets an active game or match session.
+// A failure reading the cached map releases its memory stage.
 // @retail 0x18eaa0
 bool main_load_from_options(s_game_options const *options)
 {

@@ -209,9 +209,9 @@ void campaign_retry_placement()
 	state->respawn_delay_ticks = 0;
 }
 
-/* A script has seated one of its two players in a machine, and has none for the others. Everybody without a unit now
-   waits until a teammate is on foot: those kept back here, one whom the script's last place had no room for, and one
-   who fell just before. The wait ends where the player has a unit again (player_spawn_unit). */
+/* A script has requested seats for a list headed by one of its two players. Players outside the script pair give up
+   their units. Everybody without a unit waits for a teammate on foot before the countdown can bring them back.
+   An initial spawn can still go ahead. The wait ends when the player has a unit again (player_spawn_unit). */
 void campaign_players_wait_for_rider(long rider_index)
 {
 	if (rider_index == NONE || !campaign_has_extra_players())
@@ -234,7 +234,7 @@ void campaign_players_wait_for_rider(long rider_index)
 			player_reserve_unit_for_respawn(iterator.datum_index, rider_index);
 		}
 		player->waits_for_ride = true;
-		// The ride can be long, and nothing else takes the last prompt off the screen.
+		// The ride can be long, so take the last prompt off the screen now.
 		if (player->user_index != NONE)
 			hud_prompt_set_visible(player->user_index, false);
 	}

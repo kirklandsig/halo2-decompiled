@@ -101,7 +101,7 @@ bool c_session_listing::should_advertise()
 
 	if (is_online)
 	{
-		if (source->mode != _session_manager_state_none)
+		if (source->state != _session_manager_state_none)
 		{
 			s_listing_session_view *party = source->party_session;
 
@@ -130,7 +130,7 @@ void c_session_listing::fill_properties(s_session_listing_properties *out)
 
 	memset(out, 0, sizeof(s_session_listing_properties));
 	out->public_filled_count = out->public_open_count = out->private_filled_count = out->private_open_count = 0;
-	out->properties.hopper_identifier = NONE;
+	out->properties.hopper_index = NONE;
 	out->properties.average_level = NONE;
 	long open_slots = MAXIMUM_PLAYERS_PER_SESSION;
 	if (SESSION_STATE_IS_LIVE(party->state))
@@ -148,7 +148,7 @@ void c_session_listing::fill_properties(s_session_listing_properties *out)
 long c_session_listing::get_probe_bandwidth()
 {
 	long result = g_network_configuration.party_reply_bandwidth;
-	long state = source->mode;
+	long state = source->state;
 
 	if (state == _session_manager_state_in_game || state == _session_manager_state_in_match)
 		result = g_network_configuration.gameplay_reply_bandwidth;
@@ -169,7 +169,7 @@ long c_match_listing::get_probe_bandwidth()
 	return g_network_configuration.match_reply_bandwidth;
 }
 
-// Drops the pending update of the listing and unregisters the key of the listed session.
+// Drops the pending update of the listing and unregisters the listing's key.
 // @retail 0x72df0
 void session_listing_unregister(c_session_listing *listing)
 {
@@ -225,7 +225,8 @@ void session_listing_create(c_session_listing *listing)
 }
 #pragma inline_depth(255)
 
-// Closes the tasks that create and update the listing. A removal that is under way is left alone.
+// Closes the tasks that create and update the listing and marks it uninitialized.
+// A removal that is under way is left alone.
 // @retail 0x73310
 void c_session_listing::close_tasks()
 {
@@ -273,6 +274,7 @@ void session_listing_finish_create(c_session_listing *listing)
 }
 
 // Gives the session the id of its online listing, or none, when it has changed.
+// Leaves the id alone when the session should not advertise.
 // @retail 0x737b0
 void session_listing_store_id(c_session_listing *listing)
 {
@@ -343,7 +345,7 @@ bool __stdcall matchmaking_hopper_find_by_identifier(dword identifier, long *ind
 bool c_match_listing::should_advertise()
 {
 	bool result = false;
-	if (is_online && source->mode == _session_manager_state_matchmaking)
+	if (is_online && source->state == _session_manager_state_matchmaking)
 	{
 		c_network_game_session *party = (c_network_game_session *)source->party_session;
 		if (party->is_session_host() && party->session_mode == _network_session_mode_matchmaking_gathering)
@@ -363,22 +365,23 @@ bool c_match_listing::should_advertise()
 }
 
 /* Ratings read s_game_results_team_entry from the block starting at s_game_results::valid.
+   The team calculation needs only the teams in s_match_player_rating_collection.
    A signed standing lets the comparison recognize NONE. */
 struct s_match_rating_entry
 {
 	bool active;
-	signed char standing;                /* NONE comes after all others. */
+	signed char standing;                /* The snapshot stores 0xff for NONE, which ranks last. */
 	short score;
 	short matchmaking_level;             /* or NONE */
 	short unknown06;
 	long matchmaking_rating;             /* or NONE */
-	byte identity[12];              /* an XUID */
+	byte identity[12];                   /* an XUID */
 };
 
 struct s_match_rating_collection
 {
 	byte unknown00[0xdc4];
-	s_match_rating_entry entries[MAXIMUM_PLAYERS_PER_SESSION];
+	s_match_rating_entry teams[MAXIMUM_PLAYERS_PER_SESSION];
 };
 
 // Averages the points won or lost against other active teams with known skill levels.
@@ -387,7 +390,7 @@ struct s_match_rating_collection
 // @retail 0x74720
 long __stdcall matchmaking_rating_team_change(const s_match_rating_collection *collection, long selected)
 {
-	const s_match_rating_entry *current = &collection->entries[selected];
+	const s_match_rating_entry *current = &collection->teams[selected];
 	long rating;
 	long standing;
 	long level;
@@ -398,7 +401,7 @@ long __stdcall matchmaking_rating_team_change(const s_match_rating_collection *c
 	standing = current->standing;
 	for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 	{
-		const s_match_rating_entry *entry = &collection->entries[i];
+		const s_match_rating_entry *entry = &collection->teams[i];
 		if (i != selected)
 		{
 			long other_level = entry->matchmaking_level;
@@ -465,7 +468,8 @@ struct s_rating_counters_team
 	byte unknown0a[0x5a - 0xa];
 };
 
-/* The results again, with the players and the counters. */
+/* Like s_grs_source in packed_game_results.cpp, this starts at s_game_results::valid.
+   Ratings read signed standings and only three counters per player or team. */
 struct s_match_player_rating_collection
 {
 	byte unknown00[2];
@@ -475,7 +479,7 @@ struct s_match_player_rating_collection
 	byte unknown08[0x12b - 8];
 	bool team_mode;
 	byte unknown12c[0x130 - 0x12c];
-	long round_id_low;                   /* the id of the online round, in two halves */
+	long round_id_low;                   /* the game ID used to match results */
 	long round_id_high;
 	byte unknown138[0x384 - 0x138];
 	s_match_player_rating_entry players[MAXIMUM_PLAYERS_PER_SESSION];
@@ -484,6 +488,9 @@ struct s_match_player_rating_collection
 	byte unknown45e4[0x49e4 - 0x45e4];
 	s_rating_counters_team team_counters[MAXIMUM_PLAYERS_PER_SESSION];
 };
+
+CHECK_OFFSET(s_match_player_rating_collection, players, 0x384);
+CHECK_OFFSET(s_match_player_rating_collection, teams, offsetof(s_match_rating_collection, teams));
 
 /* Averages points against active non-guest opponents on other teams in the same hopper with known
    levels. Team games use the teams' standings. The change first keeps the rating in 0 through k_maximum_rating_points,
@@ -574,14 +581,14 @@ bool online_round_create_id(unsigned __int64 *created_id)
 
 // Gets the e_online_round_status of the online round of a game, whose id is given in two halves.
 // @retail 0x73b10
-long __stdcall online_round_get_status(long round_id_low, long round_id_high)
+long __stdcall online_round_get_status(long game_round_id_low, long game_round_id_high)
 {
 	// The original keeps this parameter on the stack; taking its address does that here. Both halves belong to the
 	// game ID supplied to online_round_begin.
-	const long *round_id_low_reference = &round_id_low;
+	const long *game_round_id_low_reference = &game_round_id_low;
 	long result = _online_round_status_none;
-	if (ONLINE_ROUND->results_round_id.low == *round_id_low_reference &&
-		ONLINE_ROUND->results_round_id.high == round_id_high)
+	if (ONLINE_ROUND->results_round_id.low == *game_round_id_low_reference &&
+		ONLINE_ROUND->results_round_id.high == game_round_id_high)
 	{
 		switch (ONLINE_ROUND->state)
 		{
@@ -621,8 +628,8 @@ long __stdcall online_round_get_status(long round_id_low, long round_id_high)
 
 long online_round_register(bool teams_enabled, XNKID const *session_id, ULONGLONG const *round_key, long seconds);
 
-// Ends any earlier online round and registers a new one for the session. A game's results belong to the round
-// when they carry the same game_round_id.
+// Ends any earlier online round and registers a new one for the session. An earlier extension task is
+// forgotten without being closed. A game's results belong to the round when they carry the same game_round_id.
 // @retail 0x73bc0
 void online_round_begin(const s_session_id *session_id, const s_session_id *round_key,
 	__int64 game_round_id, bool teams_enabled)
@@ -658,7 +665,7 @@ void online_round_begin(const s_session_id *session_id, const s_session_id *roun
 }
 
 // Sends the first update immediately, as well as changes to the party size mask or level bounds.
-// Other changes wait for the update interval.
+// Other changes wait for the update interval. Even a failed start counts as an update.
 // @retail 0x73100
 void session_listing_update_properties(c_session_listing *listing)
 {
@@ -680,7 +687,7 @@ void session_listing_update_properties(c_session_listing *listing)
 	}
 }
 
-// Removes the listing of a session that is no longer active, and tries again after an interval. The host
+// Removes a listing that is no longer active, and tries again after an interval. The host
 // forgets the listing also if the service does not know it any more.
 // @retail 0x72f60
 void session_listing_update_delete(c_session_listing *listing)
@@ -728,8 +735,7 @@ void session_listing_update_delete(c_session_listing *listing)
 			network_clock_elapsed(listing->last_delete_time) >= k_listing_deletion_retry_interval))
 	{
 		bool unavailable;
-		listing->delete_task_index = online_match_session_delete((const s_search_session *)&listing->info,
-			&unavailable);
+		listing->delete_task_index = online_match_session_delete(&listing->info, &unavailable);
 		if (unavailable)
 		{
 			memset(&listing->info, 0, sizeof(listing->info));
@@ -775,7 +781,7 @@ struct s_user_hopper_statistics
 
 enum
 {
-	k_maximum_statistics_users = 5,        /* only the first four are used */
+	k_maximum_statistics_users = 5,        /* the first four are assigned to local users */
 	k_hoppers_read_per_user = 4,           /* at a time */
 	k_statistics_read_records = 80,
 	k_statistics_read_properties = 480,
@@ -1201,7 +1207,7 @@ void c_session_listing::update()
 
 #pragma inline_depth(0)
 // Builds the description of the match session, laid out as s_session_description_payload: version, language,
-// id and key, the host's address and bandwidth, the players and free slots, the hopper and the levels.
+// id and key, the host's address, the best host candidate's bandwidth, the players and free slots, the hopper and the levels.
 // @retail 0x73530
 void matchmaking_session_build_description(c_session_listing *listing, void *description)
 {
@@ -1294,7 +1300,7 @@ void c_match_listing::fill_properties(s_session_listing_properties *out)
 	out->private_filled_count = description.private_player_count;
 	out->public_filled_count = description.public_player_count;
 	// Listings and searches use the hopper's slot index. Leaderboards use hopper->identifier.
-	out->properties.hopper_identifier = description.matchmaking_list_index;
+	out->properties.hopper_index = description.matchmaking_list_index;
 	out->properties.party_size_mask = description.signed_party_size_mask;
 	out->properties.available_slot_count = description.available_slot_count;
 	out->properties.average_level = description.average_level;
@@ -1324,7 +1330,7 @@ long c_match_listing::write_probe_reply(long buffer_size, void *buffer)
 	stream.rollback_count = 0;
 	matchmaking_session_encode(&stream, &description);
 	if (stream.bit_position <= (stream.size_in_bytes << k_bits_per_byte_shift))
-		result = (stream.bit_position + 7) / k_stream_bits_per_byte;
+		result = (stream.bit_position + (k_stream_bits_per_byte - 1)) / k_stream_bits_per_byte;
 	return result;
 }
 
@@ -1583,7 +1589,7 @@ static __forceinline void statistics_read_put_back()
 }
 
 // Keeps the statistics of the local users up to date while signed in: reads a few hoppers at a time, along with
-// the settings of recently met players, and saves the changed settings of the local users.
+// the settings of cached players due for a refresh, and saves the changed settings of the local users.
 // @retail 0x74aa0
 void matchmaking_statistics_update(void)
 {
@@ -1923,6 +1929,7 @@ long online_round_report(XNKID const *session_id, ULONGLONG const *round_key,
 
 // Sends an empty report if results are missing, the hopper is unknown, the round ID differs or
 // this machine is absent from the results. Failure to start the report ends the round.
+// Skipping statistics still allows local rating changes.
 // @retail 0x73ca0
 void online_round_report_results(byte *results)
 {
@@ -1976,8 +1983,8 @@ void online_round_report_results(byte *results)
 long online_round_extend(XNKID const *session_id, ULONGLONG const *round_key, word seconds);
 
 /* Follows the online round while signed in: polls the register and report tasks, and extends a registered
-   round each time a third of its registration time has passed. A round that should end early is reported
-   empty. */
+   round each time a third of its registration time has passed. A registered round that should end early
+   is reported empty. */
 // @retail 0x755d0
 void online_round_update(void)
 {

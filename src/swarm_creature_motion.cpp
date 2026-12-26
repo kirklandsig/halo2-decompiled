@@ -33,7 +33,7 @@ enum
 #define k_cs_action_move_direction 1
 #define k_cs_action_swarm_go_to 0x40
 
-// The ballistic solver writes the minimum speed back into speed. On failure, retry at that minimum
+// On failure the ballistic solver writes the minimum speed back into speed. Retry at that minimum
 // plus 0.01 if the minimum is positive and below maximum_speed. The retry can exceed the limit.
 // @retail 0x2900b0
 bool swarm_creature_solve_launch_velocity(long object_index, point3f const *target_position, real speed, real maximum_speed,
@@ -60,7 +60,8 @@ bool swarm_creature_solve_launch_velocity(long object_index, point3f const *targ
 	return is_solved;
 }
 
-// A running script can supply a direction or a point to approach. Otherwise stop moving.
+// Requires a swarm-controlled creature. A running script can supply a direction or a point to approach.
+// Otherwise clear the movement input.
 // The volatile result matches the original's code.
 // @retail 0x28f290
 bool swarm_creature_get_script_movement(long object_index, vector3f *forward, vector3f *movement_input)
@@ -99,15 +100,6 @@ bool swarm_creature_get_script_movement(long object_index, vector3f *forward, ve
 	return result;
 }
 
-// The steering code passes its own view of the creature. Only the facing axes are needed here.
-struct s_swarm_creature_motion
-{
-	byte unknown00[offsetof(s_object_ai_data, forward)];
-	vector3f forward;
-	vector3f up;
-};
-CHECK_OFFSET(s_swarm_creature_motion, up, 0x8c);
-
 // The object fields that tell whether a creature stands on the ground.
 struct s_swarm_creature_physics
 {
@@ -127,7 +119,7 @@ CHECK_OFFSET(s_swarm_creature_physics, ground_normal, 0x1f0);
 // Project facing onto the ground and use the ground normal as up. Fall back to the object's
 // axes if the projection fails. In the air, derive up from the forward direction.
 // @retail 0x28e600
-void swarm_creature_align_facing(long object_index, s_swarm_creature_motion *creature)
+void swarm_creature_align_facing(long object_index, s_object_ai_data *creature)
 {
 	s_swarm_creature_physics *object = (s_swarm_creature_physics *)object_get(object_index);
 	if (object->physics_mode == _character_physics_walking && !(bool)object->is_airborne)
@@ -199,7 +191,7 @@ void swarm_creature_apply_wander(long actor_index, long object_index)
 					if (magnitude > 0.0f)
 					{
 						creature->forward = wander_direction;
-						swarm_creature_align_facing(object_index, (s_swarm_creature_motion *)creature);
+						swarm_creature_align_facing(object_index, creature);
 						movement_input->i = settings->wander_strength;
 						movement_input->j = 0.0f;
 						movement_input->k = 0.0f;
@@ -264,7 +256,7 @@ PRIVATE __forceinline void swarm_recompute_center(s_swarm *swarm)
 }
 
 // Recounts the creatures of a swarm and averages their positions. Then clears what the swarm's actor caches
-// about its place and motion and samples it anew from the first creature.
+// about its place and motion and samples it anew from the first creature. Requires a nonempty swarm.
 // @retail 0x28f8d0
 void swarm_refresh_actor_motion(long swarm_handle)
 {

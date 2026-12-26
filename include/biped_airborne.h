@@ -18,6 +18,8 @@ class c_particle_tag_interface;
    and its timer has reached k_airborne_delay_seconds. biped_mark_airborne skips the delay. */
 bool __fastcall biped_is_airborne(long object_index);
 
+#define k_minimum_interpolation_range 0.0001f
+
 /* Clamps the fraction from start to end to [0, 1]. For spans shorter than 0.0001, rising_step gives
    1 at or above start and 0 below. A falling step reverses those values. */
 real __fastcall real_inverse_lerp_clamped(real start, real end, real sample, bool rising_step);

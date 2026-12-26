@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // Vehicle contact queries use bounds aligned with the world axes. These bounds enclose the vehicle's
-// local query box after rotation and translation.
+// local query box after rotation and translation. The transform's scale is ignored.
 #include "base_definitions.h"
 #include "havok_components.h"
 #include "havok_vehicle_query_bounds.h"

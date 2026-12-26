@@ -115,7 +115,7 @@ s_weapon_definition *actor_lookup_equipped_weapon_tag(long actor_index)
 }
 
 // Forced fire and prop states at or above the remembered threshold skip the delay.
-// Missing settings give zero ticks but still count as starting the delay.
+// Unless the delay is skipped, missing settings give zero ticks but still count as starting it.
 // @retail 0x1fee20
 bool actor_start_initial_fire_delay(long actor_index, s_character_weapon_settings const *delay)
 {
@@ -258,8 +258,8 @@ bool actor_can_commit_special_fire(long actor_index, short special_type)
 	return result;
 }
 
-// Moves the target of the pending grenade throw, unless the actor has no grenade settings or an ally would
-// be in the blast.
+// Moves the target of the pending grenade throw, unless the actor has no grenade settings or a nonhostile
+// actor or player is inside the friendly blast radius.
 // @retail 0x1fef40
 bool actor_try_set_grenade_target(s_path_node_position const *target, long actor_index)
 {

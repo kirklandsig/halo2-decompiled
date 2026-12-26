@@ -40,6 +40,7 @@ struct s_weapon_status
 	s_weapon_status_magazine magazines[k_weapon_magazine_slots];
 };
 CHECK_SIZE(s_weapon_status, 0x3c);
+CHECK_OFFSET(s_weapon_status, barrel_cycle_fraction, 0xc);
 CHECK_OFFSET(s_weapon_status, magazine_count, 0x24);
 CHECK_OFFSET(s_weapon_status, magazines, 0x26);
 

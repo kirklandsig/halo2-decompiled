@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 // The game keeps signed-in profiles accessible while the file cache is absent.
-// When the cache returns, each profile needs a file index for the new generation.
+// When the cache returns, each indexed profile needs a file index for the new generation.
 
 #include "base_definitions.h"
 #include "loop_allocator.h"
@@ -76,8 +76,7 @@ long saved_game_refresh_profile_index(long file_index)
 
 					if (location.type != type)
 						continue;
-					if (strncmp(((s_saved_game_file_location const *)cached->location)->name,
-						location.name, sizeof(location.name)))
+					if (strncmp(cached->location.name, location.name, sizeof(location.name)))
 						continue;
 					result = saved_game_pack_file_index(saved_game_storage_get_cache()->generation, (short)slot,
 						false, type);
@@ -144,7 +143,7 @@ void saved_game_memory_dispose(void)
 		{
 			s_saved_game_cached_profile *entry = &g_saved_game_storage_globals.table.entries[i];
 			long file_index = (long)entry->file_index;
-			saved_game_file_get_location(file_index, entry->location);
+			saved_game_file_get_location(file_index, &entry->location);
 		}
 		g_saved_game_storage_globals.has_retained_locations = true;
 	}
@@ -161,9 +160,9 @@ void saved_game_memory_dispose(void)
 }
 
 // The cache looks up a stored file by device and slot, without checking its type or generation.
-// Without the cache, the retained profile list requires an exact file index match.
+// Without the cache, an exact retained index can succeed even for a built-in with no saved location.
 // @retail 0x216800
-bool saved_game_file_get_location(long file_index, void *location)
+bool saved_game_file_get_location(long file_index, s_saved_game_file_location *location)
 {
 	bool result = false;
 	void *files = g_saved_game_storage_cache;
@@ -179,7 +178,7 @@ bool saved_game_file_get_location(long file_index, void *location)
 			long bounded_index = index < 0 ? 0 : index > count - 1 ? count - 1 : index;
 			if (bounded_index == index)
 			{
-				*(s_saved_game_file_location *)location = table->entries[index];
+				*location = table->entries[index];
 				result = true;
 			}
 		}
@@ -192,8 +191,7 @@ bool saved_game_file_get_location(long file_index, void *location)
 			long cached_index = (long)g_saved_game_storage_globals.table.entries[i].file_index;
 			if (cached_index != NONE && cached_index == file_index)
 			{
-				*(s_saved_game_file_location *)location =
-					*(s_saved_game_file_location *)g_saved_game_storage_globals.table.entries[i].location;
+				*location = g_saved_game_storage_globals.table.entries[i].location;
 				result = true;
 				break;
 			}
@@ -226,7 +224,7 @@ bool saved_game_file_set_location(long file_index, s_saved_game_file_location *l
 			long bounded_index = index < 0 ? 0 : index > count - 1 ? count - 1 : index;
 			if (bounded_index == index)
 			{
-				table->entries[index] = *(s_saved_game_file_location const *)location;
+				table->entries[index] = *location;
 				result = true;
 			}
 		}
@@ -238,8 +236,7 @@ bool saved_game_file_set_location(long file_index, s_saved_game_file_location *l
 				long cached_index = (long)g_saved_game_storage_globals.table.entries[i].file_index;
 				if (cached_index != NONE && cached_index == *index_reference)
 				{
-					*(s_saved_game_file_location *)g_saved_game_storage_globals.table.entries[i].location =
-						*(s_saved_game_file_location const *)location;
+					g_saved_game_storage_globals.table.entries[i].location = *location;
 					break;
 				}
 			}

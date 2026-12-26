@@ -19,17 +19,6 @@
 #define k_collision_filter_group_shift 16
 #define _collision_layer_vehicle 0xc
 
-enum
-{
-	_bounds_min_x = 0,
-	_bounds_max_x,
-	_bounds_min_y,
-	_bounds_max_y,
-	_bounds_min_z,
-	_bounds_max_z,
-	k_query_bounds_count
-};
-
 __declspec(noinline) void havok_component_object_matrix_get(s_havok_component *component, transform4x3f *result);
 
 // Each set holds up to eight friction point spheres. slot10 returns the number of sets.
@@ -102,12 +91,12 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 			// Bit 0 at +0x3c marks a box. Bit 1 allows its use even when damage disables the vehicle.
 			if (allow_when_disabled || !vehicle_is_disabled_by_damage(component->object_index))
 			{
-				real bounds[k_query_bounds_count];
-				if (vehicle_get_contact_query_bounds(component, physics, bounds))
+				s_vehicle_query_bounds bounds;
+				if (vehicle_get_contact_query_bounds(component, physics, &bounds))
 				{
 					c_contact_query_bounds_info info;
-					info.minimum.set(bounds[_bounds_min_x], bounds[_bounds_min_y], bounds[_bounds_min_z]);
-					info.maximum.set(bounds[_bounds_max_x], bounds[_bounds_max_y], bounds[_bounds_max_z]);
+					info.minimum.set(bounds.x.lo, bounds.y.lo, bounds.z.lo);
+					info.maximum.set(bounds.x.hi, bounds.y.hi, bounds.z.hi);
 					info.collision_filter = ((component->object_index + 1) << k_collision_filter_group_shift) | _collision_layer_vehicle;
 					component->query_bounds_volume = (long)new c_contact_query_bounds_volume(&info);
 				}
@@ -124,7 +113,7 @@ bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index
 	real step_height, long step_count, long *settled_steps)
 {
 	bool is_adjusted = false;
-	// Floating point exceptions are masked during the tests.
+	// Floating point exceptions stay masked after the tests. The status flags are cleared.
 	_control87(k_fpu_default_control, k_fpu_exception_mask);
 	_mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
 	hkTransform pose;

@@ -8,7 +8,7 @@
 #include "game_engine_globals_update.h"
 #include "multiplayer_mode_classes.h"
 
-// Fills an update with the state at the start of a game.
+// Fills an update with the default settings before comparing them with the match.
 // @retail 0x2bcdd0
 void c_game_engine_shared_updates::initialize_mode_state(long state_size, s_engine_settings *update)
 {
@@ -29,6 +29,7 @@ void c_game_engine_shared_updates::build_mode_update(dword *flags, long state_si
 }
 
 // The client accepts an empty update without consulting the engine.
+// Even a false finish flag starts the finish countdown.
 // @retail 0x2bce40
 bool c_game_engine_shared_updates::apply_mode_update(dword flags, long state_size, long update)
 {

@@ -36,12 +36,12 @@ CHECK_SIZE(s_fire_event_barrel, 0xec);
 CHECK_OFFSET(s_weapon_definition, barrel_count, 0x2d0);
 CHECK_OFFSET(s_weapon_definition, barrels, 0x2d4);
 
-// The network view includes the point and reads the aim flags as an unsigned word.
+// The network view reads the aim flags as an unsigned word.
 #define FIRE_EVENT_AIM(unit) (*(s_object_relevance_source *)&(unit)->aim_target)
 
 /* Replays a shot if the weapon definition and barrel match. The first entity names the weapon directly
    or a living unit whose slot selects it. Only the unit path applies the sender's aim and lock target.
-   The relative aim point is valid only for this shot. Success means the shot was attempted. */
+   The relative aim point stays valid while all pending barrels fire. Success means the shot was attempted. */
 // @retail 0xa2ba0
 bool c_weapon_fire_event::v11(
 	long entity_count, long const *entities, long data_size, void const *payload)
@@ -85,14 +85,14 @@ bool c_weapon_fire_event::v11(
 					s_object_relevance_source aim;
 
 					// Rebuild the local aim target from the transmitted entity and strengths.
-					aim.object_index = NONE;
-					aim.identifier = NONE;
-					aim.controlling_player_index = NONE;
-					aim.first = 0.0f;
-					aim.second = 0.0f;
-					aim.flags = 0;
+					aim.target_object_index = NONE;
+					aim.target_marker_index = NONE;
+					aim.aimed_player_index = NONE;
+					aim.primary_aim_strength = 0.0f;
+					aim.secondary_aim_strength = 0.0f;
+					aim.aim_flags = 0;
 					simulation_aim_target_to_object(&event->relevance, &aim);
-					if ((aim.first > 0.0f || aim.second > 0.0f) && aim.object_index != NONE)
+					if ((aim.primary_aim_strength > 0.0f || aim.secondary_aim_strength > 0.0f) && aim.target_object_index != NONE)
 						FIRE_EVENT_AIM(unit) = aim;
 
 					// The weapon's stored lock has its own entity and marker, independent of the unit's aim.
@@ -121,8 +121,8 @@ bool c_weapon_fire_event::v11(
 							if (event->node >= 0 && event->node < node_count)
 							{
 								transform4x3f_apply_point(&matrices[event->node], &event->point,
-									&FIRE_EVENT_AIM(unit).point);
-								FIRE_EVENT_AIM(unit).flags |= k_aim_point_valid;
+									&FIRE_EVENT_AIM(unit).target_point);
+								FIRE_EVENT_AIM(unit).aim_flags |= k_aim_point_valid;
 							}
 						}
 					}
@@ -140,7 +140,7 @@ bool c_weapon_fire_event::v11(
 					s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(aim_unit_index);
 					s_object_relevance_source *relevance = &FIRE_EVENT_AIM(unit);
 
-					relevance->flags &= ~k_aim_point_valid;
+					relevance->aim_flags &= ~k_aim_point_valid;
 				}
 				result = true;
 			}

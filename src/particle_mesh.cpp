@@ -88,7 +88,7 @@ void __stdcall particle_on_model_draw(s_particle_datum const *particle, s_partic
 	vector3f_scale(&rotation.left, scale_j, &rotation.left);
 	vector3f_scale(&rotation.up, scale_k, &rotation.up);
 
-	// Orient the model in the world. Both along-motion modes point its up axis along the velocity.
+	// Orient the model in the world. Both along-motion modes point the basis's up axis along the velocity.
 	switch (definition->orientation)
 	{
 	case _particle_model_faces_camera:

@@ -6,13 +6,6 @@
 #include "havok_referenced_objects.h"
 #include "layout_checks.h"
 
-#ifndef k_havok_array_unowned_flag
-#define k_havok_array_unowned_flag 0x80000000
-#endif
-#ifndef k_havok_array_capacity_mask
-#define k_havok_array_capacity_mask 0x7fffffff
-#endif
-
 /* The service starts with an empty list. Only owned storage goes back to the allocator. */
 struct s_havok_service_array
 {

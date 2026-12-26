@@ -69,8 +69,8 @@ void __stdcall actor_behavior_impulse_tick(long actor_index, s_slot *slot)
 	state->remaining_ticks--;
 }
 
-// Requests the reaction pose and prevents firing. The actor moves along the impulse only if its
-// direction has a dot product greater than 0.1 with the actor's forward vector.
+// Requests the reaction pose and clears the firing request. The actor requests movement along the impulse
+// only if its direction has a dot product greater than 0.1 with the actor's forward vector.
 // @retail 0x1b7860
 void __stdcall actor_behavior_impulse_shake_set_pose(long actor_index, s_slot *slot)
 {
@@ -90,7 +90,7 @@ void __stdcall actor_behavior_impulse_shake_set_pose(long actor_index, s_slot *s
 
 // Ends the impulse reaction when the timer reaches zero.
 // @retail 0x1b7900
-short __stdcall actor_behavior_impulse_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_impulse_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	long result = (long)g_actor_behavior_result_continue;
 	s_impulse_reaction_slot *state = (s_impulse_reaction_slot *)slot;

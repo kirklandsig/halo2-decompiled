@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): sets up the query of a pair of boxes, which finds the deepest contact
+// Havok (third-party physics library): sets up the query of a pair of boxes, which finds one contact
 // of the pair or keeps its saved contacts up to date (src/havok_box_pair_collision.cpp).
 #include "havok_box_pair_query.h"
 

@@ -4,7 +4,6 @@
 #include "globals.h"
 #include "swarm.h"
 #include "swarm_placement.h"
-#include "scenario_squads.h"
 #include "character_tag_accessors.h"
 #include "swarm_creature_spawn.h"
 #include "record_pool.h"
@@ -49,9 +48,9 @@ long __stdcall swarm_create_from_placement(long character_index, s_swarm_placeme
 			swarm->gather_position_valid = false;
 			swarm->spawn_slot_reference = true;
 
-			// Effect placements use the same creature count as squad starting locations.
-			if (((s_squad_starting_location const *)placement)->creature_count > 0)
-				wanted_count = ((s_squad_starting_location const *)placement)->creature_count;
+			// Effect placements use the same creature count field as squad starting locations.
+			if (placement->creature_count > 0)
+				wanted_count = placement->creature_count;
 			for (short i = 0; i < wanted_count; i++)
 				swarm_spawn_creature(swarm_handle, character_index, object_definition_index, placement, i == 0);
 

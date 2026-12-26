@@ -6,6 +6,7 @@
 #include "simulation_event_dispatch_and_controls.h"
 
 // Clears queued and in-flight events for every sender, leaving the senders attached to the world's queue.
+// Each sender keeps its packet count.
 // @retail 0x89dc0
 void replication_table_clear_senders(s_replication_event_queue *queue)
 {

@@ -92,7 +92,7 @@ unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_bo
 	havok_contact_copy_point_geometry(added_point, point);
 
 	// World callbacks get a null receiving_entity. Each body then receives its own address.
-	// Rejection removes the point after all three notifications.
+	// Rejection removes the point after the callbacks and sends removal notifications too.
 	// The event has its own block to match the original's code.
 	{
 		s_havok_constraint_contact_event event;

@@ -214,7 +214,7 @@ void __stdcall cloths_update(real elapsed)
 	}
 }
 
-// Creates a cloth on an object, or returns -1 when the object lacks the markers to hang it from.
+// Creates a cloth on an object, or returns -1 if a named marker is missing. An empty name allows the first node.
 // @retail 0x116980
 long __stdcall cloth_new(long tag_index, long object_index)
 {
@@ -238,7 +238,7 @@ long __stdcall cloth_new(long tag_index, long object_index)
 	return result;
 }
 
-// Deletes cloth when its owner is a dead biped with no physics activity for over ten seconds.
+// After a dead biped is inactive for over ten seconds, deletes its first widget with this handle, regardless of type.
 // @retail 0x117080
 void cloth_delete_if_owner_dead(long index)
 {
@@ -328,7 +328,7 @@ bool cloth_choose_attachments(long index)
 	return record->attachment_count > 0;
 }
 
-// Puts the rest shape of a new cloth at its object and lets it settle for five steps. False without a marker.
+// Puts the rest shape of a new cloth at its object and lets it settle for five steps. False if a named marker is missing.
 // @retail 0x1173e0
 bool cloth_place_on_object(long object_index, long index)
 {
@@ -511,7 +511,7 @@ void vector3f_limit_steepness(vector3f const *input, vector3f *output, real angl
 	output->j *= horizontal;
 }
 
-// All cloths share a wind direction that turns by up to 0.15 radians about a random axis once per
+// All cloths share a wind direction that turns by up to 0.15 radians about a random axis at most once per
 // render frame. Each turn keeps it at least 20 degrees from vertical. Each call adjusts the shared
 // strength with a time wave and scales the result for this cloth.
 // @retail 0x117dd0
@@ -656,7 +656,7 @@ static inline byte *surface_tag(long index)
 	return g_tag_instances[index & 0xffff].bytes;
 }
 
-// Draw both sides of the cloth with one pass of its material or the default material.
+// Draw both sides of the cloth with one material pass. Even the default material needs a valid tag for program lookup.
 // @retail 0x116b00
 void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long stage, long pass,
 	long cloth_index, void *sort_record)

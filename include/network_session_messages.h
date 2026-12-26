@@ -16,7 +16,6 @@
 enum
 {
 	k_character_bits = 8,
-	k_wide_character_bits = 16,
 	k_machine_address_bits = 48,           /* s_machine_address */
 	k_user_id_bits = 96,                   /* XUID */
 	k_session_key_bits = 128,

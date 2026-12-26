@@ -72,9 +72,9 @@ __inline void transform_vector(s_camera const *camera, vector3f const *v, vector
 		y = camera->scale * y;
 		z = camera->scale * z;
 	}
-	out->i = camera->right.i * x + camera->up.i * y + camera->forward.i * z;
-	out->j = camera->right.j * x + camera->up.j * y + camera->forward.j * z;
-	out->k = camera->right.k * x + camera->up.k * y + camera->forward.k * z;
+	out->i = camera->world_x_axis.i * x + camera->world_y_axis.i * y + camera->world_z_axis.i * z;
+	out->j = camera->world_x_axis.j * x + camera->world_y_axis.j * y + camera->world_z_axis.j * z;
+	out->k = camera->world_x_axis.k * x + camera->world_y_axis.k * y + camera->world_z_axis.k * z;
 }
 
 /* Projects a sphere to pixel bounds without flipping y as render_project_point_to_screen does.
@@ -210,7 +210,7 @@ bool render_project_point_to_screen(s_camera const *camera, short_rectangle2d co
 	return result;
 }
 
-/* Like transform_vector, with the camera's position added. */
+/* Like transform_vector, with the world origin in camera space added. */
 __inline void transform_point(s_camera const *camera, point3f const *p, point3f *out)
 {
 	real x = p->x, y = p->y, z = p->z;
@@ -220,9 +220,9 @@ __inline void transform_point(s_camera const *camera, point3f const *p, point3f 
 		y = camera->scale * y;
 		z = camera->scale * z;
 	}
-	out->x = camera->right.i * x + camera->up.i * y + camera->forward.i * z + camera->position.x;
-	out->y = camera->right.j * x + camera->up.j * y + camera->forward.j * z + camera->position.y;
-	out->z = camera->right.k * x + camera->up.k * y + camera->forward.k * z + camera->position.z;
+	out->x = camera->world_x_axis.i * x + camera->world_y_axis.i * y + camera->world_z_axis.i * z + camera->world_origin.x;
+	out->y = camera->world_x_axis.j * x + camera->world_y_axis.j * y + camera->world_z_axis.j * z + camera->world_origin.y;
+	out->z = camera->world_x_axis.k * x + camera->world_y_axis.k * y + camera->world_z_axis.k * z + camera->world_origin.z;
 }
 
 /* Projects the displacement from point, using the origin for a missing point and the current view
@@ -333,7 +333,7 @@ long light_shadow_caster_pass_variant(bool for_first_person, bool is_model)
 	return _shadow_caster_level;
 }
 
-// Selects the shader variant that draws the shadow before the light adds its color (_shadow_receiver_*), or NONE.
+// Selects the shader variant for the shadow receiver pass (_shadow_receiver_*), which can run without a shadow, or NONE.
 // @retail 0x30d10
 long light_shadow_receiver_pass_variant(bool uses_secondary_color, bool allows_shadows, bool for_first_person)
 {
@@ -392,7 +392,7 @@ long light_second_color_pass_variant(bool uses_secondary_color)
 	return NONE;
 }
 
-// Up to 16 objects can each have one marker around which the renderer draws a finer shadow.
+// Up to 16 objects can each have one marker around which the renderer draws a finer shadow during cutscenes.
 // @retail 0x30e30
 void object_shadow_marker_set(long object_index, long marker_name, bool add, real radius)
 {
@@ -499,7 +499,7 @@ static __forceinline void light_update_visibility_flags(s_visibility_object_list
 }
 
 // Apply the light's shadow exclusions to level geometry and objects first. The carrier flags can
-// then override both lighting and shadow casting for the owner and its topmost parent.
+// then override both lighting and shadow casting for the owner and its topmost parent, or all objects if either is NONE.
 // @retail 0x31660
 void light_mark_shadow_casters(long light_index, long light_tag_index, s_visibility_object_lists *state,
 	long parent_index, long root_index, bool is_spherical, bool *casts_shadow)

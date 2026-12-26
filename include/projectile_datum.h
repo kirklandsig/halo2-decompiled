@@ -22,6 +22,7 @@ enum e_projectile_flag_bit
 	_projectile_attachment_limit_reached_bit = 7,
 	_projectile_speed_override_bit = 8,
 	_projectile_played_material_effects_bit = 9,
+	_projectile_seat_grenade_bit = 10,
 	_projectile_hit_bit = 11,
 	_projectile_detonated_bit = 12,
 	_projectile_stuck_target_bit = 13,
@@ -46,7 +47,8 @@ enum e_projectile_definition_flag_bit
 	_projectile_guide_behind_bit = 8
 };
 
-/* Guidance uses a model target. A drifting shot can save the object and node for the weapon's
+/* weapons.cpp writes this target as s_shot_target with implicit padding to match the original's code.
+   Guidance uses a model target. A drifting shot can save the object and node for the weapon's
    fire event only if the first hit of a tick is on a replicated object. Later hits cannot replace it. */
 struct s_projectile_target
 {
@@ -258,7 +260,7 @@ struct s_projectile_definition
 			byte unknown108[4];
 			long direct_damage_index;
 			byte unknown110[4];
-			long attached_detonation_effect_index;
+			long combined_detonation_effect_index;
 			byte unknown118[4];
 			long attached_area_damage_index;
 			byte unknown120[4];
@@ -360,7 +362,7 @@ CHECK_OFFSET(s_projectile_definition, airburst_effect_index, 0xf4);
 CHECK_OFFSET(s_projectile_definition, detonation_effect_index, 0xfc);
 CHECK_OFFSET(s_projectile_definition, area_damage_index, 0x104);
 CHECK_OFFSET(s_projectile_definition, direct_damage_index, 0x10c);
-CHECK_OFFSET(s_projectile_definition, attached_detonation_effect_index, 0x114);
+CHECK_OFFSET(s_projectile_definition, combined_detonation_effect_index, 0x114);
 CHECK_OFFSET(s_projectile_definition, attached_area_damage_index, 0x11c);
 CHECK_OFFSET(s_projectile_definition, detonation_sound_index, 0x124);
 CHECK_OFFSET(s_projectile_definition, damage_reporting_type, 0x128);

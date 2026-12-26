@@ -4,7 +4,18 @@
 #ifndef SOUND_DRIVER_INITIALIZATION_H
 #define SOUND_DRIVER_INITIALIZATION_H
 
-struct s_sound_driver_counts;
+#include "sound_definition_records.h"
+
+/* Both sets of counts are in mono, stereo, WMA order. Playback initializes the voice
+   counts as little-endian bytes and reads them as shorts. */
+struct s_sound_driver_counts
+{
+	short channels[k_sound_channel_type_count];
+	byte per_type_voice_count[k_sound_channel_type_count * sizeof(short)];
+	short voices;
+};
+CHECK_OFFSET(s_sound_driver_counts, per_type_voice_count, 0x6);
+CHECK_OFFSET(s_sound_driver_counts, voices, 0xc);
 
 /* Use the mono, stereo and WMA channel counts and the total standard voice count.
    The game uses the per-type voice counts separately. The effects image can add another voice.

@@ -50,7 +50,7 @@ void c_ui_item_list::attach_items()
 }
 
 /* Assigns widget IDs and fills the rows with the first records. Unless the list already contains
-   the focus, the first row takes it. Focus handlers are called only if that row has a record. */
+   the focus, the first row takes it. The list's focus handlers are called only if that row has a record. */
 // @retail 0x24bb9c
 void c_ui_item_list::initialize()
 {
@@ -79,8 +79,8 @@ void c_ui_item_list::dispose()
 	c_ui_widget::dispose();
 }
 
-/* list_move_selection sets the arrow timer for the requested direction to five updates, even on a
-   blocked move. Each timer counts down only while there are records in that direction. */
+/* With a focused row, list_move_selection sets the arrow timer for the requested direction to five updates,
+   even on a blocked move. Each timer counts down only while there are records in that direction. */
 // @retail 0x24bd61
 void c_ui_item_list::update_tree()
 {
@@ -336,9 +336,10 @@ void c_ui_item_list::render(long screen_rect_address)
 		return;
 	}
 	long tag_index = placement->tag_index;
+	// The tag lookup precedes the check for NONE, as in the original.
 	s_sprite_tag *tag = (s_sprite_tag *)g_tag_instances[tag_index & 0xffff].bytes;
 	real depth = get_depth();
-	// Keep the address of the first field for the original stack layout.
+	// The address of the first field preserves the stack layout to match the original's code.
 	get_bounds((s_widget_bounds *)&bounds.top);
 	if (tag_index == NONE)
 	{

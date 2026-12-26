@@ -79,7 +79,7 @@ PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 	return result;
 }
 
-// Tells whether the model of the actor's unit has the two markers this attack needs.
+// Tells whether the actor's unit or its marker source has the two markers this attack needs.
 // @retail 0x1c0290
 bool actor_has_vehicle_melee_markers(long actor_index)
 {
@@ -111,7 +111,7 @@ PRIVATE __forceinline real point2f_distance(point2f const *first, point2f const 
 	return (real)sqrt(dx + dy * dy);
 }
 
-// Once the target is in range and the cooldown has expired, roll for an attack each tick.
+// Once the target is in range and the cooldown has expired, roll for an attack at each priority check.
 // @retail 0x1c0300
 short __stdcall actor_behavior_vehicle_melee_priority(long actor_index)
 {
@@ -141,7 +141,7 @@ short __stdcall actor_behavior_vehicle_melee_priority(long actor_index)
 // Pursuit range and approach time apply only before the attack starts. The attack has a four-second limit.
 // Ending rules out vehicle melee for the rest of this decision. The volatile read matches the original's code.
 // @retail 0x1c04f0
-short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_vehicle_melee_slot *state = (s_vehicle_melee_slot *)slot;
@@ -197,6 +197,7 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 }
 
 // Strike from above and keep the approach goal over the surface beneath the target.
+// A failed approach can return false after requesting a strike.
 // @retail 0x1c0670
 bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 {
@@ -360,5 +361,5 @@ s_slot_handler_2 g_actor_behavior_vehicle_melee =
 		actor_behavior_vehicle_melee_start, actor_behavior_melee_stop, NONE, {0},
 		0, actor_behavior_release_reference, slot_release_nothing, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_vehicle_melee_move, 0, actor_behavior_vehicle_melee_control
+	actor_behavior_vehicle_melee_move, 0, actor_behavior_vehicle_melee_control
 };

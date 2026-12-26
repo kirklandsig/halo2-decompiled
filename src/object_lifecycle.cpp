@@ -43,7 +43,6 @@
 enum
 {
 	k_object_memory_bytes = 0x100000,
-	k_object_header_salt_shift = 16,
 	k_empty_index_byte = 0xff,
 	_weapon_noise_loud = 2
 };
@@ -162,7 +161,7 @@ static __forceinline bool object_cluster_mask_test(dword const *clusters, long i
 	return result;
 }
 
-// Tells whether an object is in one of the given clusters. An object marked as always active counts as
+// Tests the object's own cluster against the given clusters. An object marked as always active counts as
 // inside, and a machine may decide for itself.
 // @retail 0xb6d60
 bool object_is_in_clusters(long object_index, dword const *clusters)
@@ -273,7 +272,7 @@ static __forceinline s_object_header_datum *step_to_next_object_header(s_record_
 	{
 		result = (s_object_header_datum *)(pool->data + pool->size * index);
 		iterator->index = index;
-		iterator->datum_index = (result->identifier << (long)k_object_header_salt_shift) | index;
+		iterator->datum_index = (result->identifier << (long)k_record_pool_salt_shift) | index;
 	}
 	else
 	{
@@ -358,7 +357,7 @@ void objects_run_tick_updates()
 }
 
 // Runs deferred updates for active, awake objects that are not marked for deletion. Pending shots
-// fire before marked objects and their children are freed. Garbage collection comes last.
+// fire before marked objects and their remaining children are freed. Garbage collection comes last.
 // @retail 0xb7150
 void objects_finish_tick()
 {

@@ -56,6 +56,13 @@ enum
 	k_weapon_blocks_unit_zoom_byte_mask = 1
 };
 
+/* A barrel can fire locally from the controls alone or also send a shot event. */
+enum
+{
+	_weapon_projectile_local = 1,
+	_weapon_projectile_local_with_event = 2
+};
+
 // A character can have its own model and graph for the same weapon.
 struct s_weapon_player_animation
 {
@@ -222,6 +229,7 @@ struct s_weapon_magazine_definition
 CHECK_OFFSET(s_weapon_magazine_definition, recharge_rounds_per_second, 0x4);
 CHECK_OFFSET(s_weapon_magazine_definition, initial_rounds, 0x6);
 CHECK_OFFSET(s_weapon_magazine_definition, pickup_check, 8);
+CHECK_OFFSET(s_weapon_magazine_definition, rounds_loaded_maximum, 0xa);
 CHECK_OFFSET(s_weapon_magazine_definition, rounds_total_maximum, 0xc);
 CHECK_SIZE(s_weapon_magazine_definition, 0x5c);
 

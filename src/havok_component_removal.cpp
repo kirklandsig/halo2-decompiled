@@ -12,13 +12,6 @@
 
 #define k_component_tracks_contacts_flag 1
 #define k_phantom_biped_carrier_flag 0x1000000
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
-
-enum
-{
-	_allocation_category_array = 0x12
-};
 
 class c_havok_world_constraint_removal_view
 {
@@ -72,6 +65,7 @@ PRIVATE __forceinline byte *havok_object_get_if_valid(long object_index)
 }
 
 // Detaches listeners and removes the component from the world. Objects in its phantoms wake up.
+// A locked world defers removal of bodies and joints.
 // If the component tracks contacts, it also discards its contacts and impacts.
 // @retail 0x1d1260
 void havok_component_remove_from_world(s_havok_component *component)
@@ -138,7 +132,7 @@ void havok_component_remove_from_world(s_havok_component *component)
 			g_havok_memory_allocator->release_block((long)component->contacts.data,
 				(component->contacts.capacity_and_flags & k_havok_array_capacity_mask) *
 					(long)sizeof(s_havok_component_contact),
-				_allocation_category_array);
+				k_havok_array_block_tag);
 		component->contacts.data = NULL;
 		component->contacts.size = 0;
 		component->contacts.capacity_and_flags = k_havok_array_unowned_flag;

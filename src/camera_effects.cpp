@@ -47,14 +47,14 @@ enum
 	/* g_scenario->flags: a campaign map starts out of white and not out of black */
 	k_scenario_starts_white_flag = 0x80,
 
-	/* s_damage_definition::hit_rules: only the lower indicator shows, wherever the damage came from */
+	/* s_damage_definition::hit_rules: the hit lights only the lower indicator, wherever the damage came from */
 	k_damage_shows_from_below_flag = 0x100,
 
 	/* s_camera_effects_globals::flags */
 	k_camera_shake_active_flag = 1 << 0,
 	k_camera_shake_fading_out_flag = 1 << 1,
 
-	/* A new flash shows even with zero ticks left. A new kick or shake starts at full strength. */
+	/* A new flash can show even with zero ticks left. A new kick or shake starts at full strength. */
 	k_camera_new_flash_flag = 1 << 0,
 	k_camera_new_kick_flag = 1 << 1,
 	k_camera_new_shake_flag = 1 << 2
@@ -268,6 +268,7 @@ void camera_effects_request_shake(s_camera_shake_settings *settings, s_player_ca
 
 // Warns a player who blocks a teleporter, before the damage that follows after three seconds: a white flash,
 // a shake and rumble that grow with scale, the part of that time that has passed. It is called each tick.
+// The steady rumble lasts until cleared separately.
 // @retail 0x153bd0
 void camera_effects_warn_of_damage(long local_index, real scale)
 {
@@ -370,16 +371,16 @@ void screen_fade_evaluate(long local_index, s_screen_fade_result *result)
 		{
 			if (g_scenario->flags & k_scenario_starts_white_flag)
 			{
-				*(point3f *)&result->color.rgb = *g_color_rgb_white;
+				result->color.rgb.xyz = *g_color_rgb_white;
 			}
 			else
 			{
-				*(point3f *)&result->color.rgb = *g_color_rgb_black;
+				result->color.rgb.xyz = *g_color_rgb_black;
 			}
 		}
 		else
 		{
-			*(point3f *)&result->color.rgb = g_screen_fade_color;
+			result->color.rgb.xyz = g_screen_fade_color;
 		}
 		result->color.alpha = 1.0f;
 		if (camera_effects->duration > 0)
@@ -894,8 +895,8 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
 				real duration = kick->duration;
 				real age = duration - (real)slot->kick_ticks;
 				real priority = slot->kick_priority;
-				word curve_type = *(word *)&kick->fade_curve;
-				real curve_val = curve_evaluate_transition(1.0f - age / duration, (short)curve_type);
+				short curve_type = kick->fade_curve;
+				real curve_val = curve_evaluate_transition(1.0f - age / duration, curve_type);
 				amount = curve_val * priority;
 			}
 			transform4x3f transform;
@@ -927,8 +928,8 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
 				real duration = slot->shake.duration;
 				real age = duration - (real)slot->shake_ticks * time->seconds_per_tick;
 				real priority = slot->shake_priority;
-				word curve_type = *(word *)&slot->shake.fade_curve;
-				real curve_val = curve_evaluate_transition(1.0f - age / duration, (short)curve_type);
+				short curve_type = slot->shake.fade_curve;
+				real curve_val = curve_evaluate_transition(1.0f - age / duration, curve_type);
 				amount = curve_val * priority;
 			}
 			real elapsed_periods =

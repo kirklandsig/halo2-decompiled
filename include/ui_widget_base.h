@@ -184,6 +184,7 @@ public:
 	byte unknown6f;
 
 	s_record_pool *data; /* records shown in the rows */
+	/* Navigation writes zero or five as words. c_ui_item_list reads the same counters as shorts. */
 	word up_arrow_flash_ticks; /* arrows stay opaque while their counters run */
 	word down_arrow_flash_ticks;
 	long animation_delay_time; /* milliseconds before the opening animation starts */
@@ -208,6 +209,13 @@ CHECK_OFFSET(c_widget, data, 0x70);
 CHECK_OFFSET(c_widget, items, 0x88);
 CHECK_OFFSET(c_widget, selection_disabled, 0x8a0);
 CHECK_SIZE(c_widget, 0x8ac);
+
+/* A screen string for a button, label or list row. */
+struct s_string_buffer
+{
+	word text[k_ui_text_capacity];
+	void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
+};
 
 /* The list reads this prefix of s_bitmap_element to size its arrows in pixels.
    Drawing requires the full bitmap element, including the flags beyond this prefix. */

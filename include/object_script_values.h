@@ -5,6 +5,8 @@
 #define OBJECT_SCRIPT_VALUES_H
 
 #include "base_definitions.h"
+#include "object_datum.h"
+#include "object_function_lookup.h"
 #include "layout_checks.h"
 
 #define k_object_script_frames_per_second 30.0f
@@ -28,26 +30,27 @@ struct s_interpolated_values
 };
 CHECK_SIZE(s_interpolated_values, 0x300);
 
-/* The damage update uses these fields of the object while a script overrides normal shield damage decay. */
+/* This view of s_object_common_datum clears the blend flag through rigid_body_flags.
+   A scripted fade reads shield_damage_ticks as a signed count, with NONE for no fade. */
 struct s_scripted_object
 {
 	byte unknown000[0xc0];
-	word : 9;
+	word : _object_has_interpolated_values_bit;
 	word has_interpolated_values : 1; /* Clearing one value leaves this bit set. */
 	word : 6;
 	byte unknown0c2[0xf4 - 0xc2];
-	real fade_value; /* Recent shield damage. */
+	real recent_shield_damage;
 	byte unknown0f8[4]; /* Recent body damage in s_object_common_datum. */
-	real fade_rate; /* Each fade tick adds this amount. Normally this field holds lingering shield damage. */
+	real lingering_shield_damage; /* Change per tick during a fade. */
 	byte unknown100[8]; /* Lingering body damage and the shield and body stun timers. */
-	char fade_ticks; /* Ticks left, zero to hold the value, NONE when cleared. */
+	char shield_damage_ticks; /* Ticks left, zero to hold the value, NONE when cleared. */
 	byte body_damage_ticks; /* Counts up from the last body damage to 127. Unset (0xff) after both amounts fade. */
 	word : 11;
-	word fading : 1;
+	word overrides_shield_damage_decay : 1;
 	word : 4;
 };
-CHECK_OFFSET(s_scripted_object, fade_value, 0xf4);
-CHECK_OFFSET(s_scripted_object, fade_ticks, 0x108);
+CHECK_OFFSET(s_scripted_object, recent_shield_damage, 0xf4);
+CHECK_OFFSET(s_scripted_object, shield_damage_ticks, 0x108);
 CHECK_SIZE(s_scripted_object, 0x10c);
 
 /* Each slot in g_object_headers points to the corresponding object. */
@@ -58,7 +61,7 @@ struct s_scripted_object_header
 };
 
 /* The object index must be valid. Its low word selects the header. */
-#define SCRIPTED_OBJECT_GET(index) (((s_scripted_object_header *)g_object_headers->data)[(index) & 0xffff].object)
+#define SCRIPTED_OBJECT_GET(index) (((s_scripted_object_header *)g_object_headers->data)[(index) & k_object_pool_index_mask].object)
 
 /* Frees the named blend, leaving the object flag set. Ignores object NONE and names zero and NONE. */
 void object_interpolated_value_clear(long object_index, long name);

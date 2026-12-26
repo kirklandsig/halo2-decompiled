@@ -10,11 +10,6 @@
 #include "sphere_set_shape.h"
 #include "layout_checks.h"
 
-enum
-{
-	k_havok_sphere_set_capacity = 8
-};
-
 /* The constructor copies count spheres from points without checking the capacity. */
 struct s_havok_sphere_set_info : s_havok_shape_description_header
 {
@@ -30,7 +25,7 @@ public:
 	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_shape, void, havok_shape_block_free)
 
 	long count;
-	__m128 points[k_havok_sphere_set_capacity];
+	__m128 points[k_havok_multisphere_capacity];
 	c_havok_allocated_sphere_set(s_havok_sphere_set_info const &info);
 
 	virtual void *get_type_descriptor();

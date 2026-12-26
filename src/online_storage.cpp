@@ -46,7 +46,7 @@ struct s_upload_buffer_header
 	long version;                              /* k_upload_buffer_version */
 };
 
-// Allocates the upload buffer for a memory stage. A campaign has a small one if the user is online, else none.
+// Allocates the upload buffer for a memory stage. Nondistributed campaigns have a small one if online, else none.
 // @retail 0xb3d30
 void __stdcall online_result_upload_memory_initialize(long stage)
 {
@@ -99,7 +99,7 @@ void online_result_upload_finish(void)
 }
 
 // Gets the total and received size of a finished download to memory, and marks the task as failed if that is
-// not possible. Always returns 0.
+// not possible. The task must still be open. Always returns 0.
 // @retail 0xb45f0
 long online_storage_get_download_sizes(long task_index, dword *total_size, dword *received_size)
 {
@@ -495,7 +495,7 @@ void __stdcall online_result_upload_game_results(byte *results)
 {
 	byte packed[k_packed_grs_size];
 	packed_grs_write((s_grs_source const *)results, (s_packed_grs *)packed);
-	online_result_upload_start((s_packed_clc const *)packed, sizeof(packed), "application/x-halo2pcr");
+	online_result_upload_start(packed, sizeof(packed), "application/x-halo2pcr");
 }
 
 s_upload_storage g_upload_storage;
@@ -505,12 +505,12 @@ byte g_online_result_upload_blocked;
 // Compresses a block into the upload buffer and marks it to be sent within two minutes, if no other upload is
 // waiting.
 // @retail 0xb3ed0
-bool __stdcall online_result_upload_start(s_packed_clc const *data, long size_in_bytes, char const *content_type)
+bool __stdcall online_result_upload_start(byte const *data, long size_in_bytes, char const *content_type)
 {
 	bool result = false;
 	if (g_upload_storage.buffer && !g_upload_storage.upload_pending && !g_online_result_upload_blocked)
 	{
-		if (zlib_block_compress((byte const *)data, (dword)size_in_bytes,
+		if (zlib_block_compress(data, (dword)size_in_bytes,
 			(byte *)(g_upload_storage.buffer + (long)sizeof(s_upload_buffer_header)), &g_upload_storage.bytes_written,
 			g_upload_storage.capacity - (long)sizeof(s_upload_buffer_header), k_upload_compression_level))
 		{

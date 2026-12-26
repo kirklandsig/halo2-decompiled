@@ -9,11 +9,18 @@
 #include "unit_aim_target.h"
 #include "layout_checks.h"
 
+/* The offhand trigger sets bit 14 for vehicles. A biped also uses it to lower its weapon. */
+enum
+{
+	_input_offhand_trigger_14_bit = 14,
+	k_biped_lower_weapon = 1 << _input_offhand_trigger_14_bit
+};
+
 /* unit_apply_control_state accepts the hand slots only when the weapon set identifier matches
    the unit's current weapon selection version. NONE leaves a hand empty. */
 struct s_unit_control_input
 {
-	long stance_name; /* animation mode requested by the controller */
+	long stance_name; /* stance used to choose the animation mode */
 	short aiming_mode; /* _unit_aim_casual scales the unit's maximum aiming speed and acceleration */
 	union
 	{

@@ -23,25 +23,26 @@ enum
 	_second_zoom_level = 1
 };
 
-// This view of s_replication_observer starts just past player_index. Its forward vector is
-// the observer's aim_goal. The stride includes the next player's index.
+// This view of s_replication_observer starts just past player_index and reads zoom as signed.
+// The stride includes the next player's index.
 struct s_relevance_observer
 {
-	long entity_index;
+	long replication_entity_index;
 	point3f position;
-	vector3f forward;
+	vector3f aim_goal;
 	char desired_zoom_level;
 	byte unknown1d[7];
 };
 
 CHECK_SIZE(s_relevance_observer, 0x24);
 
+// The first entry skips the first player index in s_replication_observer_set.
 struct s_relevance_observers
 {
 	byte unknown00[0xc];
 	long count;
 	byte unknown10[4];
-	s_relevance_observer observers[1];
+	s_relevance_observer entries[1];
 };
 
 /* Keep this lookup inline. The identifier must still match the slot and the definition's
@@ -89,9 +90,9 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 	{
 		for (long j = 0; j < observers->count; j++)
 		{
-			s_relevance_observer const *observer = &observers->observers[j];
+			s_relevance_observer const *observer = &observers->entries[j];
 			long entity_index = entity_indices[i];
-			if (observer->entity_index == entity_index)
+			if (observer->replication_entity_index == entity_index)
 			{
 				relevance = 1.0f;
 				exact_match = true;
@@ -128,7 +129,7 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 							facing_relevance = g_network_configuration.second_zoom_relevance;
 							break;
 						}
-						if (dot3f(&observer->forward, &direction) >= threshold)
+						if (dot3f(&observer->aim_goal, &direction) >= threshold)
 							facing = true;
 					}
 				}
@@ -145,7 +146,7 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 	else
 		relevance = 0.0f;
 
-	// Any passing direction test counts, but the last zoom setting examined supplies the minimum
+	// Any passing direction test counts, but the last first or second zoom level tested supplies the minimum
 	// score, even if that particular direction failed the test.
 	if (facing && !(relevance > facing_relevance))
 		relevance = facing_relevance;
@@ -244,13 +245,13 @@ real simulation_position_get_relevance(s_relevance_observers const *observers, p
 	real result = 0.0f;
 	for (long index = 0; index < observers->count; ++index)
 	{
-		s_relevance_observer const *observer = &observers->observers[index];
+		s_relevance_observer const *observer = &observers->entries[index];
 		vector3f direction;
 		vector3d_from_points3d(&observer->position, position, &direction);
 		real distance = normalize3d(&direction);
 		if (distance < g_network_configuration.full_relevance_radius)
 			return 1.0f;
-		real facing = dot3f(&observer->forward, &direction);
+		real facing = dot3f(&observer->aim_goal, &direction);
 		if (facing > g_network_configuration.full_relevance_cosine)
 			return 1.0f;
 		if ((facing >= g_network_configuration.minimum_facing_cosine && distance < maximum_distance) ||

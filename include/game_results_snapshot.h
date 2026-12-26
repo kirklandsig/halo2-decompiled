@@ -38,7 +38,7 @@ struct s_counter_bits
 struct s_game_results_team_entry
 {
 	byte active;
-	byte standing;  /* 0 for first, 0xff for no standing */
+	byte standing;  /* 0 for first. s_match_rating_entry reads 0xff as signed NONE. */
 	short score;    /* current round score while playing, total score at the finish */
 	short matchmaking_level;
 	byte unknown06[2];

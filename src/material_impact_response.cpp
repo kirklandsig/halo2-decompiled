@@ -557,7 +557,7 @@ void material_effects_select_tags(
 /* Passing NONE as the source material limits the search to the supplied tag. */
 short g_surface_material_none = NONE;
 
-// Sounds and effects share a point 0.01 world units off the surface along its normal.
+// Positioned sounds and effects share a point 0.01 world units from the supplied point along the surface normal.
 // The impact direction pointer arrives as a long. The scale applies only to the sounds.
 // @retail 0x188180
 void material_effects_play(
@@ -577,7 +577,7 @@ void material_effects_play(
 	sound_tag_indices[_material_slot_hit_material] = NONE;
 	sound_tag_indices[_material_slot_secondary] = NONE;
 
-	// Choose tags at the contact point but start them just outside the surface.
+	// Choose tags at the supplied point but offset playback along the surface normal.
 	effect_point.x = surface_normal->i * k_material_effect_surface_offset + point->x;
 	effect_point.y = surface_normal->j * k_material_effect_surface_offset + point->y;
 	effect_point.z = surface_normal->k * k_material_effect_surface_offset + point->z;
@@ -596,7 +596,7 @@ void material_effects_play(
 		}
 	}
 
-	// All sound layers face out from the surface and start at rest.
+	// Sound layers played in the world face out from the surface and start at rest.
 	position.position = effect_point;
 	position.compressed_forward = vector3d_compress(surface_normal);
 	position.velocity = *g_real_math_zero_vector3d;

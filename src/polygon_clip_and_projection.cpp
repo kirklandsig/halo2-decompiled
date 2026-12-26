@@ -62,7 +62,8 @@ PRIVATE inline void plane_edge_crossing(point3f const *p0, point3f const *p1, re
 
 /* Clips a polygon against a plane and returns the number of points written, at most maximum_count.
    With keep_inside, vertices stay at signed distances greater than or equal to tolerance. Otherwise
-   they stay at distances strictly below -tolerance. Each crossing adds a point on the cut. */
+   they stay at distances strictly below -tolerance. Each crossing adds a point on the cut.
+   Use separate input and output arrays. */
 // @retail 0x11fc80
 long polygon_clip_to_plane(
 	plane3f const *plane,
@@ -242,6 +243,7 @@ real vector3f_normalize_or_default(vector3f *vector, vector3f const *fallback)
 
 // Finds the point on the plane whose two coordinates point3f_project_along_axis gives with the same axis and
 // side. The third coordinate is 0 when the plane runs almost along the axis.
+// Use separate input and output points.
 // @retail 0x120790
 inline real *plane_unproject_point(real const *plane, real const *point, short axis, byte side, real *out)
 {

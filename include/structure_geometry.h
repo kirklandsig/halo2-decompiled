@@ -106,7 +106,8 @@ struct s_level_cluster
 {
 	s_structure_section section;
 	real bounds[k_structure_axis_count][k_structure_bound_count];  /* the lowest and the highest x, y and z */
-	byte unknown6c[2];
+	char fog_sky_index;  /* NONE lets the visible sky supply fog. */
+	byte unknown6d;
 	char sky_index;  /* in the scenario, or NONE */
 	signed char fog_entry_index;  /* in the scenario, or NONE */
 	/* The plane fog, or NONE. fog_reference is a planar fog of the scenario that fills the whole cluster or, with
@@ -133,6 +134,7 @@ struct s_level_cluster
 	long instance_tree_code;  /* passed to c_havok_tree_shape */
 };
 CHECK_SIZE(s_level_cluster, 0xb0);
+CHECK_OFFSET(s_level_cluster, fog_sky_index, 0x6c);
 CHECK_OFFSET(s_level_cluster, sky_index, 0x6e);
 CHECK_OFFSET(s_level_cluster, weather_index, 0x76);
 CHECK_OFFSET(s_level_cluster, flags, 0x80);

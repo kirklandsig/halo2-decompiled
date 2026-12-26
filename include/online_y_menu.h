@@ -37,7 +37,8 @@ public:
 	long controller_index;
 };
 
-/* The friends tab reassigns rows when the number of friends changes. */
+/* The friends tab reassigns rows when the number of friends changes.
+   The s_friend with a zero account ID opens the gamertag keyboard. */
 class c_y_menu_friends_list : public c_y_menu_list
 {
 public:

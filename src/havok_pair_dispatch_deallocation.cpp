@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// The broad phase releases its pair listeners, simulation islands and listener tables
+// Pair listeners, simulation islands and listener tables return to the allocator
 // using the allocation size and tag for each kind of object.
 
 #include "physics_allocator.h"

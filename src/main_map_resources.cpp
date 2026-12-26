@@ -6,6 +6,7 @@
 #include "globals.h"
 #include "localized_string_table_records.h"
 #include "physical_memory_stages.h"
+#include "texture_cache_bitmaps.h"
 #include "online_tasks.h"
 #include "party_and_match_sessions.h"
 #include <string.h>
@@ -30,7 +31,6 @@ enum
 	_main_map_texture_cache_only = 5,
 
 	k_game_memory_stage_callback_count = 8,
-	k_texture_cache_initial_frame_index = 4,
 
 	_simulation_distributed_client = 4,
 	_simulation_distributed_authority = 5,
@@ -50,7 +50,7 @@ enum
 // Tracks the map heap and its caches. The unloaded state keeps a texture cache for the interface.
 long g_main_map_state;
 
-// A load that reuses the map heap also keeps its caches in main_map_activate_caches.
+// A load can reuse the map heap. main_map_activate_caches handles cache reuse separately.
 // @retail 0x18ec20
 void main_map_enter_loading_state(bool reuse_heap)
 {

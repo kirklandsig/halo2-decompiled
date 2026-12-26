@@ -10,13 +10,6 @@
 #include "layout_checks.h"
 #include "havok_shape_type_names.h"
 
-#ifndef k_havok_array_unowned_flag
-#define k_havok_array_unowned_flag 0x80000000
-#endif
-#ifndef k_havok_array_capacity_mask
-#define k_havok_array_capacity_mask 0x7fffffff
-#endif
-
 /* The dispatcher saves this warning switch with each registration. The copy constructor
    preserves the original code for passing the switch by value. */
 struct s_havok_agent_override_check
@@ -70,7 +63,6 @@ HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_registrations, s_havok_agent_registration);
    the handlers at the address passed to havok_agent_table_register_pair. */
 struct s_havok_agent_registration_list : s_havok_registrations
 {
-	enum { _havok_memory_tag_array = 0x12 };
 
 	s_havok_agent_registration_list()
 	{
@@ -86,7 +78,7 @@ struct s_havok_agent_registration_list : s_havok_registrations
 			s_havok_agent_registration *storage = data;
 			havok_allocator()->release(storage,
 				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_agent_registration),
-				_havok_memory_tag_array);
+				k_havok_array_block_tag);
 		}
 	}
 };
@@ -116,7 +108,7 @@ struct s_havok_alternate_type_list : s_havok_substitutions
 			havok_allocator()->release(data,
 				(capacity_and_flags & k_havok_array_capacity_mask) *
 					sizeof(s_havok_alternate_shape_type),
-				s_havok_agent_registration_list::_havok_memory_tag_array);
+				k_havok_array_block_tag);
 	}
 };
 

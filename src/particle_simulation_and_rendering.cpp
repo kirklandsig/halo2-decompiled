@@ -5,6 +5,7 @@
    emitters and an emitter has particles. A particle can have systems of its own, the child systems. */
 
 #include "tag_groups.h"
+#include "game_time_conversion.h"
 #include "shader_pass_records.h"
 #include "cluster_mask_storage.h"
 #include "render_view_storage.h"
@@ -66,16 +67,11 @@ enum
 	k_particle_emitter_limit = 0x100,
 	k_particle_location_limit = 0x100,
 	k_particle_initial_exhaustion_time = -1000,
-	k_seconds_per_minute = 60,
 	k_shader_constant_components = 4,
 	k_particle_first_pass = 0,
 	k_particle_first_material_variant = 0
 };
 
-#define k_datum_index_mask 0xffff
-#define k_datum_salt_shift 16
-#define k_bits_per_dword_shift 5
-#define k_bits_per_dword_mask 31
 #define k_fog_nearly_zero 0.0001f
 #define k_particle_sort_depth_unit 0.05f
 #define k_particle_tint_scale 0.5f
@@ -209,8 +205,7 @@ void __stdcall particle_system_on_material_draw(long tag_index, long context, lo
 	}
 }
 
-// Returns whether the system was last seen as part of the sky, where emitters and particles have the sky's
-// scale.
+// Returns whether the system uses the sky's scale. A child can inherit this from its parent.
 // @retail 0x173b90
 long particle_system_is_in_sky(s_particle_system_datum *particle_system)
 {
@@ -231,7 +226,8 @@ void particle_allocate_pools(void)
 		sizeof(s_particle_location_datum), 0, g_game_state_allocator);
 }
 
-// After a change of the loaded structure, finds the cluster of each system again from its first location.
+// After a change of the loaded structure, finds the cluster from the first location of each system still
+// in the old structure. Children inherit the new location.
 // @retail 0x173ee0
 void particle_systems_update_locations(void)
 {
@@ -285,6 +281,7 @@ void particle_systems_update_locations(void)
 }
 
 // Deletes a system with its particles and child systems and gives back its slot in the effect.
+// The caller unlinks the system first.
 // @retail 0x174180
 void __stdcall particle_system_destroy_tree(long particle_system_index)
 {
@@ -318,7 +315,7 @@ PRIVATE __forceinline long particle_system_find_used_slot(s_record_pool *system_
 			dword const *bits = system_pool->bitmap;
 			do
 			{
-				if (bits[index >> k_bits_per_dword_shift] & (1 << (index & k_bits_per_dword_mask)))
+				if (bits[index >> k_bit_vector_dword_shift] & (1 << (index & k_bit_vector_dword_mask)))
 					return index;
 				++index;
 			} while (index < high_water_index);
@@ -348,7 +345,7 @@ void __stdcall particle_systems_advance_roots(real dt)
 
 		iterator.current = (s_particle_system_datum *)(iterator.cursor.data->data + iterator.cursor.data->size * index);
 		s_particle_system_datum *particle_system = iterator.current;
-		iterator.cursor.datum_index = (particle_system->salt << k_datum_salt_shift) | index;
+		iterator.cursor.datum_index = (particle_system->salt << k_record_pool_salt_shift) | index;
 		iterator.cursor.index = index;
 
 		if (particle_system->parent_particle_index == NONE && !particle_system_advance_tree(particle_system, dt))
@@ -368,7 +365,7 @@ void __stdcall particle_systems_advance_roots(real dt)
 void particle_system_link(s_particle_system_datum *particle_system, long *first_index, long *last_index)
 {
 	s_record_pool *system_pool = g_particle_system_pool;
-	long particle_system_index = ((dword)particle_system->salt << k_datum_salt_shift) |
+	long particle_system_index = ((dword)particle_system->salt << k_record_pool_salt_shift) |
 		(particle_system - (s_particle_system_datum *)system_pool->data);
 
 	particle_system->next_index = NONE;
@@ -379,7 +376,7 @@ void particle_system_link(s_particle_system_datum *particle_system, long *first_
 		s_particle_system_datum *last = DATUM(system_pool, s_particle_system_datum, *last_index);
 
 		last->next_index = particle_system_index;
-		particle_system->previous_index = ((dword)last->salt << k_datum_salt_shift) |
+		particle_system->previous_index = ((dword)last->salt << k_record_pool_salt_shift) |
 			(last - (s_particle_system_datum *)system_pool->data);
 		*last_index = particle_system_index;
 	}
@@ -395,7 +392,7 @@ void particle_system_unlink(s_particle_system_datum *particle_system, long *firs
 {
 	s_record_pool *system_pool = g_particle_system_pool;
 	s_particle_system_datum *elements = (s_particle_system_datum *)system_pool->data;
-	long particle_system_index = (particle_system - elements) | (particle_system->salt << k_datum_salt_shift);
+	long particle_system_index = (particle_system - elements) | (particle_system->salt << k_record_pool_salt_shift);
 
 	if (particle_system->next_index != NONE)
 		DATUM(system_pool, s_particle_system_datum, particle_system->next_index)->previous_index = particle_system->previous_index;
@@ -439,7 +436,7 @@ long particle_system_count_particles(s_particle_system_datum *particle_system)
 
 		do
 		{
-			s_particle_location_datum *location = &locations[location_index & k_datum_index_mask];
+			s_particle_location_datum *location = &locations[location_index & k_record_pool_index_mask];
 
 			count += particle_location_count_particles(location);
 			location_index = location->next_index;
@@ -484,8 +481,8 @@ void __stdcall particle_evaluate_inputs(dword mask, s_particle_system_datum *sys
 	}
 }
 
-// Calls the callback for each particle at a location, with its position and velocity in the world, its scale
-// and its color. Particles that are kept in the space of their emitter are moved to the world first.
+// Calls the callback for each particle at a location, with its position and velocity in the world and the
+// emitter's scale and color. Particles kept in the space of their emitter are moved to the world first.
 // @retail 0x175610
 void particle_location_visit_particles(s_particle_input_cache *cache, s_particle_system_datum *system,
 	s_particle_location_datum *location, t_particle_draw_callback callback, void *context)
@@ -635,7 +632,7 @@ void __stdcall particle_system_emit_particle(s_particle_system_datum *system, po
 
 // Only systems defined by an effect take an event slot, but any system with an effect needs a free slot.
 // Creation returns NONE if no slot is available, the definition is disabled or has no emitters, the particle tag is
-// missing or unsupported, or the system pool is full.
+// missing or unsupported, or the system pool is full. Looking up the tag redirects the shared particle interface.
 // @retail 0x173fd0
 long particle_system_create(s_effect_particle_system_definition *definition, long effect_index, long source_tag_index,
 	short definition_index, long event_index)
@@ -727,8 +724,8 @@ s_effect_particle_system_definition *s_particle_system_datum::particle_system_lo
 }
 
 // Emits from the location that spawn points at, or from a new one, and moves spawn on to the next location.
-// spawn->step_seconds is the length of the step and spawn->elapsed_seconds the time before it, both in seconds. for_first_person
-// says that the matrix is relative to the first person view.
+// spawn->step_seconds is the length of the step and spawn->elapsed_seconds the time before it, both in seconds.
+// for_first_person marks a first person weapon location even when the matrix is in world space.
 // @retail 0x175270
 void particle_system_emit_at_transform(s_particle_system_datum *particle_system, s_particle_system_spawn *spawn,
 	transform4x3f const *matrix, bool for_first_person)
@@ -876,7 +873,7 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 			matrix.position = particle->position;
 			matrix.scale = 1.0f;
 
-			// Recover the age at the start of the step and emit at the particle's current position.
+			// Back up one step from the particle's current age and emit at its current position.
 			dword color = particle_system->color;
 			s_particle_system_spawn spawn;
 			spawn.elapsed_seconds = particle->normalized_age / particle->inverse_lifetime - dt;
@@ -952,12 +949,12 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 				camera.up = g_render_view_storage.camera.up;
 			}
 
-			// Draw only locations that belong to this pass.
+			// Only locations that belong to this pass can queue a draw.
 			while (index != NONE)
 			{
 				request.location = DATUM(g_particle_location_pool, s_particle_location_datum, index);
-				bool uses_view_transform = request.location->uses_view_transform != 0;
-				if (view_pass == uses_view_transform)
+				bool first_person_location = request.location->uses_view_transform != 0;
+				if (view_pass == first_person_location)
 				{
 					// Camera-relative locations bypass the visibility tests.
 					bool draw = true;
@@ -975,8 +972,8 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 						long cluster = system->location.cluster_index;
 						bool in_sky = cluster_is_in_current_sky(cluster) ||
 							(bool)(((dword)PARTICLE_SYSTEM_FLAGS(system) >> _particle_system_in_sky_bit) & 1);
-						bool cluster_in_view = (g_visibility_camera_query.flags[cluster >> k_bits_per_dword_shift] &
-							(1 << (cluster & k_bits_per_dword_mask))) != 0;
+						bool cluster_in_view = (g_visibility_camera_query.flags[cluster >> k_bit_vector_dword_shift] &
+							(1 << (cluster & k_bit_vector_dword_mask))) != 0;
 						if (force_visible || TEST_FIELD_BIT(definition->ignores_cluster_visibility) || cluster_in_view || in_sky)
 						{
 							// Test the bounds against the cluster frustum or the main camera.
@@ -1110,7 +1107,7 @@ void __stdcall particle_systems_queue_for_view(bool view_pass)
 			if (draw)
 				particle_system_queue_tree(index, viewer_weapon, camera_relative, false);
 		}
-		long next_index = index == NONE ? 0 : (index & k_datum_index_mask) + 1;
+		long next_index = index == NONE ? 0 : (index & k_record_pool_index_mask) + 1;
 		systems = g_particle_system_pool;
 		index = data_datum_index(systems, record_pool_get_next_used_index(systems, next_index));
 	}
@@ -1125,7 +1122,7 @@ struct s_particle_system_tag_flags
 	byte : 5;
 };
 
-// Tells whether an emitter makes no new particles while earlier ones are still alive.
+// Tells whether an emitter accrues new particles only while its particle list is empty.
 // @retail 0x173b80
 long particle_definition_emits_only_when_empty(s_effect_particle_system_definition *definition)
 {

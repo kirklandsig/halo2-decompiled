@@ -37,7 +37,6 @@ enum
 	// This view includes the spare entry before the hash table.
 	k_path_search_heap_capacity = 1025,
 	k_path_hash_table_size = 4096,
-	k_path_location_maximum_entries = 3,
 	k_path_reconstructed_maximum_steps = 40,
 	k_path_maximum_collected_links = 10,
 	k_path_maximum_outgoing_links = 64,
@@ -161,6 +160,7 @@ struct s_path_lookup_view
 	short hash_table[k_path_hash_table_size];
 };
 
+CHECK_OFFSET(s_path_search_state, last_node_heap_index, 0x110ac);
 CHECK_OFFSET(s_path_lookup_view, heap_count, offsetof(s_path_search_state, heap_count));
 CHECK_OFFSET(s_path_lookup_view, hash_table, 0x120b6);
 
@@ -174,13 +174,13 @@ struct s_path_location_entry_view
 
 CHECK_SIZE(s_path_location_entry_view, sizeof(s_path_link_target));
 
-/* Each set bit excludes its saved link. The bit after the last link lets avoidance retry
+/* Each set link bit excludes its saved link. The bit after the last link lets avoidance retry
    without destructible obstacles in the blocking group. */
 struct s_path_location_view
 {
 	short exclusion_mask;
 	short entry_count;
-	s_path_location_entry_view entries[k_path_location_maximum_entries];
+	s_path_location_entry_view entries[k_path_saved_link_count];
 };
 
 CHECK_SIZE(s_path_location_view, sizeof(s_path_location));
@@ -227,46 +227,7 @@ struct s_path_edge_view
 	word nodes[2];
 };
 
-// The four words after next depend on the move. For an ordinary edge the
-// first two form the single index in s_pathfinding_surface.
-struct s_path_surface_link_view
-{
-	short type;
-	short next;
-	union
-	{
-		word edge_index_words[2];
-		struct
-		{
-			word takeoff_start_vertex_index;
-			word takeoff_end_vertex_index;
-			word landing_start_vertex_index;
-			word landing_end_vertex_index;
-		};
-		struct
-		{
-			word destination_sector;
-			word first_vertex;
-			word second_vertex;
-			union
-			{
-				word vertical_mode;
-				word climb_direction_vertex;
-			};
-		};
-	};
-	byte transition_flags;
-	signed char jump_type_mask;
-	word destination_node_index;
-	short source_output_index;
-	short destination_output_index;
-};
-
-CHECK_OFFSET(s_path_surface_link_view, edge_index_words, offsetof(s_pathfinding_surface, index));
-CHECK_SIZE(s_path_surface_link_view, sizeof(s_pathfinding_surface));
-CHECK_OFFSET(s_path_surface_link_view, vertical_mode, offsetof(s_pathfinding_surface, vertical_mode));
-
-/* This view of s_pathfinding_data uses the edge and surface layouts above. */
+/* This view of s_pathfinding_data uses the edge above and the surface in path_transitions.h. */
 struct s_path_links_data_view
 {
 	long node_count;
@@ -399,7 +360,8 @@ PRIVATE bool path_find_approach_point(s_path_search_state *state, s_path_node_po
 }
 
 // Estimates the route length to the target in node_index.
-// Optional outputs receive the minimum sampled attractor distance (zero without an attractor) and direction.
+// Optional outputs receive the minimum attractor distance sampled inside its radius or on the final segment
+// (zero without an attractor) and direction.
 // A missing sector gives false, FLT_MAX for both distances and a zero direction.
 // @retail 0x270750
 bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target const *target,
@@ -414,7 +376,7 @@ bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target 
 	short index = path_find_search_node(state, node_index);
 	if (index != NONE)
 	{
-		// Compute total route length and minimum attractor distance along the final segment.
+		// Include the final segment in the route length and minimum attractor distance.
 		s_path_node_key_view *node = &lookup->nodes[index];
 		real path_distance = path_point_distance(&node->entry_point, target) + node->path_distance;
 		real closest_distance;
@@ -488,7 +450,7 @@ bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target 
 
 // Follows parents back from the goal, collecting links for later exclusions and filling steps in route
 // order. Returns the step count and marks the route incomplete if it exceeds the step limit or is cut
-// after the first edge crossing more than 40 units from the start.
+// after the first edge crossing more than 40 units from the start. Transitions can change the search nodes.
 // @retail 0x270d90
 PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,
@@ -698,7 +660,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 		}
 		if (index != NONE)
 		{
-			// Smooth the full route before fitting it into the actor's four steps.
+			// Smooth the reconstructed route into at most four steps.
 			s_actor_point_entry reconstructed_route[k_path_reconstructed_maximum_steps],
 				simplified_route[k_actor_path_step_count], final_steps[k_actor_path_step_count];
 			s_path_location_entry_view links[k_path_maximum_collected_links];
@@ -758,7 +720,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 				if (link_count > 2)
 					location->entries[2] = links[link_count / 2];
 				location->entry_count = link_count < 0 ? 0 :
-					link_count > k_path_location_maximum_entries ? k_path_location_maximum_entries : link_count;
+					link_count > k_path_saved_link_count ? k_path_saved_link_count : link_count;
 			}
 
 			// A partial route keeps its original goal. A complete one ends at its last step.
@@ -1026,7 +988,7 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 			}
 		}
 
-		// Reject immediate returns and sectors this actor cannot cross.
+		// Reject immediate returns unless entry positions matter, and sectors this actor cannot cross.
 		short count = path_collect_outgoing_links((s_pathfinding_data *)state->pathfinding, node, links, state);
 		for (short i = 0; i < count; ++i)
 		{
@@ -1074,8 +1036,9 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 			vector3f_add_scaled((vector3f const *)&link->point.point, &link->vector, 0.5f, (vector3f *)&point.point);
 			point.output_index = link->point.output_index;
 
-			// With a goal and a link longer than both four units and the diameter, project the
-			// goal onto the link, leaving a radius at each end. Otherwise use the midpoint.
+			// With a goal and a link longer than both four units and the diameter, project the world
+			// direction to the goal onto the stored link vector, leaving a radius at each end.
+			// Otherwise use the midpoint.
 			if (destination->destination_valid && length_squared > k_link_projection_minimum_length_squared &&
 				length_squared > (radius * 2.0f) * (radius * 2.0f))
 			{
@@ -1293,12 +1256,13 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 				case _path_surface_jump:
 				case _path_surface_perch_jump:
 				{
+					// As in the original, the unsigned vertex indices never compare equal to NONE.
 					if ((long)surface->takeoff_start_vertex_index == NONE || (long)surface->takeoff_end_vertex_index == NONE ||
 						(long)surface->landing_start_vertex_index == NONE || (long)surface->landing_end_vertex_index == NONE)
 					{
 						break;
 					}
-					// At least one permitted jump height must match the surface.
+					// Unless the actor ignores the jump mask, at least one permitted jump height must match the surface.
 					if (!state->settings.ignores_jump_mask &&
 						(state->settings.jump_type_mask & surface->jump_type_mask) <= 0)
 					{
@@ -1323,7 +1287,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 						}
 					}
 
-					// For a jump between different frames, test the endpoints in world space.
+					// For a jump between different frames, test the endpoints in world space unless the surface skips the test.
 					if (!(surface->transition_flags & k_skip_jump_feasibility_flag) &&
 						surface->source_output_index != surface->destination_output_index)
 					{
@@ -1552,7 +1516,7 @@ static inline real squared_length_kij(vector3f const *vector)
 
 // The attractor adds its full weight at the center, falling to zero at its radius.
 // distance_out gets the distance, or FLT_MAX at or beyond the radius. The projection has the same
-// reversed sign as in path_attractor_sample_segment.
+// reversed sign as in path_attractor_sample_segment. The end is treated as a world point.
 // @retail 0x272810
 PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path_node_position const *start,
 	point3f const *end, real *distance_out)

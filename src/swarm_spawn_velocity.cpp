@@ -12,8 +12,7 @@
 #include "object_attachment.h"
 #include "simulation_entity_create.h"
 #include "object_memory_and_update.h"
-
-#define k_minimum_wake_speed_squared 0.0001f
+#include "object_velocity_change.h"
 
 // Turns a direction by the rotation of a matrix, without its scale. Keep the sum in up, left, forward order to match the original's code.
 __forceinline void swarm_rotate_launch_direction(transform4x3f const *matrix, vector3f const *direction, vector3f *result)
@@ -51,11 +50,11 @@ void swarm_launch_spawned_creature(short slot_index, long object_index)
 	object_store_velocities(object_index, &velocity, NULL, false);
 	havok_object_set_velocity(object_index, &velocity, NULL, true);
 
-	// Wake the object and its parents when the launch speed exceeds 0.01.
+	// Above 0.01, wake the object and, if it was asleep, its parents.
 	real speed_squared = velocity.k * velocity.k;
 	speed_squared += velocity.j * velocity.j;
 	speed_squared += velocity.i * velocity.i;
-	if (speed_squared > k_minimum_wake_speed_squared)
+	if (speed_squared > k_object_wake_speed_squared)
 	{
 		object_set_physics_at_rest(object_index, false);
 		object_wake_with_parents(object_index);

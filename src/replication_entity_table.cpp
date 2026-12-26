@@ -19,12 +19,13 @@ long replication_table_get_chain(s_replication_entity_table *entities, long hand
 	for (count = 0; handle != NONE; count++)
 	{
 		handles[count] = handle;
-		handle = entities->slots[HANDLE_INDEX(handle)].next_entity_index;
+		handle = entities->slots[HANDLE_INDEX(handle)].next_entity_handle;
 	}
 	return count;
 }
 
-// Copies the whole chain containing the handle and returns its length, or zero if no chain matches.
+// Copies the whole chain containing the handle and returns its length. A miss returns zero
+// but leaves the last chain examined in handles.
 // @retail 0x89d50
 long replication_table_find_in_chains(s_replication_entity_table *entities, long *handles, long handle)
 {
@@ -85,7 +86,7 @@ long replication_table_allocate(s_replication_entity_table *entities)
 long replication_table_create(s_replication_entity_table *entities, long slot_index)
 {
 	entities->slots[slot_index].flags |= _replication_slot_locally_owned_flag;
-	entities->slots[slot_index].next_entity_index = NONE;
+	entities->slots[slot_index].next_entity_handle = NONE;
 	byte sequence = (entities->slots[slot_index].sequence + 1) % k_entity_salt_count;
 	entities->slots[slot_index].sequence = sequence;
 	long handle = (sequence << k_entity_salt_shift) | slot_index;
@@ -123,7 +124,7 @@ bool replication_table_create_chain(s_replication_entity_table *entities, long c
 			slot->flags |= _replication_slot_chain_head_flag;
 		else
 			slot->flags |= _replication_slot_chain_member_flag;
-		slot->next_entity_index = i + 1 < count ? handles[i + 1] : NONE;
+		slot->next_entity_handle = i + 1 < count ? handles[i + 1] : NONE;
 	}
 finish_chain:
 	return result;
@@ -151,7 +152,7 @@ void replication_table_release_chain(s_replication_entity_table *entities, long 
 	{
 		s_replication_entity_slot *slot = &entities->slots[HANDLE_INDEX(handles[i])];
 		slot->flags &= (byte)~(_replication_slot_chain_head_flag | _replication_slot_chain_member_flag);
-		slot->next_entity_index = NONE;
+		slot->next_entity_handle = NONE;
 	}
 	for (i = count - 1; i >= 0; i--)
 		replication_table_release(entities, handles[i]);
@@ -186,8 +187,8 @@ void replication_table_initialize(s_replication_entity_table *entities)
 	entities->next_free = 0;
 }
 
-/* Queues deletion on every attached channel. The owner can release the slot immediately
-   if no channel needs to send the deletion. */
+/* Removes the entity from the game and queues deletion on every attached channel.
+   Frees the slot immediately if no channel needs to send the deletion. */
 // @retail 0x89500
 void replication_table_queue_deletion(s_replication_entity_table *entities, long handle)
 {
@@ -209,7 +210,8 @@ void replication_table_queue_deletion(s_replication_entity_table *entities, long
 	}
 }
 
-/* Queues deletions from tail to head. An empty head mask lets the whole chain be released at once. */
+/* Removes the chain from the game and queues deletions from tail to head.
+   An empty head mask lets the whole chain be released at once. */
 // @retail 0x89570
 void replication_table_queue_deletion_chain(s_replication_entity_table *entities, long handle)
 {
@@ -290,7 +292,7 @@ void replication_table_take_ownership(s_replication_entity_table *entities)
 				// Collect the whole chain before a rejected member can trigger deletion.
 				long count = 0;
 				for (long current = handle; current != NONE;
-					current = entities->slots[HANDLE_INDEX(current)].next_entity_index)
+					current = entities->slots[HANDLE_INDEX(current)].next_entity_handle)
 					handles[count++] = current;
 				for (long j = 0; j < count; j++)
 				{
@@ -319,11 +321,11 @@ void replication_table_take_ownership(s_replication_entity_table *entities)
 		if (slot->flags & _replication_slot_used_flag)
 		{
 			slot->sequence = (slot->sequence + 1) % k_entity_salt_count;
-			long next_handle = slot->next_entity_index;
+			long next_handle = slot->next_entity_handle;
 			if (next_handle != NONE)
 			{
 				byte sequence = ((long)((dword)next_handle >> k_entity_salt_shift) + 1) % k_entity_salt_count;
-				slot->next_entity_index = (sequence << k_entity_salt_shift) | HANDLE_INDEX(next_handle);
+				slot->next_entity_handle = (sequence << k_entity_salt_shift) | HANDLE_INDEX(next_handle);
 			}
 		}
 	}
@@ -352,7 +354,7 @@ void replication_table_attach_sender(s_replication_entity_table *entities, long 
 	}
 }
 
-/* Installs all links in the received chain before notifying the owner about individual members. */
+/* Installs all links in the received chain before the owner takes over each member's payloads. */
 // @retail 0x89950
 void replication_table_add_chain(s_replication_entity_table *entities, long count, const long *handles,
 	const long *handler_indices, const long *update_masks,
@@ -372,7 +374,7 @@ void replication_table_add_chain(s_replication_entity_table *entities, long coun
 			slot->flags |= _replication_slot_chain_head_flag;
 		else
 			slot->flags |= _replication_slot_chain_member_flag;
-		slot->next_entity_index = i + 1 < count ? handles[i + 1] : NONE;
+		slot->next_entity_handle = i + 1 < count ? handles[i + 1] : NONE;
 	}
 	for (i = 0; i < count; i++)
 		entities->owner->create(handles[i], handler_indices[i], update_masks[i], k_items_per_creation, &creations[i]);

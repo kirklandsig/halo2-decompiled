@@ -104,13 +104,38 @@ struct s_saved_game_builtin_file
 };
 CHECK_SIZE(s_saved_game_builtin_file, 0x1e4);
 
-/* The disk scan fills the cache in directory order. Only recognized saves take a slot. */
+/* The disk scan fills the cache in directory order. It uses plain entries where
+   s_location_storage_table constructs each location. */
 struct s_saved_game_location_table
 {
 	long count;
 	s_saved_game_file_location entries[k_saved_game_location_count];
+
+	bool full() const { return count == k_saved_game_location_count; }
+	long new_index() { return count++; }
+	s_saved_game_file_location *get(long index) { return &entries[index]; }
 };
 CHECK_SIZE(s_saved_game_location_table, 0x40004);
+
+// The constructor in saved_game_catalog.cpp clears the directory and display names.
+class c_location_record : public s_saved_game_file_location
+{
+public:
+	c_location_record();
+};
+
+/* Allocation and catalog insertion use this view of s_saved_game_location_table so the
+   cache can construct the entries and the catalog can assign a complete c_location_record. */
+struct s_location_storage_table
+{
+	__forceinline s_location_storage_table() : count(0)
+	{
+	}
+
+	long count;
+	c_location_record entries[k_saved_game_location_count];
+};
+CHECK_SIZE(s_location_storage_table, sizeof(s_saved_game_location_table));
 
 /* The iterator walks one device. The caller advances the index after copying each location. */
 struct s_saved_game_location_iterator
@@ -138,7 +163,7 @@ CHECK_OFFSET(s_saved_game_storage_cache, copy_buffer, 0x4bf00);
 struct s_saved_game_cached_profile
 {
 	void *file_index;  /* packed file index stored here as a pointer */
-	byte location[sizeof(s_saved_game_file_location)];  /* directory saved when the cache is released */
+	s_saved_game_file_location location;  /* directory saved when the cache is released */
 };
 
 /* Storage keeps one entry per signed-in profile. Removing one moves the last entry into its place. */

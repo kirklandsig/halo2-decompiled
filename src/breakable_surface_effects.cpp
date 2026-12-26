@@ -198,7 +198,7 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 		}
 		while (edge_index != collision_surface->first_edge_index);
 
-		// Center the first grid on the projected hit. Neighboring faces start at a vertex.
+		// Set the first grid's origin at the projected hit. Neighboring faces start at a vertex.
 		point3f origin;
 		if (surface == surface_index)
 			point_offset_along_vector(&event->origin, &plane.n, 0.0f - plane_distance_to_point(&plane, &event->origin), &origin);

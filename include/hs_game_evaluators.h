@@ -7,13 +7,15 @@
 
 #include "base_definitions.h"
 #include "hs.h"
+#include "layout_checks.h"
 
 enum { k_object_camera_long_count = 12 };
 
 struct s_bloom_overrides;
 struct s_new_hud_globals;
 
-/* Scripts can switch lights over time or disable their rendering separately. */
+/* Scripts can switch lights over time or disable their rendering separately.
+   While is_switched_on is set, the end of the grace period alone cannot turn off a flashlight. */
 struct s_light_globals
 {
 	bool is_switched_on;
@@ -22,16 +24,20 @@ struct s_light_globals
 	bool is_rendering_enabled;
 };
 
+/* The last field of a fade record marks it as written. */
+#define k_fade_record_marker 0xdeadbeef
+
 /* Each change to the weather fade updates the copy in g_weather_fade_record when one is present. */
 struct s_fade_record
 {
-	long state;
+	long stopped;
 	real current;
 	real target;
-	long next_state;
+	long fade_mode;
 	real rate;
 	dword marker;
 };
+CHECK_SIZE(s_fade_record, 0x18);
 
 /* Omitted sound gains default to zero decibels. */
 extern long const g_sound_source_default_gain;

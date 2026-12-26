@@ -32,6 +32,7 @@ public:
 
 // Shifts the endpoints opposite to the requested origin change and returns the actual origin shift.
 // The upper offset stays one quantized step above the lower offset on each axis.
+// Each clamp appends an owner or tagged cell offset to context.
 // @retail 0x2e0120
 void c_havok_sweep_origin_view::havok_sweep_move_origin(__m128 const *direction, __m128 *out, void *context)
 {

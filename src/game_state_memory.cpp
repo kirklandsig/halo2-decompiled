@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The memory of the game state: one block with everything that a checkpoint has to bring back. The parts of the
    game take their pieces of it at startup, in a fixed order. It is saved here as a checkpoint or to a profile, and
-   loaded again from the last checkpoint, a profile or a core file. */
+   loaded again from the selected checkpoint, a profile or a core file. */
 
 #include "base_definitions.h"
 #include "counters_storage.h"
@@ -271,8 +271,8 @@ bool game_state_core_read(char const *name, void *buffer, dword size)
 	return result;
 }
 
-// Goes back to the last checkpoint, or asks for the level to start again when there is none that fits the
-// running game. Cinematic music survives only when both sound flags are set.
+// Goes back to the selected checkpoint, or asks for the level to start again if that checkpoint is unavailable
+// or does not fit the running game. Cinematic music survives only when both sound flags are set.
 // @retail 0x123f60
 void game_state_restore_last_save(dword revert_flags)
 {
@@ -288,7 +288,7 @@ void game_state_restore_last_save(dword revert_flags)
 			saved_header = game_state_globals.saved_headers[game_state_globals.slot];
 			if (game_state_header_fits_build(&saved_header))
 			{
-				/* a loaded game goes on without the network */
+				/* mark both headers as local without disconnecting the game */
 				((s_game_options *)saved_header.session_options)->simulation_mode = _simulation_local;
 				((s_game_options *)game_state_globals.arena->session_options)->simulation_mode = _simulation_local;
 				if (g_current_game && g_current_game->is_running &&
@@ -328,8 +328,9 @@ void game_state_restore_last_save(dword revert_flags)
 	main_globals.reset_map = true;
 }
 
-// If the profile header fits the running game, reads the state and saves a checkpoint even if the full
-// read fails. The game goes on without the network, and the players go to the current controllers and profiles.
+// A compatible profile header resets the network session before the running game is checked.
+// If the game fits, reads the state and saves a checkpoint even if the full read fails.
+// The players go to the current controllers and profiles.
 // @retail 0x1240b0
 void game_state_load_from_profile(long profile_index)
 {
@@ -355,8 +356,9 @@ void game_state_load_from_profile(long profile_index)
 	}
 }
 
-// Starts the core's game if necessary. Only that path requests the main menu if startup, the BSP change
-// or the header comparison fails. Once the headers match, the load callbacks run even if the full read fails.
+// A compatible core header resets the network session. Starts the core's game if necessary.
+// Only that path requests the main menu if startup, the BSP change or the header comparison fails.
+// Once the headers match, the load callbacks run even if the full read fails.
 // @retail 0x124380
 void game_state_restore_from_core_file(char const *name)
 {

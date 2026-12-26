@@ -232,7 +232,7 @@ bool player_slot_profile_in_use(long profile_index)
 		s_player_slot_view *slot = &player_slots()[index];
 		if (slot->flags & _player_slot_flag_signed_in)
 		{
-			result = !TEST_FIELD_BIT(slot->profile_index_flag) && slot->profile_index == profile_index;
+			result = !TEST_FIELD_BIT(slot->is_builtin_profile) && slot->profile_index == profile_index;
 		}
 	}
 	return result;
@@ -342,7 +342,7 @@ void __stdcall player_slot_set_profile(long index, s_player_profile_settings *se
 	voice_set_port_state(index, settings->voice_through_tv);
 }
 
-/* A storage update can change file indices, so each signed-in profile needs a fresh lookup. */
+/* A storage update can change file indices, so refresh signed-in profiles that have a file index. */
 // @retail 0x18f5e3
 void player_slots_refresh_profile_indices()
 {
@@ -367,6 +367,7 @@ void player_slots_refresh_profile_indices()
 // @retail 0x18f58c
 void player_slots_initialize()
 {
+	// This clears both NONE indices in each pending sign-in, as in the original.
 	memset(g_player_slots, 0, (long)sizeof(s_player_slots_storage));
 	long index = 0;
 	do

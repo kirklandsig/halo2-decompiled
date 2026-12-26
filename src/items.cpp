@@ -177,14 +177,14 @@ CHECK_OFFSET(s_item_object, motion_state_flags, 0xc1);
 CHECK_OFFSET(s_item_object, node_orientations_offset, 0x112);
 
 /* A surface belongs to the level itself when instance_index is NONE. For a breakable surface,
-   breakable_surface_index selects the bit that tells whether the surface is still intact. */
+   breakable_index selects the bit that tells whether the surface is still intact. */
 struct s_item_surface
 {
 	short bsp_index;
 	short instance_index;
 	short surface_index;
 	byte surface_flags;
-	byte breakable_surface_index;
+	byte breakable_index;
 };
 
 /* The contact point stays in the supporting node's coordinates so the item can follow the node. */
@@ -401,7 +401,7 @@ void __stdcall item_on_structure_loaded(long item_index)
 			item->item.rest.surface.instance_index = collision.geometry_instance_index;
 			item->item.rest.surface.surface_index = collision.surface_index;
 			item->item.rest.surface.surface_flags = collision.surface_flags;
-			item->item.rest.surface.breakable_surface_index = collision.breakable_index;
+			item->item.rest.surface.breakable_index = collision.breakable_index;
 		}
 		else
 		{
@@ -414,7 +414,7 @@ void item_update_scale(long item_index);
 
 // New items start without a carrier or spin. Their age starts at the current game tick.
 // @retail 0x10b2c0
-bool __stdcall item_create(long item_index, long placement, long failed)
+bool __stdcall item_create(long item_index, long placement, long out_of_memory_address)
 {
 	s_item *item = ITEM_GET(item_index);
 
@@ -546,7 +546,7 @@ void item_update_held_by_player(long item_index)
 		game_engine_update_objective_holder(item_index);
 }
 
-// Countdown delays use the deterministic seed so every machine draws the same interval.
+// Countdown delays use the deterministic seed so machines in sync draw the same interval.
 inline real item_real_random_range(real lower, real upper)
 {
 	dword *seed = &g_random_seeds->deterministic_seed;
@@ -583,6 +583,7 @@ struct s_item_object_globals
 };
 
 // Taking out a stowed item requests its resources and restores its links to clusters and lights.
+// Rejoining an inactive cluster can mark the item for deletion.
 // @retail 0x10cdf0
 void item_take_out_of_inventory(long object_index)
 {
@@ -817,8 +818,8 @@ void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_e
 	item_update_spin(item_index);
 }
 
-// Unlike the support trace above, this view of collision_result.h starts the material at NONE
-// and reads all 32 bits of the geometry instance and surface indices.
+// Like the support trace above, this view of collision_result.h starts the material at NONE
+// but reads all 32 bits of the geometry instance and surface indices.
 struct s_item_impact
 {
 	long type;
@@ -838,14 +839,14 @@ struct s_item_impact
 	long surface_index;
 	byte unknown54[4];
 	byte surface_flags;
-	byte breakable_surface_index;
+	byte breakable_index;
 	byte unknown5a[2];
 };
 
 CHECK_SIZE(s_item_impact, 0x5c);
 CHECK_OFFSET(s_item_impact, material_type, 0x24);
 CHECK_OFFSET(s_item_impact, normal, 0x28);
-CHECK_OFFSET(s_item_impact, breakable_surface_index, 0x59);
+CHECK_OFFSET(s_item_impact, breakable_index, 0x59);
 
 // Impact sounds reach full volume at 3 world units per second.
 // When two objects collide, the smaller impact sound size selects the material effect.
@@ -945,7 +946,7 @@ void item_set_owner_unit(long object_index, long owner_index)
 		item->object.location.bsp_index = g_scenario_loaded_structure;
 		item_update_scale(object_index);
 		simulation_object_release_entity(object_index);
-		// Weapon pickup also selects animations and can change the objective holder.
+		// Weapon pickup also requests animation resources and can change the objective holder.
 		byte type = ITEM_TYPE(object_index);
 		if ((1 << type) & k_object_weapon_flag)
 		{
@@ -971,7 +972,7 @@ void item_set_owner_unit(long object_index, long owner_index)
 			object_garbage_update(object_index, add_to_cleanup,
 				real_to_long((real)g_game_time_globals->ticks_per_second * k_campaign_drop_seconds));
 		}
-		// A drop starts a new lifetime for the loose item and restores its simulation entity.
+		// A drop starts a new lifetime for the loose item and requests a new simulation entity.
 		headers = objects->data;
 		s_item *current = ITEM_FROM_HEADERS(headers, object_index);
 		current->item.creation_time = g_game_time_globals->game_time;
@@ -1188,7 +1189,7 @@ void __stdcall item_update_motion(long object_index)
 						item->item.rest.surface.instance_index = (short)collision.geometry_instance_index;
 						item->item.rest.surface.surface_index = (short)collision.surface_index;
 						item->item.rest.surface.surface_flags = collision.surface_flags;
-						item->item.rest.surface.breakable_surface_index = collision.breakable_surface_index;
+						item->item.rest.surface.breakable_index = collision.breakable_index;
 						break;
 					case _collision_hit_object:
 						{
@@ -1310,9 +1311,9 @@ void __stdcall item_update_motion(long object_index)
 	}
 }
 
-/* Each tick checks the support under a resting item, damps its spin and advances the detonation
-   timer. If the support breaks or disappears, gravity can start the item falling again.
-   A true result keeps the item awake. */
+/* In the level's clusters each tick checks the support under a resting item, damps its spin and
+   advances the detonation timer. If the support breaks or disappears, gravity can start the item
+   falling again. A true result keeps the item awake, even when marked for deletion. */
 // @retail 0x10b4d0
 bool __stdcall item_advance_tick(long object_index)
 {
@@ -1333,7 +1334,7 @@ bool __stdcall item_advance_tick(long object_index)
 					if (item->item.rest.surface.surface_flags & k_surface_breakable_flag)
 					{
 						if (!(byte)breakable_surface_is_intact(item->item.rest.surface.instance_index,
-							item->item.rest.surface.breakable_surface_index))
+							item->item.rest.surface.breakable_index))
 						{
 							vector3f velocity;
 

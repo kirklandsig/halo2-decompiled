@@ -3,7 +3,7 @@
 #include "campaign_memory_stages.h"
 #include "game_memory_stage_callbacks.h"
 
-// Recognizes the two local campaign stages selected while connected, solo and cooperative.
+// Recognizes the two campaign stages selected while connected for local or synchronous play, solo and cooperative.
 // Distributed campaigns use the shared stage.
 // @retail 0x18eea0
 bool game_stage_is_connected_campaign(long stage)

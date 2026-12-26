@@ -203,8 +203,8 @@ long qos_target_status(long handle, long target_index)
 	return result;
 }
 
-/* A reply can supply measurements before the lookup finishes. The result points into the
-   probe's data, so callers such as online_search_update read the reply before calling qos_release. */
+/* A reply can supply measurements before the lookup finishes. Only the reply data belongs to the
+   probe, so callers such as online_search_update read it before calling qos_release. */
 // @retail 0x7b7b0
 bool qos_target_result(long handle, long target_index, s_qos_result *result)
 {

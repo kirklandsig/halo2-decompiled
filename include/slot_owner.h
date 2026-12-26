@@ -40,7 +40,8 @@ struct s_slot_entry
 	short priority; /* Determines which request a full queue drops. The child has its own priority. */
 };
 
-/* The actor keeps this until it accepts, declines or loses its place in the joint. */
+/* The actor keeps this until it accepts, declines or loses its place in the joint. The joint manages it
+   through the slot owner. Behavior iterators skip it from its expiration tick onward. */
 struct s_joint_invitation
 {
 	short type; /* behavior type, or NONE for an empty invitation */
@@ -49,13 +50,13 @@ struct s_joint_invitation
 	long expiration_time; /* Stops counting on this tick. The slot is treated as expired on the next tick. */
 };
 
-/* The behavior stack and movement fields of one s_actor_view. Groups precede their selected children. */
+/* The behavior stack and movement fields of s_actor_view in actor_datum.h. Groups precede their selected children. */
 struct s_slot_owner_entry
 {
 	byte unknown0[0x7c];
 	long clump_index;
 	byte next_actor_index_bytes[4];
-	short readiness_mode;
+	short activity_mode;
 	byte unknown86[0xa];
 	s_slot slots[k_slot_stack_depth];
 	short current; /* index of the deepest behavior on the stack, or NONE */

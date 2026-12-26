@@ -7,21 +7,12 @@
 #include "globals.h"
 #include "sound_random_parameters.h"
 
-/* Variation is the maximum random change in either direction. */
-struct s_sound_random_parameter
-{
-	real lower;
-	real upper;
-	real offset;
-	real variation;
-};
-
 /* Advances the seed and maps its upper 16 bits to the range, both bounds included. */
 static inline real sound_random_range(dword *seed, real lower, real upper)
 {
 	// Calling random_next inside the interpolation changes the generated code.
 	*seed = *seed * k_random_multiplier + k_random_increment;
-	return lower + (upper - lower) * ((real)(*seed >> k_random_result_shift) * (1.0f / 65535.0f));
+	return lower + (upper - lower) * ((real)(*seed >> k_random_result_shift) * (1.0f / k_maximum_random_word));
 }
 
 // Interpolates between the bounds and adds the fixed offset and a random variation. Each call advances

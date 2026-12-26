@@ -16,6 +16,7 @@
 #include "dialog_screens.h"
 #include "online_task_screen.h"
 #include "online_messages.h"
+#include "online_y_menu_selected_player.h"
 #include "online_task_results.h"
 #include "online_teams.h"
 #include "online_message_entry.h"
@@ -31,11 +32,8 @@
 enum
 {
 	k_plain_message_lifetime_minutes = 14 * 24 * 60,
-	k_voice_mail_format = 1,
 	k_voice_property_count = 3,    /* recording, format and duration */
-	k_text_property_count = 2,     /* text and language */
-	// The send callback suppresses this entry from the service error table.
-	k_dialog_not_shown_after_send = 0x90
+	k_text_property_count = 2      /* text and language */
 };
 
 // Copies all of the user's received messages into entries, which must have room for k_maximum_messages.
@@ -55,11 +53,11 @@ void __stdcall online_messages_enumerate(DWORD controller_index, s_online_messag
 	}
 }
 
-// The caller passes an e_selected_player_source. Its values coincide with the message kinds below.
+// The selection mode determines which messages qualify.
 // Friends excludes clan invitations, Clan excludes friend requests, and Recent Players and Postgame
 // require a game invitation. The default mode excludes both friend requests and clan invitations.
 // @retail 0x8e7e0
-bool online_messages_find_from(const XUID *sender, DWORD controller_index, long message_kind)
+bool online_messages_find_from(const XUID *sender, DWORD controller_index, long mode)
 {
 	bool found = false;
 	s_online_message_entry entries[k_maximum_messages];
@@ -69,10 +67,10 @@ bool online_messages_find_from(const XUID *sender, DWORD controller_index, long 
 	for (long i = 0; i < count; i++)
 	{
 		s_online_message_entry *entry = &entries[i];
-		if (*(ULONGLONG *)&entry->sender_xuid_low == sender->qwUserID &&
-			(message_kind == _online_message_kind_friend_request || !TEST_FIELD_BIT(entry->flag_bits.is_friend_request)) &&
-			(message_kind == _online_message_kind_clan_invite || !TEST_FIELD_BIT(entry->flag_bits.is_clan_invite)) &&
-			(message_kind != _online_message_kind_game_invite && message_kind != _online_message_kind_plain ||
+		if (*(ULONGLONG *)&entry->sender.low == sender->qwUserID &&
+			(mode == _selected_player_friend || !TEST_FIELD_BIT(entry->flag_bits.is_friend_request)) &&
+			(mode == _selected_player_clan_member || !TEST_FIELD_BIT(entry->flag_bits.is_clan_invite)) &&
+			(mode != _selected_player_recent && mode != _selected_player_postgame ||
 				TEST_FIELD_BIT(entry->flag_bits.is_game_invite)))
 		{
 			found = true;
@@ -93,7 +91,7 @@ bool online_messages_has_friend_request_from(const XUID *sender, DWORD controlle
 	online_messages_enumerate(controller_index, entries, &count);
 	for (long i = 0; i < count; i++)
 	{
-		if (*(ULONGLONG *)&entries[i].sender_xuid_low == sender->qwUserID &&
+		if (*(ULONGLONG *)&entries[i].sender.low == sender->qwUserID &&
 			TEST_FIELD_BIT(entries[i].flag_bits.is_friend_request))
 		{
 			found = true;
@@ -140,7 +138,7 @@ long online_message_details(DWORD controller_index, const s_online_message_entry
 }
 
 // Reads an e_online_message_property of a message from its finished details task. If buffer is too small,
-// too_small is set and required_size receives the size needed.
+// too_small is set and required_size receives the size needed. Clears the buffer before trying to read.
 // @retail 0x8e9e0
 bool online_message_details_get_property(long task_index, long property, void *buffer, DWORD size, bool *too_small,
 	DWORD *required_size)
@@ -251,7 +249,7 @@ void online_message_block_set_text(s_online_message_block *block, const wchar_t 
 }
 
 // The block borrows the recording's address. The size is in bytes and the duration in milliseconds.
-// A recording that exactly fills the buffer is already too large.
+// A recording that exactly fills the buffer is already too large. Oversized recordings leave the previous one in place.
 // @retail 0x8ef60
 void online_message_block_set_voice(s_online_message_block *block, long voice_size, long voice_recording,
 	long voice_duration)
@@ -748,7 +746,7 @@ void __stdcall online_message_block_send_finished(c_online_task_screen *screen)
 		local_clan_clear();
 	online_message_block_free(block);
 	online_task_screen_finish_inline(screen);
-	if (has_failed && error != k_dialog_not_shown_after_send)
+	if (has_failed && error != _dialog_not_shown_after_send)
 		dialog_ok_show(_window_channel_dialog, error, k_window_channel_shared_window, screen->user_flags, 0, 0);
 }
 
@@ -810,7 +808,8 @@ long online_message_send_to_gamertag(s_online_message_block *block, long control
 	return task_index;
 }
 
-/* A plain message needs text or a voice recording. Returns the task index and leaves the block for
+/* Friend requests and clan invitations use only the first recipient.
+   A plain message needs text or a voice recording. Returns the task index and leaves the block for
    the task screen to free. If no task starts, frees the block immediately and returns NONE. */
 // @retail 0x8eff0
 long online_message_send_to_users(s_online_message_block *block, long controller_index, const XUID *recipients,

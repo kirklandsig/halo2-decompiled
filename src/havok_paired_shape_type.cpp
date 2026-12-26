@@ -26,7 +26,7 @@ void *c_pair_shape::get_type_descriptor()
 
 void c_pair_shape::get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 {
-	((c_havok_shape_ray_query const *)first)->bounds(transform, tolerance, out);
+	((c_havok_shape_ray_query const *)bounding_volume)->bounds(transform, tolerance, out);
 }
 
 void *c_shape_query_base::get_type_descriptor()

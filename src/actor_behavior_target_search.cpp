@@ -45,7 +45,7 @@ short __stdcall actor_behavior_search_priority(long actor_index)
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
-		if (view && node->state >= _prop_remembered && !view->is_search_finished)
+		if (view && node->state >= _prop_remembered && !view->is_search_complete)
 			result = k_actor_priority_high;
 	}
 	return result;
@@ -54,7 +54,7 @@ short __stdcall actor_behavior_search_priority(long actor_index)
 // Call out only on the scheduled tick. A timeout or a search finished by a child
 // can send the actor back to a firing position.
 // @retail 0x1b5aa0
-short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = g_actor_behavior_result_none;
@@ -64,7 +64,7 @@ short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, b
 		if (node->state >= _prop_remembered)
 		{
 			s_prop_view_fields *view = prop_node_view(node);
-			if (view && !view->is_search_finished)
+			if (view && !view->is_search_complete)
 			{
 				s_target_search_slot *state = (s_target_search_slot *)slot;
 				if (state->start_time + state->duration_ticks < g_game_time_globals->game_time)
@@ -82,7 +82,7 @@ short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, b
 			}
 			// The timeout above can finish the search. Keep the full handler test here for the original
 			// compiler. This test assumes the target still has a tracking view.
-			if (view->is_search_finished &&
+			if (view->is_search_complete &&
 				g_actor_behavior_handler_table[_behavior_after_search]->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
 				(g_actor_behavior_handler_table[_behavior_after_search]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
 				(bool)((g_actor_behavior_allowed_types[_behavior_after_search >> k_behavior_type_word_shift] >>
@@ -140,9 +140,9 @@ void __stdcall actor_behavior_search_stop(long actor_index, s_slot *slot)
 	actor->can_share_sightings = false;
 }
 
-// Go back to target search if a target calls for one again before arrival.
+// Go back to target search if a target calls for one again, even on arrival.
 // @retail 0x1b5ee0
-short __stdcall actor_behavior_after_search_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_after_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_result_continue;
 
@@ -185,7 +185,7 @@ bool prop_search_record_area(long prop_index)
 	return true;
 }
 
-// Check only completed areas. The current area enters the history when prop_search_record_area runs.
+// Check only recorded areas. The current area enters the history when prop_search_record_area runs.
 // The pointers match the original's code.
 // @retail 0x1b6070
 bool prop_search_has_visited_area(long prop_index, short zone_index, short area_index)
@@ -261,12 +261,12 @@ s_slot_handler_2 g_actor_behavior_after_search =
 		0, actor_behavior_after_search_evaluate, actor_behavior_start_reset_movement, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_after_search_move, 0, actor_behavior_after_search_control
+	actor_behavior_after_search_move, 0, actor_behavior_after_search_control
 };
 static c_slot_mask_initializer actor_after_search_initialize_mask(g_actor_behavior_after_search.head.mask,
 	g_actor_behavior_after_search_mask);
 
-// Finds a firing position and sends the actor there, unless it already has a path.
+// Looks for a firing position unless the actor already has a path. Returns true even if the move fails.
 // @retail 0x1b5f30
 bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot)
 {
@@ -289,6 +289,7 @@ bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot)
 }
 
 // Start from the first child when the target changes or its search progress resets.
+// If no child can run, finish the search silently.
 // @retail 0x1b5e00
 short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
@@ -300,7 +301,7 @@ short __stdcall actor_behavior_search_choose(long actor_index, short level, t_sl
 	{
 		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
 
-		if (view && !view->is_search_finished)
+		if (view && !view->is_search_complete)
 		{
 			if (state->prop_ref_index != actor->prop_ref_index)
 			{

@@ -22,6 +22,16 @@ enum
 	k_presence_first_session_time = 127
 };
 
+/* The time byte uses one-minute steps until code 60 and ten-minute steps from three hours.
+   The first five-minute code equals the elapsed minutes at that boundary. */
+#define k_presence_five_minute_start 60
+#define k_presence_ten_minute_start 84
+#define k_presence_time_saturated 126
+#define k_presence_maximum_minutes 600
+#define k_presence_five_minute_step 5
+#define k_presence_ten_minute_step 10
+#define k_presence_ten_minute_threshold 180
+
 /* Widths of the fields in the four bytes sent to friends. */
 enum
 {
@@ -77,12 +87,12 @@ void online_presence_build(s_online_presence *presence, const s_online_presence_
    non-guest controller. A failed task or an empty list gives an empty name and a clan ID of zero. */
 void __fastcall clan_name_cache_update(s_clan_name_cache *cache);
 
-/* Returns true for a cached answer, even one with no clan. Both IDs point to full XUIDs and name
-   holds k_clan_name_length wide characters. On a miss, clears name and leaves team_id untouched.
+/* Returns true for a cached answer, even one with no clan. A new lookup needs a non-null user_id.
+   The name buffer holds k_clan_name_length wide characters. On a miss, clears name and leaves team_id untouched.
    Matches only the 64-bit user ID. With allow_stale, accepts any age and never queues a lookup.
    Otherwise queues new or expired entries when space permits. */
 bool __stdcall clan_name_cache_find_team(
-	void *cache, long allow_stale, unsigned __int64 *user_id, void *name, unsigned __int64 *team_id);
+	void *cache, long allow_stale, const XUID *user_id, void *name, XUID *team_id);
 
 /* Starts watching other players for this controller. Returns the task index or NONE on failure. */
 long __fastcall online_presence_task_new(DWORD controller_index);

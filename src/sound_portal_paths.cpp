@@ -18,7 +18,6 @@
 #include "structure_geometry.h"
 #include "array_sort.h"
 
-#define k_minimum_sound_path_distance 0.001f
 #define k_decades_per_decibel 0.05f
 #define k_natural_log_of_ten 2.3025851f
 
@@ -26,7 +25,7 @@ enum
 {
 	k_portal_index_mask = 0x7fff,
 	k_portal_side_bit = 15,
-	/* portals that no sound goes through */
+	/* portals excluded from ambient sound and environment paths */
 	k_portal_blocks_sound_bit3_flag = 0x8,
 	k_portal_blocks_sound_bit5_flag = 0x20
 };
@@ -104,7 +103,7 @@ __forceinline real portal_path_fraction(real start, real end, real position, boo
 {
 	real fraction;
 
-	if (!(0.0001f > fabs(start - end)))
+	if (!(k_minimum_interpolation_range > fabs(start - end)))
 		fraction = (position - start) / (end - start);
 	else
 		fraction = (start > position) == increasing ? 0.0f : 1.0f;
@@ -176,7 +175,8 @@ __forceinline long portal_path_gain(real distance, real range)
 // Lists each background sound once, by its shortest path. Distance is the cluster travel plus the
 // distance from the listener to the portal disk. The local sound has distance zero but records the
 // nearest exit to a different sound index, even NONE.
-// The gains, portals, clusters and count are optional. Without count, unused slots get NONE and silence.
+// The gains, portals, clusters and count are optional. Without count, unused slots up to the level's
+// sound count get NONE and silence.
 // @retail 0x18d730
 void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
@@ -212,8 +212,8 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 			other->sound_index != cluster->sound_index)
 		{
 			real travel = sound_cluster_pair_distance((s_structure_bsp_view *)bsp, cluster_index, other_index);
-			real distance = structure_portal_distance_to_point((s_structure_bsp_planes_view *)bsp,
-				(s_bsp3d_disk *)portal, point) + travel;
+			real distance = structure_portal_distance_to_point((s_structure_bsp_tag *)bsp,
+				(s_structure_portal *)portal, point) + travel;
 			if (nearest_distance >= distance && cluster->sound_index != NONE)
 			{
 				nearest_portals[cluster->sound_index] = portal_index;
@@ -295,7 +295,7 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 }
 
 // Does for the sound environments what sound_portal_find_ambient_paths does for the ambient loops, but lists
-// only the nearest two.
+// only the nearest two. Never writes past the level's environment count.
 // @retail 0x18dc90
 void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
@@ -307,7 +307,7 @@ void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long 
 	long nearest_clusters[k_maximum_background_sounds];
 	memset(valid, 0, sizeof(valid));
 
-	// The sound in the listener's own cluster starts at distance zero.
+	// The environment in the listener's own cluster starts at distance zero.
 	s_level_cluster *cluster = &bsp->clusters[cluster_index];
 	real nearest_distance = FLT_MAX;
 	if (cluster->environment_index != NONE)
@@ -331,8 +331,8 @@ void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long 
 			other->environment_index != cluster->environment_index)
 		{
 			real travel = sound_cluster_pair_distance((s_structure_bsp_view *)bsp, cluster_index, other_index);
-			real distance = structure_portal_distance_to_point((s_structure_bsp_planes_view *)bsp,
-				(s_bsp3d_disk *)portal, point) + travel;
+			real distance = structure_portal_distance_to_point((s_structure_bsp_tag *)bsp,
+				(s_structure_portal *)portal, point) + travel;
 			if (nearest_distance >= distance && cluster->environment_index != NONE)
 			{
 				nearest_portals[cluster->environment_index] = portal_index;

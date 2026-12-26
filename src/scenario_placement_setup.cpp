@@ -6,13 +6,6 @@
 #include "game_state_memory.h"
 #include "scenario_placement_setup.h"
 
-struct s_object_placement_globals
-{
-	short last_bsp_index;
-	short unknown2;
-};
-CHECK_SIZE(s_object_placement_globals, 4);
-
 s_object_placement_globals *g_object_placement_globals;
 
 // @retail 0xd4de0

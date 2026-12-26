@@ -10,6 +10,7 @@
 #include "havok_tree_overlap.h"
 
 // Search the first body's tree and return each overlapping pair in the caller's order.
+// The reversing collector ignores the caller's stop flag.
 // @retail 0x2eb5b0
 void __cdecl havok_mopp_query_penetrations_swapped(void const *mopp_body, void const *other_body, void const *input, void *collector)
 {
@@ -46,7 +47,8 @@ public:
 	void havok_transform_agent_cleanup();
 };
 
-// Cleanup reads the stored child through the single-child owner. Both views must agree on its offset.
+// Cleanup releases the stored child through the single-child owner, then deletes the agent.
+// Both views must agree on the child's offset.
 CHECK_LAYOUT(offsetof(c_havok_transform_agent_swapped, child_agent) ==
 	offsetof(c_havok_single_child_owner, object));
 

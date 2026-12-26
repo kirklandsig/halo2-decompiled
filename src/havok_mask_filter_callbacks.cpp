@@ -5,13 +5,13 @@
 #include "havok_mask_filter_callbacks.h"
 
 // @retail 0x2fbaa0
-void __cdecl havok_mask_filter_export_settings(c_havok_mask_filter_view const *object, s_havok_mask_filter_description *out)
+void __cdecl havok_mask_filter_export_settings(c_havok_mask_filter_view const *object, s_havok_mask_filter_settings *out)
 {
 	object->get(out);
 }
 
 // @retail 0x2fbab0
-void __cdecl havok_mask_filter_apply_settings(c_havok_mask_filter_view *object, const s_havok_mask_filter_description *in)
+void __cdecl havok_mask_filter_apply_settings(c_havok_mask_filter_view *object, const s_havok_mask_filter_settings *in)
 {
 	object->set(in);
 }

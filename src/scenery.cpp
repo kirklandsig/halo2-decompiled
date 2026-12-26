@@ -56,6 +56,7 @@ struct s_scenery_bsp_entry
 };
 CHECK_SIZE(s_scenery_bsp_entry, 4);
 
+// Scenery gives the type_specific bytes of s_scenario_object_placement their own fields.
 struct s_scenery_placement
 {
 	byte unknown00[0x4c];
@@ -322,7 +323,7 @@ void scenery_play_default_animation(long scenery_index)
 
 // Surface lookups use the placement mapping. Creation clears the flags even after starting the idle loop.
 // @retail 0x10a1b0
-bool __stdcall scenery_create(long scenery_index, void *placement, bool *failed)
+bool __stdcall scenery_create(long scenery_index, void *placement, bool *out_of_memory)
 {
 	s_scenery_object_datum *scenery = SCENERY_GET(scenery_index);
 	long mapping_index = NONE;
@@ -340,6 +341,7 @@ bool __stdcall scenery_create(long scenery_index, void *placement, bool *failed)
 	return true;
 }
 
+// Disable tree agent reuse globally, even on repeated calls.
 // Wake neighboring bodies before the surface lookup loses its reference to the object.
 // @retail 0x10a250
 void __stdcall scenery_unregister(long scenery_index)
@@ -395,25 +397,10 @@ bool __stdcall scenery_advance_animation(long scenery_index)
 	return result;
 }
 
-// The buffer that object_model_bind_transforms fills from the current pose.
-struct s_physics_node_matrices
-{
-	long object_index;
-	long havok_component_index;
-	transform4x3f root_matrix;
-	long model_index;
-	long physics_model_index;
-	s_model_tag_view *model;
-	byte *physics_model_data;
-	byte *region_permutations;
-	transform4x3f *bone_transforms;
-};
-CHECK_SIZE(s_physics_node_matrices, 0x54);
-
 struct s_scenery_collision_permutation
 {
 	byte unknown00[0xc];
-	long bsp_count; // Count of BSP trees at 0xc. The BSP entries have a separate count at 0x4.
+	long bsp_tree_count; // The BSP entries have a separate count at 0x4.
 	byte unknown10[4];
 };
 
@@ -470,7 +457,7 @@ bool scenery_has_collision_surfaces(long object_index)
 							{
 								char collision_index = region->permutations[j].collision_index;
 								if (collision_index != NONE &&
-									collision_region->permutations[collision_index].bsp_count == 1)
+									collision_region->permutations[collision_index].bsp_tree_count == 1)
 									mapped_count++;
 							}
 							if (region->permutation_count != mapped_count)

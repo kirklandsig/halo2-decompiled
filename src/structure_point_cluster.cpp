@@ -17,8 +17,6 @@ __forceinline point3f *point3d_offset_along_vector(point3f const *point, vector3
 	return result;
 }
 
-#define k_cluster_probe_height 0.1f
-
 // Kept from being inlined to match the original's code.
 #pragma auto_inline(off)
 

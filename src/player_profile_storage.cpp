@@ -103,7 +103,7 @@ void player_profile_clear_to_defaults(s_player_profile *profile)
 	*(volatile char *)&profile->appearance.colors[3] = k_default_profile_outer_color;
 	profile->appearance.emblem_foreground = k_default_profile_emblem;
 	profile->appearance.emblem_background = k_default_profile_emblem;
-	bit_vector_set(&profile->flags, _profile_default_bit, true);
+	bit_vector_set(&profile->profile_flags, _profile_default_bit, true);
 	profile->look_sensitivity = k_default_look_sensitivity;
 	profile->type_flags = k_default_profile_type_flags;
 	profile->button_layout = k_default_button_layout;
@@ -124,7 +124,7 @@ void player_profile_initialize(s_player_profile *profile, long look_direction)
 	*last_color = k_default_profile_outer_color;
 	profile->appearance.emblem_foreground = k_default_profile_emblem;
 	profile->appearance.emblem_background = k_default_profile_emblem;
-	dword *flags = &profile->flags;
+	dword *flags = &profile->profile_flags;
 	*flags |= k_profile_default_flag;
 	profile->look_sensitivity = k_default_look_sensitivity;
 	profile->type_flags = k_default_profile_type_flags;
@@ -164,7 +164,8 @@ bool player_profile_fetch(long file_index, s_player_profile *profile)
 	return result;
 }
 
-/* Gets the profile saved in a file, or the guest's profile for NONE. */
+/* Gets the profile saved in a file, or the guest's profile for NONE.
+   A failed read still repairs the caller's existing settings. */
 // @retail 0x1a0540
 bool player_profile_load(long file_index, s_player_profile_settings *settings)
 {
@@ -251,7 +252,7 @@ long __stdcall player_profile_make(long controller_index, word *name)
 		player_profile_initialize(&profile, _profile_normal_look);
 
 		// A saved profile starts with random colors and no campaign progress.
-		profile.flags = k_new_profile_flags;
+		profile.profile_flags = k_new_profile_flags;
 		profile.appearance.colors[0] = (byte)player_profile_random(k_random_profile_color_count);
 		profile.appearance.colors[1] = (byte)player_profile_random(k_random_profile_color_count);
 		profile.appearance.colors[2] = (byte)player_profile_random(k_random_profile_color_count);
@@ -275,7 +276,7 @@ long __stdcall player_profile_make(long controller_index, word *name)
 	return file_index;
 }
 
-/* Starts writing a profile to its saved game file. The task tells when the write is done. */
+/* Starts writing a profile to its saved game file. Keep the profile intact until the task finishes. */
 // @retail 0x1a0680
 bool player_profile_store_async(s_player_profile *profile, long file_index, s_saved_game_file_task *task)
 {

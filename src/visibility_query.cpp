@@ -15,6 +15,7 @@
 #include "base_definitions.h"
 #include "fog_state.h"
 #include "visibility_storage.h"
+#include "visibility_object_lists.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include "object_queries.h"
@@ -59,7 +60,6 @@
 #define k_instance_fade_width_pixels 7.0f
 #define k_opacity_byte_scale 255.0f
 #define k_no_transform_table 0xffffffff
-#define k_datum_index_mask 0xffff
 
 enum
 {
@@ -185,8 +185,8 @@ void visibility_add_light(s_bit_vector_pool *query, long light_index, long clust
 	if (light_is_bright_enough(light_index))
 	{
 		// Keep the stamp test as a separate lookup for the original compiler.
-		s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & k_datum_index_mask];
-		if (((s_light_datum *)g_lights->data)[light_index & k_datum_index_mask].stamp != g_light_marks_storage.stamp)
+		s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & k_record_pool_index_mask];
+		if (((s_light_datum *)g_lights->data)[light_index & k_record_pool_index_mask].stamp != g_light_marks_storage.stamp)
 		{
 			if (!visible)
 			{
@@ -413,6 +413,7 @@ inline real real_from_half_float(word packed)
 }
 
 // Allocates the query lists and overlap records. A zero size omits the light list or the records.
+// Clearing the query requires a light list.
 // @retail 0x134980
 void visibility_query_allocate(s_bit_vector_pool *query, s_bit_vector_pool_sizes const *sizes, s_visible_cluster_collection *context)
 {
@@ -521,7 +522,7 @@ void visibility_move_lit_models_first(s_bit_vector_pool *query)
 		{
 			continue;
 		}
-		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_datum_index_mask].bytes;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 		if (!definition || definition->model_tag_index == NONE)
 		{
 			continue;
@@ -634,7 +635,7 @@ dword visibility_get_geometry_flags(s_bit_vector_pool const *query, word flags)
 		if (g_render_view_storage.view_context.plane_tag_index != NONE &&
 			g_render_view_storage.view_context.plane_viewer_depth == 0.0f &&
 			!(flags & k_visible_item_is_in_planar_fog_flag) &&
-			!(*g_tag_instances[g_render_view_storage.view_context.plane_tag_index & k_datum_index_mask].bytes &
+			!(*g_tag_instances[g_render_view_storage.view_context.plane_tag_index & k_tag_index_mask].bytes &
 				k_plane_fog_skips_outside_mark_flag))
 		{
 			result |= VISIBLE_ENTRY_FLAG(_visible_entry_is_outside_planar_fog_bit);
@@ -648,22 +649,13 @@ dword visibility_get_geometry_flags(s_bit_vector_pool const *query, word flags)
 	return result;
 }
 
-/* The highest of an object's flags */
-struct s_visibility_object_flags
-{
-	dword : 31;
-	dword has_lightmap_models : 1;
-};
-#define OBJECT_HAS_LIGHTMAP_MODELS(object) \
-	TEST_FIELD_BIT(((s_visibility_object_flags const *)&(object)->object_flags)->has_lightmap_models)
-
 // cluster_slot is the cluster's position in the query. Several clusters can share an object. Sky objects skip the
 // portal frustum test. Only objects with lightmap models that need further part tests get a cluster mask. Later
 // sightings add clusters to that mask and can set the fog and sky flags.
 // @retail 0x133050
 void visibility_add_object(s_bit_vector_pool *query, long object_index, short cluster_slot, bool is_in_planar_fog, bool is_in_sky)
 {
-	if (g_object_masks_storage.marks[object_index & k_datum_index_mask] != g_object_masks_storage.stamp)
+	if (g_object_masks_storage.marks[object_index & k_record_pool_index_mask] != g_object_masks_storage.stamp)
 	{
 		bool is_lit = true;
 		bool casts_shadow = true;
@@ -784,10 +776,10 @@ void visibility_submit_clusters(s_bit_vector_pool const *query)
 		vector3f extent;
 		vector3d_from_points3d(&center, &corner, &extent);
 		real bounding_radius = sqrt(extent.k * extent.k + extent.j * extent.j + extent.i * extent.i);
-		real view_depth = center.y * g_render_view_storage.projection.camera.up.k +
-			center.x * g_render_view_storage.projection.camera.right.k +
-			center.z * g_render_view_storage.projection.camera.forward.k +
-			g_render_view_storage.projection.camera.position.z;
+		real view_depth = center.y * g_render_view_storage.projection.camera.world_y_axis.k +
+			center.x * g_render_view_storage.projection.camera.world_x_axis.k +
+			center.z * g_render_view_storage.projection.camera.world_z_axis.k +
+			g_render_view_storage.projection.camera.world_origin.z;
 		if (!(view_depth >= 0.0f))
 			view_depth = 0.0f - view_depth;
 		if (!(view_depth > k_visibility_minimum_depth))
@@ -815,10 +807,10 @@ void __stdcall visibility_submit_instances(s_bit_vector_pool *query)
 		dword geometry_flags = visibility_get_geometry_flags(query,
 			query->lists[_visibility_list_instances]->entry_flags[(short)list_index]);
 		point3f const *bounds_center = &instance->center;
-		real view_depth = bounds_center->z * g_render_view_storage.projection.camera.forward.k +
-			bounds_center->y * g_render_view_storage.projection.camera.up.k +
-			bounds_center->x * g_render_view_storage.projection.camera.right.k +
-			g_render_view_storage.projection.camera.position.z;
+		real view_depth = bounds_center->z * g_render_view_storage.projection.camera.world_z_axis.k +
+			bounds_center->y * g_render_view_storage.projection.camera.world_y_axis.k +
+			bounds_center->x * g_render_view_storage.projection.camera.world_x_axis.k +
+			g_render_view_storage.projection.camera.world_origin.z;
 		if (!(view_depth >= 0.0f))
 			view_depth = 0.0f - view_depth;
 		if (!(view_depth > k_visibility_minimum_depth))
@@ -918,7 +910,7 @@ void __stdcall visibility_gather_clusters_and_instances(s_bit_vector_pool *query
 			bool in_front;
 			visibility_get_plane_sides(query, &center, &behind, &in_front, sqrt(length_sq3f(&extent)));
 
-			// A missed cluster also excludes all of its instances.
+			// A missed cluster skips its instances here. Other clusters can still supply them.
 			if (query->filter && (query->query_flags & k_visibility_query_has_filter_flag))
 			{
 				c_entry_list *list = query->filter->lists[_visibility_list_clusters];
@@ -1019,10 +1011,10 @@ __forceinline long visibility_next(s_record_pool *pool, long *next)
 	long result;
 	if (*next != NONE)
 	{
-		s_data_reference *link = (s_data_reference *)(pool->data + (*next & k_datum_index_mask) * pool->size);
+		s_data_reference *link = (s_data_reference *)(pool->data + (*next & k_record_pool_index_mask) * pool->size);
 		long following = link->next_reference_index;
 		if (following != NONE)
-			_mm_prefetch((char const *)(pool->data + (following & k_datum_index_mask) * pool->size), _MM_HINT_T0);
+			_mm_prefetch((char const *)(pool->data + (following & k_record_pool_index_mask) * pool->size), _MM_HINT_T0);
 		*next = following;
 		result = link->data_index;
 	}
@@ -1031,8 +1023,8 @@ __forceinline long visibility_next(s_record_pool *pool, long *next)
 	return result;
 }
 
-// Collects objects from both cluster partitions. Only the camera collects lights, including first-person
-// lights that follow it outside all clusters. Once a cluster is found, the view's sky index can supply
+// Collects objects from both cluster partitions. Only the camera collects lights. While in a cluster,
+// it also collects first-person lights outside all clusters. Once a cluster is found, the view's sky index can supply
 // another cluster whose objects skip the frustum test.
 // @retail 0x132220
 void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *query)
@@ -1096,8 +1088,8 @@ void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *query)
 		{
 			long index = indices[i];
 			// The light's cluster is looked up separately from its stamp to match the original's code.
-			s_light_datum *light = &((s_light_datum *)g_lights->data)[index & k_datum_index_mask];
-			if (((s_light_datum *)g_lights->data)[index & k_datum_index_mask].location.cluster_index == NONE &&
+			s_light_datum *light = &((s_light_datum *)g_lights->data)[index & k_record_pool_index_mask];
+			if (((s_light_datum *)g_lights->data)[index & k_record_pool_index_mask].location.cluster_index == NONE &&
 				light_is_bright_enough(index) && light->stamp != g_light_marks_storage.stamp)
 			{
 				if (query->lists[_visibility_list_lights]->add(index, 0, 0, NONE))
@@ -1129,7 +1121,7 @@ void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *query)
 #define CLUSTER_FIRST_VOLUME(cluster, camera) \
 	(((short const *)(cluster))[(camera) + (long)(offsetof(s_visible_cluster_volumes, heads) / sizeof(short))])
 
-// Clip the filter's view volumes against one camera in a shared cluster.
+// Clip the filter's view volumes against one camera in a shared cluster. filter_camera must be zero.
 // Running out of records returns false even if an earlier pair overlapped.
 // @retail 0x132780
 bool visibility_volumes_clip_in_cluster(s_visible_cluster_collection const *filter_context,
@@ -1214,7 +1206,8 @@ void visibility_intersect_queries(s_bit_vector_pool *query,
 }
 
 // Finds what a camera sees, a light reaches or an object's shadow may fall on. Only the sphere search
-// tests distance from center against radius. Lights and shadows share a query. A cluster of NONE is looked
+// tests distance from center against radius. Lights and shadows share a query. The result becomes the current
+// query for drawing. A cluster of NONE is looked
 // up from center, but the search by level visibility bits uses the supplied cluster and finds nothing for NONE.
 // @retail 0x1320f0
 s_bit_vector_pool *visibility_query_run(long mode, long flags, s_planar_camera const *cameras, long camera_count,
@@ -1228,7 +1221,7 @@ s_bit_vector_pool *visibility_query_run(long mode, long flags, s_planar_camera c
 	g_material_records_storage.positions.state = query;
 	visibility_query_clear(query);
 
-	// Only a portal search produces view volumes to clip against the camera.
+	// Only a portal search clips view volumes against the camera.
 	switch (query_type)
 	{
 	case _visibility_query_through_portals:

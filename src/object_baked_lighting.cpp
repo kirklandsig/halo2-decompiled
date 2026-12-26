@@ -7,6 +7,7 @@
 #include "globals.h"
 #include "object_iterator.h"
 #include "object_datum.h"
+#include "placement_identifier.h"
 #include "object_tag_definitions.h"
 #include "model_tag.h"
 #include "render_model_tag.h"
@@ -14,7 +15,6 @@
 
 enum
 {
-	_placement_source_with_origin_bsp = 0,
 	k_maximum_temporary_shield_stun_ticks = 0x7ffe, // The next value means permanent stun.
 	k_bit_vector_word_shift = 5,
 	k_bits_per_vector_word = 1 << k_bit_vector_word_shift,

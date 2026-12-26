@@ -11,8 +11,6 @@
 #include "effects.h"
 #include "x87_round.h"
 
-#define k_minimum_interpolation_range 0.0001f
-
 // The movement tick counts consecutive ticks without support, up to 127.
 // biped_mark_airborne sets the counter directly to the threshold on a forced launch.
 // @retail 0xe4050

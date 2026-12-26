@@ -16,7 +16,13 @@ enum e_lightmap_kind
 
 class c_havok_block_release_view;
 struct s_visible_geometry_entry;
-struct s_word_bit_iterator;
+struct s_word_bit_iterator
+{
+	short count;
+	short index;
+	dword remaining;
+	dword const *words;
+};
 struct s_bit_vector_pool;
 union point3f;
 struct s_geometry_visibility_list;

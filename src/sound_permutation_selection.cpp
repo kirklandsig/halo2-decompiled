@@ -12,6 +12,7 @@
 #include "sound_class_definitions.h"
 #include "sound_playback_lookup.h"
 #include "sound_definition_records.h"
+#include "sound_random_parameters.h"
 
 enum
 {
@@ -20,7 +21,6 @@ enum
 	k_history_byte_shift = 3,
 	k_history_byte_round_up = (1 << k_history_byte_shift) - 1
 };
-#define k_maximum_random_word 65535.0f
 #define k_mirror_skip_threshold 0.5f
 
 // Each random pick of an unused permutation marks it used, even if chance rejects it. When mirrored,
@@ -79,7 +79,7 @@ short sound_choose_unused_permutation(
 		}
 
 		real skip_chance =
-			g_sound_globals_definition->permutations[set->first_permutation + index].skip_chance * (1.0f / k_maximum_random_word);
+			g_sound_globals_definition->permutations[set->first_permutation + index].skip_chance * (1.0f / 65535.0f);
 		if (mirror_skip_chance && skip_chance >= k_mirror_skip_threshold)
 		{
 			skip_chance = 1.0f - skip_chance;

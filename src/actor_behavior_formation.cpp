@@ -104,7 +104,7 @@ short __stdcall actor_behavior_formation_priority(long actor_index)
 
 // Ends the behavior when the formation has lost its leader.
 // @retail 0x1b0d10
-short __stdcall actor_behavior_formation_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_formation_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_formation_slot *state = (s_formation_slot *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -233,7 +233,8 @@ void actor_formation_get_direction(s_slot_target_list *list, vector2f *direction
 	*direction = *g_real_math_unit_i2d;
 }
 
-// Returns the current behavior slot of a participant who has accepted, or NULL if there is none.
+// Returns the current behavior slot of a participant who has accepted, or NULL. Indices at or above the
+// participant count are skipped even if occupied.
 // @retail 0x1b1080
 s_slot *actor_formation_get_member_slot(short index, s_slot_target_list *list)
 {
@@ -266,8 +267,8 @@ short actor_formation_get_place_index(short index, s_slot_target_list *list)
 	return result;
 }
 
-// The leader gets place 0. Each follower chooses the nearest place it can claim. A member already there
-// keeps its claim if it is at least 0.1 units closer than the challenger.
+// The leader gets place 0 without filling in position. Each follower chooses the nearest place it can claim.
+// A member already there keeps its claim if it is at least 0.1 units closer than the challenger.
 // @retail 0x1b1100
 short actor_formation_choose_position(long actor_index, s_formation_slot *state, s_slot_target_list *list, point2f const *origin,
 	vector2f const *forward, vector2f const *left, point2f *position)
@@ -422,7 +423,7 @@ bool actor_formation_can_fire(long actor_index, short index, short mode, vector2
 	return result;
 }
 
-// While gathering, members face the formation heading on arrival and hold fire en route at alert state 7
+// While gathering, members face the formation heading on arrival and stop requesting fire en route at alert state 7
 // or higher. During the advance they crouch and may fire from state 7 on. Followers steer toward their
 // places only while the leader moves and the direction scores at least 0.5 against its forward vector.
 // @retail 0x1b1a90
@@ -519,8 +520,8 @@ void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *
 	}
 }
 
-// Invites other actors of the same behavior class from the scripted group or, by default, the actor's
-// squad. Returns the number added.
+// Gathers candidates of the same behavior class from the scripted group or, by default, the actor's
+// squad. Returns the number added. The leader sends invitations afterward.
 // @retail 0x1b1d90
 short __stdcall actor_behavior_formation_invite(long actor_index, long joint_index, s_slot *slot, long request_address)
 {
@@ -570,7 +571,7 @@ s_slot_handler_2x g_actor_behavior_formation =
 			actor_behavior_formation_priority, actor_behavior_formation_evaluate, joint_initiate, joint_leave, NONE, {0},
 			0, 0, 0, 0, 0, 0, k_behavior_is_joint
 		},
-		(t_slot_proc)joint_update, joint_activate, joint_deactivate
+		joint_update, joint_activate, joint_deactivate
 	},
 	(t_slot_proc)actor_behavior_formation_join, 0, (t_slot_release)actor_behavior_formation_move, 0,
 	actor_behavior_formation_steer_and_aim, (t_slot_proc4)actor_behavior_formation_invite,
@@ -578,7 +579,7 @@ s_slot_handler_2x g_actor_behavior_formation =
 };
 
 // Participants gather around the leader or the scripted origin described below. Once ready, the leader
-// heads for the script's end point or seeks a firing position within 50 units.
+// heads for the script's end point or seeks a firing position within 50 units. A random fallback can be farther away.
 // @retail 0x1b13b0
 bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot, long list_address)
 {
@@ -610,7 +611,7 @@ bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot,
 				goto done;
 			}
 
-			// Otherwise leave the last firing position and seek one farther ahead.
+			// Otherwise remember the position on arrival and favor positions ahead.
 			if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) && actor_has_arrived(own_actor_index))
 				actor_remember_firing_position(own_actor_index, actor->claimed_firing_position, false);
 			s_firing_position_request request;

@@ -251,7 +251,7 @@ bool __stdcall actor_behavior_deploy_weapon_start(long actor_index, s_slot *slot
 // Plant the weapon when facing the right way. Once the actor is free to act
 // again, try the first gunner seat and finish even if someone occupies it.
 // @retail 0x1c1160
-short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_result_continue;
 	s_weapon_deployment_state *state = (s_weapon_deployment_state *)slot->local_variables;
@@ -370,7 +370,7 @@ bool __stdcall actor_behavior_deploy_weapon_move(long actor_index, s_slot *slot)
 			goto done;
 		}
 
-		// Save the point's facing only after accepting the route.
+		// Save the point's facing only after accepting the movement goal.
 		if (actor_set_point_goal(actor_index, &target, sector_index, NONE, false))
 		{
 			s_scenario_script_point *script_point = scenario_script_point_get(position_reference);
@@ -433,5 +433,5 @@ s_slot_handler_2 g_actor_behavior_deploy_weapon =
 		actor_behavior_deploy_weapon_start, 0, NONE, {0},
 		0, 0, actor_behavior_clear_matching_slot_index, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_deploy_weapon_move, slot_proc_nothing, actor_behavior_deploy_weapon_control
+	actor_behavior_deploy_weapon_move, slot_proc_nothing, actor_behavior_deploy_weapon_control
 };

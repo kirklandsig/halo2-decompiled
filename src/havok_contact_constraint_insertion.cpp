@@ -3,7 +3,6 @@
 // its id and the solver space it needs.
 #include "havok_constraint_manager.h"
 
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_contact_row_term_bytes 0x30
 #define k_added_contact_base_maximum_term_bytes 0xb0
 #define k_turning_friction_row_term_bytes 0x20

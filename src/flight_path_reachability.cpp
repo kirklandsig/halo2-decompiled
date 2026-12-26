@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Tests straight flight paths for obstacles. A blocked firing position also counts as reachable
-   if the actor can reach a flight point linked to its area. */
+   if the actor can reach a cached point in a flight group linked to its area. */
 
 #include "collision_flags.h"
 #include "base_definitions.h"
@@ -11,6 +11,7 @@
 #include "bit_vector.h"
 #include "flight_path_reachability.h"
 #include "firing_position_approaches.h"
+#include "scenario_squads.h"
 #include "collision_queries.h"
 #include "vocalization_selection.h"
 
@@ -123,20 +124,6 @@ bool __stdcall path_group_has_reachable_point(long group, point3f const *origin,
 	return is_reachable;
 }
 
-struct s_flight_access_zone
-{
-	byte field_0[0x30];
-	long area_count;
-	s_firing_area_path_links *areas;
-};
-
-struct s_scenario_flight_access
-{
-	byte field_0[0x168];
-	long zone_count;
-	s_flight_access_zone *zones;
-};
-
 // Tells whether any flight group linked to the area of a firing position has a clear flight point. The
 // reference must name a position in a zone of the scenario; bit 15 of block_or_type marks dynamic sets.
 // Each link names a particular point, but any cached point in its group will do.
@@ -151,14 +138,14 @@ bool __stdcall firing_position_has_reachable_waypoint(point3f const *origin, lon
 		s_firing_position_definition_view *position_definition = firing_position_resolve_reference(firing_position);
 		if (position_definition && zone_index >= 0)
 		{
-			s_scenario_flight_access *scenario = (s_scenario_flight_access *)g_scenario;
+			s_loaded_scenario *scenario = g_scenario;
 			if (zone_index < scenario->zone_count)
 			{
-				s_flight_access_zone *zone = &scenario->zones[(word)zone_index];
+				s_candidate_block *zone = &scenario->candidate_zones[(word)zone_index];
 				short position_area = position_definition->area_index;
-				if (position_area >= 0 && position_area < zone->area_count)
+				if (position_area >= 0 && position_area < zone->range_count)
 				{
-					s_firing_area_path_links *area = &zone->areas[position_area];
+					s_candidate_range *area = &zone->ranges[position_area];
 					dword tested_groups[k_flight_group_mask_words];
 					memset(tested_groups, 0, sizeof(tested_groups));
 					for (short link_index = 0; link_index < area->link_count; ++link_index)
@@ -196,7 +183,7 @@ PRIVATE __forceinline long firing_position_reference_value(s_reference reference
 }
 
 // Tests the direct path from origin (a point3f) to the firing position. If blocked, a valid zone
-// reference and a cache allow a second test. Reaching any linked flight point suffices, without
+// reference and a cache allow a second test. Reaching any cached point in a linked group suffices, without
 // checking the rest of the route from that point to the firing position.
 // @retail 0x29e050
 bool firing_position_has_flight_access(byte *origin, long ignored_object_index, s_firing_position_source_record *position_record,

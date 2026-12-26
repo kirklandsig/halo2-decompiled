@@ -9,6 +9,7 @@
 #include "havok_tree_overlap.h"
 
 // The agent reuses the collision agents it keeps for nearby children.
+// The wrapper ignores the caller's stop flag.
 // @retail 0x2eb170
 void c_havok_reversed_bounded_agent::get_penetrations(
 	void const *tree_body, void const *other_body, void const *input, void *collector)
@@ -17,7 +18,7 @@ void c_havok_reversed_bounded_agent::get_penetrations(
 	havok_tree_agent_penetrations(other_body, tree_body, input, &swapped);
 }
 
-// A direct query tests candidates that pass the filter until the collector stops it or the keys run out.
+// A direct query tests every candidate that passes the filter. The wrapper ignores the caller's stop flag.
 // It creates no child agents.
 // @retail 0x2eb1d0
 void __cdecl havok_tree_query_penetrations_swapped(void const *tree_body, void const *other_body, void const *input, void *collector)

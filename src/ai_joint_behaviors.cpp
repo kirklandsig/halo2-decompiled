@@ -102,7 +102,7 @@ long joint_create(long actor_index)
 	return joint_index;
 }
 
-// Returns the slot in which the actor holds an invitation to the joint, or NONE.
+// Returns the slot in which the actor holds an invitation to the joint, even an expired one, or NONE.
 // @retail 0x26e9c0
 short joint_find_invitation(long actor_index, long joint_index)
 {
@@ -205,8 +205,8 @@ bool joint_add_candidate(long joint_index, long actor_index, short priority, rea
 	return result;
 }
 
-// Takes an invitation that came as a message and puts it in a slot of the actor, if the joint lists the
-// actor as a candidate.
+// Takes an invitation that came as a message and puts it in a suitable slot of the actor, if the joint
+// lists the actor in any role.
 // @retail 0x26eb70
 void joint_on_invitation_event(long actor_index, s_joint_header const *invitation)
 {
@@ -275,7 +275,7 @@ bool joint_accept_invitation(long actor_index, short invitation_index, s_joint_b
 	return true;
 }
 
-// Turns a participant away and drops its invitation if it has not answered yet.
+// Turns a participant away and drops any unanswered invitation. An accepted participant still counts until it leaves.
 // @retail 0x26edb0
 void joint_reject_participant(long joint_index, short participant_index)
 {

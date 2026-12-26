@@ -20,14 +20,15 @@ enum
 		k_bitmap_fetch_load_flag | k_bitmap_fetch_full_size_flag | k_bitmap_fetch_raised_priority_flag
 };
 
-// Queue the models collected by first_person_render_models_update without waiting for them to load.
+// Queue the models collected by first_person_render_models_update. Geometry can block on the last wait frame.
 // @retail 0x3d600
 void first_person_models_request_resources(void)
 {
 	for (long model_index = 0; model_index < g_target_cache_storage.model_count; ++model_index)
 	{
 		s_render_model_tag_view *definition =
-			(s_render_model_tag_view *)g_tag_instances[g_target_cache_storage.models[model_index].render_model_index & k_model_tag_index_mask].bytes;
+			(s_render_model_tag_view *)g_tag_instances[
+				g_target_cache_storage.models[model_index].render_model_index & k_model_tag_index_mask].bytes;
 
 		for (long section = 0; section < definition->section_count; ++section)
 		{

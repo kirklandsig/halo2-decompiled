@@ -101,7 +101,7 @@ bool s_network_observer::build_packet(long connection_index,
 		bool pad_packet = false;
 		bool host_keepalive = false;
 
-		// A channel to or from the host gets a reliable packet after the idle timeout.
+		// A channel to or from the host gets a reliable packet after a gap in reliable sends.
 		if (network_observer_channel_has_host(self, channel_index))
 		{
 			priority = true;
@@ -113,7 +113,7 @@ bool s_network_observer::build_packet(long connection_index,
 		long voice_needed;
 		bool has_voice = network_observer_channel_has_voice(channel_index, false, &voice_needed);
 		long now = time_now();
-		__int64 current_vblank = *(__int64 *)&g_main_time_last_frame_vblank_count;
+		__int64 current_vblank = g_main_time_last_frame_vblank_count.value;
 		long send_interval = NONE;
 		bool use_budget = (connection->callback || has_voice) && !host_keepalive;
 		bool channel_active = SEND_LIMITS(self, channel_index)->active;
@@ -187,7 +187,7 @@ bool s_network_observer::build_packet(long connection_index,
 			refresh_rate = k_default_video_refresh_rate;
 		if (elapsed_vblanks < 0)
 		{
-			counter->last_send_vblank_count = *(__int64 *)&g_main_time_last_frame_vblank_count;
+			counter->last_send_vblank_count = g_main_time_last_frame_vblank_count.value;
 			counter->last_send_time = now;
 			elapsed_vblanks = 0;
 		}
@@ -202,7 +202,7 @@ bool s_network_observer::build_packet(long connection_index,
 		else if (packet_rate == 0.0f)
 			can_send = false;
 
-		// Convert the budget earned since the last send to bytes.
+		// Convert the budget earned since the last advance of the send clock to bytes.
 		if (can_send && bits_per_second >= 0)
 		{
 			packet_bytes = (elapsed_vblanks * bits_per_second / refresh_rate) / k_stream_bits_per_byte;
@@ -257,8 +257,8 @@ bool s_network_observer::build_packet(long connection_index,
 				{
 					real voice_share = 1.0f;
 					// With a byte budget, ordinary data limits the share available to voice.
-					// The default shares are 25% for an active owner, 50% for an
-					// inactive owner and 75% for a connection without a callback.
+					// The default shares are 25% for an active callback, 50% for an
+					// inactive callback and 75% for a connection without a callback.
 					if (ordinary)
 					{
 						if (connection->callback)

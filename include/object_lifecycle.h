@@ -21,7 +21,7 @@ enum
 	_object_header_in_clusters_bit = 6,
 	k_object_header_in_clusters = 1 << _object_header_in_clusters_bit,
 	k_object_header_has_parent = 0x80,
-	k_object_header_without_parent = 0x7f  /* mask for clearing the parent bit */
+	k_object_header_without_parent = 0xff & ~k_object_header_has_parent  /* mask for clearing the parent bit */
 };
 
 /* Activation uses object_flags. The rest bit belongs to rigid_body_flags. */
@@ -31,6 +31,7 @@ enum
 	_object_in_clusters_bit = 8,
 	k_object_in_clusters_flag = 1 << _object_in_clusters_bit,
 	_object_delete_on_deactivation_bit = 17,
+	_object_physics_active_bit = 6,
 	_object_physics_at_rest_bit = 8,
 	k_object_physics_at_rest = 1 << _object_physics_at_rest_bit
 };

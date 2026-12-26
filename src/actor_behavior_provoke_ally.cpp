@@ -59,7 +59,7 @@ s_slot_handler_2x g_actor_behavior_provoke_ally =
 				joint_leave, NONE, {0},
 			actor_behavior_provoke_ally_forget_actor, 0, 0, 0, 0, 0, k_behavior_is_joint
 		},
-		(t_slot_proc)joint_update, joint_activate, joint_deactivate
+		joint_update, joint_activate, joint_deactivate
 	},
 	(t_slot_proc)actor_behavior_provoke_ally_create_joint, actor_behavior_provoke_ally_leave_joint,
 	(t_slot_release)actor_behavior_provoke_ally_update_joint, 0, actor_behavior_provoke_ally_face_partner,
@@ -108,7 +108,7 @@ short __stdcall actor_behavior_provoke_ally_priority(long actor_index)
 	return result;
 }
 
-// The Grunt requests three seconds of retreat as soon as the Elite's flinch starts.
+// The Grunt requests three seconds of retreat on its next evaluation after the Elite's flinch starts.
 // The retreat can still end early if no position is found.
 // @retail 0x2576c0
 short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *slot, s_slot *candidate_slot)
@@ -186,7 +186,8 @@ static __forceinline s_actor_view *actor_provoke_next_member(s_joint_partner_ite
 	return result;
 }
 
-// Starts a joint with the nearest actor of the other class within one unit, or accepts an invitation.
+// Starts a joint with the nearest Elite in the clump within one unit, or accepts an invitation.
+// Starting the joint starts the clump's cooldown.
 // @retail 0x257870
 long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot *slot)
 {

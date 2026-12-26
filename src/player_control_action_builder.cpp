@@ -33,7 +33,7 @@ enum
 	k_session_kind_blocks_lowering = 3,
 	k_raise_weapon_on_melee_or_fire = (1 << _input_melee_bit) | (1 << _input_fire_bit),
 	// Bit 22 is secondary fire for the offhand weapon. The gamepad sets neither bit here.
-	k_raise_weapon_bits_9_and_22 = (1 << 9) | (1 << 22),
+	k_raise_weapon_bits_9_and_22 = (1 << 9) | (1 << _unit_input_offhand_secondary_bit),
 	k_other_raise_weapon_buttons = k_raise_weapon_bits_9_and_22 |
 		(1 << _input_primary_fire_held_bit) | (1 << _input_secondary_fire_held_bit) |
 		(1 << _input_offhand_trigger_21_bit) |
@@ -162,7 +162,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 		}
 
 		// Zoom requires a first-person view with its transition finished. A tap keeps the new
-		// magnification. Release after a long hold restores the previous one.
+		// magnification. Release after a long hold restores the previous one unless the press zoomed out completely.
 		if (!cutscene_is_playing() && !(g_player_control_globals->look_restrictions & k_restrict_look) &&
 			(!g_game_time_globals->active || !g_game_time_globals->is_paused) &&
 			!camera_get_view_type(player_record->user_index) &&
@@ -230,11 +230,11 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 			control_state->can_recenter_pitch = false;
 
 		// The first test is always true; it stays here to match the original's code.
-		// Session kind 3 is online play, which blocks lowering.
+		// Session kind 3 is online play, which blocks the lower-weapon toggle.
 		if ((byte *)g_current_game + offsetof(s_current_game, game_type) &&
 			g_current_game->network_session_kind != k_session_kind_blocks_lowering)
 		{
-			// Toggle the lowered pose on a new press. Attacks raise the weapon again.
+			// Toggle the lowered pose on a new press. Attacks clear the toggle.
 			bool toggle = false;
 			if (request_flags & (long)k_input_lower_weapon)
 			{
@@ -252,7 +252,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 				(input_sample.action_buttons & k_other_raise_weapon_buttons))
 				control_state->wants_weapon_lowered = false;
 			if (control_state->wants_weapon_lowered && unit->parent_index == NONE)
-				input_sample.action_buttons |= k_input_weapon_lowered;
+				input_sample.action_buttons |= k_biped_lower_weapon;
 		}
 	}
 

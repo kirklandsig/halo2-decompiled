@@ -26,7 +26,7 @@ __declspec(noinline) bool ai_dialogue_request_actor_line(short event_type, long 
 // In that case true means the message was dispatched, even if nobody received it.
 // @retail 0x1fb7e0
 bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_event_payload const *listener_event,
-	long target_index, long event_detail)
+	long source_index, long event_detail)
 {
 	bool result = false;
 	long unit_index = actor_get(actor_index)->unit_index;
@@ -34,7 +34,7 @@ bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_eve
 	if (unit_index != NONE)
 	{
 		if (event_type != NONE)
-			return vocalization_request(event_type, unit_index, target_index, NONE, event_detail, listener_event);
+			return vocalization_request(event_type, unit_index, source_index, NONE, event_detail, listener_event);
 
 		s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
 		s_ai_unit_event event;
@@ -59,7 +59,7 @@ bool ai_dialogue_request_squad_line(long squad_index, short event_type)
 
 	if (event_type == _nonhostile_squad_event_77 || event_type == _nonhostile_squad_event_78)
 	{
-		short team = *(char *)&squad->team;
+		short team = squad->team;
 
 		if (team == NONE || team_is_enemy(team, k_ai_player_team))
 			eligible = false;

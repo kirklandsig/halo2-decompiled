@@ -68,7 +68,7 @@ public:
 	virtual void set_name(char const *name);
 	virtual void *get_type_descriptor() = 0;
 	/* The base object ignores this notification. */
-	virtual void add_referenced_object(dword object);
+	virtual void add_referenced_object(dword value);
 };
 
 /* Collision tests expand a point or segment by the radius. Bounds also include the supplied

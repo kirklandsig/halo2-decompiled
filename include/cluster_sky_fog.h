@@ -3,7 +3,7 @@
 #ifndef CLUSTER_SKY_FOG_H
 #define CLUSTER_SKY_FOG_H
 
-struct s_palette_owner;
+struct s_level_cluster;
 union vector3f;
 struct s_fog_accumulator;
 
@@ -11,7 +11,7 @@ struct s_fog_accumulator;
    An explicit fog slot in range wins even if its tag is NONE. An out-of-range slot goes straight
    to the structure fallback. Only a fog slot of NONE lets the visible sky try first, and that sky
    must allow use as a default. */
-long __fastcall cluster_choose_fog_sky(s_palette_owner const *cluster, long *sky_index);
+long __fastcall cluster_choose_fog_sky(s_level_cluster const *cluster, long *sky_index);
 
 /* Resets all three layers. Weights the first sample on each side of each direction by view angle
    and adds base fog. The first two layers share the product of their remaining weights. The third

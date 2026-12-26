@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The session browser shows the party's name, open slots and players from the session
-   manager's party_session. During a multiplayer game the summary also includes scores and the round clock. */
+   manager's party_session. During the party's own multiplayer game the summary also includes scores and the round clock. */
 
 #include "base_definitions.h"
 #include <string.h>

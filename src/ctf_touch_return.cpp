@@ -37,7 +37,7 @@ static __forceinline long event_team(short team)
 /* A player can return a friendly flag or an opposing bomb that is away from home. Neutral items
    are ignored. With touch return off, the game can warn the player instead. Distributed clients
    and games in the finish countdown skip the return. Both returns count toward statistics, and
-   only flag returns earn a medal. */
+   only flag returns earn a medal. Returning a planted bomb detonates it and can score for the planter. */
 // @retail 0x241620 standard
 void c_game_engine_markers::on_player_at_objective(long player_index, long objective_object_index)
 {

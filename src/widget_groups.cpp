@@ -40,7 +40,7 @@ enum e_widget_role
 #define k_item_text_saturation 0.20833333f
 #define k_item_text_brightness 0.7916667f
 
-// A progress bar starts with zero width and uses the definition's height directly as its bottom edge.
+// A progress bar starts with zero width and takes its bottom edge directly from the definition.
 // A bitmap starts with the first image's size. update_tree sizes it to the selected frame.
 // Keep the jumps, small structs and volatile pointer.
 // @retail 0x2b01eb
@@ -204,7 +204,7 @@ void widget_get_child_bounds(c_ui_widget *widget, s_widget_bounds *bounds)
 }
 
 /* Adds an empty text to a group, for the parent's controller. A flag of the definition gives it room for 32
-   characters only. */
+   characters including the terminator. */
 // @retail 0x2baeb1
 c_label_widget_base *widget_group_add_text(c_ui_widget *parent, long index, s_text_block *definition)
 {
@@ -303,7 +303,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 			case _ui_widget_image:
 				if (widget->definition_index != NONE)
 				{
-					long role = *(long *)definition->bitmaps[widget->definition_index].role_string_id;
+					long role = definition->bitmaps[widget->definition_index].role;
 					switch (role)
 					{
 					case _widget_role_color_icon:

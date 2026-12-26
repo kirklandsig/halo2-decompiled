@@ -5,7 +5,7 @@
 #include "globals.h"
 #include "bitmap_tag_lookups.h"
 
-// Gets an image of a bitmap tag by its index, or null if the index is out of range.
+// Supply a valid group_index. Gets an image of a bitmap tag, or null if bitmap_index is out of range.
 // @retail 0x137550
 struct s_bitmap_element *bitmap_tag_get_bitmap(long group_index, short bitmap_index)
 {
@@ -19,7 +19,7 @@ struct s_bitmap_element *bitmap_tag_get_bitmap(long group_index, short bitmap_in
 }
 
 // A missing tag gives NONE and a tag without sequences gives image 0. Nonnegative sequence indices wrap.
-// A run of whole images takes priority over sprites and wraps the frame index. For sprites the caller
+// A run of whole images takes priority over sprites and wraps nonnegative frame indices. For sprites the caller
 // must supply a valid frame index. If the selected index is NONE, the frame index selects the bitmap.
 // @retail 0x137590
 long bitmap_tag_get_sequence_bitmap_index(long group_index, short frame_index, short sequence_index)

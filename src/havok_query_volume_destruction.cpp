@@ -9,10 +9,10 @@
 // @retail 0x315950
 c_havok_observed_query_volume::~c_havok_observed_query_volume()
 {
-	int const size = listeners.size;
+	int const size = destruction_listeners.size;
 	for (int i = size - 1; i >= 0; i--)
 	{
-		c_havok_volume_destruction_listener *listener = listeners.data[i];
+		c_havok_volume_destruction_listener *listener = destruction_listeners.data[i];
 		if (listener)
 		{
 			listener->object_destroyed(this);

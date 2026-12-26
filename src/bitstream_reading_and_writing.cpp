@@ -119,15 +119,15 @@ real vector3f_build_perpendicular_axes(vector3f const *direction, vector3f *firs
 	return vector3f_normalize_get_length(second_axis);
 }
 
-// Computes the angle of up around forward, from -pi to pi. It is measured from the first
-// axis that vector3f_build_perpendicular_axes gives for the direction.
+// Computes the angle of forward around up, from -pi to pi. It is measured from the first
+// axis that vector3f_build_perpendicular_axes gives for the up direction.
 // @retail 0x1949b0
-real direction_get_roll_angle(vector3f const *forward, vector3f const *up)
+real direction_get_roll_angle(vector3f const *up_axis, vector3f const *forward_direction)
 {
 	vector3f first_axis, second_axis;
-	vector3f_build_perpendicular_axes(forward, &first_axis, &second_axis);
-	return (real)atan2(second_axis.i * up->i + second_axis.k * up->k + second_axis.j * up->j,
-		first_axis.i * up->i + first_axis.j * up->j + first_axis.k * up->k);
+	vector3f_build_perpendicular_axes(up_axis, &first_axis, &second_axis);
+	return (real)atan2(second_axis.i * forward_direction->i + second_axis.k * forward_direction->k + second_axis.j * forward_direction->j,
+		first_axis.i * forward_direction->i + first_axis.j * forward_direction->j + first_axis.k * forward_direction->k);
 }
 
 // Rotates the first perpendicular axis by angle radians around a unit axis to undo direction_get_roll_angle.
@@ -177,7 +177,7 @@ void bitstream_write_direction(s_bitstream *stream, vector3f const *direction)
 }
 
 // Reads a string of 16 bit characters up to its zero, at most count of them with the zero. A string that does
-// not end in time is cut off and fails the stream.
+// not end in time is cut off and fails the stream. count must be positive.
 // @retail 0x194fa0
 void bitstream_read_wide_string(s_bitstream *stream, word *buffer, long count)
 {
@@ -264,6 +264,7 @@ bool forward_and_up_match(vector3f const *forward_a, vector3f const *up_a,
 }
 
 // Writes bits from a buffer, as far as there is room. The position moves on by the full number of them.
+// Unaligned writes can read an extra source dword.
 // @retail 0x1955d0
 void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits)
 {
@@ -362,6 +363,7 @@ bool bitstream_read_flag(s_bitstream *stream)
 
 // Reads the given number of bits into a buffer, as far as there is data. The unused bits of the last byte
 // become 0, and the bytes after it are kept. The position advances by the full requested count.
+// Unaligned reads access whole dwords and can read one extra.
 // @retail 0x195820
 void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits)
 {

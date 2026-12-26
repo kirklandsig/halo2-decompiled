@@ -32,8 +32,8 @@ s_havok_body_description::s_havok_body_description()
 	inertial_mass = 1.0f;
 	local_center_of_mass = _mm_setzero_ps();
 	linear_damping_bits = 0;
-	// These integer fields store the bit patterns of the floating-point defaults.
-	*(float *)&angular_damping_bits = 0.05f;
+	angular_damping = 0.05f;
+	// Both coefficients are stored as the bits of a float.
 	*(float *)&friction = 0.5f;
 	*(float *)&restitution = 0.4f;
 	dynamics_kind = 1;

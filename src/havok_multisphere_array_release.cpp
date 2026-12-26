@@ -4,15 +4,9 @@
 
 #include "havok_multisphere_description_cleanup.h"
 #include "physics_allocator.h"
+#include "havok_referenced_objects.h"
 
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_havok_sphere_record_size 16
-
-enum
-{
-	_havok_allocation_tag_array = 0x12
-};
 
 // @retail 0x2fc610
 void c_havok_multisphere_array_owner::release()
@@ -20,6 +14,6 @@ void c_havok_multisphere_array_owner::release()
 	if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 	{
 		havok_allocator()->release(data,
-			(capacity_and_flags & k_havok_array_capacity_mask) * k_havok_sphere_record_size, _havok_allocation_tag_array);
+			(capacity_and_flags & k_havok_array_capacity_mask) * k_havok_sphere_record_size, k_havok_array_block_tag);
 	}
 }

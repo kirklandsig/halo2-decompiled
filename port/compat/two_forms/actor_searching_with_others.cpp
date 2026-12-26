@@ -33,7 +33,7 @@ static void port_test(void)
 		for (int j = 0; j < (int)(sizeof(list.entries) / sizeof(*list.entries)); j++)
 			list.entries[j].actor_index = (long)(port_step() >> 30) - 1 > 0 ? 1 : NONE;
 		/* Vary the record so a lookup with no target can change the result. */
-		view->last_position_sight = (short)(port_step() >> 30) - 1;
+		view->last_position_visibility = (short)(port_step() >> 30) - 1;
 		*(byte *)&view->is_last_position_checked = (byte)(port_step() >> 31);
 		actor->prop_ref_index = none ? NONE : i & 2 ? 1 : 0;
 		actor_behavior_cover_regroup_control(0, 0, &list);

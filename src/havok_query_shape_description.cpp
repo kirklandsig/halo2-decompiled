@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // A placed query shape takes its filter and properties from a description. A change in placement
-// beyond the transform tolerance also updates its bounds and overlaps.
+// beyond the transform tolerance requires a world and updates its bounds and overlaps.
 
 #include "placed_query_shape.h"
 #include "havok_components.h"

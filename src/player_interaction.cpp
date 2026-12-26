@@ -104,13 +104,13 @@ struct s_weapon_selection_view
 	byte unknown00[0x28];
 	short weapon_set_identifier;
 	byte unknown2a[0x8e - 0x2a];
-	bool is_switch_held;
+	bool is_weapon_switch_held;
 	bool is_switch_blocked;
 	byte unknown90[0x94 - 0x90];
 
 	__forceinline void clear_flags()
 	{
-		if (is_switch_held)
+		if (is_weapon_switch_held)
 			is_switch_blocked = true;
 		weapon_set_identifier = NONE;
 	}
@@ -384,20 +384,6 @@ s_player_loadout *player_get_saved_loadout(long player_index)
 	return result;
 }
 
-// A loadout checks the first barrel before falling back to the melee damage type.
-struct s_loadout_barrel
-{
-	byte unknown00[0x88];
-	byte damage_reporting_type;
-	byte unknown89[0x90 - 0x89];
-	long projectile_definition_index;
-	byte unknown94[4];
-	long area_damage_index;
-};
-CHECK_OFFSET(s_loadout_barrel, damage_reporting_type, 0x88);
-CHECK_OFFSET(s_loadout_barrel, projectile_definition_index, 0x90);
-CHECK_OFFSET(s_loadout_barrel, area_damage_index, 0x98);
-
 // Save the first magazine and the remaining charge as a whole percentage.
 // The first barrel's projectile supplies the damage kind, or the barrel does if it has only a damage
 // effect. A missing or zero kind falls back to melee damage for weapon_create_from_loadout.
@@ -410,7 +396,7 @@ void weapon_save_loadout_state(long weapon_index, s_saved_weapon_state *state)
 
 	if (definition->barrel_count > 0)
 	{
-		s_loadout_barrel *barrel = (s_loadout_barrel *)definition->barrels;
+		s_weapon_barrel_definition *barrel = definition->barrels;
 
 		if (barrel->projectile_definition_index != NONE)
 		{
@@ -526,7 +512,7 @@ bool player_can_auto_pick_up_weapon(long player_index)
 	}
 }
 
-// Gives the unit neutral controls that keep its present directions, while player input is off.
+// Gives the unit neutral controls that keep its present facing, aim and look goals while player input is off.
 // @retail 0x150790
 void unit_apply_idle_control(long unit_index)
 {
@@ -539,7 +525,7 @@ void unit_apply_idle_control(long unit_index)
 	unit_apply_control_state(unit_index, &control);
 }
 
-// Offers a control if the player's gaze intersects it from a usable side and the device can be operated.
+// Offers a control if the player's aim intersects it from a usable side and the device can be operated.
 // @retail 0x1516c0
 void player_interaction_consider_control(long object_index, long player_index, s_target_candidate *best)
 {
@@ -649,7 +635,7 @@ void player_leave_game(long player_index)
 		}
 	}
 
-	// Remove the player from the world before releasing the local controls.
+	// Detach the unit and remove the player from the world before releasing the user and controller slots.
 #if GAME_BUILD
 	campaign_release_kept_unit(*player_reference);
 #endif
@@ -955,7 +941,7 @@ static __forceinline bool unit_pickup_request(long unit_index, long weapon_index
 	return unit_request_dispatch(unit_index, &request);
 }
 
-// Only a flip offer lets the player turn over a vehicle or ask the host to do so.
+// Only a flip offer lets the player request a flip. Returns true even if the vehicle refuses.
 // @retail 0x151c10
 bool player_interaction_flip_vehicle(long player_index, s_target_candidate *candidate)
 {
@@ -1005,7 +991,7 @@ bool player_drop_hand_weapon(long player_index, bool primary)
 	return result;
 }
 
-// Adds to the mask the clusters visible from where each player is, or from the local players only.
+// Adds to the mask the clusters visible from each player's last known cluster, or from the local players only.
 // @retail 0x150820
 void players_add_visible_clusters(dword *bits, bool local_only)
 {
@@ -1057,6 +1043,7 @@ bool player_put_away_hand_weapon(long player_index, bool primary)
 }
 
 // Makes the player's unit take the target weapon with the given hand, or asks the host to.
+// A failed swap can still drop the old weapon.
 // @retail 0x151940
 bool player_interaction_pick_up_weapon(long player_index, bool primary, s_target_candidate *candidate)
 {
@@ -1380,7 +1367,8 @@ struct s_player_configuration_copy
 	dword words[sizeof(s_player_settings_block) / sizeof(dword)];
 };
 
-// Applies to every player its own stored configuration once more; called after the teams in play change.
+// Reapplies each player's stored configuration after the teams in play change.
+// A change of team can kill the player's unit.
 // @retail 0x1523c0
 void players_reapply_configurations()
 {
@@ -1419,7 +1407,7 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
 			s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon_tag_index & 0xffff].bytes;
 			if (definition->barrel_count > 0)
 			{
-				s_loadout_barrel *barrel = (s_loadout_barrel *)definition->barrels;
+				s_weapon_barrel_definition *barrel = definition->barrels;
 				long projectile_index = barrel->projectile_definition_index;
 				if (projectile_index != NONE)
 				{
@@ -1752,7 +1740,7 @@ void __stdcall player_touch_item(long player_index, long object_index)
 		++slot_offset;
 	} while (slot_offset < k_unit_weapon_slot_count);
 
-	// Grenades have their own inventory. Only the authority consumes a power-up.
+	// Grenades have their own inventory. Distributed clients leave power-ups to the host.
 	s_object_common_datum *pickup = (s_object_common_datum *)object_try_get(object_index, k_object_equipment_flag);
 	if (pickup)
 	{
@@ -1783,9 +1771,7 @@ void __stdcall player_touch_item(long player_index, long object_index)
 		}
 	}
 
-	// Even without a pickup, touching a weapon restarts its cleanup timer or notifies the objective rules.
-
-	// Even without a pickup, touching a weapon restarts its cleanup timer or notifies the objective rules.
+	// In multiplayer, even without a pickup, touching a weapon restarts its cleanup timer or notifies the objective rules.
 	game_engine_on_player_at_weapon(object_index, player_index);
 }
 

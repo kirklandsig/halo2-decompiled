@@ -9,7 +9,7 @@
 #include "new_hud_bitmap_loading.h"
 #include "new_hud_bitmap_and_sound.h"
 
-// A missing image needs no texture. Only a pending texture delays the widget.
+// A missing image needs no texture. Only an unavailable texture delays the widget.
 // @retail 0x22af8d
 bool new_hud_bitmap_is_ready(long player_or_bitmap_index,
 	byte const *unused_status, s_new_hud_bitmap_widget const *widget)

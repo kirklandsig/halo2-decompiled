@@ -10,7 +10,6 @@
 #include "layout_checks.h"
 
 #define MAXIMUM_IMPACTS_PER_COMPONENT 15
-#define k_havok_datum_index_mask 0xffff
 
 /* Each record in g_impact_arrays lists one component's indices into g_impacts.
    Deletion fills the gap with the last index and frees the list when it empties. */
@@ -29,7 +28,7 @@ extern s_record_pool *g_impact_arrays;
 /* Requires a list index other than NONE. */
 static inline s_havok_impact_list *havok_impact_list_get(long list_index)
 {
-	return &((s_havok_impact_list *)g_impact_arrays->data)[list_index & k_havok_datum_index_mask];
+	return &((s_havok_impact_list *)g_impact_arrays->data)[list_index & k_record_pool_index_mask];
 }
 
 /* A component without a list counts as having zero impacts. */

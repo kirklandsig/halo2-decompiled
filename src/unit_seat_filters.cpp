@@ -296,6 +296,7 @@ bool creature_get_pending_launch_velocity(long object_index, point3f *velocity)
 
 // When the animation ends, the swarm can revive the dead biped the creature rides
 // and try to give it an actor in the swarm leader's squad.
+// The swarm removes the creature even if actor creation fails.
 // @retail 0x2116c0
 void creature_on_animation_end(long object_index, long active_stance, long current_set)
 {

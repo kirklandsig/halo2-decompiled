@@ -341,7 +341,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 			}
 		}
 
-		/* On the ground a crouch can start only with the movement stick less than halfway out. */
+		/* On the ground a crouch can start only with the combined movement input below half strength. */
 		bool is_airborne = player_control_is_biped(control_state->unit_index) && biped_is_airborne(control_state->unit_index);
 		if (button_frames[_gamepad_action_crouch] == k_first_button_frame)
 		{
@@ -353,7 +353,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 			control_state->is_crouch_held = 0;
 		SET_FLAG(input_sample->action_buttons, _input_crouch_bit, control_state->is_crouch_held != 0);
 
-		/* A trigger past halfway blocks the first zoom level, as does a look stick past 80 percent
+		/* A trigger past halfway blocks the first zoom level, as does combined look input above 80 percent
 		   with a weapon that cannot zoom. */
 		bool zoom_requested = button_frames[_gamepad_action_zoom] == k_first_button_frame;
 		if (zoom_requested && control_state->desired_zoom_level == NONE && input_context->gamepad)
@@ -385,7 +385,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 		}
 
 		/* With two weapons, save the offhand trigger for firing and suppress its usual action.
-		   If either weapon goes away while that trigger is down, suppress both uses until release. */
+		   If either weapon goes away while that trigger is down, suppress both uses until release or dual wielding resumes. */
 		long offhand_fire_frames = button_frames[mapped_input.dual_fire_action_index];
 		byte *trigger_button_frames = &button_frames[mapped_input.dual_fire_action_index];
 		if (control_state->unit_index != NONE &&
@@ -415,7 +415,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 			SET_FLAG(input_sample->action_buttons, _input_non_multiplayer_b_button_bit,
 				button_frames[mapped_input.b_button_action_index] != 0);
 		SET_FLAG(input_sample->action_buttons, _input_offhand_trigger_11_bit, offhand_fire_frames != 0);
-		SET_FLAG(input_sample->action_buttons, _input_weapon_lowered_bit, offhand_fire_frames != 0);
+		SET_FLAG(input_sample->action_buttons, _input_offhand_trigger_14_bit, offhand_fire_frames != 0);
 		SET_FLAG(input_sample->action_buttons, _input_throw_grenade_bit,
 			button_frames[_gamepad_action_throw_grenade] != 0);
 		SET_FLAG(input_sample->action_buttons, _input_lean_left_bit, button_frames[_gamepad_action_lean_left] != 0);

@@ -12,7 +12,7 @@
 #include "simulation_control_to_action.h"
 #include "player_lifecycle.h"
 
-// The host takes remote controls from the player's machine. A client takes them from the host.
+// In a distributed game the host takes remote controls from the player's machine. A client takes them from the host.
 // A send-only controller never supplies an action. Other controllers can reuse a valid action
 // until its age reaches g_network_configuration.control_expiry_time seconds.
 // @retail 0x84990

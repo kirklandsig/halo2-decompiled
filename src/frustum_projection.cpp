@@ -437,6 +437,7 @@ PRIVATE inline real plane_get_absolute_distance(s_plane const *plane, point3f co
 
 // Builds the corners, bounds, planes and edge directions of the frustum behind a rectangle of a camera. The
 // rectangle is given at a depth of 1. Returns false if it is empty.
+// Leaves cluster_index, plane_index and distance to the caller.
 // @retail 0x163db0
 bool frustum_build_from_camera(s_frustum_camera_view const *camera, long camera_index, box2f const *rectangle, s_view_frustum *result)
 {
@@ -555,8 +556,8 @@ bool frustum_build_from_camera(s_frustum_camera_view const *camera, long camera_
 	return valid;
 }
 
-/* The query's s_view_volume supplies the clip rectangle and the distance of its window from the eye.
-   That distance becomes the margin for near clipping. */
+/* The query's s_view_volume supplies the clip rectangle and the window's minimum depth.
+   That depth sets the margin for near clipping. */
 struct s_projection_clip_bounds
 {
 	byte unknown00[0x10];

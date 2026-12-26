@@ -166,7 +166,7 @@ bool async_category_has_tasks(long category)
 	return found;
 }
 
-// Clears the done flag, queues a copy of the task with its callback and returns its number.
+// Clears the done flag, waits for a free node, queues a copy of the task with its callback and returns its number.
 // @retail 0x120ba0
 inline long async_task_submit(long priority, s_async_task *task, long category, async_work_callback callback, bool volatile *done)
 {

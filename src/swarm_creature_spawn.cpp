@@ -9,6 +9,7 @@
 #include "vector_products.h"
 #include "normalize3d.h"
 #include "swarm_creature_spawn.h"
+#include "swarm_placement.h"
 #include "vocalization_selection.h"
 #include "object_transforms.h"
 #include "object_creation.h"
@@ -19,16 +20,6 @@
 #include "swarm_add_creature.h"
 #include "biped_lunge_and_ragdoll.h"
 
-struct s_swarm_creature_placement
-{
-	long field_0;
-	s_path_node_position position;
-	real yaw;
-	real pitch;
-	long spawn_flags;
-	byte field_20[0x10];
-	long model_variant;
-};
 struct s_effect_owner;
 struct s_object_ai_data;
 
@@ -72,11 +63,12 @@ __forceinline s_object_ai_data *swarm_creature_get_ai_state(s_handler_object_vie
 long swarm_spawn_creature(long swarm_handle, long character_index, long object_definition_index, s_swarm_placement const *placement, bool is_first)
 {
 	long object_index = NONE;
-	s_swarm_creature_placement const *creature_placement = (s_swarm_creature_placement const *)placement;
+	// The second placement pointer matches the original's code.
+	s_swarm_placement const *creature_placement = placement;
 	s_object_placement_data creation;
 	object_placement_set_defaults(&creation, object_definition_index, NONE, NULL);
 	swarm_spawn_get_world_position(&creature_placement->position, &creation.position);
-	if (creature_placement->spawn_flags & k_swarm_spawn_use_angles_flag)
+	if (creature_placement->flags & k_swarm_spawn_use_angles_flag)
 	{
 		transform4x3f orientation;
 		matrix4x3_from_euler_angles(creature_placement->yaw, creature_placement->pitch, 0.0f, &orientation);
@@ -90,7 +82,7 @@ long swarm_spawn_creature(long swarm_handle, long character_index, long object_d
 		real sine = (real)sin(heading);
 		vector3f direction;
 		vector3f_assign(&direction, cosine, sine, 0.0f);
-		if (creature_placement->spawn_flags & k_swarm_spawn_throw_flag)
+		if (creature_placement->flags & k_swarm_spawn_throw_flag)
 		{
 			real launch_speed = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, k_swarm_throw_minimum_speed, k_swarm_throw_maximum_speed);
 			real launch_pitch = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, k_swarm_throw_minimum_pitch, k_maximum_launch_pitch);
@@ -119,10 +111,10 @@ long swarm_spawn_creature(long swarm_handle, long character_index, long object_d
 	}
 
 	// Without an override, choose among the variants least used by actors of this character with units.
-	if (!creature_placement->model_variant)
+	if (!creature_placement->variant)
 		creation.model_variant_override = actor_choose_character_variant(character_index);
 	else
-		creation.model_variant_override = creature_placement->model_variant;
+		creation.model_variant_override = creature_placement->variant;
 	creation.controller_type = _creature_controller_swarm;
 	creation.controller_size = sizeof(s_object_ai_data);
 	object_index = object_new_from_placement(&creation);

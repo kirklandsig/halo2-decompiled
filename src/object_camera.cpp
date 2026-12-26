@@ -11,6 +11,7 @@
 #include "hs_game_evaluators.h"
 #include "character_physics_walking.h"
 #include "object_datum.h"
+#include "scenario_named_objects.h"
 #include "object_queries.h"
 #include "object_nodes_access.h"
 
@@ -50,7 +51,7 @@ void object_camera_clear(void)
 	g_object_camera_replaces_view = false;
 }
 
-// Zero keeps the view's current field of view. Passing NONE turns the camera off.
+// The object must have a scenario name. Zero keeps the view's current field of view. NONE turns the camera off.
 // @retail 0x25600
 void object_camera_set(long object_index, long marker_name, real field_of_view_degrees)
 {

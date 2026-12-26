@@ -120,7 +120,7 @@ public:
 	s_screen_request request;
 	c_ui_screen *previous; /* Still visible during its closing animation. */
 	/* The screen itself or one of its widgets, or null if nothing has focus. */
-	c_ui_screen *focus;
+	c_ui_widget *focus;
 };
 
 /* a keyframe of a widget animation: the opacity (scale) and the offset from the widget's own place */
@@ -579,7 +579,7 @@ struct s_ui_globals_definition
 		short lower;
 		short upper;
 	} *ranges;
-	/* Screen flags select one of four fonts and the corresponding title and subtitle bounds. */
+	/* Screen flags select the title font and the bounds of both labels. The subtitle uses the default font. */
 	short title_fonts[k_screen_title_set_count];
 	color4f title_color;
 	struct
@@ -642,7 +642,7 @@ void __fastcall window_channel_release_previous_screen(c_window_channel *channel
 
 /* Clears the focus or gives it to a screen or a widget. A widget that is neither in the current nor in the
    next screen is ignored. */
-void __fastcall window_channel_set_focus(c_window_channel *channel, c_ui_screen *screen);
+void __fastcall window_channel_set_focus(c_window_channel *channel, c_ui_widget *widget);
 
 /* Starts the exit animation on the current screen unless it is already closing. */
 void __fastcall window_channel_close_current_screen(c_window_channel *channel);

@@ -17,6 +17,7 @@
 #include "quaternion_and_segment_math.h"
 #include "ui_drawing_and_resources.h"
 #include "record_pool.h"
+#include "data_array.h"
 #include "list_widget_navigation.h"
 #include "player_slot_online_status.h"
 #include "unicode_characters.h"
@@ -112,14 +113,15 @@ c_gamertag_select_list::c_gamertag_select_list(word user_flags) :
 // @retail 0x24aec6 deleting c_gamertag_select_list
 
 /* Acts on the entry that a controller chose. An account signs the player slot in, after its passcode if it
-   needs one. The offline entry signs in without an account, or only makes a sound when online play is
-   required. The new account entry asks first, since it leaves the game for the console's own menu. */
+   needs one. The offline entry signs in without an account if the slot is not already signed in, or only
+   makes a sound when online play is required. The new account entry asks first, since it leaves the game
+   for the console's own menu. */
 // @retail 0x24b2ea
 void c_gamertag_select_list::handle_item(s_controller_reference **controller, long *item_index)
 {
 	if (*item_index != NONE)
 	{
-		s_gamertag_datum *datum = &((s_gamertag_datum *)data->data)[*item_index & 0xffff];
+		s_gamertag_datum *datum = &((s_gamertag_datum *)data->data)[*item_index & k_record_pool_index_mask];
 
 		if (datum->type == _gamertag_entry_new_account)
 		{
@@ -213,7 +215,7 @@ void c_gamertag_select_list::initialize()
 	{
 		unicode_string_copy(gamertags[0], play_offline, k_gamertag_text_length);
 		datum_index = record_pool_allocate(data);
-		datum = &((s_gamertag_datum *)data->data)[datum_index & 0xffff];
+		datum = &((s_gamertag_datum *)data->data)[datum_index & k_record_pool_index_mask];
 		datum->type = _gamertag_entry_play_offline;
 		memset(&datum->user, 0, sizeof(datum->user));
 		add_child(&items[0]);
@@ -246,7 +248,7 @@ void c_gamertag_select_list::initialize()
 		if (guest_number)
 		{
 			datum_index = record_pool_allocate(data);
-			datum = &((s_gamertag_datum *)data->data)[datum_index & 0xffff];
+			datum = &((s_gamertag_datum *)data->data)[datum_index & k_record_pool_index_mask];
 			memcpy(&datum->user, user, sizeof(datum->user));
 			XONLINE_USER *guest = &datum->user;
 			if (guest_number <= k_guests_per_account)
@@ -259,7 +261,7 @@ void c_gamertag_select_list::initialize()
 		else
 		{
 			datum_index = record_pool_allocate(data);
-			datum = &((s_gamertag_datum *)data->data)[datum_index & 0xffff];
+			datum = &((s_gamertag_datum *)data->data)[datum_index & k_record_pool_index_mask];
 			datum->user = *user;
 			unicode_string_snprintf(gamertags[row_count], k_gamertag_text_length, L"%hs", gamertag);
 		}
@@ -273,7 +275,7 @@ void c_gamertag_select_list::initialize()
 	// The list offers account creation even when no accounts are stored.
 	unicode_string_copy(gamertags[row_count], create_account, k_gamertag_text_length);
 	datum_index = record_pool_allocate(data);
-	datum = &((s_gamertag_datum *)data->data)[datum_index & 0xffff];
+	datum = &((s_gamertag_datum *)data->data)[datum_index & k_record_pool_index_mask];
 	memset(&datum->user, 0, sizeof(datum->user));
 	datum->type = _gamertag_entry_new_account;
 	if ((unsigned long)row_count < k_visible_gamertag_count)
@@ -376,7 +378,7 @@ public:
 	c_gamertag_select_list list;
 };
 
-// Creates the gamertag select screen for the given controllers and puts it into its window.
+// Queues the gamertag select screen for the given controllers. Without a suitable window it returns a freed screen.
 // @retail 0x24b4a9
 c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameters)
 {
@@ -398,7 +400,7 @@ c_gamertag_select_screen::c_gamertag_select_screen(long channel, long window_slo
 // @retail 0x24b537 destructor c_gamertag_select_screen
 // @retail 0x24b519 deleting c_gamertag_select_screen
 
-/* Closes the screen on the back buttons, and ends the editing of a profile if one was under way. */
+/* Closes the screen on the back buttons, and saves and ends any profile editing under way. */
 // @retail 0x24b54c
 bool c_gamertag_select_screen::handle_event(s_widget_event *event)
 {
@@ -444,7 +446,7 @@ screen_load_proc c_gamertag_select_screen::get_load_proc()
 	return online_open_account_picker;
 }
 
-/* Leaves the game for the page of the console's menu where a new account is made. */
+/* Leaves the game for the page of the console's menu where a new account is made. Never returns. */
 // @retail 0x24b407
 bool __stdcall dialog_callback_dashboard_account_signup(long controller_index)
 {

@@ -25,9 +25,9 @@ public:
 	void havok_box_set_manifold_normal(__m128 *out, unsigned short const *index, s_havok_box_contact_candidate const *feature, s_havok_new_contact_flag is_new_contact) const;
 };
 
-// Sets the shared contact normal from a signed face axis of either box or the edge contact normal. It is in
-// the first box's frame and points from the second box toward the first. index is the first field of the
-// contact's key, which for a face is its axis as in kind.
+// Sets the shared contact normal from a signed face axis of either box or the edge contact normal. The
+// search leaves that normal unset for an existing edge pair. Otherwise it points from the second box toward
+// the first in the first box's frame. index is the first field of the contact's key.
 // @retail 0x3059e0
 void c_havok_box_normal_builder::havok_box_set_manifold_normal(__m128 *out, unsigned short const *index, s_havok_box_contact_candidate const *feature, s_havok_new_contact_flag is_new_contact) const
 {

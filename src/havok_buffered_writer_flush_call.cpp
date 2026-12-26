@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// The stream interface discards the byte count from flush. It drains this writer's buffer without
+// The stream interface discards the byte count from flush. It tries to drain this writer's buffer without
 // calling flush_stream on the underlying stream.
 
 #include "havok_buffered_writer.h"

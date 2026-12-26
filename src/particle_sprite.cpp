@@ -61,15 +61,17 @@ PRIVATE inline void particle_sprite_encode_uv(box2f const *bounds, long flip, re
 	out[3] = height;
 }
 
+#define SPRITE_CONTEXT ((s_draw_sprite_context *)context)
+
 // Works out the color, size, angle and animation frame of a particle and submits its quad. The proportions
 // and pivot follow the animation. Only the shorter axis of the next frame changes the aspect ratio
 // during blending. For a square next frame the code adjusts the horizontal axis.
 // @retail 0x224550
-void __stdcall particle_on_sprite_draw(s_particle_datum const *particle, s_particle_input_cache *inputs,
-	point3f *position, point3f *direction, real scale, color4f const *color, s_draw_sprite_context *context)
+void __stdcall particle_on_sprite_draw(s_particle_datum *particle, s_particle_input_cache *inputs,
+	point3f const *position, vector3f const *velocity, real scale, color4f const *color, void *context)
 {
 	real blend = 0.0f;
-	s_particle_tag_view const *definition = context->definition;
+	s_particle_tag_view const *definition = SPRITE_CONTEXT->definition;
 	inputs->particle_inputs_ensure(definition->input_mask & k_particle_inputs_of_particle);
 	real angle = particle_evaluate_scalar_property(&definition->angle, inputs->values) * k_radians_per_turn;
 	// The color: that of the tag, of the particle and of the emitter
@@ -78,7 +80,7 @@ void __stdcall particle_on_sprite_draw(s_particle_datum const *particle, s_parti
 	tint.alpha = particle_evaluate_scalar_property(&definition->alpha, inputs->values) * color->alpha;
 	if (definition->flags & k_particle_color_mask)
 	{
-		// The color is doubled, so that a middle grey changes nothing.
+		// The color is doubled, so that a middle gray changes almost nothing.
 		color3f particle_color;
 		unpack_color3f(particle->color, &particle_color);
 		tint.red = particle_color.red * tint.red * 2.0f;
@@ -114,7 +116,7 @@ void __stdcall particle_on_sprite_draw(s_particle_datum const *particle, s_parti
 	}
 	else
 	{
-		s_bitmap_tag const *bitmap = context->bitmap;
+		s_bitmap_tag const *bitmap = SPRITE_CONTEXT->bitmap;
 		uv_a.bounds.x0 = 0.0f;
 		uv_a.bounds.x1 = 1.0f;
 		uv_a.bounds.y0 = 0.0f;
@@ -136,20 +138,20 @@ void __stdcall particle_on_sprite_draw(s_particle_datum const *particle, s_parti
 					index = 0;
 				else if (index > bitmap->sequence_count - 1)
 					index = bitmap->sequence_count - 1;
-				context->sequence = &bitmap->sequences[index];
+				SPRITE_CONTEXT->sequence = &bitmap->sequences[index];
 			}
-			if (context->sequence)
+			if (SPRITE_CONTEXT->sequence)
 			{
 				// A looping sequence includes the interval from its last frame back to its first.
-				long intervals = context->sequence->sprite_count;
+				long intervals = SPRITE_CONTEXT->sequence->sprite_count;
 				if (definition->flags & k_particle_stops_at_last_frame_flag)
 					intervals--;
-				if (context->sequence->sprite_count > 0)
+				if (SPRITE_CONTEXT->sequence->sprite_count > 0)
 				{
 					real frame = particle_evaluate_scalar_property(&definition->frame, inputs->values) * (real)intervals;
 					long index = real_floored_to_long(frame);
-					s_bitmap_sprite const *first = &context->sequence->sprites[index % context->sequence->sprite_count];
-					s_bitmap_sprite const *next = &context->sequence->sprites[(index + 1) % context->sequence->sprite_count];
+					s_bitmap_sprite const *first = &SPRITE_CONTEXT->sequence->sprites[index % SPRITE_CONTEXT->sequence->sprite_count];
+					s_bitmap_sprite const *next = &SPRITE_CONTEXT->sequence->sprites[(index + 1) % SPRITE_CONTEXT->sequence->sprite_count];
 					if (!(definition->flags & k_particle_without_frame_blend_flag))
 						blend = frame - (real)index;
 					uv_a.bounds = first->bounds;
@@ -178,7 +180,7 @@ void __stdcall particle_on_sprite_draw(s_particle_datum const *particle, s_parti
 		// Encoding the texture coordinates overwrites uv_a.bounds with its corner and size.
 		real inv_x = interpolate_linear(inv_ax, inv_bx, blend);
 		real inv_y = interpolate_linear(inv_ay, inv_by, blend);
-		real width = context->aspect_ratio * aspect_x;
+		real width = SPRITE_CONTEXT->aspect_ratio * aspect_x;
 		particle_sprite_encode_uv(&uv_a.bounds, flip, uv_a.corner_and_size);
 		particle_sprite_encode_uv(&bounds_b, flip, uv_b.corner_and_size);
 		real x = inv_x * pivot.x * 2.0f - 1.0f, y = inv_y * pivot.y * 2.0f - 1.0f;
@@ -191,6 +193,8 @@ void __stdcall particle_on_sprite_draw(s_particle_datum const *particle, s_parti
 	}
 	if (definition->flags & k_particle_quarter_turn_flag)
 		angle += k_half_pi;
-	effect_sprite_draw_quad(position, direction, particle_evaluate_scalar_property(&definition->size, inputs->values) * scale,
+	effect_sprite_draw_quad(position, velocity, particle_evaluate_scalar_property(&definition->size, inputs->values) * scale,
 		angle, packed_color, blend, uv_a.corner_and_size, uv_b.corner_and_size, quad.corner_and_size);
 }
+
+#undef SPRITE_CONTEXT

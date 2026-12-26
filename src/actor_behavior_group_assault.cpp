@@ -47,7 +47,7 @@ short __stdcall actor_behavior_group_assault_priority(long actor_index)
 }
 
 // @retail 0x2570b0
-short __stdcall actor_behavior_group_assault_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_group_assault_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_assault_and_release_done;
 

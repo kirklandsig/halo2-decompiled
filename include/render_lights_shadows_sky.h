@@ -210,11 +210,11 @@ bool __stdcall screen_quad_get_vertex_attribute(
    without writing either array unless radius and clip-space z are positive. */
 bool __fastcall render_project_sphere_to_screen(point3f const *point, real radius, real *screen, real *extent);
 
-/* With facing set, computes strength from the viewing angle and updates the projected direction when possible.
+/* For the first sprite, computes strength from the viewing angle and updates the projected direction when possible.
    Blends width and height at the sprite's position along the beam using that strength. Leaves outputs alone
    without stretch settings. */
 void __fastcall beam_get_facing_stretch(
-	byte const *group_data, byte const *request, bool facing, real position, real cosine, real *strength,
+	byte const *group_data, byte const *request, bool is_first_sprite, real position, real cosine, real *strength,
 	real *horizontal, real *vertical, real *scales);
 
 /* Limits each red, green and blue change to step before packing the color again. */

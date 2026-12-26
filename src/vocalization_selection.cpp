@@ -180,7 +180,7 @@ void machine_portals_initialize_for_bsp(void)
 
 // Moves a line that would start during an earlier one to 0.2 seconds after the end of that one, when their
 // priorities and reply order require it. Lines that start within 2 ticks of each other count as simultaneous.
-// A line below priority 11 never interrupts a line that its own speaker has already started.
+// A line below priority 11 waits out the scheduled duration of an overlapping line its own speaker has started.
 // @retail 0x20f5a0
 void vocalization_resolve_overlap(s_vocalization_record *current, s_vocalization_record const *previous)
 {
@@ -213,8 +213,8 @@ struct s_vocalization_unit_flags
 };
 
 // Checks that dialogue is enabled, the line is still timely and the speaker is alive. If the speaker has an
-// actor, it must be at least 3 seconds old and within the alert limit. Some events also need a live target
-// if one was specified. On rejection, has_pending_event reports whether a message still needs to reach listeners.
+// actor, it must be at least 3 seconds old and within the alert limit. For speakers with actors, some events
+// also need a live target if specified. On rejection, has_pending_event reports whether a message still needs to reach listeners.
 // @retail 0x20f960
 long vocalization_can_play_queued_line(long index, s_vocalization_table *table, bool *has_pending_event)
 {
@@ -292,8 +292,8 @@ long vocalization_can_play_queued_line(long index, s_vocalization_table *table, 
 	return result;
 }
 
-// Returns 0.5 if the unit also speaks the last line in its side's queue that starts at or before the new
-// line's scheduled time, otherwise 1, so that units take turns.
+// Returns 0.5 if the unit also speaks the last line in its side's queue that starts at or before the current
+// tick plus the new line's start delay, otherwise 1, so that units take turns.
 // @retail 0x20f1a0
 real vocalization_get_repeat_weight(long object_index, short type)
 {
@@ -324,19 +324,11 @@ real vocalization_get_repeat_weight(long object_index, short type)
 }
 
 // Only the first AI properties entry participates in a dialogue type test.
-struct s_dialogue_object_properties
-{
-	byte unknown00[4];
-	long type_name;
-	byte unknown08[8];
-};
-CHECK_SIZE(s_dialogue_object_properties, 0x10);
-CHECK_OFFSET(s_dialogue_object_properties, type_name, 4);
 PRIVATE __forceinline bool audio_object_type_matches(s_object_common_datum *object, long type)
 {
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 	return definition->ai_properties.count > 0 &&
-		((s_dialogue_object_properties *)definition->ai_properties.address)->type_name == type;
+		((s_object_ai_properties *)definition->ai_properties.address)->dialogue_kind_name == type;
 }
 
 // Tells whether an object is of the required type. A unit also matches through the vehicle it sits in and the
@@ -391,6 +383,7 @@ static inline void vocalization_add_weight(real *sum, real weight)
 
 // Picks a candidate at random by weight and returns its index, or -1 without candidates. Those below 80
 // percent of the highest weight get weight 0 and cannot be chosen.
+// An empty draw still advances the deterministic random seed.
 // @retail 0x20f0a0
 short vocalization_choose_weighted_candidate(s_vocalization_selection *entries, short count)
 {
@@ -482,8 +475,8 @@ PRIVATE inline long audio_queue_delay(void)
 }
 
 // Inserts a line by start time and delays later lines as needed. Rejects or drops lines that would start too
-// late. A new reply on the same side must immediately follow its parent. When the game reverts
-// after a player's death, the queue accepts only lines by or about that unit. Returns true on insertion.
+// late. A new reply on the same side must immediately follow its parent. If a player dies during a revert,
+// the queue accepts only lines by or about that unit. Returns true on insertion. Frees marked lines even on failure.
 // @retail 0x20f6a0
 bool vocalization_queue_insert(s_vocalization_queue *owner, long node_index)
 {
@@ -557,7 +550,6 @@ bool vocalization_queue_insert(s_vocalization_queue *owner, long node_index)
 enum
 {
 	k_path_object_sector_flag = 4,
-	k_path_node_binding_count = 100,
 	k_path_placed_object_limit = 2000,
 	k_portal_starts_closed_flag = 8,
 	k_bsp_specific_mapping_source = 0
@@ -616,18 +608,6 @@ struct s_path_sector_tables_view
 	s_pair_table *table;
 };
 
-/* Each of the 100 entries in g_path_node_bindings identifies the object and node that path points follow. */
-struct s_output_entry
-{
-	long object_index;
-	short unknown04;
-	short node_index;
-	byte unknown08[2];
-	byte vertical_axis;
-	byte projection_side;
-	byte unknown0c[4];
-};
-
 s_output_entry *g_path_node_bindings;
 
 // Fills in the bindings of the nodes of a placed machine or scenery object. The result is always false.
@@ -682,10 +662,10 @@ bool path_bind_object_nodes(s_pair_table *table, long object_index)
 	return false;
 }
 
-// Returns the index in g_path_node_bindings of an object's node, or -1 if the node has none. Unless node_index is
+// Returns the index in g_path_node_bindings of an object's node, or -1 if the node has none. Unless bsp_key is
 // NONE, its low byte selects the node.
 // @retail 0x210310
-short path_get_object_node_index(long object_index, long node_index)
+short path_get_object_node_index(long object_index, long bsp_key)
 {
 	short result = NONE;
 	s_path_sector_tables_view *globals = (s_path_sector_tables_view *)g_loaded_level_section;
@@ -709,13 +689,13 @@ short path_get_object_node_index(long object_index, long node_index)
 		{
 			s_path_object_sectors *entry = &table->objects[pathfinding_index];
 
-			if (TEST_FIELD_BIT(entry->has_node_bindings) && node_index != NONE)
+			if (TEST_FIELD_BIT(entry->has_node_bindings) && bsp_key != NONE)
 			{
 				s_collision_model_lookup lookup;
 
 				if (lookup.initialize(object_index))
 				{
-					short i = (short)(node_index & 0xff);
+					short i = (short)(bsp_key & 0xff);
 
 					if (i >= 0 && i < entry->node_count)
 					{
@@ -1026,7 +1006,6 @@ void machine_portals_assign_references(void)
 
 enum
 {
-	k_wind_direction_count = sizeof(g_random_unit_vector_table) / sizeof(g_random_unit_vector_table[0]),
 	k_wind_keep_direction_flag = 1,
 	k_wind_apply_damping_flag = 2
 };
@@ -1208,9 +1187,10 @@ void level_wind_initialize_noise(void)
 
 		do
 		{
-			*seed = *seed * 0x19660d + 0x3c6ef35f;
+			*seed = *seed * (long)k_random_multiplier + (long)k_random_increment;
 			g_level_wind.cell_field.noise[band * k_wind_rows_per_band + row_index][0] =
-				g_random_unit_vector_table[(short)(((*seed >> 16) * k_wind_direction_count) >> 16)];
+				g_random_unit_vector_table[(short)(((*seed >> (long)k_random_result_shift) * k_random_unit_vector_count)
+					>> (long)k_random_result_shift)];
 			band++;
 		}
 		while (band < k_wind_band_count);
@@ -1294,10 +1274,10 @@ void level_wind_initialize_noise(void)
 }
 
 /* Adds up one vector from each band of the noise table and scales the sum by a third of scale. The tick, the
-   band's frequency, time and one coordinate of the position choose the vector. Adding 2 to the power of 23
+   band's frequency, the noise rate and one coordinate of the position choose the vector. Adding 2 to the power of 23
    to the absolute value puts the low six bits of the rounded sample number in the index for that band. */
 // @retail 0x211fd0
-void level_wind_sample_noise(vector3f *out, real const *position, real scale, real time)
+void level_wind_sample_noise(vector3f *out, real const *position, real scale, real noise_rate)
 {
 	real frequencies[k_wind_band_count] = { 0.1f, 0.2f, 0.07f };
 	short i;
@@ -1307,7 +1287,7 @@ void level_wind_sample_noise(vector3f *out, real const *position, real scale, re
 
 	for (i = 0; i < k_wind_band_count; i++)
 	{
-		real sample = ((real)g_level_wind.cell_field.tick * frequencies[i] * time + position[i]) * k_wind_samples_per_unit;
+		real sample = ((real)g_level_wind.cell_field.tick * frequencies[i] * noise_rate + position[i]) * k_wind_samples_per_unit;
 		short index;
 
 		*(dword *)&sample &= 0x7fffffff;
@@ -1664,7 +1644,7 @@ static __forceinline byte *vocalization_next_player(s_data_datum_iterator *itera
 }
 
 // Caches the best weight across player units on the actor. A player within 8 units gives 0.7 to 1, favoring
-// nearby speakers in front of the player. Low visibility of the player reduces the bonus. More distant
+// nearby speakers in front of the player. A player prop with no visual detection reduces the bonus. More distant
 // players give 0. The result is 1 without player units and 0 without a speaker actor.
 // @retail 0x20e190
 real vocalization_get_player_weight(long object_index)
@@ -1705,7 +1685,7 @@ real vocalization_get_player_weight(long object_index)
 					result = 0.0f;
 				else
 				{
-					// A speaker behind the player or unable to see them earns a smaller bonus.
+					// A speaker behind the player or tracking them without visual detection earns a smaller bonus.
 					vector3f forward = UNIT_RECORD_AT(unit_index)->aim_direction;
 					vector3f direction;
 					direction.i = actor_position->x - position.x;
@@ -1759,8 +1739,11 @@ enum e_dialogue_gesture
 
 extern long const g_vocalization_animation_table[k_dialogue_gesture_count] =
 {
-	_string_id_none, 0x0900077e, 0x05000768, _animation_surprise_front, _animation_surprise_rear,
-	0x05000769, 0x0500076a, 0x0500076b, 0x0400076c, 0x0400076d, 0x0700076e, 0x0800076f
+	_string_id_none, 0x0900077e, _animation_gesture_immediate_2,
+	_animation_surprise_front, _animation_surprise_rear,
+	_animation_gesture_directed_5, _animation_gesture_directed_6, _animation_gesture_directed_7,
+	_animation_gesture_immediate_8, _animation_gesture_directed_9,
+	_animation_gesture_directed_10, _animation_gesture_immediate_11
 };
 
 PRIVATE inline long audio_response_ticks(real seconds)
@@ -1768,7 +1751,7 @@ PRIVATE inline long audio_response_ticks(real seconds)
 	return real_to_long(g_game_time_globals->ticks_per_second * seconds);
 }
 
-// Keep the speaker looking at the subject until just after the line ends.
+// Ask the speaker to look at the subject for the queued duration plus a second, or 1.5 seconds without a record.
 // The line can pause the speaker and target separately. Directed gestures wait for the speaker to face
 // the target, with a 2-second look request. Without a target the gesture is requested immediately.
 // @retail 0x20d220
@@ -1854,7 +1837,7 @@ void vocalization_on_playback_start(long record_index, long object_index, short 
 					}
 				}
 			}
-			// Hold fire for half the line and allow the animation to finish after the audio.
+			// Hold fire for half the queued duration, including the pause, and allow the animation to finish after the audio.
 			if (record && actor)
 			{
 				actor->fire_inhibit_ticks = record->duration / 2;
@@ -1895,7 +1878,7 @@ PRIVATE __forceinline bool audio_target_is_current(s_actor_view *actor, long obj
 
 // Rates a nonplayer speaker for this rule. A reply cannot use the previous speaker's voice. If a sound is
 // missing or on cooldown, each parent type retains 80 percent of the weight. A zero weight and NONE sound
-// indicate failure even when the returned line type is valid.
+// indicate failure even when the returned line type is valid. A positive minimum threat requires a speaker actor.
 // @retail 0x20d8c0
 short vocalization_evaluate_speaker(long source_index, s_vocalization_table *table, byte const *request,
 	long object_index, long target_index, long previous_index, long *tag_index, real *weight)
@@ -1923,7 +1906,7 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 			source = candidate;
 		}
 	}
-	// An urgent line may interrupt pursuit or retreat.
+	// An urgent line may play during pursuit or retreat.
 	if (type >= 0 && type < table->count)
 	{
 		s_vocalization_definition *definition = &table->entries[type];
@@ -2096,7 +2079,7 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 				else if (actor)
 				{
 					short current = actor_get_style_default_index(object->actor_index);
-					short required = rule->variant;
+					short required = rule->style_default_index;
 					if (required != current)
 					{
 						if (!required)
@@ -2108,7 +2091,7 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 						}
 					}
 				}
-				else if (rule->variant)
+				else if (rule->style_default_index)
 				{
 					type = NONE;
 					eligible = false;
@@ -2447,7 +2430,7 @@ long vocalization_choose_joint_speaker(long target_index, s_vocalization_table *
 			if (slot != NONE)
 			{
 				long joint_index = ((s_joint_behavior_state *)&owner->slots[slot])->joint_index;
-				// Only actors who accepted the invitation can answer.
+				// Only the leader and actors who accepted the invitation can answer.
 				joint_state *joint = (joint_state *)joint_state_get(joint_index);
 				for (long i = 0; i < k_maximum_joint_participants; i++)
 				{
@@ -2494,6 +2477,7 @@ long vocalization_choose_joint_speaker(long target_index, s_vocalization_table *
 // Searches hostile or nonhostile clumps for actors less than 8 units from the target, excluding both event
 // participants. Proximity adds up to 50 percent for ranking only. If the target has an actor, require_related
 // selects its leader type and same_type its own type. Without a target, search the group or its enemies.
+// With neither target nor group, leave the outputs untouched.
 // @retail 0x20e720
 long vocalization_choose_nearby_speaker(bool nonenemy, long ai_index, s_vocalization_table *table, byte const *request,
 	long target_index, long source_index, long previous_index, bool require_related, bool same_type,
@@ -2822,6 +2806,7 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 
 // Each event has a contiguous range of rules. In a vocalization_request the requesting unit is the
 // rule's target and the other object is its source. Stop when the candidate list fills.
+// An invalid group clears the candidate count.
 // @retail 0x20cbd0
 void vocalization_collect_event_candidates(short group_index, s_vocalization_table *table, long target_index,
 	long source_index, long previous_index, long ai_index, short event_detail,
@@ -2883,7 +2868,7 @@ void vocalization_collect_event_candidates(short group_index, s_vocalization_tab
 }
 
 // Removes a line from the queue because its unit stops saying it. If the listeners have not been told yet,
-// its message is sent to them now and the lines that reply to it are removed as well.
+// any pending message is sent to them now and later replies in the same queue are removed as well.
 // @retail 0x20fec0
 void vocalization_on_dialogue_stop(long speaker_index, long record_index)
 {
@@ -2915,7 +2900,8 @@ void vocalization_on_dialogue_stop(long speaker_index, long record_index)
 	}
 }
 
-// Starts lines on both sides once their scheduled tick has passed. Removes invalid lines with their replies.
+// Tries lines on both sides once their scheduled tick has passed. Removes invalid lines with later replies
+// in the same queue.
 // Priority 12 must wait for listener notification before interrupting priority 10 or 11.
 // The interruption test also allows ties at 13 and 14, though vocalization_submit_selection sends
 // priorities 13 and above straight to the unit.
@@ -2978,7 +2964,7 @@ void vocalization_queues_update(void)
 						request.post_playback_delay_ticks = record->post_playback_delay_ticks;
 						request.record_index = node_index;
 						memcpy(&request.context, &record->context, sizeof(request.context));
-						request.permutation_index = record->permutation_index;
+						request.permutation_word = record->permutation_word;
 						unit_dialogue_start(record->object_index, &request);
 						record->has_started = true;
 					}

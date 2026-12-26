@@ -58,10 +58,11 @@ struct s_unicode_escape
 	long replacement;
 };
 
-// Unknown escapes advance this deadline even though no warning is printed.
+// The first unknown escape after this deadline advances it even though no warning is printed.
 dword g_unicode_escape_warning_time;
 
 // Append as much as fits, reserving one character for the terminator.
+// The destination must already be terminated within maximum_count.
 // @retail 0x13fa70
 word *unicode_string_append(word *destination, const word *source, long maximum_count)
 {
@@ -91,13 +92,14 @@ void unicode_string_copy(word *destination, const word *source, long maximum_cou
 	destination[maximum_count - 1] = 0;
 }
 
-// The limit includes index maximum_count. Only ASCII letters and e and o with an acute accent change.
+// The limit includes index last_index. The next character is still read if the string continues.
+// Only ASCII letters and e and o with an acute accent change.
 // @retail 0x13fae0
-word *unicode_string_upper(word *string, long maximum_count)
+word *unicode_string_upper(word *string, long last_index)
 {
 	word *cursor = string;
 
-	while (*cursor && maximum_count >= 0)
+	while (*cursor && last_index >= 0)
 	{
 		word character = *cursor;
 
@@ -122,7 +124,7 @@ word *unicode_string_upper(word *string, long maximum_count)
 
 		*cursor = (word)character;
 		cursor++;
-		maximum_count--;
+		last_index--;
 	}
 
 	return string;

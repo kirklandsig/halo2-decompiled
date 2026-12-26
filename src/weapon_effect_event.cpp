@@ -10,6 +10,7 @@
 #include "effects.h"
 #include "effect_instances.h"
 #include "event_definitions.h"
+#include "simulation_item_events.h"
 #include "simulation_entity_object.h"
 #include "string_handles.h"
 
@@ -29,15 +30,6 @@ enum e_bomb_marker
 	_bomb_node_zero,
 	k_bomb_marker_count
 };
-
-// The sender supplies the kind and position. Each machine selects its own effect tag.
-struct s_bomb_effect_event
-{
-	long kind;
-	point3f position;
-};
-CHECK_OFFSET(s_bomb_effect_event, position, 4);
-CHECK_SIZE(s_bomb_effect_event, 0x10);
 
 struct s_bomb_effect_settings
 {

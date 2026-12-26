@@ -52,7 +52,7 @@ struct c_transformed_point
  void transform(const void *matrix, const __m128 *point);
 };
 // This view of havok_motion_description.h uses game vectors and float coefficients and frees its own
-// property list. The destructor frees eight bytes per property.
+// property list. The destructor frees eight bytes per allocated slot in an owned list.
 struct s_havok_body_description
 {
  long collision_filter;
@@ -127,7 +127,7 @@ c_havok_rigid_body *havok_component_create_rigid_body(
  description.linear_damping = linear_drag;
  description.angular_damping = angular_drag;
 
- // The model builder keeps the tree wrapper (0x13) for fixed and keyframed bodies.
+ // The model builder keeps the tree wrapper (0x13) when it requests fixed or keyframed motion.
  if (!keep_tree && description.collision_shape->havok_shape_get_kind() == 0x13)
   description.collision_shape = description.collision_shape->wrapped_shape;
 

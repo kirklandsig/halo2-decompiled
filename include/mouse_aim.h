@@ -34,14 +34,14 @@ inline bool shot_tracks_only(long player_index, word flags)
    and a barrel that tracks the aim target. */
 inline bool shot_target_is_sent(long player_index, void const *barrel, s_object_relevance_source const *target)
 {
-	return !shot_tracks_only(player_index, target->flags) || ((*(byte const *)barrel & (int)k_barrel_track_aim) && target->first > 0.0f);
+	return !shot_tracks_only(player_index, target->aim_flags) || ((*(byte const *)barrel & (int)k_barrel_track_aim) && target->primary_aim_strength > 0.0f);
 }
 
 /* Send the target entity but suppress both hands' aim correction for a tracking-only shot. */
 inline void send_shot_target(long player_index, s_object_relevance_source *source, s_aim_target_result *result)
 {
 	simulation_aim_target_to_entity(source, result);
-	if (shot_tracks_only(player_index, source->flags))
+	if (shot_tracks_only(player_index, source->aim_flags))
 		result->primary_strength = result->secondary_strength = 0.0f;
 }
 

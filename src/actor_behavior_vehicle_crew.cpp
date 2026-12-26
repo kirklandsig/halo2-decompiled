@@ -154,7 +154,7 @@ bool __stdcall actor_behavior_vehicle_halt_start(long actor_index, s_slot *slot)
 
 // Ends the halt when no player holds the actor's attention any more or the state has no prop.
 // @retail 0x1bc580
-short __stdcall actor_behavior_vehicle_halt_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_vehicle_halt_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_vehicle_halt_slot *state = (s_vehicle_halt_slot *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -335,7 +335,7 @@ void __stdcall actor_behavior_vehicle_combat_tick(long actor_index, s_slot *slot
 		actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
 }
 
-// An empty search stops further path updates. A position the driver cannot adopt
+// An empty search stops further path updates this tick. A position the driver cannot adopt
 // goes into the history, but the move still succeeds.
 // @retail 0x1bcab0
 bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot)
@@ -428,7 +428,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_halt =
 		actor_behavior_vehicle_halt_start, slot_proc_nothing, NONE, {0},
 		0, actor_behavior_release_prop, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)slot_start_true, 0, slot_proc_nothing
+	slot_start_true, 0, slot_proc_nothing
 };
 
 s_slot_handler_2 g_actor_behavior_vehicle_collect =
@@ -439,7 +439,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_collect =
 		actor_behavior_vehicle_collect_start, 0, NONE, {0},
 		actor_behavior_clear_matching_slot_index, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_vehicle_collect_move, 0, actor_behavior_vehicle_collect_control
+	actor_behavior_vehicle_collect_move, 0, actor_behavior_vehicle_collect_control
 };
 
 // Alert states 7 to 9, driving. The handler gets this mask at startup, as in the original.
@@ -452,7 +452,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_combat =
 		actor_behavior_vehicle_combat_priority, actor_behavior_evaluate_continue, 0, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_vehicle_combat_move, actor_behavior_vehicle_combat_tick, actor_behavior_vehicle_combat_control
+	actor_behavior_vehicle_combat_move, actor_behavior_vehicle_combat_tick, actor_behavior_vehicle_combat_control
 };
 static c_slot_mask_initializer actor_vehicle_combat_initialize_mask(
 	g_actor_behavior_vehicle_combat.head.mask, g_actor_behavior_vehicle_combat_mask);
@@ -475,7 +475,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 		{
 			fixed_gunner = false;
 
-			// Passengers wait for the driver, including a player reserving the seat.
+			// Passengers wait for the driver. Nonhostile passengers also honor a player's reservation.
 			if (vehicle_get_steering_unit(actor->vehicle_index) != NONE)
 				goto done;
 			long seat_object_index = NONE;
@@ -533,7 +533,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 			while (false);
 		}
 
-		// At alert state 3 or higher, gunners keep at least ten seconds on the exit timer.
+		// At alert state 3 or higher, gunners raise the exit timer to at least ten seconds.
 		if (actor->is_gunner)
 		{
 			if (actor->alert_state >= k_alert_fast_notice)
@@ -548,7 +548,7 @@ short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *sl
 				allow_exit = true;
 		}
 
-		// A fixed gunner can leave immediately if the gun cannot face a current or just-lost target.
+		// A fixed gunner requests exit immediately if the gun cannot face a current or just-lost target.
 		if (fixed_gunner && actor->prop_ref_index != NONE)
 		{
 			s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);

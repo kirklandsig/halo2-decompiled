@@ -125,7 +125,8 @@ void swarm_set_team(long swarm_handle, short team)
 	}
 }
 
-/* Forget the removed prop reference wherever a creature stores it, including its assigned body. */
+/* Forget the removed prop reference wherever a creature stores it, including its assigned body.
+   The body itself remains claimed. */
 // @retail 0x28fd90
 void swarm_forget_prop(long swarm_handle, long prop_ref_index)
 {
@@ -182,7 +183,7 @@ bool swarm_creature_get_pending_velocity(long object_index, point3f *velocity)
 s_swarm_spawn_slot *g_swarm_spawn_slots;
 
 /* Marks the creatures for deletion, detaches the actor and clears the swarm handle in its spawn slots.
-   A slot's remaining count survives the deletion. */
+   The slot retains the event duration. */
 // @retail 0x28e200
 void __stdcall swarm_delete(long swarm_handle)
 {
@@ -212,7 +213,7 @@ void __stdcall swarm_delete(long swarm_handle)
 	record_pool_release(g_swarms, swarm_handle);
 }
 
-/* Takes a creature out of its swarm and, if asked, deletes the creature. With delete_when_empty, the swarm
+/* Takes a creature out of its swarm and, if asked, marks it for deletion. With delete_when_empty, the swarm
    and its actor go with the last creature. Returns false if the creature is not in the swarm. */
 // @retail 0x28e390
 bool __stdcall swarm_remove_creature(long swarm_handle, long object_index, bool remove_from_world, bool delete_when_empty)
@@ -266,7 +267,7 @@ void swarm_storage_initialize(void)
 		k_maximum_swarm_spawn_slots * sizeof(s_swarm_spawn_slot));
 	for (long slot_index = 0; slot_index < k_maximum_swarm_spawn_slots; slot_index++)
 	{
-		g_swarm_spawn_slots[slot_index].event_delay_ticks = 0;
+		g_swarm_spawn_slots[slot_index].event_duration_ticks = 0;
 		g_swarm_spawn_slots[slot_index].object_index = NONE;
 	}
 }
@@ -283,7 +284,7 @@ void swarm_spawn_slots_clear_object(long object_index)
 				swarm_get(g_swarm_spawn_slots[slot_index].swarm_handle)->spawn_slot_reference = false;
 			g_swarm_spawn_slots[slot_index].object_index = NONE;
 			g_swarm_spawn_slots[slot_index].swarm_handle = NONE;
-			g_swarm_spawn_slots[slot_index].event_delay_ticks = 0;
+			g_swarm_spawn_slots[slot_index].event_duration_ticks = 0;
 		}
 	}
 }
@@ -421,7 +422,7 @@ void swarm_reset_orientations(long swarm_handle)
 }
 
 /* Steering uses position to approach the target and aim_point for a leap. A prop supplies the
-   observer's stored position and sight point. An actor supplies its position and head position. */
+   position and sight point from the shared or private observation. An actor supplies its position and head position. */
 // @retail 0x28e4b0
 bool swarm_target_get_location(long target_index, short target_type, long *object_index,
 	point3f *position, vector3f *aim_point)
@@ -482,7 +483,7 @@ void swarm_apply_impulse(long swarm_handle, vector3f const *impulse)
 	}
 }
 
-// Release the body claim so another creature can take over the same biped.
+// Release the body claim and unlink the creature. Removing the last creature releases the swarm and its actor.
 // @retail 0x28fd00
 void swarm_creature_dispose(long object_index)
 {

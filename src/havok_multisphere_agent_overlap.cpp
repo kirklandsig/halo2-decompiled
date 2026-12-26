@@ -20,7 +20,7 @@ void c_havok_multisphere_agent::havok_multisphere_agent_penetrations(s_havok_chi
 		havok_rotate(rotated, placement.transform, point);
 		havok_set_add(placement.transform.columns[3],
 			((s_havok_transform_agent_placement const *)multisphere_body->placement)->transform.columns[3], rotated);
-		sphere.radius = ((float const *)&point)[3];
+		sphere.radius = point.m128_f32[3];
 		child.shape = &sphere;
 		child.key = child_key;
 		entry->agent->slot_1(&child, other_body, input, collector);

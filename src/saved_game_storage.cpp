@@ -57,13 +57,14 @@ void saved_game_storage_update(void)
 		(g_saved_game_storage_globals.refresh_flags & k_saved_game_refresh_disk_flag))
 	{
 		saved_game_storage_list_files(k_saved_game_hard_disk,
-			(s_saved_game_directory_list *)&saved_game_storage_get_cache()->locations);
+			&saved_game_storage_get_cache()->locations);
 		g_saved_game_storage_globals.refresh_flags &= ~k_saved_game_refresh_disk_flag;
 	}
 }
 
 /* Keeps sound running while waiting for a queued write. Only a completed, unsuccessful task
-   updates last_error. A failure to queue the write leaves the previous error in place. */
+   updates last_error. A failure to queue the write leaves the previous error in place.
+   A rename deletes the old save before writing the new data. */
 // @retail 0x216240
 bool saved_game_file_write_synchronous(long file_index, void *buffer, long size, wchar_t *display_name)
 {
@@ -81,12 +82,13 @@ bool saved_game_file_write_synchronous(long file_index, void *buffer, long size,
 		}
 		succeeded = task.succeeded;
 		if (!succeeded)
-			g_saved_game_storage_globals.last_error = task.state;
+			g_saved_game_storage_globals.last_error = task.error;
 	}
 	return succeeded;
 }
 
 // @retail 0x216440
+// An existing file also counts as success.
 bool __stdcall saved_game_storage_ensure_directory(char const *path)
 {
 	bool result = true;

@@ -4,6 +4,7 @@
    are gone. */
 
 #include "object_kinds.h"
+#include "prop_tracking_samples.h"
 #include "string_handles.h"
 #include "scenario_squads.h"
 #include "base_definitions.h"
@@ -23,7 +24,6 @@
 #include <string.h>
 
 #include "actor_unit_management.h"
-#include "prop_tracking_samples.h"
 #include "actor_movement.h"
 #include "simulation_entity_create.h"
 #include "unit_weapon_queries.h"
@@ -207,8 +207,9 @@ PRIVATE inline long actor_query_root(long index)
 	return result;
 }
 
-// Samples the object's world position and facing, but takes velocity and location from the root object.
-// The sight point is the head marker on bipeds and vehicles and the world position on other objects.
+// Samples the object's world position and stored facing, but takes velocity and location from the root object.
+// The sight point is the head marker on bipeds and vehicles, or the first node if missing.
+// Other objects use their world position.
 // @retail 0x1e3a00
 void actor_sample_object_motion(long object_index, s_actor_perception_origin *sample)
 {
@@ -217,7 +218,7 @@ void actor_sample_object_motion(long object_index, s_actor_perception_origin *sa
 	point3f *point_output = &(*sample_reference)->sight_point;
 	s_object_common_datum *object = actor_query_object(object_index);
 	object_get_world_position(object_index, &(*sample_reference)->position);
-	(*sample_reference)->forward = object->forward;
+	(*sample_reference)->object_forward = object->forward;
 	if ((1 << object->object_type) & k_object_unit_mask)
 	{
 		s_object_marker marker;
@@ -225,7 +226,7 @@ void actor_sample_object_motion(long object_index, s_actor_perception_origin *sa
 		memcpy(point_output, &marker.matrix.position, sizeof(point3f));
 	}
 	else
-		memcpy(point_output, &point_output[1], sizeof(point3f)); /* The center follows the sight point. */
+		memcpy(point_output, &point_output[1], sizeof(point3f)); /* The position follows the sight point. */
 	object_root_read_velocities(object_index, &(*sample_reference)->velocity, NULL);
 	s_object_common_datum *root = actor_query_object(actor_query_root(object_index));
 	(*sample_reference)->location = root->location;
@@ -327,7 +328,7 @@ void actor_on_ai_disabled(void)
 }
 
 // Gives up the actor's firing position, a movement goal that is a firing position (types 4 to 6) and the
-// last four positions, and tells the behaviors. With dynamic_only set, goal and history lose only dynamic
+// four positions in its history, and tells the behaviors. With dynamic_only set, goal and history lose only dynamic
 // firing points.
 // @retail 0x1e22d0
 void actor_release_position_claims(long actor_index, bool dynamic_only)
@@ -365,7 +366,7 @@ void actor_release_position_claims(long actor_index, bool dynamic_only)
 }
 
 // Clears a removed prop reference from the actor's targets, threats, hazards, goals,
-// aim and gaze, then notifies the swarm and active behaviors.
+// direction override, idle aim and idle gaze, then notifies the swarm and active behaviors.
 // @retail 0x1e2150
 void actor_on_prop_removed(long actor_index, long prop_ref_index)
 {
@@ -420,7 +421,7 @@ PRIVATE inline void location_make_empty(s_location *location)
 	location->bsp_index = g_scenario_loaded_structure;
 }
 
-// Clear the actor's path and the BSP locations of the actor and its props. Notify the behaviors
+// Clear the actor's movement goal, path and the BSP locations of the actor and its props. Notify the behaviors
 // and mark searches for investigation points to restart.
 // @retail 0x1e23c0
 void actor_clear_bsp_locations(long actor_index)
@@ -468,7 +469,8 @@ void actor_clear_bsp_locations(long actor_index)
 	}
 }
 
-// Moves the actor to another squad, or to the unassigned list for a squad_index of -1. An actor that cannot
+// Releases firing positions and moves the actor to another squad, or to the unassigned list for a squad_index
+// of -1. An actor that cannot
 // be active now also goes to that list; previous_squad_index keeps the squad it is to join later.
 // @retail 0x1e3400
 void actor_reassign_squad_membership(long actor_index, short squad_index)
@@ -671,7 +673,8 @@ void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty)
 /* The behavior_class selects a default team when neither squad nor unit supplies one. */
 extern short const g_actor_default_team_table[k_character_default_team_count];
 
-// Creates a unit controller and returns its actor index. The squad's team takes precedence over the
+// Creates a unit controller and returns its actor index. It frees the unit's previous actor even if placement fails.
+// The squad's team takes precedence over the
 // unit's team, then the class default. start_inactive suppresses behavior ticks until activity resumes.
 // @retail 0x1e0160
 long __stdcall actor_initialize_unit_controller(long character_index, long squad_index, long unit_index, bool start_inactive)
@@ -739,7 +742,7 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 }
 
 // Does the same as actor_initialize_unit_controller for a unit or, when unit_index is -1, for the swarm
-// swarm_index.
+// swarm_index. A previous swarm leader is detached but stays alive.
 // @retail 0x1e02f0
 long __stdcall actor_create_with_swarm_support(long character_index, long squad_index, long unit_index, long swarm_index, bool start_inactive)
 {

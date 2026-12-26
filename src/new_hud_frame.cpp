@@ -40,7 +40,7 @@ extern color3f const g_motion_sensor_blip_color_table[k_sensor_blip_type_count] 
 	{ 1.0f, 0.3f, 0.3f },
 };
 
-/* the motion sensor's offset in pixels from the bottom left corner of the view, for each layout size */
+/* the motion sensor's offset in pixels from the bottom left corner of the safe area, for each layout size */
 struct s_screen_offset
 {
 	short x;
@@ -55,6 +55,7 @@ extern s_screen_offset const g_new_hud_motion_sensor_offset_table[k_hud_layout_s
 
 // While textures or text are loading, the HUD draws the last fully loaded status for this player.
 // The current zoom step still determines whether to hide the motion sensor.
+// Hiding the HUD clears the saved status.
 // @retail 0x13954b standard
 void new_hud_render_current_view(void)
 {

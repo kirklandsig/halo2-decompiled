@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* The sound cache: loads chunks of sound data from the map's cache file into 3 megabytes of memory, tells
-   whether they are there and keeps those in use from being replaced. */
+/* The sound cache: loads chunks of sound data from the map's cache file or its dependencies into 3 megabytes
+   of memory, tells whether they are there and keeps those in use from being replaced. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -12,9 +12,6 @@
 #include "cache_file_reads.h"
 #include "record_pool.h"
 #include "globals.h"
-
-#define k_datum_index_mask 0xffff
-#define k_datum_salt_shift 16
 
 enum
 {
@@ -34,12 +31,13 @@ void sound_cache_load_chunk(s_sound_chunk *chunk, long owner);
 
 static inline void sound_cache_page_touch(s_sound_cache_allocator *allocator, long index)
 {
-	((s_sound_cache_page *)allocator->pages->data)[index & k_datum_index_mask].last_used = allocator->time;
+	((s_sound_cache_page *)allocator->pages->data)[index & k_record_pool_index_mask].last_used = allocator->time;
 }
 
 /* The owner is the sound's tag index. The access flags request loading, waiting and locking independently.
    Any access refreshes an existing entry's age. A lock can be taken while the read is still in progress,
-   so the result can contain both _sound_cache_locked_flag and _sound_cache_loading_flag. */
+   so the result can contain both _sound_cache_locked_flag and _sound_cache_loading_flag.
+   Even a short read sets _sound_cache_in_memory_flag on acquisition. */
 // @retail 0x218850 standard
 dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk, dword flags)
 {
@@ -97,8 +95,8 @@ dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk,
 	return result;
 }
 
-// Returns the memory of a cached chunk and counts a reference to it, up to 255. The caller gives the
-// reference back by lowering the entry's reference_count.
+// Returns the memory of a cached chunk without waiting for the read and counts a reference to it, up to 255.
+// The caller gives the reference back by lowering the entry's reference_count.
 // @retail 0x218950
 byte *sound_cache_chunk_get_data(s_sound_chunk *chunk)
 {
@@ -184,7 +182,7 @@ PRIVATE inline bool sound_cache_iterator_next(s_data_datum_iterator *iterator, s
 			s_record_pool *element_pool = *pool_reference;
 			element = element_pool->data + element_pool->size * absolute_index;
 			*(long volatile *)&iterator->index = absolute_index;
-			iterator->datum_index = (*(short *)element << k_datum_salt_shift) | absolute_index;
+			iterator->datum_index = (*(short *)element << k_record_pool_salt_shift) | absolute_index;
 		}
 	}
 	iterator->datum = element;

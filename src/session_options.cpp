@@ -170,7 +170,7 @@ bool __stdcall session_options_are_valid(const s_game_options *options)
 	return result;
 }
 
-// Two games must agree on the map, session type, tick rate and occupied local player indices.
+// Two games must agree on the map, game type, tick rate and occupied local player indices.
 // Campaign games also compare difficulty and co-op play. Multiplayer games compare the rules.
 // @retail 0x1384a0
 bool __stdcall session_options_match(const s_game_options *first, const s_game_options *second)
@@ -253,7 +253,7 @@ static inline long controller_index_next(long index)
 	return next;
 }
 
-// The game picks connected controllers first and fills any remaining places with unused indices.
+// The game replaces the roster, picking connected controllers first and filling any remaining places with unused indices.
 // It sorts the chosen indices before assigning players to slots on the local machine.
 // @retail 0x138640
 void __stdcall session_options_add_local_players(long count, s_game_options *options)

@@ -65,12 +65,12 @@ enum
 };
 
 /* The first two longs request a mode and set (0 or NONE leaves either unspecified).
-   Two bytes in the last long allow interruption and request the alternate stance. */
+   Two bytes in the last long allow a return to idle and tell the stance lookup whether the unit is crouched. */
 enum
 {
 	k_animation_request_words = 3,
-	k_animation_may_interrupt_byte = 8,
-	k_animation_alternate_stance_byte = 9
+	k_animation_allow_idle_byte = 8,
+	k_animation_crouched_byte = 9
 };
 
 #define k_action_blend_seconds 0.267f
@@ -209,7 +209,7 @@ void __fastcall unit_eyes_look_at_target(
    whichever comes first. */
 void __fastcall unit_dialogue_spoken_line_advance(long unit_index);
 
-/* Advance one tick. Only an explicit set makes the interruption byte count. It permits a return
+/* Advance one tick. Only an explicit set makes the allow_idle byte count. It permits a return
    to idle during a turn, opening, closing or squad spawn. Return true while a channel, fade or
    layer reports activity. */
 bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_request);

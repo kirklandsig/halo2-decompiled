@@ -54,7 +54,7 @@ enum
 	/* A stick counts as pushed for the menus from about 90 percent of the way on. */
 	k_menu_stick_threshold = 0x7332,
 	k_full_stick_deflection = 0x7fff,
-	/* How long a stick or a button has to be held to act once more. */
+	/* How long a stick or a directional pad button has to be held to act once more. */
 	k_menu_repeat_milliseconds = 250,
 	k_first_button_frame = 1,
 	_thumbstick_left_x = 0,
@@ -167,7 +167,8 @@ s_controller_input_globals g_controller_menu_directions;
 
 void online_get_logon_users(XONLINE_USER *users);
 
-/* Either output may be NULL. The record starts with the session's current properties or defaults.
+/* Either output may be NULL. The xuid buffer receives a full XUID.
+   The record starts with the session's current properties or defaults.
    The slot supplies the name, appearance, clan, handicap, betrayal limit flag and user level.
    The requested team stays NONE or is clamped to 0 through k_highest_session_team.
    The party host applies its own team limit when assigning teams. */
@@ -264,7 +265,7 @@ void player_slot_clear_profile(long index)
 }
 
 /* Online slots use the gamertag, numbered for guests. Other slots use the signed-in profile's name
-   or an empty string. The session receives the updated record. */
+   or an empty string. The session receives the updated record if the slot has a session user. */
 // @retail 0x190eb3
 void player_slot_update_name(long index)
 {
@@ -345,8 +346,8 @@ void player_slot_remember_gamertag(long index, char const *name)
 		player_slot_get_profile(index, &profile, &profile_index);
 		if (profile_index != NONE)
 		{
-			strncpy(profile.short_name, name, (long)sizeof(profile.short_name));
-			profile.short_name[(long)sizeof(profile.short_name) - 1] = 0;
+			strncpy(profile.gamertag, name, (long)sizeof(profile.gamertag));
+			profile.gamertag[(long)sizeof(profile.gamertag) - 1] = 0;
 			player_slot_change_profile(index, &profile, profile_index);
 		}
 	}
@@ -628,7 +629,7 @@ void player_slot_mark_campaign_saved(long index)
 	}
 }
 
-// Tells whether the slot's profile holds a saved campaign game.
+// Tests the profile's saved campaign flag, which can be set before the save finishes.
 // @retail 0x1904cb
 bool player_slot_has_saved_campaign(long index)
 {
@@ -707,7 +708,7 @@ long player_slots_get_furthest_level(void)
 }
 
 // Opens the screen where the player chooses a profile, or a dialog when online play is required and the
-// network is not running. With online set, choosing a profile starts online sign-in.
+// network is not running. With online set, choosing a profile starts online sign-in if the network is running.
 // @retail 0x1905bf
 void player_slot_open_profile_screen(long controller, bool online)
 {
@@ -737,6 +738,7 @@ void player_slot_sign_in_profile(long controller, long profile_index)
 	else
 		select_account = false;
 	slot = player_slot_profile_get(controller);
+	// As in the original, a failed read leaves the name passed to preferences uninitialized.
 	player_profile_load(profile_index, &settings);
 	slot->initialize(controller);
 	slot->set_profile_index(profile_index);
@@ -1187,7 +1189,7 @@ void player_slot_sign_out(long index)
 	controller->name[0] = 0;
 }
 
-// Saves the profile of every signed in slot that changed during the game.
+// Saves changed profiles of signed-in slots with file indices. The unsaved flags stay set.
 // @retail 0x190e37
 void player_slots_save_changed_profiles(void)
 {
@@ -1205,8 +1207,8 @@ void player_slots_save_changed_profiles(void)
 	}
 }
 
-// Starts saves for changed profiles in signed-in slots. The requests come from the c_saved_game_request_group at
-// the address, or stand alone if it is zero.
+// Starts saves for changed profiles in signed-in slots. The requests go into the c_saved_game_request_group at
+// the address, or stand alone if it is zero. The unsaved flags stay set.
 // @retail 0x190e71
 void player_slots_start_saving_profiles(long request_group)
 {
@@ -1340,7 +1342,7 @@ void controller_flag_for_reconnect(long index)
 }
 
 /* Rejects confirmation while a signed-in slot or window still needs a missing controller.
-   Once all required controllers are connected, campaign play resumes. */
+   Confirmation clears the campaign pause until the next dialog update. */
 // @retail 0x191135
 bool __stdcall controller_reconnect_dialog_accepted(long controller_index)
 {
@@ -1389,7 +1391,7 @@ bool __stdcall controller_reconnect_dialog_on_update(c_ui_screen *screen, long d
 	return false;
 }
 
-/* Whether the dialog that asks for a controller is open, for any of the four. */
+/* Whether the dialog that asks for a controller is open or pending, for any of the four. */
 // @retail 0x18f973
 bool controller_reconnect_dialog_is_shown(void)
 {
@@ -1407,8 +1409,8 @@ bool controller_reconnect_dialog_is_shown(void)
 	return false;
 }
 
-/* Only the first required missing controller can open a reconnect dialog. Opening it pauses
-   the campaign and its sound if game time is running. */
+/* Only the first required missing controller can open a reconnect dialog. Requesting it pauses
+   the campaign and its sound unless game time is already paused. */
 // @retail 0x18f9be
 void controller_reconnect_dialog_update(void)
 {
@@ -1437,7 +1439,7 @@ void controller_reconnect_dialog_update(void)
 	}
 }
 
-// Gets the scenario path of the campaign level chosen last, or an empty string.
+// Gets the scenario path of the remembered or default campaign level, or an empty string.
 // @retail 0x191117
 char const *player_slots_campaign_level_path(void)
 {

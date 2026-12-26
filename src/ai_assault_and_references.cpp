@@ -88,6 +88,7 @@ __forceinline long path_count_placed_objects(s_path_object_counts const *counts)
 
 // Reserve slots in scenario order for scenery, machines and BSP instances.
 // Missing objects leave holes. The return value includes slots beyond the buffer.
+// An out-of-range slot ends the walk for that object type.
 // @retail 0x2960e0
 long path_collect_placed_objects(s_path_object_counts *counts, long *objects, long maximum_count)
 {
@@ -128,7 +129,7 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 	}
 
 	// The slot numbers and the BSP instance count use only the low short.
-	short instance_count = *(short *)&g_loaded_level_section->instance_count;
+	short instance_count = (short)g_loaded_level_section->instance_count;
 	for (short instance_index = 0; instance_index < instance_count; instance_index++)
 	{
 		short slot = (short)(path_count_placed_objects(counts) + instance_index);
@@ -245,7 +246,7 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 	return result;
 }
 
-// Resets the assault at the start of a map.
+// Resets the assault at the start of a map, leaving unseen_ticks and was_target_seen untouched.
 // @retail 0x295970
 void ai_assault_reset(void)
 {
@@ -393,7 +394,7 @@ reset:
 			break;
 		}
 
-		// Each tick needs a fresh sighting from at least one member.
+		// A perceived or just-lost target from any member resets the timer.
 		if (ASSAULT_STATE->was_target_seen)
 			ASSAULT_STATE->unseen_ticks = 0;
 		else

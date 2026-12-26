@@ -19,6 +19,13 @@ enum
 #define k_real_math_minimum_length 0.0001f
 #define k_real_math_exponent_mask 0x7f800000
 
+/* A position or offset in a plane, including screen coordinates. */
+struct point2f
+{
+	real x;
+	real y;
+};
+
 /* Position in three dimensions. Array indices run from x through z. */
 union point3f
 {
@@ -41,6 +48,8 @@ union vector3f
 		real j;
 		real k;
 	};
+	point2f xy; /* The horizontal part as a point. */
+	point3f xyz; /* All three components as a point. */
 
 	/* Two unit vectors compare equal if both pack to the same 17-bit direction index, or if the squared distance
 	   between the two unpacked directions is below 0.05 (direction_quantized_comparison.cpp). */
@@ -77,13 +86,6 @@ struct hsv3f
 	real hue;
 	real saturation;
 	real value;
-};
-
-/* A position or offset in a plane, including screen coordinates. */
-struct point2f
-{
-	real x;
-	real y;
 };
 
 /* Lower and upper ends of a range. */

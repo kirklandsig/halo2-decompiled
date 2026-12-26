@@ -5,6 +5,7 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "vector_magnitudes.h"
 #include <float.h>
 #include <string.h>
 #include "polygon2d_geometry.h"
@@ -36,18 +37,6 @@ enum e_polygon2d_affine_dimension
 	_affine_dimension_point = 0,
 	_affine_dimension_line = 1,
 	_affine_dimension_plane = 2
-};
-
-struct vector2f
-{
-	real i, j;
-};
-
-/* a line in the plane: points p with dot(n, p) == d */
-struct plane2f
-{
-	vector2f n;
-	real d;
 };
 
 /* Writes the intersection unless the edge's projection onto the normal has magnitude at most 0.0001
@@ -487,6 +476,7 @@ short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f cons
 	short output_count = 0;
 	bool has_positive = false;
 	bool has_negative = false;
+	// As in the original, the vertex shifts run even without a mask and have no 32-bit bounds check.
 	dword output_mask = 0;
 	if (clipped)
 	{
@@ -609,6 +599,7 @@ short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f cons
 
 // Clips against each edge of the convex polygon, skipping edges shorter than 0.0001. Each call to
 // polygon2d_clip_to_line takes at most 128 input points and never returns NONE.
+// An uncut polygon is copied in full regardless of capacity.
 // @retail 0x23a2b0
 short polygon2d_clip_to_polygon(short count, point2f const *points, short clip_count,
 	point2f const *clip, short capacity, point2f *output, real epsilon)

@@ -4,7 +4,7 @@
 
 #include "sphere_set_shape.h"
 
-// The collector copies the fraction of s_havok_collection_ray_hit as a word.
+// The hit record stores the collector's cutoff fraction as a word.
 struct s_havok_multisphere_collected_hit
 {
 	__m128 normal;
@@ -38,7 +38,7 @@ public:
 void c_sphere_set_shape::collect_hit(void const *query, s_havok_multisphere_ray_body const *body, c_havok_multisphere_hit_collector *collector) const
 {
 	s_havok_multisphere_collected_hit hit;
-	// Copy the float cutoff by its bits. cast_ray reads and updates the whole record starting at normal.
+	// Copy the float cutoff by its bits. cast_ray reads the fraction and fills the record on a hit.
 	hit.fraction = collector->early_out;
 	if (cast_ray(query, &hit.normal).value)
 	{

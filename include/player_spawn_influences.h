@@ -10,7 +10,8 @@
 
 enum { k_maximum_spawn_influences = 0x80 };
 
-/* A region in world units. Within its height limits the weight depends on horizontal distance.
+/* hill_and_territories.cpp groups the five values after point in an array to match the original's code.
+   A region in world units. Within its height limits the weight depends on horizontal distance.
    It falls linearly from full weight at the inner radius to zero at the outer radius.
    If the inner radius is at least the outer radius, full weight applies everywhere inside the outer radius. */
 struct s_spawn_influence
@@ -31,6 +32,57 @@ struct s_spawn_influence_list
 	s_spawn_influence influences[k_maximum_spawn_influences];
 };
 CHECK_SIZE(s_spawn_influence_list, 0x1004);
+
+// A zone can restrict an initial spawn or a respawn to particular teams and game types.
+struct s_spawn_zone
+{
+	dword unknown00;
+	dword teams;
+	dword modes;
+	dword objective_conditions;  /* Flag or bomb at home or away. */
+	point3f position;
+	real lower_height;
+	real upper_height;
+	real inner_radius;
+	real outer_radius;
+	real weight;
+};
+
+struct s_spawn_zone_list
+{
+	long count;
+	s_spawn_zone *zones;
+};
+CHECK_SIZE(s_spawn_zone, 0x30);
+CHECK_OFFSET(s_spawn_zone, lower_height, 0x1c);
+CHECK_SIZE(s_spawn_zone_list, 0x8);
+
+struct s_spawn_influence_override;
+
+// A zero lower or upper height inherits the default from the globals tag.
+struct s_spawn_influence_settings
+{
+	real lower_height;
+	real upper_height;
+	real kill_plane_height;  /* Zero disables the item height check. */
+	byte unknown0c[0x48 - 0xc];
+	long count;
+	s_spawn_influence_override *types;
+	s_spawn_zone_list respawn_zones;
+	s_spawn_zone_list initial_zones;
+};
+CHECK_OFFSET(s_spawn_influence_settings, kill_plane_height, 0x8);
+CHECK_OFFSET(s_spawn_influence_settings, respawn_zones, 0x50);
+CHECK_OFFSET(s_spawn_influence_settings, initial_zones, 0x58);
+CHECK_SIZE(s_spawn_influence_settings, 0x60);
+
+struct s_scenario_spawn_settings_view
+{
+	byte unknown00[0x318];
+	long count;
+	s_spawn_influence_settings *settings;
+};
+CHECK_SIZE(s_scenario_spawn_settings_view, 0x320);
 
 /* Loads radii, weights and height limits from the globals tag, then applies scenario overrides. */
 void __fastcall spawn_influences_initialize();

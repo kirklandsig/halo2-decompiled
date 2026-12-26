@@ -85,7 +85,7 @@ short __stdcall actor_behavior_combat_priority(long actor_index)
 
 // Keeps the combat group running while the current target still qualifies.
 // @retail 0x1aebb0
-short __stdcall actor_behavior_combat_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_combat_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	return actor_behavior_combat_priority(actor_index) > 0 ? g_actor_behavior_result_continue : g_actor_behavior_result_none;
 }
@@ -234,7 +234,7 @@ PRIVATE __forceinline void actor_round_timer_ticks(real tick_count, short *timer
 	*timer = (short)rounded_ticks;
 }
 
-// Sets a movement delay of 0.2 seconds and schedules a dialogue attempt in three to ten seconds.
+// Delays clearing the movement goal by 0.2 seconds and schedules a dialogue attempt in three to ten seconds.
 // Starts with crouching at rest suppressed if the actor is standing.
 // @retail 0x1aefc0
 bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot)
@@ -260,8 +260,8 @@ bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Fall back to hold position after a failed search. With poor visibility, finish the attack
-// unless the actor is still following a path to a claimed firing position it wants to keep.
+// Fall back to hold position if the search fails before first arrival. With poor visibility, finish
+// the attack unless the actor is following a path and wants to keep its claimed firing position.
 // @retail 0x1af0a0
 short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *slot, s_slot *next_slot)
 {
@@ -296,8 +296,8 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Copy the real distances as long words. The style can override its default range pair
-// with a one-based index into the character's weapon settings.
+// Copy the real distances as long words. The style can override the weapon's default range pair
+// with a one-based choice of ranges or the style's zero-based default.
 // @retail 0x1af530
 bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long *maximum_range)
 {
@@ -471,7 +471,7 @@ s_slot_handler_2 g_actor_behavior_ranged_attack =
 		actor_behavior_ranged_attack_priority, (t_slot_evaluate)actor_behavior_ranged_attack_evaluate, actor_behavior_ranged_attack_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_ranged_attack_move, actor_behavior_ranged_attack_tick, actor_behavior_ranged_attack_control
+	actor_behavior_ranged_attack_move, actor_behavior_ranged_attack_tick, actor_behavior_ranged_attack_control
 };
 static c_slot_mask_initializer actor_ranged_attack_initialize_mask(g_actor_behavior_ranged_attack.head.mask, g_actor_behavior_ranged_attack_mask);
 
@@ -483,7 +483,7 @@ struct s_firing_target_motion
 };
 CHECK_SIZE(s_firing_target_motion, 0x5c);
 
-// Trace to the last observed sight point, ignoring the target or its controlling parent.
+// Trace to the last observed sight point, ignoring the target or its controlling parent. Zero means clear.
 // The original samples the target's motion into target_motion without using the result.
 // @retail 0x1af5c0
 short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f const *firing_position, long aim_mode)

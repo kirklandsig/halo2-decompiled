@@ -12,7 +12,8 @@ union point3f;
 union vector3f;
 struct s_particle_motion_rules;
 
-/* A surface material as particle_impact_set takes it. It is passed as an object to match the original's code. */
+/* Passed as an object to match the original's code. Unlike c_surface_material_index in impacts.h,
+   this accepts the birth material by implicit conversion. */
 class c_particle_surface_material
 {
 public:

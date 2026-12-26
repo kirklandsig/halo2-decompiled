@@ -14,6 +14,7 @@
 
 // With first_object_only, only models belonging to the first model's object are submitted.
 // In a camouflage depth group, an objective weapon gets its own copy of the request with camouflage cleared.
+// Material overrides also update the model's cached shader inputs.
 // @retail 0x133f70
 void object_render_request_submit(s_object_render_request const *record, bool first_object_only)
 {

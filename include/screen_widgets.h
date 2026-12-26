@@ -76,7 +76,8 @@ enum e_widget_grid_order
 	_widget_grid_by_columns
 };
 
-/* The first title set flagged in this order supplies fonts and bounds. Set zero is the default. */
+/* The first flagged set supplies both rectangles and the title font. Set zero is the default.
+   The subtitle always uses the default font. */
 enum
 {
 	k_screen_title_set_3_flag = 1 << 0,
@@ -194,13 +195,19 @@ struct s_screen_layout;
 struct short_rectangle2d;
 
 /* The settings screens edit this copy of s_player_profile in g_window_manager.profile_edit.
-   The name includes its terminator. The profile picker reads the gamertag at the start of the next block. */
+   The menus use individual appearance bytes and controller bits. The file holds these in larger blocks. */
 struct s_player_profile_settings
 {
-	dword flags;
-	dword profile_flags; /* Default profile and saved campaign flags in s_player_profile. */
+	dword unknown00;
+	dword flags; /* Default profile and saved campaign flags in s_player_profile. */
 	word name[k_profile_name_capacity];
-	byte gamertag[0xfc - 0x48];
+	byte gamertag[k_saved_gamertag_capacity]; /* Last gamertag, or an empty string. */
+	byte unknown058[0x5c - 0x58];
+	long last_campaign_level;
+	byte unknown060[0xe4 - 0x60];
+	long last_playlist_index;
+	byte unknown0e8[0xec - 0xe8];
+	long furthest_levels[k_game_difficulty_count];
 	struct
 	{
 		dword invert_look : 1;
@@ -225,8 +232,9 @@ struct s_player_profile_settings
 	long voice_through_tv;
 	byte appear_offline;
 	byte subtitles; /* Saved choices range from 0 to 2. */
-	byte unknown152[0x1e0 - 0x152];
+	byte unknown152[k_saved_profile_size - 0x152];
 };
+CHECK_SIZE(s_player_profile_settings, k_saved_profile_size);
 
 /* The player and profile index determine whether the changes go through the player's
    slot or directly to the saved profile. */
@@ -725,7 +733,7 @@ public:
 	void set_user_flags(short flags);
 
 	/* Return a focused descendant from the channel's windows or NULL. The widget itself does not count. */
-	c_ui_screen *find_focused_descendant();
+	c_ui_widget *find_focused_descendant();
 
 	/* Increment the root screen's ID counter and return the new value. */
 	long new_widget_id();
@@ -1076,6 +1084,7 @@ public:
 	void *list_widget_get_datum(long datum);
 
 	s_record_pool *data;
+	/* The navigation view in c_widget writes these counters as unsigned words. */
 	short up_arrow_flash_ticks;
 	short down_arrow_flash_ticks;
 	long animation_delay_time; /* Milliseconds. */
@@ -1127,7 +1136,8 @@ struct s_bitmap_block
 	real frames_per_second;
 	short progress_right; /* Right edge of a full bar in pixels. */
 	short progress_bottom; /* Bottom edge in widget coordinates. */
-	byte role_string_id[0x38 - 0x2c]; /* The first dword selects the image role in a group. */
+	long role; /* e_widget_role in a widget group. */
+	byte unknown30[0x38 - 0x30];
 };
 CHECK_SIZE(s_bitmap_block, 0x38);
 CHECK_OFFSET(s_bitmap_block, draw_mode, 8);
@@ -1136,6 +1146,7 @@ CHECK_OFFSET(s_bitmap_block, scroll_speed_y, 0x14);
 CHECK_OFFSET(s_bitmap_block, tag_index, 0x1c);
 CHECK_OFFSET(s_bitmap_block, frames_per_second, 0x24);
 CHECK_OFFSET(s_bitmap_block, progress_right, 0x28);
+CHECK_OFFSET(s_bitmap_block, role, 0x2c);
 
 struct s_bitmap_element;
 

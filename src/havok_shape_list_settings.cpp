@@ -15,7 +15,7 @@ struct s_havok_shape_filter_entry
 	long value;
 };
 
-// Filter updates read the second array of s_havok_shape_list_info as keys.
+// Filter updates copy the second array of s_havok_shape_list_info as filter values.
 struct s_havok_shape_list_settings
 {
 	long user_value;

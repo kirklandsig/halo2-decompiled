@@ -10,8 +10,8 @@ static inline void havok_rotate_by_transform_columns(__m128 &out, const __m128 *
 		_mm_mul_ps(m[2], _mm_shuffle_ps(p, p, 0xaa)));
 }
 
-// The result applies b first, then a. Only the last column receives the translation from a.
-// The result must be separate from a because each iteration uses all three of its rotation columns.
+// The result applies the child first, then the parent. Only the last column receives the parent's translation.
+// The result must be separate from the parent because each iteration uses all three of its rotation columns.
 // @retail 0x2da450
 void s_extent_transform::compose(s_extent_transform const *parent, s_extent_transform const *child)
 {

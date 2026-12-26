@@ -2,7 +2,8 @@
 // These queries append candidate child keys from tree cells that overlap a sphere or box.
 // In a level tree, a key can identify a whole geometry instance.
 // Each query keeps its search state on the stack.
-#include <xmmintrin.h>
+// The key array needs a capacity word after the count.
+#include "havok_tree_shape_key_queries.h"
 
 struct s_surface_key_array
 {
@@ -43,17 +44,6 @@ public:
 	__m128 storage[4];
 
 	void havok_tree_query_bounds(void const *tree, const s_query_bounds *bounds, s_surface_key_array *keys);
-};
-
-// Ray casts use the same tree pointer at offset 0x10.
-struct c_surface_query_library
-{
-	char unknown0[0x10];
-	void const *tree;
-
-	void query_sphere(const __m128 *sphere, s_surface_key_array *keys);
-	void query_box(const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys);
-	void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);
 };
 
 // The first three components give the sphere's centre and the fourth gives its radius.

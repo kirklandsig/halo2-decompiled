@@ -18,12 +18,6 @@
 
 enum
 {
-	_emitter_yaw = 0,
-	_emitter_pitch = 1
-};
-
-enum
-{
 	_collision_shape_sphere = 0,
 	_collision_shape_cylinder,
 	_collision_shape_prism,
@@ -327,7 +321,7 @@ bool collision_trace_sphere(
 	return result;
 }
 
-// A segment parallel to the axis always misses. Even for entry through an end, the normal points
+// A segment parallel to the axis misses if the denominator rounds to zero. Even for entry through an end, the normal points
 // radially outward. At less than 0.0001 from the axis it defaults to positive X.
 // @retail 0x246360
 bool collision_trace_cylinder(
@@ -421,7 +415,7 @@ bool collision_trace_cylinder(
 		}
 	}
 
-	// Use the entry point to choose the normal, then put the plane a full radius from the axis.
+	// Use the entry point to choose the normal, then put the plane a full radius from the origin.
 	*hit_fraction = t_enter;
 	vector3f hit_offset;
 	hit_offset.i = direction->i * t_enter + origin_to_start.i;
@@ -655,7 +649,7 @@ struct s_particle_system_flags_view
 	word : 6;
 };
 
-// Tells whether the system was emitting at the last update, so that its last position can be used.
+// Tells whether the system had an emission request last step, even if it produced no particles.
 // @retail 0x247130
 long particle_system_has_previous_emission(s_particle_system_datum const *system)
 {

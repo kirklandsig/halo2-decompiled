@@ -44,7 +44,7 @@ static __forceinline void havok_bounding_volume_mark_time(char const *label)
 }
 
 // The child agents' slots are 1 for penetrations, 2 for closest points, 3 for the linear cast, 4 for the
-// collision step, 5 for the cleanup and 7 for the filter update.
+// collision step, 5 for the cleanup and 7 for the filter update. Cleanup deletes this agent.
 // @retail 0x2e6d40
 void c_havok_bounding_volume_agent::cleanup()
 {
@@ -320,8 +320,8 @@ void c_havok_bounding_volume_agent_swapped::is_swapped(bool *result)
 	*result = true;
 }
 
-// Swapping the bodies reverses the cast path. The flip collectors need the original path to move
-// each reported point back into the caller's frame and reverse its normal.
+// Swapping the bodies reverses the cast path. The flip collectors reverse the normal and shift each
+// point along the original path by the hit fraction, or by the signed separation for a starting contact.
 // @retail 0x2e7ab0
 void __cdecl havok_bounding_volume_query_linear_cast_swapped(s_havok_child_query_body const *other_body, s_havok_child_query_body const *bounded_body, s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector, c_havok_collision_point_collector *start_collector)
 {

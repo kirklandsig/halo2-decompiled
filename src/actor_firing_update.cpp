@@ -73,14 +73,6 @@ enum
 	k_minimum_shot_delay_ticks = 2
 };
 
-enum
-{
-	_unit_input_main_primary_bit = 16,
-	_unit_input_main_secondary_bit = 17,
-	_unit_input_offhand_primary_bit = 21,
-	_unit_input_offhand_secondary_bit = 22
-};
-
 #define k_target_change_distance_squared 0.25f
 #define k_special_delay_variation_seconds 1.5f
 #define k_fire_sight_check_seconds 0.33f
@@ -233,7 +225,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	actor->has_valid_fire_target = false;
 	actor_get_aim_origin(actor_index, &origin);
 
-	// Replanning a throw renews its one-second timer. A failed attempt costs one tick.
+	// Replanning a throw renews its one-second timer and supplies a grenade if needed.
+	// A failed attempt costs one tick.
 	if (actor->grenade_attempt_ticks > 0)
 	{
 		if (actor_refresh_grenade_throw(actor_index))
@@ -296,7 +289,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					actor->special_cooldown_ticks = (short)game_time_seconds_to_ticks(delay);
 					if (settings->special_chance > roll && actor_can_commit_special_fire(actor_index, settings->special_type))
 					{
-						// Each start of the vehicle charge behavior counts down one charge.
+						// Each vehicle charge start with a gunner special weapon counts down one charge.
 						if (settings->special_type == _special_fire_gunner)
 							actor->remaining_charge_count = k_gunner_charge_count;
 						switch (settings->special_mode)
@@ -578,7 +571,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			distance_squared = to_aim.i * to_aim.i + to_aim.j * to_aim.j + to_aim.k * to_aim.k;
 			if (settings->minimum_range * settings->minimum_range > distance_squared)
 			{
-				/* A closer aim point moves out to minimum range unless it coincides with the origin. */
+				/* A closer aim point moves out to minimum range unless it is too close to normalize. */
 				vector3f push;
 
 				vector3d_from_points3d(&origin, &actor->aim_point, &push);

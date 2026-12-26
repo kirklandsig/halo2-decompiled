@@ -172,7 +172,8 @@ void havok_scratch_pool_initialize(void)
 }
 
 // Each attempt searches the fixed and inactive islands twice, then the active islands.
-// The first attempt allows garbage, the second adds crates, and the third adds uncontrolled units.
+// The first attempt allows garbage, the second adds crates, and the third adds units without a controlling player.
+// Eviction requests deletion except for client copies, which become fixed.
 // On the first attempt a failed eviction triggers a rebuild unless the last was under ten ticks ago.
 // The original passes the active flag to havok_evict_object in AL.
 // @retail 0x146bf0

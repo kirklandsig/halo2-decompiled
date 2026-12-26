@@ -32,8 +32,8 @@ public:
 	void havok_shape_list_agent_linear_cast_swapped(long other, s_havok_shape_list_side const *description, s_havok_shape_list_cast_query const *query, long collector, long start_collector);
 };
 
-// Both collectors use the original direction to convert hits back to the caller's frame.
-// The collector for hits at the start of the cast is optional.
+// Both collectors shift hits along the original displacement. The optional start collector
+// scales it by the contact's signed separation instead of a cast fraction.
 // @retail 0x2ee0a0
 void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast_swapped(
 	long other, s_havok_shape_list_side const *description, s_havok_shape_list_cast_query const *query,

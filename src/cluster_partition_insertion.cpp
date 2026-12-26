@@ -1,5 +1,5 @@
 // @flags /O2 /Gr /arch:SSE
-/* Link an object or light to each cluster touched by its bounding sphere or named by the mask. */
+/* Link an object or light to up to 256 clusters reached by its bounding sphere or named by the mask. */
 
 #include "object_queries.h"
 #include "cluster_reference_lists.h"

@@ -3,7 +3,40 @@
 #ifndef SWARM_PLACEMENT_H
 #define SWARM_PLACEMENT_H
 
-struct s_swarm_placement;
+#include "layout_checks.h"
+#include "path_point_positions.h"
+
+/* The swarm reads the path point of s_squad_starting_location and the full flags of
+   s_actor_spawn_placement. This storage has no constructor. swarm_build_spawn_placement
+   constructs the placement only after it validates the source node. */
+struct s_swarm_placement
+{
+	long location_name;
+	s_path_node_position position;
+	real yaw;
+	real pitch;
+	long flags;
+	short character_type_index;
+	short primary_weapon_index;
+	short secondary_weapon_index;
+	byte unknown26[2];
+	short vehicle_type_index;
+	short vehicle_seat_mode;
+	short grenade_type;
+	short creature_count;
+	long variant;
+	long vehicle_variant;
+	real movement_distance;
+	short placement_index;
+	short movement_mode;
+	byte command_script_name[32];
+	short command_script_index;
+	byte unknown62[2];
+};
+CHECK_SIZE(s_swarm_placement, 0x64);
+CHECK_OFFSET(s_swarm_placement, flags, 0x1c);
+CHECK_OFFSET(s_swarm_placement, creature_count, 0x2e);
+CHECK_OFFSET(s_swarm_placement, variant, 0x30);
 
 /* Requires the swarm flag in the character's general settings and a creature definition. Tries the
    requested number of spawns, or ten for a nonpositive count. Returns the swarm handle if at least

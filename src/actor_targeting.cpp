@@ -136,7 +136,8 @@ PRIVATE inline long projectile_choice_definition(s_unit_action_grenade const *ch
 }
 
 // If the first arc fails and the solver returns a lower minimum speed, try again just above it.
-// Only the linear solver reports zero gravity here. The ballistic solver can also fall back to straight aim.
+// The linear solver reports zero gravity. The ballistic solver keeps the projectile's gravity even for straight aim.
+// Requesting velocity requires speed_out.
 // @retail 0x1ff200
 bool actor_solve_grenade_trajectory(short grenade_type, point3f const *origin, real speed, point3f const *target,
 	real const *time_scale, bool high_arc, vector3f *direction, real *speed_out, real *flight_time_out,
@@ -171,7 +172,7 @@ bool actor_solve_grenade_trajectory(short grenade_type, point3f const *origin, r
 }
 
 // A point alone only has to be in range. A prop must also be a live enemy the actor perceives,
-// has just lost or still needs to check. Report the vehicle the enemy occupies.
+// has just lost or still needs to check. Only a valid prop writes the vehicle index.
 // @retail 0x1ff6c0
 bool actor_is_grenade_target_valid(long actor_index, long prop_ref_index, point3f const *point, long *target_vehicle_index)
 {
@@ -229,7 +230,7 @@ bool actor_is_grenade_target_valid(long actor_index, long prop_ref_index, point3
 	return result;
 }
 
-// Rejects a nonhostile actor or player inside friendly_radius. All players count as team 1 here.
+// Rejects a nonhostile clump member or player inside friendly_radius. All players count as team 1 here.
 // count_out optionally receives the enemy count inside enemy_radius, including the whole swarm for
 // each nearby swarm actor. The count can be incomplete on failure.
 // @retail 0x1ff7d0
@@ -307,6 +308,7 @@ bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy
 }
 
 // Prefer markers facing the actor. The previous marker gets a bonus to keep the aim steady.
+// The caller sets target_marker_valid.
 // @retail 0x1ffe00
 bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 {
@@ -352,10 +354,10 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 							if (region >= 0)
 							{
 								s_object_common_datum *current = (s_object_common_datum *)object_get(object_index);
-								if (region >= (long)(current->region_flags_size / sizeof(s_object_region_state)))
+								if (region >= (long)(current->region_states_size / sizeof(s_object_region_state)))
 									continue;
 								s_object_region_state *regions =
-									(s_object_region_state *)((byte *)current + current->region_flags_offset);
+									(s_object_region_state *)((byte *)current + current->region_states_offset);
 								if (regions[region].damage_level == k_full_damage_level)
 									continue;
 							}

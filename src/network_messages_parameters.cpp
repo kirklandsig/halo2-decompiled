@@ -168,7 +168,7 @@ void __stdcall message_parameters_update_encode(s_bitstream *stream, long size, 
 		for (i = 0; i < (long)NUMBEROF(message->replicated_name); i++)
 		{
 			word value = message->replicated_name[i];
-			bitstream_write_number(stream, value, k_wide_character_bits);
+			bitstream_write_number(stream, value, k_stream_word_bits);
 			if (!value)
 				break;
 		}
@@ -467,7 +467,7 @@ bool __stdcall message_parameters_update_decode(s_bitstream *stream, long size, 
 	message->has_voice_relay_update = stream_read_bit(stream);
 	if (message->has_voice_relay_update)
 		message->voice_relay_member_index = bitstream_read_number(stream, k_session_count_bits) - 1;
-	// The settings are read. Check that each one that came is a value the game knows.
+	// The settings are read. Check the update version and the ranges of the settings below.
 	valid = valid && !stream_overflowed(stream) &&
 		(message->baseline_update_count == NONE || message->baseline_update_count < message->update_count);
 	if (message->has_mode_update)
@@ -577,7 +577,7 @@ void __stdcall message_parameters_request_encode(s_bitstream *stream, long size,
 		for (long i = 0; i < (long)NUMBEROF(message->name_words); i++)
 		{
 			word character = message->name_words[i];
-			bitstream_write_number(stream, character, k_wide_character_bits);
+			bitstream_write_number(stream, character, k_stream_word_bits);
 			if (character == 0)
 				break;
 		}
@@ -681,7 +681,7 @@ bool __stdcall message_parameters_request_decode(s_bitstream *stream, long size,
 		}
 	}
 
-	// The request is read. Check that each setting that came is a value the game knows.
+	// The request is read. Check the ranges of the settings below.
 	bool result = valid && !stream_overflowed(stream);
 	if (message->change_mode)
 		result = result && message->mode > 0 && message->mode < k_network_session_mode_count;

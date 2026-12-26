@@ -19,8 +19,6 @@ enum
 };
 
 #define k_bits_per_byte 8
-#define k_s3tc_block_dimension 4
-#define k_s3tc_block_pixel_count 16
 #define k_s3tc_block_coordinate_mask (k_s3tc_block_dimension - 1)
 #define k_bitmap_display_scale 100.0f
 #define k_opaque_white 0xffffffff
@@ -218,8 +216,8 @@ s_bitmap_element *bitmap_allocate_at_run_time(short width, short height, short m
 	return bitmap;
 }
 
-// Returns the address of a pixel in a mipmap level of a flat bitmap. The levels follow each other from the
-// largest on, and those of a compressed bitmap take at least 4 pixels a side.
+// Returns the address of a pixel in consecutive rows of a flat bitmap, largest level first. For swizzled
+// or compressed bitmaps, use column and row zero to find the start of the level.
 // @retail 0x135a30
 void *bitmap_locate_pixel(s_bitmap_element const *bitmap, short mipmap_index, short column, short row)
 {
@@ -239,7 +237,8 @@ void *bitmap_locate_pixel(s_bitmap_element const *bitmap, short mipmap_index, sh
 	return (byte *)bitmap->base_address + bits * (column + row * width + offset) / k_bits_per_byte;
 }
 
-// Returns the address of a pixel in a mipmap level of a volume bitmap. Each level also halves the depth.
+// Returns the address of a pixel in consecutive rows of a volume bitmap. For swizzled or compressed data,
+// use zero coordinates to find the level's start.
 // @retail 0x135af0
 void *bitmap_pixel_address_volume(s_bitmap_element const *bitmap, short column, short row, short slice,
 	short mipmap_index)
@@ -262,8 +261,8 @@ void *bitmap_pixel_address_volume(s_bitmap_element const *bitmap, short column, 
 	return (byte *)bitmap->base_address + bits * (column + width * (row + height * slice) + offset) / k_bits_per_byte;
 }
 
-// Returns the address of a pixel on a face of a cube map. The six faces of one level lie together, before the
-// faces of the next smaller level.
+// Returns a pixel address assuming consecutive rows on each face of a cube map. The six faces of one level
+// lie together. For swizzled or compressed data, use zero coordinates to find the face's start.
 // @retail 0x135c00
 void *bitmap_pixel_address_cube(s_bitmap_element const *bitmap, short column, short row, short face,
 	short mipmap_index)
@@ -517,7 +516,7 @@ __forceinline long bitmap_round(real value)
 
 // Samples the nearest pixel at wrapping texture coordinates on the first slice or face. Detail from 1 to 0
 // selects levels from full size to the smallest by rounding to the nearest level. _bitmap_format_palette
-// gives a palette index. Missing pixels give opaque white.
+// gives a palette index. Missing pixels give opaque white. Compressed reads require level_sizes[0] in bytes.
 // @retail 0x1362b0
 dword bitmap_sample_color(s_bitmap_element const *bitmap, point2f const *uv, real detail)
 {

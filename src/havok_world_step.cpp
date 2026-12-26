@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The game advances the physics world for one tick, then requests late updates for objects
-   whose bodies may have moved. */
+   whose bodies may have moved. Cleanup can request deletion of objects in crowded islands. */
 #include "havok_floating_point.h"
 #include "havok_step_timing.h"
 #include "base_definitions.h"
@@ -66,7 +66,7 @@ struct s_havok_step_body_queue
 c_havok_timing_recorder *g_havok_timing_recorder;
 
 /* The component listener queues bodies that fall asleep during the step. The game requests a
-   late update for each one still asleep because the walk through active islands skips it. */
+   late update for each one still asleep whose component remains in the world. */
 // @retail 0x1c3d30
 void havok_world_step()
 {

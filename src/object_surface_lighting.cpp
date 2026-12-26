@@ -8,6 +8,7 @@
 #include "view_context_storage.h"
 
 #include "base_definitions.h"
+#include "tag_data.h"
 #include "real_math_types.h"
 #include "vector_products.h"
 #include "normalize3d.h"
@@ -24,6 +25,7 @@
 #include "color_conversion.h"
 #include "resource_requests.h"
 #include "unit_actions.h"
+#include "unit_object_type.h"
 #include "structures.h"
 #include "structure_geometry.h"
 #include "render_geometry.h"
@@ -37,7 +39,6 @@
 #include "flexible_surface.h"
 #include "fullscreen_passes.h"
 #include "tag_function.h"
-#include "tag_data.h"
 #include "game_time_and_random.h"
 #include "bitmap_tag_lookups.h"
 #include "render_device.h"
@@ -57,7 +58,7 @@ PRIVATE __forceinline real pinned_real(real const &value, real minimum, real max
 	return value;
 }
 
-// Takes the light of the sky as a sample: the sum of the directions of its lights, and their colors blended by
+// Takes the light of the sky as a sample: the normalized sum of the directions of its lights, and their colors blended by
 // their power. A 100-unit ray toward the light must hit a surface without a material, as that of the sky, or
 // the ambient color is used.
 // @retail 0xd1a30
@@ -165,17 +166,18 @@ struct s_object_magazine
 	short maximum_reserve_rounds;
 };
 
+// This view extends s_object_common_datum with the unit and weapon fields used below.
 struct s_object
 {
-	long tag_index;
+	long definition_index;
 	dword unknown04 : 13;
 	dword takes_several_light_samples : 1;
 	dword unknown04a : 12;
 	dword is_variant_child : 1;
 	dword unknown04b : 5;
 	byte unknown08[4];
-	long next_sibling;
-	long first_child;
+	long next_sibling_index;
+	long first_child_index;
 	long parent_index;
 	byte unknown18[0x30 - 0x18];
 	point3f bounds_center;
@@ -202,8 +204,8 @@ struct s_object
 	byte unknown1fe[0x212 - 0x1fe];
 	char current_weapon_index;
 	byte unknown213[5];
-	long weapon_indices[1];  /* four of them */
-	byte unknown21c[0x22a - 0x21c];
+	long weapon_object_indices[k_unit_weapon_slot_count];
+	byte unknown228[0x22a - 0x228];
 	short reserve_round_count;
 	short loaded_round_count;
 	byte unknown22e[0x2a0 - 0x22e];
@@ -218,6 +220,9 @@ struct s_object
 	byte unknown33c[2];
 	short animation_control_offset;
 };
+
+CHECK_OFFSET(s_object, weapon_object_indices, 0x218);
+CHECK_OFFSET(s_object, reserve_round_count, 0x22a);
 
 struct s_unit_sound_trigger_view
 {
@@ -235,7 +240,7 @@ struct s_object_header
 };
 
 #define OBJECT_FROM_INDEX(index) (((s_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-#define TAG_FROM_OBJECT(object) ((s_object_tag *)g_tag_instances[(object)->tag_index & 0xffff].bytes)
+#define TAG_FROM_OBJECT(object) ((s_object_tag *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
 
 /* Moves to the next biped or vehicle attached to the root unit, and after those to the ones
    attached to each unit that the root's model variant created. Returns false at the end. */
@@ -250,7 +255,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 		{
 			long index = iterator->next;
 			s_object *child = OBJECT_FROM_INDEX(index);
-			iterator->next = child->next_sibling;
+			iterator->next = child->next_sibling_index;
 			if ((1 << child->type) & k_object_unit_mask)
 			{
 				result = true;
@@ -262,7 +267,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 		}
 		if (!result)
 		{
-			long index = OBJECT_FROM_INDEX(iterator->root)->first_child;
+			long index = OBJECT_FROM_INDEX(iterator->root)->first_child_index;
 			while (index != NONE)
 			{
 				s_object *child = OBJECT_FROM_INDEX(index);
@@ -271,11 +276,11 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 					if (TEST_FIELD_BIT(child->is_variant_child))
 						break;
 				}
-				index = child->next_sibling;
+				index = child->next_sibling_index;
 			}
 			iterator->current = index;
 			if (index != NONE)
-				iterator->next = OBJECT_FROM_INDEX(index)->first_child;
+				iterator->next = OBJECT_FROM_INDEX(index)->first_child_index;
 		}
 	}
 
@@ -287,7 +292,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 			{
 				long index = iterator->next;
 				s_object *child = OBJECT_FROM_INDEX(index);
-				iterator->next = child->next_sibling;
+				iterator->next = child->next_sibling_index;
 				if ((1 << child->type) & k_object_unit_mask)
 				{
 					result = true;
@@ -299,7 +304,7 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 			}
 			if (result)
 				break;
-			long index = OBJECT_FROM_INDEX(iterator->current)->next_sibling;
+			long index = OBJECT_FROM_INDEX(iterator->current)->next_sibling_index;
 			while (index != NONE)
 			{
 				s_object *child = OBJECT_FROM_INDEX(index);
@@ -308,18 +313,18 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 					if (TEST_FIELD_BIT(child->is_variant_child))
 						break;
 				}
-				index = child->next_sibling;
+				index = child->next_sibling_index;
 			}
 			iterator->current = index;
 			if (index != NONE)
-				iterator->next = OBJECT_FROM_INDEX(index)->first_child;
+				iterator->next = OBJECT_FROM_INDEX(index)->first_child_index;
 		}
 	}
 
 	return result;
 }
 
-// Turns the aim and the look of a unit the same way.
+// Sets the desired aim and look of a unit to the same direction.
 // @retail 0xd0930
 void unit_set_aim_and_look(long object_index, vector3f *direction)
 {
@@ -347,7 +352,7 @@ void __stdcall unit_clear_replicated_assignments(long object_index)
 void unit_update_weapon_ammunition(long object_index, long loaded_rounds, long reserve_rounds, real battery_used, long slot)
 {
 	s_object *object = OBJECT_FROM_INDEX(object_index);
-	long weapon_index = object->weapon_indices[slot];
+	long weapon_index = object->weapon_object_indices[slot];
 
 	if (weapon_index != NONE)
 	{
@@ -402,7 +407,7 @@ real unit_get_boost_fraction(long object_index)
 	return 0.0f;
 }
 
-// Returns how lately the unit's other hand fired: 1 right after a shot, falling to 0 in 0.3 seconds. The
+// Returns the other hand's firing blend: 1 right after a shot or a failed shot, falling to 0 in 0.3 seconds. The
 // weapon in the current slot looks at the second hand's timer, any other weapon at the first hand's. Returns
 // 1 without a unit or weapon.
 // @retail 0xd1490
@@ -418,7 +423,7 @@ real unit_weapon_get_barrel_blend(long object_index, long weapon_index)
 		byte counter;
 
 		if (slot != NONE)
-			current = object->weapon_indices[slot];
+			current = object->weapon_object_indices[slot];
 		if (current == weapon_index)
 		{
 			counter = object->secondary_fire_ticks;
@@ -524,7 +529,7 @@ bool lightmap_get_triangle_mesh(s_structure_lightmap_triangle const *triangle, s
 		if (geometry_cache_block_acquire(&section->block, k_geometry_block_read_and_wait))
 		{
 			result = true;
-			*out = (s_draw_geometry *)structure_geometry_get_sections((s_structure_geometry_resource *)section);
+			*out = (s_draw_geometry *)structure_geometry_get_address((s_structure_geometry_resource *)section);
 		}
 	}
 	return result;
@@ -836,7 +841,7 @@ void unit_rider_iterator_begin(s_object_child_iterator *iterator, long object_in
 
 	iterator->root = object_index;
 	iterator->current = object_index;
-	iterator->next = object->first_child;
+	iterator->next = object->first_child_index;
 }
 
 long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sample *sample, long flags, bool hits_objects);
@@ -852,6 +857,7 @@ extern vector3f const g_surface_lighting_default_ray = { 0.0f, 0.0f, -10.0f };
 // Try rays in order until a sample returns something other than _light_sample_without_surface.
 // Besides level geometry, the rays can hit scenery and machines. hits_objects admits other object types
 // with lightmap models too. The trace ignores object_index. Returns an e_light_sample_result.
+// A surface that skips lightmapping can count as sampled without changing the sample.
 // @retail 0xd2a50
 long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool hits_objects, s_light_sample *sample,
 	long supplied_direction, point3f const *point)
@@ -900,7 +906,7 @@ long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool h
 	return result;
 }
 
-// Samples the light at a collision without tracing another ray. Returns an e_light_sample_result. The extra pointer
+// Samples the light at a collision, sometimes tracing down to the level. Returns an e_light_sample_result. The extra pointer
 // to the sample matches the original's code.
 // @retail 0xd2bb0
 long surface_lighting_sample_collision(void *hit, s_light_sample *sample)
@@ -961,7 +967,7 @@ long object_lighting_sample_environment(long object_index, bool hits_objects, s_
 					short type = definition->type;
 					if (type == _object_kind_vehicle)
 					{
-						byte *vehicle_definition = g_tag_instances[OBJECT_FROM_INDEX(object_index)->tag_index & 0xffff].bytes;
+						byte *vehicle_definition = g_tag_instances[OBJECT_FROM_INDEX(object_index)->definition_index & 0xffff].bytes;
 						if (!((1 << vehicle_definition[offsetof(s_vehicle_tag_definition, type)]) & k_flying_vehicle_types_mask))
 							goto no_sky;
 					}
@@ -972,8 +978,9 @@ long object_lighting_sample_environment(long object_index, bool hits_objects, s_
 					}
 					else if (type == _object_kind_creature)
 					{
-						s_creature_definition *creature_definition = (s_creature_definition *)g_tag_instances[OBJECT_FROM_INDEX(object_index)->tag_index & 0xffff].bytes;
-						if (!(bool)((creature_definition->physics_flags >> 4) & 1))  // flying
+						s_creature_definition *creature_definition = (s_creature_definition *)g_tag_instances[
+							OBJECT_FROM_INDEX(object_index)->definition_index & 0xffff].bytes;
+						if (!(bool)((creature_definition->physics.flags >> 4) & 1))  // flying
 							goto no_sky;
 					}
 					else
@@ -1016,7 +1023,7 @@ struct s_lighting_parameters_tag
 	s_lighting_parameters *entries;
 };
 
-/* Gives the value mapped to the function's bounds. */
+/* Gives the value mapped to the function's bounds, or unchanged for a color function. */
 real tag_function_scale_to_bounds(s_tag_data const *function, real value);
 
 #define lighting_pin(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
@@ -1295,8 +1302,8 @@ D3DTexture *bitmap_find_full_texture(s_bitmap_data *bitmap)
 struct s_bitmap_element;
 struct s_bitmap_view;
 
-// Samples a bitmap of the lightmap. Returns an e_light_sample_result: while the bitmap is not loaded in full size,
-// that size is asked for and a smaller one used. Without baked lighting the color stays untouched. If the lightmap
+// Samples a bitmap of the lightmap. Returns an e_light_sample_result. If only a smaller texture is available,
+// it is used and the full size requested. Without baked lighting the color stays untouched. If the lightmap
 // cannot be sampled it is black.
 // @retail 0xd2f90
 long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, real u, real v, color3f *out)
@@ -1505,7 +1512,7 @@ PRIVATE __forceinline void surface_sample_unpack(short const *source, s_sample_p
 
 // Samples the light at a point on a triangle. That of the level is baked, in the colors of its vertices or in the
 // bitmaps of the lightmap. An object has what is baked into its model and what was worked out for it this frame.
-// Returns an e_light_sample_result.
+// Returns an e_light_sample_result. Success can leave the sample untouched.
 // @retail 0xd1e10
 long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sample *sample, long flags, bool hits_objects)
 {

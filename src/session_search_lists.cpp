@@ -30,9 +30,6 @@ enum
 	k_system_link_reply_timeout = 2000
 };
 
-#define k_datum_index_mask 0xffff
-#define k_datum_salt_shift 16
-
 // Entries in the shared search list are addressed by byte offset to match the original's code.
 #define SEARCH_RESULT(entries, index) TABLE_ENTRY(s_session_search_result, entries, index)
 
@@ -91,7 +88,7 @@ bool online_search_start(s_session_search_result *entries, long count)
 	if (!g_online_search_globals.active)
 	{
 		memset(&g_online_search_globals.input, 0, sizeof(g_online_search_globals.input));
-		g_online_search_globals.input.hopper_identifier = NONE;
+		g_online_search_globals.input.hopper_index = NONE;
 		g_online_search_globals.task_index = online_match_search(&g_online_search_globals.input);
 		if (g_online_search_globals.task_index != NONE)
 		{
@@ -122,7 +119,7 @@ void system_link_search_update(void)
 			address.address_length = k_ipv4_address_length;
 			address.ipv4_address = NONE;	/* every machine */
 			address.port = k_message_gateway_port;
-			network_message_of_band_queue(g_network_link_globals.gateway, (long)&address,
+			network_message_out_of_band_queue(g_network_link_globals.gateway, (long)&address,
 				_network_message_type_broadcast_search, sizeof(query), &query);
 			long now = search_time();
 			g_network_link_globals.system_link.last_query_time = now;
@@ -238,11 +235,11 @@ PRIVATE __forceinline s_qos_handle *search_qos_handle(long handle)
 	if (g_transport_and_bandwidth_globals.are_qos_attempts_available && handle != NONE)
 	{
 		s_record_pool *pool = g_transport_and_bandwidth_globals.qos_attempts;
-		long index = handle & k_datum_index_mask;
+		long index = handle & k_record_pool_index_mask;
 		if (index < pool->high_water_index)
 		{
 			s_qos_handle *element = (s_qos_handle *)(pool->data + pool->size * index);
-			if (element->salt && element->salt == (handle >> k_datum_salt_shift))
+			if (element->salt && element->salt == (handle >> k_record_pool_salt_shift))
 				result = element;
 		}
 	}
@@ -312,7 +309,7 @@ void online_search_update(void)
 		}
 	}
 
-	// The replies that have come since the last call. They can update a row while other hosts are still being probed.
+	// Changes in probe status can update a row while other hosts are still being probed.
 	if (g_online_search_globals.qos_handle != NONE)
 	{
 		long count = 0;
@@ -360,7 +357,7 @@ void online_search_update(void)
 }
 
 // While the search is open, later callers share the first caller's capacity, allocator and search type.
-// Only callers that successfully open the search count toward its lifetime.
+// Only successful opens count. A failed open can retain the list for the next attempt.
 // @retail 0xb3570
 bool session_search_open(long count, c_data_allocator *allocator, bool online)
 {
@@ -392,6 +389,7 @@ void session_search_close(void)
 }
 
 // The menu can stop and restart the search without changing the number of callers that have it open.
+// Stopping frees the results for all callers.
 // @retail 0xb35d0
 void session_search_set_running(bool start)
 {

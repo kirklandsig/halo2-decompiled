@@ -15,13 +15,6 @@
 #include "render_light_setup.h"
 #include "havok_vehicle_query_bounds.h"
 
-struct s_vehicle_contact_brake_flags
-{
-	word : 5;
-	word is_handbrake_engaged : 1;
-	word : 10;
-};
-
 /* Expresses the vector in local axes and removes the scale of the matrix. */
 PRIVATE inline vector3f *vehicle_vector_to_local(transform4x3f const *matrix,
 	vector3f const *vector, vector3f *result)
@@ -61,7 +54,7 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
 		if ((definition->flags_low & k_vehicle_disable_physics_step) || component->rigid_bodies.size <= 0)
 			goto done;
 
-		// Use the main body's inertia and center of mass for all contact torques.
+		// Save the main body's inertia for flight and its center of mass for contact torques.
 		vector3f linear_velocity;
 		object_root_read_velocities(vehicle_index, &linear_velocity, NULL);
 		component->rigid_body_inertia_get(k_vehicle_main_body, &state->world_inertia_tensor);
@@ -84,7 +77,7 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
 		long region_count;
 		long region_records_address;
 		object_get_region_arrays(vehicle_index, &region_count, NULL, NULL, &region_records_address);
-		s_vehicle_damage_region *regions = (s_vehicle_damage_region *)region_records_address;
+		s_damage_region_choice *regions = (s_damage_region_choice *)region_records_address;
 		s_object_marker marker;
 
 		// Both marker loops use the first node's transform when a marker is missing.
@@ -108,9 +101,9 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
 			state->contacts[contact_index].base.matrix = *world_matrix;
 			state->contacts[contact_index].base.position = marker.matrix.position;
 			state->contacts[contact_index].braking = TEST_FIELD_BIT(contact_definition->flags.uses_handbrake) &&
-				TEST_FIELD_BIT(((s_vehicle_contact_brake_flags *)&vehicle->driving_flags)->is_handbrake_engaged);
+				TEST_FIELD_BIT(((s_vehicle_driving_flags *)&vehicle->driving_flags)->is_handbrake_engaged);
 			if (TEST_FIELD_BIT(contact_definition->flags.can_be_destroyed) && contact_definition->region_index != NONE &&
-				regions[contact_definition->region_index].state >= contact_definition->damage_state_threshold)
+				regions[contact_definition->region_index].damage_state >= contact_definition->damage_state_threshold)
 				state->contacts[contact_index].destroyed = true;
 		}
 

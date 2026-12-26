@@ -40,15 +40,15 @@ public:
 	char unknown0[0xfc];
 	s_havok_world_pointer_list pending_constraint_removals;
 	char unknown108[0x12c - 0x108];
-	// The manager saves and restores this byte as a char in havok_constraint_manager.h.
+	// The contact manager saves this byte in a long and restores it after removal.
 	bool is_locked;
 
 	hkBool havok_world_remove_constraint(void *constraint);
 };
 
 // A locked world retains the constraint for later removal and returns false. Otherwise listeners
-// run before the owning island removes it. The second body's island owns the constraint when
-// the first body belongs to the fixed island (index -1).
+// run before the owning island removes the constraint and possibly destroys it. The second body's
+// island owns the constraint when the first body belongs to the fixed island (index -1).
 // @retail 0x30ca30
 hkBool c_havok_world_constraint_removal_view::havok_world_remove_constraint(void *constraint)
 {

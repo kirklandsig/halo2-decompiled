@@ -73,7 +73,7 @@ static long pack_zeros(long size)
 /* Unpacks data of which the last bytes are missing. It lies at the end of the memory that may be read. */
 static bool unpacks_without_its_end(void)
 {
-	long size = pack_zeros(k_join_game_state_size) - 100, unpacked;
+	long size = pack_zeros(k_game_state_size) - 100, unpacked;
 	unsigned char *part = memory_before_a_wall(size);
 
 	memcpy(part, packed, size);
@@ -97,10 +97,10 @@ static void port_test(void)
 {
 	texture_cache.page_count = 1;
 	packed = memory_before_a_wall(k_join_buffer_size);
-	game_state_globals.base_address = memory_before_a_wall(k_join_game_state_size);
-	limit_check(joins_with(k_join_game_state_size) && !unloads_the_map, "a state of the right size is taken");
+	game_state_globals.base_address = memory_before_a_wall(k_game_state_size);
+	limit_check(joins_with(k_game_state_size) && !unloads_the_map, "a state of the right size is taken");
 	limit_check(!unpacks_without_its_end(), "data that breaks off is refused");
-	limit_check(!joins_with(k_join_game_state_size - 1) && unloads_the_map, "one that is too small ends the join");
-	limit_check(!joins_with(k_join_game_state_size + 1) && unloads_the_map, "one that is a byte too large ends the join");
-	limit_check(!joins_with(k_join_game_state_size + 0x100000) && unloads_the_map, "one that is far too large ends the join");
+	limit_check(!joins_with(k_game_state_size - 1) && unloads_the_map, "one that is too small ends the join");
+	limit_check(!joins_with(k_game_state_size + 1) && unloads_the_map, "one that is a byte too large ends the join");
+	limit_check(!joins_with(k_game_state_size + 0x100000) && unloads_the_map, "one that is far too large ends the join");
 }

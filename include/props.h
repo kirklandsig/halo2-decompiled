@@ -14,7 +14,6 @@
 #include "layout_checks.h"
 
 /* The pool lookups below use only the slot number in the low half of the datum index. */
-#define k_prop_datum_index_mask 0xffff
 
 /* How directly the observed object faces the actor. */
 enum
@@ -142,7 +141,8 @@ enum
 };
 
 /* The clump and individual trackers keep snapshots of the object. Motion comes from its
-   outermost parent. The sight point and torso marker belong to the object itself. */
+   outermost parent. The sight point and torso marker belong to the object itself.
+   s_prop_state_view in slot_handler.h reads only the height of the sight point. */
 struct s_actor_object_observation
 {
 	long sample_ticks; /* Game tick of the last sample, NONE before the first. */
@@ -209,7 +209,8 @@ CHECK_OFFSET(s_actor_object_observation, has_combat_behavior, 0x62);
 /* The actor scores each tracked target and remembers where to search after losing sight.
    Visibility is 0 for a clear line of sight, 1 for partial cover and 2 through 4 for a blocked view.
    Times are in game ticks. The sighting, lost contact and unreachable times start at NONE.
-   last_detection_time starts at zero and records the last detection at level clear or higher. */
+   last_detection_time starts at zero and records the last detection at level clear or higher.
+   s_prop_view_fields in slot_handler.h reads the last seen position as a path point. */
 struct s_prop_tracking_view
 {
 	short threat_level;
@@ -380,7 +381,8 @@ CHECK_OFFSET(s_ai_prop, was_enemy_seen, 0x30);
 CHECK_OFFSET(s_ai_prop, state.sample_ticks, 0x58);
 
 /* One of 1024 references in g_prop_references. Each belongs to two lists, one for the actor
-   and one for the shared prop. NONE ends each list or marks a detached reference. Behaviors use
+   and one for the shared prop. NONE ends each list or marks a detached reference.
+   Behaviors use s_prop_node_view in slot_handler.h to follow just the actor's next link. Behaviors use
    s_prop_node_view for the actor's list and the detection levels. */
 struct s_prop_datum
 {
@@ -476,7 +478,7 @@ struct s_actor_prop_view
 	long sight_blocker_index;
 	bool has_detected_threat;
 	byte unknown34d[0x350 - 0x34d];
-	long lost_contact_ticks; /* Reset by current contact. NONE stops the count. */
+	long low_threat_ticks; /* Reset by current contact. NONE stops the count. */
 	byte unknown354[0x684 - 0x354];
 	short override_priority;
 	short override_ticks;
@@ -494,24 +496,24 @@ extern s_prop_type_entry g_ai_prop_types_table[_prop_kind_8 + 1];
 /* A macro and not a function, to match the original's code in actor_find_known_prop,
    actor_resolve_object_prop and clump_on_object_deleted. */
 #define prop_get(prop_index) \
-	((s_ai_prop *)(g_props->data + ((prop_index) & k_prop_datum_index_mask) * sizeof(s_ai_prop)))
+	((s_ai_prop *)(g_props->data + ((prop_index) & k_record_pool_index_mask) * sizeof(s_ai_prop)))
 
 inline s_prop_datum *prop_ref_get(long prop_ref_index)
 {
 	return (s_prop_datum *)(g_prop_references->data +
-		(prop_ref_index & k_prop_datum_index_mask) * sizeof(s_prop_datum));
+		(prop_ref_index & k_record_pool_index_mask) * sizeof(s_prop_datum));
 }
 
 inline s_prop_tracking *tracking_get(long tracking_index)
 {
 	return (s_prop_tracking *)(g_prop_trackings->data +
-		(tracking_index & k_prop_datum_index_mask) * sizeof(s_prop_tracking));
+		(tracking_index & k_record_pool_index_mask) * sizeof(s_prop_tracking));
 }
 
 inline s_actor_prop_view *actor_prop_view_get(long actor_index)
 {
 	return (s_actor_prop_view *)(g_actors->data +
-		(actor_index & k_prop_datum_index_mask) * sizeof(s_actor_prop_view));
+		(actor_index & k_record_pool_index_mask) * sizeof(s_actor_prop_view));
 }
 
 /* Returns the clump's observation for allies, projectiles and untracked objects.

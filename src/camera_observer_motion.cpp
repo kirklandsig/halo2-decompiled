@@ -65,7 +65,7 @@ enum
 	k_camera_state_value_count = 16
 };
 
-/* No point of a camera lies further out than this. */
+/* The limit on each coordinate of a camera position or offset. */
 #define k_world_limit 50000.0f
 
 /* The camera observer of a local player (s_camera_observer in resource_requests.cpp shows the parts that take a command).
@@ -85,7 +85,7 @@ struct s_camera_observer_motion
 	byte unknownb4[2];
 	byte is_following_object;	/* current is relative to object_matrix. The finished view is in world space. */
 	byte unknownb7;
-	s_view_setup view;
+	s_view_setup state;
 	real current[k_camera_state_value_count];
 	transform4x3f object_matrix;
 	real first_derivative[k_camera_curve_value_count];
@@ -101,7 +101,7 @@ struct s_camera_observer_motion
 };
 CHECK_SIZE(s_camera_observer_motion, sizeof(s_camera_observer_state_view));
 CHECK_OFFSET(s_camera_observer_motion, times, 0x9c);
-CHECK_OFFSET(s_camera_observer_motion, view, 0xb8);
+CHECK_OFFSET(s_camera_observer_motion, state, 0xb8);
 CHECK_OFFSET(s_camera_observer_motion, current, 0x10c);
 
 // Computes the acceleration of each camera channel. A channel that would accelerate too hard ends its blend
@@ -148,8 +148,8 @@ void camera_observer_step_acceleration(long user_index)
 }
 
 // Computes the velocity of each channel, stored as the derivative with respect to the time left, so its sign is
-// turned. When time runs out under a command that sets a view, it is the velocity of the last step, or zero for a
-// cut. Without such a command the previous velocity stays in effect after the blend.
+// turned. When time runs out under a command that sets a view, it is the velocity of the last step, or zero if
+// either reset flag is set. Without such a command the previous velocity stays in effect after the blend.
 // @retail 0x1703f0
 void camera_observer_step_velocity(long user_index)
 {
@@ -503,7 +503,7 @@ void short_list_table_push(s_visibility_window_lists *table, short list_index, s
 	}
 }
 
-struct s_ring_buffer
+struct s_visibility_window_queue
 {
 	long head; /* the next value to take out */
 	long index; /* where the next value goes */
@@ -512,7 +512,7 @@ struct s_ring_buffer
 
 // Appends a window index to the ring of windows still to be spread.
 // @retail 0x173b60
-void visibility_window_queue_push(s_ring_buffer *buffer, short value)
+void visibility_window_queue_push(s_visibility_window_queue *buffer, short value)
 {
 	long index = buffer->index++;
 
@@ -626,7 +626,7 @@ struct s_visibility_window_pool
 	real corners[2 * k_visibility_point_limit];
 };
 
-// Adds the first window of a camera: its whole screen, for the cluster that the camera is in.
+// Adds the first window of a camera: its whole screen, for the starting cluster of the search.
 // @retail 0x172bb0
 short visibility_window_add_full_view(s_visibility_window_pool *pool, s_planar_camera const *camera,
 	short cluster_index, long camera_index)
@@ -690,8 +690,8 @@ struct s_view_frustum;
 struct s_frustum_camera_view;
 #include "array_sort.h"
 
-// Lists all clusters that may be seen from a cluster, by the visibility bits stored with the level, each with
-// the whole view volume of the camera.
+// Lists as many clusters as fit that may be seen from a cluster, by the visibility bits stored with the level,
+// each with the whole view volume of the camera.
 // @retail 0x1733e0
 void visibility_find_potential_clusters(long cluster_index, s_visible_cluster_collection *collection,
 	s_planar_camera const *camera)
@@ -1240,7 +1240,7 @@ struct s_visibility_window_pool_view
 // @retail 0x172840
 bool __stdcall visibility_flood_through_portals(long camera_index, s_visibility_window_pool *pool,
 	s_visibility_window_lists *lists,
-	s_ring_buffer *queue, s_portal_projection_cache *cache)
+	s_visibility_window_queue *queue, s_portal_projection_cache *cache)
 {
 	s_window_point_storage *storage = VISIBILITY_WINDOW_POINT_STORAGE(pool);
 	bool result = true;
@@ -1263,7 +1263,7 @@ bool __stdcall visibility_flood_through_portals(long camera_index, s_visibility_
 			s_portal_projection *polygon = portal_get_projection(portal_index, cache);
 			if (polygon)
 			{
-				/* the portal must be new to the path, open, clear from this side and in the window */
+				/* the portal must be new to the path, open and in the window. A view from both sides ignores side blocks. */
 				dword bit = 1 << (portal_index & 31);
 				long word_index = portal_index >> 5;
 				if (((dword *)entry->visited_portal_bits)[word_index] & bit)
@@ -1346,6 +1346,7 @@ bool __stdcall visibility_flood_through_portals(long camera_index, s_visibility_
 }
 
 // Finds the clusters each camera sees through portals and the view volumes they are seen through.
+// Running out of room silently leaves a partial result.
 // @retail 0x173130
 void __stdcall visibility_find_clusters_through_portals(long camera_count, s_planar_camera const *cameras,
 	long cluster_index,
@@ -1355,7 +1356,7 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, s_pla
 	s_portal_projection_cache cache;
 	long cluster_map[k_visibility_cluster_limit];
 	s_visibility_window_lists lists;
-	s_ring_buffer queue;
+	s_visibility_window_queue queue;
 	collection->camera_count = (short)camera_count;
 	if (cameras != collection->cameras)
 		memcpy(collection->cameras, cameras, camera_count * (long)sizeof(s_planar_camera));
@@ -1635,37 +1636,38 @@ PRIVATE __forceinline void follow_matrix_vector(transform4x3f const *matrix, vec
 
 // Builds a local player's view from the camera channels: limits them, follows the matrix that the command may
 // attach the camera to, and keeps the view clear of walls unless the command ignores them. When the view
-// enters another cluster, the resources of the clusters next to it are requested.
+// enters another cluster, it requests resources for that cluster and potentially visible unseen neighbors
+// of seen clusters.
 // @retail 0x170fd0
 void __stdcall camera_observer_build_view(long user_index)
 {
-	s_camera_observer_motion *state = (s_camera_observer_motion *)g_camera_observer_cameras + user_index;
+	s_camera_observer_motion *observer = (s_camera_observer_motion *)g_camera_observer_cameras + user_index;
 
 	/* The values of the channels, brought into their limits. */
-	point3f position = *(point3f *)&state->current[_camera_state_position];
-	transform4x3f const *matrix = &state->object_matrix;
+	point3f position = *(point3f *)&observer->current[_camera_state_position];
+	transform4x3f const *matrix = &observer->object_matrix;
 	real distance;
-	if (0.0f > state->current[_camera_state_distance])
+	if (0.0f > observer->current[_camera_state_distance])
 		distance = 0.0f;
-	else if (state->current[_camera_state_distance] > k_real_max)
+	else if (observer->current[_camera_state_distance] > k_real_max)
 		distance = k_real_max;
 	else
-		distance = state->current[_camera_state_distance];
-	vector3f *up = (vector3f *)&state->current[_camera_state_up];
-	vector3f *forward = (vector3f *)&state->current[_camera_state_forward];
+		distance = observer->current[_camera_state_distance];
+	vector3f *up = (vector3f *)&observer->current[_camera_state_up];
+	vector3f *forward = (vector3f *)&observer->current[_camera_state_forward];
 	if (!vectors_are_orthonormal(forward, up))
 	{
 		*forward = *g_real_math_forward3d;
 		*up = *g_real_math_up3d;
 	}
 	real field_of_view;
-	if (g_camera_minimum_fov > state->current[_camera_state_field_of_view])
+	if (g_camera_minimum_fov > observer->current[_camera_state_field_of_view])
 		field_of_view = g_camera_minimum_fov;
-	else if (state->current[_camera_state_field_of_view] > g_camera_maximum_fov)
+	else if (observer->current[_camera_state_field_of_view] > g_camera_maximum_fov)
 		field_of_view = g_camera_maximum_fov;
 	else
-		field_of_view = state->current[_camera_state_field_of_view];
-	state->current[_camera_state_field_of_view] = field_of_view;
+		field_of_view = observer->current[_camera_state_field_of_view];
+	observer->current[_camera_state_field_of_view] = field_of_view;
 	if (-k_world_limit > position.x)
 		position.x = -k_world_limit;
 	else if (position.x > k_world_limit)
@@ -1686,68 +1688,68 @@ void __stdcall camera_observer_build_view(long user_index)
 	/* The three offsets are forward and right in the horizontal plane, then vertical along z. */
 	vector2f direction;
 	direction.i = forward->i;
-	direction.j = state->current[_camera_state_forward + 1];
+	direction.j = observer->current[_camera_state_forward + 1];
 	normalize2d_fast(&direction);
-	position.x += state->current[_camera_state_offset + 1] * direction.j + state->current[_camera_state_offset] * direction.i;
+	position.x += observer->current[_camera_state_offset + 1] * direction.j + observer->current[_camera_state_offset] * direction.i;
 	position.y =
-		state->current[_camera_state_offset] * direction.j - state->current[_camera_state_offset + 1] * direction.i + position.y;
-	position.z = state->current[_camera_state_offset + 2] + position.z;
+		observer->current[_camera_state_offset] * direction.j - observer->current[_camera_state_offset + 1] * direction.i + position.y;
+	position.z = observer->current[_camera_state_offset + 2] + position.z;
 
 	/* The axes, the speed and the lens of the view. */
-	vector3f *view_forward = &state->view.forward;
-	state->view.forward = *(vector3f *)&state->current[_camera_state_forward];
+	vector3f *view_forward = &observer->state.forward;
+	observer->state.forward = *(vector3f *)&observer->current[_camera_state_forward];
 	/* the derivative is over the time left, so its sign is turned */
-	state->view.velocity.i = 0.0f - state->first_derivative[0];
-	state->view.velocity.j = 0.0f - state->first_derivative[1];
-	state->view.velocity.k = 0.0f - state->first_derivative[2];
-	vector3f *view_up = &state->view.up;
-	state->view.up = *(vector3f *)&state->current[_camera_state_up];
-	state->view.field_of_view = field_of_view;
-	state->view.screen_shift_x = state->current[_camera_state_screen_shift_x];
-	state->view.screen_shift_y = state->current[_camera_state_screen_shift_y];
-	state->view.aspect = k_standard_aspect;
-	camera_view_update_projection(&state->view);
+	observer->state.velocity.i = 0.0f - observer->first_derivative[0];
+	observer->state.velocity.j = 0.0f - observer->first_derivative[1];
+	observer->state.velocity.k = 0.0f - observer->first_derivative[2];
+	vector3f *view_up = &observer->state.up;
+	observer->state.up = *(vector3f *)&observer->current[_camera_state_up];
+	observer->state.field_of_view = field_of_view;
+	observer->state.screen_shift_x = observer->current[_camera_state_screen_shift_x];
+	observer->state.screen_shift_y = observer->current[_camera_state_screen_shift_y];
+	observer->state.aspect = k_standard_aspect;
+	camera_view_update_projection(&observer->state);
 
 	/* A command can give all this in the space of something that moves. */
-	if (state->is_following_object)
+	if (observer->is_following_object)
 	{
 		follow_matrix_point(matrix, &position);
-		follow_matrix_vector(&state->object_matrix, &state->view.velocity);
-		follow_matrix_vector(&state->object_matrix, view_forward);
-		follow_matrix_vector(&state->object_matrix, view_up);
-		vector3f const *object_velocity = &state->command_velocity;
-		vector3f *view_motion = &state->view.velocity;
-		vector3f_add(view_motion, object_velocity, &state->view.velocity);
+		follow_matrix_vector(&observer->object_matrix, &observer->state.velocity);
+		follow_matrix_vector(&observer->object_matrix, view_forward);
+		follow_matrix_vector(&observer->object_matrix, view_up);
+		vector3f const *object_velocity = &observer->command_velocity;
+		vector3f *view_motion = &observer->state.velocity;
+		vector3f_add(view_motion, object_velocity, &observer->state.velocity);
 	}
 
 	/* Step back from the point by the distance, or as far as the walls allow. */
-	if (!(state->flags & k_camera_command_ignores_walls_flag) && distance != 0.0f)
+	if (!(observer->flags & k_camera_command_ignores_walls_flag) && distance != 0.0f)
 		camera_shorten_distance_for_walls(&position, &distance, view_forward, view_up, k_wall_trace_extra_length);
-	state->view.position.x = position.x - state->view.forward.i * distance;
-	state->view.position.y = position.y - state->view.forward.j * distance;
-	state->view.position.z = position.z - state->view.forward.k * distance;
-	CAMERA_VALUE_CLAMP(state->view.position.x, -k_world_limit, k_world_limit);
-	CAMERA_VALUE_CLAMP(state->view.position.y, -k_world_limit, k_world_limit);
-	CAMERA_VALUE_CLAMP(state->view.position.z, -k_world_limit, k_world_limit);
+	observer->state.position.x = position.x - observer->state.forward.i * distance;
+	observer->state.position.y = position.y - observer->state.forward.j * distance;
+	observer->state.position.z = position.z - observer->state.forward.k * distance;
+	CAMERA_VALUE_CLAMP(observer->state.position.x, -k_world_limit, k_world_limit);
+	CAMERA_VALUE_CLAMP(observer->state.position.y, -k_world_limit, k_world_limit);
+	CAMERA_VALUE_CLAMP(observer->state.position.z, -k_world_limit, k_world_limit);
 
-	/* Where in the level the view is now. */
+	/* Where in the level the view is now. Outside the clusters the old location stays. */
 	s_location location;
-	location_find_for_position(&location, &state->view.position);
+	location_find_for_position(&location, &observer->state.position);
 	if (location.cluster_index != NONE)
 	{
-		if (location.cluster_index != state->view.location.cluster_index)
+		if (location.cluster_index != observer->state.location.cluster_index)
 		{
 			long new_cluster = location.cluster_index;
 			if (new_cluster >= 0 &&
 				new_cluster < g_loaded_level_section->cluster_count)
 				cluster_predict_adjacent_resources(new_cluster);
 		}
-		state->view.location = location;
+		observer->state.location = location;
 	}
 	long player_index = NONE;
 	if (user_index != NONE)
 		player_index = g_local_player_assignments->entries[user_index];
-	/* A player that has spawned but has no unit now also asks for the resources around its saved cluster. */
+	/* A player that has spawned but has no unit now also asks for resources from its saved cluster and beyond. */
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	if (player->unit_index == NONE && !(player->flags & k_player_initial_spawn_flag) &&
 		*g_camera_observer_saved_clusters == g_scenario_loaded_structure)
@@ -1759,5 +1761,5 @@ void __stdcall camera_observer_build_view(long user_index)
 	}
 	/* The guard never comes near zero, so this never runs. */
 	if ((real)fabs(g_camera_height_adjustment_guard) < 0.05f)
-		state->view.position.z -= k_real_max;
+		observer->state.position.z -= k_real_max;
 }

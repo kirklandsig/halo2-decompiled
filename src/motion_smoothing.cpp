@@ -134,7 +134,8 @@ static __forceinline void vector3f_add_scaled_by_double(vector3f *position, vect
 	position->k = direction->k * distance + position->k;
 }
 
-// The caller carries angular velocity from one tick to the next.
+// The caller can carry angular velocity from one tick to the next.
+// From rest, exactly opposite directions can leave the turn stalled.
 // When both limits are nonpositive, the direction snaps to the target.
 // @retail 0x11f0d0
 void vector3f_turn_with_acceleration(

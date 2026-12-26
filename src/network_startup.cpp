@@ -97,8 +97,8 @@ static bool network_session_list_initialize(s_network_session_list *session_list
 	return true;
 }
 
-/* A failed startup calls network_shut_down_subsystems with the running flag still clear.
-   Shutdown skips its cleanup in that case. */
+/* Startup marks the subsystems running even if the packet link fails to open.
+   The initialization checks all return true. */
 // @retail 0x8d9f0
 void network_create_subsystems(void)
 {

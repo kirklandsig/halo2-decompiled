@@ -189,7 +189,7 @@ struct s_device
 	byte unknown0cc[0xd4 - 0xcc];
 	long synchronization_index;
 	byte unknown0d8[0x10e - 0xd8];
-	short root_node_offset;
+	short previous_orientations_offset;
 	byte unknown110[2];
 	short orientations_offset;
 	byte unknown114[0x12a - 0x114];
@@ -285,7 +285,7 @@ void __stdcall device_release_groups(long device_index)
 
 // Start with empty groups and channels. Placement supplies the initial values.
 // @retail 0x106510
-bool __stdcall device_reset_on_creation(long device_index, long placement, long failed)
+bool __stdcall device_reset_on_creation(long device_index, long placement, long out_of_memory_address)
 {
 	s_device *device = DEVICE_GET(device_index);
 
@@ -336,6 +336,7 @@ long device_group_from_scenario_index(short group_index)
 }
 
 // Sets the value of a group, within 0 to 1, and puts every device in it there at once.
+// Bypasses the single-change limit without using up the change.
 // @retail 0x107430
 void device_group_snap_value(long group_index, real value)
 {
@@ -395,8 +396,9 @@ void device_play_effect(long object_index, long tag_index)
 	}
 }
 
-// Returns true if the group accepts a new target between 0 and 1. A single-change group can do so once
-// per reset. Power changes play effects and position changes mark the device for synchronization.
+// Returns true if the group accepts a new target between 0 and 1. Resetting the group or setting its
+// single-change limit restores the change. Power changes play effects. The distributed authority marks
+// locally owned devices for synchronization on position changes.
 // @retail 0x1071e0
 bool __stdcall device_group_request_value(long group_index, real value)
 {
@@ -460,7 +462,7 @@ bool device_request_position(long device_index, real value)
 	return result;
 }
 
-// Sets device power immediately and requests the same value from the power group.
+// Sets device power immediately and requests the same value from the power group. Only the group clamps it.
 // @retail 0x107190
 void device_switch_power(long device_index, real value)
 {
@@ -1082,7 +1084,7 @@ void device_position_motion_start(long device_index, real target, real duration,
 	}
 }
 
-// Scripted power always starts and ends at rest.
+// Scripted power starts at rest but can retain velocity at the target.
 // @retail 0x108670
 void device_power_motion_start(long device_index, real target, real duration, real ramp_up_time, real ramp_down_time)
 {
@@ -1113,6 +1115,7 @@ PRIVATE inline real device_translation_distance_squared(point3f const *first, po
 // Returns true if the named position animation starts, falling back to the default on failure.
 // The blend_seconds parameter sets the pose blend time. An unattached device moves to the old scripted pose
 // before switching animations. Even attached devices can carry speed over to the new animation.
+// Scripted position suspends both group updates.
 // @retail 0x107ed0
 bool __stdcall device_change_position_animation(long device_index, long animation_name, real blend_seconds)
 {
@@ -1168,7 +1171,7 @@ bool __stdcall device_change_position_animation(long device_index, long animatio
 							}
 							had_animation = true;
 
-							// Measure translation over the preceding tick for the next animation.
+							// Measure translation over one tick of animation time for the next animation.
 							real step = device_tick_length();
 							if (step > 0.0f && time - step > 0.0f)
 							{
@@ -1214,7 +1217,7 @@ bool __stdcall device_change_position_animation(long device_index, long animatio
 									real_quaternion_transform *current_root_orientation =
 										(real_quaternion_transform *)((byte *)object + object->orientations_offset);
 									real_quaternion_transform *blend_root_orientation =
-										(real_quaternion_transform *)((byte *)object + object->root_node_offset);
+										(real_quaternion_transform *)((byte *)object + object->previous_orientations_offset);
 									real_quaternion_transform orientation;
 									orientation_from_matrix4x3(&original, (rigid_transform_scaled *)&orientation);
 									// Take both roots from the old object space into world space.

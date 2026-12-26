@@ -105,14 +105,14 @@ void rumble_reset_player_effects(void)
 	}
 }
 
-// Clears all rumble effects and stops every gamepad motor when the map ends.
+// Clears all rumble effects and requests zero motor levels when the map ends.
 // @retail 0x222a60
 void rumble_stop_on_map_exit(void)
 {
 	rumble_clear_all();
 }
 
-// Empties every effect slot, zeros all levels and stops both motors of every gamepad.
+// Empties every effect slot and zeros all motor levels for the next input update.
 // @retail 0x222d80
 void rumble_clear_all(void)
 {
@@ -237,8 +237,9 @@ s_gamepad_rumble rumble_player_evaluate(s_player_rumble_state *player_state)
 	return result;
 }
 
-// Sample effects before advancing their timers by real frame seconds. Suspension or a waiting simulation
-// freezes the timers and silences every pad. An ordinary game pause mutes output separately in input_send_rumble.
+// Sample effects before advancing their timers by unscaled frame seconds. If called during suspension or while
+// the simulation waits to run, freeze the timers and request zero levels for every pad.
+// An ordinary game pause mutes output separately in input_send_rumble.
 // @retail 0x222a70
 void rumble_advance_gamepad_effects(real seconds)
 {

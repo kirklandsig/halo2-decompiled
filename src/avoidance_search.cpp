@@ -25,14 +25,11 @@ CHECK_OFFSET(s_path_search_state, destination_radius, 0x6c);
 enum
 {
 	k_maximum_avoidance_nodes = 64,
-	k_maximum_avoidance_obstacles = 64,
 	k_maximum_avoidance_obstacle_words = 2,
 	k_avoidance_side_count = 2,
 	k_avoidance_no_edge = 0xffff
 };
 
-#define k_bits_per_dword_shift 5
-#define k_bits_per_dword_mask 31
 #define k_avoidance_maximum_distance 3.4028235e38f
 #define k_avoidance_direction_epsilon 0.0001f
 #define k_avoidance_minimum_radius 0.2f
@@ -40,23 +37,6 @@ enum
 #define k_avoidance_foot_search_radius 4.0f
 #define k_avoidance_vehicle_search_radius 20.0f
 #define k_avoidance_final_segment_margin 0.25f
-
-#define k_obstacle_flag_ignore_on_retry 1
-#define k_obstacle_flag_overlaps_goal 2
-#define k_obstacle_flag_destructible 8
-#define k_obstacle_flag_smashable 0x10
-#define k_obstacle_flag_jumpable 0x20
-#define k_obstacle_flag_vaultable 0x40
-#define k_obstacle_flag_climbable 0x80
-#define k_obstacle_flag_leapable 0x100
-#define k_obstacle_flag_friendly_vehicle 0x200
-
-#define k_obstacle_collect_jump 2
-#define k_obstacle_collect_smash 4
-#define k_obstacle_collect_vault 8
-#define k_obstacle_collect_leap 0x10
-#define k_obstacle_collect_climb 0x20
-#define k_obstacle_collect_destructible 0x40
 
 #define k_path_setting_allow_vault 8
 #define k_path_setting_allow_leap 0x10
@@ -81,7 +61,7 @@ struct s_avoidance_node
 	/* Each side records a node reached by skirting the goal's group from here. */
 	short children[k_avoidance_side_count];
 	byte unknown22[2];
-	/* The cost includes the path so far and the straight-line distance left. */
+	/* For detours, the cost includes the path so far and the straight-line distance left. */
 	real cost;
 	short parent;
 	/* Count branches and dead ends. Once all branches fail, this node is a dead end too. */
@@ -380,7 +360,7 @@ void avoidance_search_begin(s_avoidance_search *search, byte can_cross_broken_su
 // Mark visits with a single OR. The shared setter also has a branch for clearing bits.
 static inline void avoidance_bit_set(dword *bits, long index)
 {
-	bits[index >> k_bits_per_dword_shift] |= 1 << (index & k_bits_per_dword_mask);
+	bits[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
 }
 
 static __forceinline point2f *avoidance_scale2d(point2f const *direction, real distance, point2f *scaled)
@@ -415,12 +395,12 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 {
 	s_avoidance_node *node = &search->nodes[node_index];
 	dword visited[k_maximum_avoidance_obstacle_words];
-	short pending[k_maximum_avoidance_obstacles];
+	short pending[k_obstacle_list_capacity];
 	short pending_count;
 	short added;
 
 	// Visit each obstacle at most once, even when both tangents run into it.
-	memset(visited, 0, ((search->obstacles->count + 31) >> k_bits_per_dword_shift) * sizeof(dword));
+	memset(visited, 0, ((search->obstacles->count + 31) >> k_bit_vector_dword_shift) * sizeof(dword));
 	avoidance_bit_set(visited, obstacle_index);
 	added = 0;
 	pending[0] = obstacle_index;
@@ -608,7 +588,7 @@ bool avoidance_search(s_pathfinding_data const *pathfinding, s_avoidance_search 
 	else if (search->fallback_index != NONE)
 	{
 		// With final_step, a fallback must pass a distance test before adding a straight leg
-		// to the goal. Otherwise the path stops at the fallback node itself.
+		// to the goal. Without final_step, the path stops at the fallback node itself.
 		if (final_step)
 		{
 			s_avoidance_node *node = &search->nodes[search->fallback_index];
@@ -657,7 +637,7 @@ struct s_avoidance_cache
 };
 
 /* Replaces open-ground steps with detours and copies link steps unchanged. The output holds four
-   steps in all. Truncation clears complete. A failed search signals a blocked goal if it fails
+   steps in all. Truncation clears complete but returns true. A failed search signals a blocked goal if it fails
    on the last step and an obstacle expanded by the actor's radius contains the goal. */
 // @retail 0x2c41b0
 bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state *state, short count,
@@ -725,8 +705,8 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						g_actor_behavior_decision_stamp &&
 					(g_actor_behavior_handler_table[_behavior_shoot_obstacle]->mask & g_actor_behavior_state_mask) ==
 						g_actor_behavior_state_mask &&
-					(bool)((g_actor_behavior_allowed_types[_behavior_shoot_obstacle >> k_bits_per_dword_shift] >>
-						(_behavior_shoot_obstacle & k_bits_per_dword_mask)) & 1))
+					(bool)((g_actor_behavior_allowed_types[_behavior_shoot_obstacle >> k_bit_vector_dword_shift] >>
+						(_behavior_shoot_obstacle & k_bit_vector_dword_mask)) & 1))
 				{
 					collection_flags |= k_obstacle_collect_destructible;
 				}
@@ -857,7 +837,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				bool found = avoidance_search(pathfinding, search, state, state->source.can_cross_broken_surfaces, obstacles,
 					radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, final_step, false);
 
-				// Normally a retry ignores moving bipeds and the attractor (ignorable_count).
+				// Normally a retry ignores flagged bipeds moving ahead and the attractor (ignorable_count).
 				// Forced avoidance instead ignores destructible objects (destructible_count) in the blocking group.
 				if (!found)
 				{
@@ -986,7 +966,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				previous_node = step->node_index;
 			}
 
-			// Test the whole retry group for actions, including the destructible objects the retry ignored.
+			// Test as much of the retry group as fits, including destructible objects the retry ignored.
 			if (steps[step_index].type == NONE && blocking_object_out && *blocking_object_out == NONE &&
 				(blocking.count > 0 || retry_group != NONE))
 			{

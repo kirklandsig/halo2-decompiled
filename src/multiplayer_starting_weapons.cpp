@@ -71,6 +71,7 @@ enum
 
 // Zero and unrecognized settings keep the scenario weapon. Random draws use settings
 // 3 through 18, excluding list slots 16 and 17. Only random draws honor excluded_weapon.
+// A random draw never finishes without an eligible weapon.
 // @retail 0x19eda0
 long __stdcall multiplayer_weapon_from_setting(long default_weapon, char setting, long excluded_weapon)
 {
@@ -400,7 +401,7 @@ PRIVATE inline byte *polygon_tag(long index)
 	return g_tag_instances[index & 0xffff].bytes;
 }
 
-// Keep the force-inline declaration separate so the x87 conversion expands at both calls.
+// The separate force-inline declaration expands the x87 conversion at both calls to match the original's code.
 PRIVATE __forceinline long polygon_round(real repetitions);
 PRIVATE inline long polygon_round(real repetitions)
 {
@@ -413,7 +414,7 @@ PRIVATE inline long polygon_round(real repetitions)
 	return result;
 }
 
-/* The camera can travel another 1.5 radii beyond the edge before the ring disappears. */
+/* The ring stops drawing when the camera reaches 2.5 radii from the center. */
 real g_hill_ring_fade_radius_scale = 1.5f;
 
 PRIVATE inline real planar_distance(point2f const *first, point2f const *second)
@@ -466,7 +467,7 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 			((s_shader_pass_tag *)polygon_tag(pass_tag))->definition->variants[0].program))->entries;
 
 		// Only shaders with a texture input need scrolling coordinates.
-		long input_count = *(long *)&program->input_count;
+		long input_count = program->input_count;
 		long uv_register = NONE;
 		for (long i = 0; i < input_count; ++i)
 		{

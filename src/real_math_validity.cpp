@@ -119,12 +119,10 @@ struct s_player_input_state
 	real angles[2];
 	real movement[2];
 	word buttons;
-	short weapon_set_identifier;
-	char primary_weapon_slot;
-	char secondary_weapon_slot;
+	s_unit_weapon_set weapons;
 	short zoom_level;
 };
-CHECK_OFFSET(s_player_input_state, weapon_set_identifier, offsetof(s_simulation_control_packet, weapons));
+CHECK_OFFSET(s_player_input_state, weapons, offsetof(s_simulation_control_packet, weapons));
 CHECK_OFFSET(s_player_input_state, zoom_level, offsetof(s_simulation_control_packet, zoom_level));
 
 // Movement stays within one unit per axis. Only the four low button bits may be set.
@@ -137,11 +135,11 @@ bool player_input_state_is_valid(s_player_input_state const *state)
 	if (state && facing_angles_are_valid(state->angles) && real_value_is_finite(state->movement[0]) &&
 		real_value_is_finite(state->movement[1]) && fabs(state->movement[0]) <= 1.0f && fabs(state->movement[1]) <= 1.0f &&
 		!(state->buttons & k_player_input_unused_buttons_mask) &&
-		(state->primary_weapon_slot == NONE ||
-			(state->primary_weapon_slot >= 0 && state->primary_weapon_slot < k_unit_weapon_slot_count)) &&
-		(state->secondary_weapon_slot == NONE ||
-			(state->secondary_weapon_slot >= 0 && state->secondary_weapon_slot < k_unit_weapon_slot_count)) &&
-		(state->primary_weapon_slot == NONE || state->primary_weapon_slot != state->secondary_weapon_slot) &&
+		(state->weapons.primary_index == NONE ||
+			(state->weapons.primary_index >= 0 && state->weapons.primary_index < k_unit_weapon_slot_count)) &&
+		(state->weapons.secondary_weapon_index == NONE ||
+			(state->weapons.secondary_weapon_index >= 0 && state->weapons.secondary_weapon_index < k_unit_weapon_slot_count)) &&
+		(state->weapons.primary_index == NONE || state->weapons.primary_index != state->weapons.secondary_weapon_index) &&
 		(state->zoom_level == NONE || (state->zoom_level >= 0 && state->zoom_level < k_player_input_zoom_level_count)))
 		return true;
 	return false;

@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr /GL-
 /* The focused widget's user mask determines whose input it accepts and which controllers
-   the reconnect dialog waits for. A mask of NONE accepts everyone and requires no one. */
+   it requires. A mask of NONE accepts everyone and requires no one. The reconnect dialog
+   also waits for signed-in controllers. */
 
 #include "base_definitions.h"
 #include "window_channels.h"
@@ -9,7 +10,7 @@
 // @retail 0x235276
 bool c_window_channel::window_channel_has_user(long user_index)
 {
-	c_ui_screen *focused_widget = focus;
+	c_ui_widget *focused_widget = focus;
 	bool result = false;
 	if (focused_widget)
 		result = ((1 << user_index) & (short)focused_widget->user_flags) != 0;
@@ -20,7 +21,7 @@ bool c_window_channel::window_channel_has_user(long user_index)
 // @retail 0x235294
 bool c_window_channel::window_channel_is_controller_required(long controller)
 {
-	c_ui_screen *focused_widget = focus;
+	c_ui_widget *focused_widget = focus;
 	bool result = false;
 	if (focused_widget)
 	{

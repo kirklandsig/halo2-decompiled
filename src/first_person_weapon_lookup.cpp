@@ -8,6 +8,7 @@
 #include "matrix_products.h"
 
 // Returns the last local user with this weapon in either slot, or NONE. Inactive slots count too.
+// Passing NONE finds the last user with an empty slot.
 // @retail 0x166244
 long first_person_find_user_of_weapon(long weapon_index)
 {
@@ -31,6 +32,7 @@ long first_person_find_user_of_weapon(long weapon_index)
 __declspec(noinline) bool first_person_user_has_weapon(long user_index, long weapon_index);
 
 // Checks the stored weapon index even when the user is outside first person view.
+// Passing NONE tests for an empty slot.
 // @retail 0x166283
 bool first_person_user_has_weapon(long user_index, long weapon_index)
 {
@@ -51,6 +53,7 @@ transform4x3f *first_person_node_matrix_pointer(long user_index, long weapon_ind
 }
 
 // Apply the view transform to place the weapon node in the world.
+// The caller must already have found the weapon on this user.
 // @retail 0x1664da
 void first_person_node_matrix_to_world(long user_index, long weapon_index, short node_index, transform4x3f *world_matrix)
 {

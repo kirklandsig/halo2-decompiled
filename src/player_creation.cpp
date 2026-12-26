@@ -45,7 +45,8 @@ CHECK_SIZE(s_switch_volume, 0x44);
 #define REGROUP_POSITION(markers, index) \
 	((point3f *)((markers) + (index) * (long)sizeof(s_cutscene_flag) + offsetof(s_cutscene_flag, position)))
 
-// Restores a returning player in the old slot and notifies the game engine. The simulation adds the
+// Restores a returning player in the old slot and notifies the game engine. Even a record marked
+// as having left counts as an active player here. The simulation adds the
 // player only if it is initialized and is not loading a saved game.
 // @retail 0x14bf80
 void __stdcall player_rejoin(long player_index, s_session_player const *record)
@@ -91,7 +92,7 @@ static __forceinline void players_pending_creation_process(s_record_pool_iterato
 		byte *player = iterator_reference->data->data +
 			iterator_reference->data->size * absolute_index;
 		// The byte cursor keeps the compiler from widening the identifier load.
-		long index = (*(short *)player << 16) | absolute_index;
+		long index = (*(short *)player << k_record_pool_salt_shift) | absolute_index;
 		iterator_reference->index = absolute_index;
 		if (!(((s_player_datum *)player)->flags & k_player_has_left_flag))
 		{
@@ -132,7 +133,7 @@ void players_prepare_for_map_reset()
 
 // After a trigger volume switches the structure BSP, the scenario can shift all players and their
 // vehicles together, then regroup the other players. Even without a switch request, the game clears
-// every player's cluster and updates the dead flags.
+// every player's cluster and updates the dead flags. Failed placement on foot requests an immediate respawn.
 // @retail 0x14b6a0
 void players_relocate_after_bsp_load()
 {

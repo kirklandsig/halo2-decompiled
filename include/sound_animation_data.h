@@ -35,7 +35,8 @@ struct s_sound_animation_block
 	s_geometry_block_info block;
 };
 
-/* Playback passes these bytes to the unit as an s_sound_animation_curve_set. */
+/* Playback supplies a signed byte count and raw bytes. The s_sound_animation_curve_set view
+   in unit_animation_layers.cpp reads an unsigned count and a pointer to curves. */
 struct s_sound_animation_state
 {
 	long count;  /* Bytes in data. */

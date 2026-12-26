@@ -48,7 +48,7 @@ struct s_swarm_pending_animation
 
 // Attaches the creature at the marker's node. The marker's forward vector becomes up, and the creature
 // faces along the approach projected onto the perpendicular plane. If that fails, only position is set.
-// Requests an animation for a swarm creature and always returns true.
+// Requests an animation for a swarm creature and returns true even if the attachment fails.
 // @retail 0x28f0e0
 bool swarm_creature_attach_to_body(long creature_index, s_swarm_attachment_marker const *marker,
 	vector3f const *approach_direction, long body_index)

@@ -189,7 +189,7 @@ short animation_primary_event_frame(s_animation const *animation)
 	return animation_event_frame_get(animation, _animation_event_primary);
 }
 
-// Returns the frame of the first secondary event, at which a melee attack ends, or NONE.
+// Returns the frame of the first secondary event, at which another melee attack may start, or NONE.
 // @retail 0x1dae50
 short animation_secondary_event_frame(s_animation const *animation)
 {
@@ -342,7 +342,7 @@ c_animation_in_graph *animation_graph_choose_variant(s_graph_tag *graph, c_anima
 			animation = graph_animation_get(clip_graph, animation_id.index);
 			if (1.0f > animation->weight)
 			{
-				// Compare every variant against the same draw.
+				// Compare all but the last variant against the same draw.
 				real threshold = use_deterministic_seed ?
 					random_next_real(&g_random_seeds->deterministic_seed, NULL, 0) :
 					random_next_real(&g_random_seeds->seed, NULL, 0);
@@ -858,7 +858,7 @@ PRIVATE __forceinline void first_frame_rotation_unpack(s_animation_first_frame c
 }
 
 // Gives the root node's transform in the first frame of an animation, which the graph stores apart from the
-// animation's data. An animation without one gives the identity and false.
+// animation's data. An animation without one gives the identity and false. The output needs 16-byte alignment.
 // @retail 0x1dd8f0
 bool animation_graph_get_initial_transform(s_graph_tag *graph, c_animation_in_graph animation_id,
 	real_quaternion_transform *transform)

@@ -221,7 +221,7 @@ public:
 	void havok_tree_collect_within_planes(s_havok_tree_walk_state *position, void const *root, s_havok_tree_node_box const *root_box);
 };
 
-// Walks the tree from the command at root and collects the leaves that are not outside any of the planes.
+// Walks the tree from the command at root and collects leaves whose branches the planes do not rule out.
 // root_box is the box of the first node; the walk narrows it in place.
 // @retail 0x2dc220
 void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_walk_state *position, void const *root, s_havok_tree_node_box const *root_box)
@@ -562,7 +562,7 @@ public:
 	void havok_tree_collect_touching_sphere(s_havok_tree_walk_state *position, void const *root, __m128 const *root_box);
 };
 
-// Walks the tree from the command at root and collects the leaves whose boxes the sphere touches. root_box is
+// Walks the tree from the command at root and collects leaves the sphere may touch. root_box is
 // the box of the first node, its lower and then its upper corner; the walk narrows it in place.
 // @retail 0x2dce60
 void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_tree_walk_state *position, void const *root, __m128 const *root_box)

@@ -7,13 +7,10 @@
 #include "havok_entity_lifetime_events.h"
 #include "havok_reference.h"
 
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_havok_inline_observer_count 1
 
 enum
 {
-	_havok_allocation_tag_array = 0x12,
 	k_havok_destroy_free_storage_flag = 1
 };
 
@@ -37,7 +34,7 @@ struct s_havok_entity_pointer_array
 		{
 			long *block = data;
 			g_havok_block_allocator->release_block(block,
-				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), k_havok_array_block_tag);
 		}
 	}
 };
@@ -62,7 +59,7 @@ struct s_havok_inline_entity_observers
 		{
 			long *block = data;
 			g_havok_block_allocator->release_block(block,
-				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), k_havok_array_block_tag);
 		}
 	}
 };
@@ -101,8 +98,8 @@ public:
 	s_havok_entity_pointer_array actions;
 };
 
-// The new entity starts outside any island. The description supplies the material kind and the contact
-// report delay in ticks. Friction and restitution keep their defaults.
+// The new entity starts outside any island. The description supplies the material kind and the number of
+// contact processing calls to skip between reports. Friction and restitution keep their defaults.
 // @retail 0x30beb0
 c_havok_physics_entity::c_havok_physics_entity(s_havok_body_description const *description)
 	: c_havok_world_shape_owner(description)
@@ -142,7 +139,7 @@ c_havok_physics_entity::~c_havok_physics_entity()
 }
 
 // Both methods use bit 15 of the entity's flags to track whether it has a name in the registry.
-// A null name removes the entry.
+// A null name removes the entry. A truncated copy has no terminator.
 unsigned int c_havok_physics_entity::copy_name(char *buffer, unsigned int size)
 {
 	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);

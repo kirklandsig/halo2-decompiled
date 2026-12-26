@@ -122,7 +122,7 @@ CHECK_OFFSET(s_actor_path_surface, jump_type_mask, 0xd);
 CHECK_OFFSET(s_actor_path_surface, source_output, 0x10);
 
 // Keep the three request layouts flat so the compiler can write each payload directly.
-// The dispatcher reads the vertical, positioned_pose and prepare_jump members of s_unit_request.
+// The action handlers read the vertical, positioned_pose and prepare_jump members of s_unit_request.
 struct s_vertical_move_request
 {
 	long type;
@@ -214,7 +214,7 @@ struct s_movement_actor
 			byte unknown22a[0x230 - 0x22a];
 		} kick;
 		byte unknown230[0x238 - 0x230];
-	} requests; /* requests made once */
+	} requests; /* pursuit, flinch and flight status */
 	struct
 	{
 		point3f position;
@@ -425,6 +425,7 @@ static __inline real normalize_travel_direction(vector3f *direction)
 // Steers toward the path point given by path_offset. The walking axis in axis_out is 0 forward,
 // 1 backward, 2 right or 3 left. The throttle in movement_out uses forward and left as positive axes.
 // When steering, turning tells whether the actor must turn in place before walking.
+// Retreat can replace the unit's primary weapon.
 // @retail 0x1f6090
 void __stdcall actor_update_biped_movement(long actor_index, vector3f const *path_offset, vector3f *facing_out,
 	short *axis_out, vector3f *movement_out, bool *turning, bool *reached)
@@ -950,7 +951,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		if (step->surface_index != NONE && pathfinding)
 			surface = (s_actor_path_surface *)pathfinding->surfaces + step->surface_index;
 
-		bool jump_started = false;
+		bool jump_accepted = false;
 		switch (step->type)
 		{
 		case _path_surface_jump:
@@ -1007,8 +1008,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			}
 
 			// Only a jump within one coordinate frame can fall back to the default launch speed.
-			jump_started = actor_try_jump_to_point(actor_index, surface ? &surface->jump_type_mask : NULL, &target, !crosses_outputs);
-			if (jump_started)
+			jump_accepted = actor_try_jump_to_point(actor_index, surface ? &surface->jump_type_mask : NULL, &target, !crosses_outputs);
+			if (jump_accepted)
 			{
 				*movement_out = *g_real_math_forward3d;
 			}
@@ -1020,7 +1021,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			else
 			{
 				actor_path_jump_pending(&actor->orders.jump, (point2f const *)&travel_direction, k_default_jump_speed);
-				jump_started = true;
+				jump_accepted = true;
 			}
 			break;
 		}
@@ -1067,7 +1068,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		}
 
 		/* Save the landing surface for actor_approach_perch before leaving the ground. */
-		if (jump_started && step->type == _path_step_perch && !actor->input.unit.is_airborne)
+		if (jump_accepted && step->type == _path_step_perch && !actor->input.unit.is_airborne)
 		{
 			s_pathfinding_node const *node = &pathfinding->nodes[step->node_index];
 			s_collision_test_result collision;
@@ -1093,7 +1094,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		}
 	}
 
-	// Try a vault or climb before planning a jump over the blocking object.
+	// Try the vault, climb, jump or leap chosen for the blocking object.
 	if (movement && actor->control.obstacle.object_index != NONE)
 	{
 		point3f target;
@@ -1124,7 +1125,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 						approached = true;
 						if (dot3f(&travel_direction, &actor->input.forward) > k_transition_facing_cosine)
 						{
-							// Object size selects a jump class above the lowest one.
+							// Object size sets the jump mask. The forced jump keeps the character's speed.
 							short jump_bit = k_minimum_obstacle_jump_bit;
 							s_object_definition const *definition =
 								(s_object_definition const *)g_tag_instances[object->tag_index & 0xffff].bytes;
@@ -1202,8 +1203,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		actor->output.last_jump_attempt_time = g_game_time_globals->game_time;
 	}
 
-	/* Only launch from the ground. Save the velocity even when a preparation animation
-	   delays the jump. */
+	/* Skip the jump in a vehicle or when the actor counts as airborne. Save the velocity
+	   even when a preparation animation delays the jump. */
 	if (actor->input.unit.is_airborne || actor->input.unit.seat.vehicle_index != NONE)
 	{
 		actor->control.leap.has_jump_velocity = false;

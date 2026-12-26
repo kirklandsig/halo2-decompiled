@@ -14,8 +14,6 @@
 #include "widget_groups.h"
 #include "hud_message_display.h"
 
-#define k_datum_index_mask 0xffff
-
 enum
 {
 	k_list_default_skin_index = 0,
@@ -149,7 +147,7 @@ void *c_ui_item_list::list_widget_get_datum(long datum)
 	void *result;
 	if (data && datum != NONE)
 	{
-		result = data->data + (datum & k_datum_index_mask) * data->size;
+		result = data->data + (datum & k_record_pool_index_mask) * data->size;
 	}
 	else
 	{
@@ -435,7 +433,8 @@ void list_move_selection(c_widget *widget, char direction)
 
 		c_ui_widget *selected = list->get_focused_item();
 
-		// Even a blocked move notifies the handlers. They can change the selection before the sound test.
+		// Even a blocked move notifies the handlers if the selected row has a record.
+		// They can change the selection before the sound test.
 		list_notify_focus(selected, widget);
 		{
 			long datum = list->get_focused_datum();
@@ -448,7 +447,8 @@ void list_move_selection(c_widget *widget, char direction)
 	}
 }
 
-/* The focused widget keeps its place. Its neighbors show the records on either side of datum. */
+/* The focused widget keeps its place. Its neighbors show the records on either side of datum.
+   A dynamic screen also rebuilds the selected pane. */
 // @retail 0x24c461
 void c_ui_item_list::assign_items(long datum)
 {
@@ -493,7 +493,8 @@ void c_ui_item_list::assign_items(long datum)
 }
 
 /* If the record is off screen and there are more records than rows, its position in
-   pool order determines the row to focus. Positions beyond the last row use that row. */
+   pool order determines the row to focus. Positions beyond the last row use that row.
+   NONE selects the first empty row if there is one. */
 // @retail 0x24c515
 void c_ui_item_list::select_datum(long datum)
 {
@@ -539,7 +540,7 @@ void c_ui_item_list::select_item(short pool_slot)
 	for (datum_index = record_pool_next_used(pool, NONE); datum_index != NONE;
 		datum_index = record_pool_next_used(pool, datum_index))
 	{
-		if ((datum_index & k_datum_index_mask) == pool_slot)
+		if ((datum_index & k_record_pool_index_mask) == pool_slot)
 		{
 			break;
 		}
@@ -550,7 +551,8 @@ void c_ui_item_list::select_item(short pool_slot)
 	}
 }
 
-/* The table maps each item value to a screen string. A missing entry leaves the label unchanged. */
+/* The table maps each item value to a screen string. A missing entry leaves the label unchanged.
+   True means the table entry was found. */
 // @retail 0x24c75c
 bool list_item_set_table_text(c_ui_item_list *list, c_ui_widget *item, s_list_item_text *table,
 	long text_index, long count)

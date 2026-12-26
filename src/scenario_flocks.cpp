@@ -46,7 +46,7 @@ long flock_new(short definition_index)
 	long flock_index = record_pool_allocate(g_ai_flock_pool);
 	if (flock_index != NONE)
 	{
-		s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
+		s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & k_record_pool_index_mask];
 		flock->first_member_index = NONE;
 		flock->spawn_delay_ticks = NONE;
 		flock->member_count = 0;
@@ -63,8 +63,8 @@ long flock_new(short definition_index)
 bool flock_add_member(long flock_index, long object_index)
 {
 	bool result = false;
-	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
-	s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & k_record_pool_index_mask];
+	s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 	s_flock_member *member = flock_object_get_member(object);
 	if (member)
 	{
@@ -81,12 +81,12 @@ bool flock_add_member(long flock_index, long object_index)
 bool flock_remove_member(long flock_index, long object_index)
 {
 	bool result = false;
-	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
+	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & k_record_pool_index_mask];
 	long *link = &flock->first_member_index;
 	while (*link != NONE)
 	{
 		long current_index = *link;
-		s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[current_index & 0xffff].object;
+		s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[current_index & k_record_pool_index_mask].object;
 		s_flock_member *member = flock_object_get_member(object);
 		if (current_index == object_index)
 		{
@@ -105,7 +105,7 @@ bool flock_remove_member(long flock_index, long object_index)
 // @retail 0x295210
 void flock_on_member_death(long object_index)
 {
-	s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 	s_flock_member *member = flock_object_get_member(object);
 	if (member && member->flock_index != NONE)
 	{
@@ -114,7 +114,7 @@ void flock_on_member_death(long object_index)
 		object_get_world_position(object_index, &position);
 		if (flock_remove_member(flock_index, object_index))
 		{
-			s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
+			s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & k_record_pool_index_mask];
 			if (flock->disturbance_ticks <= 0)
 			{
 				flock->disturbance_ticks = (short)real_to_long(
@@ -130,7 +130,7 @@ void flock_on_member_death(long object_index)
 // @retail 0x2952e0
 void flock_on_object_deleted(long object_index)
 {
-	s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_flock_object *object = ((s_flock_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 	s_flock_member *member = flock_object_get_member(object);
 	if (member && member->flock_index != NONE)
 		flock_remove_member(member->flock_index, object_index);
@@ -145,7 +145,7 @@ s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator)
 	iterator->object_index = object_index;
 	if (object_index != NONE)
 	{
-		result = ((s_flock_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+		result = ((s_flock_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 		s_flock_member *member = flock_object_get_member(result);
 		if (member)
 			iterator->next_object_index = member->next_object_index;
@@ -160,7 +160,7 @@ s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator)
 void flock_destroy_with_members(long flock_index)
 {
 	s_flock_member_iterator iterator;
-	iterator.next_object_index = ((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff].first_member_index;
+	iterator.next_object_index = ((s_flock *)g_ai_flock_pool->data)[flock_index & k_record_pool_index_mask].first_member_index;
 	iterator.object_index = NONE;
 	s_flock_object *object;
 	while ((object = flock_member_iterator_next_inlined(&iterator)) != NULL)
@@ -189,7 +189,7 @@ bool flock_create_from_definition(long definition_index)
 			if (flock_index != NONE)
 			{
 				if (definition->flags & k_flock_definition_spawning_disabled_flag)
-					((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff].can_spawn = false;
+					((s_flock *)g_ai_flock_pool->data)[flock_index & k_record_pool_index_mask].can_spawn = false;
 				result = true;
 			}
 		}
@@ -208,12 +208,13 @@ void flock_create_for_current_bsp(void)
 	}
 }
 
-/* Test the point in volume coordinates, allowing a margin of radius beyond each face. */
+/* Test the point along the volume's axes, ignoring scale and allowing a margin of radius beyond each face. */
 // @retail 0x295490
 bool flock_point_is_in_volume(long flock_index, point3f const *point, real radius)
 {
 	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_scenario;
-	s_scenario_flock *definition = &scenario->flocks[((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff].definition_index];
+	s_scenario_flock *definition = &scenario->flocks[
+		((s_flock *)g_ai_flock_pool->data)[flock_index & k_record_pool_index_mask].definition_index];
 	bool result = false;
 
 	if (definition->trigger_volume_index >= 0 && definition->trigger_volume_index < scenario->trigger_volume_count)
@@ -222,7 +223,7 @@ bool flock_point_is_in_volume(long flock_index, point3f const *point, real radiu
 
 		if (trigger_volume_get_matrix(definition->trigger_volume_index, &matrix))
 		{
-			real const *extents = scenario->trigger_volumes[definition->trigger_volume_index].extents;
+			real const *extents = scenario->trigger_volumes[definition->trigger_volume_index].extents.n;
 			vector3f offset;
 
 			vector3d_from_points3d(&matrix.position, point, &offset);
@@ -280,8 +281,8 @@ void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f
 		transform4x3f matrix;
 		if (trigger_volume_get_matrix(definition->trigger_volume_index, &matrix))
 		{
-			s_flock_trigger_volume *volume = &scenario->trigger_volumes[definition->trigger_volume_index];
-			real const *extents = volume->extents;
+			s_scenario_trigger_volume *volume = &scenario->trigger_volumes[definition->trigger_volume_index];
+			real const *extents = volume->extents.n;
 			real maximum_strength = 0.0f;
 			vector3f relative;
 			vector3d_from_points3d(&matrix.position, point, &relative);
@@ -350,7 +351,7 @@ short flock_definition_find(long name)
 // @retail 0x293a20
 void flock_update_nearby_players(long flock_index)
 {
-	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
+	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & k_record_pool_index_mask];
 	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_scenario;
 	if (flock->definition_index >= 0 && flock->definition_index < scenario->flock_count)
 	{
@@ -412,7 +413,7 @@ PRIVATE __forceinline s_flock *flock_datum_walk_next(s_flock_datum_walk *walk, b
 	return flock;
 }
 
-// A nearby event replaces any current disturbance and restarts the three-second timer.
+// For active flocks, a nearby event replaces any current disturbance and restarts the three-second timer.
 // A member's death can start a disturbance only when this timer has expired.
 // @retail 0x295320
 void flock_on_nearby_event(point3f const *point)
@@ -515,7 +516,7 @@ void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magn
 // @retail 0x2938c0
 bool flock_update_activity(long flock_index)
 {
-	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
+	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & k_record_pool_index_mask];
 	bool active = false;
 	s_flock_member_iterator iterator;
 	iterator.next_object_index = flock->first_member_index;
@@ -523,7 +524,7 @@ bool flock_update_activity(long flock_index)
 	s_flock_object *object;
 	while ((object = flock_member_iterator_next_inlined(&iterator)) != NULL)
 	{
-		s_flock_object_header *header = &((s_flock_object_header *)g_object_headers->data)[iterator.object_index & 0xffff];
+		s_flock_object_header *header = &((s_flock_object_header *)g_object_headers->data)[iterator.object_index & k_record_pool_index_mask];
 		s_flock_member *member = flock_object_get_member(object);
 		bool member_active = (header->flags & k_object_header_active) != 0;
 		active |= member_active;

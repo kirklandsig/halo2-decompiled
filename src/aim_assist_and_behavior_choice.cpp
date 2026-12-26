@@ -590,7 +590,7 @@ PRIVATE __forceinline void behavior_node_insert_by_order(s_action_node *element,
 	node->order = node_order;
 }
 
-// Links the behaviors requested for a group to its children and tells whether there are any. kind in
+// Links the behaviors requested for a group to its children. Returns true even if no request finds its child. kind in
 // s_candidate_entry says where each one goes. The order of a linked behavior says when
 // actor_behavior_choose_best_child looks at it: 0 before the child, 1 in place of it, 2 after it.
 // @retail 0x1a71f0
@@ -765,7 +765,7 @@ void actor_behavior_tables_initialize(void)
 }
 
 // Gets the children of a group for the owner's actor type, with the behaviors requested for it linked in.
-// has_requests tells whether there are any of those.
+// Ignore the request links when has_requests is false. They may belong to an earlier decision.
 // @retail 0x1a73c0
 s_action_node **actor_behavior_get_children(long owner_index, short group_type, bool *has_requests, short *count)
 {
@@ -998,7 +998,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 		}
 		else if (handler->kind == _behavior_handler_action)
 		{
-			t_slot_start decision_check = (t_slot_start)((s_slot_handler_2 *)handler)->on_decision;
+			t_slot_start decision_check = ((s_slot_handler_2 *)handler)->on_decision;
 
 			if (!decision_check || decision_check(actor_index, current))
 			{
@@ -1077,8 +1077,9 @@ static inline s_slot *actor_slot_get(long actor_index, short level)
 }
 
 /* Keeps the best score from first to last - 1, stopping at selected_type or the first priority above 1.
-   Only nodes allowed to interrupt and linked requests can challenge selected_type. A replacement skips the node
-   and its later requests. skip_first skips scoring the first node and requests before or in place of it. */
+   Only nodes allowed to interrupt and linked requests can challenge selected_type. Replacements skip the node
+   and requests after it. Finding selected_type sets slot->child_index. skip_first skips scoring the first node
+   and requests before or in place of it. */
 // @retail 0x1a75f0
 short actor_behavior_choose_best_child(long actor_index, s_action_node **nodes, short first, short last, s_slot *slot, long argument,
 	short selected_type, bool has_requests, bool skip_first, short *out_score, short *out_index)
@@ -1283,7 +1284,7 @@ PRIVATE __forceinline void vector3f_multiply_scalar(vector3f const *vector, real
 	result->k = vector->k * scalar;
 }
 
-// Gets an object's velocity; for a biped on the ground without the part along the ground's normal. The
+// Gets the root object's velocity. For a walking biped on the ground it removes the part along the ground's normal. The
 // original looks up the velocity of what the biped stands on but then does not use it: reference_velocity
 // stays zero.
 // @retail 0x1a68a0
@@ -2175,7 +2176,7 @@ struct s_target_player_view
 
 /* Chooses the aim target of a local player in a first person or following view. turn_rates gets the yaw and
    pitch rates, in radians per second, that keep the view on the moving target, and in k how strongly to apply
-   them. */
+   them. Turn rates can change even without a target object. */
 // @retail 0x1a4900
 void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target, vector3f *turn_rates)
 {
@@ -2314,7 +2315,7 @@ struct s_view_ray_collision
 // Blends the direction from point to the view ray's hit (128-unit trace) toward the target using the
 // primary or secondary weapon score. Returns true at full strength unless the seated player's cone clips
 // the shot. In distributed simulation modes, a target with a valid point aims directly at the stored point
-// and returns true immediately.
+// and returns true immediately. A false result can still change the direction.
 // @retail 0x1a4c00
 bool player_adjust_shot_direction(long player_index, s_unit_state_tail const *marker_target, bool primary, point3f *point, vector3f *direction)
 {
@@ -2326,7 +2327,7 @@ bool player_adjust_shot_direction(long player_index, s_unit_state_tail const *ma
 
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && (target->aim_flags_low & k_aim_target_has_point_flag))
 	{
-		vector3d_from_points3d(point, &target->point, direction);
+		vector3d_from_points3d(point, &target->target_point, direction);
 		vector3f_normalize_get_length(direction);
 		result = true;
 		goto done;

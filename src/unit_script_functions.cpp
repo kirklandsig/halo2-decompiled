@@ -106,7 +106,8 @@ void object_list_set_health_limits(long list_index, real maximum_body_vitality, 
 }
 
 /* Converts absolute health and shield values to fractions of their maxima, capped at 1. A nonpositive
-   maximum gives zero. A drop from positive to zero or below marks the shield or body depleted.
+   maximum gives zero. A drop from positive to zero or below marks the meter depleted.
+   Body depletion also marks the shield depleted and can kill seated bipeds.
    Objects whose bodies are already depleted are skipped. */
 // @retail 0x11a320
 void object_set_health_and_shield(long object_index, real body_vitality, real shield_vitality)
@@ -321,7 +322,7 @@ void unit_aim_raise_weapon(long unit_index, short ticks)
 	}
 }
 
-// The actor holds fire in the lowered pose.
+// The actor holds fire in the lowered pose. One game tick or less leaves the weapon raised.
 // @retail 0x11ab10
 void unit_aim_lower_weapon(long unit_index, short ticks)
 {
@@ -666,7 +667,8 @@ void unit_set_only_hurt_by_player_team(long unit_index, bool only_player_team)
 	}
 }
 
-// Playback sets the low flags together. Ending it also tests the release bit in the next byte.
+// Scripted playback uses only the flags and attachment in s_unit_animation_control (unit_animation_access.h).
+// Starting playback sets flags together as a word. Ending it tests the release bit in the second byte.
 struct s_unit_scripted_animation
 {
 	union
@@ -695,6 +697,7 @@ struct s_unit_object_flags_view
 
 // Keep the unit active throughout playback. Relative animations start at the origin so
 // unit_adjust_root_matrix can place the unit in the attached object's frame.
+// A failed start can still end the previous scripted animation.
 // @retail 0x11b520
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool interpolate,
 	long attached_object_index, bool loop)
@@ -811,24 +814,16 @@ struct s_unit_placement_flags_view
 {
 	byte unknown000[offsetof(s_object_common_datum, rigid_body_flags)];
 	word : 7;
-	word blocks_physics_reentry : 1;
-};
-
-/* This view of s_object_header_datum uses an s_unit_record pointer to match the original's code.
-   The compiler then loads the pointer once for both uses. The weapon lookups below
-   use only definition_index, which all objects share. */
-struct s_unit_object_header
-{
-	byte unknown00[8];
-	s_unit_record *unit;
+	word skips_physics_on_detach : 1;
 };
 
 inline s_unit_record *scripted_unit_get(long object_index)
 {
-	return ((s_unit_object_header *)g_object_headers->data)[object_index & 0xffff].unit;
+	return ((s_unit_header *)g_object_headers->data)[object_index & 0xffff].unit;
 }
 
 // Return to the model graph and rebuild the idle pose for the weapons in both hands.
+// Clear the always-active flag even if it predates playback.
 // @retail 0x11b710
 void unit_end_scripted_animation(long unit_index, long mode_name)
 {
@@ -898,7 +893,7 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 					((s_object_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes)->model_tag_index);
 				matrix4x3_concatenate(object_node_transform(unit_index, k_script_root_node),
 					&model->nodes[k_script_root_node].inverse, &matrix);
-				object->blocks_physics_reentry = false;
+				object->skips_physics_on_detach = false;
 				if (unit->parent_index == NONE)
 				{
 					object_set_position_and_axes(unit_index, &matrix.position, &matrix.forward, &matrix.up, NULL, false);

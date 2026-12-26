@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // A ray cast against a sphere centred at the origin returns the entry fraction and outward normal.
 // Tangencies, starts inside the sphere and hits at the far endpoint do not count.
+// A hit overwrites the fraction regardless of its previous value.
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_sphere_cast.h"

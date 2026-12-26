@@ -72,13 +72,14 @@ long sound_random_range(short lower, short upper)
 
 	/* The seed update from random_next is written out separately to match the original's code. */
 	*seed = *seed * k_random_multiplier + k_random_increment;
-	return (short)(lower + (((dword)(upper - lower) * (*seed >> k_random_result_shift)) >> 16));
+	return (short)(lower + (((dword)(upper - lower) * (*seed >> k_random_result_shift)) >> k_random_result_shift));
 }
 
 /* Requires exactly one pitch range, otherwise both indices are NONE. A single permutation always
    wins and leaves the history untouched. With several choices and no separate history the pick is
-   uniform. Otherwise all draws, including rejected ones, update the used mask.
-   all_used reports whether any pick filled the mask or there was only one choice. */
+   uniform. Otherwise each unused pick counts as used, even if rejected.
+   all_used reports whether any pick filled the mask or there was only one choice.
+   With separate history and 32 choices, every pick sets it. */
 // @retail 0x20b140
 void sound_choose_permutation(long definition_index, s_sound_permutation_choice *reference, bool *all_used)
 {
@@ -130,7 +131,7 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_choice 
 				reference->permutation_index = (char)sound_choose_unused_permutation(definition, 0,
 					&used_mask, (short)previous, &g_random_seeds->seed, all_used, mirror_skip_chance);
 
-				// Remember the choice and every permutation tried along the way.
+				// Remember the choice and the used bits left after any resets.
 				for (i = 0; i < previous_bits; i++)
 				{
 					BIT_VECTOR_SET(g_sound_permutation_history, bit_index + count + i, reference->permutation_index & (1 << i));
@@ -153,7 +154,8 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_choice 
 }
 
 // Reads the used bits for permutation indices 0 through 31 and returns the full permutation count.
-// Without exactly one pitch range it returns 0 and leaves mask alone. The caller must ensure history exists.
+// Without exactly one pitch range it returns 0 and leaves mask alone.
+// With no history, NONE is used as the first bit, as in the original.
 // @retail 0x20afb0
 short sound_permutation_history_get_mask(long definition_index, dword *mask)
 {
@@ -177,7 +179,7 @@ short sound_permutation_history_get_mask(long definition_index, dword *mask)
 }
 
 // Sets the used bits for up to the first 32 permutations. Returns false without exactly one pitch range.
-// The caller must ensure history exists.
+// With no history, NONE is used as the first bit, as in the original.
 // @retail 0x20b050
 bool sound_permutation_history_set_mask(long definition_index, dword mask)
 {

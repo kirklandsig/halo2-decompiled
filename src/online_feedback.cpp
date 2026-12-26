@@ -25,7 +25,7 @@ enum
 /* set when the online service has new content; online_tasks.cpp does so when the check has finished */
 bool g_online_offering_has_unseen_downloads;
 
-// The menu index selects a service code. The task closes itself after sending.
+// The feedback kind selects a service code. The task closes itself after sending.
 // @retail 0x8d3d0
 void online_feedback_send(const XUID *xuid, DWORD controller_index, long feedback_kind)
 {

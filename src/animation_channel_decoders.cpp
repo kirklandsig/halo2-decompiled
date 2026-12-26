@@ -119,8 +119,8 @@ void animation_codec_blend_screen_translation_interpolate()
 	animation_vector_interpolate(&current_translation, &next_translation, fraction, &g_animation_decode_output->position);
 }
 
-// The blend screen and quantized rotation codecs share this sampler. Keep the two scale loads as whole dwords before
-// blending the floats, as in the original code.
+// The blend screen and quantized rotation codecs share this sampler.
+// Both scales are loaded as whole dwords before blending to match the original's code.
 // @retail 0x28c6b0
 void animation_codec_scale_interpolate()
 {
@@ -270,7 +270,7 @@ PRIVATE __forceinline void animation_vector_interpolate_toward(vector3f const *n
 void animation_codec_byte_keyframe_translation_interpolate()
 {
 	s_animation_keyframe_table *table = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
-	// Keep the runs offset and channel offset together to preserve the load order.
+	// Adding the run and channel offsets first preserves the load order to match the original's code.
 	dword run = *(dword *)((byte *)table +
 		(table->translation_runs_offset + g_animation_translation_channel_index * (long)sizeof(dword)));
 	long start = run >> k_animation_key_run_count_bits;
@@ -325,7 +325,7 @@ void animation_codec_byte_keyframe_translation_interpolate()
 void animation_codec_byte_keyframe_scale_interpolate()
 {
 	s_animation_keyframe_table *table = (s_animation_keyframe_table *)g_sampling_settings.codec_data;
-	// Keep the runs offset and channel offset together to preserve the load order.
+	// Adding the run and channel offsets first preserves the load order to match the original's code.
 	dword run = *(dword *)((byte *)table +
 		(table->scale_runs_offset + g_animation_scale_channel_index * (long)sizeof(dword)));
 	long start = run >> k_animation_key_run_count_bits;

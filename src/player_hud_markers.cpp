@@ -36,7 +36,7 @@ color3f *g_color_rgb_yellow = (color3f *)&g_color_opaque_yellow.red;
 
 extern long g_render_player_view_count;
 
-// Keep this short view of c_voice_xhv. The marker needs only the engine's initialized flag.
+// The marker needs only the voice engine's initialized flag.
 class c_voice_xhv;
 extern c_voice_xhv g_voice_xhv;
 bool voice_player_is_speaking(long player_index);
@@ -102,7 +102,6 @@ bool player_marker_build(long player_index, s_marker_list *list)
 
 		list->never_fades = info->waypoint_action != k_no_marker_activity;
 		// A missing head marker still gives us the position of the unit's first node.
-		// A missing head marker still gives us the position of the unit's first node.
 		object_find_markers(player->unit_index, _marker_head, &marker, 1, false);
 		list->position = marker.matrix.position;
 
@@ -123,7 +122,7 @@ bool player_marker_build(long player_index, s_marker_list *list)
 		}
 		list->primary_color = *color;
 
-		// Speech overrides the border color. Only activity keeps the marker from fading.
+		// Speech overrides the border color. Only activity keeps the pointer visible at the screen edge.
 		if (game_voice_is_active() && voice_player_is_speaking(absolute_index))
 		{
 			list->has_border = true;

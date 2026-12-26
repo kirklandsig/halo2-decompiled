@@ -183,14 +183,15 @@ struct s_sound_animation_curves
 	s_sound_animation_channel channels[1];
 };
 
-/* The set gives the size of the sound curve data in bytes. */
+/* Playback supplies s_sound_animation_state (sound_animation_data.h). The sampler reads the
+   byte count as unsigned and the data as a table of curves. */
 struct s_sound_animation_curve_set
 {
-	dword size;
-	s_sound_animation_curves *curves;
+	dword count;
+	s_sound_animation_curves *data;
 };
 
-// Keep the inline declaration here so the original compiler can expand the call below.
+// This declaration lets the compiler inline the call below to match the original's code.
 inline real smoothstep(real fraction);
 
 /* Only this version of the curve data is read. */
@@ -209,21 +210,23 @@ static inline void sound_animation_key_read(s_sound_animation_curves const *curv
 
 // Curve n weights frame n of the periodic animation. After blending with the previous sample,
 // keep up to twelve curves with the largest absolute weights.
+// Missing or unsupported data leaves the previous weights in place.
 // The loop over curves assumes the sound has at most k_lipsync_curve_limit channels.
 // @retail 0x10de40
 void unit_animation_sound_curves_blend(s_sound_animation_curve_set *set, s_unit_animation_periodic_layer *layer,
 	real time, real blend, bool filter_scripted_curves)
 {
 	layer->sound_time_seconds = time;
-	if (set->size > (long)offsetof(s_sound_animation_curves, channels))
+	if (set->count > (long)offsetof(s_sound_animation_curves, channels))
 	{
-		s_sound_animation_curves *curves = set->curves;
+		s_sound_animation_curves *curves = set->data;
 		if (curves && curves->version == SOUND_ANIMATION_CURVE_VERSION)
 		{
-			// Expand the last sample by frame number before clearing its slots.
+			// Expand the last sample by frame number. Unused slots erase frame zero's previous weight.
 			long used = 0;
 			real previous[k_lipsync_curve_limit];
 			memset(previous, 0, sizeof(previous));
+			// An unused slot can overwrite frame zero's previous weight with zero, as in the original.
 			for (long slot = 0; slot < k_lipsync_sample_count; slot++)
 			{
 				long frame = layer->frames[slot];
@@ -512,7 +515,7 @@ bool s_animation_data::has_animated_position(short node_index)
 	return (*(dword *)(data + position_word_offset) & (1 << (node_index & 0x1F))) != 0;
 }
 
-// Reset clears the seven cached poses as an array, from raised aim through look.
+// Reset treats the seven poses in s_unit_animation_control (unit_animation_access.h) as an array.
 // Reset uses byte access for the ride flag and an unsigned byte for the stance delay to match the original's code.
 struct s_unit_overlay_reset
 {
@@ -523,12 +526,12 @@ struct s_unit_overlay_reset
 	byte unknown04[0x90];
 	long weapon_class;
 	long weapon_type;
-	c_animation_channel overlay_channels[k_unit_overlay_channel_count];
+	c_animation_channel channels[k_unit_overlay_channel_count];
 	c_animation_in_graph cached_animations[k_cached_pose_count];
 	c_animation_in_graph overlays[k_unit_ride_overlay_count];
 };
 CHECK_OFFSET(s_unit_overlay_reset, weapon_class, 0x94);
-CHECK_OFFSET(s_unit_overlay_reset, overlay_channels, 0x9c);
+CHECK_OFFSET(s_unit_overlay_reset, channels, 0x9c);
 CHECK_OFFSET(s_unit_overlay_reset, cached_animations, 0xfc);
 CHECK_OFFSET(s_unit_overlay_reset, overlays, 0x118);
 CHECK_SIZE(s_unit_overlay_reset, 0x124);
@@ -563,12 +566,12 @@ void unit_animation_overlay_channels_reset(long object_index)
 
 	state->weapon_type = NONE;
 	state->weapon_class = NONE;
-	overlay_channel_clear_animation(&state->overlay_channels[_unit_overlay_action]);
-	overlay_channel_reset_playback(&state->overlay_channels[_unit_overlay_action]);
-	overlay_channel_clear_animation(&state->overlay_channels[_unit_overlay_offhand]);
-	overlay_channel_reset_playback(&state->overlay_channels[_unit_overlay_offhand]);
-	overlay_channel_clear_animation(&state->overlay_channels[_unit_overlay_flinch_or_default]);
-	overlay_channel_reset_playback(&state->overlay_channels[_unit_overlay_flinch_or_default]);
+	overlay_channel_clear_animation(&state->channels[_unit_overlay_action]);
+	overlay_channel_reset_playback(&state->channels[_unit_overlay_action]);
+	overlay_channel_clear_animation(&state->channels[_unit_overlay_offhand]);
+	overlay_channel_reset_playback(&state->channels[_unit_overlay_offhand]);
+	overlay_channel_clear_animation(&state->channels[_unit_overlay_flinch_or_default]);
+	overlay_channel_reset_playback(&state->channels[_unit_overlay_flinch_or_default]);
 	state->stance_request_delay = 0;
 	c_animation_in_graph *animation = &state->cached_animations[0];
 	for (long i = 0; i < (long)NUMBEROF(state->cached_animations); i++)
@@ -593,7 +596,7 @@ void unit_animation_overlay_channels_reset(long object_index)
 // Gets the requested mode and set while the base channel has an animation, even if paused.
 // The graph may have supplied a different set. Without an animation both names are NONE.
 // @retail 0x10f630
-bool unit_animation_get_current_names(long object_index, long *mode_name, long *action_name)
+bool unit_animation_get_current_names(long object_index, long *mode_name, long *set_name)
 {
 	s_animation_state *state = UNIT_ANIMATION_STATE(ANIMATED_UNIT_GET(object_index));
 	bool result = false;
@@ -602,13 +605,13 @@ bool unit_animation_get_current_names(long object_index, long *mode_name, long *
 		state->channels[_animation_channel_base].animation_id.index != NONE)
 	{
 		*mode_name = state->active_stance;
-		*action_name = state->current_set;
+		*set_name = state->current_set;
 		result = true;
 	}
 	else
 	{
 		*mode_name = NONE;
-		*action_name = NONE;
+		*set_name = NONE;
 	}
 	return result;
 }

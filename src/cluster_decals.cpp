@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The decals that a level places on its own structure. Each cluster has a range of them, and they exist only
-   while the cluster is active. Also here: reading the position of a vertex of a render model. */
+   while the cluster is visible. Also here: reading the position of a vertex of a render model. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -12,6 +12,7 @@
 #include "decal_records.h"
 #include "decal_placement.h"
 #include "structure_geometry.h"
+#include "bit_vector.h"
 
 // Signed angle bytes span half a turn in yaw and a quarter turn in pitch at 127.
 #define k_decal_yaw_radians_per_step 0.02473695f
@@ -19,8 +20,6 @@
 #define k_level_decal_radius_scale 1.0f
 #define k_level_decal_deterministic 1
 #define k_packed_position_half_step 0.000007629510946571827f
-#define k_bits_per_dword_shift 5
-#define k_bits_per_dword_mask 0x1f
 
 struct s_cluster_decal_placement;
 
@@ -77,9 +76,9 @@ struct s_decal_types_view
 CHECK_OFFSET(s_decal_types_view, palette, 0x144);
 
 #define CLUSTER_MASK_TEST(mask, index) \
-	((mask)[(index) >> k_bits_per_dword_shift] & (1 << ((index) & k_bits_per_dword_mask)))
+	((mask)[(index) >> k_bit_vector_dword_shift] & (1 << ((index) & k_bit_vector_dword_mask)))
 
-/* Places the level's decals in the clusters that have become active and deletes them in those that no longer
+/* Places the level's decals in the clusters that have become visible and deletes them in those that no longer
    are. The addresses are those of two masks with one bit per cluster. */
 // @retail 0x23aad0
 void __stdcall decals_update_active_clusters(long previous_mask_address, long current_mask_address, long cluster_count)

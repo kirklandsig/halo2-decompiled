@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// A frame can contain several simulation ticks. Each tick updates the world in a fixed order.
+// A frame can contain several simulation ticks. Each running tick updates the world in a fixed order.
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -78,7 +78,7 @@ enum
 	k_other_yaw_draws = 8
 };
 
-// Duration of the last frame in which game time advanced.
+// Last positive frame duration in game seconds.
 real g_game_loop_frame_seconds;
 
 // Effects also get a frame when no game time has passed.
@@ -206,7 +206,7 @@ static __forceinline bool game_loop_tick_end(s_simulation_block_data *block)
 	return block->running_byte != 0;
 }
 
-// Even a stopped simulation receives and distributes updates. Only running ticks advance the clock.
+// Even a stopped simulation applies updates. The authority distributes them. Only running ticks advance the clock.
 // @retail 0x137fe0 standard
 void game_loop_tick(void)
 {
@@ -271,7 +271,7 @@ bool game_allows_cooperative_respawn()
 		game_options_difficulty(options) != _game_difficulty_legendary;
 }
 
-// Count a quick revert only when the countdown starts.
+// Count a quick revert only when the countdown starts. Repeated quick reverts can switch checkpoints.
 // @retail 0x138960
 void game_revert_countdown_set(bool start)
 {
@@ -327,6 +327,7 @@ void game_finish_countdown_update()
 }
 
 // The campaign reverts when everyone dies. Without cooperative respawns, one death is enough.
+// Distributed clients leave the countdown to the host.
 // @retail 0x138e40
 void game_revert_countdown_update()
 {
@@ -445,9 +446,9 @@ void game_random_seed_stir(s_game_input_view const *input)
 	}
 }
 
-// Reserve the last ragdoll slot for a held biped. Large games skip ragdolls altogether.
+// Reserve the last ragdoll slot for an undelayed lethal-region hit. Large games skip ragdolls altogether.
 // @retail 0x138fa0
-bool game_can_start_ragdoll(long is_not_held)
+bool game_can_start_ragdoll(long lacks_ragdoll_priority)
 {
 	bool result = false;
 	s_player_iterator iterator;
@@ -463,7 +464,7 @@ bool game_can_start_ragdoll(long is_not_held)
 
 	if (player_count <= k_ragdoll_player_limit && g_current_game->active_ragdoll_count < k_active_ragdoll_limit)
 	{
-		switch (is_not_held)
+		switch (lacks_ragdoll_priority)
 		{
 		case _ragdoll_held:
 			result = true;
@@ -565,7 +566,7 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 	}
 }
 
-// A cluster stays active if a player can see it, an actor occupies it or the focus can see it.
+// A cluster stays active if a player can see it, an awake actor occupies it or the focus can see it.
 // @retail 0x138c10
 void game_clusters_update(void)
 {
@@ -580,7 +581,7 @@ void game_clusters_update(void)
 	game_visible_clusters_get(g_current_game->visible_clusters, false, 0);
 	game_visible_clusters_get(g_current_game->locally_visible_clusters, true, 0);
 
-	// Keep actors outside the players' views active.
+	// Keep clusters with awake actors active outside the players' views.
 	if (ai_build_actor_cluster_mask(actor_clusters, (short)bsp->cluster_count))
 	{
 		bitset_or(g_current_game->visible_clusters, actor_clusters, g_current_game->active_clusters, bsp->cluster_count);

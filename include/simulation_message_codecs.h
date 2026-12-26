@@ -4,6 +4,8 @@
 #ifndef SIMULATION_MESSAGE_CODECS_H
 #define SIMULATION_MESSAGE_CODECS_H
 
+enum { k_game_results_message_size = 0x4fb8 };
+
 struct s_bitstream;
 struct s_game_results_message;
 

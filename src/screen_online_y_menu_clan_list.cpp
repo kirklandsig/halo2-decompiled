@@ -69,7 +69,8 @@ void c_y_menu_clan_list::update_tree()
 	((c_widget *)this)->c_widget::update_tree();
 }
 
-// A player row opens the member menu. The empty row offers an invitation or a new clan.
+// A player row opens a message from the player if available, otherwise the member menu.
+// The empty row offers an invitation or a new clan.
 // @retail 0x2b4059
 void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *reference_index)
 {
@@ -160,7 +161,8 @@ void c_y_menu_tab_bar::initialize()
 	((c_widget *)this)->widget_assign_tree_ids();
 }
 
-// Left and right wrap past hidden tabs. Both play the sound even if focus stays put.
+// Left and right wrap past hidden tabs. With focus set, at least one tab must be visible.
+// Both play the sound even if focus stays put.
 // @retail 0x2b41ea
 bool c_y_menu_tab_bar::handle_event(s_widget_event *event)
 {
@@ -240,7 +242,7 @@ void *c_y_menu_clan_list::get_items(long *count)
 	return screen->messages;
 }
 
-/* Only the current tab fills its rows. Clear the row if its player reference no longer resolves. */
+/* Only the current tab fills its rows. Hide the row's groups if its player reference no longer resolves. */
 // @retail 0x2b3fca
 void c_y_menu_clan_list::bind_item_row(c_ui_widget *item, long unused)
 {

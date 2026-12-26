@@ -226,26 +226,26 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 	absolute_axes[2] = _mm_and_ps(axes[2], mask);
 
 	// Project the second box onto the first box's face normals.
-	s_havok_box_axis_vector first_reach;
+	s_havok_box_axis_vector first_face_separations;
 	{
 		__m128 const second = second_extents;
 		__m128 const z = _mm_mul_ps(absolute_axes[2], _mm_shuffle_ps(second, second, 0xaa));
 		__m128 const y = _mm_mul_ps(absolute_axes[1], _mm_shuffle_ps(second, second, 0x55));
 		__m128 const x = _mm_mul_ps(absolute_axes[0], _mm_shuffle_ps(second, second, 0x00));
 		__m128 const span = _mm_add_ps(_mm_add_ps(_mm_add_ps(x, y), z), first_extents);
-		first_reach.value = _mm_sub_ps(
+		first_face_separations.value = _mm_sub_ps(
 			_mm_and_ps(first_frame_center_offset, *(__m128 const *)g_havok_vector_absolute_value_mask), span);
 	}
 	float const limit = contact_tolerance;
-	havok_vector_threshold_mask(&first_reach.value, &limit, &separated);
+	havok_vector_threshold_mask(&first_face_separations.value, &limit, &separated);
 	if (separated)
 	{
 		return c_havok_box_overlap_result(false);
 	}
 	s_havok_box_face_projections *const view = (s_havok_box_face_projections *)&second_extents;
-	view->first_faces[0] = first_reach.value.m128_f32[0];
-	view->first_faces[1] = first_reach.value.m128_f32[1];
-	view->first_faces[2] = first_reach.value.m128_f32[2];
+	view->first_faces[0] = first_face_separations.value.m128_f32[0];
+	view->first_faces[1] = first_face_separations.value.m128_f32[1];
+	view->first_faces[2] = first_face_separations.value.m128_f32[2];
 
 	// Project the first box onto the second box's face normals.
 	{
@@ -272,7 +272,7 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 		havok_box_overlap_store_xyz(&reach.value, second_faces);
 	}
 
-	// Each lane belongs to one axis of the second box. For a cross product with the first box's x axis, its squared
+	// Each of the first three lanes belongs to one axis of the second box. For a cross product with the first box's x axis,
 	// length is the sum of the squared y and z components, and likewise for y and z. The references and the changing
 	// order of the sums are there to match the original's code.
 	float const &first_extent_x = first_extents.m128_f32[0];
@@ -622,7 +622,7 @@ void c_havok_box_box_query::havok_box_update_contact_manifold(c_havok_box_contac
 		}
 	}
 
-	// Expansion also runs if the manifold or the contact manager refuses the new contact.
+	// Expansion still runs after a refusal if the manifold has contacts left.
 	if (feature_result == _havok_box_feature_new)
 	{
 		((c_havok_box_contact_generator *)this)->havok_box_add_manifold_contact((c_havok_box_feature_table *)manifold, &feature, &key);

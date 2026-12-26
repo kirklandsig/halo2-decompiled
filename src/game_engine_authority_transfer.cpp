@@ -98,6 +98,7 @@ static inline bool engine_team_is_playing(long team)
 }
 
 // Restore the match when a distributed client takes over, either as host or on loading the game locally.
+// Use the current game engine regardless of the argument.
 // @retail 0x162060
 void __stdcall game_engine_on_authority_change(void *engine)
 {

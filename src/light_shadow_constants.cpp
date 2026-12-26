@@ -26,7 +26,7 @@
 /* The direction of a light, reached by its offset to match the original's code */
 #define LIGHT_FORWARD(frame) ((vector3f const *)((byte const *)(frame) + offsetof(s_light_frame_view, forward)))
 
-// Chooses the size of the shadow map for a light and sets the constants to draw into it.
+// Chooses the shadow map size, clears all four texture stages and sets the constants to draw into it.
 // @retail 0x48ee0
 void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_shape_view const *light_shape,
 	s_light_projection_definition const *light_definition)
@@ -65,7 +65,7 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 	g_shadow_map_vertex_constants[k_shadow_row_light_direction + 1] = 0.0f - LIGHT_FORWARD(light_frame)->j;
 	g_shadow_map_vertex_constants[k_shadow_row_light_direction + 2] = 0.0f - LIGHT_FORWARD(light_frame)->k;
 	g_shadow_map_vertex_constants[k_shadow_row_light_direction + 3] = 0.0f;
-	// Without a caster (2) or with filtered shadows (1) the map gets a border.
+	// Without a queued caster (2) or with filtering in mode 0 (1) the map gets a border.
 	long border_mode;
 	if ((bool)((~(g_render_source_storage.groups[_render_queue_shadow_casters].flags >> _render_mode_shadow_casters)) & 1))
 		border_mode = 2;
@@ -73,18 +73,18 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 		border_mode = 1;
 	else
 		border_mode = 0;
-	// The width at the far plane and aspect set the map size, from 128 pixels up. The pixel budget is
+	// The width at the far plane and aspect set the base size, from 128 pixels up. The pixel budget is
 	// 128 by 128 for an object shadow unless it requests the full 512 by 512 budget.
 	real extent = light_shape->cone_width;
 	if (light_shape->cone_angle > 0.0f)
 		extent += (real)tan(light_shape->cone_angle * 0.5f) * distance * 2.0f;
-	long max_width = (bool)((g_render_view_storage.flags >> _view_light_is_object_shadow_bit) & 1) &&
+	long budget_width = (bool)((g_render_view_storage.flags >> _view_light_is_object_shadow_bit) & 1) &&
 		!(bool)((g_render_view_storage.flags >> _view_light_uses_full_shadow_map_bit) & 1) ?
 		k_object_shadow_map_size : k_shadow_map_size;
-	long max_height = (bool)((g_render_view_storage.flags >> _view_light_is_object_shadow_bit) & 1) &&
+	long budget_height = (bool)((g_render_view_storage.flags >> _view_light_is_object_shadow_bit) & 1) &&
 		!(bool)((g_render_view_storage.flags >> _view_light_uses_full_shadow_map_bit) & 1) ?
 		k_object_shadow_map_size : k_shadow_map_size;
-	real maximum = (real)max_width;
+	real maximum = (real)budget_width;
 	real size = ((real)sqrt(extent * extent * light_shape->aspect) * 0.33333334f +
 		light_definition->shadow_size_bias * 0.125f) *
 		(maximum - 128.0f) * g_reset_storage.shadow_resolution_scale + 128.0f;
@@ -93,12 +93,12 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 	// many pixels, the longer side shrinks.
 	long width = ROUND_DOWN_TO_MAP_STEP(real_ceiled_to_long(clamped / sqrt_aspect) + 63);
 	long height = ROUND_DOWN_TO_MAP_STEP(real_ceiled_to_long(clamped * sqrt_aspect) + 63);
-	if (width * height > max_width * max_height)
+	if (width * height > budget_width * budget_height)
 	{
 		if (width > height)
-			width = ROUND_DOWN_TO_MAP_STEP(max_width * max_height / height);
+			width = ROUND_DOWN_TO_MAP_STEP(budget_width * budget_height / height);
 		else
-			height = ROUND_DOWN_TO_MAP_STEP(max_width * max_height / width);
+			height = ROUND_DOWN_TO_MAP_STEP(budget_width * budget_height / width);
 	}
 	g_reset_storage.shadow_border_mode = (byte)border_mode;
 	g_texture_stage_storage.textures[1][0] = 0;
@@ -111,7 +111,7 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 		!(bool)((g_render_view_storage.flags >> _view_light_uses_full_shadow_map_bit) & 1))
 	{
 		g_shadow_map_vertex_constants[k_shadow_row_map_size] = maximum;
-		g_shadow_map_vertex_constants[k_shadow_row_map_size + 1] = (real)max_height;
+		g_shadow_map_vertex_constants[k_shadow_row_map_size + 1] = (real)budget_height;
 		g_shadow_map_vertex_constants[k_shadow_row_map_size + 2] = k_maximum_depth;
 		g_shadow_map_vertex_constants[k_shadow_row_map_size + 3] = 1.0f;
 	}

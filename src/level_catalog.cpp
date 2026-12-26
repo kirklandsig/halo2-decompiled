@@ -19,8 +19,6 @@
 #include "multiplayer_map_packages.h"
 #include "map_types.h"
 
-#define k_datum_index_mask 0xffff
-
 /* The campaign levels and the multiplayer maps are two lists in the same block of the globals tag. */
 struct s_campaign_level_table
 {
@@ -366,7 +364,7 @@ void level_build_campaign_list(s_record_pool *list, long campaign_id)
 		long datum_index = record_pool_allocate(list);
 
 		if (datum_index != NONE)
-			level_datum_get(list, datum_index & k_datum_index_mask)->map_id = map_ids[i];
+			level_datum_get(list, datum_index & k_record_pool_index_mask)->map_id = map_ids[i];
 	}
 }
 
@@ -418,7 +416,7 @@ void level_build_multiplayer_list(s_record_pool *list)
 		long datum_index = record_pool_allocate(list);
 
 		if (datum_index != NONE)
-			level_datum_get(list, datum_index & k_datum_index_mask)->map_id = map_ids[i];
+			level_datum_get(list, datum_index & k_record_pool_index_mask)->map_id = map_ids[i];
 	}
 
 	// Sort just the downloaded IDs so each menu slot can be checked by binary search.
@@ -465,7 +463,7 @@ static inline void data_make_valid_inlined(s_record_pool *list)
 bool content_find_first(s_content_item *item, void **find_handle);
 bool content_find_next(void *find_handle, s_content_item *item);
 
-// Only the main menu scenario loads patch.lvl from each content directory.
+// Every scenario clears the menu error flag. Only the main menu loads patch.lvl from each content directory.
 // A failed patch sets the menu error flag and the search continues with the next package.
 // @retail 0x19c120
 void level_load_content_maps(void)

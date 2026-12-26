@@ -10,6 +10,14 @@ class c_ui_screen;
 struct s_screen_parameters;
 struct s_game_variant;
 
+/* The frames of the icon that tells about a player's voice. */
+enum e_voice_icon_frame
+{
+	_voice_icon_speaking = 0,
+	_voice_icon_silent,
+	_voice_icon_cannot_speak
+};
+
 /* Queue the requested screen in its window and return the new screen. */
 c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_parameters *parameters);
 c_ui_screen *__stdcall matchmaking_screen_load(s_screen_parameters *parameters);

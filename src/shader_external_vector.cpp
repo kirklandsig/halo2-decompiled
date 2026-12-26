@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* A shader pass can take colors and directions from the camera, fog, lights, the current object
-   or a HUD widget. Each vector input selects three components from one of these sources. */
+   or a HUD widget. Biped transparency repeats one value across all three components. */
 
 #include "view_context_storage.h"
 #include "interface_draw_inputs.h"
@@ -113,7 +113,7 @@ void shader_external_vector_get(long selector, vector3f *out)
 		if (view && index >= 0 && index < view->tint_count)
 			unpack_color3f(view->tints[index], (color3f *)out);
 		else
-			*out = (*(vector3f *)g_color_rgb_white);
+			out->xyz = *g_color_rgb_white;
 		break;
 	}
 

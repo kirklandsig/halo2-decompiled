@@ -55,7 +55,7 @@ enum
 CHECK_SIZE(s_effect_datum, 0x190);
 CHECK_OFFSET(s_effect_datum, velocity, 0x30);
 
-// The machine index selects the door in the audibility table.
+// A machine's first portal reference selects its door in the audibility table.
 struct s_sound_object_view
 {
 	byte unknown00[0x10a];
@@ -63,8 +63,9 @@ struct s_sound_object_view
 	word body_depleted : 1;
 	word unknown10a : 13;
 	byte unknown10c[0x1da - 0x10c];
-	short machine_index;
+	short first_portal_reference;
 };
+CHECK_OFFSET(s_sound_object_view, first_portal_reference, 0x1da);
 
 struct s_sound_object_header
 {
@@ -145,8 +146,8 @@ bool __stdcall sound_source_update_directional(long object_index, long tag_index
 }
 
 // Places a sound at its marker on an object: position, direction, velocity, location and spatialization mode.
-// Returns false when the object is gone, hidden or outside all clusters, or when its body is depleted and the
-// class of the sound stops with its source.
+// Returns false when the object is gone, it or an ancestor is hidden or pending deletion, its root has no
+// cluster, or its body is depleted and the class of the sound stops with its source.
 // @retail 0x18c3b0
 bool __stdcall sound_source_update_object(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location)
 {
@@ -184,7 +185,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 				else if (object_type == _object_kind_machine)
 				{
 					s_sound_object_view *machine = sound_object_header(object_index)->object;
-					if (machine->machine_index != NONE)
+					if (machine->first_portal_reference != NONE)
 					{
 						s_local_camera *camera = local_camera_get_first_player();
 						if (camera && camera->active)
@@ -193,16 +194,16 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 							if (listener_cluster_index != NONE)
 							{
 								s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
-								long audibility_index = sound_find_door_by_machine(bsp, machine->machine_index);
+								long audibility_index = sound_find_door_by_portal_reference(bsp, machine->first_portal_reference);
 								if (audibility_index != NONE)
 								{
 									long door_side = sound_door_get_cluster_side(listener_cluster_index, bsp, audibility_index);
 									if (door_side != NONE)
 									{
 										// Each portal starts with the back and front cluster indices.
-										object_location.cluster_index = bsp->sound_clusters[
+										object_location.cluster_index = bsp->portals[
 											door_side + (long)k_portal_stride_in_shorts *
-											bsp->cluster_map->indices[(word)machine->machine_index]];
+											bsp->portal_references->portal_indices[(word)machine->first_portal_reference]];
 									}
 								}
 							}
@@ -269,7 +270,7 @@ long sound_cluster_find_nearest_portal(long cluster_index, point3f const *point,
 }
 
 // Requests cached animation data for a unit's sound when its class allows voice sharing on the object.
-// Request a read without waiting for it. The voice update can use the block once it is ready.
+// Request a read without asking the cache to wait. The voice update can use the block once it is ready.
 // @retail 0x18c630
 void __stdcall sound_source_on_voice_start(long object_index, long tag_index, long sound_index, long marker_address)
 {
@@ -462,7 +463,7 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 	byte *distance_mode = &location->distance_mode;
 	*distance_mode = _sound_distance_from_point;
 
-	// Ambient loops need only the cluster. Impacts and effects supply the whole position and scale.
+	// Ambient loops need only the BSP and cluster for placement. Impacts and effects supply the whole position and scale.
 	switch (sound->type_code)
 	{
 	case _object_looping_sound_ambient:

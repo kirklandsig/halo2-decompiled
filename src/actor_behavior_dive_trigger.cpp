@@ -23,6 +23,7 @@ enum { _dialogue_dive = 0x24 };
 #define k_imminent_impact_seconds 0.25f
 
 // Urgency can justify even a dive that leaves the actor in danger. A successful dive can start retreat.
+// Otherwise even a successful dive returns no replacement behavior.
 // @retail 0x1a8c30
 short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
 {
@@ -90,7 +91,7 @@ short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
 		bool has_useful_landing = actor_choose_dive_side(actor_index, (short *)&dive_side, &dive_distance, &dive_heading, &is_over_drop);
 		if ((short)dive_side != NONE && actor->can_dive && actor->vehicle_index == NONE)
 		{
-			// Without urgency, moving vehicles never dive, a unit must already overlap the actor, and
+			// Without urgency, moving vehicles never prompt a dive, a unit must already overlap the actor, and
 			// projectiles or damaged vehicles must be under 0.25 seconds from impact. The dive must clear
 			// the path or beat the other side; actor_choose_dive_side allows no drop, so is_over_drop stays false.
 			bool is_worthwhile = false;

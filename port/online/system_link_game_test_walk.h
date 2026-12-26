@@ -56,7 +56,7 @@ void __stdcall object_detach_by_type(long object_index);
 struct s_location;
 void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
 	s_location const *location, bool unknown);
-void player_control_point_view(long player_index, vector3f const *forward);
+void player_control_point_view(long user_index, vector3f const *forward);
 
 /* an object's data (an s_object_common_datum, and more behind it by its kind),
    or NULL */

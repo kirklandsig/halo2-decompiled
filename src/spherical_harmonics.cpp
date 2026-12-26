@@ -89,6 +89,7 @@ void spherical_harmonics_evaluate_direction(vector3f const *direction, dword ord
 }
 
 // Scale the same directional basis for each requested color. Only the red output is required.
+// The caller must keep order at most 4.
 // @retail 0x146020
 bool spherical_harmonics_evaluate_directional_light(vector3f const *direction, dword order, real red, real green, real blue,
 	real *red_result, real *green_result, real *blue_result)

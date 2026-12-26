@@ -11,7 +11,8 @@
 #include "network_session_description.h"
 
 /* Each state points to the manager's state field as its owner. This view starts there.
-   session_owner_update passes the saved data to the requested state when it enters. */
+   session_owner_update passes the saved data to the requested state when it enters.
+   s_listing_owner_view in session_listings.h sees only the listing fields of party_session. */
 struct s_session_owner_view
 {
 	long state;                     /* an e_session_manager_state */
@@ -29,7 +30,7 @@ struct s_session_owner_view
 	byte unknown4b;
 	long requested_state; /* e_session_manager_state when state_change_pending is set. */
 	long data_size; /* Bytes to pass to enter. */
-	byte data[1]; /* Start of the transition data, also read as a long in s_session_owner. */
+	byte transition_data[sizeof(long)]; /* s_session_owner clears the whole word before copying. */
 };
 
 /* Common prefix of the manager's ten c_session_state objects. */
@@ -78,7 +79,8 @@ struct s_session_state_joining_view
 
 struct s_network_session_state_view;
 
-/* The manager owns all ten states and the client that answers requests to join the match. */
+/* The manager owns all ten states and the client that answers requests to join the match.
+   s_session_owner_view starts at state and uses the game session pointers passed to the states. */
 struct s_session_states
 {
 	byte initialized;

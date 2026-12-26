@@ -32,7 +32,7 @@
 
 // Builds the light's projection, falloff and colors from its shape and placement. unshifted_u_axis and unshifted_v_axis
 // receive the texture rows before the offset. The colors are limited to 0 to 1: they are halved once if the greatest
-// component is above 1, and twice if it is above 2.
+// component is above 1, and twice if it is above 2. Parallel lights reuse the texture rows in result.
 // @retail 0x497a0
 void light_build_projection_constants(
 	s_light_shape_view *light_shape,
@@ -61,7 +61,7 @@ void light_build_projection_constants(
 	vector3f frame_forward = follows_camera ? g_render_view_storage.camera.forward : light_frame->forward;
 	vector3f light_direction = follows_camera ? g_render_view_storage.camera.forward : (cone ? cone->direction : light_frame->forward);
 	vector3f frame_up = follows_camera ? g_render_view_storage.camera.up : light_frame->up;
-	vector3f left;
+	vector3f right;
 
 	if (follows_camera)
 	{
@@ -75,11 +75,11 @@ void light_build_projection_constants(
 			cos(g_render_view_storage.camera.position.y * 7.75f)) * 0.5f);
 		vector3f_add_scaled((vector3f const *)&light_origin, &frame_up, vertical_sway * 0.03f, (vector3f *)&light_origin);
 		vector3f_add_scaled((vector3f const *)&light_origin, &sway_axis, sideways_sway * 0.025f, (vector3f *)&light_origin);
-		cross3f_staged(&frame_forward, &frame_up, &left);
+		cross3f_staged(&frame_forward, &frame_up, &right);
 	}
 	else
 	{
-		left = light_shape->left;
+		right = light_shape->left;
 	}
 
 	// Scale depth by the negative reciprocal of the distance from the light or near plane to the far plane.
@@ -133,7 +133,7 @@ void light_build_projection_constants(
 		vector3f r;
 		vector3f s;
 		cross3f_staged(&light_direction, &frame_up, &r);
-		cross3f_staged(&light_direction, &left, &s);
+		cross3f_staged(&light_direction, &right, &s);
 		real r_scale = -1.0f / cone->slope_x;
 		vector3f_add_scaled(&frame_forward, &r, r_scale, &r);
 		real s_scale = -1.0f / cone->slope_y;
@@ -319,7 +319,8 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 	return pixel;
 }
 
-// Makes two vertices per point, newest first. Returns false for an unknown ribbon mode. The order of operations and
+// Makes two vertices per point, newest first. Ignores vertex_buffer_bytes. Returns false for an unknown ribbon mode,
+// but the draw ignores the return value. The order of operations and
 // the vector for the two texture values match the original's code.
 // @retail 0x42cf0
 bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buffer_bytes, s_ribbon_input *input)
@@ -554,7 +555,7 @@ struct s_contrail_draw_input
 	long bitmap;
 };
 
-// Sets the texture and render states for a queued ribbon, right before it is drawn.
+// Sets the texture and render states for a queued ribbon in shader mode 1, right before it is drawn.
 // @retail 0x43720
 void __stdcall contrail_set_draw_state(s_contrail_draw_input *input)
 {
@@ -592,7 +593,8 @@ void contrail_queue_ribbon(s_contrail_datum *source, s_contrail_definition *defi
 	}
 }
 
-// Queues every ribbon of two or more points. The mask has a bit for each mode (e_contrail_mode) that is to be drawn.
+// Queues ribbons of two or more points with a loaded texture. The mask has a bit for each mode (e_contrail_mode)
+// that is to be drawn.
 // @retail 0x42b20
 void __stdcall contrails_queue_all_ribbons(dword mask)
 {

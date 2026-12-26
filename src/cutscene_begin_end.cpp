@@ -63,7 +63,7 @@ void cutscene_begin(void)
 	projectile_delete_all();
 	*g_bloom_settings = true;
 	g_current_game->includes_camera_visibility = true;
-	// Scripts can silence these loops. The sound code ignores this switch outside cutscenes.
+	// Scripts can silence ambient detail sounds. The sound code ignores this switch outside cutscenes.
 	g_object_looping_sound_globals->allows_cutscene_loops = true;
 	g_cutscene_object_shadows_enabled = false;
 }

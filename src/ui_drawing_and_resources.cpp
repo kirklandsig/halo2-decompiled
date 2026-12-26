@@ -4,6 +4,8 @@
    names, and starts the campaign map that the player has chosen. */
 
 #include "interface_rectangle.h"
+#include "interface_bitmap_quad.h"
+#include "bitstream_vectors.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include <math.h>
@@ -54,20 +56,10 @@ enum
 	_string_id_portuguese = 0xa000778
 };
 
-/* A sound to play. label is the name of its platform playback settings, or NONE. variant holds the pitch range and
-   the permutation, which sound_play_nonspatial_with_label ignores. */
-struct s_sound_label_play
-{
-	long label;
-	long tag_index;
-	real scale;
-	char const *variant;
-};
-
 struct D3DTexture;
 
-/* Copies a string from the user interface globals' string list; the buffer gets an empty string if there is
-   none. */
+/* Copies a string from the user interface globals' string list into a 256-word buffer. The buffer gets an empty
+   string if there is none. */
 // @retail 0x23620d
 void ui_definition_get_string(long string_handle, word *buffer)
 {
@@ -191,7 +183,7 @@ s_bitmap_element *ui_get_cursor_bitmap(short frame_index, short sequence_index)
 
 static __forceinline bool real_is_tiny(real value)
 {
-	return (real)fabs(value) < 0.0001f;
+	return (real)fabs(value) < k_real_epsilon;
 }
 
 // Projects centered widget coordinates with y increasing upward into window coordinates measured
@@ -257,9 +249,9 @@ enum
 	k_split_screen_vertical_offset = 16
 };
 
-/* Gets how far the widgets of a split screen window move away from the edges of the whole screen: to the side and up or
-   down in a quarter of the screen, only up or down in a half, and nothing in the full screen. y grows upward, so the
-   windows at the top get a negative y. */
+/* Gets how far the widgets of a split screen window move away from the edges of the whole screen. A quarter or a
+   side-by-side half gets both offsets, a top or bottom half only the vertical offset, and the full screen neither.
+   y grows upward, so windows at the top get a negative y. */
 // @retail 0x2363d4
 void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short *y)
 {
@@ -542,26 +534,26 @@ struct s_texture_rect
 	real left, top, right, bottom;
 };
 
-/* Draws a part of an image in a rectangle of the screen, if the image's texture is loaded. The scales are 1,
-   so the texture coordinates are used as they are. */
+/* Draws a part of an image in a rectangle of the screen in screen view, if the image's texture is loaded.
+   The scales are 1, so the texture coordinates are used as they are. */
 // @retail 0x23675a
 void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *texture, dword color, short mode,
 	s_float_rect const *bounds)
 {
 	__assume(bounds != NULL);
-	point2f corners[4];
+	point2f corners[k_quad_corner_count];
 	real width = bounds->x1 - bounds->x0;
 	real height = bounds->y1 - bounds->y0;
-	corners[0].x = bounds->x0;
-	corners[0].y = bounds->y0;
-	corners[1].x = bounds->x0 + width;
-	corners[1].y = bounds->y0;
-	corners[2].x = bounds->x0 + width;
-	corners[2].y = bounds->y0 + height;
-	corners[3].x = bounds->x0;
-	corners[3].y = bounds->y0 + height;
-	s_interface_quad_vertex vertices[4];
-	for (long i = 0; i < 4; i++)
+	corners[_quad_top_left].x = bounds->x0;
+	corners[_quad_top_left].y = bounds->y0;
+	corners[_quad_top_right].x = bounds->x0 + width;
+	corners[_quad_top_right].y = bounds->y0;
+	corners[_quad_bottom_right].x = bounds->x0 + width;
+	corners[_quad_bottom_right].y = bounds->y0 + height;
+	corners[_quad_bottom_left].x = bounds->x0;
+	corners[_quad_bottom_left].y = bounds->y0 + height;
+	s_interface_quad_vertex vertices[k_quad_corner_count];
+	for (long i = 0; i < (long)k_quad_corner_count; i++)
 	{
 		vertices[i].color = color;
 		vertices[i].texture.x = i % 3 ? texture->right : texture->left;

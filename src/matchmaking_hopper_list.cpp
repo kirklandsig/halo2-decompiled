@@ -243,7 +243,7 @@ bool matchmaking_hopper_has_party_teams(s_matchmaking_hopper *hopper)
 		hopper->type == _matchmaking_hopper_type_teams_party_of_team;
 }
 
-// Find the lowest level that can match this player. Stop when the next lower level excludes them.
+// Walk down from this player's level. Stop when the next lower level excludes them.
 // @retail 0x1931a0
 long matchmaking_hopper_lowest_matched_level(long level, s_matchmaking_hopper *hopper)
 {
@@ -532,7 +532,7 @@ long matchmaking_hopper_check_maps(long index)
 	return status;
 }
 
-// Gets the e_hopper_map_status of a hopper. The first query checks the maps. An index of NONE gives unknown.
+// Gets the e_hopper_map_status of a hopper. An unknown status triggers a map check. An index of NONE gives unknown.
 // @retail 0x192df0
 long matchmaking_hopper_get_map_status(long index)
 {

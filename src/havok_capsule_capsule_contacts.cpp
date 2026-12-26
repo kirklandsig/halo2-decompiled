@@ -61,6 +61,7 @@ public:
 	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
 	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *start);
 	virtual void process_collision(s_havok_capsule_segment_body const *a, s_havok_capsule_segment_body const *b, s_havok_capsule_capsule_update_input const *input, s_havok_capsule_capsule_results *results);
+	// Releases the active contact IDs and deletes the agent.
 	virtual void cleanup();
 	virtual void is_swapped(bool *result);
 	virtual void update_filter(void const *a, void const *b, void const *input);
@@ -282,7 +283,7 @@ __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_b
 		goto found;
 	}
 
-	// Clamping the other point to an endpoint changes which point on the capsule is closest.
+	// Clamping the other point to an endpoint can change which point on the capsule is closest.
 	// Project that endpoint back onto the capsule axis.
 	numerator = other_fraction * direction_dot + offset_along;
 	if (numerator <= 0.0f)
@@ -444,8 +445,8 @@ found:
 }
 
 // Finds up to three contacts with a segment whose endpoints are in world space.
-// Each slot's fourth point component starts as its separation limit. A closer contact replaces it,
-// so the triangle agent can reuse the same slots while testing successive edges.
+// Each slot's fourth point component starts as its separation limit. A closer contact replaces it.
+// The triangle agent reuses the slots across edges. Only an improvement in slot 0 permits end contacts.
 // @retail 0x2f28f0
 void __cdecl havok_capsule_segment_get_contacts(s_havok_capsule_segment_body const *body, __m128 const *segment, float radius, s_havok_capsule_segment_contact *points)
 {

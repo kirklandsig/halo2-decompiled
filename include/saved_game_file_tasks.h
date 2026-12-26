@@ -9,15 +9,17 @@
 
 /* The worker watches for cancellation. The caller view in s_saved_game_read watches progress instead.
    The caller keeps the task and data buffers alive until done. A queued job can still fail.
-   Check succeeded before using the data. A failed copy can leave state at _saved_game_error_none.
-   A successful auxiliary read leaves state at _saved_game_error_failed. */
+   The menu checks succeeded first. A failed copy can leave error at _saved_game_error_none.
+   A successful auxiliary read leaves error at _saved_game_error_failed.
+   The menu reads progress through the volatile field in s_saved_game_read. A batch uses
+   s_storage_request for the task prefix and its own copy of the data. */
 struct s_saved_game_file_task
 {
 	volatile bool done;
 	volatile bool is_cancellation_requested;
 	volatile bool succeeded;
-	byte unknown3;
-	long state;  /* e_saved_game_error */
+	byte unknown03;
+	long error;  /* e_saved_game_error */
 	/* A copy task stores its file and transfer state here in place of the path. */
 	char path[k_saved_game_path_capacity];
 	real progress;  /* fraction from 0 to 1, or -1 to hide progress */

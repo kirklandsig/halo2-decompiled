@@ -17,7 +17,7 @@ void __cdecl havok_world_settings_initialize(void *block)
 	new (block) s_havok_world_settings;
 }
 
-// The description includes the body's transform, velocities, mass and deactivation mode.
+// Start with an empty property list. The description includes the body's transform, velocities, mass and deactivation mode.
 // @retail 0x3112b0
 void __cdecl havok_body_export_description(c_havok_body_motion_view const *object, s_havok_body_motion_description *description)
 {

@@ -3,6 +3,7 @@
    machines and players. This code packs and checks the updates and compares actions at the precision
    used to send them. */
 
+#include "data_array.h"
 #include "simulation_update_encoding.h"
 #include "bitstream.h"
 #include "globals.h"
@@ -23,7 +24,6 @@ enum
 {
 	k_tick_player_change_bits = 3,
 	k_tick_player_update_count_bits = 5,
-	k_player_identifier_shift = 16,
 	k_action_flag_bits = 9,
 	k_yaw_bits = 13,
 	k_pitch_bits = 12,
@@ -99,9 +99,9 @@ bool player_action_copy_if_close(s_player_action *new_action, s_player_action *a
 	return result;
 }
 
-// Every update identifies the player by slot and key. Adding or reconfiguring a player carries
+// Every update carries a player slot and key. Adding or reconfiguring a player carries
 // its configuration, adding one still in the game also carries its machine, user slot and
-// gamepad, and a swap identifies both players.
+// gamepad, and a swap identifies both slots, with a zero key for an empty slot.
 // @retail 0x87930
 void simulation_player_update_encode(s_bitstream *stream, const s_simulation_player_update *update)
 {
@@ -114,8 +114,8 @@ void simulation_player_update_encode(s_bitstream *stream, const s_simulation_pla
 		if (!update->has_left_game)
 		{
 			bitstream_write_buffer(stream, &update->machine, k_machine_address_bits);
+			stream_write_checked(stream, update->user_index, k_machine_player_slot_bits);
 			stream_write_checked(stream, update->controller_index, k_controller_index_bits);
-			stream_write_checked(stream, update->gamepad_index, k_machine_player_slot_bits);
 		}
 	}
 	if (update->type == _player_change_add || update->type == _player_change_configuration)
@@ -128,7 +128,7 @@ void simulation_player_update_encode(s_bitstream *stream, const s_simulation_pla
 }
 
 // Reads a player update from a bit stream. Returns false if a value is out of range or a player would swap
-// slots with itself.
+// slots with itself. The caller must check for stream overflow.
 // @retail 0x87ac0
 bool simulation_player_update_decode(s_bitstream *stream, s_simulation_player_update *update)
 {
@@ -145,16 +145,16 @@ bool simulation_player_update_decode(s_bitstream *stream, s_simulation_player_up
 		if (!update->has_left_game)
 		{
 			bitstream_read_buffer(stream, &update->machine, k_machine_address_bits);
+			update->user_index = bitstream_read_number(stream, k_machine_player_slot_bits);
 			update->controller_index = bitstream_read_number(stream, k_controller_index_bits);
-			update->gamepad_index = bitstream_read_number(stream, k_machine_player_slot_bits);
-			result = update->controller_index >= 0 && update->controller_index < k_local_player_limit &&
-				update->gamepad_index >= 0 && update->gamepad_index < k_local_player_limit;
+			result = update->user_index >= 0 && update->user_index < k_local_player_limit &&
+				update->controller_index >= 0 && update->controller_index < k_local_player_limit;
 		}
 		else
 		{
 			memset(&update->machine, 0, sizeof(update->machine));
+			update->user_index = NONE;
 			update->controller_index = NONE;
-			update->gamepad_index = NONE;
 		}
 	}
 	if (update->type == _player_change_add || update->type == _player_change_configuration)
@@ -196,8 +196,8 @@ static __forceinline void player_action_clear_before_decode(s_player_action *act
 }
 #pragma inline_depth(8)
 
-// Reads a player action from a bit stream and returns whether it is valid. The aimed player is sent as an
-// index, and the salt comes from this machine's own player records.
+// Reads a player action and checks its values. The caller must check for stream overflow.
+// The aimed player is sent as an index, and the salt comes from this machine's own player records.
 // @retail 0x874c0
 byte player_action_decode(s_bitstream *stream, s_player_action *action)
 {
@@ -274,7 +274,7 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
 		if (player_slot != NONE)
 			player_index = (*(short *)(g_player_records->data + g_player_records->size * player_slot +
 				(long)offsetof(s_player_datum, identifier))
-				<< k_player_identifier_shift) | player_slot;
+				<< k_record_pool_salt_shift) | player_slot;
 		result->aimed_player_index = player_index;
 	}
 	return player_action_input_has_valid_values(action) != false;

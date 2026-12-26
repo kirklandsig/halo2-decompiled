@@ -8,6 +8,7 @@
 #include "havok_transform_child_queries.h"
 
 // The collector swaps each penetrating pair back before reporting it.
+// It ignores the caller's stop flag.
 // @retail 0x2ed0b0
 void __cdecl havok_transform_query_penetrations_swapped(void const *other_body, void const *wrapped_body, void const *input, void *collector)
 {

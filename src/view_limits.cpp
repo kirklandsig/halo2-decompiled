@@ -10,7 +10,7 @@
 #define k_camera_maximum_distance 50000.0f
 
 /* The field of view defaults to 70 degrees and ranges from 1 to 110 degrees, stored in radians.
-   The distance limit applies to the distance from the camera to what it follows. */
+   The distance limit applies to how far the camera steps back after adding the offset. */
 real g_camera_default_fov;
 real g_camera_minimum_fov;
 real g_camera_maximum_fov;
@@ -60,6 +60,7 @@ long g_actor_behavior_default_mask = k_behavior_alert_2_to_9 | k_behavior_on_foo
 long g_actor_behavior_formation_mask = k_behavior_alert_0_to_9 | k_behavior_on_foot;
 long g_actor_behavior_share_sightings_mask = k_behavior_alert_2_to_9 | k_behavior_on_foot;
 long g_actor_behavior_wait_mask = k_behavior_alert_2_to_9 | k_behavior_on_foot | k_behavior_passenger;
+// Keep-distance behavior applies to actors on foot in alert states 7 through 9.
 long g_actor_behavior_prop_spacing_mask = k_behavior_alert_7_to_9 | k_behavior_on_foot;
 long g_actor_behavior_smash_obstacle_mask = k_behavior_alert_3_to_9 | k_behavior_on_foot;
 

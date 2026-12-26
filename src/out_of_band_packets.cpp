@@ -6,16 +6,11 @@
 
 #include "base_definitions.h"
 #include "network_lifecycle.h"
+#include "session_message_dispatch.h"
 #include <string.h>
 #include "out_of_band_packets.h"
 #include "message_type_and_size.h"
 #include "bitstream_vectors.h"
-
-class c_session_message_dispatcher
-{
-public:
-	void dispatch_message_from_address(const s_network_address_and_port *address, long message_type, const void *message);
-};
 
 #ifndef MIN
 #define MIN(a,b) ((a)>(b)?(b):(a))
@@ -31,7 +26,7 @@ enum
 /* Ends a written stream and sets its size in bytes, rounded up to the stream's alignment. */
 static inline void stream_finish_writing(s_bitstream *stream)
 {
-	long size_in_bytes = (stream->bit_position + 7) / 8;
+	long size_in_bytes = (stream->bit_position + (k_stream_bits_per_byte - 1)) / k_stream_bits_per_byte;
 	stream->size_in_bytes = size_in_bytes;
 	long remainder = size_in_bytes % stream->byte_alignment;
 	if (remainder != 0)
@@ -95,7 +90,7 @@ static __forceinline void gateway_stream_begin(s_bitstream *stream)
 // Changing addresses flushes the packet. If the new message crowds out the final zero bit,
 // send the earlier messages and retry. A message too large for an empty packet leaves it pending.
 // @retail 0x7b140
-bool __stdcall network_message_of_band_queue(void *gateway_object, long destination, long type, long size, void *message)
+bool __stdcall network_message_out_of_band_queue(void *gateway_object, long destination, long type, long size, void *message)
 {
 	s_network_message_gateway *gateway = (s_network_message_gateway *)gateway_object;
 	const s_network_address_and_port *address = (const s_network_address_and_port *)destination;
@@ -127,7 +122,7 @@ bool __stdcall network_message_of_band_queue(void *gateway_object, long destinat
 		network_message_write_header(&gateway->outgoing_packet, type, size);
 		codecs->m_types[type].encode(&gateway->outgoing_packet, size, message);
 		s_bitstream *stream = &gateway->outgoing_packet;
-		if (stream->bit_position + 1 <= stream->size_in_bytes << 3)
+		if (stream->bit_position + 1 <= stream->size_in_bytes << k_bits_per_byte_shift)
 		{
 			stream->checkpoint_count--;
 			result = true;
@@ -146,9 +141,9 @@ bool __stdcall network_message_of_band_queue(void *gateway_object, long destinat
 	return result;
 }
 
-// Passes each message of a received packet to the dispatcher, if there is one. Returns false when the
-// packet starts with 'debg' or holds a message that cannot be decoded; the messages before that one have
-// been passed on by then.
+// Passes each message of a received packet to the dispatcher, if there is one. Returns false for 'debg'
+// or a decoding failure. Earlier messages have already been passed on. A missing final zero bit can
+// go undetected.
 // @retail 0x7afd0
 bool s_network_message_gateway::read_packet(const s_network_address_and_port *address, s_bitstream *stream)
 {

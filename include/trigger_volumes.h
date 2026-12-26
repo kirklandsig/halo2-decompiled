@@ -24,6 +24,7 @@ struct s_scenario_trigger_volume
 	byte unknown42[2];
 };
 CHECK_OFFSET(s_scenario_trigger_volume, position, 0x24);
+CHECK_OFFSET(s_scenario_trigger_volume, extents, 0x30);
 CHECK_OFFSET(s_scenario_trigger_volume, kill_volume_index, 0x40);
 CHECK_SIZE(s_scenario_trigger_volume, 0x44);
 

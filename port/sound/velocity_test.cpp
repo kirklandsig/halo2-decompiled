@@ -8,7 +8,7 @@
 
 s_sound_system_clock_view *g_sound_system_globals;
 
-/* The game's writer gives a running channel its pitch: a format of the game's three, and cents. */
+/* The game's writer gives a running channel its pitch: one of the three sample rates, and cents. */
 void program_pitch(LPDIRECTSOUNDSTREAM stream, long format, real cents)
 {
     static s_sound_driver_globals driver;
@@ -20,8 +20,8 @@ void program_pitch(LPDIRECTSOUNDSTREAM stream, long format, real cents)
     driver.channels[0].pitch = 32767;
     s_looping_channel_properties input;
     memset(&input, 0, sizeof(input)); /* its levels' own constructor sets nothing */
-    input.voice_index = NONE;
-    input.format = format;
+    input.buffer_index = NONE;
+    input.sample_rate_index = format;
     input.pitch = cents;
     sound_driver_channel_update(0, &input, NULL, false);
     g_sound_driver_globals = saved_driver;

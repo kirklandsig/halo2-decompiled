@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* If copying the fonts or a map to the utility drive fails, the game displays a built-in image
+/* If copying the fonts fails or a map being loaded has failed three copies, the game displays a built-in image
    in the game's text language. This file also initializes the strings in the map cache table. */
 
 #include "base_definitions.h"
@@ -1135,8 +1135,8 @@ void disc_error_set_overlay(void)
 #pragma inline_depth(0)
 #pragma optimize("s", on)
 #pragma optimize("y", off)
-// The first active update fixes the language. A memory request that times out is retried in the same
-// update. A failed unpack is retried on the next update. A or Start on any gamepad opens the dashboard.
+// The first active update fixes the language. It keeps requesting image memory until it succeeds, before
+// checking the gamepads. A failed unpack is retried on the next update. A or Start opens the dashboard.
 // @retail 0x2133a1
 void disc_error_update(void)
 {

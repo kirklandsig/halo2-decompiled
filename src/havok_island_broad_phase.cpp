@@ -5,11 +5,6 @@
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
 
-enum
-{
-	_havok_allocation_tag_array = 0x12
-};
-
 // The dispatcher needs both the endpoints within each pair and the pairs themselves in key order.
 void __cdecl havok_broadphase_prepare_pair_list(s_havok_stack_pair_entry *pairs, long count);
 
@@ -132,7 +127,7 @@ inline void havok_island_replace_pair_records(s_havok_island_overlap_array &entr
 	}
 }
 
-// The dispatcher skips pairs present in both sorted lists and filters new pairs.
+// Both input lists are sorted in place. The dispatcher skips pairs present in both and filters new pairs.
 // The island's callbacks merge changes into the stack buffer, advancing read and write.
 // After dispatch, the unread tail of the old list passes through unchanged.
 // @retail 0x3173f0
@@ -169,10 +164,10 @@ void c_havok_island_pair_collector::havok_island_update_pairs(s_havok_stack_pair
 			s_havok_island_cache_entry *const block = entries.data;
 			g_havok_block_allocator->release_block(block,
 				(k_havok_array_capacity_mask & entries.capacity_and_flags) * sizeof(s_havok_island_cache_entry),
-				_havok_allocation_tag_array);
+				k_havok_array_block_tag);
 		}
 		entries.data = (s_havok_island_cache_entry *)g_havok_block_allocator->allocate_block(
-			kept.size * sizeof(s_havok_island_cache_entry), _havok_allocation_tag_array);
+			kept.size * sizeof(s_havok_island_cache_entry), k_havok_array_block_tag);
 		entries.capacity_and_flags = kept.size;
 	}
 	havok_island_replace_pair_records(entries, kept);
@@ -307,7 +302,7 @@ void c_havok_island_collision_detection::havok_broad_phase_sweep_island(void con
 	g_havok_block_allocator->release_stack(handles, handles_bytes);
 	g_havok_block_allocator->release_stack(bounds, bounds_bytes);
 	havok_island_update_pairs(added.data, added.size, removed.data, removed.size);
-	// Other islands can now add overlaps with this island directly until it integrates.
+	// Other islands can now add overlaps with this island directly until it integrates or wakes again.
 	can_add_pairs_directly = true;
 	havok_broad_phase_add_timer("lt");
 }

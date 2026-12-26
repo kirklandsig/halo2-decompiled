@@ -133,7 +133,7 @@ c_havok_contact_speed_limiter::~c_havok_contact_speed_limiter()
 	}
 }
 
-// Slot 1 tests whether the world's collision filter allows the pair.
+// Slot 1 tests whether the world's pair filter allows a search for the time of first contact.
 class c_havok_collision_pair_filter
 {
 public:

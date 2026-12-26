@@ -45,26 +45,4 @@ inline s_object_default_placement_view *object_default_placement_get(long object
 		object_index & k_object_pool_index_mask].object;
 }
 
-/* Detaches the object, removes it from active physics, resets its transform and wakes it.
-   Clears the placement hiding flag and rejoins the clusters if the map is connected and the object
-   is unregistered. Activation requires a cluster. reset_velocity clears both velocities. */
-__forceinline void object_reset_default_placement(long object_index, s_object_default_placement_view *object,
-	bool reset_velocity)
-{
-	object_detach_by_type(object_index);
-	if (TEST_FIELD_BIT(object->physics_active))
-		object_physics_remove_from_world(object_index);
-	object_set_position_and_axes(object_index, g_real_math_origin3d, g_real_math_forward3d,
-		g_real_math_up3d, NULL, false);
-	if (reset_velocity)
-		object_change_velocities_and_wake(object_index, g_real_math_zero_vector3d, g_real_math_zero_vector3d);
-	object_wake_with_parents(object_index);
-
-	s_object_default_placement_view *placed = object_default_placement_get(object_index);
-	placed->is_placement_hidden = false;
-	if (!TEST_FIELD_BIT(placed->is_in_clusters) && g_object_globals && *(byte *)g_object_globals)
-		object_add_to_clusters(object_index, 0);
-	object_make_active(object_index);
-}
-
 #endif

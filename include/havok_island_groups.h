@@ -20,14 +20,14 @@ struct s_havok_island_group_array
 	long size;
 	unsigned long capacity_and_flags;
 
-	s_havok_island_group_array() : data(0), size(0), capacity_and_flags(k_havok_growable_unowned_flag) {}
+	s_havok_island_group_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 	~s_havok_island_group_array()
 	{
-		if ((capacity_and_flags & k_havok_growable_unowned_flag) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			g_havok_block_allocator->release_block(data,
-				(capacity_and_flags & k_havok_growable_capacity_mask) * sizeof(s_havok_island_group_members),
-				k_havok_growable_array_tag);
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_island_group_members),
+				k_havok_array_block_tag);
 		}
 	}
 };

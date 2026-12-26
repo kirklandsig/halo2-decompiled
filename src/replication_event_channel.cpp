@@ -11,8 +11,6 @@
 #include "replication_entity_channel.h"
 #include "network_session_records.h"
 
-#define k_datum_index_mask 0xffff
-
 enum
 {
 	k_replication_event_payload_limit = 1,
@@ -114,10 +112,10 @@ long c_replication_event_channel::list_candidates(long observers, long max_count
 
 						// Include both presence bits, even when neither entity is present.
 						estimated_bits += k_replication_event_start_bits;
-						if (node->first_entity_index != NONE)
+						if (node->first_entity_handle != NONE)
 							estimated_bits += k_replication_event_reference_bits;
 						estimated_bits++;
-						long second_handle = node->second_entity_index;
+						long second_handle = node->second_entity_handle;
 						*(volatile long *)&entries = estimated_bits;
 						if (second_handle != NONE)
 						{
@@ -132,7 +130,7 @@ long c_replication_event_channel::list_candidates(long observers, long max_count
 					}
 					else
 					{
-						// The timeout is shared. Each recipient still waiting to send drops the event on its next check.
+						// With no timeout set, make the event expire on each waiting recipient's next check.
 						long queued_at = node->time;
 						if (time_now() - queued_at >= g_network_configuration.irrelevant_event_expiry_time &&
 							node->timeout == NONE)
@@ -227,7 +225,7 @@ void c_replication_event_channel::write_item(s_replication_event_node *node, lon
 			stream->checkpoint_count++;
 			stream_write_bit(stream, true);
 			sender_write_type(stream, node->definition_index);
-			references = &node->first_entity_index;
+			references = &node->first_entity_handle;
 			long remaining = k_event_entity_limit;
 			do
 			{
@@ -271,6 +269,7 @@ PRIVATE __forceinline long replication_event_read_data(c_replication_event_chann
 }
 
 // Reads events into separate blocks until a clear bit ends the channel. Returns an e_replication_read_error.
+// The caller must release completed blocks even on error.
 // @retail 0x974c0
 long c_replication_event_channel::read_blocks(dword key, s_bitstream *stream, long max_blocks,
 	s_replication_receive_block *blocks, long *count_out)
@@ -342,7 +341,7 @@ long c_replication_event_channel::read_blocks(dword key, s_bitstream *stream, lo
 	return error;
 }
 
-// Dispatches a received event with its entity references and payload.
+// Dispatches a received event with its entity references and frees its payload.
 // @retail 0x97690
 void c_replication_event_channel::apply_block(s_replication_receive_block *block)
 {
@@ -443,13 +442,13 @@ s_replication_observer_set *c_replication_relevance_source::collect_observers()
 		if (options != 0 && options->is_running != 0)
 		{
 			s_record_pool *headers = g_object_headers;
-			for (long controller_index = 0; controller_index < MAXIMUM_PLAYERS_PER_MACHINE; controller_index++)
+			for (long user_index = 0; user_index < MAXIMUM_PLAYERS_PER_MACHINE; user_index++)
 			{
 				s_replication_world_player *world_player =
-					simulation_world_find_player_by_controller(world_data, &address, controller_index);
+					simulation_world_find_player_by_user(world_data, &address, user_index);
 				if (world_player != 0)
 				{
-					long player_index = world_player->player_record_index & k_datum_index_mask;
+					long player_index = world_player->player_record_index & k_record_pool_index_mask;
 					s_relevance_player_view *player = &((s_relevance_player_view *)g_player_records->data)[player_index];
 					long object_index = player->unit_index;
 					if (object_index == NONE)
@@ -459,7 +458,7 @@ s_replication_observer_set *c_replication_relevance_source::collect_observers()
 							continue;
 					}
 					s_relevance_object_view *object =
-						((s_relevance_object_header *)headers->data)[object_index & k_datum_index_mask].object;
+						((s_relevance_object_header *)headers->data)[object_index & k_record_pool_index_mask].object;
 					observers.entries[observers.count].replication_entity_index =
 						object->replication_entity_index;
 					observers.entries[observers.count].position = object->position;

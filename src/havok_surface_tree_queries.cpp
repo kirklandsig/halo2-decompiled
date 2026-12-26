@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Box and sphere queries collect candidate surface keys from a tree of spatial cells.
+// Box and sphere queries append candidate child keys from a tree of spatial cells.
 // The tree stores commands that test the query in a fixed-point grid and skip branches it misses.
 
 #include "havok_grid_commands.h"
@@ -103,7 +103,7 @@ inline c_havok_output_stream_source *havok_tree_get_output_streams()
 }
 
 // Follow the children that overlap the range and add each leaf offset to the subtree's
-// key base to obtain a surface key. When both children qualify, visit the first recursively.
+// key base to obtain a child key. When both children qualify, visit the first recursively.
 // @retail 0x2ff8b0
 void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range const *range, unsigned char const *node)
 {

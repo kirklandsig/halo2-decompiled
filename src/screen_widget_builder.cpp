@@ -100,6 +100,7 @@ c_widget_group *screen_add_widget_group(c_ui_screen *screen, long cell_index, s_
 }
 
 // A pane change keeps the controls, tab bar, title and subtitle. It also removes shared images and models.
+// Removed widgets allocated on the heap are destroyed.
 // @retail 0x22fba9
 void screen_remove_pane_widgets(c_ui_screen *screen)
 {

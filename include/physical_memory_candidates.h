@@ -3,13 +3,25 @@
 #ifndef PHYSICAL_MEMORY_CANDIDATES_H
 #define PHYSICAL_MEMORY_CANDIDATES_H
 
+#include "base_definitions.h"
+
 struct s_page_cache_allocator;
-struct s_block_candidate_view;
+
+/* offset is the first page of the span. previous is the block to insert after, or NONE to insert
+   at the head. A gap can separate that block from offset. The span's time is the most recent use
+   of any block in it, or zero for free space. */
+struct s_block_candidate
+{
+	long previous;
+	dword time;
+	long offset;
+	long pages;
+};
 
 /* Measures age from the most recent use in each span, capped at 300 cache ticks.
    If ages differ by more than 150 ticks the older span wins. Otherwise candidate must be smaller. */
 bool __fastcall physical_memory_candidate_is_better(
 	s_page_cache_allocator const *physical,
-	s_block_candidate_view const *candidate, s_block_candidate_view const *best);
+	s_block_candidate const *candidate, s_block_candidate const *best);
 
 #endif

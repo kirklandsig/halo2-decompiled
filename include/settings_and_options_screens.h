@@ -46,7 +46,8 @@ public:
 };
 
 /* The caller watches done and progress through this view of s_saved_game_file_task.
-   The campaign menu keeps only the header. The reader still reads the body to verify the signature. */
+   Here progress is volatile. The campaign menu keeps only the header. The reader checks the signature
+   over both header and body. */
 struct s_saved_game_read
 {
 	bool volatile done;
@@ -64,9 +65,9 @@ CHECK_OFFSET(s_saved_game_read, progress, 0x108);
 struct s_saved_game_header
 {
 	byte unknown000[0x148];
-	long level; /* Map ID to resume. */
+	long map_id; /* Map to resume. */
 	byte unknown14c[0x25a - 0x14c];
-	short difficulty;
+	short selected_difficulty;
 	byte unknown25c[0x1288 - 0x25c];
 };
 CHECK_SIZE(s_saved_game_header, 0x1288);

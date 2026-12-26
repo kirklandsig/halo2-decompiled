@@ -23,16 +23,16 @@ enum
 	if (swap_dwords) \
 	{ \
 		int remaining = (element_size) >> 2; \
-		char *first = (element_a); \
-		char *second = (element_b); \
+		long *first = (long *)(element_a); \
+		long *second = (long *)(element_b); \
 		do \
 		{ \
-			long second_value = *(long *)second; \
-			long first_value = *(long *)first; \
-			*(long *)first = second_value; \
-			first += 4; \
-			*(long *)second = first_value; \
-			second += 4; \
+			long second_value = *second; \
+			long first_value = *first; \
+			*first = second_value; \
+			first++; \
+			*second = first_value; \
+			second++; \
 			remaining--; \
 		} \
 		while (remaining > 0); \

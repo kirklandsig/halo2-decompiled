@@ -36,8 +36,7 @@
 
 enum
 {
-	k_shared_impact_capacity = 32,
-	_hover_noise_curve = 8
+	k_shared_impact_capacity = 32
 };
 
 #define k_bank_steering_scale 0.31830987f
@@ -179,8 +178,8 @@ static inline real contact_normalize_direction(vector3f *vector)
 	return length;
 }
 
-// Accumulate lift, support and friction. Parking requires a majority of intact contacts
-// to grip, no moving surface and a sufficiently upright vehicle.
+// Accumulate lift, support and friction, and push loose bodies. Parking requires a majority of intact contacts
+// to grip, no reported surface velocity and a sufficiently upright vehicle.
 // @retail 0x206090
 bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vector3f *linear, vector3f *angular)
 {
@@ -283,7 +282,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 							real phase = (((i + 1) / definition->point_count) * k_last_point_rate_bonus +
 								k_hover_noise_base_rate) * game_time_clock_tick_count() * component_time_step() *
 								k_hover_noise_rate + i * k_hover_noise_phase_step;
-							force *= 1.0f - point->wobble * (curve_evaluate_periodic(_hover_noise_curve, phase) *
+							force *= 1.0f - point->wobble * (curve_evaluate_periodic(_periodic_curve_noise_rough, phase) *
 								k_hover_noise_range + k_hover_noise_bias);
 						}
 						vector3f_add_scaled(&point->lift, &ray.normal, force, &point->lift);
@@ -303,7 +302,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 	long gripping_count = 0;
 	long intact_contact_count = 0;
 	long shared_sound_count = 0;
-	bool on_moving_surface = false;
+	bool has_surface_velocity = false;
 	long shared_sounds[k_shared_impact_capacity];
 	s_query_batch_result results[k_vehicle_contact_capacity];
 
@@ -327,12 +326,12 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 			contact_add(&linear_velocity, &contact->base.velocity, &contact->base.velocity);
 			vehicle_apply_contact_result(state, i, result);
 
-			// Measure slip relative to a moving surface and rule out parking.
+			// Measure slip relative to the reported surface velocity and rule out parking even at zero speed.
 			if (contact->surface_moving)
 			{
 				contact_offset((point3f const *)&contact->ground_velocity,
 					(point3f const *)&contact->base.velocity, &contact->base.velocity);
-				on_moving_surface = true;
+				has_surface_velocity = true;
 			}
 			if (contact->compression > k_real_epsilon)
 			{
@@ -555,6 +554,6 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 			}
 		}
 	}
-	return !on_moving_surface && definition->contact_count && gripping_count > (intact_contact_count >> 1) &&
+	return !has_surface_velocity && definition->contact_count && gripping_count > (intact_contact_count >> 1) &&
 		state->matrix.up.k > definition->slope_none;
 }

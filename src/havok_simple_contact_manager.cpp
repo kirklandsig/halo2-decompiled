@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // The manager reports removals immediately and counts down to the next contact update.
-// The world receives each event before the entities.
+// The world receives each event before the entities. Cleanup deletes the manager.
 #include "havok_simple_contact_manager.h"
 
 // Removal sends the contact ID and the two entities stored by the manager.

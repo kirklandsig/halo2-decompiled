@@ -23,7 +23,7 @@ enum
 enum { k_hint_progress_word_count = 8 };
 
 /* The slot keeps a copy of the file. The menus edit the same bytes as s_player_profile_settings
-   in screen_widgets.h. */
+   in screen_widgets.h. The upload copies whole blocks through s_ppr_source in packed_game_results.cpp. */
 struct s_player_profile
 {
 	union
@@ -34,7 +34,7 @@ struct s_player_profile
 			byte unknown00[4];
 			union
 			{
-				dword flags;
+				dword profile_flags;
 				struct
 				{
 					dword is_default : 1;
@@ -46,7 +46,7 @@ struct s_player_profile
 				wchar_t name[k_saved_profile_name_capacity];
 				word name_words[k_saved_profile_name_capacity];
 			};
-			char short_name[k_saved_gamertag_capacity];  /* Last gamertag, or an empty string. */
+			char gamertag[k_saved_gamertag_capacity];  /* Last gamertag, or an empty string. */
 			byte unknown058[0x5c - 0x58];
 			long last_campaign_level;  /* Map ID, or NONE to try the global preferences. */
 			byte unknown060[0xe4 - 0x60];
@@ -79,7 +79,7 @@ CHECK_OFFSET(s_player_profile, type_flags, 0xfc);
 CHECK_OFFSET(s_player_profile, appearance, 0x118);
 CHECK_OFFSET(s_player_profile, hint_progress, 0x128);
 CHECK_OFFSET(s_player_profile, subtitles, 0x151);
-CHECK_SIZE(s_player_profile, 0x1e0);
+CHECK_SIZE(s_player_profile, k_saved_profile_size);
 
 struct color3f;
 struct s_player_profile_settings;

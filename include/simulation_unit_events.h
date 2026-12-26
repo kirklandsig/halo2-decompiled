@@ -150,7 +150,7 @@ CHECK_OFFSET(s_unit_melee_damage_event_data, kind_and_modifier, 0x18);
 struct s_surface_damage_event_data
 {
 	long instance_index;
-	long intact_bit_index;
+	long breakable_index;
 	long collision_surface_index;
 	union
 	{
@@ -169,7 +169,7 @@ struct s_surface_damage_event_data
 };
 CHECK_SIZE(s_surface_damage_event_data, 0x34);
 CHECK_OFFSET(s_surface_damage_event_data, instance_index, 0);
-CHECK_OFFSET(s_surface_damage_event_data, intact_bit_index, 4);
+CHECK_OFFSET(s_surface_damage_event_data, breakable_index, 4);
 CHECK_OFFSET(s_surface_damage_event_data, collision_surface_index, 8);
 CHECK_OFFSET(s_surface_damage_event_data, leaf_index, 0xc);
 CHECK_OFFSET(s_surface_damage_event_data, cluster_and_bsp, 0x10);

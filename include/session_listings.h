@@ -25,10 +25,11 @@ struct s_listing_session_view
 	long state; /* e_network_session_state */
 };
 
-/* The listing reads the party through party_session and the match through match_session in the same session owner. */
+/* The listing reads party_session through s_listing_session_view. s_session_owner_view
+   in party_and_match_sessions.h uses the full session type for all three sessions. */
 struct s_listing_owner_view
 {
-	long mode;                           /* an e_session_manager_state */
+	long state;                          /* an e_session_manager_state */
 	byte unknown04[0x2c];
 	s_listing_session_view *party_session;
 	long joining_session;                /* Address of the session the party is joining. */

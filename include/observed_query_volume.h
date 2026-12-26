@@ -7,7 +7,6 @@
 
 #define k_havok_volume_borrowed_flag 0x80000000
 #define k_havok_volume_capacity_mask 0x7fffffff
-#define k_havok_volume_array_tag 0x12
 #define k_havok_volume_allocation_tag 0x2c
 
 /* A volume calls each registered listener before releasing its shape. */
@@ -32,7 +31,7 @@ public:
 				type *block = data; \
 				g_havok_block_allocator->release_block(block, \
 					(capacity_and_flags & k_havok_volume_capacity_mask) * sizeof(type), \
-					k_havok_volume_array_tag); \
+					k_havok_array_block_tag); \
 			} \
 		} \
 	}
@@ -40,14 +39,15 @@ public:
 HAVOK_VOLUME_ARRAY(havok_volume_words, long);
 HAVOK_VOLUME_ARRAY(havok_volume_listeners, c_havok_volume_destruction_listener *);
 
-/* Base of the boxes and placed shapes used to find overlapping bodies in the physics world. */
+/* Boxes and placed shapes store overlap listeners as words here. The world object view
+   in c_havok_overlap_volume uses a pointer array for the same listeners. */
 class c_havok_observed_query_volume : public c_havok_world_shape_owner
 {
 public:
 	__forceinline c_havok_observed_query_volume() { collidable.owner = this; }
 
-	havok_volume_words words; /* Overlap listeners can reject an entering body and hear when one leaves. */
-	havok_volume_listeners listeners; /* Destruction listeners. */
+	havok_volume_words overlap_listeners; /* Overlap listeners can reject an entering body and hear when one leaves. */
+	havok_volume_listeners destruction_listeners;
 
 	/* Notifies listeners from last to first, skipping empty slots. */
 	virtual ~c_havok_observed_query_volume();

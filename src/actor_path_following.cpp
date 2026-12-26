@@ -267,7 +267,7 @@ bool actor_get_movement_override(long actor_index, vector3f *normal)
 	return result;
 }
 
-// Keeps the actor from moving for at least the requested number of ticks.
+// Extends the movement pause to at least the requested number of ticks.
 // @retail 0x1f3610
 bool actor_extend_movement_pause(long actor_index, short ticks)
 {

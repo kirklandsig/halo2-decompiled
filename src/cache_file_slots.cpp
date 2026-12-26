@@ -146,7 +146,7 @@ bool cache_file_header_read(long slot_index)
 	// The asynchronous reader updates the byte count and completion flag.
 	bool volatile done = false;
 	dword volatile bytes_read = 0;
-	// Keep the failure result in its own stack slot for the original compiler.
+	// The failure result has its own stack slot to match the original's code.
 	bool volatile failure_result = false;
 	char path[k_file_path_capacity];
 
@@ -170,7 +170,7 @@ bool cache_file_header_read(long slot_index)
 	return failure_result;
 }
 
-/* the time when the map in a file was last used */
+/* the time when the map was copied into the slot */
 __forceinline FILETIME const *cache_file_time(s_cache_file const *file)
 {
 	return (FILETIME const *)((byte const *)file +
@@ -225,7 +225,7 @@ done:
 }
 
 // Chooses the slot that a new map of an e_map_type is copied to, or NONE. The file that the game reads now and
-// files that are too small are left out.
+// files that are too small are left out. A closed slot can still be chosen.
 // @retail 0x214b80
 long cache_file_choose_slot(short map_type, dword map_size)
 {

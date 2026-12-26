@@ -88,6 +88,7 @@ bool __stdcall vocalization_submit_selection(s_vocalization_table *table, long s
 }
 
 // When no unit is specified, the rules can choose a speaker from a squad or group.
+// An immediate line also returns true without entering the queue.
 // @retail 0x20ba60
 bool __stdcall vocalization_request(short event_type, long unit_index, long target_index, long ai_index,
 	short event_detail, s_ai_event_payload const *listener_event)
@@ -169,7 +170,7 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 					rule.target_object_type = _vocalization_any;
 					rule.source_object_type = _vocalization_any;
 					rule.distance_test = _vocalization_any;
-					rule.variant = 0;
+					rule.style_default_index = 0;
 
 					// The original speaker becomes the subject. The listener is the source.
 					switch (reply->speaker)
@@ -209,7 +210,7 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 		line_type = VOCALIZATION_FIELD(definition, short, parent_type);
 	}
 
-	// A queued reply starts from the parent's scheduled end, including its playback pause, plus
+	// A queued reply requests the parent's scheduled end, including its playback pause, plus
 	// a gap and the reply's own delay. Immediate replies ignore this start time.
 	short selected_index = vocalization_choose_weighted_candidate(candidates, (short)candidate_count);
 	if (selected_index != NONE)

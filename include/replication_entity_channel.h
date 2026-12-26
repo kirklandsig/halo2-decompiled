@@ -194,7 +194,7 @@ struct s_replication_entity_slot
 	};
 	byte sequence;  /* four-bit salt in the handle */
 	word deletion_views;  /* one bit per channel still responsible for deletion */
-	dword next_entity_index;  /* full handle of the next member, or NONE at the tail */
+	dword next_entity_handle;  /* full handle of the next member, or NONE at the tail */
 };
 
 class c_replication_entity_channel;

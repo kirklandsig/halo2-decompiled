@@ -24,7 +24,7 @@
 #include "simulation_event_dispatch_and_controls.h"
 #include <new>
 
-/* Disposal restores only the virtual tables of the two objects built by s_simulation_distribution_storage.
+/* Disposal restores the virtual tables of the two objects built by s_simulation_distribution_storage.
    The running world uses the full s_simulation_distribution. */
 struct s_simulation_distribution_dispatchers
 {

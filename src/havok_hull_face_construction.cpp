@@ -113,6 +113,7 @@ public:
 
 // Each triangle shares its base with a horizon edge and its sides with the adjacent triangles.
 // The function fails if an edge is missing or the walk fails to close at the starting edge.
+// Failure leaves completed links in place and clears the horizon.
 // @retail 0x30ac50
 int c_havok_penetration_hull::havok_hull_link_horizon_fan(s_havok_hull_fan_faces const *new_faces, void const *unused, s_havok_hull_half_edge *horizon, s_havok_hull_fan_vertex const *const *apex)
 {

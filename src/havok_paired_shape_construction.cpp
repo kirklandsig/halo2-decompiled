@@ -7,15 +7,15 @@
 
 struct s_havok_paired_shape_info : s_havok_shape_description_header
 {
-	c_havok_reference_counted *first;
-	c_havok_reference_counted *second;
+	c_havok_reference_counted *bounding_volume;
+	c_havok_reference_counted *child;
 };
 
 // The destructor drops both references. The constructor that takes two pointers skips these increments.
 // @retail 0x2fe200
 c_pair_shape::c_pair_shape(s_havok_paired_shape_info const &info)
-	: c_havok_shape_base(info), first(info.first), second(info.second)
+	: c_havok_shape_base(info), bounding_volume(info.bounding_volume), child(info.child)
 {
-	second->reference_count++;
-	first->reference_count++;
+	child->reference_count++;
+	bounding_volume->reference_count++;
 }

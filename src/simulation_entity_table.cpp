@@ -27,8 +27,6 @@ enum
 {
 	k_entity_type_bits = 5,
 	k_initial_state_buffer_size = 1024,
-	k_creation_block_count = 2,
-	_read_update_from_creation = 4,
 	_connection_clients_agree = 0,
 	_connection_clients_disagree = 1
 };
@@ -92,7 +90,7 @@ bool c_simulation_entity_database::is_entity_valid(dword identifier)
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
 	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
 	bool result = false;
-	// When taking ownership, the new host queues an invalid entity or its whole chain for deletion.
+	// The check can change the game state. The new host queues an invalid entity or its whole chain for deletion.
 	if (handler->is_valid(entry))
 	{
 		result = true;
@@ -313,6 +311,7 @@ struct s_own_client_view
 };
 
 // Writes one bit into the packet: whether all clients of the connection take part in it.
+// Always returns false, so this bit alone does not count as data.
 // @retail 0x89340
 bool c_link_connection_own_client::write_packet(long sequence, s_bitstream *stream, long client_bits, long reserved_bits)
 {
@@ -374,6 +373,7 @@ PRIVATE __forceinline void entity_received_block_free(s_allocator_globals *sourc
 }
 
 // Return the creation data and full state together. The creation block can be empty.
+// The caller must leave room for two blocks.
 // Reusing result for the mask matches the original's code.
 // @retail 0x8a6f0
 long c_simulation_entity_database::read_creation(long identifier, long *handler_index_out, dword *mask_out,
@@ -418,7 +418,7 @@ long c_simulation_entity_database::read_creation(long identifier, long *handler_
 					blocks[*block_count + 1].type = _payload_entity_state;
 					blocks[*block_count + 1].size = (short)state_size;
 					blocks[*block_count + 1].block = state;
-					*block_count += k_creation_block_count;
+					*block_count += k_items_per_creation;
 					return _replication_read_ok;
 				}
 			}
@@ -433,7 +433,7 @@ long c_simulation_entity_database::read_creation(long identifier, long *handler_
 	return _replication_read_bad_data;
 }
 
-// Adds an entity that another machine created and makes what it stands for in the game. The entry takes
+// Adds an entity that another machine created and tries to make what it stands for in the game. The entry takes
 // over the blocks and clears the list, so that the caller does not free them.
 // @retail 0x8a920
 void c_simulation_entity_database::create(dword identifier, long handler_index, long update_flags,
@@ -507,7 +507,7 @@ void c_simulation_entity_database::describe_creation(dword identifier, long obse
 	handlers->handlers[entry->handler_index]->describe_creation(entry, observers, buffer_size, buffer);
 }
 
-// Writes the given parts of an entity's state. False if none was written.
+// Writes as many of the given parts of an entity's state as fit. False if none was written.
 // @retail 0x8aa50
 bool c_simulation_entity_database::write_update(dword identifier, dword flags, long observers, s_bitstream *stream,
 	long reserved_bits, dword *written_mask)
@@ -523,6 +523,7 @@ bool c_simulation_entity_database::write_update(dword identifier, dword flags, l
 
 // Decode into a separate state so a bad packet cannot change the live entry.
 // Allocation failure here returns the same error as an invalid update.
+// The caller must leave room for one block.
 // @retail 0x8aac0
 long c_simulation_entity_database::read_update(dword identifier, long *updated_flags_out,
 	long block_capacity, long *block_count, s_update_block *blocks, s_bitstream *stream)
@@ -550,7 +551,7 @@ long c_simulation_entity_database::read_update(dword identifier, long *updated_f
 			// In bitstream skip mode, rebuild the starting state from creation data.
 			// An ordinary read starts from the latest state in the table.
 			bool success = false;
-			if (stream->mode == _read_update_from_creation)
+			if (stream->mode == _bitstream_mode_skipping)
 			{
 				memset(state, 0, entry->state_size);
 				if (handler->build_creation_state(entry->creation_data_size, (long)entry->creation_data, entry->state_size, state))
@@ -605,7 +606,7 @@ void c_simulation_entity_database::apply_update(dword identifier, long update_fl
 	handler->apply_update(entry, update_flags, entry->state_size, entry->state);
 }
 
-// Gets the priority of sending an entity's update, and the fewest bits it takes. Both are 0 while the other
+// Gets the priority of sending an entity's update and an estimate of the fewest bits it takes. Both are 0 while the other
 // machine is not synchronized.
 // @retail 0x8a9c0
 void c_simulation_entity_database::update_relevance(dword identifier, dword flags, long last_send_time,

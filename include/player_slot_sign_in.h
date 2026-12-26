@@ -71,24 +71,18 @@ struct s_player_slot_profile
 	long task_type;                 /* an e_player_slot_task */
 };
 
-/* The sign-in screens read these flags and the pending choice in s_player_slot_view. */
+/* The sign-in screens use only the flags, session user and pending choice of s_player_slot_view.
+   The full view in player_slots.h embeds s_player_slot_profile. */
 struct s_player_slot_sign_in_view
 {
 	dword flags0 : 4;  /* Controller, two memory units and voice. */
 	dword signed_in : 1;
 	dword live : 1;
 	dword : 26;
-	byte unknown004[0x208 - 0x4];
+	long session_user_index;  /* NONE until a session user is assigned. */
+	byte unknown008[0x208 - 0x8];
 	s_player_slot_profile sign_in_profile;
 	byte unknown46c[sizeof(s_player_slot) - 0x46c];
-};
-
-/* The network session screen checks this slot for an assigned session user. NONE means absent. */
-struct s_player_slot_view_04
-{
-	byte slot_flags[4];
-	long session_user_index;
-	byte unknown08[sizeof(s_player_slot) - 8];
 };
 
 /* Returns the pending choice for a controller index from 0 through 3. */

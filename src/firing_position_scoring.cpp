@@ -113,7 +113,6 @@ enum e_aim_origin_mode
 	_aim_origin_weapon_offset = 3
 };
 
-#define k_datum_index_mask 0xffff
 #define k_firing_position_cluster_lookup_flag 8
 #define k_pathfinding_edge_cover_flag 8
 #define k_character_movement_stay_near_allies_flag 4
@@ -196,7 +195,7 @@ bool __stdcall firing_position_is_same_key(long first_key, long second_key)
 
 // Flags remembered positions. Hazard checks also flag unsafe approaches. Avoiding the spheres earns
 // up to 10 points. Preferred flags and areas favored on foot can each add 4, and the preferred position
-// adds 10. Searches that favor forward movement also score the direction of approach.
+// adds 10. Searches that favor forward movement also score the bearing to the position.
 // @retail 0x25dd50
 void __stdcall firing_position_apply_common_scores(
 	long actor_index,
@@ -440,6 +439,7 @@ void __stdcall firing_position_apply_common_scores(
 
 // The marker's up axis is the cover normal. Accept it within 45 degrees of the direction
 // from the target, then express the point and normal in the path node's frame.
+// A failed angle test clears the position's cover side.
 static __forceinline bool firing_position_cover_side(s_firing_position_search_context *context,
 	s_firing_position_candidate *position,
 	point3f *point, vector3f *normal, char *side)
@@ -472,8 +472,8 @@ static __forceinline bool firing_position_cover_side(s_firing_position_search_co
 }
 
 // Adds 4 for a usable cover marker or corner. For scenario positions the 0.35-unit trace toward the
-// target must hit a cover edge. In combat and inspection with a target, the visibility test then uses
-// a point 0.15 units back from the corner and 0.25 units past it. Dynamic markers leave the point alone.
+// target must hit a cover edge. In combat and inspection with a target, moves the candidate's position
+// 0.15 units back from the corner and 0.25 units past it. Dynamic markers leave the point alone.
 // @retail 0x25e430
 void __stdcall firing_position_score_cover_edges(
 	long actor_index,
@@ -790,8 +790,8 @@ PRIVATE __forceinline double vector3d_dot_product_double(vector3f const *first, 
 	return product;
 }
 
-// Weights the score by alignment of the initial path from the target with the preferred direction.
-// Either parallel direction keeps the full score. A perpendicular path reduces it to zero.
+// Weights the score by alignment of the straight bearing from the target with the preferred direction.
+// Either parallel direction keeps the full score. A perpendicular bearing reduces it to zero.
 // @retail 0x25eb00
 void __stdcall firing_position_weight_alignment(
 	long actor_index,
@@ -1013,7 +1013,7 @@ void __stdcall firing_position_score_weapon_range(
 {
 	s_character_weapon_settings *weapon = (s_character_weapon_settings *)actor_get_current_weapon_settings(actor_index);
 
-	// Fall back to the shortest-range weapon held by a biped rider when the actor has no weapon settings.
+	// Fall back to the shortest-range weapon controlled by a biped rider when the actor has no weapon settings.
 	if (!weapon)
 	{
 		s_actor_view *actor = actor_get(actor_index);
@@ -1246,7 +1246,7 @@ void __stdcall firing_position_score_squad_spacing(
 	// Score proximity to a nonhostile squad leader when the squad order follows one.
 	if (actor->squad_index != NONE)
 	{
-		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & k_datum_index_mask) * sizeof(s_squad_datum));
+		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & k_record_pool_index_mask) * sizeof(s_squad_datum));
 		s_scenario_order *order = squad->order_index != NONE ?
 			&g_scenario->orders[squad->order_index] : NULL;
 
@@ -1368,7 +1368,7 @@ void __stdcall firing_position_score_squad_spacing(
 				// Inherit the first movement block defined by the character or a parent.
 				while (tag_index != NONE)
 				{
-					s_character_definition *character = (s_character_definition *)g_tag_instances[tag_index & k_datum_index_mask].bytes;
+					s_character_definition *character = (s_character_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 
 					if (character->movement_settings.count > 0)
 					{
@@ -1398,11 +1398,11 @@ void __stdcall firing_position_score_squad_spacing(
 // Unlike actor_get, this lookup is forced inline for the flight access test.
 PRIVATE __forceinline s_actor_view *firing_position_get_actor(long actor_index)
 {
-	return (s_actor_view *)(g_actors->data + (actor_index & k_datum_index_mask) * sizeof(s_actor_view));
+	return (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 }
 
-// For actors that fly there: gives 15 when they can fly straight to the position or to a flight point linked
-// to its area, else flags it.
+// For actors that fly there, gives 15 when they can fly straight to the position or to a cached flight point
+// in a group linked to its area, else flags it.
 // @retail 0x25fb60
 bool __stdcall firing_position_score_access(
 	long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position)

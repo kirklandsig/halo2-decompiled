@@ -192,7 +192,7 @@ matrix3x3 *matrix3x3_adjugate_over_determinant(
 }
 
 // The same scaled axes and translation apply to every point. The source and destination can be
-// the same array, as when transforming the four corners of a decal.
+// the same array, as when transforming the four corners of a decal. Ignore the integer result.
 // @retail 0x1429d0
 int __stdcall matrix4x3_apply_to_point_array(
 	transform4x3f const *matrix,

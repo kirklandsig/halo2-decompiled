@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-// The game registers collision routines for each pair of shape types.
+// The game registers collision routines for pairs of shape types.
 #include "base_definitions.h"
 #include "havok_shape_type_names.h"
 #include "havok_components.h"

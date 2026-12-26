@@ -34,6 +34,7 @@ PRIVATE __forceinline void particle_property_evaluate(s_tag_data const *function
 }
 
 // Evaluates a property that is a number. values holds the inputs (e_particle_input).
+// Both input_index and range_index must be valid even for constants.
 // @retail 0x246cd0
 real particle_evaluate_scalar_property(s_particle_property const *property, real const *values)
 {

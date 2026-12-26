@@ -7,7 +7,8 @@
 #include <xmmintrin.h>
 
 /* A point in the output list. The fourth lane of the position holds the signed separation.
-   Negative values mean the shapes overlap. */
+   Negative values mean the shapes overlap. s_havok_sphere_capsule_kept_contact wraps
+   the normal to scale it to unit length before handing the point to the same owner. */
 struct s_havok_agent_contact_point
 {
 	union

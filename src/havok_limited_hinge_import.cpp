@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /GL-
 // Ordinary and limited hinges import settings and report their solver storage.
+// Import leaves both bodies unchanged.
 #include "havok_constraint_types.h"
 #include "havok_limited_hinge_import.h"
 

@@ -112,7 +112,7 @@ void online_mutelist_get(long controller_index)
 	}
 }
 
-// Mutes a user and reads the list again; does nothing until the list has been read once.
+// Mutes a user only while the list is loaded. Each new read blocks changes until it supplies a count.
 // @retail 0x58c10
 void online_mutelist_add(long controller_index, const XUID *xuid)
 {
@@ -122,7 +122,7 @@ void online_mutelist_add(long controller_index, const XUID *xuid)
 		online_mutelist_get(controller_index);
 }
 
-// Takes a user off the mute list and reads the list again; does nothing until the list has been read once.
+// Unmutes a user only while the list is loaded. Each new read blocks changes until it supplies a count.
 // @retail 0x58c60
 void online_mutelist_remove(long controller_index, const XUID *xuid)
 {
@@ -132,13 +132,13 @@ void online_mutelist_remove(long controller_index, const XUID *xuid)
 		online_mutelist_get(controller_index);
 }
 
-// Tells whether the user on this controller has muted a player.
+// Tells whether the user on this controller has muted a player. Compares the whole XUID, including its flags.
 // @retail 0x58cb0
 bool online_mutelist_contains(long controller_index, const XUID *xuid)
 {
 	bool result = false;
 	long count = g_online_mutelist_globals.user_counts[controller_index];
-	if (count != NONE && TEST_FIELD_BIT(g_player_slots[controller_index].is_live_user))
+	if (count != NONE && TEST_FIELD_BIT(g_player_slots[controller_index].live))
 	{
 		for (long i = 0; i < count; i++)
 		{
@@ -152,7 +152,7 @@ bool online_mutelist_contains(long controller_index, const XUID *xuid)
 	return result;
 }
 
-// Tells whether this machine hosts the session, also while it hands the hosting over or leaves.
+// Tells whether this machine hosts the session, also while it disbands the session or changes hosts.
 // @retail 0x58d20
 inline bool c_network_game_session::is_session_host()
 {

@@ -37,10 +37,9 @@
 #include "online_player_status_texts.h"
 #include "xbox_live_message_send_screen.h"
 
-// These dialogs are specific to the selected player menu.
+// The selected player menu uses these dialogs.
 enum
 {
-	_dialog_no_clan_or_member = 0x5c,      /* the user is in no clan, or nobody is selected */
 	_dialog_not_a_clan_member = 0x6e,
 	_dialog_joining_unavailable = 0xbf
 };
@@ -71,7 +70,7 @@ void dialog_multiple_choice_show(long channel, long window_slot, word user_flags
 	long title, long count, long *string_ids);
 void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_record, long controller_index, long mode);
 
-// A player outside the friends list supplies only an ID and a gamertag.
+// A user record supplies only an ID and a gamertag.
 static __forceinline void online_selection_get_friend(s_target_player_selection *selection, XONLINE_FRIEND *friend_record)
 {
 	switch (selection->type)
@@ -96,16 +95,16 @@ void online_message_open_composer(long controller_index, long message_type)
 		_window_channel_submenu, k_window_channel_shared_window, 0);
 	switch (message_type)
 	{
-	case _message_send_friend_request:
+	case _online_message_kind_friend_request:
 		parameters.load = xbox_live_message_send_screen_load_friend_request;
 		break;
-	case _message_send_clan_invite:
+	case _online_message_kind_clan_invite:
 		parameters.load = xbox_live_message_send_screen_load_clan_invite;
 		break;
-	case _message_send_game_invite:
+	case _online_message_kind_game_invite:
 		parameters.load = xbox_live_message_send_screen_load_game_invite;
 		break;
-	case _message_send_message:
+	case _online_message_kind_plain:
 		parameters.load = xbox_live_message_send_screen_load_message;
 		break;
 	}
@@ -161,7 +160,7 @@ void __stdcall online_message_decline_game_invite(void *message, long controller
 			*(unsigned __int64 *)&friend_record.sessionID = session_id;
 			selection.friend_record = friend_record;
 			selection.type = _target_player_friend;
-			online_game_invite_answer(controller_index, (s_online_game_invite *)&selection.friend_record,
+			online_game_invite_answer(controller_index, &selection.friend_record,
 				_game_invite_answer_no);
 		}
 		break;
@@ -172,7 +171,7 @@ void __stdcall online_message_decline_game_invite(void *message, long controller
 			*(unsigned __int64 *)&selection.friend_record.sessionID = session_id;
 			selection.friend_record.dwTitleID = invite->title_id;
 			selection.friend_record.gameinviteTime = *(FILETIME *)&invite->sent_time_low;
-			online_game_invite_answer(controller_index, (s_online_game_invite *)&selection.friend_record,
+			online_game_invite_answer(controller_index, &selection.friend_record,
 				_game_invite_answer_no);
 		}
 		else
@@ -183,7 +182,7 @@ void __stdcall online_message_decline_game_invite(void *message, long controller
 	}
 }
 
-/* The invitation uses the current session even when the selected player is outside the friends list. */
+/* The invitation requires a live party session with a listing ID, even for players outside the friends list. */
 // @retail 0x2390f8
 void online_player_send_game_invite(long controller_index)
 {
@@ -240,7 +239,7 @@ void online_friend_request_block(long controller_index)
 	online_friends_answer_request(controller_index, &friend_record, _friend_request_answer_block);
 }
 
-// Cancel an outgoing request by removing its pending entry from the friends list.
+// Cancel an outgoing request by removing the player from the friends list, even if already a friend.
 // @retail 0x23922e
 void online_friend_request_cancel(long controller_index)
 {
@@ -335,7 +334,7 @@ struct s_join_screen_view
 	bool should_join_friend;
 };
 
-/* A prompt interrupts the join until the user chooses what to do with the squad or dismisses a notice. */
+/* A squad choice pauses the join. A notice that joining is unavailable ends the attempt. */
 enum e_join_prompt
 {
 	_join_prompt_none,
@@ -547,7 +546,7 @@ void __stdcall online_message_join_invited_game(long controller_index, void *mes
 		selection.friend_record.gameinviteTime = *(FILETIME *)&invite->sent_time_low;
 		// Skip the existing-friend path below once the selection has been converted.
 		message = NULL;
-		online_game_invite_answer(controller_index, (s_online_game_invite *)&selection.friend_record,
+		online_game_invite_answer(controller_index, &selection.friend_record,
 			_game_invite_answer_yes);
 		selection.friend_record.dwFriendState = XONLINE_FRIENDSTATE_FLAG_ONLINE;
 		window_manager_set_target_player((s_target_player_selection *)&selection, _target_player_clan_forget);
@@ -613,8 +612,8 @@ void __stdcall clan_invite_block(long controller_index)
 	}
 }
 
-// Invite players only to an online multiplayer party with room and an open or invite-only lobby.
-// Matchmaking and matches prevent new invitations.
+// Check for an online multiplayer party with a free session slot and an open or invite-only lobby.
+// Ignore lower player limits. Show a dialog if invitations are unavailable.
 // @retail 0x239abe
 bool online_squad_can_form(long controller_index)
 {
@@ -717,7 +716,7 @@ bool __stdcall dialog_callback_remove_friend(long controller_index)
 	return true;
 }
 
-// Asks the user to confirm removal of the selected friend.
+// Asks the user to confirm removal of the selected friend, which also deletes the friend's plain messages.
 // @retail 0x239277
 void online_friend_prompt_removal(long controller_index)
 {
@@ -857,7 +856,7 @@ bool __stdcall dialog_callback_transfer_clan_leadership(long controller_index)
 	return true;
 }
 
-// NONE removes the selected player. Otherwise the requested rank cannot exceed the user's rank.
+// NONE removes the selected member or cancels a pending invitation. Otherwise the rank cannot exceed the user's.
 // @retail 0x2393ae
 void __stdcall clan_member_change_rank(long controller_index, long rank)
 {
@@ -905,7 +904,7 @@ void __stdcall clan_member_change_rank(long controller_index, long rank)
 			return;
 		}
 
-		// Only pending invitations bypass the permission and rank checks below.
+		// Pending invitations bypass the permission and current member rank checks.
 		player_slot_get_clan_roster_entry(controller_index, (s_player_clan_roster_entry *)&own_membership);
 		if (selected_xuid && selected_xuid->qwUserID)
 		{
@@ -939,7 +938,7 @@ void __stdcall clan_member_change_rank(long controller_index, long rank)
 			}
 			else if (rank <= own_rank)
 			{
-				// Handing over leadership needs confirmation before changing the rank.
+				// Giving a member leader rank needs confirmation before changing the rank.
 				if (rank == _clan_rank_leader)
 				{
 					dialog_choice_show(_window_channel_submenu, _dialog_transfer_clan_leadership,

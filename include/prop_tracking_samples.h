@@ -13,7 +13,7 @@ struct s_prop_motion_sample
 {
 	point3f sight_point;
 	point3f position;
-	byte unknown18[0xc];  /* Only s_actor_perception_origin supplies a facing here. */
+	byte unknown18[0xc];  /* Left untouched. Only s_actor_perception_origin supplies a facing here. */
 	union
 	{
 		s_location location;
@@ -34,14 +34,14 @@ struct s_actor_perception_origin
 {
 	point3f sight_point;
 	point3f position;
-	vector3f forward;  /* Facing copied by actor_sample_object_motion. */
+	vector3f object_forward;  /* Facing copied by actor_sample_object_motion. */
 	s_location location;
 	vector3f velocity;
 };
 CHECK_SIZE(s_actor_perception_origin, 0x38);
 CHECK_OFFSET(s_actor_perception_origin, sight_point, 0);
 CHECK_OFFSET(s_actor_perception_origin, position, 0xc);
-CHECK_OFFSET(s_actor_perception_origin, forward, 0x18);
+CHECK_OFFSET(s_actor_perception_origin, object_forward, 0x18);
 CHECK_OFFSET(s_actor_perception_origin, location.cluster_index, 0x28);
 CHECK_OFFSET(s_actor_perception_origin, velocity, 0x2c);
 

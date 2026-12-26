@@ -7,8 +7,9 @@
 #include "network_observer_voice.h"
 #include "party_and_match_sessions.h"
 
-// The active voice session determines which member the channel reaches. The result is the
-// number of bytes written. The voice packet writer needs at least 15 bytes of space.
+// The active voice session determines which member the channel reaches. Writing consumes
+// that member's queued entries and returns the byte count. Direct packets need at least
+// 15 bytes of space and relay packets need 17.
 // @retail 0x765c0
 long __stdcall network_observer_channel_write_voice(long channel_index, long capacity, byte *output)
 {

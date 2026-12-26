@@ -18,6 +18,7 @@
 #include <float.h>
 #include <new>
 #include "havok_tree_shape.h"
+#include "havok_tree_shape_key_queries.h"
 #include "havok_reference.h"
 #include "havok_swept_shape.h"
 #include "tag_shape_tree.h"
@@ -210,6 +211,7 @@ static __forceinline real plane_ray_fraction(vector3f const *normal, vector3f co
 // Tests a ray against the polygon, without regard to the radius. A hit must lie nearer than the fraction in
 // result, and replaces it. The plane comes from the first three vertices. Whether the point lies inside the
 // polygon is tested in two dimensions, without the axis that is largest in the normal.
+// A parallel ray can hit at its start even off the plane.
 // @retail 0x1edf50
 s_ray_test_hit c_vertex_shape::ray_test(const s_shape_ray *ray, s_shape_ray_result *result)
 {
@@ -282,7 +284,7 @@ void c_vertex_shape::get_bounds(const void *matrix, real expansion, void *output
 	c_transformed_point points[8];
 	for (long i = 0; i < vertex_count; i++)
 		points[i].transform(matrix, &vertices()[i]);
-	havok_compute_strided_point_bounds(points, vertex_count, sizeof(c_transformed_point), output);
+	havok_compute_strided_point_bounds(points, vertex_count, sizeof(c_transformed_point), (s_havok_point_array_bounds *)output);
 }
 
 // This unsupported query stops at a breakpoint.
@@ -464,14 +466,6 @@ struct s_query_bounds
  __m128 minimum, maximum;
 };
 
-/* The search tree of a shape. Each search adds the keys of the children that it finds to the list. */
-struct c_surface_query_library
-{
- void query_sphere(const __m128 *sphere, s_surface_key_array *keys);
- void query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys);
- void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);
-};
-
 #include "havok_bsp_shape_owner.h"
 
 c_havok_level_tree_shape *g_havok_bsp_shape_owner;
@@ -635,6 +629,7 @@ PRIVATE __forceinline void query_remap_keys(void const *owner, s_surface_key_arr
 // Finds the active children of the level that a box may touch. extent is half the size of the box. The key of
 // an instance (kind 2) is replaced by keys of its surfaces, at the end of the list. An instance with more
 // than 0x2000 surfaces stays whole, because a key has only 13 bits for the surface.
+// Filtering and replacement also affect keys already in the list.
 // @retail 0x1ee820
 void c_havok_level_tree_shape::query_box(const c_query_transform *matrix, const __m128 *extent,
  real tolerance, s_surface_key_array *keys)
@@ -668,7 +663,7 @@ void c_havok_level_tree_shape::query_box(const c_query_transform *matrix, const 
 }
 
 // Finds the children of the level that a sphere may touch. The fourth component of sphere is its radius.
-// The filter flag applies to the initial results. When expand_instances is set, instances with at most
+// Filtering and expansion also affect keys already in the list. When expand_instances is set, instances with at most
 // 0x2000 surfaces become individual surface keys. These keys always undergo the activity test.
 // @retail 0x1ee5b0
 void havok_bsp_query_sphere(c_havok_level_tree_shape *owner, const __m128 *sphere, bool expand_instances,
@@ -708,6 +703,7 @@ void havok_bsp_query_sphere(c_havok_level_tree_shape *owner, const __m128 *spher
 
 // Searches a world-axis-aligned box given by its corners. As in query_box, small enough instances are
 // searched separately in local coordinates, here with a fixed tolerance of 0.0001.
+// Filtering and replacement also affect keys already in the list.
 // @retail 0x1eea50
 void c_havok_level_tree_shape::query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys)
 {
@@ -753,16 +749,6 @@ void c_havok_level_tree_shape::query_sphere(const __m128 *sphere, s_surface_key_
 {
  havok_bsp_query_sphere(this, sphere, true, true, keys);
 }
-
-struct s_physics_node_matrices
-{
- byte unknown00[8];
- transform4x3f root_matrix;
- byte unknown3c[0x48 - 0x3c];
- short *physics_model_data;
- byte unknown4c[4];
- transform4x3f *bone_transforms;
-};
 
 /* Scenery uses c_query_transform to copy the axes of the placement in child_transform.h. */
 struct c_child_transform : c_havok_reference_counted

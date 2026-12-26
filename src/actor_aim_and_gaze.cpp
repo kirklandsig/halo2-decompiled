@@ -229,7 +229,8 @@ static inline s_actor_looking_view *actor_looking_get(long actor_index)
 	return (s_actor_looking_view *)g_actors->data + (actor_index & k_record_pool_index_mask);
 }
 
-// Tells whether the actor aims at its current target, named either as the target or by its prop.
+// Tells whether the actor is aiming and its aim request names the target or its prop.
+// Neither test requires a current target.
 // @retail 0x298b60
 bool actor_is_aiming_at_target(long actor_index)
 {
@@ -244,7 +245,7 @@ bool actor_is_aiming_at_target(long actor_index)
 	return result;
 }
 
-// Only the default gaze can inherit the weapon target. An explicit look has its own target.
+// Default gaze uses the aim test from alert state 3 onward. An explicit look checks its own request.
 // @retail 0x298bc0
 bool actor_is_looking_at_target(long actor_index)
 {
@@ -642,7 +643,7 @@ CHECK_OFFSET(s_actor_direction_specification, vector, 4);
 #define ACTOR_DIRECTION(actor, field) ((s_actor_direction_specification *)&(actor)->field##_direction_type)
 
 // Resolve a path, direction or target to a unit vector. For a point target, return its position too
-// when both outputs are supplied. A failed request leaves the point outputs alone.
+// when both outputs are supplied. Failed requests and directions without a point leave both point outputs alone.
 // @retail 0x2967b0
 bool actor_resolve_direction(long actor_index, s_actor_direction_specification *specification,
 	bool aiming, vector3f *direction, bool *has_target_point, point3f *aim_position)
@@ -677,7 +678,7 @@ bool actor_resolve_direction(long actor_index, s_actor_direction_specification *
 	}
 
 	case _actor_direction_target:
-		// For a recent sighting, aim at the root marker or torso and look at the eyes or sight point.
+		// For a recent sighting, aim at a target marker on the root object or the torso and look at the eyes or sight point.
 		if (actor->prop_ref_index == NONE)
 			goto done;
 		reference = prop_ref_get(actor->prop_ref_index);
@@ -793,7 +794,7 @@ bool actor_resolve_direction(long actor_index, s_actor_direction_specification *
 	}
 
 aim_at_point:
-	// Fall back to a straight line from the weapon origin if the barrel has no solution.
+	// Fall back to a straight line from the aim origin if the barrel aim call fails.
 	if (aiming)
 	{
 		weapon_index = actor_find_active_weapon(actor_index);
@@ -899,7 +900,7 @@ static bool const initialize_actor_look_limits =
 
 // Samples around the facing, current aim or idle aim. Vehicle steering scales the character
 // limits and the bounds around the idle aim to 60 percent; the range around the current aim is unchanged.
-// On failure the actor faces forward and the function returns false.
+// On failure the function supplies the actor's forward vector and returns false.
 // @retail 0x297660
 PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direction, bool use_character_bounds,
 	s_actor_direction_specification *specification)
@@ -1138,7 +1139,7 @@ PRIVATE bool actor_update_idle_direction(long actor_index, bool looking, bool us
 	return true;
 }
 
-// Chooses aim and gaze for the unit. Cover, firing, an eligible override and the aiming mode take
+// Chooses aim and gaze for the unit. For aim, cover, firing, an eligible override and the aiming mode take
 // precedence in that order. An out-of-cone aim normally falls back to reference_vector. While peeking,
 // the actor keeps a requested aim in modes 2 to 4 and can ask to leave the pose instead.
 // @retail 0x298370

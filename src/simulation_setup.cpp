@@ -25,8 +25,8 @@ void simulation_dispose(void)
 	}
 }
 
-// The network owns the world, watcher and definition registry. Keep the indirect stores through
-// the globals' addresses. The registry address is held in a long.
+// The network owns the world, watcher and definition registry. The globals are read and written
+// through their addresses to match the original's code. The registry address is held in a long.
 // @retail 0x67e30
 void simulation_initialize(void)
 {
@@ -35,7 +35,7 @@ void simulation_initialize(void)
 	*(s_simulation_world_owner **)&g_simulation_session_tracker = (s_simulation_world_owner *)&g_network_runtime_objects.watcher;
 	s_simulation_definition_registry *registry = *(s_simulation_definition_registry *const *)&g_simulation_definition_registry;
 
-	// Leave both counts unset until every definition has a slot.
+	// Both counts stay unset until every definition has a slot.
 	registry->entity_count = NONE;
 	memset(registry->entities, 0, sizeof(registry->entities));
 	registry->event_count = NONE;

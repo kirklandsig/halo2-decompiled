@@ -133,7 +133,7 @@ void actor_flight_turn_toward(long actor_index, long object_index, vector3f cons
 #undef FLIGHT_FIELD
 
 // Prefer the goal's facing, then the movement aim, then the caller's fallback.
-// If the chosen direction has no usable horizontal heading, keep the actor's facing.
+// If the chosen direction has no usable horizontal heading, turn toward the actor's facing.
 // @retail 0x29b990
 void actor_flight_choose_facing(long actor_index, long object_index, vector3f const *current_facing,
 	vector3f const *fallback_direction, vector3f *facing_out)

@@ -12,12 +12,11 @@
 #include "impacts.h"
 
 #define MAXIMUM_IMPACTS 0x20
-#define k_datum_index_mask 0xffff
 #define k_rigid_body_can_record_impacts_flag 1
 
 static inline s_impact *havok_impact_get(long impact_index)
 {
-	return &((s_impact *)g_impacts->data)[impact_index & k_datum_index_mask];
+	return &((s_impact *)g_impacts->data)[impact_index & k_record_pool_index_mask];
 }
 
 static inline long havok_component_impact_count(s_havok_component const *component)
@@ -47,8 +46,8 @@ long havok_component_impact_find(s_havok_component *component, s_impact_data con
 
 // A specified body must allow impacts. NONE skips that test.
 // A full component list drops the last qualifying entry in list order, which can differ from
-// distance order. If only the global pool is full, try the last slot in the distance ranking.
-// In either case the old impact must be farther away than the supplied squared-distance limit.
+// priority order. If only the global pool is full, try the last slot in the priority ranking.
+// The old impact's priority must exceed the limit. Playing sounds or effects raise its priority.
 // @retail 0x1d5500
 bool havok_component_impact_make_room(long rigid_body_index, s_havok_component *component, real maximum_camera_distance_squared)
 {

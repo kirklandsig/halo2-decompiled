@@ -158,7 +158,7 @@ void animation_sample_position_key(s_animation_motion_data *clip, vector3f *posi
 {
 	s_animation_data_sizes *sizes;
 
-	*position_out = *(vector3f *)g_real_math_origin3d;
+	position_out->xyz = *g_real_math_origin3d;
 	*delta_out = *g_real_math_zero_vector3d;
 	sizes = clip->sizes;
 	if (sizes->position_data_size != 0)
@@ -242,7 +242,7 @@ void sound_permutation_history_dispose(void)
 	g_sound_permutation_history = NULL;
 }
 
-// Forgets the permutations that were played, the last choices and the sound timers, for a new map.
+// Forgets the permutations that were tried, the last choices and the sound timers, for a new map.
 // @retail 0x20af90
 void sound_permutation_history_reset(void)
 {

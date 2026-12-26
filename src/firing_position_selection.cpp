@@ -34,6 +34,7 @@ short g_firing_position_candidate_count;
 // Ranks candidates within maximum_distance by path or direct flight. If neither a positive score
 // nor a random fallback yields a winner, the result is g_firing_position_none.
 // On success reported_owner gets the other actor claiming the position, or NONE.
+// An empty list or random fallback clears the actor's position history.
 // @retail 0x260670
 s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_firing_position_request *request,
 	s_firing_position_candidate_view *entries_argument, short count, s_firing_position_candidate_view *reported_entry,
@@ -244,7 +245,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		bool can_stop = true;
 
 		// Called without a candidate, a rule adds the most it could give to remaining_score_bonus, or
-		// returns false if the search must rate every candidate.
+		// returns false if the search must rate every valid candidate.
 		context->remaining_score_bonus = 0.0f;
 		firing_position_post_evaluator *evaluator = g_firing_position_post_evaluator_table;
 		while (can_stop && evaluator->proc)
@@ -298,7 +299,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	if (!request->uses_flight_paths)
 		return result;
 
-	// The route search starts with the flight points already tested while choosing this position.
+	// The route search starts with the flight points collected during selection, including untested ones.
 	s_path_source source;
 	actor_initialize_path_source(actor_index, &source);
 	path_search_initialize((s_path_search_state *)scratch, NULL, NULL, &source, 0);

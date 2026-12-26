@@ -29,8 +29,9 @@ extern byte g_visible_geometry_force_unbounded, g_visible_geometry_force_empty_b
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
 // Adds a model section, cluster or geometry instance and returns its entry index or NONE.
+// Unavailable geometry can still leave a group and material recorded.
 // @retail 0x2cbf0
-short visible_geometry_add(long section_index, dword flags, long tag, dword transform_table_handle, long node_count,
+short visible_geometry_add(long section_index, dword flags, long tag, dword transform_table_handle, long matrix_count,
 	short instance_or_lightmap, long region_index, s_shader_input_context *object, short cluster_mask_or_position, byte opacity,
 	void *instance_transform, long override_material_index, real projected_diameter, long group, long group_type,
 	bool has_unbounded_bounds, bool has_empty_bounds, bool is_camouflage_pass, real camouflage_strength,
@@ -49,7 +50,7 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		entry->tag = tag;
 		entry->transform_table_handle = transform_table_handle;
 		entry->render_flags = (entry->render_flags & k_visible_entry_lightmap_kind_mask) | (flags & k_visible_entry_flags_mask) |
-			(((dword)node_count & k_visible_entry_node_count_mask) << k_visible_entry_node_count_shift);
+			(((dword)matrix_count & k_visible_entry_node_count_mask) << k_visible_entry_node_count_shift);
 		VISIBLE_ENTRY_OBJECT(entry) = object;
 		VISIBLE_ENTRY_OPACITY(entry) = opacity;
 		VISIBLE_ENTRY_TRANSFORM(entry) = (transform4x3f const *)instance_transform;
@@ -96,7 +97,7 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 					&g_render_view_storage.projection.camera, radius, (box2f *)group_entry->projected_rectangle);
 		}
 
-		// Objects and instances supply an index into the query's cluster masks. A cluster supplies
+		// Objects and instances supply an index into the query's cluster masks or NONE. A cluster supplies
 		// its own position in the list of visible clusters.
 		VISIBLE_ENTRY_CLUSTER_MASK(entry) = cluster_mask_or_position;
 		// When the override table fills, later entries keep their own material.
@@ -165,7 +166,7 @@ short visible_geometry_add(long section_index, dword flags, long tag, dword tran
 		{
 			if (g_material_records_storage.positions.state->mode == _visibility_query_camera)
 				++g_material_records_storage.positions.previous;
-			// Without room for the bits of the subparts, all parts count as visible.
+			// Without subparts, all parts count as visible. A full pool reuses its first words.
 			if (entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit))
 			{
 				section = (s_geometry_part_summary *)visible_geometry_get_section_info(

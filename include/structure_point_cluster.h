@@ -3,6 +3,8 @@
 #ifndef STRUCTURE_POINT_CLUSTER_H
 #define STRUCTURE_POINT_CLUSTER_H
 
+#define k_cluster_probe_height 0.1f
+
 struct s_structure_bsp_tag;
 union point3f;
 

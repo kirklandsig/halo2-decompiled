@@ -41,7 +41,7 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 PRIVATE __forceinline real actor_suppression_target_distance(s_prop_node_view *node, s_prop_view_fields *view)
 {
 	s_prop_state_view *state = prop_node_state(node);
-	return path_point_distance(&state->location, &view->last_seen_position);
+	return path_point_distance(&state->path_position, &view->last_seen_position);
 }
 
 // Gives priority 1 when line of sight is blocked near the target and its recorded
@@ -57,7 +57,7 @@ short __stdcall actor_behavior_suppress_priority(long actor_index)
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
-		if (view && view->visibility_rating == _sight_blocked_near_target &&
+		if (view && view->visibility == _sight_blocked_near_target &&
 			actor_suppression_target_distance(node, view) < k_maximum_suppression_start_distance)
 		{
 			result = k_actor_priority_minimum;
@@ -66,7 +66,7 @@ short __stdcall actor_behavior_suppress_priority(long actor_index)
 	return result;
 }
 
-// Aim at sight height above the last seen position. The callout uses the general search grace
+// Clear the movement goal and aim at sight height above the last seen position. The callout uses the general search grace
 // maximum plus up to two seconds, drawn before the suppression grace period so the random
 // sequence stays in order, as in the original.
 // @retail 0x1b79d0
@@ -104,7 +104,7 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 // Losing the target reference or search settings ends fire immediately. After the grace period,
 // require a tracking view and compare the object's actual world position with the last sighting.
 // @retail 0x1b7b90
-short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	// With inlining off, spell out the pool lookups to avoid calls to the accessors.
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));

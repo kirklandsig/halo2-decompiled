@@ -152,13 +152,13 @@ enum
 
 	_flocking_property_spacing = 0,  /* the distance to the nearest particle that it aims at */
 	_flocking_property_spacing_strength = 1,
-	_flocking_property_attraction_radius = 2,  /* the pull equals the given strength here and keeps growing beyond it */
+	_flocking_property_attraction_radius = 2,  /* the pull is about the given strength here and keeps growing beyond it */
 	_flocking_property_attraction_strength = 3,
 	_flocking_property_alignment_strength = 4,  /* how much it turns to the heading of the nearest particle */
 	_flocking_property_look_ahead_distance = 5,
 	_flocking_property_minimum_speed = 6,
 	_flocking_property_maximum_speed = 7,
-	_flocking_property_maximum_change = 8,  /* of the velocity in a step */
+	_flocking_property_maximum_change = 8,  /* of the velocity before blending and limiting the speed */
 
 	_wind_property_strength = 0,
 	_wind_property_time_offset = 1,  /* steps */
@@ -228,9 +228,6 @@ real device_tick_length(); /* the length of a game tick in seconds, from src/dev
 /* A field of a particle, by its offset to match the original's code */
 #define PARTICLE_FIELD(type, particle, field) (*(type *)((byte *)(particle) + offsetof(s_particle_datum, field)))
 
-/* A curve that swings around its middle by varying amounts */
-enum { k_wind_gust_curve = 10 };
-
 // Lets the wind of the cluster push the particles and change their spin, in gusts to and fro. The spin changes even
 // without wind. Dead and resting particles are skipped.
 // @retail 0x2ba100
@@ -243,7 +240,7 @@ void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_sy
 	cache.system = 0;
 	cache.location = 0;
 	cache.particle = 0;
-	real values[3] = { 0.0f, 0.0f, 0.0f };
+	real values[k_wind_property_count] = { 0.0f, 0.0f, 0.0f };
 	dword remaining = definition->constant_mask;
 	if (system)
 	{
@@ -253,7 +250,7 @@ void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_sy
 	dword requested = definition->input_mask & k_particle_inputs_shared;
 	particle_evaluate_inputs(requested, cache.system, cache.location, cache.particle, cache.values);
 	cache.mask |= requested;
-	for (dword i = 0; i < 3 && remaining; ++i)
+	for (dword i = 0; i < k_wind_property_count && remaining; ++i)
 	{
 		dword bit = 1 << i;
 		if (remaining & bit)
@@ -277,7 +274,7 @@ void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_sy
 			requested = definition->input_mask & k_particle_inputs_of_particle;
 			particle_evaluate_inputs(requested & ~cache.mask, cache.system, cache.location, cache.particle, cache.values);
 			cache.mask |= requested;
-			for (dword j = 0; j < 3; ++j)
+			for (dword j = 0; j < k_wind_property_count; ++j)
 			{
 				if (!(definition->constant_mask & (1 << j)))
 					values[j] = particle_evaluate_scalar_property(&properties[j].property, cache.values);
@@ -289,7 +286,7 @@ void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_sy
 			vector3f wind;
 			level_wind_sample_cell(weather_index, particle->position.n, 8, &wind);
 			real time = (real)game_time_clock_tick_count() * device_tick_length();
-			real phase = curve_evaluate_periodic(k_wind_gust_curve, time + values[_wind_property_time_offset] * step_seconds);
+			real phase = curve_evaluate_periodic(_periodic_curve_noise_smooth, time + values[_wind_property_time_offset] * step_seconds);
 			real amount = (phase - 0.5f) * step_seconds;
 			PARTICLE_FIELD(real, particle, rotation_rate) += amount * values[_wind_property_spin_strength];
 			real wind_i = wind.i;
@@ -474,7 +471,7 @@ PRIVATE void particle_apply_gravity_and_drag(s_particle_motion_rule const *defin
 	cache.system = 0;
 	cache.location = 0;
 	cache.particle = 0;
-	real values[3] = { 0.0f, 0.0f, 0.0f };
+	real values[k_gravity_property_count] = { 0.0f, 0.0f, 0.0f };
 	dword remaining = definition->constant_mask;
 	if (system)
 	{
@@ -484,7 +481,7 @@ PRIVATE void particle_apply_gravity_and_drag(s_particle_motion_rule const *defin
 	dword requested = definition->input_mask & k_particle_inputs_shared;
 	particle_evaluate_inputs(requested, cache.system, cache.location, cache.particle, cache.values);
 	cache.mask |= requested;
-	for (dword i = 0; i < 3 && remaining; ++i)
+	for (dword i = 0; i < k_gravity_property_count && remaining; ++i)
 	{
 		dword bit = 1 << i;
 		if (remaining & bit)
@@ -508,7 +505,7 @@ PRIVATE void particle_apply_gravity_and_drag(s_particle_motion_rule const *defin
 			requested = definition->input_mask & k_particle_inputs_of_particle;
 			particle_evaluate_inputs(requested & ~cache.mask, cache.system, cache.location, cache.particle, cache.values);
 			cache.mask |= requested;
-			for (dword j = 0; j < 3; ++j)
+			for (dword j = 0; j < k_gravity_property_count; ++j)
 			{
 				if (!(definition->constant_mask & (1 << j)))
 					values[j] = particle_evaluate_scalar_property(&properties[j].property, cache.values);
@@ -550,7 +547,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 	cache.location = 0;
 	cache.particle = 0;
 	/* Only constant properties are evaluated, so the others stay zero. */
-	real values[2] = { 0.0f, 0.0f };
+	real values[k_collision_property_count] = { 0.0f, 0.0f };
 	dword remaining = definition->constant_mask;
 	if (system)
 	{
@@ -560,7 +557,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 	dword requested = definition->input_mask & k_particle_inputs_shared;
 	particle_evaluate_inputs(requested, cache.system, cache.location, cache.particle, cache.values);
 	cache.mask |= requested;
-	for (dword i = 0; i < 2 && remaining; ++i)
+	for (dword i = 0; i < k_collision_property_count && remaining; ++i)
 	{
 		dword bit = 1 << i;
 		if (remaining & bit)
@@ -641,7 +638,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 				if (g_particle_collision_sweep_fraction >
 					*(real const *)((byte const *)&collision + (long)offsetof(s_collision_test_result, t)))
 				{
-					for (dword j = 0; j < 2 && remaining; ++j)
+					for (dword j = 0; j < k_collision_property_count && remaining; ++j)
 					{
 						dword bit = 1 << j;
 						if (remaining & bit)
@@ -677,7 +674,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 					particle->velocity.j = tangent.j * keep - perpendicular.j * values[_collision_property_bounce];
 					particle->velocity.k = tangent.k * keep - perpendicular.k * values[_collision_property_bounce];
 					particle->rotation_rate *= keep;
-					// The effect, once for each time that it lands. A system that is only seen on first person weapons has none.
+					// The effect, once until a sweep misses. A system that is only seen on first person weapons has none.
 					if (!(particle->flags & k_particle_touches_surface_flag))
 					{
 						if (system->particle_system_lookup_source_block()->location_mode != _effect_location_first_person &&

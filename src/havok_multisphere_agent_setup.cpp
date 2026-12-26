@@ -6,8 +6,6 @@
 #include "havok_multisphere_dispatch.h"
 #include "havok_growable_array.h"
 
-#define k_havok_array_capacity_mask 0x7fffffff
-
 // @retail 0x2e8a40
 c_havok_multisphere_agent::c_havok_multisphere_agent(s_havok_child_query_body const *multisphere_body, s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *manager) : c_havok_agent_base(manager)
 {

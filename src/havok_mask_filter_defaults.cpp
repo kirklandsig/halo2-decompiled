@@ -4,16 +4,16 @@
 #include <new>
 #include "havok_growable_array.h"
 #include "havok_mask_filter_defaults.h"
+#include "havok_mask_filter_callbacks.h"
 #include "havok_default_construction.h"
 #include "havok_memory_copy.h"
-#include "havok_mask_filter_description.h"
 
 static const unsigned long g_havok_default_collision_mask_table[k_collision_group_count] =
 {
 	k_all_collision_groups_mask
 };
 
-class c_havok_default_pair_settings : public s_havok_mask_filter_description
+class c_havok_default_pair_settings : public s_havok_mask_filter_settings
 {
 public:
 	c_havok_default_pair_settings()

@@ -67,6 +67,7 @@ static bool vectors_closely_aligned(vector3f const *velocity, vector3f const *di
 
 // Fly forward when the actor can make the turn. Hover to aim or to approach a tight waypoint.
 // Reaching a waypoint leaves the throttle at zero for this pass.
+// Only forward flight clears is_blocked_out. Hovering leaves it unchanged.
 // @retail 0x29bab0
 void __stdcall actor_update_flight_movement(long actor_index, long object_index, vector3f const *path_offset,
 	vector3f *facing_out, short *movement_axis_out, vector3f *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)
@@ -123,9 +124,9 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 			vector3f target;
 			vector3f_add((vector3f const *)&position, path_offset, &target);
 			vector2f planar_direction = *(vector2f const *)path_offset;
-			real planar_distance = normalize2d((point2f *)&planar_direction);
+			real planar_distance = normalize2d(&planar_direction.xy);
 			vector2f planar_forward = *(vector2f const *)forward;
-			normalize2d((point2f *)&planar_forward);
+			normalize2d(&planar_forward.xy);
 			real left_x = 0.0f - planar_forward.j;
 			real half_slowdown_radius = settings->slowdown_radius;
 			half_slowdown_radius *= 0.5;
@@ -275,7 +276,7 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 				// Hovering can use all three axes. Forward flight adds vertical throttle near the waypoint.
 				real speed_scale = settings->maximum_throttle;
 				vector2f planar_heading = *(vector2f const *)&desired_facing;
-				normalize2d((point2f *)&planar_heading);
+				normalize2d(&planar_heading.xy);
 				speed_scale *= actor_get_path_speed_scale(actor_index, object_index, (point2f const *)&position,
 					&planar_direction, &planar_heading, &planar_forward, NULL, distance,
 					steering_mode != _flight_steering_forward);

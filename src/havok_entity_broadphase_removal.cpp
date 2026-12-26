@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // The broad phase reports which overlaps end when an entity leaves the world.
 // A movable entity sends these pairs to its island. For a fixed entity, a temporary callback
-// skips fixed partners and queues each removal on the other body's island.
+// skips fixed partners and queues body pair removals on the other body's island.
 
 #include "placed_query_shape.h"
 #include "pair_island_recorder.h"
@@ -20,6 +20,7 @@ public:
 	void havok_island_update_pairs(s_havok_stack_pair_entry *added, long added_count, s_havok_stack_pair_entry *removed, long removed_count);
 };
 
+// The removal queue follows the additions in s_havok_island_pair_queue.
 struct s_havok_island_pending_removals
 {
 	char unknown0[0x8c];

@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Each new contact updates a nearby point or gets its own ID. When a fifth point arrives,
+// Each new contact updates a nearby point or asks the owner for an ID. When a fifth point is accepted,
 // the manifold keeps a spread of points across the contact area and returns unused IDs.
 
 #include "havok_shape_type_names.h"
@@ -34,7 +34,7 @@ inline __m128 havok_manifold_cross3(__m128 const &first, __m128 const &second)
 
 // Selects the point farthest from the first entry and then the point farthest from that one.
 // Next it picks the point farthest from their line and then the point farthest from that choice.
-// Coincident or collinear points can leave fewer than four selections.
+// Coincident or collinear points can leave fewer than four selections. Returns discarded IDs to the owner.
 // @retail 0x302a10
 int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **points, void *body_a, void *body_b, c_havok_manifold_contact_owner *owner)
 {

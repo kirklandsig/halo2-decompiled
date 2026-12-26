@@ -71,9 +71,9 @@ struct s_con_source
 	byte look_sensitivity;
 };
 
-struct s_result_short_name
+struct s_result_gamertag
 {
-	dword words[sizeof(((s_player_profile *)0)->short_name) / sizeof(dword)];
+	dword words[sizeof(((s_player_profile *)0)->gamertag) / sizeof(dword)];
 };
 
 struct s_result_campaign_levels
@@ -125,13 +125,14 @@ struct s_pgd_source
 	short score;
 };
 
+// The upload copies these blocks of s_player_profile whole, including the 16-byte gamertag.
 struct s_ppr_source
 {
 	byte unknown00[8];
-	s_result_name display_name;
-	s_result_short_name short_name;
+	s_result_name name;
+	s_result_gamertag gamertag;
 	byte unknown58[0xec - 0x58];
-	s_result_campaign_levels levels_by_difficulty;
+	s_result_campaign_levels furthest_levels;
 	s_con_source controller_settings;
 	byte unknown104[0x118 - 0x104];
 	s_pap_source appearance;
@@ -208,7 +209,7 @@ struct s_packed_pcn
 	byte highest_level;
 	byte has_reached_betrayal_limit;
 	byte playlist_access_level;
-	long playlist_slot;
+	long hopper_index;
 	short adjusted_skill_level;
 	short hopper_skill_level;
 	long matchmaking_rating;
@@ -231,9 +232,9 @@ struct s_packed_pgd
 struct s_packed_ppr
 {
 	dword begin;
-	s_result_name display_name;
-	s_result_short_name short_name;
-	s_result_campaign_levels levels_by_difficulty;
+	s_result_name name;
+	s_result_gamertag gamertag;
+	s_result_campaign_levels furthest_levels;
 	s_packed_con controller_settings;
 	s_packed_pap appearance;
 	dword end;
@@ -260,7 +261,7 @@ CHECK_OFFSET(s_pcn_source, playlist_access_level, offsetof(s_player_properties, 
 CHECK_SIZE(s_pgd_source, sizeof(s_game_results_player_view));
 CHECK_SIZE(s_ppr_source, sizeof(s_player_profile));
 CHECK_OFFSET(s_ppr_source, controller_settings, offsetof(s_player_profile, type_flags));
-CHECK_SIZE(s_packed_clc, 0x33b);
+CHECK_SIZE(s_packed_clc, (int)k_packed_level_result_size);
 
 /* The next two make empty records, as packed_con_write and packed_pap_write do without a source. */
 static inline void packed_con_clear(s_packed_con *packed)
@@ -351,7 +352,7 @@ void packed_pcn_write(s_pcn_source const *source, s_packed_pcn *packed)
 	packed->highest_level = source->highest_level;
 	packed->has_reached_betrayal_limit = source->has_reached_betrayal_limit;
 	packed->playlist_access_level = source->playlist_access_level;
-	packed->playlist_slot = source->rated_playlist_index;
+	packed->hopper_index = source->rated_playlist_index;
 	packed->adjusted_skill_level = source->adjusted_skill_level;
 	packed->hopper_skill_level = source->hopper_skill_level;
 	packed->matchmaking_rating = source->matchmaking_rating;
@@ -385,9 +386,9 @@ void packed_ppr_write(s_ppr_source const *source, s_packed_ppr *packed)
 	}
 	else
 	{
-		packed->display_name = source->display_name;
-		packed->short_name = source->short_name;
-		packed->levels_by_difficulty = source->levels_by_difficulty;
+		packed->name = source->name;
+		packed->gamertag = source->gamertag;
+		packed->furthest_levels = source->furthest_levels;
 		packed_con_write(&source->controller_settings, &packed->controller_settings);
 		packed_pap_write(&source->appearance, &packed->appearance);
 	}
@@ -601,9 +602,8 @@ void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 		{
 			packed->entries[i].damage_categories[j].category_flag =
 				source->entries[i].damage_categories[j].category_flag;
-			/* Passes 45 instead of k_results_category_statistics (7) to match the original's code. The source has
-			   seven shorts and the destination has sixteen, so each copy reads into the following data and overlaps
-			   the next category's output. */
+			/* As in the original, the game copies 45 shorts from a row of seven into space for sixteen.
+			   The last copy reads 38 shorts from the player pairs. */
 			packed_shorts_write(&packed->entries[i].damage_categories[j].count,
 				packed->entries[i].damage_categories[j].statistics,
 				source->entries[i].damage_categories[j].statistics, k_packed_damage_category_copy_count);
@@ -653,14 +653,15 @@ struct s_grs_mac_source
 	byte unknown0a;
 };
 
-// The upload starts at g_game_results.valid, after the recording state and event cursor.
+// Like s_match_player_rating_collection, the upload starts at g_game_results.valid.
+// The packer also needs the rules, events and machine addresses.
 struct s_grs_source
 {
 	byte valid;
 	byte final;
 	byte is_incomplete;
 	byte unknown0003;
-	long playlist_slot;
+	long hopper_index;
 	s_result_hopper_names hopper_names;
 	byte is_party_limited;
 	byte hopper_has_teams;
@@ -719,7 +720,7 @@ struct s_packed_grs
 	dword begin;
 	long version;
 	long build_number;
-	long playlist_slot;
+	long hopper_index;
 	s_result_hopper_names hopper_names;
 	byte is_party_limited;
 	byte hopper_has_teams;
@@ -758,7 +759,7 @@ CHECK_OFFSET(s_grs_source, events, offsetof(s_game_results, samples) - offsetof(
 CHECK_OFFSET(s_grs_source, machines, offsetof(s_game_results, addresses) - offsetof(s_game_results, valid));
 CHECK_SIZE(s_packed_grs, k_packed_grs_size);
 
-// Unwritten bytes, including spare statistic slots, retain the fill pattern.
+// Spare player and team statistic slots retain the fill pattern. Damage category copies overwrite some spare slots.
 // @retail 0x1c59a0
 void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 {
@@ -773,7 +774,7 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 	packed->end_time = source->end_time;
 
 	// Copy the playlist names and the restrictions that applied to the party.
-	packed->playlist_slot = source->playlist_slot;
+	packed->hopper_index = source->hopper_index;
 	index = 0;
 	do
 	{

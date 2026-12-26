@@ -11,7 +11,7 @@
 #include "new_hud_state_and_layouts.h"
 
 // The first pass counts icons with the required sequences. The border uses that count even
-// if the second pass cannot find a bitmap. Only icons actually drawn advance to the next position.
+// if the second pass cannot find a bitmap. Each icon sent to the renderer takes a position.
 // @retail 0x24ecae
 long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_icon_placement const *placement,
 	real pointer_height)
@@ -39,7 +39,7 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 	if (count != 0 && count <= k_hud_marker_icon_capacity)
 	{
 		point2f center = placement->position;
-		long drawn = 0;
+		long submitted = 0;
 		// Half the diagonal clears the pointer at any angle.
 		if (placement->is_at_edge)
 			pointer_height = (real)(sqrt(k_marker_icon_half_diagonal_squared) * placement->scale + pointer_height);
@@ -109,7 +109,7 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 				point2f origin;
 				if (!placement->is_at_edge && count != 1)
 				{
-					real side = drawn != 0 ? 0.5f : -0.5f;
+					real side = submitted != 0 ? 0.5f : -0.5f;
 					origin.x = placement->scale * side * k_marker_icon_size + center.x;
 					origin.y = center.y;
 				}
@@ -148,7 +148,7 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 				new_hud_set_colored_player(list->items[index].player_index);
 				interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)&bounds,
 					kind->bitmap_index, bitmap_index, kind->shader_index);
-				++drawn;
+				++submitted;
 			}
 		}
 	}

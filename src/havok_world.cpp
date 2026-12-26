@@ -87,7 +87,7 @@ struct s_world_query_view
 // The bounds search tests each body against the world's fixed body. A match wakes the owning
 // object. Returning 1 keeps the full search range for the remaining bodies.
 // @retail 0x1c5690
-real c_world_contact_update::evaluate(void const *body, void const *query)
+real c_world_contact_update::evaluate(void const *body, void const *ray_index)
 {
 	s_contact_body_view const *root = body ? (s_contact_body_view const *)((byte const *)body - 0x10) : NULL;
 	c_world_query_filter *filter = (c_world_query_filter *)(((s_world_query_view *)g_physics_simulation_world)->filter + 8);
@@ -238,7 +238,7 @@ void havok_release_simulation_resources(void)
 	impacts_dispose();
 }
 
-// Each rigid body points to the simulation island that records cluster changes.
+// Each rigid body in the world points to the simulation island that records cluster changes.
 struct s_havok_island_cluster_state
 {
 	byte unknown00[0xa8];
@@ -318,7 +318,7 @@ void havok_object_count(long object_index)
 	}
 }
 
-// When a cluster becomes active, each newly active object sets bit 0 on its bodies' islands.
+// When the cluster check activates an object, it sets bit 0 on its bodies' islands.
 // The first change on an island each tick clears the previous tick's flags.
 // @retail 0x1c4fc0
 void havok_component_mark_islands_cluster_entered(long component_index)
@@ -346,7 +346,7 @@ void havok_component_mark_islands_cluster_entered(long component_index)
 	}
 }
 
-// An object leaving the active clusters sets bit 1. An island can record both changes in one tick.
+// An object deactivated by the cluster check sets bit 1. An island can record both changes in one tick.
 // @retail 0x1c5040
 void havok_component_mark_islands_cluster_exited(long component_index)
 {
@@ -586,6 +586,7 @@ void havok_bsp_remove_body(void)
 
 // An object needs a root in a cluster and must be clear of the deletion flag (0x10).
 // Eligible objects count toward the limit even while component creation is disabled.
+// Detach any existing component first.
 // @retail 0x1c35f0
 void __stdcall havok_object_attach(long object_index)
 {
@@ -678,7 +679,7 @@ void __stdcall havok_object_rebuild_component(long object_index, dword flags)
 	}
 }
 
-// Activation rebuilds a component that was created while its object was inactive.
+// Activation rebuilds a component last built while its object was inactive.
 // @retail 0x1c3850
 void havok_object_on_activation(long object_index)
 {
@@ -764,6 +765,7 @@ void havok_deactivate_sleeping_islands(void)
 	}
 }
 
+// The caller must first dispose of the old components.
 // Clear every old index before assigning new components. Once the bodies are in place,
 // put resting islands to sleep and record the tick for the collision damage check.
 // @retail 0x1c2a10
@@ -835,7 +837,7 @@ struct s_physics_object_flags_view
 	long controlling_player_index;
 };
 
-/* The globals tag supplies the optional effect played at the position of an evicted object. */
+/* The globals tag supplies the optional effect played at the center of an evicted object's bounds. */
 struct s_physics_effect_globals
 {
 	byte unknown0[4];
@@ -1266,7 +1268,7 @@ PRIVATE __forceinline hkBool contact_metadata_flag(s_shape_material const *mater
  return result;
 }
 
-// Material flag bit 0 excludes a convex child from contact with the fixed BSP body.
+// When the first body's root is the fixed BSP body, material flag bit 0 excludes the second body's convex child.
 // A key of NONE selects the second body's own shape. All other decisions use the
 // collision group keys of the two root bodies.
 // @retail 0x1c32d0
@@ -1338,12 +1340,13 @@ PRIVATE inline void contact_motion_vector(vector3f *out, hkVector4 const *value)
  contact_vector_set(out, (*value)(0), (*value)(1), (*value)(2));
 }
 
-// Both the hit object and its root need components. A node on the root can select one body.
+// Both the hit object and its root need components. The push is a change in velocity.
+// A node on the root can select one body.
 // Otherwise the loop visits every body. It skips fixed and keyframed bodies in either case.
 // Only a hit that reaches the main body returns true and supplies the owner and both velocities.
 // @retail 0x1c4c50
 bool __stdcall havok_object_apply_impulse(long object_index, long node_index, point3f const *point,
- vector3f const *impulse, vector3f const *spin,
+ vector3f const *velocity_change, vector3f const *spin,
  long *result_object, vector3f *linear, vector3f *angular)
 {
  s_velocity_object_header *headers = (s_velocity_object_header *)g_object_headers->data;
@@ -1360,8 +1363,8 @@ bool __stdcall havok_object_apply_impulse(long object_index, long node_index, po
    vector3f b;
    long i;
   } changes;
-  if (impulse)
-   changes.a = *impulse;
+  if (velocity_change)
+   changes.a = *velocity_change;
   if (spin)
    changes.b = *spin;
   if (root->havok_component_index != NONE)
@@ -1377,7 +1380,7 @@ bool __stdcall havok_object_apply_impulse(long object_index, long node_index, po
     {
      s_object_definition const *root_definition = (s_object_definition const *)g_tag_instances[*(long *)root & 0xffff].bytes;
      real scale = root_definition->acceleration_scale / definition->acceleration_scale;
-     if (impulse)
+     if (velocity_change)
      {
       changes.a.i *= scale;
       changes.a.j *= scale;
@@ -1417,11 +1420,11 @@ selected:
     hkRigidBody *body = havok_component_rigid_body_get(index, component);
     if (!body->m_fixed && body->m_motion->kind_code() != _havok_motion_kind_keyframed)
     {
-     if (point && impulse && !TEST_FIELD_BIT(component->is_rotation_locked))
+     if (point && velocity_change && !TEST_FIELD_BIT(component->is_rotation_locked))
      {
       havok_component_rigid_body_point_impulse_apply(index, component, point, &changes.a);
      }
-     else if (impulse)
+     else if (velocity_change)
       component->rigid_body_linear_velocity_change(index, &changes.a);
      // Rotation lock also suppresses the torque from spin.
      if (spin && !TEST_FIELD_BIT(component->is_rotation_locked))

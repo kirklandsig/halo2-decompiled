@@ -45,7 +45,7 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 #define BEAM_TAG_BYTES(tag) \
 	(*(byte **)((byte *)g_tag_instances + ((tag) & 0xffff) * (long)sizeof(s_tag_instance) + offsetof(s_tag_instance, bytes)))
 
-// The first word of s_material_shader_data holds the template index. Particles supply its address
+// The first long of s_material_shader_data holds the template index. Particles supply its address
 // through their tag interface.
 static __forceinline long const *effect_beam_get_material_reference(long tag)
 {
@@ -201,7 +201,7 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 	select_immediate_descriptor(_vertex_layout_effect_sprite);
 	effect_sprite_upload_shader_constants();
 	effect_sprite_set_attribute_slots();
-	effect_sprite_draw_quad((point3f *)position, (point3f *)forward, 1.0f, 0.0f, pack_color4f(&color), 0.0f,
+	effect_sprite_draw_quad(position, forward, 1.0f, 0.0f, pack_color4f(&color), 0.0f,
 		rectangles, rectangles, rectangles + 4);
 }
 

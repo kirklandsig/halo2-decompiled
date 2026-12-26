@@ -25,7 +25,6 @@
 #include "layout_checks.h"
 #include "sound_mixbins.h"
 
-#define k_bink_borrow_timeout_seconds 0.1f
 #define k_bink_frame_copy_high_bit 0x80000000
 
 enum
@@ -34,7 +33,6 @@ enum
 	k_bink_allocation_slack = 0x3000,
 	k_bink_default_memory_size = 0x400000,
 	k_bink_map_copy_memory_size = 0x1400000,
-	k_bink_borrow_maximum_pumps = 30,
 	k_bink_surround_bin_count = 4,
 	k_bink_stereo_bin_count = 2,
 	k_bink_front_speaker_volume = 0x8000,
@@ -212,7 +210,8 @@ void bink_playback_end(void)
 	}
 }
 
-// Shutdown also clears the initialization flag, so the player must be set up again before use.
+// Shutdown also requests the main menu if flagged and clears the initialization flag.
+// The player must be set up again before use.
 // @retail 0x155ed0
 void bink_playback_shutdown(void)
 {
@@ -229,7 +228,8 @@ void bink_playback_shutdown(void)
 }
 
 /* bink_create_frame_texture requests 128-byte alignment. The texture and its padding
-   come from the top of the block, reducing the space available to the decoder. */
+   come from the top of the block, reducing the space available to the decoder.
+   The caller must make sure they fit. */
 // @retail 0x156620
 void *__stdcall bink_texture_allocate(long size, long alignment)
 {
@@ -499,7 +499,7 @@ void bink_playback_open_movie(char const *name, dword flags)
 	g_movie_player_state.permanent_memory = NULL;
 	g_movie_player_state.permanent_memory = (byte *)texture_cache_borrow_with_timeout(
 		g_movie_player_state.permanent_memory_size, 0, 0, (long)bink_on_memory_release,
-		k_bink_borrow_maximum_pumps, k_bink_borrow_timeout_seconds);
+		k_texture_loan_short_updates, k_texture_loan_short_seconds);
 	if (g_movie_player_state.permanent_memory)
 	{
 		XPhysicalProtect(g_movie_player_state.permanent_memory, g_movie_player_state.permanent_memory_size, PAGE_READONLY);

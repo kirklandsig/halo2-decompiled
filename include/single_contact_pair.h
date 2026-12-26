@@ -5,7 +5,7 @@
 #define SINGLE_CONTACT_PAIR_H
 #include "shape_pair_queries.h"
 
-struct s_havok_sphere_capsule_kept_contact;
+struct s_havok_agent_contact_point;
 
 /* The contact manager assigns ids. An id of 0xffff means it refused the contact. */
 class c_havok_single_contact_owner
@@ -13,7 +13,7 @@ class c_havok_single_contact_owner
 public:
 	virtual void slot_0() {}
 	virtual unsigned short add_contact(void const *first_body, void const *second_body,
-		void const *input, s_havok_sphere_capsule_kept_contact *contact)
+		void const *input, s_havok_agent_contact_point *contact)
 	{
 		return 0;
 	}

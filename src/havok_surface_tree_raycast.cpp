@@ -225,7 +225,7 @@ __forceinline __m128 havok_tree_ray_lerp(__m128 from, __m128 to, float fraction)
 
 // Clip the segment against axis and diagonal splits and visit the near child recursively.
 // A hit there can shorten the segment before the far child is tested. Each accepted leaf
-// tests the original ray against its shape.
+// receives the original ray.
 // @retail 0x3009e0
 void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *position, void const *root, s_havok_grid_ray *const segment)
 {

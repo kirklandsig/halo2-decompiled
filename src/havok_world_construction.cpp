@@ -98,8 +98,8 @@ struct s_havok_world_option
 	unsigned char field_0;
 };
 
-// Several floating-point settings are copied as raw words here. Their defaults and
-// units are in havok_world_defaults.cpp.
+// Several floating-point settings are copied as raw words here. Their defaults
+// are in havok_world_defaults.cpp.
 struct s_havok_world_settings
 {
 	__m128 gravity_vector;

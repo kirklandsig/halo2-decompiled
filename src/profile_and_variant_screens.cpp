@@ -11,6 +11,7 @@
 #include "globals.h"
 #include <xtl.h>
 #include <xonline.h>
+#include "local_clan_info.h"
 #include "screen_widgets.h"
 #include "dialog_screens.h"
 #include "user_interface_lists.h"
@@ -32,6 +33,7 @@
 #include "session_lobby.h"
 #include "online_presence.h"
 #include "online_messages.h"
+#include "online_message_entries.h"
 #include "online_player_actions.h"
 #include "player_slot_state.h"
 #include "user_interface_text_parser.h"
@@ -64,6 +66,7 @@
 #include "screen_text_entry.h"
 #include "variant_selection_screens.h"
 #include "player_appearance_names.h"
+#include "player_team_colors.h"
 #include "player_model_names.h"
 #include "render_lights_shadows_sky.h"
 #include "party_and_match_sessions.h"
@@ -159,26 +162,21 @@ void bit_vector_fill_ones(long count, dword *bits)
 	memset(bits, 0xff, ((count + 31) >> 5) * (long)sizeof(dword));
 }
 
-enum
-{
-	k_emblem_foreground_count = 64,
-	k_emblem_background_count = 32
-};
-
 // Sets the bits of the images that can be chosen for one part of the emblem: all of them.
+// Both parts need room for 64 bits.
 // @retail 0x2cb200
 void player_emblem_get_available_mask(dword *bits, long part)
 {
 	long count;
 
-	memset(bits, 0, k_emblem_foreground_count / 8);
+	memset(bits, 0, k_player_emblem_foreground_count / 8);
 	switch (part)
 	{
 	case _emblem_foreground:
-		count = k_emblem_foreground_count;
+		count = k_player_emblem_foreground_count;
 		break;
 	case _emblem_background:
-		count = k_emblem_background_count;
+		count = k_player_emblem_background_count;
 		break;
 	default:
 		__assume(0);
@@ -306,34 +304,23 @@ long c_variant_category_options_list::get_item_count()
 
 /* ---- the received messages ---- */
 
-/* a received message, laid out like s_online_message_entry in online_message_entries.h. The names of its fields are
-   there too. */
+/* The display screen reads the sender and time of an s_online_message_entry as XUID and FILETIME. */
 #pragma pack(push, 4)
 struct s_online_message_view
 {
 	XUID sender;
-	char name[0x10];
+	char name[k_online_message_gamertag_length];
 	union
 	{
 		dword flags;
-		struct
-		{
-			dword unknown_bits0 : 10;
-			dword is_friend_request : 1;
-			dword is_game_invite : 1;
-			dword is_clan_invite : 1;
-			dword is_type_5 : 1;
-			dword is_type_6 : 1;
-			dword is_type_7 : 1;
-			dword is_personal_message : 1;
-		} flag_bits;
+		s_online_message_flag_bits flag_bits;
 	};
 	dword message_id;
 	dword title_id;
 	union
 	{
-		/* The clan that a clan invitation is for: the context of the message. The four bytes behind it, which the game
-		   copies too, are not a part of it. */
+		/* Only the context holds the clan ID. Copying the XUID also copies the low four bytes
+		   of sent_time as flags, as in the original. */
 		XUID clan;
 		struct
 		{
@@ -348,8 +335,7 @@ struct s_online_message_view
 /* A voice mail lasts 15 seconds at most. The text of a message has room for more than its writer could enter. */
 enum
 {
-	k_message_text_capacity = 0x400,
-	k_voice_mail_format = 1
+	k_message_text_capacity = 0x400
 };
 
 /* Shows the messages of the selected player one after the other. menu_mode is the e_selected_player_source of the
@@ -359,7 +345,8 @@ class c_xbox_live_message_display_screen : public c_screen_with_menu
 public:
 	c_xbox_live_message_display_screen(long channel, long window_slot, word user_flags);
 
-	/* Stops any voice mail, closes the message tasks and restores the voice port mode. */
+	/* Stops voice mail if the current message has a recording length, closes the message tasks
+	   and restores the voice port mode. */
 	virtual void dispose();
 	/* Updates the message and voice meter or returns to the previous menu. */
 	virtual void update_tree();
@@ -577,7 +564,7 @@ void c_xbox_live_message_list::set_message(s_online_message_view *message)
 // @retail 0x2c6ea7
 void __stdcall message_list_reply(c_xbox_live_message_list *list, s_controller_reference **controller)
 {
-	online_message_open_composer((*controller)->controller_index, _message_send_message);
+	online_message_open_composer((*controller)->controller_index, _online_message_kind_plain);
 	online_message_delete((*controller)->controller_index, list->message->message_id, false);
 }
 
@@ -611,8 +598,7 @@ void message_list_ask_block_friend(c_xbox_live_message_list *list, s_controller_
 		1 << (*controller)->controller_index, message_list_block_friend_confirmed, 0, 0);
 }
 
-/* The invitation's context identifies the clan to which the window manager sends the answer. config/globals.csv has its
-   address under this name. */
+/* The invitation's context identifies the clan. The window manager keeps its ID for the answer. */
 #define g_clan_invite_sender g_window_manager.inviting_clan
 
 // @retail 0x2c7089
@@ -909,8 +895,8 @@ __forceinline void c_xbox_live_message_display_screen::read_details()
 	}
 }
 
-// Plays a complete download. If the result is missing or short, clears the recording length and format
-// and resets the duration used by the meter.
+// Plays a complete download. If a finished task gives no result or a short one, clears the recording length
+// and format and resets the duration used by the meter.
 // @retail 0x2c77fe
 void c_xbox_live_message_display_screen::update_attachment()
 {
@@ -1088,7 +1074,7 @@ void message_list_join_game(c_xbox_live_message_list *list, long controller_inde
 	online_message_join_invited_game(controller_index, list->message, screen->session_id);
 }
 
-// Joins the game of the invitation after the user agreed to leave the campaign.
+// Tries to join the game of the invitation after the user agrees to leave the campaign.
 // @retail 0x2c712a
 bool __stdcall message_list_join_game_confirmed(long controller_index)
 {
@@ -1115,7 +1101,8 @@ void message_list_accept_game_invite(c_xbox_live_message_list *list, s_controlle
 	}
 }
 
-/* declines the invitation or friend request, or deletes any other message, then shows the next one */
+/* declines the invitation or friend request, or deletes any other message, then shows the next one.
+   A clan invitation uses the clan already selected. */
 // @retail 0x2c71a0
 void message_list_dismiss_message(c_xbox_live_message_list *list, s_controller_reference **controller)
 {
@@ -1184,8 +1171,8 @@ bool c_xbox_live_message_list::handle_event(s_widget_event *event)
 
 #define k_longest_voice_mail_milliseconds 15000.0f
 
-// Moves the voice mail's meter, which is full at the longest recording. Before it reopens the menu it came from, the
-// screen waits for the same window to be free on every lower channel.
+// Moves the voice mail's meter, which is full at the longest recording. Before it opens the player actions, the
+// screen waits for the same window to be free on every lower channel. The default mode opens recent player actions.
 // @retail 0x2c7410
 void c_xbox_live_message_display_screen::update_tree()
 {
@@ -1644,8 +1631,8 @@ static __forceinline void open_game_engine_settings(long variant_engine, s_contr
 		1 << (*controller)->controller_index);
 }
 
-// Gives the setting the chosen value. A change to the session's variant is sent to the session, and the
-// category with the rules of its game type opens again.
+// Gives the setting the chosen value. Only the lobby leader can change the session's variant. The category
+// with the rules of its game type opens again even if the change fails.
 // @retail 0x2c8159
 void c_variant_parameter_setting_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -1749,27 +1736,11 @@ screen_load_proc c_variant_parameter_setting_screen::get_load_proc()
 
 /* ---- the player's appearance ---- */
 
-/* A screen that changes the profile being edited while the user moves through its list. It keeps a copy of
-   the settings from before, and B or back puts them back. */
-class c_profile_setting_screen : public c_screen_with_menu
-{
-public:
-	c_profile_setting_screen(long screen_id, long channel, long window_slot, word user_flags, void *list);
-
-	virtual bool handle_event(s_widget_event *event);
-	virtual screen_load_proc get_load_proc() = 0;
-
-	bool changed;
-	byte unknown615[3];
-	/* a s_player_profile_settings */
-	dword settings[sizeof(s_player_profile_settings) / sizeof(dword)];
-};
-
 // @retail 0x2c87be abstract
 c_profile_setting_screen::c_profile_setting_screen(long screen_id, long channel, long window_slot, word user_flags,
 	void *list) :
 	c_screen_with_menu(screen_id, channel, window_slot, user_flags, list),
-	changed(true)
+	restore_on_back(true)
 {
 	memcpy(settings, &g_window_manager.profile_edit.settings, sizeof(settings));
 }
@@ -1783,7 +1754,7 @@ bool c_profile_setting_screen::handle_event(s_widget_event *event)
 		{
 		case _gamepad_button_b:
 		case _gamepad_button_back:
-			if (changed)
+			if (restore_on_back)
 				memcpy(&g_window_manager.profile_edit.settings, settings,
 					sizeof(g_window_manager.profile_edit.settings));
 			break;
@@ -1972,7 +1943,6 @@ enum e_player_color_slot
 	_player_color_third,
 	_player_color_fourth
 };
-enum { k_player_color_choice_count = 18 };
 
 // Returns the load procedure of the screen for one of the four player colors, or null.
 // @retail 0x2c89db
@@ -1997,21 +1967,6 @@ screen_load_proc player_color_screen_get_loader(long index)
 	}
 	return result;
 }
-
-/* the choice of one of the four player colors; index tells which */
-class c_player_color_screen : public c_profile_setting_screen
-{
-public:
-	c_player_color_screen(long channel, long window_slot, word user_flags);
-	virtual void update_tree();
-
-	/* focuses the color the profile has */
-	virtual void on_loaded();
-	virtual screen_load_proc get_load_proc();
-
-	c_choose_player_color_list list;
-	long index;
-};
 
 // Creates the screen that chooses one of the four player colors, given by its index.
 // @retail 0x2c8954
@@ -2076,7 +2031,7 @@ void c_player_color_screen::on_loaded()
 {
 	char color = (char)g_window_manager.profile_edit.settings.colors[_player_color_first];
 
-	if (color >= NONE && color < k_player_color_choice_count)
+	if (color >= NONE && color < k_player_palette_count)
 	{
 		list.select_item((char)g_window_manager.profile_edit.settings.colors[index]);
 	}
@@ -2416,7 +2371,8 @@ void c_multiplayer_settings_edit_list::handle_item(s_controller_reference **cont
 // @retail 0x2b783c destructor c_multiplayer_settings_edit_list
 
 /* ---- the settings edit lists: each item sets one of the edited profile's settings, then the list's window
-   goes back; with saves_on_selection the profile is saved at once. The voice settings also take effect at once
+   goes back. With saves_on_selection the save starts at once. Voice settings also apply to the choosing controller
+   when voice is available
    ---- */
 
 // @retail 0x2c5dca deleting c_voice_mask_list
@@ -3114,9 +3070,9 @@ c_choose_emblem_list::c_choose_emblem_list(word user_flags, long mode) :
 	handler(this, (list_item_method)&c_choose_emblem_list::handle_item),
 	mode(mode)
 {
-	dword available[k_emblem_foreground_count / 32];
+	dword available[k_player_emblem_foreground_count / 32];
 
-	data = user_interface_data_new("choose emblem list", k_emblem_foreground_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("choose emblem list", k_player_emblem_foreground_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	player_emblem_get_available_mask(available, this->mode);
 	for (long i = 0; i < data->maximum_count; i++)
@@ -3150,8 +3106,8 @@ void c_choose_emblem_list::handle_item(s_controller_reference **controller, long
 
 /* ---- the custom game maps list ---- */
 
-// Lists the maps and loads their pictures in advance. Downloaded maps are there only once a signed-in player has
-// reached the last level of the campaign.
+// Lists the maps and requests their pictures in advance. Downloaded maps appear when a signed-in player reaches
+// the last campaign level or the campaign lists no levels.
 // @retail 0x2c9928
 c_custom_game_maps_list::c_custom_game_maps_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -3223,6 +3179,7 @@ void c_custom_game_maps_list::select_last_map()
 void c_custom_game_maps_list::initialize()
 {
 	((c_widget *)this)->c_widget::initialize();
+	// Both paths try the last map here. The screen sets follows_variant_choice later in on_loaded.
 	if (!follows_variant_choice)
 	{
 		select_last_map();
@@ -3379,7 +3336,7 @@ c_choose_player_color_list::c_choose_player_color_list(word user_flags) :
 	handler(this, (list_item_method)&c_choose_player_color_list::handle_item)
 {
 	color_slot_index = _player_color_first;
-	data = user_interface_data_new("choose player color list", k_player_color_choice_count, sizeof(s_list_item_datum));
+	data = user_interface_data_new("choose player color list", k_player_palette_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
 	for (long i = 0; i < data->maximum_count; i++)
 	{
@@ -3394,7 +3351,7 @@ void c_choose_player_color_list::handle_item(s_controller_reference **controller
 	short chosen_color = *(short *)item;
 	long color = 0;
 
-	if (chosen_color >= NONE && chosen_color < k_player_color_choice_count)
+	if (chosen_color >= NONE && chosen_color < k_player_palette_count)
 	{
 		color = chosen_color;
 	}
@@ -3438,7 +3395,7 @@ c_ui_screen *__stdcall difficulty_screen_load_campaign(s_screen_parameters *para
 /* The squad can start with this level even if nobody has reached it, and with none before it. */
 enum { k_first_squad_level = 0x69 };
 
-/* Lists the levels up to the first that no signed-in player has reached.
+/* Lists the levels through the one after the furthest any signed-in player has finished.
    The reference to is_for_squad keeps it on the stack, as in the original. */
 // @retail 0x2c4ea0 standard
 c_campaign_level_handles_list::c_campaign_level_handles_list(word user_flags, bool is_for_squad) :
@@ -3490,7 +3447,7 @@ c_campaign_level_handles_list::c_campaign_level_handles_list(word user_flags, bo
 
 // @retail 0x2c4fd7 deleting c_campaign_level_handles_list
 
-// Focuses the level chosen last, if the list goes that far.
+// Focuses the last level chosen or started, if the list goes that far.
 // @retail 0x2c4ff5
 void c_campaign_level_handles_list::initialize()
 {
@@ -3793,6 +3750,7 @@ void c_game_engine_variant_category_list::handle_item(s_controller_reference **c
 			{
 				g_window_manager.edited_variant_file_index = file_index;
 				memcpy(&g_window_manager.edited_variant, &variant, sizeof(g_window_manager.edited_variant));
+				// As in the original, a changed name is checked with save_type still set to NONE.
 				virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_new_variant_name,
 					g_window_manager.edited_variant.name, k_variant_name_capacity);
 			}
@@ -3933,8 +3891,7 @@ void c_clan_member_privileges_list::initialize()
 // @retail 0x2c6915
 void c_clan_member_privileges_list::select_current_privilege()
 {
-	/* The original gives this two bytes more than an s_local_clan_info has. */
-	byte clan[0x6a4];
+	byte clan[k_local_clan_buffer_size];
 	s_clan_membership member;
 
 	window_manager_get_target_clan((s_target_clan_words *)clan, (s_target_clan_member_words *)&member);
@@ -4003,12 +3960,6 @@ void c_clan_member_privileges_list::handle_item(s_controller_reference **control
 		}
 	}
 }
-
-/* a player color, passed by value */
-struct s_player_color
-{
-	char index;
-};
 
 /* shows the color's name */
 // @retail 0x2cb2d5
@@ -4223,21 +4174,21 @@ void c_multiplayer_settings_edit_list::bind_item_row(c_ui_widget *widget, long u
 	}
 }
 
-// If the map is still being copied, asks for it again without a wait.
+// If the map is queued or being copied, asks for it again without a wait.
 // @retail 0x2c52af
 void c_campaign_loading_screen::dispose()
 {
 	if (loading_mode == _campaign_loading_chosen_map)
 	{
-		char *map_name = window_manager_campaign_map_name();
-		if (map_name && map_location_progress_get(map_name) == _map_copy_pending)
-			map_request_and_wait(map_name, _map_request_in_background);
+		char *map_path = window_manager_campaign_map_path();
+		if (map_path && map_location_progress_get(map_path) == _map_copy_pending)
+			map_request_and_wait(map_path, _map_request_in_background);
 	}
 	c_ui_widget::dispose();
 	screen_transition_reset();
 }
 
-// Leaves both sessions after a load failure. If the menu cannot be reached through the window history,
+// Leaves both sessions after a load failure. If level select cannot be reached through the window history,
 // signs out all players and requests the main menu.
 // @retail 0x2c55c4
 bool __stdcall campaign_load_failed_acknowledged(long unused)

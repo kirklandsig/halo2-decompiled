@@ -56,7 +56,7 @@ static inline s_object_header_datum *source_object_header(long object_index)
 	return (s_object_header_datum *)g_object_headers->data + (object_index & 0xffff);
 }
 
-// Tells whether the object is a weapon whose sound counts as made by the unit that holds it.
+// Tells whether the object is a weapon whose sound shares voice limits with weapons held by the same unit.
 // @retail 0x189010
 bool sound_source_is_weapon_linked(long tag_index, long object_index)
 {
@@ -78,6 +78,7 @@ bool sound_source_is_weapon_linked(long tag_index, long object_index)
 
 // Sets the marker's node (NONE selects the first), node-relative position and direction.
 // Only a weapon with a linked sound and a holder supplies a holder_index. Otherwise it is NONE.
+// The caller initializes the marker's flags.
 // @retail 0x1892a0
 void sound_marker_initialize(short node_index, point3f const *position, vector3f const *direction,
 	long tag_index, long object_index, s_sound_source_description *description)
@@ -230,16 +231,6 @@ long sound_play_at_position(s_sound_position const *position, real scale, long t
 	request.variant = NULL;
 	return sound_play_request(&request, tag_index);
 }
-
-/* A sound to play. label is the name of its platform playback settings, and variant, which may be NULL, its
-   pitch range and permutation. */
-struct s_sound_label_play
-{
-	long label;
-	long tag_index;
-	real scale;
-	char const *variant;
-};
 
 // Plays a sound at a fixed place in the world with the platform playback settings of a label. Ignores
 // variant.
@@ -515,7 +506,8 @@ long sound_play_node_with_label(s_sound_label_play const *play, long object_inde
 	return result;
 }
 
-// Plays a sound that follows a marker of an object, or the object's first node if it has no such marker.
+// Plays a sound on the object's node using a marker that a parent or holder can supply.
+// Falls back to the object's first node.
 // @retail 0x1891d0
 long sound_play_on_marker(long object_index, long marker_name, s_sound_label_play const *play)
 {

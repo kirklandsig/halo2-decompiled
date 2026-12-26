@@ -7,13 +7,6 @@
 #include "havok_island_groups.h"
 #include "havok_simulation_island.h"
 
-enum
-{
-	_havok_allocation_tag_array = 0x12
-};
-
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_action_inline_body_capacity 16
 #define k_initial_pairs_per_action 4
 
@@ -29,7 +22,7 @@ struct s_havok_long_array
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			g_havok_block_allocator->release_block(data,
-				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), k_havok_array_block_tag);
 		}
 	}
 };
@@ -91,7 +84,7 @@ struct s_havok_action_body_list
 		{
 			g_havok_block_allocator->release_block(data,
 				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_island_member *),
-				_havok_allocation_tag_array);
+				k_havok_array_block_tag);
 		}
 	}
 };
@@ -329,7 +322,8 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 			{
 				s_havok_island_split_groups groups;
 				grouping.havok_island_export_groups(&groups);
-				// Leave group 0 in this island and create one new island per remaining group, moving its bodies and solver motion bytes.
+				// Leave group 0 in this island and create one new island per remaining group.
+				// Move its bodies and adjust both islands' solver storage totals.
 				for (int group_index = 1; group_index < groups.size; group_index++)
 				{
 					c_havok_split_island *created = (c_havok_split_island *)new c_havok_simulation_island((long)this);

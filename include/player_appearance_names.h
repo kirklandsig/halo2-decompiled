@@ -5,7 +5,11 @@
 
 #include "base_definitions.h"
 
-struct s_player_color;
+/* Player colors run from 0 to 17, with NONE for no color. */
+struct s_player_color
+{
+	char index;
+};
 
 /* Colors run from 0 to 17. Returns NONE for an unset or out-of-range color. */
 long __fastcall player_color_get_string_id(s_player_color color);

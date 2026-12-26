@@ -66,8 +66,9 @@ struct s_replication_payload_item
 CHECK_SIZE(s_replication_payload_item, 8);
 CHECK_OFFSET(s_replication_payload_item, data, 4);
 
-/* Each block holds one entity operation, event or control. For entities, definition_index is the
-   operation and index is the first handle. For events they are the event type and NONE, and
+/* Each block holds one entity operation, event or control. In the entity channel's view
+   (s_replication_entity_block), definition_index is the operation and index is the first handle.
+   For events they are the event type and NONE, and
    event_references starts with up to two handles. Controls use index for the unit's control slot.
    The payload items share storage with the raw words used by the event channel. */
 struct s_replication_receive_block
@@ -282,8 +283,8 @@ struct s_replication_event_node
 	long time;  /* Network time in milliseconds when sending began. */
 	long timeout;  /* Maximum age in milliseconds, shared by all views. With NONE, one view that finds
 	                  the event irrelevant after the configured expiry time sets this to zero for all. */
-	long first_entity_index;  /* Each handle is NONE if absent. */
-	long second_entity_index;
+	long first_entity_handle;  /* Each handle is NONE if absent. */
+	long second_entity_handle;
 	void *data;
 	long size;  /* Bytes in the copy of the payload. */
 	dword active_mask;  /* Views still owed this event, including packets in flight. */
@@ -441,7 +442,8 @@ struct s_relevance_vector
 };
 
 /* The relevance source takes a player's viewpoint from the current unit or, between lives,
-   the previous unit. The relevance tests start reading at replication_entity_index. */
+   the previous unit. s_relevance_observer in simulation_relevance.cpp starts at replication_entity_index
+   and reads the zoom byte as signed to test for NONE. */
 struct s_replication_observer
 {
 	long player_index;
@@ -579,8 +581,8 @@ void replication_node_remove(s_replication_event_queue *owner, s_replication_eve
 s_replication_event_node *replication_node_free(s_replication_event_node *node, long flags);
 
 /* Returns the world slot for this machine and user slot (0 to 3), or NULL. The gamepad index is separate. */
-s_replication_world_player *__stdcall simulation_world_find_player_by_controller(
-	void *table, s_machine_address *address, long controller_index);
+s_replication_world_player *__stdcall simulation_world_find_player_by_user(
+	void *table, s_machine_address *address, long user_index);
 
 /* Returns the unit for a player or actor control slot, or NONE for an empty slot or missing unit. */
 long simulation_world_get_controlled_unit(void *world, long index);

@@ -12,14 +12,10 @@
 
 enum
 {
-	k_havok_world_array_tag = 0x12,
 	k_havok_world_query_tag = 0x1a,
 	k_havok_world_allocation_tag = 0x2a,
-	k_havok_world_capacity_mask = 0x7fffffff,
 	k_havok_substep_time_bytes = 8
 };
-
-#define k_havok_world_unowned_flag 0x80000000
 
 enum s_havok_world_step_flag
 {
@@ -60,15 +56,15 @@ public:
 		type *data; \
 		long size; \
 		unsigned long capacity_and_flags; \
-		name() : data(0), size(0), capacity_and_flags(k_havok_world_unowned_flag) {} \
+		name() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {} \
 		~name() \
 		{ \
-			if ((capacity_and_flags & k_havok_world_unowned_flag) == 0) \
+			if ((capacity_and_flags & k_havok_array_unowned_flag) == 0) \
 			{ \
 				type *block = data; \
 				g_havok_block_allocator->release_block(block, \
-					(capacity_and_flags & k_havok_world_capacity_mask) * sizeof(type), \
-					k_havok_world_array_tag); \
+					(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(type), \
+					k_havok_array_block_tag); \
 			} \
 		} \
 	};

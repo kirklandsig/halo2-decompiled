@@ -10,6 +10,7 @@
 #include "breakable_surface_state.h"
 #include "simulation_entity_create.h"
 #include "simulation_objects.h"
+#include "bit_vector.h"
 
 #define FALSE 0
 #define TRUE 1
@@ -22,8 +23,6 @@ enum
 };
 
 #define k_collision_surface_breakable_flag 8
-#define k_bits_per_dword_shift 5
-#define k_bits_per_dword_mask 31
 #define k_breakable_surfaces_per_group 32
 
 s_collision_surface_list *g_structure_collision_bsp;
@@ -150,7 +149,7 @@ long breakable_surface_is_intact(long instance_index, long bit)
 	if (bit != NONE)
 	{
 		dword *vector = (dword *)bsp_bit_vector(instance_index);
-		if (!(vector[bit >> k_bits_per_dword_shift] & (1 << (bit & k_bits_per_dword_mask))))
+		if (!(vector[bit >> k_bit_vector_dword_shift] & (1 << (bit & k_bit_vector_dword_mask))))
 		{
 			return FALSE;
 		}
@@ -180,7 +179,7 @@ long breakable_surface_get_group_entity(long breakable_index, long instance_inde
 	}
 	if (slot_index != NONE)
 	{
-		result = g_breakable_surface_slot_tables.slot_identifiers[slot_index >> k_bits_per_dword_shift];
+		result = g_breakable_surface_slot_tables.slot_identifiers[slot_index >> k_bit_vector_dword_shift];
 	}
 	return result;
 }
@@ -206,7 +205,7 @@ PRIVATE inline long slot_identifier(long breakable_index, long instance_index)
 	}
 	if (slot_index != NONE)
 	{
-		result = g_breakable_surface_slot_tables.slot_identifiers[slot_index >> k_bits_per_dword_shift];
+		result = g_breakable_surface_slot_tables.slot_identifiers[slot_index >> k_bit_vector_dword_shift];
 	}
 	return result;
 }
@@ -265,7 +264,7 @@ void breakable_surface_build_groups()
 		}
 	}
 
-	// Instances can occur in several clusters. Skip surfaces that already have a group.
+	// Instances can occur in several clusters. Skip surfaces whose group already has an identifier.
 	s_structure_bsp_tag *clusters_view = structure_bsp;
 	for (long cluster_index = 0; cluster_index < clusters_view->cluster_count; ++cluster_index)
 	{

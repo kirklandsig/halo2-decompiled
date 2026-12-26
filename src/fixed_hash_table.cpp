@@ -31,7 +31,7 @@ __declspec(noinline) hash_table *fixed_hash_table_allocate(const char *name, lon
 	hash_table_hash_proc hash_proc, hash_table_compare_proc compare_proc,
 	long maximum_count, c_data_allocator *allocator);
 
-/* Makes an empty table that can hold maximum_count nodes. Returns null if the allocator has no memory. */
+/* Makes an empty table that can hold maximum_count nodes. Returns null if the allocator returns null. */
 // @retail 0x13e1a0
 hash_table *fixed_hash_table_allocate(const char *name, long data_size, long bucket_count,
 	hash_table_hash_proc hash_proc, hash_table_compare_proc compare_proc,
@@ -55,6 +55,7 @@ hash_table *fixed_hash_table_allocate(const char *name, long data_size, long buc
 	return table;
 }
 
+// Copies the data but keeps the key itself.
 // A duplicate key hides the older entry until the new one is removed. A full table rejects the insert.
 // @retail 0x13e270
 bool hash_table_insert_copy(hash_table *table, void *key, const void *data)

@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Collects the actions of the local players once a frame and hands them to the running simulation. */
 
+#include "simulation_view_records.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "player_action.h"
@@ -14,12 +15,7 @@ enum
 	k_local_user_count = sizeof(g_player_control_globals->entries) / sizeof(s_player_control_view)
 };
 
-struct s_player_control_world_view
-{
-	byte unknown00[8];
-	long state;
-};
-CHECK_OFFSET(s_player_control_world_view, state, 8);
+CHECK_OFFSET(c_simulation_world_state, state, 8);
 
 // Build one action per occupied local user slot. The mask tells the world which entries are valid.
 // Check for a halt or an unused world just before handing them over.
@@ -39,6 +35,6 @@ void __stdcall player_control_submit_local_actions(real frame_seconds, real elap
 		}
 	}
 
-	if (!g_simulation_halted && ((s_player_control_world_view *)g_simulation_shared_game)->state)
+	if (!g_simulation_halted && ((c_simulation_world_state *)g_simulation_shared_game)->state)
 		simulation_world_submit_local_actions((c_simulation_world_state *)g_simulation_shared_game, actions, user_mask);
 }

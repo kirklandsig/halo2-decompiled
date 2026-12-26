@@ -30,7 +30,7 @@ void water_update_transform(s_water_plane_view const *state);
 static void look_through(long window, long windows, double degrees)
 {
 	long layout = windows == 1 ? 0 : render_is_widescreen() ? 2 : 1;
-	s_grid_pair grid, span, place;
+	s_view_grid_point grid, span, place;
 	split_screen_choose_grid(windows, layout, &grid);
 	split_screen_place_view(window, &grid, &span, windows, layout, &place);
 	s_camera_placement player = {};
@@ -38,9 +38,8 @@ static void look_through(long window, long windows, double degrees)
 	player.forward.i = player.up.k = 1.0f;
 	player.vertical_field_of_view = (real)(2.0 * atan2(tan(degrees * 3.14159265 / 360.0) * 0.75, 1.0));
 	s_render_camera_viewport camera = {};
-	view_camera_from_placement((s_view_camera_fields *)&camera, &player, (s_view_grid_size *)&span,
-		(s_view_grid_size *)&grid);
-	split_screen_get_view_bounds((s_view_grid_point *)&place, (s_view_grid_point *)&grid, (s_view_grid_point *)&span,
+	view_camera_from_placement((s_view_camera_fields *)&camera, &player, &span, &grid);
+	split_screen_get_view_bounds(&place, &grid, &span,
 		(short_rectangle2d *)&camera.top, &camera.safe_area);
 	box2f clip;
 	s_projection_scalars terms;

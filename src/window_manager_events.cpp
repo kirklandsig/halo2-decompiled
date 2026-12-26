@@ -25,6 +25,7 @@
 #include "online_player_actions.h"
 #include "record_pool.h"
 #include "online_teams.h"
+#include "online_clan_name_cache.h"
 #include "main_menu_music.h"
 #include "cutscene_state.h"
 #include "simulation_world_and_updates.h"
@@ -225,13 +226,13 @@ void window_manager_online_menu_open(long user_index)
 	parameters.load(&parameters);
 }
 
-/* Y opens the online menu for a connected user who is not a guest. No screen but the menus may be open, no match may be
-   about to start, and no screen transition may be running. */
+/* Y opens the online menu for a connected user who is not a guest. Only the menus and background may be open,
+   no match may be about to start, and no screen transition may be running. */
 // @retail 0x1494af
 void window_manager_handle_main_menu_event(s_widget_event const *event)
 {
 	if (event->type == _widget_event_button && event->param == _gamepad_button_y && online_is_logged_on() &&
-		TEST_FIELD_BIT(g_player_slots[event->controller_index].is_live_user) &&
+		TEST_FIELD_BIT(g_player_slots[event->controller_index].live) &&
 		!player_slot_is_guest(event->controller_index) && !window_manager_channel_in_use(_window_channel_online_menu) &&
 			!window_manager_channel_in_use(_window_channel_keyboard) &&
 		!window_manager_channel_in_use(_window_channel_priority_dialog) &&
@@ -268,7 +269,7 @@ c_ui_screen *window_manager_open_menu_screen(short user_flags, long load)
 	return parameters.load(&parameters);
 }
 
-/* Resumes the join saved when the game ended, using the first signed-in controller.
+/* Resumes the join saved while the game was running, using the first signed-in controller.
    Clears the request even if there is no online connection or no signed-in controller. */
 // @retail 0x14a08f
 void window_manager_send_pending_join(void)
@@ -309,7 +310,7 @@ void window_manager_send_pending_join(void)
 // @retail 0x14a0d7
 bool window_manager_online_menu_can_open(long user_index)
 {
-	if (online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[user_index].is_live_user) &&
+	if (online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[user_index].live) &&
 		!player_slot_is_guest(user_index) &&
 		!window_manager_channel_in_use(_window_channel_online_menu) &&
 			!window_manager_channel_in_use(_window_channel_keyboard) &&
@@ -418,8 +419,6 @@ long window_manager_away_from_main_menu(void)
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);
 void online_team_member_get_details(long task_index, XUID const *member_user_id, XONLINE_TEAM_MEMBER *member);
 
-enum { k_looked_up_clan_limit = 8 };
-
 /* The first results suffice to read the first clan and start listing its members.
    The clan lookup then closes even if more results could follow. */
 // @retail 0x1495aa
@@ -432,8 +431,8 @@ void window_manager_update_team_task(void)
 
 		if (status > _online_task_started && status <= _online_task_finished)
 		{
-			XUID teams[k_looked_up_clan_limit];
-			DWORD count = k_looked_up_clan_limit;
+			XUID teams[k_maximum_clans_of_a_user];
+			DWORD count = k_maximum_clans_of_a_user;
 
 			online_teams_enumerate_get_results(g_window_manager.team_task, &count, teams);
 			if ((long)count > 0)
@@ -508,7 +507,8 @@ bool window_manager_main_menu_music_silence_done(void)
 	return main_menu_music_silence_done((s_main_menu_music *)&g_window_manager.main_menu_music);
 }
 
-/* Reports a failed logon. While the logon is in progress or connected, updates the clan lookups. */
+/* Reports a failed logon and closes both sessions. While the logon is in progress or connected,
+   updates the clan lookups. */
 // @retail 0x149570
 void window_manager_update_online(void)
 {
@@ -566,8 +566,8 @@ void window_manager_handle_campaign_event(s_widget_event const *event)
 	}
 }
 
-/* Start opens the multiplayer pause screen in the controller's own window once the simulation
-   is ready. A screen in any window blocks it. Y works as in the campaign. */
+/* Start opens the multiplayer pause screen in the controller's own window unless the simulation
+   is waiting to run. A screen in any window blocks it. Y works as in the campaign. */
 // @retail 0x1493ef
 void window_manager_handle_multiplayer_event(s_widget_event const *event)
 {

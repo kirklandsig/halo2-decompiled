@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// Each session registers a key so the game can translate a console's network
+// Each session using secure addresses registers a key so the game can translate a console's network
 // address into a secure address for that session.
 
 #include "network_address_checks.h"
@@ -62,7 +62,7 @@ bool transport_security_create_key(long uses_local_addresses, long index, bool o
 }
 
 // Only a valid entry and a session that both use secure addresses qualify.
-// The converted IPv4 address must be nonzero. The caller supplies the port.
+// The converted IPv4 address must be nonzero for success. Even a zero address is stored with the supplied port.
 // @retail 0x7adf0
 bool transport_security_get_address(long key_index, long uses_local_addresses, const XNADDR *xnaddr, word port,
 	s_network_address_and_port *address)

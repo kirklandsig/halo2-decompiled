@@ -69,12 +69,10 @@ bool g_animation_cache_active;
 
 long g_animation_cache_update_count;
 
-#define k_datum_index_mask 0xffff
-#define k_datum_salt_shift 16
 #define ANIMATION_CACHE_BLOCK(index) \
-	(((s_physical_block *)g_animation_cache_physical_memory->blocks->data)[(index) & k_datum_index_mask])
+	(((s_physical_block *)g_animation_cache_physical_memory->blocks->data)[(index) & k_record_pool_index_mask])
 #define ANIMATION_CACHE_LOAD(index) \
-	(((s_animation_cache_load *)g_animation_cache_loads->data)[(index) & k_datum_index_mask])
+	(((s_animation_cache_load *)g_animation_cache_loads->data)[(index) & k_record_pool_index_mask])
 
 void animation_cache_process_requests(void);
 long animation_cache_allocate_block(s_cache_resource *resource, long allocation_limit, bool flush);
@@ -83,7 +81,7 @@ bool animation_cache_load_wait(s_animation_cache_load *load);
 void __stdcall animation_cache_block_delete(long block_index);
 bool __stdcall animation_cache_block_busy(long block_index);
 
-/* Allocates the cache's memory, less in a campaign than in the shared stage, and gives the allocator its
+/* Allocates the cache's memory, less in the campaign stages than in the shared stage, and gives the allocator its
    pages. */
 // @retail 0x123230
 void __stdcall animation_cache_memory_initialize(long stage)
@@ -168,7 +166,7 @@ void animation_cache_request_resource(s_cache_resource *resource, bool urgent)
 				if (request_index != NONE)
 				{
 					s_animation_cache_request *request =
-						&((s_animation_cache_request *)g_animation_cache_requests->data)[request_index & k_datum_index_mask];
+						&((s_animation_cache_request *)g_animation_cache_requests->data)[request_index & k_record_pool_index_mask];
 
 					request->priority = priority;
 					request->resource = resource;
@@ -194,7 +192,8 @@ void animation_cache_request_resource(s_cache_resource *resource, bool urgent)
 	}
 }
 
-// Take the resource out of the queue and wait for its bytes, starting the read if necessary.
+// Take the resource out of the queue and wait for the read, starting it if necessary.
+// A short read still returns the block.
 // @retail 0x1237e0
 void *animation_cache_get_resource(s_cache_resource *resource, long name)
 {
@@ -516,7 +515,7 @@ static __forceinline byte *request_datum_iterator_next(s_data_datum_iterator *it
 		// The request salt is read as a short from the slot's byte address to match the original's code.
 		// A typed request changes the load order.
 		iterator->datum_index =
-			(*(short *)(result + (long)offsetof(s_animation_cache_request, salt)) << k_datum_salt_shift) | index;
+			(*(short *)(result + (long)offsetof(s_animation_cache_request, salt)) << k_record_pool_salt_shift) | index;
 	}
 	else
 	{
@@ -574,7 +573,7 @@ void animation_cache_process_requests(void)
 			}
 		}
 
-		// Try every remaining request, including urgent ones that could not get a block.
+		// Try remaining requests up to the load limit, including urgent ones that could not get a block.
 		remaining_requests.data = g_animation_cache_requests;
 		remaining_requests.index = NONE;
 		remaining_requests.datum_index = NONE;

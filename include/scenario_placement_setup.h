@@ -3,7 +3,14 @@
 #ifndef SCENARIO_PLACEMENT_SETUP_H
 #define SCENARIO_PLACEMENT_SETUP_H
 
-struct s_object_placement_globals;
+#include "layout_checks.h"
+
+struct s_object_placement_globals
+{
+	short last_bsp_index;
+	short unknown2;
+};
+CHECK_SIZE(s_object_placement_globals, 4);
 
 extern s_object_placement_globals *g_object_placement_globals;
 

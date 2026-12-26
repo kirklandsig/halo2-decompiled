@@ -89,7 +89,7 @@ static inline c_saved_game_request_group *quit_save_slots_construct(c_saved_game
 	return object;
 }
 
-// Quitting saves changed profiles and, for a solo campaign, the last checkpoint.
+// Quitting saves changed profiles and, for a solo campaign, the game state after trying to restore the last checkpoint.
 // The menu request can be made immediately because a map load waits for outstanding saves.
 // @retail 0x12bbd0
 void main_perform_quit(void)

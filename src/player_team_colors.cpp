@@ -99,7 +99,8 @@ bool player_name_choose_random(word *name, long capacity)
 	return result;
 }
 
-// Tries the requested name first if nonempty, then random names until one is unique after truncation.
+// Clears the output before reading the requested name. Tries it first if nonempty,
+// then random names until one is unique after truncation.
 // Returns false after 100 collisions or if the random name list is needed but unavailable.
 // On failure the buffer holds the last candidate, or an empty string if none was tried.
 // @retail 0x7f660

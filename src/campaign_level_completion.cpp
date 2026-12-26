@@ -22,9 +22,7 @@
 struct s_clc_source;
 struct s_packed_clc;
 
-/* The upload uses the 0x33b bytes of s_packed_clc, excluding the spare bytes in the buffer below. */
-enum { k_packed_level_result_size = 0x33b };
-
+/* Only the first k_packed_level_result_size bytes go to the server. */
 struct s_campaign_result_buffer
 {
 	byte bytes[0x340];
@@ -44,8 +42,8 @@ char const g_campaign_upload_content_type[] = "application/x-halo2campaign";
 /* The pragma keeps the calls below as calls, as in the original. */
 #pragma inline_depth(0)
 // If connected, try to queue the result for upload. Continue even if the upload cannot be queued.
-// Carry the players and their loadouts to the next map with a new random seed, or request the
-// main menu if there is no next map.
+// For a local map change, carry the players and their loadouts over with a new random seed.
+// Request the main menu if there is no next map.
 // @retail 0x18e960
 void campaign_advance_to_next_map(void)
 {
@@ -60,7 +58,7 @@ void campaign_advance_to_next_map(void)
 		{
 		case _online_logon_connected:
 			packed_clc_write((s_clc_source const *)&snapshot.options, (s_packed_clc *)&result_buffer);
-			online_result_upload_start((s_packed_clc const *)&result_buffer, k_packed_level_result_size,
+			online_result_upload_start(result_buffer.bytes, k_packed_level_result_size,
 				g_campaign_upload_content_type);
 			break;
 		}

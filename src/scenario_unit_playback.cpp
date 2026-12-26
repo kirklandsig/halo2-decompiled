@@ -3,6 +3,7 @@
    slot, which holds the decoder state until cleanup or reuse by the same unit. */
 
 #include "object_kinds.h"
+#include "recorded_animation_lookup.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "unit_record.h"
@@ -99,7 +100,7 @@ PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_itera
 		record = pool->data + pool->size * slot_index;
 		iterator->index = slot_index;
 		// Read just the two-byte salt. A record pointer lets the compiler widen this load.
-		iterator->datum_index = (*(short *)(record + (long)offsetof(s_recorded_animation, salt)) << 16) | slot_index;
+		iterator->datum_index = (*(short *)(record + (long)offsetof(s_recorded_animation, salt)) << k_record_pool_salt_shift) | slot_index;
 	}
 	else
 	{
@@ -138,7 +139,8 @@ s_recorded_animation *recorded_animation_find(long *datum_index, long object_ind
 	return result;
 }
 
-/* Convert the remaining ticks to frames at 30 frames per second. */
+/* Convert the remaining ticks to frames at 30 frames per second.
+   Stopping playback leaves the count intact until cleanup. */
 // @retail 0x1fb4c0
 long recorded_animation_get_frames(long object_index)
 {
@@ -165,31 +167,6 @@ extern s_recorded_animation_version const *const g_recorded_animation_versions_t
 	&g_recorded_animation_current_version
 };
 
-// The scenario stores the control stream and its duration separately from the playback state.
-struct s_scenario_recorded_animation
-{
-	byte unknown00[0x20];
-	byte version;
-	byte unknown21;
-	byte control_version;
-	byte unknown23;
-	short length_ticks;
-	byte unknown26[0x30 - 0x26];
-	byte const *control_stream;
-};
-
-CHECK_SIZE(s_scenario_recorded_animation, 0x34);
-CHECK_OFFSET(s_scenario_recorded_animation, control_stream, 0x30);
-
-struct s_scenario_recorded_animations_view
-{
-	byte unknown000[0x110];
-	long recorded_animation_count;
-	s_scenario_recorded_animation *unit_recordings;
-};
-
-CHECK_OFFSET(s_scenario_recorded_animations_view, unit_recordings, 0x114);
-
 #define PLAYBACK_UNIT_AT_OFFSET(offset) \
 	((s_unit_record *)((s_object_header_datum *)(g_object_headers->data + (offset)))->object)
 #define FLAG(bit) (1 << (bit))
@@ -213,7 +190,7 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 
 	if (unit_index != NONE && recording_index != NONE)
 	{
-		s_scenario_recorded_animations_view *scenario = (s_scenario_recorded_animations_view *)g_scenario;
+		s_scenario_recordings_view *scenario = (s_scenario_recordings_view *)g_scenario;
 
 		if (recording_index < scenario->recorded_animation_count)
 		{
@@ -229,7 +206,7 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 					long index = record_pool_allocate(g_unit_recording_playbacks);
 
 					if (index != NONE)
-						animation = &((s_recorded_animation *)g_unit_recording_playbacks->data)[index & 0xffff];
+						animation = &((s_recorded_animation *)g_unit_recording_playbacks->data)[index & k_record_pool_index_mask];
 				}
 
 				if (animation)
@@ -251,7 +228,7 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 					SET_FLAG(animation->flags, _recorded_animation_saved_active_bit, unit_is_active(unit_index));
 
 					// The unit header is read again between the two flag writes to match the original's code.
-					long object_offset = (unit_index & 0xffff) * sizeof(s_object_header_datum);
+					long object_offset = (unit_index & k_record_pool_index_mask) * sizeof(s_object_header_datum);
 					dword *object_flags = &PLAYBACK_UNIT_AT_OFFSET(object_offset)->state_flags;
 					*object_flags &= ~k_unit_active_flag;
 					object_flags = &PLAYBACK_UNIT_AT_OFFSET(object_offset)->state_flags;
@@ -280,9 +257,10 @@ static inline s_object_header_datum *recorded_animation_unit_datum_try_and_get(l
 	return result;
 }
 
-/* Apply controls until the decoder signals the end. On the next tick, restore the unit's active flag,
-   re-enable crew controls, ask unit_set_active to deactivate the unit and release the record. The end
-   flags can also request deletion of a unit without a player or fix vehicle motion. */
+/* Apply controls until the decoder signals the end or a script stops playback. On the next tick,
+   restore the unit's active flag, re-enable crew controls, ask unit_set_active to deactivate the unit
+   and release the record. The end flags can also request deletion of a unit not tied to a player
+   or fix vehicle motion. */
 // @retail 0x1fb510
 void recorded_animation_update(void)
 {

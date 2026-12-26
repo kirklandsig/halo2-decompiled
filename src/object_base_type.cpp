@@ -29,6 +29,7 @@
 #include "object_render_cache.h"
 #include "object_function_lookup.h"
 #include "map_types.h"
+#include "game_time_conversion.h"
 
 #include <math.h>
 
@@ -76,11 +77,8 @@ enum
 };
 
 #define k_object_on_garbage_list 0x4000UL
-#define k_emblem_foreground_count 64.0f
-#define k_emblem_background_count 32.0f
 #define k_clock_face_divisor 12.0f
 #define k_minutes_per_hour 60.0f
-#define k_seconds_per_minute 60.0f
 #define k_loud_shot_cutoff_seconds 1.0f
 #define k_loud_shot_ramp_start_seconds 15.0f
 #define k_loud_shot_ramp_end_seconds 20.0f
@@ -93,6 +91,7 @@ enum
 #define k_tint_seed_index 431.1289367675781f
 #define k_tint_blend_index 0.7121099829673767f
 
+// This view of s_object_common_datum exposes the cleanup and replication flags for the base callbacks.
 struct s_object
 {
 	byte unknown00[4];
@@ -141,7 +140,7 @@ s_object_globals *g_object_globals;
 
 // Gives the function values that select an emblem's images and layers on an object: the foreground as a
 // fraction of 64, the background as a fraction of 32, and the emblem's flags. Returns false in campaign maps,
-// unless the object's export flags allow the values there.
+// unless the object's export flags allow the values there. An unknown name still succeeds with zero when exported.
 // @retail 0xbc970
 bool object_value_from(long object_index, long name, real *value_out)
 {
@@ -159,10 +158,10 @@ bool object_value_from(long object_index, long name, real *value_out)
 				value = 1.0f;
 				break;
 			case _hud_function_emblem_foreground:
-				value = object->emblem_foreground * (1.0f / k_emblem_foreground_count);
+				value = object->emblem_foreground * (1.0f / k_player_emblem_foreground_count);
 				break;
 			case _hud_function_emblem_background:
-				value = object->emblem_background * (1.0f / k_emblem_background_count);
+				value = object->emblem_background * (1.0f / k_player_emblem_background_count);
 				break;
 			case _hud_function_appearance_bit_0_clear:
 				if (!(object->export_flags & k_emblem_appearance_bit_0))
@@ -182,7 +181,7 @@ bool object_value_from(long object_index, long name, real *value_out)
 	return result;
 }
 
-// Returns 1 before the first loud shot and on the tick of a shot. For the next second the formula
+// Returns 1 while the shot timestamp is zero and on the tick of a shot. For the next second the formula
 // gives a negative value that object_query_function_value clamps to zero. After one second the first
 // test returns zero, so the branch for more than 20 seconds is unreachable.
 // @retail 0xbca70
@@ -242,7 +241,7 @@ real clock_second_get_function_value()
 		second = 0;
 	else if (second > k_last_second)
 		second = k_last_second;
-	return second / k_seconds_per_minute;
+	return second / (real)k_seconds_per_minute;
 }
 
 // Gives a value for today's holiday: 0.25 on Christmas, 0.5 on New Year's Day, 0.75 on Halloween and 1 on

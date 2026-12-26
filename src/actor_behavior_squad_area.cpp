@@ -37,7 +37,8 @@ short __stdcall actor_behavior_squad_area_priority(long actor_index)
 }
 
 // Remember positions the actor reaches so it can try a different one next time.
-// Only an empty search fails this callback. If movement cannot start, remember the candidate
+// Taking another actor's position stops that actor first.
+// Only a search that selects no position fails this callback. If movement cannot start, remember the candidate
 // immediately in a vehicle, or once the path exclusion mask exceeds the limit on foot.
 // @retail 0x1bcd00
 bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
@@ -102,7 +103,7 @@ void __stdcall actor_behavior_squad_area_control(long actor_index, s_slot *slot)
 }
 
 // @retail 0x1bced0
-short __stdcall actor_behavior_evaluate_continue(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_evaluate_continue(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	return g_actor_behavior_result_continue;
 }
@@ -114,5 +115,5 @@ s_slot_handler_2 g_actor_behavior_squad_area =
 		actor_behavior_squad_area_priority, actor_behavior_evaluate_continue, slot_start_true, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_squad_area_move, 0, actor_behavior_squad_area_control
+	actor_behavior_squad_area_move, 0, actor_behavior_squad_area_control
 };

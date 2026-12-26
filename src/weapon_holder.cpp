@@ -23,8 +23,8 @@ enum
 	k_barrel_dry_fired = 0x40
 };
 
-// The timer counts ticks since the last shot attempt. At offset 0x24, accumulator is
-// s_weapon_barrel::shots_due in weapons.cpp. Whole units pay for extra shots on a firing tick.
+// The timer counts ticks since the last shot attempt. This view of s_weapon_barrel reads state
+// as an unsigned byte. Whole units of shots_due pay for extra shots on a firing tick.
 struct s_weapon_barrel_view
 {
 	signed char timer;
@@ -35,12 +35,13 @@ struct s_weapon_barrel_view
 	byte unknown08[8];
 	real firing_level;
 	byte unknown14[0x10];
-	real accumulator;
+	real shots_due;
 	byte unknown28[0xc];
 };
+CHECK_OFFSET(s_weapon_barrel_view, shots_due, 0x24);
 CHECK_SIZE(s_weapon_barrel_view, 0x34);
 
-// The timer counts ticks left in the current trigger state.
+// The timer counts down in ticks. The trigger can stay in the same state at zero.
 struct s_weapon_trigger_state_view
 {
 	signed char state;
@@ -50,14 +51,14 @@ struct s_weapon_trigger_state_view
 };
 CHECK_SIZE(s_weapon_trigger_state_view, 0xc);
 
-// In a unit these slots overlap the space a weapon uses for triggers.
+// The slots from s_unit_record overlap the triggers in this view of a weapon or its holder.
 struct s_holder_weapon_slots
 {
 	byte unknown00[6];
 	signed char current_weapon_index;
 	signed char secondary_weapon_index;
 	byte unknown08[4];
-	long weapon_indices[k_unit_weapon_slot_count];
+	long weapon_object_indices[k_unit_weapon_slot_count];
 };
 
 // Object lookups return either a weapon or the unit holding it.
@@ -91,6 +92,7 @@ struct s_object
 	long gunner_index;
 };
 
+// This view of s_object_header_datum points to s_object so the same lookup serves weapons and holders.
 struct s_object_header
 {
 	short identifier;
@@ -201,7 +203,7 @@ long weapon_get_inventory_slot(long object_index)
 		long slot = 0;
 		do
 		{
-			if (holder->inventory.weapon_indices[slot] == object_index)
+			if (holder->inventory.weapon_object_indices[slot] == object_index)
 			{
 				result = slot;
 				break;
@@ -261,8 +263,8 @@ PRIVATE inline s_object *weapon_holder_get_object(long object_index)
 	return object;
 }
 
-// Decide whether the next shot is due. Report separately whether releasing
-// the trigger may end the burst and whether it must end even with the trigger held.
+// Decide whether the next shot is due and accumulate extra shots above one per tick.
+// Report separately whether releasing the trigger may end the burst and whether it must end even with the trigger held.
 // @retail 0x102100
 bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_end_burst, bool *must_end_burst)
 {
@@ -340,14 +342,14 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 			short primary_slot = holding_unit->inventory.current_weapon_index;
 			long primary_weapon_index = NONE;
 			if (primary_slot != NONE)
-				primary_weapon_index = holding_unit->inventory.weapon_indices[primary_slot];
+				primary_weapon_index = holding_unit->inventory.weapon_object_indices[primary_slot];
 
 			// The holder is looked up again for the second hand to match the original's code.
 			holding_unit = weapon_holder_get_object(weapon->holder_unit_index);
 			short secondary_slot = holding_unit->inventory.secondary_weapon_index;
 			long secondary_weapon_index = NONE;
 			if (secondary_slot != NONE)
-				secondary_weapon_index = holding_unit->inventory.weapon_indices[secondary_slot];
+				secondary_weapon_index = holding_unit->inventory.weapon_object_indices[secondary_slot];
 
 			long other_weapon_index = NONE;
 			if (object_index == primary_weapon_index)
@@ -367,9 +369,9 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 		}
 
 		// Above one shot per tick, add the full shots-per-tick rate. weapon_barrel_take_shot
-		// spends whole units on extra shots and leaves the fraction here.
+		// spends whole units on extra shots only if they fire.
 		if (shot_due && 1.0f > ticks_per_shot && ticks_per_shot > k_real_epsilon)
-			barrel->accumulator += 1.0f / ticks_per_shot;
+			barrel->shots_due += 1.0f / ticks_per_shot;
 	}
 	return shot_due;
 }

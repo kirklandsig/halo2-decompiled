@@ -46,6 +46,7 @@ inline signed char cached_level_get(long object_index)
 		long cache_index = object_cached_state_acquire(object_index);
 		if (cache_index != NONE)
 			levels = object_drawing_state_get(cache_index)->detail_levels;
+		// As in the original, a failed acquisition would leave levels null here.
 		level = levels[g_render_cache_view_index];
 	}
 	return level;

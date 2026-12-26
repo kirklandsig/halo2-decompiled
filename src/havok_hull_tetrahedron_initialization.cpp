@@ -4,16 +4,9 @@
 #include <xmmintrin.h>
 #include "havok_referenced_objects.h"
 
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_havok_hull_embedded_face_pointer_count 100
 #define k_havok_hull_embedded_face_count 100
 #define k_havok_hull_embedded_vertex_count 55
-
-enum
-{
-	_havok_allocation_tag_array = 0x12
-};
 
 enum
 {
@@ -60,11 +53,11 @@ struct s_havok_hull_seed_face
 	};
 
 HAVOK_EMBEDDED_ARRAY(s_havok_hull_face_pointers, s_havok_penetration_hull_face *,
-	k_havok_hull_embedded_face_pointer_count, _havok_allocation_tag_array)
+	k_havok_hull_embedded_face_pointer_count, k_havok_array_block_tag)
 HAVOK_EMBEDDED_ARRAY(s_havok_hull_face_array, s_havok_hull_seed_face,
-	k_havok_hull_embedded_face_count, _havok_allocation_tag_array)
+	k_havok_hull_embedded_face_count, k_havok_array_block_tag)
 HAVOK_EMBEDDED_ARRAY(s_havok_hull_builder_vertices, s_havok_hull_seed_vertex,
-	k_havok_hull_embedded_vertex_count, _havok_allocation_tag_array)
+	k_havok_hull_embedded_vertex_count, k_havok_array_block_tag)
 
 class c_havok_penetration_hull
 {

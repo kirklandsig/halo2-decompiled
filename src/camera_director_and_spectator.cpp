@@ -69,7 +69,7 @@ enum
 };
 
 // Allocates the memory of a movie frame, a multiple of 128 bytes, and fills in the texture header for it. The header
-// takes the rows to be 32-bit pixels. Returns the header, or NULL when there is no header or no memory.
+// takes the rows to be 32-bit pixels. Returns NULL without memory or a header, but allocates even without a header.
 // @retail 0x23e340
 D3DTexture *bink_create_frame_texture(long width, long height, short format,
 	texture_allocate_proc allocate, long *size, void **data, D3DTexture *header)
@@ -118,7 +118,7 @@ void __stdcall camera_orbit_on_enter(s_camera_director_state *state);
 
 s_camera_saved_views g_camera_orbit_saved_views;
 
-/* the view that the director showed last */
+/* the last director state and view angles, or the observer's view during scripting */
 s_view_setup g_camera_director_last_view;
 /* Free camera updates left before blending resumes. g_camera_director_snap_ticks supplies the initial count. */
 byte g_camera_free_snap_frames_remaining;
@@ -215,7 +215,7 @@ extern long g_camera_free_reference_object;
 
 // With scripting enabled and no active input, the script supplies the next command and the director remembers
 // the last view computed by the observer for user zero. This requires a loaded level part.
-// Active input takes over from the remembered view with a cut.
+// Active input restores user zero's director state from the remembered view and requests a cut.
 // @retail 0x23d090
 void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command)
 {
@@ -266,7 +266,7 @@ PRIVATE __forceinline s_player_datum *camera_spectator_get_player(long player_in
 	return PLAYER(g_player_records, player_index & 0xffff);
 }
 
-/* Keeps the orbit view for the next time and puts the free camera where the director looked from last. */
+/* Keeps the orbit view for the next time and copies the director's saved position and facing to the free camera. */
 // @retail 0x23d8e0
 void __stdcall camera_orbit_on_exit(s_camera_director_state *state)
 {
@@ -280,7 +280,7 @@ void __stdcall camera_orbit_on_exit(s_camera_director_state *state)
 }
 
 // Keeps the free view and returns to the last orbit view. Without one, the camera starts one unit from the
-// player with the facing it has.
+// player with the director's last saved facing.
 // @retail 0x23d970
 void __stdcall camera_orbit_on_enter(s_camera_director_state *state)
 {
@@ -390,7 +390,7 @@ long camera_spectator_find_next_player(long player_index, long last_index, bool 
 }
 
 // Returns the last scenery object that is attached to nothing and lies in a cluster, or NONE. Outside
-// multiplayer the spectator uses it when no player has a unit to watch.
+// multiplayer the spectator uses it when the search for a unit to watch fails.
 // @retail 0x23dd30
 long camera_spectator_find_scenery(void)
 {
@@ -449,7 +449,7 @@ PRIVATE inline real camera_spectator_random_range(real minimum, real maximum)
 }
 
 // Starts the spectator where the local camera is, and picks at random from where it looks at its target. A value
-// other than NONE disables automatic target changes until the next search.
+// other than NONE disables both the timeout and a skip with A until the next search.
 // @retail 0x23da00
 void camera_spectator_initialize(s_camera_spectator_state *spectator, long local_index, long suppress_auto_advance)
 {
@@ -543,7 +543,7 @@ void camera_spectator_advance_target(s_camera_spectator_state *spectator)
 
 __declspec(noinline) s_camera_observer_view *camera_observer_player_get_view_state(long index);
 
-/* The bit of s_biped_record::biped_flags for a fall to the death. */
+/* The bit of s_biped_record::biped_flags for a fatal fall or a kill volume. */
 enum { _biped_fatal_fall_checked_bit = 15 };
 
 PRIVATE __forceinline void camera_spectator_get_forward(s_camera_spectator_state const *spectator, vector3f *direction)
@@ -666,7 +666,7 @@ PRIVATE __forceinline s_object *camera_spectator_get_target_object(long object_i
 
 // Shows a target from a distance and moves on to the next one after a while. Once a falling target has fallen
 // for long enough, the camera stays where it is and looks after it. The delay expires even while the game is
-// paused, but only the A button can move on then.
+// paused, but only the A button can skip a target that is still there.
 // @retail 0x23de50
 void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_command *output)
 {
@@ -675,7 +675,7 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 	s_observer_command *command = (s_observer_command *)output;
 	bool advance = false;
 
-	/* The target. Without another one the spectator finds a piece of scenery to look at. */
+	/* The target. Outside multiplayer the spectator looks for scenery if it finds no unit. */
 	if (spectator->target_unit_index != NONE && !camera_spectator_get_target_object(spectator->target_unit_index))
 		spectator->target_unit_index = NONE;
 	if (spectator->target_unit_index == NONE)
@@ -690,7 +690,7 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 		}
 	}
 
-	/* Where the target is, and for how long it has been falling. */
+	/* Where the target is, and how many updates have passed since the fall flag was seen. */
 	if (spectator->target_unit_index != NONE)
 	{
 		byte *object = (byte *)camera_spectator_get_target_object(spectator->target_unit_index);
@@ -892,7 +892,7 @@ void effect_sprite_set_attribute_slots(void)
 	g_effect_sprite_color_slot = 8;
 }
 
-/* set while sprites are drawn: the vertex shader's inputs then come one by one */
+/* set when binding a sprite pass, even if the vertex shader is missing */
 byte g_particle_sprite_pass_active;
 byte g_effect_sprite_immediate_format_enabled = 1;
 
@@ -914,7 +914,7 @@ enum
 #define k_shader_scale_for_full_detail 10000.0f
 
 /* Sets up one shader pass of a particle tag for drawing its sprites, with the matrix that places them.
-   Returns false when the pass has no vertex shader for the variant. */
+   Returns false when the variant lacks a vertex shader, leaving the sprite pass marked active. */
 // @retail 0x23ea80
 bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, long variant, long stage, long pass)
 {
@@ -1038,14 +1038,14 @@ enum { k_sprite_quad_command_count = 5 * 5 + 2 * 3 + 2 + 13 };
 // Draws one sprite. Its four corners share all attributes, among them two sets of texture coordinates, one for
 // each of two frames, and frame_blend between them.
 // @retail 0x23ed30
-void effect_sprite_draw_quad(point3f *position, point3f *direction, real size, real angle, dword color,
+void effect_sprite_draw_quad(point3f const *position, vector3f const *direction, real size, real angle, dword color,
 	real frame_blend, real *primary_texture_bounds, real *secondary_texture_bounds, real *quad_bounds)
 {
 	dword *push;
 
 	if (g_effect_sprite_draw_enabled && push_buffer_reserve(&push, k_sprite_quad_command_count))
 	{
-		push_vertex_data4f(push, g_effect_sprite_direction_slot, direction->x, direction->y, direction->z, 1.f);
+		push_vertex_data4f(push, g_effect_sprite_direction_slot, direction->i, direction->j, direction->k, 1.f);
 		push_vertex_data2f(push, g_effect_sprite_blend_slot, frame_blend, 0.f);
 		push_vertex_data4f(push, g_effect_sprite_position_slot, position->x, position->y, position->z, 1.f);
 		push_vertex_data2f(push, g_effect_sprite_size_angle_slot, size, angle);

@@ -186,7 +186,7 @@ void c_replication_entity_channel::release_all_entities()
 }
 
 // Record changed fields even before creation. Only a known entity with no dirty fields or pending deletion
-// adds to the pending update count.
+// adds to the pending update count. Even an empty mask can raise it.
 // @retail 0x980d0
 void c_replication_entity_channel::mark_entity_changed(long handle, dword changed_fields)
 {

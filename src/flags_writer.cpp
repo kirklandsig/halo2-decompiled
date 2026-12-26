@@ -27,8 +27,8 @@ bool flags_writer_begin(s_flags_writer *writer, long index, char const *name)
 }
 
 /* Ends the current field. If the caller gave it up, or the stream has less room left than the reserve, the
-   stream goes back to the position before the field. A field that is not written leaves its bit at 0, by
-   moving the stream on by one bit. */
+   stream goes back to the position before the field. For an omitted field the stream advances over
+   one bit, which must already be zero. */
 // @retail 0xb5760
 void flags_writer_end(s_flags_writer *writer)
 {

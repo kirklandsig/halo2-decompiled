@@ -53,6 +53,7 @@
 #include "record_pool.h"
 #include "items.h"
 #include "game_engine_scoreboard.h"
+#include "player_spawn_influences.h"
 #include "player_lifecycle.h"
 #include "new_hud_warning_pulses.h"
 #include "multiplayer_starting_weapons.h"
@@ -241,7 +242,7 @@ struct s_player_view
 	byte unknownc1[0x21c - 0xc1];
 };
 
-/* The options of the engine in g_current_game. mode is 4 on a client. engine_type is 9 in Assault. In
+/* The options of the engine in g_current_game. mode is 4 on a distributed client. engine_type is 9 in Assault. In
    the objective flags bit 1 allows extra time, and bit 5 lets a dropped bomb keep its charge. reset_time is
    the time of a dropped item in seconds. team_mode is 0 when each team has an item, 1 when only one team
    defends, 2 for one neutral item. Bomb arming and fuse times are in seconds. */
@@ -315,13 +316,6 @@ bool player_iterator_next(long *iterator);
 bool object_change_color_store(long object_index, long index, point3f const *point);
 bool game_decides_own_outcomes();
 bool game_is_distributed_client();
-
-/* The flags tell c_game_engine_markers::meets_objective_conditions which home or away conditions to test. */
-struct s_ctf_query
-{
-	byte unknown00[0xc];
-	dword flags;
-};
 
 /* The engine. Its messages are events of type 3 in Capture the Flag and 10 in Assault, with the subtypes 0 a
    player joined, 1 item taken, 2 dropped, 3 returned by a player, 4 returned by itself, 5 score, 6 the
@@ -502,7 +496,7 @@ void c_game_engine_markers::build_mode_update(dword *flags, long state_size, lon
 	 ((flags) & k_scenario_marker_neutral_flag) && (options)->team_mode == _variant_neutral_objective)
 
 // Finds the scenario markers of a team designator used by the rules: spawn markers or goal markers.
-// Returns the first match and optionally stores a second.
+// Returns the first match and optionally stores a second. Without a second, the output stays unchanged.
 // @retail 0x243b10
 long ctf_find_scenario_markers(long team_designator, bool for_spawn, long *second_marker_index)
 {
@@ -702,7 +696,8 @@ bool ctf_build_goal_marker(s_marker_list *list, point3f const *position)
 	return true;
 }
 
-// Adds a flag or bomb icon in the given color. Its fill shows the remaining return time
+// Adds a flag or bomb icon in the given color. Returns true even if nothing is added.
+// Its fill shows the remaining return time
 // or bomb fuse as a fraction. A zero fuse setting uses 5 seconds here but 10 in assault_plant_bomb.
 // @retail 0x2440a0
 bool ctf_marker_add_item_icon(s_marker_list *list, long object_index, point3f const *color)
@@ -812,13 +807,14 @@ void collision_add_vertical_capsule(real height, real radius, s_collision_shape_
 	}
 }
 
-/* Matches the layout expected by player_iterator_next and player_iterator_next_with_unit. */
+/* Like s_player_iterator in player_queries.h, but the flag and bomb rules use s_player_view.
+   Matches the layout expected by player_iterator_next and player_iterator_next_with_unit. */
 struct s_player_iterator
 {
 	s_player_view *player;
 	s_record_pool *data;
+	long datum_index;
 	long index;
-	long absolute_index;
 };
 
 bool player_iterator_next_with_unit(long *iterator);
@@ -920,7 +916,7 @@ bool c_game_engine_markers::initialize_for_map()
 	return true;
 }
 
-// Creates the items of a new game, except on a client. With a single defending team it chooses that team
+// Creates the items of a new game, except on a distributed client. With a single defending team it chooses that team
 // first.
 // @retail 0x240290
 void c_game_engine_markers::on_game_started()
@@ -941,7 +937,7 @@ void c_game_engine_markers::on_game_started()
 	}
 }
 
-// Welcomes a player who joined, and tells the player which team defends.
+// Welcomes a player who joined, and names the sole defending team if any. Distributed clients do nothing.
 // @retail 0x240300
 void c_game_engine_markers::on_player_ready(long player_index)
 {
@@ -1003,7 +999,7 @@ long c_game_engine_markers::get_objective_top_scorer(long object_index)
 	return result;
 }
 
-// Gives a player who killed a carrier the statistic and the medal for it.
+// Gives a player credited with killing a carrier the statistic and the medal for it.
 // @retail 0x240ee0
 void c_game_engine_markers::on_player_kill(long killer, long victim, bool kill_uncredited, long award)
 {
@@ -1028,7 +1024,7 @@ void c_game_engine_markers::on_player_kill(long killer, long victim, bool kill_u
 	}
 }
 
-// Chooses the message for the death of a carrier, or NONE for any other death.
+// Chooses the message for a credited kill of a carrier, or NONE for any other death.
 // @retail 0x240f90
 long c_game_engine_markers::get_kill_event(long killer, long victim, bool kill_uncredited)
 {
@@ -1048,8 +1044,9 @@ void c_game_engine_markers::on_objective_registered(long object_index)
 	ctf_apply_team_color(object_index);
 }
 
-// A unit took a flag or bomb: marks it as away from home, stops its timer and sends the message. The player
-// gets the statistic, and for a flag the medal, only if the item was at home.
+// When a unit takes a flag or bomb, marks it as away from home, stops its timer and sends the message.
+// The player gets the statistic, and for a flag the medal, only if the item was at home.
+// Does nothing on a distributed client.
 // @retail 0x240ff0
 void c_game_engine_markers::on_objective_picked_up(long object_index, long unit_index)
 {
@@ -1121,7 +1118,7 @@ PRIVATE __forceinline short ctf_drop_event_team(short slot)
 
 // Dropping an item away from home starts its return timer. The drop message is suppressed during
 // returns and planting. Unless bit 5 is set, a dropped bomb loses its charge ticks. The armed bit
-// is separate and stays set until the bomb returns home.
+// is separate and stays set until the bomb returns home. Does nothing on a distributed client.
 // @retail 0x2411b0
 void c_game_engine_markers::on_objective_dropped(long object_index, long unit_index)
 {
@@ -1214,8 +1211,8 @@ long c_game_engine_markers::get_round_ticks_remaining(long ticks, bool updates_o
 	return ticks;
 }
 
-// Returns the team that gets the first base: the one that defends, or the next team that plays if bit 3 of
-// the scenario's flags is set.
+// Returns the team to consider first when assigning bases, normally the defender. If bit 3 of the
+// scenario's flags is set, searches teams 0 through 6 for the first with players.
 // @retail 0x2413c0
 long c_game_engine_markers::get_first_team()
 {
@@ -1227,13 +1224,13 @@ long c_game_engine_markers::get_first_team()
 
 // Tests the player's team item, or the sole defender's item. Masks 1 and 2 require away and home
 // in Capture the Flag, 4 and 8 in Assault. Masks 1 and 4 also select their tests in either game.
-// The first pair takes precedence.
+// The first pair takes precedence. A missing item passes the test.
 // @retail 0x2413f0
 bool c_game_engine_markers::meets_objective_conditions(long player_index, long query_address)
 {
-	s_ctf_query const *query = (s_ctf_query const *)query_address;
+	s_spawn_zone const *query = (s_spawn_zone const *)query_address;
 	bool result = true;
-	dword flags = query->flags;
+	dword flags = query->objective_conditions;
 
 	if ((flags & k_spawn_condition_flag_away) || (flags & k_spawn_condition_flag_home) && ctf_options()->engine_type != _match_engine_assault)
 	{
@@ -1289,7 +1286,8 @@ static inline bool ctf_engine_running()
 }
 
 // Tells whether a player may pick up an item: not the flag of the player's own team, not the bomb of another
-// team, and not a planted bomb. Nothing may be picked up while no round runs.
+// team, and not a planted bomb. During play, NONE for either index skips these restrictions.
+// Nothing may be picked up while no round runs.
 // @retail 0x241520
 bool c_game_engine_markers::can_pick_up_objective(long player_index, long object_index)
 {
@@ -1315,7 +1313,7 @@ bool c_game_engine_markers::can_pick_up_objective(long player_index, long object
 	return result;
 }
 
-// Advances the defending team when a round begins.
+// Advances the defending team when a round begins. Outside client mode it also recreates the objectives.
 // @retail 0x241fc0
 void c_game_engine_markers::on_round_state_changed(long round_state)
 {
@@ -1408,7 +1406,8 @@ long ctf_create_objective(point3f const *spawn_position)
 	return object_index;
 }
 
-// Clears a slot, creates its item at home and adds it to the list of flags and bombs. The point is copied by
+// Clears the slot's charge, timer and flags, creates its item at home and adds it to the list of flags and bombs.
+// The point is copied by
 // parts to match the original's code.
 // @retail 0x2422d0
 void ctf_slot_spawn_objective(long slot)
@@ -1761,6 +1760,7 @@ long ctf_find_nearby_goal(s_ctf_goal_query query, long team)
 }
 
 // Tells a player that a score or a return was refused, at most once in four seconds.
+// Does nothing on a distributed client.
 // @retail 0x2430a0
 void ctf_warn_action_blocked(long player_index, bool is_score_refused)
 {
@@ -1817,6 +1817,7 @@ void ctf_update_overtime_eligibility()
 }
 
 // Tells one player, or everyone for -1, which team defends, if only one does.
+// Does nothing on a distributed client.
 // @retail 0x243250
 void ctf_announce_defending_team(long player_index)
 {
@@ -1893,8 +1894,9 @@ void ctf_apply_team_color(long object_index)
 	}
 }
 
-// Tells whether a slot has an item under the rules: with one defending team that team's flag, but the bombs
-// of all others; with a neutral item only slot 8; else one for each team with players.
+// Tells whether a slot has an item under the rules. Only teams with players count. With one defending
+// team, that team's flag or the other teams' bombs are in play. With a neutral item only slot 8 is in play.
+// Otherwise each team has an item.
 // @retail 0x243a80
 bool ctf_slot_is_active(long slot)
 {
@@ -1951,8 +1953,8 @@ bool ctf_has_eligible_player_nearby(long object_index, long *player_index)
 		s_player_iterator iterator;
 
 		iterator.data = g_player_records;
-		iterator.absolute_index = NONE;
 		iterator.index = NONE;
+		iterator.datum_index = NONE;
 		while (player_iterator_next_with_unit((long *)&iterator))
 		{
 			s_player_view *player = iterator.player;
@@ -1972,7 +1974,7 @@ bool ctf_has_eligible_player_nearby(long object_index, long *player_index)
 				{
 					result = true;
 					if (player_index)
-						*player_index = iterator.index;
+						*player_index = iterator.datum_index;
 					break;
 				}
 			}
@@ -2052,8 +2054,8 @@ PRIVATE __forceinline void ctf_get_home_position(long marker_index, s_loaded_sce
 	((long *)result)[2] = z_bits;
 }
 
-// Puts the list of items in order and marks an item as away from home if it is carried or lies more than 0.2
-// units from its place. True if nothing changed.
+// Deletes duplicate and inactive items, creates missing ones and marks an item as away from home if it is
+// carried or lies more than 0.2 units from its place. True if nothing needed fixing.
 // @retail 0x2447f0
 bool ctf_validate_objective_state()
 {
@@ -2126,16 +2128,16 @@ void ctf_slot_select_top_scorer(long object_index)
 	s_player_iterator iterator;
 
 	iterator.data = g_player_records;
-	iterator.absolute_index = NONE;
 	iterator.index = NONE;
+	iterator.datum_index = NONE;
 	while (player_iterator_next((long *)&iterator) != 0)
 	{
 		if (slot == 8 || iterator.player->team == slot)
 		{
-			long kills = ctf_engine_player_kills(iterator.index, g_multiplayer_match_state);
+			long kills = ctf_engine_player_kills(iterator.datum_index, g_multiplayer_match_state);
 			if (kills > most_kills)
 			{
-				best_player_index = iterator.index;
+				best_player_index = iterator.datum_index;
 				most_kills = kills;
 			}
 		}
@@ -2174,8 +2176,9 @@ PRIVATE __forceinline long players_next_occupied_local_slot(long start_slot)
 }
 
 // Tracks the holder and announces an eligible player approaching after more than four seconds alone.
-// Nearby players pause the timer except on armed bombs. Expiry returns uncarried items in clusters.
+// Nearby eligible players pause the timer except on armed bombs. Expiry returns uncarried items in clusters.
 // Falling below the kill plane also triggers a return. Planted bombs can detonate on return.
+// On a client only the HUD warnings are updated.
 // @retail 0x240820
 void __stdcall ctf_objective_update(long object_index)
 {
@@ -2261,7 +2264,7 @@ void __stdcall ctf_objective_update(long object_index)
 				{
 					if (!is_carried && TEST_FIELD_BIT(((s_ctf_object_placement_view const *)object)->is_in_clusters))
 					{
-						// A planted bomb gets its detonation event instead of the automatic return announcement.
+						// A planted bomb skips the automatic return announcement.
 						if (!(ctf_options()->engine_type == _match_engine_assault &&
 							(g_ctf_objective_table->flags[slot_index] & k_ctf_slot_planted_flag)) &&
 							(g_ctf_objective_table->flags[slot_index] & k_ctf_slot_away_from_home_flag))
@@ -2386,13 +2389,13 @@ bool ctf_is_riding_with_carrier(long player_index)
 			s_player_iterator iterator;
 
 			iterator.data = g_player_records;
-			iterator.absolute_index = NONE;
 			iterator.index = NONE;
+			iterator.datum_index = NONE;
 			while (player_iterator_next_with_unit((long *)&iterator))
 			{
-				if (iterator.index != player_index &&
+				if (iterator.datum_index != player_index &&
 					iterator.player->team == player->team &&
-					player_find_unit_item_of_type(iterator.index, _weapon_objective_flag_or_bomb) != NONE &&
+					player_find_unit_item_of_type(iterator.datum_index, _weapon_objective_flag_or_bomb) != NONE &&
 					iterator.player->unit_index != NONE &&
 					object_get_root(iterator.player->unit_index) == vehicle_index)
 				{
@@ -2500,8 +2503,8 @@ static inline long ctf_player_index_from_absolute(long absolute_index)
 	return result;
 }
 
-// Applies the fields selected by flags on the client and converts planter slots to player indices.
-// Returns false if the general rules reject their part of the update.
+// Applies the fields selected by flags on the client except the flag swap timer and converts planter slots
+// to player indices. The general rules always return true.
 // @retail 0x2437a0
 bool c_game_engine_markers::apply_mode_update(dword flags, long state_size, long update_address)
 {
@@ -2620,7 +2623,7 @@ void render_queue_add_surface(short group, long tag, long kind, real screen_size
 /* Draws the ring around a goal for one pass of its material: 32 points, eight in each quadrant, at the radius
    of the goal. A base below 0 means the second goal of the base -1 - base_index. */
 // @retail 0x244470
-void __stdcall assault_draw_site_ring(long tag_index, long unused, long group, long variant,
+void __stdcall assault_draw_site_ring(long tag_index, long unused, long group, long stage,
 	long pass, long base_index, void *context)
 {
 	s_marker_entry *entry;
@@ -2661,7 +2664,7 @@ void __stdcall assault_draw_site_ring(long tag_index, long unused, long group, l
 	}
 	real side_x = vertices[1].x - vertices[0].x;
 	real side_y = vertices[1].y - vertices[0].y;
-	hill_ring_draw(tag_index, group, variant, pass, context, vertices, k_site_ring_vertex_count, &center,
+	hill_ring_draw(tag_index, group, stage, pass, context, vertices, k_site_ring_vertex_count, &center,
 		radius, (real)sqrt(side_x * side_x + side_y * side_y) * k_site_ring_vertex_count_real, g_color_rgb_white, k_site_ring_height);
 }
 
@@ -2740,8 +2743,8 @@ PRIVATE inline bool ctf_team_is_enemy(short team, short other_team)
 }
 
 // Carriers and teammates in their vehicle see scoring goals. Items carried by teammates appear
-// on player markers. Other teams' flags and the local team's bomb always qualify for separate
-// markers. The objective marker mode controls visibility for the remaining items.
+// on player markers. Other teams' flags and the local team's bomb qualify for separate markers
+// unless carried by a friendly player. The objective marker mode controls visibility for the remaining items.
 // @retail 0x2419c0
 void c_game_engine_markers::draw_player_hud(long local_player_index)
 {
@@ -2932,17 +2935,18 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 		{
 			s_player_iterator iterator;
 			iterator.data = g_player_records;
-			iterator.absolute_index = NONE;
 			iterator.index = NONE;
+			iterator.datum_index = NONE;
 			while (player_iterator_next((long *)&iterator))
 			{
-				if (iterator.index != player_index)
+				if (iterator.datum_index != player_index)
 				{
 					if (!ctf_team_is_enemy(iterator.player->team, player->team))
 					{
-						if (player_marker_build(iterator.index, &marker_list))
+						if (player_marker_build(iterator.datum_index, &marker_list))
 						{
-							long carried_item_index = player_find_unit_item_of_type(iterator.index, _weapon_objective_flag_or_bomb);
+							long carried_item_index = player_find_unit_item_of_type(
+								iterator.datum_index, _weapon_objective_flag_or_bomb);
 							if (carried_item_index != NONE)
 							{
 								long item_slot = slot_object_get(carried_item_index)->slot;

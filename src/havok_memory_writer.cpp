@@ -4,6 +4,7 @@
 #include "havok_memory_fill.h"
 
 // Zeroing the buffer also reserves its last byte so the output keeps a trailing zero.
+// With zero writable bytes, a nonempty write loops forever.
 // @retail 0x2d9f00
 c_havok_buffered_writer::c_havok_buffered_writer(char *storage, long length, bool zero)
 	: stream(0), buffer(storage), size(0), capacity(zero ? length - 1 : length), owns_buffer(false)

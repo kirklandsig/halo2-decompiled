@@ -41,9 +41,6 @@ enum
 {
 	k_teleport_direction_count = 9,
 	k_teleport_random_attempts = 8,
-	k_sensor_sample_count = 10,
-	k_sensor_object_count = 16,
-	k_sensor_blip_bytes = 4,
 	k_random_direction_count = sizeof(g_random_unit_vector_table) / sizeof(vector3f)
 };
 
@@ -64,38 +61,10 @@ enum e_teleport_pass
 #define k_full_yaw_turn 6.2831854820251465f
 #define k_wake_speed_squared 0.0001f
 
-// Only the counts and the search timer are cleared by motion_sensor_reset in radar_blips.cpp.
-struct s_relocation_sensor_sample
-{
-	byte blips[k_sensor_object_count][k_sensor_blip_bytes];
-	long count;
-};
-CHECK_OFFSET(s_relocation_sensor_sample, count, 0x40);
-CHECK_SIZE(s_relocation_sensor_sample, 0x44);
-
-struct s_relocation_sensor
-{
-	s_relocation_sensor_sample samples[k_sensor_sample_count];
-	long objects[k_sensor_object_count];
-	long nearby_count;
-	long other_count;
-};
-CHECK_OFFSET(s_relocation_sensor, nearby_count, 0x2e8);
-CHECK_OFFSET(s_relocation_sensor, other_count, 0x2ec);
-CHECK_SIZE(s_relocation_sensor, 0x2f0);
-
-struct s_relocation_sensor_globals
-{
-	s_relocation_sensor players[k_local_player_limit];
-	long sample_index;
-	long update_ticks;
-};
-CHECK_OFFSET(s_relocation_sensor_globals, update_ticks, 0xbc4);
-CHECK_SIZE(s_relocation_sensor_globals, 0xbc8);
-
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect);
 
 // Request an immediate exit if seated. Raise the supplied position slightly for placement on foot.
+// A failed move can leave the player without a unit.
 // @retail 0x14e970
 bool player_teleport_biped(long player_index, long target_index, point3f const *position)
 {
@@ -154,7 +123,7 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long target_inde
 	}
 }
 
-/* Search behind the target first, then to either side and along the diagonals. */
+/* Search opposite the target's direction of travel first, then to either side and along the diagonals. */
 extern vector3f const g_player_teleport_offset_table[k_teleport_direction_count] =
 {
 	{1, 0, 0},
@@ -266,8 +235,8 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 		real minimum_radius = (bool)(((dword)(1 << headers[root & 0xffff].type) >> _object_kind_vehicle) & 1)
 			? k_vehicle_minimum_radius : k_unit_minimum_radius;
 
-		// Search opposite the horizontal velocity. With no horizontal motion, use the
-		// target's forward axis, or its up axis if it faces steeply upward.
+		// Search opposite the horizontal velocity. With no horizontal motion, search opposite the
+		// target's forward axis, or opposite its up axis if it faces steeply upward.
 		vector3f direction = target->linear_velocity;
 		// The arriving unit will also take its facing from this root.
 		target_index = target_root;
@@ -357,13 +326,14 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 		unit->linear_velocity = *g_real_math_zero_vector3d;
 		if (player->user_index != NONE)
 		{
-			s_relocation_sensor_globals *sensor_globals = (s_relocation_sensor_globals *)g_motion_sensor_globals;
-			// Keep the byte stride so the compiler computes the address before clearing the timer.
-			s_relocation_sensor *sensor = (s_relocation_sensor *)((byte *)sensor_globals +
-				player->user_index * (long)sizeof(s_relocation_sensor));
+			s_motion_sensor_globals *sensor_globals = g_motion_sensor_globals;
+			// As in motion_sensor_reset, only the counts and the shared search timer are cleared.
+			// The byte stride makes the compiler compute the address before clearing the timer.
+			s_motion_sensor_player *sensor = (s_motion_sensor_player *)((byte *)sensor_globals +
+				player->user_index * (long)sizeof(s_motion_sensor_player));
 			sensor_globals->update_ticks = 0;
 			sensor->other_count = 0;
-			sensor->nearby_count = 0;
+			sensor->player_unit_count = 0;
 			long i = 0;
 			do
 			{

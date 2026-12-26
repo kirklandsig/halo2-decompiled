@@ -79,7 +79,7 @@ bool message_of_the_day_available(void)
 	return false;
 }
 
-// Saves the text in the game language, using the console setting if the language is unset. messages is an
+// Saves the text in the game language, setting the game language from the console if unset. messages is an
 // s_daily_message_data. A failed write deletes the file.
 // @retail 0x8c900
 bool __stdcall message_of_the_day_save(const byte *messages)
@@ -158,8 +158,10 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 						if (list.count <= k_name_list_capacity)
 						{
 							short choice_count = (short)list.count;
-							g_random_seeds->seed = g_random_seeds->seed * 0x19660d + 0x3c6ef35f;
-							short index = (short)(((g_random_seeds->seed >> 16) * choice_count) >> 16);
+							g_random_seeds->seed = g_random_seeds->seed * (int)k_random_multiplier +
+								(int)k_random_increment;
+							short index = (short)(((g_random_seeds->seed >> (int)k_random_result_shift) * choice_count) >>
+								(int)k_random_result_shift);
 							name_buffer_set(output, list.names[index].name);
 							result = true;
 						}
@@ -196,7 +198,7 @@ s_online_file_definition g_message_of_the_day_definition =
 	message_of_the_day_skip_retry, NULL, message_of_the_day_received
 };
 
-// Unpacks the downloaded message and saves it to the file. The packed data must be an s_daily_message_data.
+// Unpacks the downloaded message and saves it to the file. The unpacked data must be an s_daily_message_data.
 // @retail 0x8c790
 bool __stdcall message_of_the_day_received(s_pending_request *request)
 {

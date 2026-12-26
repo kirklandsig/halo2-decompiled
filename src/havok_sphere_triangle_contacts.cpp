@@ -82,8 +82,7 @@ void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, vo
 	{
 		if (id == k_havok_contact_id_none)
 		{
-			// The shared owner takes the capsule contact type. Both records start with position, normal and ID.
-			id = owner->add_contact(a, b, input, (s_havok_sphere_capsule_kept_contact *)contact);
+			id = owner->add_contact(a, b, input, contact);
 		}
 		unsigned short held = id;
 		if (held != k_havok_contact_id_none)

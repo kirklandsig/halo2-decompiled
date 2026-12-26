@@ -27,7 +27,6 @@
 #include "split_screen_detail.h"
 #include "camera_storage.h"
 #include "frame_storage.h"
-#include "exposure_state.h"
 #include "reset_storage.h"
 #include "light_coefficients_storage.h"
 #include "globals.h"
@@ -268,7 +267,7 @@ dword g_render_object_camera_view_initialized;
 
 // Returns true if a player view has a valid object camera transform. The camera view is copied to an
 // available target unless it replaces the player view. Outside a cutscene the camera is cleared afterward,
-// so it must be set again each frame.
+// so it must be set again each frame. Only the first valid view supplies the camera defaults.
 // @retail 0x25820
 bool render_object_camera_view(s_render_player_view const *source)
 {
@@ -388,7 +387,7 @@ static inline bool structure_has_matching_samples(void)
 }
 
 // Clears the list of lit objects and rotates each light sample by its angle for this frame.
-// A positive cycle length in the baked lighting makes all objects share the current light.
+// A positive cycle length makes objects using these samples share the current light coefficients.
 // A single sample supplies it directly. Otherwise the phase selects two adjacent samples to blend.
 // @retail 0x22850
 void light_samples_update(void)
@@ -462,7 +461,8 @@ extern long g_render_split_screen_layout, g_render_player_view_count, g_render_a
 
 // Resets the frame's render memory. Each view has its own mode, zero for a player and nonzero for
 // the interface. The mode argument applies to the whole frame.
-// If the physics scratch pool is in use, it is released before drawing and restored afterward.
+// Drawing can change the source views' far distances and exposure.
+// If the physics scratch pool is in use, drawing releases both overflow pools and restores only the scratch pool.
 // @retail 0x2b5d0
 void draw_all_views(long mode, long count, long players, long layout, s_render_frame_view const *source)
 {
@@ -898,7 +898,7 @@ struct s_light_transfer_level
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
-// Returns the per vertex lighting weights of a model section for a lit object, or null.
+// Sets the shared vertex stream's offsets for a lit object's model section and returns the stream, or null.
 // @retail 0x24490
 void *light_transfer_get_vertex_stream(long object_index, s_light_transfer_definition *definition, long section_index)
 {
@@ -977,13 +977,14 @@ struct s_sample_point
 	real weight[4];
 };
 
-// Works out the light color at a point in a triangle of a lit object, each part from 0 to 1. scale_out gets
-// the stored light direction multiplied by 0.8. Returns false if the object has no entry this frame.
+// Works out the light color at a point in a triangle of a lit object, each part from 0 to 1. direction_out gets
+// the stored light direction multiplied by 0.8. Animated and fallback lighting can leave an old direction.
+// Returns false if the object has no entry this frame.
 // @retail 0x241c0
 bool light_transfer_sample_triangle(
 	long object_index,
 	long node_index,
-	vector3f *scale_out,
+	vector3f *direction_out,
 	long region_index,
 	s_sample_point const *point0,
 	s_sample_point const *point1,
@@ -995,10 +996,10 @@ bool light_transfer_sample_triangle(
 	long entry_index = find_table_entry(object_index);
 	if (entry_index != NONE)
 	{
-		*scale_out = g_light_transfer_objects[entry_index].scale;
-		scale_out->i *= 0.8f;
-		scale_out->j *= 0.8f;
-		scale_out->k *= 0.8f;
+		*direction_out = g_light_transfer_objects[entry_index].scale;
+		direction_out->i *= 0.8f;
+		direction_out->j *= 0.8f;
+		direction_out->k *= 0.8f;
 
 		real const *data = table_entry_data(g_light_transfer_objects[entry_index].data_handle)
 			+ g_light_transfer_objects[entry_index].data_offset[region_index];
@@ -1898,7 +1899,7 @@ void crosshair_capture_draw(point2f const *scale)
 	screen_quad_draw((t_screen_quad_begin)crosshair_capture_begin, bounds, crosshair_capture_vertex, NULL, 0);
 }
 
-// Draws the view as a brightness picture of 64 by 48 pixels.
+// Requests a 64 by 48 brightness picture of the view, but the target has no surface.
 // @retail 0x249f0
 void exposure_sample_draw(void)
 {
@@ -1963,7 +1964,7 @@ bool __stdcall fog_sheets_blend_begin(void *context)
 		sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
 	}
 
-	/* Disable blending, depth, stencil and culling for the full-target write. */
+	/* Disable blending, depth, stencil and culling for the fog sheet draw. */
 	device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_all);
 	device_state_write_cached(D3DRS_ALPHABLENDENABLE, FALSE);
 	device_state_write_cached(D3DRS_ALPHATESTENABLE, FALSE);
@@ -2205,8 +2206,8 @@ void __stdcall screen_quad_draw_textures(long target, long blend, dword color_wr
 	screen_quad_draw(NULL, bounds, (t_screen_quad_vertex)screen_quad_get_vertex_attribute, NULL, (long)&parameters);
 }
 
-// Draws a 20 by 30 grid with four textures. The default callback uses each weight to pull samples toward
-// the center. If low and high differ, the weight varies with distance from the center.
+// Draws a 20 by 30 grid with four textures. The default callback pulls samples toward the center for positive
+// weights and pushes them away for negative weights. If low and high differ, the weight varies with radius.
 // @retail 0x34d90
 void screen_grid_draw_radial(long target, real const *weights, long blend, dword color_write,
 	bool use_depth, bool depth_write, real depth, real low, real high,
@@ -2265,7 +2266,7 @@ static __forceinline void histogram_callback_insert(s_exposure_state *state)
 __declspec(noinline) void exposure_update(s_exposure_state *state, real *histogram, short mode);
 // The frame renderer passes mode 0. Modes 1 to 3 request a brightness measurement every eighth frame.
 // Mode 2 rebuilds the curve every frame, modes 1 and 3 every eighth frame. Other modes reset
-// the range and rebuild the curve.
+// the range and rebuild the curve. Measurements use state and histogram after the draw.
 // @retail 0x245c0
 void exposure_update(s_exposure_state *state, real *histogram, short mode)
 {
@@ -2312,7 +2313,7 @@ PRIVATE __forceinline void screen_quad_set_sampler(long stage, D3DTEXTUREFILTERT
 	sampler_state_write(stage, D3DTSS_MIPFILTER, D3DTEXF_NONE);
 }
 
-// Copies one render target to another without filtering.
+// Copies one render target to another without filtering, within the camera rectangle.
 // @retail 0x351a0
 void __stdcall render_target_copy(long texture, long target)
 {
@@ -2339,7 +2340,8 @@ void __stdcall render_target_copy(long texture, long target)
 	screen_quad_draw_textures(target, NONE, k_color_write_all, false, false, 1.0f, 0.0f, 1.0f, 1, false, false);
 }
 
-// Copies the current screen target to another, plainly or as the average of four samples.
+// Copies the camera rectangle of the current screen target to another, plainly or as the average of four
+// samples. Leaves stipple opacity at full strength.
 // @retail 0x352e0
 void __stdcall render_target_copy_screen(long target, bool multiple)
 {
@@ -2562,7 +2564,7 @@ static inline real basis_determinant(matrix3x3 const *basis)
 	return determinant;
 }
 
-// Caches lighting in node space for up to 24 objects per frame. A full table skips the object and returns
+// Caches lighting in node space for up to 24 objects per frame. A full table skips new objects and returns
 // true. Only a failed render memory allocation returns false. Each region uses up to two node positions
 // to sample the light. The center parameter is unused.
 // @retail 0x23690
@@ -2572,7 +2574,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 {
 	bool result = true;
 	{
-		/* Skip objects already cached this frame or when the table is full. */
+		/* Skip objects already cached at a usable detail level or when the table is full. */
 		bool found = false;
 		for (short i = 0; i < g_light_transfer_entry_count; ++i)
 		{
@@ -3043,7 +3045,7 @@ PRIVATE __forceinline void set_filter_blending(bool additive)
 #pragma inline_depth(255)
 
 // Maps scene depth from low to high onto a ramp from 0 to 1. Modes 0 to 3 select sprites, layered fog,
-// fog sheets and weather. The configuration supplies effect settings. An empty or unusable range fails.
+// fog sheets and weather. For sprites, configuration of NONE selects an extra texture. An empty or unusable range fails.
 // On success, depth_out receives the adjusted start distance clamped to the camera's near plane.
 // @retail 0x3a5c0
 bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, real high, long mode,
@@ -3093,7 +3095,7 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 	high = (real)(long)floor(high * 65536.0f) * (1.0f / 65536.0f);
 	if (high > low)
 	{
-		/* Clamp steep ramps to the mode's slope limit and fold any negative start into an offset. */
+		/* Clamp steep ramps to the mode's slope limit and fold allowed negative starts into an offset. */
 		real inverse_span = 1.0f / (high - low);
 		if (inverse_span > maximum)
 		{
@@ -3392,7 +3394,7 @@ void fog_set_shader_constants(byte const *state, point3f const *position, vector
     real first = 1.0f / (k_real_epsilon > first_span ? k_real_epsilon : first_span);
     real second_span = settings[18] - settings[17];
     real second = 1.0f / (k_real_epsilon > second_span ? k_real_epsilon : second_span);
-    // The plane fog reaches full strength at settings[44] along the view and settings[45] below the plane.
+    // The plane fog reaches full strength settings[44] past its start along the view and settings[45] below the plane.
     real third = 1.0f / (k_real_epsilon > settings[44] ? k_real_epsilon : settings[44]);
     real fourth = 1.0f / (k_real_epsilon > settings[45] ? k_real_epsilon : settings[45]);
     constants[0] = direction->i * first;
@@ -3432,7 +3434,7 @@ void fog_set_shader_constants(byte const *state, point3f const *position, vector
 // @retail 0x25e50
 bool __stdcall fog_layers_begin(void *context)
 {
-	/* Use the single-layer depth ramp when the second layer is inactive. */
+	/* Try the single-layer depth ramp when the second layer is inactive. */
 	if (g_frame_storage.second_layer_amount == 0.0f)
 	{
 		if (depth_ramp_set_pixel_shader((byte const *)&g_frame_storage.fog_mode, g_frame_storage.first_layer_start, g_frame_storage.first_layer_end, _depth_ramp_layered_fog,
@@ -3710,12 +3712,12 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 
 extern long g_render_world_view_count, g_render_view_stack_top, g_geometry_cache_missing_structure_count, g_effect_beam_queue_count;
 
-// Sets the state of a view, puts its frame on the view stack and runs all the passes that draw the world and
-// the player's interface. While a movie plays, only the movie is drawn.
+// Sets the state of a view, puts its frame on the view stack and draws the world and the player's interface.
+// Object camera views skip screen effects and the HUD. While a movie plays, only the movie is drawn.
 // @retail 0x2ba10
 void render_world_view(s_render_camera_viewport const *view, long cluster, long view_index,
-	byte const *camera, bool enabled, long leaf, bool invalid, vector3f const *clip_bounds,
-	long frame_mode, long local_user_index, long controller_index, byte kind, long sky_index,
+	byte const *camera, bool is_object_camera, long leaf, bool invalid, vector3f const *clip_bounds,
+	long view_mode, long local_user_index, long controller_index, byte kind, long sky_index,
 	byte const *fog_state, bool unknown1, long unknown2, byte const *exposure,
 	long unknown3, s_screen_fade_result const *screen_fade)
 {
@@ -3744,12 +3746,12 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
 	memset(&frame, 0, sizeof(frame));
 	memcpy(frame.view, camera, sizeof(frame.view));
 	view_compute_projection_matrices((s_view_camera_fields const *)frame.view, (box2f const *)clip_bounds, frame.projection);
-	frame.mode = (short)frame_mode;
+	frame.mode = (short)view_mode;
 	frame.flag06 = unknown1;
 	frame.index = (short)view_index;
 	frame.unknown04 = (word)unknown2;
 	frame.clear_color = *(point3f const *)&((s_fog_state const *)fog_state)->background_color;
-	frame.scaled = enabled;
+	frame.scaled = is_object_camera;
 	frame.clears_target = 2;
 	memcpy(frame.fog_state, g_render_view_storage.view_context.frame_records, sizeof(frame.fog_state));
 	frame.effects.sets_fog = true;
@@ -3776,7 +3778,7 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
 	g_function_context_storage.read_function_value = (void *)effect_beam_on_shader_input;
 	first_person_geometry_reset();
 	render_view_build_visibility(local_user_index);
-	render_view_draw_scene(enabled);
+	render_view_draw_scene(is_object_camera);
 	render_state_set_stencil_mode(_stencil_mode_off);
 	render_state_set_stipple_mode(_stipple_mode_off);
 	if (g_render_view_storage.view_context.local_user != NONE)

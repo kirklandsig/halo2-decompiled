@@ -135,7 +135,7 @@ long c_replication_entity_channel::list_candidates(long observers, long max_coun
 					else
 						continue;
 
-					/* What nobody there would notice is not offered. The message type, the handles and any chain
+					/* Only positive priorities are offered. The message type, the handles and any chain
 					   length count as well as the payload. */
 					if (priority > 0.0f)
 					{
@@ -443,7 +443,7 @@ void replication_event_channel_clear(c_replication_event_channel *self)
 		while (node != 0);
 	}
 
-	// Reset the event counts. The packet count is left alone.
+	// The event counts reset here. Clearing the packet list leaves request_count unchanged, as in the original.
 	self->pending = 0;
 	self->delivered_event_count = 0;
 	self->in_flight_event_count = 0;
@@ -644,7 +644,7 @@ void c_replication_entity_channel::packet_retired(long key, bool is_delivered)
 	{
 		if (packet->key == key)
 		{
-			/* The updates that the packet carried. The fields of a lost one have to be sent again. */
+			/* The updates that the packet carried. Lost fields may already be in a later packet. */
 			s_replication_sent_update *update = packet->updates;
 			if (update != 0)
 			{
@@ -682,7 +682,7 @@ void c_replication_entity_channel::packet_retired(long key, bool is_delivered)
 				while (update != 0);
 			}
 
-			/* The creations and deletions that it carried. Lost ones are pending again. */
+			/* The creations and deletions that it carried. Lost ones are pending again unless deletion supersedes creation. */
 			s_replication_sent_operation *operation = packet->operations;
 			if (operation != 0)
 			{
@@ -741,7 +741,8 @@ void c_replication_entity_channel::packet_retired(long key, bool is_delivered)
 }
 
 // Reads entity messages until the one that ends them, and returns an e_replication_read_error. An update must match a
-// handle already known to this channel. The caller applies the blocks only if all channels succeed.
+// handle already known to this channel. The caller applies the blocks only if all channels succeed
+// and must release unclaimed payloads even on error.
 // @retail 0x98cf0
 long c_replication_entity_channel::read_blocks(dword key, s_bitstream *stream, long max_blocks, s_replication_entity_block *blocks, long *count_out)
 {

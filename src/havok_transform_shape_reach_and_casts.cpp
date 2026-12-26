@@ -41,7 +41,7 @@ struct s_havok_child_ray
 	long filter;
 };
 
-// The hit record starts with the surface normal.
+// The full hit record needs a normal, key and initialized fraction.
 struct s_havok_child_ray_hit : public s_havok_turned_direction
 {
 };

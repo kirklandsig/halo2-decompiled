@@ -65,7 +65,7 @@ void object_carrier_list_insert(long object_index)
 }
 
 /* Removes a carrier and fills the gap with the last index. Wakes active weapons, equipment, garbage
-   and bipeds it carries or carried last tick, except those marked for deletion. */
+   and bipeds it carries or carried last tick, except those marked for deletion. Ends their ragdolls. */
 // @retail 0x109400
 void __stdcall object_carrier_list_erase(long object_index)
 {

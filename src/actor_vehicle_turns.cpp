@@ -148,7 +148,7 @@ __forceinline void actor_vehicle_add_turn(bool on_left_circle, real const *angle
 	g_actor_vehicle_turn_candidate_count++;
 }
 
-// Lists the turns that lead to the waypoint. On each circle there are two tangents through the waypoint, and
+// Lists turns toward and away from the waypoint. On each circle there are two tangents through the waypoint, and
 // each is reached both forward and in reverse. A waypoint too near to the circle's center gets a quarter turn
 // forward and one in reverse instead, both with a score of 1.
 // @retail 0x298d90
@@ -325,8 +325,8 @@ __forceinline void point2f_offset_along_vector(point2f const *point, real distan
 }
 
 // Traces up to 45 degrees per step. Without a known sector the turn counts as clear.
-// Each blocked side costs a fifth of the score. A blocked center or two blocked sides stop the trace
-// at that step and scale the score by the fraction of steps completed before it.
+// Each blocked side costs a fifth of the score. A blocked center or two blocked sides shorten the arc
+// to that step without changing the exit direction and scale the score by the fraction of steps completed before it.
 // @retail 0x299460
 bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s_tag_element const *settings,
 	point3f const *position, vector3f const *facing, vector3f const *left,
@@ -577,7 +577,8 @@ __forceinline void vector3f_normalize_horizontal(vector3f *vector)
 
 // When path updates are disabled, keep the turn until the vehicle nearly faces or passes its exit.
 // A new selection gives the previous candidate index a 25 percent bonus. A blocked turn can win
-// if it still ranks first after a penalty. If no score is positive, report the path as blocked.
+// if it still ranks first after a penalty. If no score is positive, report the path as blocked
+// and leave facing and throttle unchanged.
 // @retail 0x29a190
 void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f const *waypoint_offset, vector3f *facing_out,
 	short *movement_axis_out, real *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)
@@ -654,7 +655,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 			bool needs_new_turn = true;
 			bool has_turn = true;
 
-			// Between path updates, keep the current arc until the vehicle reaches or passes its exit.
+			// Between path updates, keep the current arc until the vehicle nearly faces or passes its exit.
 			if (!actor->can_update_path && actor->has_previous_turn)
 			{
 				real exit_alignment = dot_product2d((vector2f const *)&turn->exit_direction, (vector2f const *)&heading);
@@ -671,7 +672,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 			}
 			if (needs_new_turn)
 			{
-				// Favor the last choice to avoid switching between similar turns.
+				// Favor the previous candidate index to avoid switching between similar turns.
 				actor_vehicle_generate_turns(actor_index, object_index, settings, (point2f *)&heading, (point2f *)&left,
 					has_next_direction ? (point2f *)&next_direction : NULL, circle_radius,
 					(point2f *)&position, (point2f const *)waypoint_offset);

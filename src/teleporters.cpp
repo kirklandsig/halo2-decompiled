@@ -183,7 +183,7 @@ bool teleporter_exit_blocked(s_teleporter *teleporter, long player_index)
 	return blocked;
 }
 
-/* Only the nearest player on foot can go through, even if that player is still barred from another trip.
+/* Only the nearest player on foot gets a turn. If still barred, that player holds up the others.
    The turn follows the difference in marker angles. A blocked exit triggers a message on the first tick,
    then skips four seconds of blocked ticks before the next message, even if the nearest player changes. */
 // @retail 0x19cf20
@@ -226,7 +226,7 @@ void __stdcall teleporter_update(s_teleporter *teleporter)
 			{
 				if (!teleporter_exit_blocked(teleporter, closest_player))
 				{
-					// Report the trip before detaching the unit and changing its position.
+					// Report the trip before changing the unit's position.
 					s_teleporter_object *object = ((s_teleporter_object_header *)g_object_headers->data)[player->unit_index & 0xffff].object;
 					vector3f forward = object->forward;
 					point3f destination;

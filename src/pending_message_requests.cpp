@@ -116,8 +116,8 @@ bool pending_message_request_receive(s_pending_request *request, long controller
 	return result;
 }
 
-/* Queues a request to send its file; the parameters are those of pending_message_request_receive. Returns
-   false when the request is busy. */
+/* Queues a request to send its file, replacing the first four bytes of a fixed buffer with the checksum.
+   Returns false when busy. The caller must leave room in both tables. */
 // @retail 0x80ff0
 bool pending_message_request_send(s_pending_request *request, long controller_index, s_online_file_owner owner, long retry_flags)
 {
@@ -239,7 +239,7 @@ retry:
 	}
 }
 
-// Called when the borrowed memory of a request is taken back: cancels its message and forgets the memory.
+// When the cache reclaims the memory, cancels the message and returns the request's block. Cancellation can queue a retry.
 // @retail 0x812d0
 void __stdcall pending_message_request_release_memory(void *allocation, s_pending_request *request)
 {

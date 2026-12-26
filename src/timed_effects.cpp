@@ -81,7 +81,8 @@ void timed_effect_start_depth_blur(real focus_distance,
 	}
 }
 
-// Clears all timed effects and lets the screen copy they use (render target 18) be released.
+// Clears all timed effects, including the channel scales and gamma, and lets the screen copy
+// they use (render target 18) be released.
 // @retail 0x1fcd0
 void timed_effect_reset(void)
 {
@@ -112,7 +113,7 @@ void timed_effect_set_bitmap(long tag_index)
 	{
 		s_bitmap_tag *tag = g_tag_instances[tag_index & 0xffff].group;
 
-		if (*(short *)tag == 2 && tag->bitmap_count > 0)
+		if (tag->kind == 2 && tag->bitmap_count > 0)
 		{
 			g_timed_effect_globals->bitmap_enabled = 1;
 			g_timed_effect_globals->bitmap_tag_index = tag_index;

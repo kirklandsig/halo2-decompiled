@@ -96,7 +96,7 @@ void vocalization_queue_clear(short queue_index)
 	vocalization_queue_release_marked(queue);
 }
 
-// Removes the record of a line from the queue of its speaker's side and frees it.
+// The unit selects the side. Removes and frees the record even if another unit speaks the line.
 // @retail 0x20fd50
 void vocalization_queue_remove_record(long object_index, long node_index)
 {
@@ -124,7 +124,7 @@ void __stdcall vocalization_on_player_death(long unit_index)
 	}
 }
 
-// Marks this line for release, then marks each later reply whose parent is marked. This also catches
+// Marks this line for release, then marks each later reply in this queue whose parent is marked. This also catches
 // replies to other lines already marked for release.
 // @retail 0x20fda0
 void vocalization_mark_chain_for_release(long node_index)

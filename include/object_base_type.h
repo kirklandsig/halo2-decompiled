@@ -38,6 +38,7 @@ struct s_object_cluster_reference
 };
 
 CHECK_SIZE(s_object_cluster_reference, sizeof(s_object_cluster_record));
+CHECK_OFFSET(s_object_cluster_reference, flags, 2);
 
 struct s_object_cluster_iterator
 {

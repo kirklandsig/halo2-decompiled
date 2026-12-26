@@ -36,7 +36,7 @@ struct s_havok_quaternion_rotated_vector
 class c_component_rotation
 {
 public:
-	hkVector4 value;
+	s_havok_quaternion quaternion;
 	void set(hkRotation const &rotation);
 };
 
@@ -98,7 +98,7 @@ static inline float havok_angle_from_cosine(float cosine)
 	return (float)acos(cosine);
 }
 
-// Sets the velocities that bring the body to the target pose in 1 / frequency seconds.
+// Sets the velocities for a step of 1 / frequency seconds toward the target pose.
 // Turns below 0.001 radians give zero angular velocity. Before setting each velocity, the body
 // requests activation if its island is asleep.
 // @retail 0x2db880
@@ -108,7 +108,7 @@ void __cdecl havok_body_set_velocities_to_reach(hkVector4 const *position, c_com
 	c_havok_motion_velocity_control *motion = (c_havok_motion_velocity_control *)body->m_motion;
 	{
 		s_havok_quaternion_rotated_vector target_center_of_mass;
-		target_center_of_mass.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)rotation, motion->local_center_of_mass);
+		target_center_of_mass.havok_quaternion_rotate_vector(rotation->quaternion, motion->local_center_of_mass);
 		// Rotation can move the centre of mass even when the body's origin stays put.
 		target_center_of_mass.v = _mm_add_ps(target_center_of_mass.v, position->m_quad);
 		linear_velocity = _mm_sub_ps(target_center_of_mass.v, motion->world_center_of_mass);
@@ -123,7 +123,7 @@ void __cdecl havok_body_set_velocities_to_reach(hkVector4 const *position, c_com
 	{
 		s_havok_quaternion rotation_change;
 		// Target times the conjugate of the current rotation gives the turn in world coordinates.
-		rotation_change.havok_quaternion_get_difference(*(s_havok_quaternion const *)rotation,
+		rotation_change.havok_quaternion_get_difference(rotation->quaternion,
 			((c_havok_motion_velocity_control *)body->m_motion)->rotation);
 		((s_havok_rotation_quaternion *)&rotation_change)->havok_quaternion_normalize();
 		// The scalar part is the cosine of half the angle. Its magnitude gives the shorter way round.

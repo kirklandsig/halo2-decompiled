@@ -24,8 +24,9 @@ PRIVATE __forceinline void animation_get_average_motion(s_animation_motion_data 
 }
 
 // Control strength, capped at 1, scales the primary animation's speed for animation_blend_by_speed.
-// While the object is kept awake or a transition waits for its event the blend stays, and the result is false.
+// While the object's awake_ticks is positive or a transition waits for its event the blend stays, and the result is false.
 // Otherwise, zero input or a failed blend resets the blend to the primary animation and returns false.
+// Success also sets the primary animation's playback rate.
 // @retail 0x1cdb00
 bool __stdcall animation_blend_by_input(s_animation_state *state, long object_index, vector3f const *control)
 {

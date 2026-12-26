@@ -1061,9 +1061,8 @@ vector3f g_random_unit_vector_table[k_random_unit_vector_count] =
 	{ { 0.994937003f, 0.0710669979f, -0.0710669979f } }
 };
 
-// Makes the two seeds in the game state. deterministic_seed always starts with the same number, as the
-// machines of a network game must draw the same numbers from it at every tick. The other seed mixes the
-// time, the system tick count and a random number.
+// Makes the two seeds in the game state. deterministic_seed starts with a fixed number that the game
+// options replace when a map begins. The other seed mixes the time, the system tick count and a random number.
 // @retail 0x146240
 void random_initialize(void)
 {
@@ -1225,8 +1224,8 @@ long simulation_get_available_ticks(bool *synchronous);
 PRIVATE void game_time_set_speed_internal(real speed);
 
 // Advances timed speed changes even while paused. Returns scaled frame seconds and whole ticks due.
-// Normally the fractional tick carries over. When a cap cuts the count or the entire network queue runs,
-// elapsed covers just the ticks run and the fraction is discarded. Either output may be NULL.
+// Normally the fractional tick carries over. When a cap cuts the count or the entire network queue is due,
+// elapsed covers just the ticks due and the fraction is discarded. Either output may be NULL.
 // @retail 0x146660
 void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 {
@@ -1360,7 +1359,7 @@ long game_time_is_paused(void)
 	return false;
 }
 
-// Changes the speed of the game evenly from initial_speed to speed, over duration seconds of real time. Both
+// Blends the requested speed evenly from initial_speed to speed over duration seconds of real time. Both
 // are kept between 0.2 and 5. Without a duration the speed changes at once, but a timed change that still
 // runs is not stopped and sets the speed again at the next frame.
 // @retail 0x146860

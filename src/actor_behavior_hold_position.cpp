@@ -41,7 +41,7 @@ bool __stdcall actor_behavior_hold_position_start(long actor_index, s_slot *slot
 
 // Ends when the actor arrives, if the behavior was set to end there.
 // @retail 0x1b1f30
-short __stdcall actor_behavior_hold_position_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_hold_position_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_hold_position_slot *waiting = (s_hold_position_slot *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -80,7 +80,7 @@ void __stdcall actor_behavior_hold_position_control(long actor_index, s_slot *sl
 				actor->aiming_mode = _actor_aim_requested;
 				actor->aiming_direction_type = _actor_direction_target;
 			}
-			else if (view->is_search_finished && view->has_search_failed)
+			else if (view->is_search_complete && view->has_search_failed)
 			{
 				actor->aiming_mode = _actor_aim_requested;
 				actor->aiming_direction_type = _actor_direction_target;
@@ -124,7 +124,7 @@ s_slot_handler_2 g_actor_behavior_hold_position =
 		actor_behavior_priority_minimum, actor_behavior_hold_position_evaluate, actor_behavior_hold_position_start, 0, NONE, {0},
 		0, 0, 0, 0, actor_behavior_hold_position_forget, 0, 0
 	},
-	(t_slot_proc)actor_behavior_hold_position_move, 0, actor_behavior_hold_position_control
+	actor_behavior_hold_position_move, 0, actor_behavior_hold_position_control
 };
 
 s_slot_handler_0 g_actor_behavior_never_trigger =
@@ -157,7 +157,8 @@ s_slot_handler_1 g_actor_behavior_standby =
 static c_slot_mask_initializer actor_standby_initialize_mask(g_actor_behavior_standby.head.mask, g_actor_behavior_standby_mask);
 
 // Reconsider the post when it is no longer allowed or the actor has strayed.
-// If the search finds no path, try the saved position before accepting its result.
+// If the search finds no reusable path, try the saved position before accepting its result.
+// Returns true even if the move fails.
 // @retail 0x1b1f70
 bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 {
@@ -241,7 +242,7 @@ bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 			else
 				selected.reference = actor->claimed_firing_position;
 
-			// Drop a failed fallback once the actor has exhausted its path exclusions.
+			// Drop a failed fallback when the path exclusion mask reaches its last value.
 			if (!REFERENCE_EQUAL(actor_adopt_firing_position(actor_index, selected.reference, displaced_actor_index,
 				scratch, has_valid_search_path, true), g_firing_position_none))
 			{

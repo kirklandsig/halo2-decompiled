@@ -23,6 +23,7 @@ void *c_physical_memory_source::allocate(long size)
 // The shared stage, including distributed campaigns, gets full voice chat. A local campaign gets
 // voice mail only when connected to the online service and no voice otherwise.
 // Chat assumes its pool allocation succeeds. The menu allocates the voice mail pool separately.
+// Failed engine creation can still leave the initialized flag set.
 // @retail 0x53310
 void __stdcall voice_memory_initialize(long stage)
 {

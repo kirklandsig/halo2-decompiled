@@ -12,7 +12,6 @@
 
 enum
 {
-	_slayer_event_group = 2,
 	_slayer_opening_announcement = 0
 };
 
@@ -52,7 +51,7 @@ void c_kill_scoring_engine::on_player_joined(long player_index)
 }
 
 // recipient_player_index selects the player who just became ready. In a distributed game the host also sends
-// the announcement to the clients for dispatch.
+// the announcement to the clients for dispatch. Distributed clients do nothing here.
 // @retail 0x2bbfa0
 void c_kill_scoring_engine::on_player_ready(long player_index)
 {
@@ -60,7 +59,7 @@ void c_kill_scoring_engine::on_player_ready(long player_index)
 	{
 		s_event event;
 
-		event.type = _slayer_event_group;
+		event.type = _game_event_group_slayer;
 		event.subtype = _slayer_opening_announcement;
 		event.cause_player_index = NONE;
 		event.cause_team = NONE;

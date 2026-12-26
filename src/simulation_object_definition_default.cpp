@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* When a client becomes host, v25 calls v32 for each object it takes over. The default accepts
+/* When a distributed client becomes host, v25 calls v32 for each object it takes over. The default accepts
    the object unchanged. The unit override clears the control and seat information received from the old host. */
 
 #include "simulation_objects.h"

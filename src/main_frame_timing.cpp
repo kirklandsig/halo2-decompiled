@@ -86,7 +86,6 @@ void main_frame_timing_reset(void)
 /* The display updates the live count while the main loop waits. Network timers use
    the last frame's scheduled end, which can still be ahead of the display. */
 #define VBLANK_COUNT (*(__int64 volatile *)&g_counters_storage.current)
-#define LAST_FRAME_VBLANK_COUNT (*(__int64 *)&g_main_time_last_frame_vblank_count)
 
 __int64 g_main_time_wait_begin_vblank_count;
 __int64 g_main_time_wait_end_vblank_count;
@@ -101,14 +100,14 @@ void main_time_wait_for_vblank(void)
 
 	g_main_time_wait_begin_vblank_count = VBLANK_COUNT + 1;
 	// The repeated test matches the original's code. The display callback can advance the count between reads.
-	if (VBLANK_COUNT < LAST_FRAME_VBLANK_COUNT - 1)
+	if (VBLANK_COUNT < g_main_time_last_frame_vblank_count.value - 1)
 	{
-		while (VBLANK_COUNT < LAST_FRAME_VBLANK_COUNT - 1)
+		while (VBLANK_COUNT < g_main_time_last_frame_vblank_count.value - 1)
 		{
 		}
 	}
 	g_main_time_wait_end_vblank_count = VBLANK_COUNT + 1;
-	vblanks_past_target = g_main_time_wait_end_vblank_count - LAST_FRAME_VBLANK_COUNT;
+	vblanks_past_target = g_main_time_wait_end_vblank_count - g_main_time_last_frame_vblank_count.value;
 	late_vblanks = (short)(vblanks_past_target < 0 ? 0 : (vblanks_past_target > k_maximum_late_vblanks ?
 		k_maximum_late_vblanks : vblanks_past_target));
 	if (g_frame_timing.frame_interval > 0 && !late_vblanks)
@@ -163,8 +162,8 @@ real main_time_advance_frame(void)
 	real frame_seconds;
 	// The two clock reads match the original's code. Only the second supplies the saved millisecond timestamp.
 	dword now = GetTickCount();
-	__int64 base_vblank = LAST_FRAME_VBLANK_COUNT > g_main_time_wait_end_vblank_count ? LAST_FRAME_VBLANK_COUNT :
-		g_main_time_wait_end_vblank_count;
+	__int64 base_vblank = g_main_time_last_frame_vblank_count.value > g_main_time_wait_end_vblank_count ?
+		g_main_time_last_frame_vblank_count.value : g_main_time_wait_end_vblank_count;
 	__int64 target_vblank;
 	__int64 extended_milliseconds;
 	long game_time;
@@ -203,11 +202,11 @@ real main_time_advance_frame(void)
 	if (rate <= 0)
 		rate = k_default_video_refresh_rate;
 	real frequency = rate;
-	elapsed = (real)(target_vblank - LAST_FRAME_VBLANK_COUNT) / frequency;
+	elapsed = (real)(target_vblank - g_main_time_last_frame_vblank_count.value) / frequency;
 	frame_seconds = 0.0f > elapsed ? 0.0f : (elapsed > k_maximum_frame_seconds ? k_maximum_frame_seconds : elapsed);
 
 	g_main_time_last_game_time = game_time;
-	LAST_FRAME_VBLANK_COUNT = target_vblank;
+	g_main_time_last_frame_vblank_count.value = target_vblank;
 	g_main_time_last_tick_count.value = extended_milliseconds;
 	g_main_time_last_update_vblank_count = VBLANK_COUNT;
 	return frame_seconds;

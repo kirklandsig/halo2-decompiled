@@ -29,8 +29,8 @@ struct s_sound_source_description
 };
 CHECK_SIZE(s_sound_source_description, sizeof(s_sound_marker));
 
-/* Plays the slot's permutation with scale limited to 0 through 1. An object supplies its head marker.
-   An angle in the sound's playback bounds requests listener-relative placement, even without an object.
+/* Plays the slot's permutation with scale limited to 0 through 1. Fades out a previous impulse of the same tag.
+   An object supplies its head marker or first node. A placement angle requests listener-relative playback.
    label selects platform playback or is NONE. A nonzero duration_address receives seconds or 0 on failure. */
 // @retail 0x189cd0
 void __stdcall sound_impulse_slot_play_permutation(
@@ -46,7 +46,7 @@ void __stdcall sound_impulse_slot_play_permutation(
 
 	if (tag_index != NONE)
 	{
-		// Use the same permutation for playback and the duration returned to the caller.
+		// With multiple pitch ranges, playback chooses the permutation and the caller gets the whole sound's duration.
 		long slot_index = sound_impulse_slot_acquire(tag_index);
 		if (slot_index != NONE)
 		{

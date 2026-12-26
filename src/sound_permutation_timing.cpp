@@ -172,8 +172,8 @@ short sound_definition_choose_pitch_range(s_sound_definition *playback_definitio
 		}
 	}
 
-	// Return the first match against the playback bounds. Otherwise choose the smallest signed
-	// distance computed from the natural bounds, keeping the first range on a tie.
+	// Return the first match against the inner bounds. Otherwise choose the smallest signed
+	// distance computed from the outer bounds, keeping the first range on a tie.
 	real best_distance = 3.40282347e+38f;	/* the largest float */
 	for (long index = 0; (short)index < count; index++)
 	{

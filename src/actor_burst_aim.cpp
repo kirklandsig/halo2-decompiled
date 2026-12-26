@@ -112,9 +112,9 @@ void actor_prepare_burst_aim(long actor_index, byte const *firing_pattern, byte 
 			(real)atan2(length, distance) > pattern->maximum_error_angle * k_return_angle_limit_scale)
 			length = (real)tan(pattern->maximum_error_angle * k_return_angle_limit_scale) * distance;
 
-		/* Limit the turn to 45 degrees using the original target distance, before scatter.
-		   Extend the burst just enough to reach the starting offset. Only if 1.5 times the
-		   duration is insufficient do both the starting radius and return length shrink. */
+		/* Use up to 45 degrees of turn and the original target distance to estimate the starting radius.
+		   Extend the burst in proportion to the extra radius needed. If the radius exceeds
+		   1.5 times the estimate, shrink both the starting radius and return length. */
 		if (actor->firing_state_ticks > 0 && angular_velocity > 0.0f)
 		{
 			real ticks = (real)actor->firing_state_ticks;
@@ -156,7 +156,7 @@ void actor_prepare_burst_aim(long actor_index, byte const *firing_pattern, byte 
 		if (actor->firing_state_ticks > 0)
 			vector3f_scale(&step, 1.0f / (real)actor->firing_state_ticks, &step);
 
-		// Later ticks track from the original aim position. Scatter affects the initial point below.
+		// Scatter affects the point below. Firing rebuilds it from the original aim position even on the first tick.
 		actor->aim_base = actor->aim_position;
 		actor->aim_offset = offset;
 		actor->aim_offset_step = step;

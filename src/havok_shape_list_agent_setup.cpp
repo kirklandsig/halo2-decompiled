@@ -70,7 +70,7 @@ void c_havok_shape_list_agent::is_swapped(bool *result)
 	((c_havok_stream_writer *)this)->c_havok_stream_writer::seek_supported(result);
 }
 
-// The virtual signature uses the swapped agent's argument types. Here a is the list and b the other body.
+// The virtual signature uses the swapped agent's argument types. Here description is the list and other its partner.
 void c_havok_shape_list_agent::update_filter(s_havok_shape_list_other_shape **description,
 	s_havok_shape_list_side const *other, s_havok_shape_list_query_input const *context)
 {

@@ -195,7 +195,7 @@ def the_lead_is_handed_on_by_the_games_rules():
 
     screens = "network_session_screens.cpp"
     assert re.search(r"if \(network_session_manager_is_leader\(\)\)\s*\{\s*"
-                     r"session_lobby_leader_ask_to_leave\(controller, players == 2\);",
+                     r"session_lobby_leader_ask_to_leave\(controller, machine_count == 2\);",
                      source_function(screens, "session_lobby_back_pressed")), "a leader's B opens another screen"
     leave = source_function(screens, "session_lobby_leader_ask_to_leave")
     assert 0 <= leave.find("dialog_choice_show(") < leave.find("window_manager_open_submenu_screen("), \

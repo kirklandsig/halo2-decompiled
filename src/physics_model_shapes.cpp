@@ -5,6 +5,7 @@
 #include "havok_shape_type_names.h"
 #include "havok_object_base.h"
 #include "havok_tree_shape.h"
+#include "havok_tree_shape_key_queries.h"
 #include "havok_reference.h"
 #include "physics_part_tables.h"
 #include "physics_shape_list.h"
@@ -36,7 +37,6 @@ enum
 #define k_convex_hull_vertex_block_size 0x30
 #define k_convex_hull_plane_size 0x10
 #define k_physics_model_phantom_shape_size 0x20
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_tree_code_alignment_mask 15
 
 // The six shapes stored in tag data below must never be destroyed individually.
@@ -137,13 +137,6 @@ float c_havok_tree_shape::reach(__m128 const &direction) const
 	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);
 }
 
-struct c_surface_query_library
-{
-	void query_sphere(const __m128 *sphere, s_surface_key_array *keys);
-	void query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys);
-	void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);
-};
-
 void c_havok_tree_shape::query_sphere(const __m128 *sphere, s_surface_key_array *keys)
 {
 	((c_surface_query_library *)this)->query_sphere(sphere, keys);
@@ -177,8 +170,8 @@ struct c_shape_pair : c_pair_shape
 // @retail 0x1eb4c0
 c_pair_shape::~c_pair_shape()
 {
-	havok_reference_remove(second);
-	havok_reference_remove(first);
+	havok_reference_remove(child);
+	havok_reference_remove(bounding_volume);
 }
 
 #include "havok_components.h"
@@ -265,8 +258,8 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 	if (collection_kind)
 	{
 #if GAME_BUILD
-  /* On the console the buffer stays on the stack across first_key for get_child to use.
-     The PC build passes it explicitly because the stack layout can differ. */
+  /* The console build passes the buffer to get_child.
+     The PC build passes it to first_key instead. */
   shape = shape->get_child(shape->first_key(), buffer);
 #else
   shape = shape->get_child(shape->first_key(buffer));
@@ -327,8 +320,8 @@ void c_shape_contact_listener::added(s_contact_body const *phantom_body, s_conta
 }
 
 /* Builds collision shapes in tag memory and replaces body and child keys with shape pointers.
-   With restore set, constructors run again without resolving keys. They can still reset fields,
-   including the phantom listener's material index, which becomes zero. */
+   With restore set, constructors run again without resolving keys. They clear the tag element
+   pointers used for material lookup and set the phantom listener's material index to zero. */
 // @retail 0x1ea9c0
 void physics_model_construct_shapes(long tag_index, bool restore)
 {
@@ -483,6 +476,7 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 			byte *list = definition->shape_lists.address + key.index * (long)sizeof(c_physics_model_shape_list);
 			byte *code = definition->tree_code + code_offset;
 			new (tree) c_physics_model_shape_tree(list, code);
+			// Round the length stored at 0x20 up to a multiple of 16 for the next tree.
 			code_offset += (*(long *)(code + 0x20) + k_tree_code_alignment_mask) & ~k_tree_code_alignment_mask;
 		}
 	}
@@ -499,7 +493,7 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 		}
 		else
 		{
-			s_physics_model_shape_key key = *(s_physics_model_shape_key *)(entry + 0xc);
+			s_physics_model_shape_key key = *(s_physics_model_shape_key *)(entry + (long)offsetof(c_pair_shape, bounding_volume));
 			long material_index = listener->material_index;
 			new (entry) c_shape_pair((c_havok_reference_counted *)physics_model_resolve_shape_key(key.type, table, key.index),
 				(c_havok_reference_counted *)listener);

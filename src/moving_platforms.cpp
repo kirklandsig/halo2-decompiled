@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Before physics, moving platforms wake nearby objects and mark them as riders.
-   After physics, each platform records how far it moved and turned so riders can follow it. */
+   After physics, platforms due for a late update record their motion so riders can follow it. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -126,6 +126,7 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 // When the rider turns with the platform, delta gets the platform velocity at the new position
 // and velocity gets the rider's rotated relative velocity. With facing fixed, delta gets the
 // displacement per second and velocity gets the rider's velocity before that amount is subtracted.
+// Add delta back after movement. Rejected positions can trigger deletion.
 // @retail 0x109a00
 bool object_move_with_platform(long object_index, vector3f *delta, bool rotate, vector3f *velocity)
 {
@@ -133,7 +134,7 @@ bool object_move_with_platform(long object_index, vector3f *delta, bool rotate, 
 }
 
 // The first platform to find a rider keeps it for this tick. Weapons, equipment, garbage and
-// projectiles wait for the late update so they can use the platform's new motion.
+// projectiles wait until objects_finish_tick so they can use the platform's new motion.
 // @retail 0x109580
 void platform_mark_carried_objects(long object_index)
 {
@@ -289,7 +290,8 @@ void platform_update_motion(long object_index, long entry_index)
 		}
 	}
 
-	// The slot starts out with its previous sample, since some ticks skip the update.
+	// The slot starts out with its previous sample, since some ticks skip the update. As in the original,
+	// a reused slot can supply the previous carrier's sample.
 	bool valid;
 	if (body_index != NONE)
 	{

@@ -90,7 +90,7 @@ void split_screen_draw_dividers(void)
 
 // Place the bitmap's registration point at screen_position and rotate about it by angle in radians.
 // The bounds are fractions of the original bitmap. Null bounds draw the whole bitmap.
-// The alpha value ranges from 0 for transparent to 1 for opaque.
+// The alpha value ranges from 0 for transparent to 1 for opaque. Drawing requires a screen view.
 // @retail 0x13e703
 void bitmap_draw_about_origin(byte const *bitmap, s_bitmap_screen_position const *screen_position,
 	box2f const *bounds, real scale, real angle, real alpha)

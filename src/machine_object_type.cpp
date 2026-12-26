@@ -34,6 +34,7 @@
 #include "biped_footstep_events.h"
 #include "animation_graph_lookups.h"
 #include "structure_geometry.h"
+#include "structure_cluster_portals.h"
 #include "effects.h"
 #include "vehicle_tag_definition.h"
 #include "physics_model_body_assembly.h"
@@ -81,7 +82,6 @@ enum
 	k_device_channel_count
 };
 
-#define k_datum_index_mask 0xffff
 #define k_path_object_has_node_bindings_flag 1
 
 #define k_scenario_machine_not_automatic_flag 1
@@ -211,12 +211,6 @@ struct s_machine_path_table
 CHECK_SIZE(s_machine_path_object, 0x1c);
 CHECK_OFFSET(s_machine_path_table, objects, 0x34);
 
-struct s_machine_portal_references
-{
-	byte unknown00[0xc];
-	short *portal_indices;
-};
-
 struct s_machine_structure_bsp_view
 {
 	byte unknown000[0x60];
@@ -225,23 +219,9 @@ struct s_machine_structure_bsp_view
 	s_machine_portal_references *portal_references;
 };
 
-/* The model gives each rigid body a node. Bodies with no node follow the root transform. */
-struct s_physics_node_matrices
-{
-	byte unknown00[8];
-	transform4x3f root_matrix;
-	byte unknown3c[0x48 - 0x3c];
-	byte *physics_model_data;
-	byte unknown4c[4];
-	transform4x3f *bone_transforms;
-};
-
-CHECK_OFFSET(s_physics_node_matrices, physics_model_data, 0x48);
-CHECK_SIZE(s_physics_node_matrices, 0x54);
-
 #define MACHINE_GET(index) ((s_machine *)OBJECT_DATUM_AT(index))
-#define OBJECT_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_datum_index_mask])
-#define MACHINE_DEFINITION_GET(index) ((s_machine_definition *)g_tag_instances[(index) & k_datum_index_mask].bytes)
+#define OBJECT_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_record_pool_index_mask])
+#define MACHINE_DEFINITION_GET(index) ((s_machine_definition *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 #define MACHINE_STRUCTURE_BSP ((s_machine_structure_bsp_view *)g_loaded_level_section)
 #define MACHINE_PORTAL_SCALES (g_object_looping_sound_globals->scales)
 #define MACHINE_PORTAL_BITS ((dword *)g_machine_portal_open_bits)
@@ -256,7 +236,7 @@ enum
 	MACHINE_DOOR_OPEN_TICKS_DELAY = -3
 };
 
-#define MACHINE_DEVICE_GROUP_GET(index) (&((s_device_group *)g_device_groups.groups->data)[(index) & k_datum_index_mask])
+#define MACHINE_DEVICE_GROUP_GET(index) (&((s_device_group *)g_device_groups.groups->data)[(index) & k_record_pool_index_mask])
 
 /* The floating-point instruction rounds before the low 16 bits become the portal scale. */
 __forceinline short machine_round(real value)
@@ -517,7 +497,7 @@ bool __stdcall machine_tick(long machine_index)
 				s_object_header_datum *header = OBJECT_HEADER_GET(object_indices[i]);
 				s_unit_record *unit = (s_unit_record *)header->object;
 				s_unit_definition *unit_tag =
-					(s_unit_definition *)g_tag_instances[unit->definition_index & k_datum_index_mask].bytes;
+					(s_unit_definition *)g_tag_instances[unit->definition_index & k_tag_index_mask].bytes;
 				bool can_open = true;
 
 				// Vehicles must opt in. Both bipeds and vehicles can be excluded by the unit tag.
@@ -558,7 +538,7 @@ bool __stdcall machine_tick(long machine_index)
 			{
 				if (machine->position_group_index != NONE)
 					device_group_request_value(machine->position_group_index, 1.0f);
-				// The close timer below counts this tick too. Start three ticks below zero.
+				// If the close timer runs below, it counts this tick too. Start three ticks below zero.
 				machine->door_open_ticks = MACHINE_DOOR_OPEN_TICKS_DELAY;
 			}
 		}
@@ -764,7 +744,7 @@ bool __stdcall machine_query_function_value(long object_index, long key, long va
 	if (machine->havok_component_index != NONE)
 	{
 		s_component_property_view *component = (s_component_property_view *)
-			((byte *)g_havok_components->data + (machine->havok_component_index & k_datum_index_mask) *
+			((byte *)g_havok_components->data + (machine->havok_component_index & k_record_pool_index_mask) *
 				(long)sizeof(s_havok_component));
 		if (component->havok_component_query_phantom_activity(key, (bool *)positive_address, (real *)value_address))
 			result = true;
@@ -832,7 +812,7 @@ void __stdcall object_play_animation_event(long object_index, real frame, s_anim
 {
 	if (event->category == _animation_event_category_sound && event->tag_index != NONE)
 	{
-		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & k_datum_index_mask);
+		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & k_record_pool_index_mask);
 		s_object_common_datum *object = header->object;
 		dword type_mask = 1u << object->object_type;
 		long controlling_player = NONE;
@@ -863,7 +843,7 @@ void __stdcall object_play_animation_event(long object_index, real frame, s_anim
 		effect_start_at_object_position(object_index, NULL, 0.0f, event->tag_index, 0.0f, NULL, NULL);
 	else
 	{
-		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & k_datum_index_mask);
+		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & k_record_pool_index_mask);
 		if (header->type == _object_kind_biped)
 			biped_on_footstep_event(object_index, event);
 	}

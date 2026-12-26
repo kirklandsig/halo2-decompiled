@@ -90,30 +90,6 @@ byte g_spawn_influence_types_table[k_spawn_influence_type_count * sizeof(dword)]
 	148, 7, 0, 14, 149, 7, 0, 14, 150, 7, 0, 9, 151, 7, 0, 20
 };
 
-// A zone can restrict an initial spawn or a respawn to particular teams and game types.
-struct s_spawn_zone
-{
-	dword unknown00;
-	dword teams;
-	dword modes;
-	dword unknown0c;
-	point3f position;
-	real lower_height;
-	real upper_height;
-	real inner_radius;
-	real outer_radius;
-	real weight;
-};
-
-struct s_spawn_zone_list
-{
-	long count;
-	s_spawn_zone *zones;
-};
-CHECK_SIZE(s_spawn_zone, 0x30);
-CHECK_OFFSET(s_spawn_zone, lower_height, 0x1c);
-CHECK_SIZE(s_spawn_zone_list, 0x8);
-
 // vehicle_time and projectile_time are seconds of travel to predict from the current velocity.
 struct s_spawn_motion_settings
 {
@@ -169,29 +145,6 @@ struct s_spawn_influence_override
 	s_spawn_influence_type values;
 };
 CHECK_SIZE(s_spawn_influence_override, 0x10);
-
-// A zero height inherits the default from the globals tag.
-struct s_spawn_influence_settings
-{
-	real lower_height;
-	real upper_height;
-	byte unknown08[0x48 - 8];
-	long count;
-	s_spawn_influence_override *types;
-	s_spawn_zone_list respawn_zones;
-	s_spawn_zone_list initial_zones;
-};
-CHECK_OFFSET(s_spawn_influence_settings, respawn_zones, 0x50);
-CHECK_OFFSET(s_spawn_influence_settings, initial_zones, 0x58);
-CHECK_SIZE(s_spawn_influence_settings, 0x60);
-
-struct s_scenario_spawn_settings_view
-{
-	byte unknown00[0x318];
-	long count;
-	s_spawn_influence_settings *settings;
-};
-CHECK_SIZE(s_scenario_spawn_settings_view, 0x320);
 
 // The destination cursor runs two words ahead of the first radius it writes.
 enum
@@ -392,7 +345,8 @@ void spawn_zone_get_height_limits(s_spawn_settings_view *zone, real *upper_heigh
 }
 
 /* In multiplayer, adds a random fraction of the weight in the globals tag to the local influences.
-   Deterministic scoring uses the caller's seed. Outside multiplayer the score is zero. */
+   Deterministic scoring advances the caller's seed. Other draws advance the global seed.
+   Outside multiplayer the score is zero. */
 // @retail 0x23ba90
 real spawn_point_score(point3f const *point, long player_index, bool deterministic,
 	s_spawn_influence_list *list, dword *seed)

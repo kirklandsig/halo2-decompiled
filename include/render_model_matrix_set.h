@@ -18,6 +18,14 @@ enum
 
 struct transform4x3f;
 
+/* Each index is the section chosen for one model region at the requested detail level, or NONE. */
+struct s_model_region_sections
+{
+	signed char section_indices[k_model_region_limit];
+
+	long build_node_matrices(long model_index, byte lod, transform4x3f const *nodes, long *node_count, long extra_bytes);
+};
+
 /* Vertex shaders read three rows of four numbers per node, with the position in the last column. */
 struct s_node_matrix
 {

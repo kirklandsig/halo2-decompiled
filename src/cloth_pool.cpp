@@ -71,7 +71,7 @@ void __stdcall cloth_delete(long cloth_index)
 	record_pool_release(g_cloths, cloth_index);
 }
 
-// Returns the tag index of the material that a cloth is drawn with.
+// Returns the cloth's material tag index, or NONE for the default material.
 // @retail 0x116ac0
 long __stdcall cloth_get_material(long cloth_index)
 {

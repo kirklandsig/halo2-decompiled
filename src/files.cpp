@@ -8,7 +8,7 @@
 #define k_invalid_file_attributes 0xFFFFFFFF
 
 /* Makes a reference to a file, or to a directory, by its path. The flags are clear when they are tested, so
-   nothing is ever cut off. Written this way to match the original's code. */
+   the last part is never removed. Long names are truncated. Written this way to match the original's code. */
 // @retail 0x136710
 s_file_location *file_ref_create(s_file_location *file, bool directory, const char *name)
 {
@@ -56,7 +56,8 @@ bool file_ref_create_on_disk(s_file_location *file)
 	return false;
 }
 
-/* Deletes the file, even a read-only one, or the directory that a reference names. */
+/* Deletes the file, even a read-only one, or the directory that a reference names.
+   File attributes stay reset if deletion fails. */
 // @retail 0x136860
 bool file_ref_delete(s_file_location *file)
 {

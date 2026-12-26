@@ -198,7 +198,7 @@ void c_hill_game_engine::draw_player_hud(long local_player)
 	}
 }
 
-// The finish countdown clears each player's timer. Distributed clients use the host's occupant mask.
+// The finish countdown clears each player's timer. Distributed clients clear it too and use the host's occupant mask.
 // @retail 0x2bd2c0
 void c_hill_game_engine::update_player(long player_index)
 {

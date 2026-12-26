@@ -55,7 +55,8 @@ static inline void transform4x3f_apply_vector(transform4x3f const *matrix, vecto
 	result->k = matrix->up.k * k + matrix->left.k * j + matrix->forward.k * i;
 }
 
-// Finds the nearest hit from point to point + direction. A miss leaves the fraction at FLT_MAX.
+// Finds the nearest hit from point to point + direction. The hit plane is in node space.
+// A miss leaves the fraction at FLT_MAX.
 // Bit 4 of the flags from collision_flags_to_test_flags skips breakable surfaces. Otherwise they count
 // as intact. The leaf list describes the last BSP tested, even if an earlier BSP supplied the hit.
 // @retail 0x1eff40

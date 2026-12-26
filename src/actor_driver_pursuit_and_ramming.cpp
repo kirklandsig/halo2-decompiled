@@ -146,7 +146,7 @@ bool __stdcall actor_behavior_vehicle_ram_start(long actor_index, s_slot *slot)
 // Recovery begins when the target reference is cleared or the drive timer runs out.
 // Losing sight alone leaves the committed heading in effect.
 // @retail 0x1ab690
-short __stdcall actor_behavior_vehicle_ram_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_vehicle_ram_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_vehicle_ram_slot *state = (s_vehicle_ram_slot *)slot;
@@ -232,7 +232,7 @@ void __stdcall actor_behavior_vehicle_charge_stop(long actor_index, s_slot *slot
 }
 
 // Returns false without a target. If path updates are allowed and setting the target goal fails,
-// the driver holds position, disables further path updates and returns false.
+// the driver holds position, disables further path updates for this tick and returns false.
 // @retail 0x1abfa0
 bool __stdcall actor_behavior_vehicle_charge_move(long actor_index, s_slot *slot)
 {
@@ -294,7 +294,7 @@ bool actor_vehicle_has_charge_angle(long actor_index, long prop_ref_index, s_tag
 			range = settings->alignment_range;
 		if (settings->alignment_range_override > 0.0f)
 			range = settings->alignment_range_override;
-		real cosine = dot3f(&actor->forward, &view->direction_to_prop);
+		real cosine = dot3f(&actor->forward, &view->direction_to_object);
 		result = true;
 		if (range * range_scale > distance && facing_scale * k_charge_alignment_cosine > cosine)
 			result = false;
@@ -305,6 +305,7 @@ bool actor_vehicle_has_charge_angle(long actor_index, long prop_ref_index, s_tag
 // Project both velocities onto the line to the target. The scaled difference is the closing
 // distance, negative when the gap is growing. Subtract the driver's vehicle radius and, for
 // a mounted target, its vehicle radius too. The optional output receives the closing distance alone.
+// Without a tracking view, return false and leave the output untouched.
 // @retail 0x1aba50
 bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real *closing_distance_out)
 {
@@ -324,8 +325,8 @@ bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real 
 
 		if (state->vehicle_index != NONE)
 			combined_radius = object_get(state->vehicle_index)->bounds_radius + combined_radius;
-		real prop_speed = dot3f(&state->velocity, &view->direction_to_prop);
-		real unit_speed = dot3f(&unit->velocity, &view->direction_to_prop);
+		real prop_speed = dot3f(&state->velocity, &view->direction_to_object);
+		real unit_speed = dot3f(&unit->velocity, &view->direction_to_object);
 
 		if (settings->closing_speed_scale > 0.0f)
 			scale = settings->closing_speed_scale;
@@ -376,7 +377,7 @@ short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 // Continue while aligned and still able to close. Once the gap runs out, ram if allowed,
 // otherwise seek another firing position. Only a player on foot requires a difficulty roll.
 // @retail 0x1abda0
-short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_result_none;
 	s_actor_view *actor = actor_get(actor_index);
@@ -427,7 +428,8 @@ short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot 
 	return result;
 }
 
-// Stop at a blocking edge marked with k_edge_stops_ram_flag, or a jump edge inside the arrival radius.
+// End the drive at the next evaluation for a blocking edge marked with k_edge_stops_ram_flag
+// or a blocking jump edge inside the arrival radius.
 // @retail 0x1ab770
 bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 {
@@ -472,7 +474,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_ram =
 		actor_behavior_vehicle_ram_priority, actor_behavior_vehicle_ram_evaluate, actor_behavior_vehicle_ram_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_vehicle_ram_move, 0, actor_behavior_vehicle_ram_control
+	actor_behavior_vehicle_ram_move, 0, actor_behavior_vehicle_ram_control
 };
 static c_slot_mask_initializer actor_vehicle_ram_initialize_mask(g_actor_behavior_vehicle_ram.head.mask,
 	g_actor_behavior_vehicle_ram_mask);
@@ -488,7 +490,7 @@ s_slot_handler_2 g_actor_behavior_vehicle_charging =
 		actor_behavior_vehicle_charge_start, actor_behavior_vehicle_charge_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_vehicle_charge_move, 0, actor_behavior_vehicle_charge_update_controls
+	actor_behavior_vehicle_charge_move, 0, actor_behavior_vehicle_charge_update_controls
 };
 static c_slot_mask_initializer actor_vehicle_charge_initialize_mask(g_actor_behavior_vehicle_charging.head.mask,
 	g_actor_behavior_vehicle_charge_mask);

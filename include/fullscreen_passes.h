@@ -5,6 +5,7 @@
 #define FULLSCREEN_PASSES_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 struct s_shader_input_context;
 struct s_render_frame_view;
@@ -17,6 +18,30 @@ struct point2f;
 struct color3f;
 struct s_coefficient_layout;
 struct s_render_model_matrix_set;
+
+/* Each player view keeps its current and smoothed brightness and its exposure curve. */
+struct s_exposure_range
+{
+	real low, high, average;
+	real smoothed_low, smoothed_high, smoothed_average;
+};
+
+struct s_exposure_curve_state
+{
+	s_exposure_range range;
+	real *histogram;
+	long index;
+};
+
+struct s_exposure_state
+{
+	s_exposure_curve_state curve;
+	dword frame_count;
+};
+CHECK_SIZE(s_exposure_state, 0x24);
+CHECK_OFFSET(s_exposure_state, curve.histogram, 0x18);
+CHECK_OFFSET(s_exposure_state, curve.index, 0x1c);
+CHECK_OFFSET(s_exposure_state, frame_count, 0x20);
 
 /* Sets the frame mode, player view count (players) and split screen layout. A cutscene shares one
    player view. Draws count views from source, including the interface. Mode zero on a view selects

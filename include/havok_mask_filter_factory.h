@@ -4,9 +4,9 @@
 #define HAVOK_MASK_FILTER_FACTORY_H
 
 class c_havok_collision_group_filter;
-struct s_havok_mask_filter_description;
+struct s_havok_mask_filter_settings;
 
 c_havok_collision_group_filter *__cdecl havok_mask_filter_create(
-	s_havok_mask_filter_description const &settings);
+	s_havok_mask_filter_settings const &settings);
 
 #endif

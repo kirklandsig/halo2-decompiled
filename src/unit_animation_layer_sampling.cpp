@@ -27,17 +27,17 @@ enum
 #define k_lipsync_default_attack 0.95f
 #define k_frames_per_blend_channel 2.0f
 
-// layer_start is periodic_layer in s_unit_animation_control.
+// This view of s_unit_animation_control stops at the sound tag in its periodic layer.
 // The animation index and sound tag have separate fields to match the original's code.
 // This defers taking the layer's address until after the scripted animation test.
 struct s_sound_animation_view
 {
 	byte unknown00[0x30];
-	byte layer_start[6];
+	byte periodic_layer[6];
 	short periodic_animation_index;
 	long sound_tag_index;
 };
-CHECK_OFFSET(s_sound_animation_view, layer_start, 0x30);
+CHECK_OFFSET(s_sound_animation_view, periodic_layer, 0x30);
 CHECK_OFFSET(s_sound_animation_view, periodic_animation_index, 0x36);
 CHECK_OFFSET(s_sound_animation_view, sound_tag_index, 0x38);
 
@@ -65,16 +65,16 @@ void unit_animation_apply_sound_curves(long object_index, long sound_tag_index, 
 			filter_scripted_curves = true;
 		}
 		unit_animation_sound_curves_blend(curves,
-			(s_unit_animation_periodic_layer *)control->layer_start,
+			(s_unit_animation_periodic_layer *)control->periodic_layer,
 			time, blend, filter_scripted_curves);
 	}
 }
 
-// The pose reader uses plain char for both arrays. Keep its pointer into the middle of the layer (periodic_layer.frames).
+// The pose reader starts at s_unit_animation_periodic_layer::frames and reads both arrays as plain char.
 struct s_sound_animation_sample_tables
 {
 	char frames[k_lipsync_sample_count];
-	char signed_weights[k_lipsync_sample_count];
+	char blend_weights[k_lipsync_sample_count];
 };
 CHECK_SIZE(s_sound_animation_sample_tables, 0x18);
 
@@ -86,8 +86,8 @@ struct s_animation_node_mark_view : s_animation_data
 	}
 };
 
-// Adds each weighted channel to the pose and marks the nodes it changes. The sound layer's weight
-// selects a point between the channel's two frames.
+// Adds each weighted channel to the pose and marks the clip's nodes even where the mask excludes them.
+// The sound layer's weight selects a point between the channel's two frames.
 // @retail 0x10ec00
 void unit_animation_channel_blend_sample(long object_index, s_animation_state *state, long render_model, dword const *node_mask,
 	long node_count, real_quaternion_transform *transforms, byte *affected_nodes)
@@ -148,7 +148,7 @@ void unit_animation_periodic_layer_sample(long object_index, s_animation_state *
 			clip.unit_animation_merge_node_flags(affected_nodes);
 		}
 
-		// Each retained sound curve selects a frame and scales its contribution to the pose.
+		// Each retained sound curve selects a frame. Negative weights leave the pose unchanged.
 		animation_id = control->periodic_layer.periodic_animation;
 		if (animation_id.index != NONE && state->channel_play(&channel, animation_id, 0))
 		{
@@ -159,7 +159,7 @@ void unit_animation_periodic_layer_sample(long object_index, s_animation_state *
 				(s_sound_animation_sample_tables const *)control->periodic_layer.frames;
 			for (long sample = 0; sample < k_lipsync_sample_count; sample++)
 			{
-				real weight = tables->signed_weights[sample] * g_unit_animation_periodic_weight_scale;
+				real weight = tables->blend_weights[sample] * g_unit_animation_periodic_weight_scale;
 				weight *= control->periodic_layer.layer_weight;
 				long sample_frame = (char)control->periodic_layer.frames[sample];
 				if (sample_frame < animation->frame_count && !(fabs(weight) < k_real_epsilon))

@@ -17,7 +17,6 @@
 #include "matchmaking_hopper.h"
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
-#define k_datum_index_mask 0xffff
 
 enum
 {
@@ -123,14 +122,14 @@ __forceinline void hopper_string_table_get(s_string_table *table, long first, lo
 __forceinline void hopper_string_get(long tag_index, long string_handle, word *buffer)
 {
 	get_current_language();
-	s_unicode_string_list const *list = (s_unicode_string_list *)g_tag_instances[tag_index & k_datum_index_mask].bytes;
+	s_unicode_string_list const *list = (s_unicode_string_list *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	s_string_table_globals *tables = (s_string_table_globals *)g_globals_tag;
 
 	hopper_string_table_get(&tables->tables[g_game_language], list->languages[g_game_language].first,
 		list->languages[g_game_language].count, string_handle, buffer);
 }
 
-/* With a UI string list, all nine slots receive the name and description in the current language.
+/* With a UI string list and a loaded table, all nine slots receive the name and description in the current language.
    The upper level limit starts five levels above the player's level. The gap grows in steps
    to ten levels, with a ceiling of 127. */
 // @retail 0x1936e0

@@ -9,6 +9,7 @@
 #include "data_array.h"
 #include "layout_checks.h"
 #include "tag_links.h"
+#include "trigger_volumes.h"
 
 /* Spawn bits mark the sources in active clusters, in the definition's order. Player bits follow
    iteration order, including players without units. */
@@ -108,24 +109,16 @@ CHECK_OFFSET(s_scenario_flock, name, 0x80);
 
 enum { k_flock_volume_axis_count = 3 };
 
-struct s_flock_trigger_volume
-{
-	byte unknown00[0x30];
-	real extents[k_flock_volume_axis_count];
-	byte unknown3c[0x44 - 0x3c];
-};
-
 struct s_scenario_flocks_view
 {
 	byte unknown000[0x108];
 	long trigger_volume_count;
-	s_flock_trigger_volume *trigger_volumes;
+	s_scenario_trigger_volume *trigger_volumes;
 	byte unknown110[0x350 - 0x110];
 	long flock_count;
 	s_scenario_flock *flocks;
 };
 
-CHECK_SIZE(s_flock_trigger_volume, 0x44);
 CHECK_OFFSET(s_scenario_flocks_view, flocks, 0x354);
 
 struct s_ai_wander_state

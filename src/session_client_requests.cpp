@@ -89,7 +89,7 @@ void __stdcall session_client_update_requests(void *session_client)
 		session_client_answer_all_requests(client, _join_refusal_unavailable);
 	if (client->mode == _session_client_mode_admit)
 	{
-		/* If any player is still missing after the wait, the host removes that party's machines
+		/* If another party still has a missing player after the wait, the host removes its machines
 		   and reservations. The copy keeps the indices stable as the published roster changes. */
 		s_session_summary current = *summary;
 		session = client->session;
@@ -152,7 +152,7 @@ void __stdcall session_client_update_requests(void *session_client)
 				reason = _join_refusal_unavailable;
 			else if (!(ratings.add_mask & (1 << (request->remote.player_count - 1))))
 				reason = _join_refusal_full;
-			/* Where a party is a team, each party must supply a group ID of its own. */
+			/* Where each team must be one party, each party must supply a group ID of its own. */
 			else if (hopper->type == _matchmaking_hopper_type_teams_party_of_team &&
 				!memcmp(request->remote.details.common_group_id, g_network_empty_identifier, sizeof(request->remote.details.common_group_id)))
 				reason = _join_refusal_no_common_group;

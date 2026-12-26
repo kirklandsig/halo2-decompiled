@@ -5,6 +5,7 @@
 #define VEHICLE_GROUND_FORCES_H
 
 #include "vehicle_tag_definition.h"
+#include "object_region_choices.h"
 #include "impacts.h"
 
 enum
@@ -15,16 +16,23 @@ enum
 	k_vehicle_main_body = 0
 };
 
-/* Vehicle view of each s_region_permutation_choice from object_get_region_arrays.
-   Its damage state selects hover wobble and determines when a wheel fails. */
-struct s_vehicle_damage_region
+// The two bytes share a word for flag updates. Direct steering marks reverse input above 0.3 in magnitude.
+struct s_vehicle_driving_flags
 {
-	char permutation;  /* NONE for no choice */
-	char state;
-	byte flags_and_effect[6];  /* State flags and effect index, unused by the drive. */
+	word has_fast_regions : 1;
+	word has_masked_fast_regions : 1;
+	word has_fixed_motion : 1;
+	word is_braking : 1;
+	word is_boosting : 1;
+	word is_handbrake_engaged : 1;
+	word is_flipping : 1;
+	word tracks_root_motion : 1;
+	word update_suspension : 1;
+	word reversing : 1;
+	word : 6;
 };
-CHECK_SIZE(s_vehicle_damage_region, 8);
-CHECK_OFFSET(s_vehicle_damage_region, state, 1);
+
+CHECK_SIZE(s_vehicle_driving_flags, 2);
 
 /* One hover marker in the vehicle tag. Compression is full within radius and falls to zero over the next
    height units. Its square scales the gravity term. The vertical component of the up axis scales

@@ -7,6 +7,9 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
+/* String handle for the camouflage strength returned by unit_get_function_value. */
+enum { _unit_function_camouflage = 0x11000088 };
+
 /* Angles in radians. */
 #define k_unit_half_turn 3.1415927f
 #define k_unit_full_turn 6.2831855f
@@ -27,6 +30,14 @@ enum
 
 enum
 {
+	_unit_input_main_primary_bit = 16,
+	_unit_input_main_secondary_bit = 17,
+	_unit_input_offhand_primary_bit = 21,
+	_unit_input_offhand_secondary_bit = 22
+};
+
+enum
+{
 	_unit_aim_default = 0,
 	_unit_aim_casual = 1,
 	k_unit_boost_button = 0x800,
@@ -41,7 +52,6 @@ enum
 	k_unit_hand_count = 2,
 	k_unit_weapon_slot_count = 4,
 	k_unit_grenade_type_count = 2,
-	k_update_grenade_counts = 0x400000,
 	_weapon_cannot_be_stowed_bit = 3
 };
 
@@ -174,7 +184,8 @@ struct s_object_seat;
 union point3f;
 union vector3f;
 
-/* Walks directly attached units. An unseated child has seat_index set to NONE. */
+/* Walks directly attached units. Holds the last unit returned and the next child to inspect.
+   An unseated child has seat_index set to NONE. */
 struct s_unit_child_iterator
 {
 	long object_index;

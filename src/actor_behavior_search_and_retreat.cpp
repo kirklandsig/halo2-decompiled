@@ -66,7 +66,7 @@ struct s_joint_search_slot
 CHECK_SIZE(s_joint_search_slot, sizeof(s_slot));
 CHECK_OFFSET(s_joint_search_slot, search_start_time, 0x1c);
 
-// The group keeps the prop reference of the member with the newest sighting.
+// The group keeps the prop reference with the newest observation when a member joins.
 struct s_joint_search
 {
 	short salt;
@@ -109,7 +109,7 @@ short __stdcall actor_behavior_joint_search_priority(long actor_index)
 		s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)node);
 		bool can_search = false;
 
-		if (view && !view->is_joint_search_finished && actor_get_character_search_settings(actor_index))
+		if (view && !view->is_joint_search_complete && actor_get_character_search_settings(actor_index))
 		{
 			if (view->threat_level == _threat_recently_seen)
 				can_search = true;
@@ -230,7 +230,7 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 					s_prop_node_view *target = prop_node_get(shared_prop_ref_index);
 					s_prop_state_view *target_state = prop_node_state(target);
 
-					if (target_state->observation_time > node_state->observation_time)
+					if (target_state->sample_ticks > node_state->sample_ticks)
 					{
 						actor_update_object_knowledge(actor_index, node->object_index, NONE, actor->prop_ref_index,
 							target->actor_index, shared_prop_ref_index);
@@ -243,11 +243,11 @@ long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 						}
 						goto done;
 					}
-					if (target_state->observation_time >= node_state->observation_time)
+					if (target_state->sample_ticks >= node_state->sample_ticks)
 						goto done;
 				}
 
-				// Share the newer observation with everyone who accepted.
+				// Offer the newer observation to participants who have a reference to the object.
 				for (short member = 0; member < k_maximum_joint_participants; member++)
 				{
 					long other_index = joint->participants[member].actor_index;
@@ -286,7 +286,7 @@ done:
 // period the target is too far from its recorded position. Each actor may announce the search
 // two to four seconds after joining.
 // @retail 0x1b4bd0
-short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_joint_search_slot *state = (s_joint_search_slot *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -367,6 +367,7 @@ static inline s_actor_view *actor_search_next_clump_member(long &next, long &cur
 }
 
 // Returns the number of other clump members added as candidates for a search invitation.
+// Even a failed addition can displace an existing invitation.
 // @retail 0x1b4e70
 short __stdcall actor_behavior_joint_search_invite(long actor_index, long joint_index, long behavior_address, long request_address)
 {
@@ -524,7 +525,7 @@ short __stdcall actor_behavior_retreat_proximity_trigger(long actor_index, s_slo
 }
 
 // The random draw for retreat after a leader dies is forced inline to match the original's code.
-// Other retreat checks use the ordinary inline slot_random.
+// The casualty check uses the ordinary inline slot_random.
 PRIVATE __forceinline real actor_retreat_random_fraction(void)
 {
 	s_random_globals *random_globals = g_random_seeds;
@@ -726,7 +727,7 @@ s_slot_handler_0 g_actor_behavior_retreat_grenade =
 };
 
 // One member may announce the end of the search while visual detection is below clear.
-// If this actor supplied the latest sighting, leaving also clears the group's target.
+// Leaving marks the actor's search finished and clears the group's target if it uses this actor's reference.
 // @retail 0x1b4d90
 void __stdcall actor_behavior_joint_search_leave(long actor_index, s_slot *slot, s_joint_search *group)
 {
@@ -739,7 +740,7 @@ void __stdcall actor_behavior_joint_search_leave(long actor_index, s_slot *slot,
 
 		if (view)
 		{
-			view->is_joint_search_finished = true;
+			view->is_joint_search_complete = true;
 			if (node->visual_detection_level < _detection_clear && !group->has_requested_closing_line &&
 				clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
 			{
@@ -794,6 +795,7 @@ short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_sl
 }
 
 // A retreating actor may plan a grenade throw without switching behaviors.
+// The throw chance requires retreat settings.
 // Aim halfway to the recorded threat or at minimum range, whichever is farther.
 // @retail 0x1b54d0
 short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot *slot)

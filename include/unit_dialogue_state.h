@@ -57,7 +57,7 @@ struct s_unit_dialogue_request
 	union
 	{
 		s_sound_permutation_choice permutation;
-		short permutation_index;
+		short permutation_word;
 	};
 	byte unknown0e[0x2];
 	long record_index; /* vocalization queue record, NONE for an unqueued line */
@@ -71,7 +71,7 @@ CHECK_OFFSET(s_unit_dialogue_request, sound_tag_index, 0x4);
 CHECK_OFFSET(s_unit_dialogue_request, notification_delay_ticks, 0x8);
 CHECK_OFFSET(s_unit_dialogue_request, post_playback_delay_ticks, 0xa);
 CHECK_OFFSET(s_unit_dialogue_request, permutation, 0xc);
-CHECK_OFFSET(s_unit_dialogue_request, permutation_index, 0xc);
+CHECK_OFFSET(s_unit_dialogue_request, permutation_word, 0xc);
 CHECK_OFFSET(s_unit_dialogue_request, record_index, 0x10);
 CHECK_OFFSET(s_unit_dialogue_request, context, 0x14);
 

@@ -9,9 +9,11 @@
 #include "object_kinds.h"
 #include "object_placement_data.h"
 #include "base_definitions.h"
+#include "object_datum.h"
 #include "model_tag.h"
 #include "object_tag_definitions.h"
 #include "player_datum.h"
+#include "scenario_object_placement.h"
 #include "unit_record.h"
 #include "x87_round.h"
 #include "globals.h"
@@ -86,9 +88,7 @@ enum
 	k_smooth_orientation = 2,
 	_unit_hit_lethal_region_bit = 27,
 	_unit_smooth_acceleration_bit = 28,
-	k_unit_smooth_acceleration = 1 << _unit_smooth_acceleration_bit,
-	k_placement_keep_inactive = 2,
-	k_placement_skip_adjustment = 0x10
+	k_unit_smooth_acceleration = 1 << _unit_smooth_acceleration_bit
 };
 
 #define k_position_snap_distance 0.05000000074505806f
@@ -103,7 +103,7 @@ enum
 // @retail 0xa6660
 void __stdcall simulation_object_write_creation(s_entity_info const *info, s_bitstream *stream, c_object_type_definition const *definition)
 {
-	scenario_object_name_encode(info->definition_index, stream);
+	scenario_definition_index_encode(info->definition_index, stream);
 	stream_write_bit(stream, info->placement_index != NONE);
 	if (info->placement_index != NONE)
 		stream_write_checked(stream, info->placement_index, k_scenario_placement_bits);
@@ -122,15 +122,13 @@ void __stdcall simulation_object_write_creation(s_entity_info const *info, s_bit
 	}
 }
 
-struct s_scenario_placement_block
-{
-	long count;
-	byte *data;
-};
-
+// The simulation needs only the prefix of s_scenario_object_placement through scale.
+// The object type supplies the stride of the full placement.
 struct s_scenario_placement_transform
 {
-	byte unknown00[8];
+	short palette_index;
+	short name_index;
+	dword flags;
 	point3f position;
 	vector3f rotation;
 	real scale;
@@ -138,7 +136,7 @@ struct s_scenario_placement_transform
 CHECK_OFFSET(s_scenario_placement_transform, position, 8);
 CHECK_OFFSET(s_scenario_placement_transform, scale, 0x20);
 
-// Fills the state an object starts with, from its definition and its placement in the scenario. Without a
+// Fills the cleared state an object starts with, from its definition and its placement in the scenario. Without a
 // placement it stands at the origin with scale 1. False if the definition is not that of an object.
 // @retail 0xa5bd0
 bool simulation_object_build_initial_state(s_entity_info const *info, s_simulation_object_state *state, c_object_type_definition const *object_definition)
@@ -157,14 +155,14 @@ bool simulation_object_build_initial_state(s_entity_info const *info, s_simulati
 			if (type->scenario_datums_offset != NONE && type->scenario_palette_offset != NONE)
 			{
 				long placement_size = g_object_type_definition_table[definition->object_type]->scenario_datum_size;
-				s_scenario_placement_block *block = (s_scenario_placement_block *)((byte *)g_scenario +
+				s_scenario_block *block = (s_scenario_block *)((byte *)g_scenario +
 					g_object_type_definition_table[definition->object_type]->scenario_datums_offset);
 				long clamped = info->placement_index < 0 ? 0 :
 					(block->count - 1 < info->placement_index ? block->count - 1 : info->placement_index);
 				if (clamped == info->placement_index)
 				{
 					s_scenario_placement_transform *placement =
-						(s_scenario_placement_transform *)(block->data + info->placement_index * placement_size);
+						(s_scenario_placement_transform *)(block->elements + info->placement_index * placement_size);
 					state->position = placement->position;
 					angles_get_forward_and_up(&placement->rotation, &state->forward, &state->up);
 					state->scale = placement->scale > 0.0f ? placement->scale : 1.0f;
@@ -197,8 +195,8 @@ bool simulation_object_build_initial_state(s_entity_info const *info, s_simulati
 	return result;
 }
 
-/* Finds the entity that an index stands for, or null when the index is stale: the entry then holds another
-   entity. */
+/* Finds the entity that an index stands for, or null when the index is stale and the entry is empty or
+   holds another entity. */
 s_simulation_entity *simulation_entity_try_get(c_simulation_entity_database *table, long entity_index)
 {
 	s_simulation_entity *result = 0;
@@ -419,8 +417,7 @@ bool simulation_object_get_smoothed_orientation(long index, vector3f *forward, v
 	return result;
 }
 
-// Frees the simulation actor slot of a unit, so that the unit is no longer active, and marks the change for
-// sending.
+// Frees the simulation actor slot of a unit and asks to deactivate it. The host marks the change for sending.
 // @retail 0xa7bc0
 void simulation_unit_release_actor_slot(long unit_index)
 {
@@ -511,7 +508,7 @@ void simulation_object_blend_position(long index, s_object_smoothing_state *stat
 	}
 }
 
-// Prefer the unit's own player, then try the requested seat.
+// In a distributed game, prefer the unit's own player, then try the requested seat.
 // @retail 0xa7700
 bool simulation_unit_get_controlling_player(long unit_index, long fallback_seat, long *player_out)
 {
@@ -552,7 +549,7 @@ bool simulation_unit_get_controlling_player(long unit_index, long fallback_seat,
 // Declared noinline to match the original's code.
 __declspec(noinline) bool simulation_unit_is_local_on_client(long index, long fallback_seat);
 
-// Tells whether this machine is a client and one of its own players controls the unit. fallback_seat is as in
+// Tells whether this machine is a distributed client and one of its own players controls the unit. fallback_seat is as in
 // simulation_unit_get_controlling_player.
 // @retail 0xa76b0
 bool simulation_unit_is_local_on_client(long unit_or_player_index, long fallback_seat)
@@ -572,7 +569,7 @@ bool simulation_unit_is_local_on_client(long unit_or_player_index, long fallback
 // @retail 0xaa970
 bool biped_is_moving_freely(long object_index)
 {
-	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 	bool result = false;
 	if (header->type == _object_kind_biped)
 	{
@@ -584,11 +581,12 @@ bool biped_is_moving_freely(long object_index)
 	return result;
 }
 
-// Discounts the incoming position correction from ride acceleration and smooths the next rider update.
+// Adjusts the vehicle's saved ride position for position changes and the riders' for velocity changes.
+// Smooths the next rider update.
 // @retail 0xaa9e0
 void vehicle_discount_correction(long vehicle_index, point3f const *incoming_position, vector3f const *velocity)
 {
-	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[vehicle_index & 0xffff];
+	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[vehicle_index & k_object_pool_index_mask];
 	if (header->type == _object_kind_vehicle)
 	{
 		s_record_pool *objects = g_object_headers;
@@ -618,7 +616,7 @@ void vehicle_discount_correction(long vehicle_index, point3f const *incoming_pos
 		unit_rider_iterator_begin(&iterator, vehicle_index);
 		while (unit_rider_iterator_next(&iterator))
 		{
-			s_unit_record *child = (s_unit_record *)((s_object_header_datum *)objects->data)[iterator.child_index & 0xffff].object;
+			s_unit_record *child = (s_unit_record *)((s_object_header_datum *)objects->data)[iterator.child_index & k_object_pool_index_mask].object;
 
 			if (velocity)
 			{
@@ -649,10 +647,11 @@ bool simulation_object_can_create_here(s_object_placement_data *placement)
 }
 
 // Detach the object. Only a locally owned entity outside a chain or at its head queues deletion.
+// At the head, deletion covers the whole chain.
 // @retail 0xa7a60
 void simulation_object_release_entity(long object_index)
 {
-	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 	long identifier = header->object->replication_entity_index;
 	if (identifier != NONE)
 	{
@@ -670,7 +669,7 @@ void simulation_object_release_entity(long object_index)
 // @retail 0xa7970
 void __stdcall simulation_object_gather_entity_types(long index, bool is_root, long maximum, long *count, long *types, long *objects)
 {
-	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[index & 0xffff];
+	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[index & k_object_pool_index_mask];
 	s_object_common_datum *object = header->object;
 	if (!(header->flags & k_object_header_pending_deletion) && object->replication_entity_index == NONE)
 	{
@@ -743,7 +742,7 @@ bool simulation_object_fill_placement(void *placement, s_entity_info *info, long
 	if (info->placement_index == NONE)
 	{
 		object_placement_set_defaults(placement, info->definition_index, NONE, 0);
-		creation->flags |= k_placement_keep_inactive | k_placement_skip_adjustment;
+		creation->flags |= k_placement_prevent_inactive_deletion | k_placement_skip_adjustment;
 		creation->emblem_settings = info->emblem_settings;
 		if (*flags & k_object_position_flag)
 		{
@@ -796,7 +795,7 @@ PRIVATE inline bool object_scalar_is_finite(real value)
 }
 
 // Reads the fields in simulation_object_write_update order and sets their flags. Returns false on invalid
-// values or a short stream. The joint count comes from the stream once and is reloaded from the state for
+// values or a short stream. Earlier writes stand. The joint count comes from the stream once and is reloaded from the state for
 // each of the two joint masks to match the original's code.
 // @retail 0xa6d50
 bool simulation_object_read_update(long flags_address, long state_address, s_bitstream *stream, c_object_type_definition const *definition)
@@ -1149,7 +1148,7 @@ void simulation_object_update_smoothing(long object_index)
 bool simulation_unit_assign_actor_slot(long unit_index, long actor_slot_index)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-	s_unit_record *object = (s_unit_record *)headers[unit_index & 0xffff].object;
+	s_unit_record *object = (s_unit_record *)headers[unit_index & k_object_pool_index_mask].object;
 	bool result = false;
 	if (object->controlling_player == NONE)
 	{
@@ -1219,14 +1218,14 @@ void simulation_object_delete_keep_entity(long index)
 }
 
 /* The definition at an index of the scenario's list of definitions that messages can name, or NONE. */
-PRIVATE inline long creation_definition_lookup(s_object_name_scenario_view *scenario, long index)
+PRIVATE inline long creation_definition_lookup(s_scenario_definition_list *scenario, long index)
 {
 	long result = NONE;
 	if (scenario)
 	{
-		long count = scenario->object_name_count;
+		long count = scenario->definition_count;
 		if (count > 0 && (index < 0 ? 0 : index > count - 1 ? count - 1 : index) == index)
-			result = scenario->object_names[index];
+			result = scenario->definition_indices[index];
 	}
 	return result;
 }
@@ -1237,10 +1236,10 @@ PRIVATE inline long creation_definition_lookup(s_object_name_scenario_view *scen
 bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c_object_type_definition const *definition)
 {
 	long definition_index = NONE;
-	long index = bitstream_read_number(stream, k_scenario_object_name_bits) - 1;
+	long index = bitstream_read_number(stream, k_scenario_definition_index_bits) - 1;
 	s_loaded_scenario *scenario = g_scenario;
 	if (index != NONE)
-		definition_index = creation_definition_lookup((s_object_name_scenario_view *)scenario, index);
+		definition_index = creation_definition_lookup((s_scenario_definition_list *)scenario, index);
 	info->definition_index = definition_index;
 	if (bitstream_read_flag(stream))
 		info->placement_index = bitstream_read_number(stream, k_scenario_placement_bits);
@@ -1266,7 +1265,7 @@ bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c
 }
 
 // Puts a player in control of a unit, whose actor slot is freed first. False if the player has left the game
-// or has a unit already.
+// or has a unit already. Success also runs the player's spawn routine.
 // @retail 0xa9440
 bool simulation_unit_set_player(long unit_index, long player_index)
 {

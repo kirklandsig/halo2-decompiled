@@ -33,8 +33,8 @@ bool __fastcall simulation_player_swap_slots(const s_simulation_player_update *u
 bool __stdcall simulation_player_set_configuration(const s_simulation_player_update *update);
 
 /* Adds a player or readmits a matching player who left. Rejects duplicate keys. On a known machine,
-   an active player needs a free user slot (controller_index) and physical controller (gamepad_index),
-   each from 0 to 3. Departed players reserve only a slot. */
+   the user slot and controller must each be 0 to 3. The conflict test checks local bindings,
+   which are NONE for remote players. Departed players reserve only a slot. */
 bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update *update);
 
 #endif

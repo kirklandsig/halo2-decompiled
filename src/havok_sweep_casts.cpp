@@ -615,8 +615,8 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 			{
 				p = low_position[low_axis];
 				unsigned long const id = p->id;
-				unsigned char const left_box = bits[id] ^= (char)(((p->value & 1) ^ toggle) << low_axis);
-				if (left_box > 8)
+				unsigned char const overlap_bits = bits[id] ^= (char)(((p->value & 1) ^ toggle) << low_axis);
+				if (overlap_bits > 8)
 				{
 					*low_next = 2.0f;
 					low_axis = havok_sweep_cast_earliest_axis(low_time);

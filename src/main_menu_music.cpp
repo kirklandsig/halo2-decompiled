@@ -79,7 +79,7 @@ void main_menu_music_stop(s_main_menu_music *music)
 }
 
 /* Once a change has a nonzero timestamp, the menu waits a while before the next change. Brief visits to other screens
-   can leave music playing. */
+   can leave music playing. A failed start still counts as a change. */
 // @retail 0x235b9c
 void main_menu_music_update_playing(s_main_menu_music *music)
 {
@@ -125,7 +125,7 @@ void main_menu_music_check_campaign(s_main_menu_music *music)
 	}
 	switch (copy_state)
 	{
-	/* Music stays available before a copy starts, after three failures or with no map selected. */
+	/* Music stays available before a copy is queued, after three failures or with no map selected. */
 	case _map_copy_missing:
 	case _map_copy_failed:
 		music->enabled = _menu_music_on;

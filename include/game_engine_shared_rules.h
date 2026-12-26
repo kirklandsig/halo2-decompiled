@@ -53,6 +53,14 @@ enum
 
 #define k_scoreboard_open_rate 4.0f
 
+/* Player and team names for announcements, the scoreboard and the postgame report. */
+struct s_event_name_buffer
+{
+	word text[k_engine_text_capacity];
+	void game_engine_event_player_name(long player_index);
+	void game_engine_event_team_name(long team);
+};
+
 struct s_player_score_display;
 
 /* The marker countdown uses signed ticks here. s_game_engine_player_state stores them as words.

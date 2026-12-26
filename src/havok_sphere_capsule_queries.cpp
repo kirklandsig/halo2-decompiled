@@ -108,6 +108,7 @@ struct s_havok_sphere_capsule_normal
 	}
 };
 
+// This view of s_havok_agent_contact_point wraps the normal for scale_to_unit_length.
 // The fourth component of the stored position also holds the signed separation.
 struct s_havok_sphere_capsule_kept_contact
 {
@@ -129,7 +130,7 @@ struct s_havok_sphere_capsule_results
 
 // The agent keeps the contact ID while the separation stays below the tolerance and releases it on a miss.
 // If the centre lies on the segment, the agent builds a perpendicular normal by zeroing the
-// smallest axis component, swapping the other two and negating one. This requires distinct capsule ends.
+// smallest axis component by magnitude, swapping the other two and negating one. This requires distinct capsule ends.
 // @retail 0x2f0100
 void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, void const *capsule_body, void const *query, s_havok_collision_output *collector)
 {
@@ -204,7 +205,7 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, voi
 		contact->position_and_distance[3] = distance - radius;
 		if (id == k_havok_contact_id_none)
 		{
-			id = owner->add_contact(a, b, input, contact);
+			id = owner->add_contact(a, b, input, (s_havok_agent_contact_point *)contact);
 		}
 		unsigned short held = id;
 		if (held != k_havok_contact_id_none)

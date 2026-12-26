@@ -10,15 +10,16 @@
 
 /* The first transform takes world points into camera space. The second gives the camera axes and
    eye position in world space. The projection matrix starts at projection_scale_x and continues
-   past the end of this record. view_compute_projection_matrices writes all three. */
+   past the end of this record. view_compute_projection_matrices uses s_view_projection_matrices
+   to write both transforms and the full matrix as three separate fields. */
 struct s_camera
 {
 	real scale;
 	/* World x, y and z axes in camera space. The camera looks down negative z. */
-	vector3f right;
-	vector3f up;
-	vector3f forward;
-	point3f position;  /* World origin in camera space. */
+	vector3f world_x_axis;
+	vector3f world_y_axis;
+	vector3f world_z_axis;
+	point3f world_origin;  /* World origin in camera space. */
 
 	byte world_scale[4];  /* The camera transform has unit scale. */
 	vector3f world_right;
@@ -35,7 +36,9 @@ struct s_camera
 	real projection_offset_y;
 };
 
-/* The last six entries complete the 4 by 4 matrix. Dividing scale by view depth gives pixels
+/* s_view_projection_matrices in view_projection_and_weather.cpp writes both transforms and the
+   whole matrix. This view names the individual entries used when projecting points.
+   The last six entries complete the 4 by 4 matrix. Dividing scale by view depth gives pixels
    per world unit along each screen axis. */
 struct s_projection_storage
 {
@@ -48,10 +51,10 @@ struct s_projection_storage
 #include "render_view_storage.h"
 
 CHECK_OFFSET(s_projection_storage, camera, 0x0);
-CHECK_OFFSET(s_projection_storage, camera.right.k, 0xc);
-CHECK_OFFSET(s_projection_storage, camera.up.k, 0x18);
-CHECK_OFFSET(s_projection_storage, camera.forward.k, 0x24);
-CHECK_OFFSET(s_projection_storage, camera.position.z, 0x30);
+CHECK_OFFSET(s_projection_storage, camera.world_x_axis.k, 0xc);
+CHECK_OFFSET(s_projection_storage, camera.world_y_axis.k, 0x18);
+CHECK_OFFSET(s_projection_storage, camera.world_z_axis.k, 0x24);
+CHECK_OFFSET(s_projection_storage, camera.world_origin.z, 0x30);
 CHECK_OFFSET(s_projection_storage, camera.world_right, 0x38);
 CHECK_OFFSET(s_projection_storage, camera.world_up, 0x44);
 CHECK_OFFSET(s_projection_storage, camera.world_backward, 0x50);

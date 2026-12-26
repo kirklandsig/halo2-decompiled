@@ -6,7 +6,7 @@
 #include "havok_memory_copy.h"
 
 // Returns the number of bytes taken. That is less than count when a full buffer cannot be written out whole,
-// as in a writer into memory, which has no stream.
+// as in a writer into memory, which has no stream. With zero capacity, a nonempty write loops forever.
 // @retail 0x2d9d30
 int c_havok_buffered_writer::write(void const *data, int count)
 {

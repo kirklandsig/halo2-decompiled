@@ -3,6 +3,7 @@
 #ifndef OBJECT_VELOCITIES_H
 #define OBJECT_VELOCITIES_H
 
+#include "object_datum.h"
 #include "globals.h"
 
 enum
@@ -24,7 +25,7 @@ struct s_object_velocities_view
 static inline void object_velocities_store(long object_index, vector3f const *linear, vector3f const *angular)
 {
 	s_object_velocities_view *object = *(s_object_velocities_view **)(g_object_headers->data +
-		(object_index & 0xffff) * (long)k_object_header_stride + (long)k_object_header_pointer_offset);
+		(object_index & k_object_pool_index_mask) * (long)k_object_header_stride + (long)k_object_header_pointer_offset);
 
 	if (linear)
 		object->linear = *linear;

@@ -1,6 +1,6 @@
 // @flags /O1 /Gr
-/* The HUD tests the line of sight to an onscreen marker only if one of its icons looks different, or does not
-   show, when something is in the way. */
+/* The HUD tests the line of sight to an onscreen marker only if one of its icons has different normal
+   and blocked sequence indices. */
 
 #include "hud_marker_icons.h"
 #include "globals.h"

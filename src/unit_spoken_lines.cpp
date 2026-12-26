@@ -134,7 +134,7 @@ void unit_dialogue_choose_definition(long unit_index, long variant_name)
 
 // A supplied sound bypasses lookup. Otherwise a requested entry must have a sound.
 // Check the returned index alone so a sound on cooldown still qualifies.
-// Without an entry the unit can start a silent line.
+// Without an entry the unit can start a silent line. Both outputs are written even on refusal.
 // @retail 0x114520
 bool unit_dialogue_can_start(long unit_index, short entry_index, short priority,
 	long *previous, long *sound_tag_index)
@@ -186,7 +186,7 @@ done:
 	return result;
 }
 
-// Marks the unit silent and tells the vocalization queue about the interruption if the line has a record.
+// Marks the unit silent without stopping the sound. Tells the queue about the interruption if the line has a record.
 // @retail 0x114e80
 void unit_dialogue_stop(long unit_index)
 {
@@ -198,7 +198,8 @@ void unit_dialogue_stop(long unit_index)
 	state->request.priority = 0;
 }
 
-// Reserve the speaker. The next update starts any pending sound and counts down the delays.
+// Replace the current line without comparing priorities. The next update starts any pending sound
+// and counts down the delays.
 // @retail 0x114680
 void unit_dialogue_start(long unit_index, s_unit_dialogue_request const *request)
 {

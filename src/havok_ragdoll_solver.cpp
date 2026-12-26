@@ -58,7 +58,7 @@ void c_havok_ragdoll::build(s_havok_solver_input const *input, s_havok_solver_ou
 {
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, k_havok_solver_result_stride);
 	s_havok_joint_body_view const *a = (s_havok_joint_body_view const *)body_a;
-	// Each body stores its pivot, plane axis and twist axis consecutively. Only the pivot needs translation.
+	// The joint stores each body's pivot, plane axis and twist axis consecutively. Only the pivot needs translation.
 	__m128 world_a[3], world_b[3];
 	rotate_joint_vectors(world_a, &pivot_a, a->transform(), 3);
 	world_a[0] = _mm_add_ps(world_a[0], a->transform()->translation);

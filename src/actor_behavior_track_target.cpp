@@ -61,7 +61,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot);
 
-// Priority 3 while the actor tracks a target that is out of sight, unless it is a swarm.
+// Priority 3 while the actor remembers the target or is reacquiring it, unless the actor is a swarm.
 // @retail 0x1b2340
 short __stdcall actor_behavior_tracking_priority(long actor_index)
 {
@@ -96,7 +96,7 @@ CHECK_SIZE(s_target_tracking_state, sizeof(s_slot) - sizeof(s_slot_header));
 
 // Ends when the place has been checked, with a call if the group allows one, or when the target is lost.
 // @retail 0x1b2630
-short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_target_tracking_state *state = (s_target_tracking_state *)slot->local_variables;
@@ -136,7 +136,7 @@ s_slot_handler_2 g_actor_behavior_track_target =
 		actor_behavior_tracking_priority, actor_behavior_tracking_evaluate, actor_behavior_tracking_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_tracking_move, 0, actor_behavior_tracking_trail_aim
+	actor_behavior_tracking_move, 0, actor_behavior_tracking_trail_aim
 };
 static c_slot_mask_initializer actor_track_target_initialize_mask(g_actor_behavior_track_target.head.mask, g_actor_behavior_tracking_mask);
 
@@ -208,7 +208,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 			s_sector_trace_result trace;
 
 			if ((real)sqrt(direction->i * direction->i + direction->j * direction->j + direction->k * direction->k) > 0.0f &&
-				(path_trace_sectors((s_pathfinding_data const *)pathfinding_get_current_block(), &observation->location.point,
+				(path_trace_sectors((s_pathfinding_data const *)pathfinding_get_current_block(), &observation->path_position.point,
 					observation->sector_index, NONE, direction, k_search_trace_distance, NULL, (s_path_trace_result *)&trace),
 					!trace.blocked || trace.distance > k_search_clearance))
 			{
@@ -218,17 +218,17 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 				if (distance > k_search_advance_limit)
 					distance = k_search_advance_limit;
 				distance -= k_search_clearance;
-				point3f const *origin = &observation->location.point;
+				point3f const *origin = &observation->path_position.point;
 				target.point.x = direction->i * distance + origin->x;
 				target.point.y = direction->j * distance + origin->y;
 				target.point.z = direction->k * distance + origin->z;
-				target.output_index = observation->location.output_index;
+				target.output_index = observation->path_position.output_index;
 				result = actor_set_point_goal(actor_index, &target, trace.sector_index, NONE, false);
 			}
 			else
 			{
 				result = actor_set_prop_goal(actor_index, actor->prop_ref_index, k_tracking_arrival_radius, false);
-				target = observation->location;
+				target = observation->path_position;
 			}
 			actor->arrival_radius_override = k_tracking_arrival_radius;
 		}
@@ -328,7 +328,7 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 }
 
 // Requires a squad firing position near the intended destination. At the last sighting, a missing
-// sector or position fails the whole search. At an investigation point it only fails this attempt.
+// sector or position fails the whole search. At an investigation point a missing position only fails this attempt.
 // The initial duration is three seconds at the last sighting, otherwise the character's search
 // duration or eight seconds by default.
 // @retail 0x1b23c0
@@ -348,7 +348,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
 	{
 		duration = k_tracking_duration_seconds;
 		if (target_observation->sector_index == NONE ||
-			!squad_has_nearby_firing_position(actor_index, &target_observation->location, target_observation->sector_index,
+			!squad_has_nearby_firing_position(actor_index, &target_observation->path_position, target_observation->sector_index,
 				actor->vehicle_index != NONE ? k_tracking_vehicle_radius : k_tracking_foot_radius, 0.0f))
 		{
 			prop_search_finish(actor->prop_ref_index, _search_unreachable, actor_index);

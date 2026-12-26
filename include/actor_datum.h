@@ -19,7 +19,6 @@ enum
 	k_actor_firing_line_flag_count = 4,
 	k_actor_animation_mode_flag_count = 2,
 	k_actor_firing_override_count = 3,
-	k_actor_path_step_count = 4,
 	k_actor_crouch_request_flag = 1,
 	k_firing_position_history_count = 4,
 	k_dynamic_firing_position_flag = 0x8000,

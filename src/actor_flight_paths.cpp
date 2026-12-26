@@ -19,6 +19,7 @@
 #include "character_tag_accessors.h"
 #include "path_transitions.h"
 #include "firing_position_approaches.h"
+#include "scenario_squads.h"
 #include "actor_path_movement.h"
 
 enum
@@ -33,27 +34,11 @@ enum
 
 #define k_perch_approach_distance 1.5f
 
-struct s_pathfinding_flight_block
-{
-	byte unknown00[0x6c];
-	long flight_table_count;
-	s_flight_group_directory *flight_tables;
-};
-
 struct s_structure_flight_paths_view
 {
 	byte unknown00[0xc4];
 	long pathfinding_count;
-	s_pathfinding_flight_block *pathfinding;
-};
-
-struct s_flight_path_zone
-{
-	byte unknown00[0x24];
-	short structure_index;
-	byte unknown26[0xa];
-	long area_count;
-	s_firing_area_path_links *areas;
+	s_firing_position_flight_tables *pathfinding;
 };
 
 // Flight writes the start point and output index separately. s_path_result_view writes the whole node.
@@ -114,7 +99,7 @@ PRIVATE __forceinline real path_waypoint_distance(point3f const *to, point3f con
 
 // The search walks both ways from each group's linked point nearest the firing position.
 // It compares straight distances from the start to a reachable entry, then to the last linked
-// point passed and on to the firing position. The shortest detour wins.
+// point passed and on to the firing position. The shortest sum of straight distances wins.
 // @retail 0x29e0f0
 bool __stdcall path_find_firing_position_detour(point3f const *start_position, long ignored_object_index, s_reference firing_position,
 	s_flight_point_list *reachability, s_flight_path_result *route_out)
@@ -127,7 +112,7 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 
 	// Only a fixed firing position in this structure can use the area links.
 	s_structure_flight_paths_view *structure = (s_structure_flight_paths_view *)g_loaded_level_section;
-	s_pathfinding_flight_block *flight_block = NULL;
+	s_firing_position_flight_tables *flight_block = NULL;
 	if (structure->pathfinding_count > 0)
 		flight_block = structure->pathfinding;
 	if (flight_block && flight_block->flight_table_count > 0 &&
@@ -138,11 +123,11 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 			s_firing_position_definition_view *position_definition = firing_position_resolve_reference(firing_position);
 			if (position_definition)
 			{
-				s_flight_path_zone *zone = &((s_flight_path_zone *)g_scenario->zones)[(word)firing_position.block_or_type];
-				if (position_definition->area_index >= 0 && position_definition->area_index < zone->area_count &&
+				s_candidate_block *zone = &g_scenario->candidate_zones[(word)firing_position.block_or_type];
+				if (position_definition->area_index >= 0 && position_definition->area_index < zone->range_count &&
 				zone->structure_index == g_scenario_loaded_structure)
 				{
-					s_firing_area_path_links *area_links = &zone->areas[position_definition->area_index];
+					s_candidate_range *area_links = &zone->ranges[position_definition->area_index];
 					s_flight_group_directory *group_table = flight_block->flight_tables;
 					point3f marker_position;
 					path_point_get_world_position((s_path_node_position const *)position_definition, &marker_position);
@@ -255,7 +240,7 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 						}
 					}
 
-					// Write the winning segment in flight order, from the reachable entry to the exit.
+					// Write as much of the winning segment as fits, from the reachable entry toward the exit.
 					if (best_group != NONE && best_entry_point != NONE && best_exit_point != NONE)
 					{
 						s_flight_group_descriptor *chosen_group = &group_table->groups[best_group];
@@ -307,12 +292,13 @@ struct s_actor_flight_request
 CHECK_OFFSET(s_actor_flight_request, goal_facing, 0x2c);
 
 // Aim for the start of the perch or landing animation when it can be placed.
+// A final perch approach can override the facing in request.
 // A clear segment needs no detour. If reachability is NULL, the search builds its own cache.
 // The result says whether a route exists, even if the last step does not fit.
 // @retail 0x29e730
 bool __stdcall path_build_flight_route(s_actor_flight_request *request, long actor_index, point3f const *start_position,
 	s_path_node_position const *requested_point, s_reference reference, s_flight_point_list *reachability,
-	long target_root_index, s_flight_path_result *route)
+	long ignored_target_index, s_flight_path_result *route)
 {
 	bool has_approach_point = false;
 	// Keep both actor lookups explicit for the original compiler, including the one on failure.
@@ -418,8 +404,8 @@ plan_route:
 	route->path_destination_gap = 0.0f;
 	bool is_found;
 
-	// A straight flight needs just the destination.
-	if (path_is_flight_segment_clear(start_position, &final_position, own_root_index, target_root_index))
+	// A straight flight starts with just the destination, before any perch approach is added.
+	if (path_is_flight_segment_clear(start_position, &final_position, own_root_index, ignored_target_index))
 	{
 		route->path_entries[0].type = NONE;
 		route->path_entries[0].point = final_point;

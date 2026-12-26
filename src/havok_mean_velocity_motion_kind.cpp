@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok identifies motion that uses the solver's mean velocities as kind 5.
+// Havok identifies diagonal inertia motion that keeps the solver's mean velocities as kind 5.
 #include "havok_diagonal_motion.h"
 
 enum e_havok_motion_kind

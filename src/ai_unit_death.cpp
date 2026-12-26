@@ -44,7 +44,7 @@ void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, 
 					game_has_team_alliance(unit->team, killer->team))
 				{
 					// Categories 3, 4 and 9 require a clump outside combat. An incident normally
-					// counts three times outside combat and once otherwise. Category 3 always counts once.
+					// counts three times outside combat and once otherwise. Category 3 counts once if it qualifies.
 					bool is_outside_combat = false;
 					bool counts_as_incident = true;
 					if (actor->clump_index != NONE)
@@ -75,7 +75,7 @@ void ai_on_unit_killed(long unit_index, long attacker_index, short damage_type, 
 				}
 			}
 
-			// Clear pending lines before requesting the death line.
+			// Clear the victim's pending lines, or both sides' queues for a player, before requesting the death line.
 			vocalization_queue_remove_speaker(unit_index);
 			if (unit->player_index != NONE)
 				vocalization_on_player_death(unit_index);

@@ -30,6 +30,7 @@
 #include "object_tag_definitions.h"
 #include "collision_result.h"
 #include "structure_geometry.h"
+#include "bit_vector.h"
 
 enum
 {
@@ -41,9 +42,7 @@ enum
 	_marker_cover_1 = 0x110006c1,
 	_marker_cover_3 = 0x0b0006c2,
 	k_ring_count = 2,
-	k_ring_spoke_count = 8,
-	k_bits_per_dword_shift = 5,
-	k_bits_per_dword_mask = 31
+	k_ring_spoke_count = 8
 };
 
 #define k_object_ai_allows_cover_flag 4
@@ -66,7 +65,8 @@ enum
 #define DYNAMIC_FIRING_SET_GET(index) \
 	((s_dynamic_firing_set *)(g_ai_dynamic_firing_points->data + ((index) & k_record_pool_index_mask) * sizeof(s_dynamic_firing_set)))
 
-// Release the set but remember the owner for a later retry. The last user frees the set.
+// Release the set and even a scenario position claim. Remember the owner for a later retry.
+// The last user frees the set.
 // @retail 0x26dc20
 void dynamic_firing_points_detach_actor(long actor_index)
 {
@@ -294,8 +294,8 @@ void dynamic_firing_points_attach_actor(long record_index, long actor_index)
 	}
 }
 
-// Returns the firing point that a dynamic reference names, or null if its slot is not in use. The set is in
-// the low 15 bits of block_or_type.
+// Returns the firing point that a dynamic reference names, or null if its slot is inactive. The low 15 bits
+// of block_or_type must name a live set. The lookup does not check this.
 // @retail 0x26e030
 s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_reference reference)
 {
@@ -303,8 +303,8 @@ s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_r
 	long index = reference.entry_index;
 	s_dynamic_firing_set *record =
 		&((s_dynamic_firing_set *)g_ai_dynamic_firing_points->data)[reference.block_or_type & k_dynamic_firing_set_index_mask];
-	if (index >= 0 && index < record->count && (record->active[index >> (long)k_bits_per_dword_shift] &
-		(1 << (index & (long)k_bits_per_dword_mask))))
+	if (index >= 0 && index < record->count && (record->active[index >> (long)k_bit_vector_dword_shift] &
+		(1 << (index & (long)k_bit_vector_dword_mask))))
 		result = &record->entries[index];
 	return result;
 }
@@ -357,12 +357,12 @@ CHECK_OFFSET(s_dynamic_firing_position, facing_angles, 0x18);
 // These shifts use the unsigned high bit when the last marker is active.
 PRIVATE __forceinline bool location_entry_active(dword const *bits, long index)
 {
-	return (bits[index >> (long)k_bits_per_dword_shift] & (1UL << (index & (long)k_bits_per_dword_mask))) != 0;
+	return (bits[index >> (long)k_bit_vector_dword_shift] & (1UL << (index & (long)k_bit_vector_dword_mask))) != 0;
 }
 
 PRIVATE __forceinline void location_entry_activate(dword *bits, long index)
 {
-	bits[index >> (long)k_bits_per_dword_shift] |= 1UL << (index & (long)k_bits_per_dword_mask);
+	bits[index >> (long)k_bit_vector_dword_shift] |= 1UL << (index & (long)k_bit_vector_dword_mask);
 }
 
 // Puts a firing point into a slot. Returns false if the index is not valid or no cluster is found
@@ -387,7 +387,7 @@ bool dynamic_firing_points_add_marker(long record_index, s_path_node_position co
 			if (leaf_index == NONE)
 				goto done;
 			// Both cluster lookups read the leaf's cluster_index as an unsigned word before testing entry->cluster_index.
-			entry->cluster_index = *(word *)&g_loaded_level_section->leaves[leaf_index].cluster_index;
+			entry->cluster_index = (word)g_loaded_level_section->leaves[leaf_index].cluster_index;
 			if (entry->cluster_index == NONE)
 				goto done;
 			location_entry_activate(record->active, entry_index);
@@ -416,6 +416,7 @@ done:
 }
 
 // Fill the available slots in pose order 2, 1, 3. The caller can omit the pose array.
+// Even a failed search can write the first marker slot.
 // @retail 0x26e090
 short __stdcall dynamic_firing_points_collect_markers(long object_index, s_object_marker *markers,
 	short *types, short capacity)
@@ -506,7 +507,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 					entry->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &world,
 						(long *)&entry->point, &collision);
 
-					// Look up the cluster just above the hit, or above the end of the probe on a miss.
+					// The cluster probe starts just above the hit or, on a miss, just above the end of the ground probe.
 					point3f const &contact = collision.point;
 					vector3f const *up = g_real_math_up3d;
 					point.x = up->i * k_ring_cluster_probe_height + contact.x;
@@ -514,7 +515,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 					point.z = up->k * k_ring_cluster_probe_height + contact.z;
 					long leaf_index = bsp3d_find_leaf((s_bsp3d *)g_structure_collision_bsp, 0, &point);
 					if (leaf_index != NONE)
-						entry->cluster_index = *(word *)&g_loaded_level_section->leaves[leaf_index].cluster_index;
+						entry->cluster_index = (word)g_loaded_level_section->leaves[leaf_index].cluster_index;
 
 					// A missing leaf leaves cluster_index untouched. A fresh slot starts at zero,
 					// which passes this test. A previous rejection can have left NONE here.

@@ -47,6 +47,7 @@
 #include "game_time_and_random.h"
 #include "actor_lifecycle.h"
 #include "simulation_event_senders.h"
+#include "simulation_item_events.h"
 #include "render_light_setup.h"
 #include "collision_queries.h"
 #include "curve_tables.h"
@@ -117,14 +118,6 @@ enum e_projectile_effect_slot
 	_effect_slot_bounce_without_damage
 };
 
-enum e_projectile_effect_flags
-{
-	k_send_detonation_effect = 1,
-	k_send_attached_detonation_effect = 2,
-	k_send_material_effects = 4,
-	k_send_detonation_sound = 8
-};
-
 enum e_projectile_model_function
 {
 	_projectile_function_lifetime = 0xe000562,
@@ -148,7 +141,7 @@ enum
 	_player_target_guidance_modifier = 19,
 
 	k_aim_marker_capacity = 2,
-	_detonation_marker_normal = 0,
+	_detonation_marker_forward = 0,
 	_detonation_marker_down = 1,
 	_detonation_marker_up = 2,
 	_detonation_marker_reverse = 3,
@@ -508,7 +501,8 @@ void projectile_get_target_point(s_projectile_target const *target, point3f *poi
 	*point = marker.matrix.position;
 }
 
-/* Moves a projectile whose definition has the drifts flag by a tick as soon as it is fired. */
+/* Moves a projectile whose definition has the drifts flag by a tick as soon as it is fired.
+   This can detonate the projectile or request its deletion. */
 // @retail 0xfa100
 void projectile_apply_initial_drift(long projectile_index)
 {
@@ -534,7 +528,7 @@ bool __stdcall projectile_on_simulation_tick(long projectile_index)
 	bool moved;
 	bool rotate;
 
-	// Read the rotation flag only when the platform can move the projectile.
+	// Read the rotation flag only when trying to move the projectile with a platform.
 	if ((!(projectile->motion_state_flags & k_motion_at_rest) || TEST_FIELD_BIT(projectile->flags.is_resting_on_platform)) &&
 		(rotate = TEST_FIELD_BIT(projectile->flags.rotates_with_platform),
 			object_move_with_platform(projectile_index, &delta, rotate, &bounce_velocity)))
@@ -703,7 +697,7 @@ void projectile_play_detonation_sound(long definition_index, point3f const *poin
 
 // Choose the combined, airburst or surface effect and give it four directions at the same point.
 // @retail 0xfcbc0
-void projectile_spawn_detonation_effect(long definition_index, point3f const *point, vector3f const *normal,
+void projectile_spawn_detonation_effect(long definition_index, point3f const *point, vector3f const *forward,
 	s_effect_owner const *owner, bool combined, bool airburst)
 {
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(definition_index);
@@ -714,19 +708,19 @@ void projectile_spawn_detonation_effect(long definition_index, point3f const *po
 	markers[_detonation_marker_reverse].position = *point;
 	markers[_detonation_marker_up].position = *point;
 	markers[_detonation_marker_down].position = *point;
-	markers[_detonation_marker_normal].position = *point;
-	markers[_detonation_marker_normal].forward = *normal;
+	markers[_detonation_marker_forward].position = *point;
+	markers[_detonation_marker_forward].forward = *forward;
 	markers[_detonation_marker_down].forward = *g_real_math_down3d;
 	markers[_detonation_marker_up].forward = *g_real_math_up3d;
-	markers[_detonation_marker_reverse].forward.i = 0.0f - normal->i;
-	markers[_detonation_marker_reverse].forward.j = 0.0f - normal->j;
-	markers[_detonation_marker_reverse].forward.k = 0.0f - normal->k;
-	markers[_detonation_marker_normal].name = _marker_effect_direction;
+	markers[_detonation_marker_reverse].forward.i = 0.0f - forward->i;
+	markers[_detonation_marker_reverse].forward.j = 0.0f - forward->j;
+	markers[_detonation_marker_reverse].forward.k = 0.0f - forward->k;
+	markers[_detonation_marker_forward].name = _marker_effect_direction;
 	markers[_detonation_marker_down].name = _marker_effect_down;
 	markers[_detonation_marker_up].name = _marker_effect_up;
 	markers[_detonation_marker_reverse].name = _marker_effect_reverse;
 	if (combined)
-		effect_index = PROJECTILE_TAG_FIELD(long, definition, attached_detonation_effect_index);
+		effect_index = PROJECTILE_TAG_FIELD(long, definition, combined_detonation_effect_index);
 	else if (airburst)
 		effect_index = PROJECTILE_TAG_FIELD(long, definition, airburst_effect_index);
 	else
@@ -835,9 +829,9 @@ void projectile_select_collision_effects(long object_index, long *effect0, long 
 		*sound2 = NONE;
 }
 
-/* Sticks the projectile to an object node or to the world if object_index is NONE. The location
-   argument points to the hit's s_location. Notifies the unit's actor when AI is active and sends
-   the attachment event. */
+/* Sticks the projectile to an object node or to the world if object_index is NONE. The hit
+   location may be NULL. Notifies the unit's actor of a hazard when AI is active and sends
+   the attachment event for replicated shots on the distributed host. */
 // @retail 0xfd560
 void projectile_attach_at_impact(long projectile_index, long object_index, short node_index, point3f const *point,
 	s_world_location const *location)
@@ -847,7 +841,7 @@ void projectile_attach_at_impact(long projectile_index, long object_index, short
 
 	if (object_index != NONE && TEST_FIELD_BIT(definition->flag_bits.combines_attached_projectiles))
 	{
-		// Restart the timers of earlier shots until this one reaches the attachment limit.
+		// Restart the timers of earlier matching shots until their count reaches the attachment limit.
 		short attached_count = 0;
 
 		for (long child_index =
@@ -893,7 +887,7 @@ void projectile_attach_at_impact(long projectile_index, long object_index, short
 		}
 	}
 
-	// Replace the flight timer only if the new fuse lasts at least one tick.
+	// Change the timer rate only if the new fuse lasts at least one tick. Keep the elapsed fraction.
 	real seconds = 0.0f;
 
 	if (TEST_FIELD_BIT(projectile->flags.is_seat_grenade))
@@ -909,9 +903,9 @@ void projectile_attach_at_impact(long projectile_index, long object_index, short
 }
 
 /* Solves the high or low arc. If no arc works at the chosen speed, returns false with the minimum-speed
-   arc. Only direction is required. Falls back to straight aim without positive gravity or for a target
-   directly below. Near the minimum speed, where the roots meet, rounding in the products can change the sign
-   of the discriminant and trigger the fallback. */
+   arc. Only direction is required among the outputs. Without positive gravity or for a target directly
+   below, straight aim leaves minimum_speed and both speed components untouched. Near the minimum speed,
+   rounding in the products can change the sign of the discriminant and trigger the fallback. */
 // @retail 0xfa1a0
 bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f const *origin, point3f const *target,
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
@@ -980,7 +974,7 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
 			}
 		}
 
-		// The longer flight gives the high arc. Fall back to the minimum-speed arc if neither works.
+		// The longer flight gives the high arc. Fall back to the minimum-speed arc if the chosen arc fails.
 		if (chosen_speed >= minimum_speed_value)
 		{
 			real time_coefficient = height_term - chosen_speed * chosen_speed;
@@ -1014,7 +1008,7 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
 		real horizontal_speed_value = (real)sqrt(velocity.i * velocity.i + velocity.j * velocity.j);
 
 		real vertical = velocity.k;
-		real path_distance = time * chosen_speed;
+		real launch_speed_times_time = time * chosen_speed;
 
 		if (vector3f_normalize_get_length(&velocity) == 0.0f)
 		{
@@ -1025,7 +1019,7 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
 		}
 		*direction = velocity;
 		if (distance)
-			*distance = path_distance;
+			*distance = launch_speed_times_time;
 		if (speed_out)
 			*speed_out = chosen_speed;
 		if (vertical_speed)
@@ -1040,7 +1034,7 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
 }
 
 /* Uses the supplied speed or the difficulty-adjusted launch speed. The linear output is false when
-   the ballistic solver is called, even if it falls back to straight aim. */
+   the ballistic solver is called, even if it falls back to straight aim. Straight aim leaves minimum_speed untouched. */
 // @retail 0xfa6a0
 bool projectile_solve_launch_trajectory(long definition_index, real const *speed_override, point3f const *origin,
 	point3f const *target,
@@ -1094,8 +1088,8 @@ struct s_collision_test_result
 		vector3f normal;
 		struct
 		{
-			vector3f normal;
-			real distance;
+			vector3f n;
+			real d;
 		} plane;
 	};
 	byte unknown38[0x3c - 0x38];
@@ -1405,7 +1399,7 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *placemen
 	if (ticks >= 1.0f)
 		PROJECTILE_FIELD(real, projectile, lifetime_step) = 1.0f / ticks;
 
-	// Arming independently sets the earliest tick a detonation can take effect.
+	// Arming sets the earliest tick for normal detonation. Damage can trigger an explosion sooner.
 	real arming_ticks = g_game_time_globals->ticks_per_second * definition->arming_seconds;
 
 	if (arming_ticks >= 1.0f)
@@ -1692,7 +1686,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 			!(*(long *)(parent + offsetof(s_unit_record, controlling_player)) != NONE &&
 				g_current_game->game_type == _game_state_campaign))
 		{
-			// Detonate at the mean position of the shots in the group.
+			// Start at the mean position of the shots in the group, adjusting for walls.
 			real inverse_count = 1.0f;
 			point3f center = *g_real_math_origin3d;
 
@@ -1838,7 +1832,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 	long effect_index;
 
 	if (combined)
-		effect_index = PROJECTILE_TAG_FIELD(long, definition_bytes, attached_detonation_effect_index);
+		effect_index = PROJECTILE_TAG_FIELD(long, definition_bytes, combined_detonation_effect_index);
 	else if (airburst)
 		effect_index = PROJECTILE_TAG_FIELD(long, definition_bytes, airburst_effect_index);
 	else
@@ -1854,7 +1848,7 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 		!(TEST_FIELD_BIT(projectile->flags.has_played_material_effects)))
 	{
 		bit_vector_set((dword *)&projectile->flags, _projectile_played_material_effects_bit, true);
-		effect_flags = k_send_material_effects;
+		effect_flags = k_material_effect_flag;
 		projectile_play_material_effects(projectile->tag_index, &position, &forward, &owner, material_index.m_index,
 			&projectile->surface_normal);
 	}
@@ -1863,13 +1857,13 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 	if (effect_index != NONE)
 	{
 		if (combined)
-			effect_flags |= k_send_attached_detonation_effect;
+			effect_flags |= k_combined_detonation_effect_flag;
 		else
-			effect_flags |= k_send_detonation_effect;
+			effect_flags |= k_detonation_effect_flag;
 		projectile_spawn_detonation_effect(projectile->tag_index, &position, &forward, &owner, combined, airburst);
 	}
 	if (definition->detonation_sound_index != NONE)
-		effect_flags |= k_send_detonation_sound;
+		effect_flags |= k_detonation_sound_flag;
 	switch (g_current_game->simulation_mode)
 	{
 	case k_first_network_simulation_mode:
@@ -1938,17 +1932,18 @@ PRIVATE inline bool projectile_is_replicated_on_client(long object_index)
 }
 
 /* Advances the timers and flies through the tick, adjusting velocity for guidance, acceleration
-   and gravity. Each hit leaves the unused time for another step. Detonation waits for arming. */
+   and gravity. Each hit leaves the unused time for another step. Detonation waits for arming.
+   Can mark the projectile for deletion or hide a client copy. */
 // @retail 0xf8eb0
 void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 {
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(PROJECTILE_GET(projectile_index)->tag_index);
 	real remaining = g_game_time_globals->seconds_per_tick;
-	bool sound_started = false;
+	bool sound_requested = false;
 	short collision_count = 0;
 
-	// Only tracers keep their contrails.
+	// Only tracers keep their first contrail.
 	if (!bit_vector_test((dword const *)&projectile->flags, _projectile_tracer_bit))
 	{
 		long contrail_index = projectile_get_contrail(projectile_index);
@@ -2176,7 +2171,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 
 				// Measure the actual path to the contact point for range and flyby sound.
 				projectile->distance_traveled += magnitude3d(moved_by);
-				if (!sound_started && definition->flyby_sound_index != NONE)
+				if (!sound_requested && definition->flyby_sound_index != NONE)
 				{
 					for (long listener = 0; listener < k_flyby_listener_count; listener++)
 					{
@@ -2184,7 +2179,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 							definition->flyby_sound_index, &collision.end_location,
 							&projectile->position, &movement))
 						{
-							sound_started = true;
+							sound_requested = true;
 						}
 					}
 				}
@@ -2412,7 +2407,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 			vector3f_normalize_get_length(&damage.direction);
 			damage_apply_to_object(&damage, collision->struck_object_index, collision->node_index, collision->region_index,
 				collision->bsp_material_index,
-				&collision->plane.normal);
+				&collision->plane.n);
 			if (global_material_get_by_index(damage.material_index))
 				material_index = damage.material_index;
 			second_effect_scale = damage.remaining_vitality;
@@ -2420,17 +2415,17 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	}
 
 	projectile->projectile.material_index = material_index.m_index;
-	projectile->projectile.surface_normal = collision->plane.normal;
+	projectile->projectile.surface_normal = collision->plane.n;
 
 	s_projectile_material_response *response = projectile_get_material_response(definition, material_index);
 	// The speed into the surface controls playback. The angle is measured from the surface.
-	real normal_speed = 0.0f - dot3f(velocity, &collision->plane.normal);
+	real normal_speed = 0.0f - dot3f(velocity, &collision->plane.n);
 
 	if (response->effects.velocity_noise > 0.0f)
 		normal_speed -= random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, 0.0f,
 			response->effects.velocity_noise);
 
-	real angle = vector3f_angle_between(&direction, &collision->plane.normal) - k_projectile_right_angle;
+	real angle = vector3f_angle_between(&direction, &collision->plane.n) - k_projectile_right_angle;
 
 	if (response->effects.angular_noise > 0.0f)
 		angle += random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, -response->effects.angular_noise,
@@ -2528,9 +2523,9 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 			else
 				bit_vector_set(&projectile->object.flags, _object_underwater_bit, false);
 			projectile_update_range_for_medium(projectile_index);
-			end_point->x -= collision->plane.normal.i * k_fog_plane_clearance;
-			end_point->y -= collision->plane.normal.j * k_fog_plane_clearance;
-			end_point->z -= collision->plane.normal.k * k_fog_plane_clearance;
+			end_point->x -= collision->plane.n.i * k_fog_plane_clearance;
+			end_point->y -= collision->plane.n.j * k_fog_plane_clearance;
+			end_point->z -= collision->plane.n.k * k_fog_plane_clearance;
 		}
 		else if (collision->type == _collision_hit_object)
 		{
@@ -2559,7 +2554,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		vector3f parallel;
 		vector3f reflected;
 
-		vector3f_split_by_normal(bounce_velocity, &collision->plane.normal, &parallel, &perpendicular);
+		vector3f_split_by_normal(bounce_velocity, &collision->plane.n, &parallel, &perpendicular);
 		real parallel_scale = 1.0f - response->reflection.parallel_friction;
 		real perpendicular_scale = 1.0f - response->reflection.perpendicular_friction;
 		reflected.i = parallel.i * parallel_scale - perpendicular.i * perpendicular_scale;
@@ -2594,7 +2589,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	if (speed_squared < k_stop_speed_squared)
 	{
 		bit_vector_set(&projectile->projectile.flags, _projectile_near_rest_bit, true);
-		if (collision->plane.normal.k > k_floor_normal_threshold && (collision->struck_object_index == NONE ||
+		if (collision->plane.n.k > k_floor_normal_threshold && (collision->struck_object_index == NONE ||
 			collision->struck_object_index == projectile->object.platform_index))
 		{
 			vector3f_assign(velocity, 0.0f, 0.0f, 0.0f);
@@ -2626,11 +2621,11 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	bool handles_impact_locally = !projectile_is_replicated_on_client(projectile_index);
 	bool detonates = response_type == _response_detonate;
 	bool attaches = response_type == _response_attach;
-	bool stopped = !field_bit_test(projectile->projectile.flags, _projectile_timer_started_bit) &&
+	bool use_attached_effect = !field_bit_test(projectile->projectile.flags, _projectile_timer_started_bit) &&
 		(field_bit_test(projectile->projectile.flags, _projectile_near_rest_bit) || response_type == _response_attach);
 
 	vector3f_normalize_or_default(&forward, g_real_math_down3d);
-	effect_markers_from_impact(&collision->point, &forward, markers, &collision->plane.normal);
+	effect_markers_from_impact(&collision->point, &forward, markers, &collision->plane.n);
 	first_effect_scale = PIN(first_effect_scale, 0.0f, 1.0f);
 	second_effect_scale = PIN(second_effect_scale, 0.0f, 1.0f);
 
@@ -2650,7 +2645,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 			// Skip impact effects and sounds for a glancing hit below the speed threshold.
 			if (normal_speed > k_impact_effect_speed)
 			{
-				bool played = false;
+				bool playback_requested = false;
 
 				for (long effect = 0; effect < NUMBEROF(effect_indices); effect++)
 				{
@@ -2672,7 +2667,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 							parameters.node_index = collision->node_index;
 						}
 						effect_new_from_parameters(&parameters);
-						played = true;
+						playback_requested = true;
 					}
 				}
 				long material_effect_index = definition->projectile.material_effect_index;
@@ -2695,7 +2690,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 						parameters.node_index = collision->node_index;
 					}
 					effect_new_from_parameters(&parameters);
-					played = true;
+					playback_requested = true;
 				}
 				for (long sound = 0; sound < NUMBEROF(sounds); sound++)
 				{
@@ -2712,19 +2707,19 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 						position.velocity = *g_real_math_zero_vector3d;
 						position.location = collision->end_location;
 						projectile_sound_start(&position, 1.0f, sound_index);
-						played = true;
+						playback_requested = true;
 					}
 				}
-				if ((stopped || played) && g_current_game->simulation_mode != _simulation_distributed_client &&
+				if ((use_attached_effect || playback_requested) && g_current_game->simulation_mode != _simulation_distributed_client &&
 					projectile->simulation_index != NONE && (detonates || attaches))
-					simulation_event_send_projectile_impact(projectile_index, &forward, collision, stopped,
+					simulation_event_send_projectile_impact(projectile_index, &forward, collision, use_attached_effect,
 						first_effect_scale, second_effect_scale);
 			}
 			if (!field_bit_test(projectile->projectile.flags, _projectile_timer_started_bit) &&
 				(field_bit_test(projectile->projectile.flags, _projectile_near_rest_bit) ||
 				response_type == _response_attach))
 			{
-				// Play the attached effect when the shot stops before the timer starts.
+				// Play the attached effect when the shot nears rest or sticks before the timer starts.
 				long attach_effect_index = definition->projectile.attached_effect_index;
 
 				parameters.tag_index = attach_effect_index;
@@ -2747,7 +2742,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		}
 	}
 
-	// Attachment is immediate. Deletion and detonation wait until the end of flight.
+	// Attachment is immediate except on client copies. Deletion and detonation wait until the end of flight.
 	switch (response_type)
 	{
 	case _response_vanish:

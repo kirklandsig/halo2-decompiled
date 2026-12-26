@@ -98,7 +98,7 @@ struct s_havok_shape_list_query_input
 	c_havok_shape_list_child_filter *filter;
 };
 
-// All children contribute contacts to the same hit array.
+// All child agents receive the same hit array. The empty agent adds no contacts.
 // @retail 0x2eda30
 void c_havok_shape_list_agent::havok_shape_list_agent_collect_contacts(s_havok_shape_list_side const *description, long other_body, long input, long hits)
 {

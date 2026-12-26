@@ -21,7 +21,7 @@ static __forceinline void draw_progress_frame(point3f const *color, real progres
 	render_frame_with_callback(color, (t_aux_view_callback)loading_progress_on_frame_draw, &progress);
 }
 
-/* All packets received in this frame share one timestamp. The callback gets the fraction copied. */
+/* All packets received in this frame share one timestamp. The callback gets the reported copy progress. */
 // @retail 0x12b6f0
 void loading_progress_frame_draw(real progress)
 {

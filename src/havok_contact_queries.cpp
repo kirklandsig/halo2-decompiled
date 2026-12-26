@@ -22,9 +22,6 @@
 #include "havok_contact_properties.h"
 #include "structure_surface_velocity.h"
 
-#define k_datum_index_mask 0xffff
-#define k_havok_array_borrowed_storage_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_query_contact_entry_size 0x30
 #define k_distance_query_inline_contact_count 8
 #define k_sse_exception_status_mask 0x3f
@@ -33,7 +30,6 @@
 
 enum
 {
-	_havok_allocation_tag_array = 0x12,
 	_havok_world_object_kind_rigid_body = 1,
 	k_havok_shape_kind_count = 32,
 	_havok_level_surface_kind_structure = 1,
@@ -67,11 +63,11 @@ struct s_query_collector_entries
 	dword capacity_and_flags;
 	~s_query_collector_entries()
 	{
-		if (!(capacity_and_flags & k_havok_array_borrowed_storage_flag))
+		if (!(capacity_and_flags & k_havok_array_unowned_flag))
 		{
 			g_havok_memory_allocator->release_block((long)data,
 				(capacity_and_flags & k_havok_array_capacity_mask) * k_query_contact_entry_size,
-				_havok_allocation_tag_array);
+				k_havok_array_block_tag);
 		}
 	}
 };
@@ -231,7 +227,7 @@ struct s_query_component
 void __stdcall havok_component_query_ground_contacts(long component_index, real minimum_normal_z,
 	s_query_batch_result *results, long count)
 {
-	s_query_component *component = &((s_query_component *)g_havok_components->data)[component_index & k_datum_index_mask];
+	s_query_component *component = &((s_query_component *)g_havok_components->data)[component_index & k_record_pool_index_mask];
 	// Even in the world, a component can lack a query volume.
 	c_query_shape *shape = TEST_FIELD_BIT(component->flags.is_in_world) ? component->shape : NULL;
 	for (long i = 0; i < count; i++)
@@ -419,8 +415,8 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 	bool result = false;
 	if (component_a != NONE && component_b != NONE)
 	{
-		s_distance_query_component *first_component = &((s_distance_query_component *)g_havok_components->data)[component_a & k_datum_index_mask];
-		s_distance_query_component *second_component = &((s_distance_query_component *)g_havok_components->data)[component_b & k_datum_index_mask];
+		s_distance_query_component *first_component = &((s_distance_query_component *)g_havok_components->data)[component_a & k_record_pool_index_mask];
+		s_distance_query_component *second_component = &((s_distance_query_component *)g_havok_components->data)[component_b & k_record_pool_index_mask];
 		if (TEST_FIELD_BIT(first_component->flags.is_in_world) && TEST_FIELD_BIT(second_component->flags.is_in_world))
 		{
 			s_distance_query_context context = *((s_distance_query_world *)g_physics_simulation_world)->context;
@@ -434,7 +430,7 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 				{
 					s_distance_query_collector query;
 					c_query_array_collector &collector = query.collector;
-					collector.entries.capacity_and_flags = k_havok_array_borrowed_storage_flag | k_distance_query_inline_contact_count;
+					collector.entries.capacity_and_flags = k_havok_array_unowned_flag | k_distance_query_inline_contact_count;
 					collector.maximum = FLT_MAX;
 					collector.entries.data = query.contacts;
 					collector.entries.count = 0;
@@ -560,7 +556,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 		return;
 	}
 
-	// Accept only sphere queries outside this component, and map the sphere key to a result slot.
+	// Accept only sphere queries, skip hits on this component and map the sphere key to a result slot.
 	s_batch_contact_pair query_pair = batch_contact_pair_new(root_component_index, query_body->shape);
 	if (query_pair.shape->type() != _havok_shape_type_sphere)
 	{
@@ -571,8 +567,8 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 		return;
 	}
 
-	// The hit shape must be numbered, but the one-based group number comes from
-	// the query sphere's parent. The sphere key selects a slot within that group of eight.
+	// For a numbered hit shape, a multisphere parent supplies the one-based group number.
+	// Otherwise the sphere key selects a slot without a group offset.
 	long result_index = query_body->key;
 	if (query_body->parent && contact_body_shape_get(query_body->parent) &&
 		contact_body_shape_get(query_body->parent)->type() == _havok_shape_type_multisphere &&
@@ -604,7 +600,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	long hit_component_index = NONE;
 	long hit_rigid_body_index = NONE;
 
-	// For collision surfaces, verify the sphere center lies in front of the surface plane and read surface data.
+	// For collision surfaces with a nonzero surface key, verify the sphere center lies in front of the surface plane.
 	if (hit_body->shape->type() == _havok_shape_type_surface)
 	{
 		c_contact_shape_view *shape = hit_body->shape;

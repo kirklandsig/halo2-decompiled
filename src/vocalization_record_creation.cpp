@@ -60,7 +60,7 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
 		record->marked_for_release = false;
 		record->priority = definition->priority;
 
-		// Choose a recording and start the sound cooldown after the last permutation.
+		// Choose a recording and request a sound cooldown when a pick exhausts the choices.
 		s_sound_permutation_choice *permutation = &record->permutation;
 		sound_choose_permutation(sound_tag_index, permutation, &all_permutations_used);
 		if (all_permutations_used)
@@ -90,7 +90,7 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
 			record->post_playback_delay_ticks;
 		record->context = *context;
 
-		// A reply across sides has its own limit on how late it may start.
+		// A reply across sides has its own limit on how far the queue may delay it.
 		if (parent_index != NONE && !record->reply_to_same_side)
 			record->allowed_delay_ticks =
 				(short)real_to_long(g_game_time_globals->ticks_per_second * k_other_side_reply_delay_limit_seconds);

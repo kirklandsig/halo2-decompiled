@@ -153,7 +153,7 @@ bool actor_is_engaged_in_combat(long actor_index)
 	return result;
 }
 
-// Request death for the unit or the whole swarm. Unless kept, the actor counts as a casualty immediately.
+// Request death for the unit or the whole swarm. Unless kept, the actor is freed immediately and counted as a casualty.
 // @retail 0x1e2a00
 void actor_request_death(long actor_index, bool silent, bool keep_actor)
 {
@@ -190,7 +190,7 @@ static __forceinline s_unit_record *actor_unit_get_from_headers(long object_inde
 	return (s_unit_record *)headers[object_index & 0xffff].object;
 }
 
-// Start or end the unit's camouflage fade. An actor without a unit cannot cloak.
+// Fade the unit's camouflage in or out. An actor without a unit cannot cloak.
 // @retail 0x1e32e0
 bool actor_toggle_unit_cloaking(long actor_index, bool enable)
 {

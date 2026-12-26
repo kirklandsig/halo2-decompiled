@@ -63,8 +63,8 @@ c_havok_multisphere_agent *__cdecl havok_multisphere_agent_create(s_havok_child_
 	return new c_havok_multisphere_agent(multisphere_body, other_body, input, manager);
 }
 
-// Reversing the path preserves relative motion when the bodies swap places. The base agent
-// uses the first stored agent for every sphere in the cast, even if some spheres lack agents.
+// Reversing the path preserves relative motion. The base agent uses the first stored agent
+// for every sphere it tests. Starting contacts shift by the original displacement times their signed separation.
 // @retail 0x2e8e90
 void c_havok_multisphere_agent_swapped::havok_multisphere_agent_linear_cast(s_havok_child_query_body const *other_body, void const *multisphere_body, void const *input, void *collector, void *start_collector)
 {

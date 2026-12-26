@@ -211,6 +211,7 @@ void c_havok_motion_deactivator::import_description(s_havok_deactivation_setting
 }
 
 // These callbacks transfer settings between live objects and their serialized descriptions.
+// Joint imports leave both bodies unchanged.
 // @retail 0x314090
 void __cdecl havok_ball_socket_export(c_havok_ball_socket *object, s_havok_ball_socket_description *description)
 {
@@ -367,7 +368,8 @@ public:
 extern __declspec(align(16)) const float g_havok_identity_transform[k_havok_transform_float_count];
 
 // The radius is half the diagonal of the bounds at the identity transform. Only the three spatial
-// coordinates contribute. A missing shape gives a squared radius of -1.
+// coordinates contribute. A missing shape gives a squared radius of -1,
+// so rotation passes both sleep tests with positive limits.
 // @retail 0x314650
 float c_havok_motion_deactivator::update_radius_squared(c_havok_deactivation_shape const *shape)
 {

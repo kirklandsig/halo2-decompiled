@@ -508,7 +508,7 @@ void game_engine_state_allocate(void)
 	match->engine_index = NONE;
 }
 
-// Forgets the objects of all map item placements, except on a client.
+// Forgets the objects of all map item placements, except on a distributed client.
 // @retail 0x15ace0
 void game_engine_clear_map_item_entries(s_netgame_entry_state *entries)
 {
@@ -524,7 +524,7 @@ void game_engine_clear_map_item_entries(s_netgame_entry_state *entries)
 	}
 }
 
-// Asks the engine about each of the eight teams and records the ones it can use on this map.
+// Asks the engine about each of the eight team designators and records the ones it can use on this map.
 // @retail 0x157970
 void game_engine_find_supported_teams(void)
 {
@@ -548,7 +548,7 @@ void game_engine_find_supported_teams(void)
 	}
 }
 
-// Picks the teams in play if that is not done yet, gives them designators and updates which have players.
+// Outside distributed client mode, picks the teams in play if needed, assigns designators and updates which have players.
 // @retail 0x1579f0
 void game_engine_refresh_teams(void)
 {
@@ -621,7 +621,8 @@ void game_engine_set_up_for_map(void)
 	}
 }
 
-// Gives each team in play a free team designator of the map, starting from the team the engine names.
+// Assigns free team designators until they run out, starting from the team the engine names.
+// Reapplying player settings can kill players who change teams.
 // @retail 0x157670
 void game_engine_assign_team_designators(void)
 {
@@ -1293,7 +1294,7 @@ bool game_engine_carrier_can_use_vehicles(void)
 	return !game_engine_carrier_barred_from_vehicles();
 }
 
-// Tells whether the player is a juggernaut whose weapons use no rounds and never overheat.
+// Tells whether the player is a juggernaut with unlimited reserve ammunition and no battery drain.
 // @retail 0x159dd0
 bool game_engine_player_has_infinite_ammunition(long player_index)
 {
@@ -1312,8 +1313,8 @@ bool game_engine_is_active(void)
 	return game_engine_get() ? true : false;
 }
 
-// Asks for the state the round should change to, except on a client: 1 runs the round, 2 ends it and 3 waits
-// for the next one.
+// Asks for the state the round should change to, except on a distributed client: 1 runs the round, 2 ends it
+// and 3 waits for the next one.
 // @retail 0x15fe50
 void game_engine_request_round_state(long request)
 {
@@ -1749,7 +1750,7 @@ struct s_item_collection
 	short spawn_time;
 };
 
-// Returns the seconds until a map item comes back: its own time, that of its collection, or 30.
+// Returns the base respawn time of a map item in seconds: its own time, that of its collection, or 30.
 // @retail 0x15ac50
 long game_engine_get_item_spawn_time(long index)
 {
@@ -1768,7 +1769,7 @@ long game_engine_get_item_spawn_time(long index)
 	return real_to_long(seconds);
 }
 
-// Unlinks an object from the placement that created it.
+// Unlinks an object from the placement that created it. Distributed clients clear only the object's link.
 // @retail 0x15b1e0
 void c_engine_equipment::release_entry(long object_index, long index)
 {
@@ -1934,7 +1935,7 @@ static inline void game_engine_player_mark_dirty(short absolute_index, dword mas
 	}
 }
 
-// Tells the engine that a player moved to another index and has the state of both sent again.
+// Tells the engine that a player moved to another index and marks both slots for an update on the host.
 // @retail 0x158000
 void game_engine_on_player_index_changed(long previous_index, long player_index)
 {
@@ -1951,7 +1952,7 @@ void game_engine_on_player_index_changed(long previous_index, long player_index)
 	}
 }
 
-// Keeps a player who was thrown out of a vehicle from entering one for two seconds.
+// Keeps a player who was thrown out of a vehicle from entering one for two seconds, except on distributed clients.
 // @retail 0x152140
 void player_block_vehicle_entry(long player_index)
 {
@@ -2048,7 +2049,7 @@ bool game_engine_player_has_shields(long player_index)
 	return result;
 }
 
-// Finds a tag in the list of weapons that the weapon set option can swap, or -1.
+// Returns the index of a tag in the list of weapons that the weapon set option can swap, or -1.
 // @retail 0x15eb80
 long game_engine_find_swappable_weapon(long tag_index)
 {
@@ -2124,7 +2125,7 @@ void game_engine_on_player_at_weapon(long object_index, long player_index)
 	}
 }
 
-// Adds an item to the list of up to eight objective items, with the team or place it belongs to.
+// Adds an item to the list of up to eight objective items with its slot. Reports a pickup if already held.
 // @retail 0x15e050
 void game_engine_register_objective(long object_index, short objective_slot)
 {
@@ -2490,7 +2491,7 @@ long game_engine_type_list_find(long type, long count, short const *types)
 	return result;
 }
 
-// Before the first round or a full map reset, requests deletion of the old objects and sets each placement
+// Before the first round or after a full map reset, requests deletion of the old objects and sets each placement
 // to try spawning on its next update. Only placements that match the game type get that update.
 // @retail 0x15ad30
 void game_engine_restart_map_items(s_netgame_entry_state *entries)
@@ -2617,7 +2618,7 @@ void player_powerup_effect_begin(long player_index, short effect)
 	}
 }
 
-// Renews a timed effect of a player that is running, setting both camouflage flags of the unit.
+// Restores active camouflage while the player's timer is running, setting both camouflage flags of the unit.
 // @retail 0x1522b0
 void player_extend_timed_effect(long player_index, short effect)
 {
@@ -2660,7 +2661,7 @@ void player_weaken_camouflage(long player_index)
 	}
 }
 
-// Starts the countdown to the end of the game unless it runs already or this is a client.
+// Starts the countdown to the end of the game unless it runs already or this is a distributed client.
 // @retail 0x15ba00
 void game_engine_finish_game(void)
 {
@@ -2689,7 +2690,7 @@ void game_engine_score_to_text(long score, word *text)
 	}
 }
 
-// Makes an object list for scripts that holds every objective item.
+// Makes an object list for scripts from the registered objective items.
 // @retail 0x15e730
 long game_engine_get_objective_list(void)
 {
@@ -2710,7 +2711,7 @@ long game_engine_get_objective_list(void)
 	return list_index;
 }
 
-// Request a round change and optionally announce it while the game is still running.
+// Request a round change and optionally announce it while the game is still running. Distributed clients do nothing.
 // @retail 0x15b980
 void game_engine_request_round_end(bool skip_event)
 {
@@ -2819,7 +2820,7 @@ void game_engine_win_round(long player_or_team, bool finish_game)
 	s_game_engine_globals *globals = game_engine_multiplayer_state();
 	long wins = 0;
 
-	// A team win also counts for each player on the winning team.
+	// A team win also counts for each player on the winning team who has not left.
 	if (player_or_team != NONE)
 	{
 		if (game_engine_is_team_variant())
@@ -2946,7 +2947,7 @@ bool players_any_near_point(point3f const *position, real radius)
 	return result;
 }
 
-// Adds the scores of the round to the totals of the players and teams.
+// Adds round scores to player and team totals, resets kill streaks and chains, and clears scores unless finishing.
 // @retail 0x15dd10
 void game_engine_bank_round_scores(void)
 {
@@ -2990,7 +2991,7 @@ void game_engine_count_team_time_alive(long team)
 }
 
 // Kills a player who changes team while having a unit. If the player still has the unit after that, it is
-// taken away and the respawn takes two seconds.
+// taken away and the respawn timer is set to two seconds.
 // @retail 0x158090
 void game_engine_kill_player_changing_team(long player_index, short new_team)
 {
@@ -3049,6 +3050,7 @@ void game_engine_on_player_team_changed(long player_index, short new_team)
 		if (g_game_time_globals->game_time > k_silent_team_change_through_tick)
 		{
 			s_engine_player *player = engine_player_get(player_index);
+			// As in the original, the caller passes the new team, so both fields can name it.
 			long effect_team = *new_team_reference;
 			s_event event;
 			game_engine_event_initialize_inline(&event, _match_event_group, _match_event_changed_team);
@@ -3136,7 +3138,7 @@ struct s_engine_winner_options
 };
 
 // Checks for fewer than two sides still in play, or zero if the game has at most one side. The same
-// test on sides with players sets few_teams.
+// test on sides with players sets few_teams. With no survivors, winner stays unchanged.
 // In single-defender flag and bomb games the last defender gets no win while another team has players.
 // @retail 0x158d20
 bool game_engine_find_last_side_in_play(long *winner, bool *few_teams)
@@ -3360,7 +3362,7 @@ static __forceinline void engine_player_scale_mark_dirty(short index)
 	}
 }
 
-// Moves the speed factor of each player to the one the engine sets: down at once, up by 0.15 a second.
+// Moves the speed factor of each player with a unit to the one the engine sets: down at once, up by 0.15 a second.
 // @retail 0x15c000
 void game_engine_update_player_speeds(void)
 {
@@ -3651,8 +3653,8 @@ enum
 	k_waiting_text = 0x1900010a
 };
 
-// Writes a player's status message during play, or the game-over, round-over or waiting text outside play.
-// suppress_score hides standing notices. Returns false when there is nothing to show.
+// Writes a local player's status message during play, or the game-over, round-over or waiting text outside play.
+// suppress_score hides lead, tie and trailing notices. Returns false when there is nothing to show.
 // @retail 0x15f120
 bool game_engine_get_status_text(long player_index, word *buffer, long size, long suppress_score)
 {
@@ -3801,7 +3803,7 @@ long game_engine_choose_status_message(long player_index)
 	return result;
 }
 
-// Chooses the status message of each local player and looks up its texts when it changed.
+// Chooses the status message of each local player and looks up its definition when it changes.
 // @retail 0x15ebd0
 void game_engine_update_status_messages(void)
 {
@@ -3833,7 +3835,7 @@ void game_engine_update_status_messages(void)
 	}
 }
 
-/* Copy both identifiers together before seeding the weapon selection. */
+/* Copy both halves of the game ID together before seeding the weapon selection. */
 struct s_game_identifier_pair
 {
 	long id_a;
@@ -3867,7 +3869,7 @@ enum
 };
 
 // Replaces listed weapons by their indices in the multiplayer globals. Set 1 removes every listed weapon.
-// Set 19 uses the game identifiers to pick the same set from 2 to 18 throughout the game.
+// Set 19 uses the game ID to pick the same set from 2 to 18 throughout the game.
 // @retail 0x15a640
 long game_engine_apply_weapon_set(long tag_index)
 {
@@ -3883,7 +3885,7 @@ long game_engine_apply_weapon_set(long tag_index)
 			weapon_set = (long)(seed >> k_palette_seed_shift) % k_random_weapon_set_count + k_first_random_weapon_set;
 		}
 
-		// Sets 1 through 5 replace every listed weapon. Later sets remap selected slots.
+		// Set 1 removes every listed weapon. Sets 2 through 5 replace them all. Later sets remap selected slots.
 		switch (weapon_set)
 		{
 		case _weapon_set_none:
@@ -4558,7 +4560,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 	if (attacker_index != NONE && attacker_index != victim_index && !kill_uncredited)
 	{
 		long attacker_slot = attacker_index & 0xffff;
-		// Count rapid kills separately from kills in one life.
+		// Award medals separately for rapid kills and kills in one life.
 		long chain = game_engine_get_statborg()->players[attacker_slot].kill_chain;
 		long streak = game_engine_get_statborg()->players[attacker_slot].kill_streak;
 		long victim_streak = game_engine_get_statborg()->players[victim_index & 0xffff].kill_streak;
@@ -4688,7 +4690,7 @@ enum
 	_score_display_bomb = 3
 };
 
-/* The territory that a player stands in and how far the player has taken it, up to 63. */
+/* The territory that a player stands in and progress toward neutralizing or capturing it, up to 63. */
 struct s_player_zone_progress
 {
 	byte unknown00;
@@ -4976,7 +4978,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
 			long weapon = slot != NONE ? unit->weapon_indices[slot] : NONE;
 			if (game_engine_is_assault_bomb(weapon))
 			{
-				// Bomb charge takes priority over local capture progress.
+				// Show bomb charge in the same bar as local capture progress.
 				real charge = assault_bomb_charge_fraction(weapon);
 				if (charge > 0.0f)
 				{
@@ -5057,7 +5059,7 @@ void __stdcall game_engine_update_player_timers(long player_index)
 	}
 	if (player->unit_index != NONE)
 	{
-		// Detect the first tick of a new life and clear the previous betrayer.
+		// Detect the first tick of a new life. The host clears the previous betrayer.
 		if (player->dead_ticks != NONE && g_current_game->simulation_mode == _simulation_distributed_client)
 			++player->spawn_count;
 		player->dead_ticks = NONE;
@@ -5132,7 +5134,7 @@ void __stdcall game_engine_update_player_timers(long player_index)
 	}
 }
 
-// Returns how many teams rank above a team, by the round or by the whole game once it ends. The rank is
+// Returns how many teams rank above a team, by the round or by the whole game once the finish countdown starts. The rank is
 // halved because game_engine_get_team_rank returns twice the number ahead, plus one for a tie.
 // @retail 0x158e90
 long game_engine_rank_team(long team)
@@ -5141,7 +5143,7 @@ long game_engine_rank_team(long team)
 	return game_engine_get_team_rank(team, use_totals != 0) / 2;
 }
 
-// Tells whether all active teams share the first place.
+// Tells whether all participating teams share first place, including teams whose players have left.
 // @retail 0x158eb0
 bool game_engine_teams_are_all_tied()
 {
@@ -5157,7 +5159,7 @@ bool game_engine_teams_are_all_tied()
 	return result;
 }
 
-// Tells whether all players share the first place. The answer is false for a player who is alone in the game.
+// Tells whether all remaining players share first place. The answer is false for a player who is alone in the game.
 // @retail 0x158f50
 bool game_engine_players_are_all_tied()
 {
@@ -5281,6 +5283,7 @@ void __stdcall player_name_draw_label(c_text_string const *text, real alpha, poi
 }
 
 // Updates the round clock, announces the time left and ends the round when the time is up.
+// Does nothing on distributed clients.
 // @retail 0x15be20
 void game_engine_update_round_clock()
 {
@@ -5389,18 +5392,18 @@ void player_name_draw_above_unit(long player_index, real alpha)
 
 		// Transform the head marker into camera space before projecting it.
 		vector3f transformed;
-		transformed.i = g_render_view_storage.projection.camera.forward.i * z;
-		transformed.i += g_render_view_storage.projection.camera.right.i * x;
-		transformed.i += g_render_view_storage.projection.camera.up.i * y;
-		transformed.i += g_render_view_storage.projection.camera.position.x;
-		transformed.j = g_render_view_storage.projection.camera.forward.j * z;
-		transformed.j += g_render_view_storage.projection.camera.right.j * x;
-		transformed.j += g_render_view_storage.projection.camera.up.j * y;
-		transformed.j += g_render_view_storage.projection.camera.position.y;
-		transformed.k = g_render_view_storage.projection.camera.forward.k * z;
-		transformed.k += g_render_view_storage.projection.camera.right.k * x;
-		transformed.k += g_render_view_storage.projection.camera.up.k * y;
-		transformed.k += g_render_view_storage.projection.camera.position.z;
+		transformed.i = g_render_view_storage.projection.camera.world_z_axis.i * z;
+		transformed.i += g_render_view_storage.projection.camera.world_x_axis.i * x;
+		transformed.i += g_render_view_storage.projection.camera.world_y_axis.i * y;
+		transformed.i += g_render_view_storage.projection.camera.world_origin.x;
+		transformed.j = g_render_view_storage.projection.camera.world_z_axis.j * z;
+		transformed.j += g_render_view_storage.projection.camera.world_x_axis.j * x;
+		transformed.j += g_render_view_storage.projection.camera.world_y_axis.j * y;
+		transformed.j += g_render_view_storage.projection.camera.world_origin.y;
+		transformed.k = g_render_view_storage.projection.camera.world_z_axis.k * z;
+		transformed.k += g_render_view_storage.projection.camera.world_x_axis.k * x;
+		transformed.k += g_render_view_storage.projection.camera.world_y_axis.k * y;
+		transformed.k += g_render_view_storage.projection.camera.world_origin.z;
 		if (render_project_point_to_screen((s_camera const *)&g_render_view_storage.projection.camera, 0, &transformed, &point, (s_view const *)&g_render_view_storage.camera))
 		{
 			text[0] = 0;
@@ -5420,7 +5423,7 @@ PRIVATE __forceinline void placement_angles_get_vectors(vector3f const *rotation
 }
 #pragma inline_depth(255)
 
-// Draw from the placement collection, then apply the variant before replacing the old object.
+// Draw from the placement collection, then apply the variant. Unlink the old object without destroying it.
 // @retail 0x15aad0
 void game_engine_create_map_item(s_netgame_entry_state *entries, long index)
 {
@@ -5486,7 +5489,7 @@ enum
 
 // Frees player units and their children between rounds. A partial reset skips types 6 to 10 and keeps
 // objects linked to map placements. The host skips objective weapons with no placement on them or their
-// root. On a full reset clients remove only roots without simulation entities and their children.
+// root. On a full reset distributed clients remove roots without simulation entities and detach replicated children.
 // @retail 0x159e20
 void game_engine_clear_map_for_round(void)
 {
@@ -5598,9 +5601,9 @@ extern real const g_game_engine_corpse_lifetime_table[k_cleanup_population_count
 extern real const g_game_engine_debris_inactivity_table[k_cleanup_population_count] = { 15.0f, 5.0f };
 extern real const g_game_engine_debris_lifetime_table[k_cleanup_population_count] = { 90.0f, 10.0f };
 
-// Checks each object once every 30 ticks. Bodies and debris expire sooner with more than eight players.
-// An approaching player protects items except empty weapons. Objective weapons also require the engine's
-// approval for removal and skip the ordinary item timer.
+// Outside distributed client mode, checks each unit, item and crate every 30 ticks. Bodies and debris
+// expire sooner with more than eight players. An approaching player protects all but empty ordinary weapons.
+// Objective weapons require the engine's approval for removal and skip the ordinary item timer.
 // @retail 0x159ac0
 void game_engine_remove_abandoned_objects(void)
 {
@@ -5633,7 +5636,7 @@ void game_engine_remove_abandoned_objects(void)
 					has_ammunition = weapon_has_ammunition(index);
 				}
 
-				// Preserve unused pickups and items that a player can still collect.
+				// Preserve unused map pickups, carried items and pickups a player approaches.
 				if (!objective_type)
 				{
 					if (object->map_item_index != NONE && !TEST_FIELD_BIT(((s_engine_object *)object)->was_picked_up) && has_ammunition)
@@ -5815,7 +5818,8 @@ void game_engine_render_overlay(void)
 	}
 }
 
-// Check each placement once a second. An occupied vehicle or one near a player gets another second before replacement.
+// Outside distributed client mode, check each placement once a second. Delay destruction of an occupied
+// vehicle or one near a player by another second.
 // @retail 0x15ae70
 void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
 {
@@ -5934,7 +5938,7 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
 			}
 		}
 
-		// Defer replacement while the vehicle is occupied or a player is nearby.
+		// Defer replacement if it would destroy an occupied vehicle or one near a player.
 		short countdown = entries[i].respawn_time;
 		if (countdown > 0)
 		{

@@ -93,6 +93,7 @@ long pending_message_add(long size, s_pending_request *request, void *data)
 		crc_new_inlined((dword *)data);
 		crc32_add_bytes((dword *)data, data, size);
 	}
+	// As in the original, a full table or queue leaves NONE as a write index.
 	g_pending_messages[index].size = size;
 	g_pending_messages[index].data = data;
 	g_pending_messages[index].request = request;
@@ -117,6 +118,7 @@ long pending_message_add_received(s_pending_request *request, void *data, long s
 		slot = g_pending_message_queues[_pending_queue_receiving][i] == NONE ? i : slot;
 		i++;
 	} while (slot == NONE);
+	// As in the original, a full table or queue leaves NONE as a write index.
 	g_pending_messages[index].task_index = NONE;
 	long message_size = *(long volatile *)&size;
 	g_pending_messages[index].request = request;
@@ -192,7 +194,7 @@ void __stdcall pending_message_finish(long index, long result)
 	}
 }
 
-// Finds the message by task index and ends it with the result for the e_online_storage_status. A download to
+// The task must belong to a pending message. Ends it with the result for the e_online_storage_status. A download to
 // memory must also fit the buffer, be complete and pass pending_message_request_validate.
 // @retail 0x8e5e0
 void pending_message_transfer_finished(long status, long task_index)
@@ -206,6 +208,7 @@ void pending_message_transfer_finished(long status, long task_index)
 			break;
 		}
 	}
+	// As in the original, an unmatched task reads the entry before the table.
 	s_pending_message *message = &g_pending_messages[index];
 	long type = online_task_get_unchecked(message->task_index)->type;
 	dword total_size = 0;
@@ -259,8 +262,8 @@ void pending_message_transfer_finished(long status, long task_index)
 /* how many transfers of each queue may run at once */
 const long g_pending_messages_transfer_limit_table[k_pending_queue_count] = { 1, 1 };
 
-// Starts the next queued upload and the next queued download, one of each at a time. A message whose transfer
-// does not start ends with an error. After that, or when no memory can be borrowed, the
+// Starts the next queued upload and the next queued download, one of each at a time. A storage error ends
+// the message. If no memory can be borrowed, the message stays queued. In either case the
 // queue waits for the next call.
 // @retail 0x8e240
 void pending_messages_start_transfers(void)

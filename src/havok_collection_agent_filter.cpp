@@ -27,8 +27,8 @@ static __forceinline void havok_collection_agent_append_child(s_havok_keyed_agen
 }
 
 // For each accepted key, refresh the existing agent or append an entry even if the factory returns null.
-// The constructor skips null results. For a rejected key, release any stored agent and move the last
-// entry into its slot.
+// The constructor skips null results. Later queries and cleanup assume every entry has an agent.
+// For a rejected key, release any stored agent and move the last entry into its slot.
 // @retail 0x2ec3d0
 void c_havok_collection_agent::havok_collection_agent_update_filter(s_havok_list_parent_body const *collection_body, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context)
 {

@@ -323,6 +323,7 @@ void camera_build_unit_view_command(long object_index, s_observer_command *comma
 
 // Finds the track time for a pitch in radians. The search assumes pitch increases along the track
 // and halves the time interval until its width is at most 0.001.
+// The selected track must have at least four keys.
 // @retail 0x23c980
 real camera_track_find_pitch_time(s_unit_definition_camera const *camera, real angle, bool alternate)
 {
@@ -466,7 +467,7 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 
 	if (target.camera)
 	{
-		// Toggling crouch or jump (vehicle brake) blends only the offset channel.
+		// Switching between neither button and either crouch or jump (vehicle brake) blends only the offset channel.
 		s_unit_record *unit = UNIT_RECORD_AT(target.unit_index);
 		bool constrained = (unit->input_button_bits & (1 << _input_crouch_bit)) ||
 			(unit->input_button_bits & (1 << _input_jump_bit));

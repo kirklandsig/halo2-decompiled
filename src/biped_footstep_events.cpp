@@ -46,6 +46,7 @@ PRIVATE __forceinline real footstep_blend_fraction(real blend)
 
 // The slow movement channel fades the step sound as its blend weight rises.
 // Below half strength even a fast biped uses the slow footstep.
+// Even unrelated frame events update the saved pivot strength.
 // @retail 0xe5040
 void __stdcall biped_on_footstep_event(long biped_index, s_animation_frame_event const *event)
 {

@@ -18,10 +18,6 @@
 #include "sound_driver_channels.h"
 #include "layout_checks.h"
 
-enum
-{
-	k_effect_buffer_word_count = 0x100
-};
 #define k_minimum_track_duration_seconds 0.001f
 
 enum e_sound_effect_track
@@ -231,13 +227,6 @@ void sound_effect_start_script_track(long label)
 		sound_track_start_impulse(_sound_effect_track_script, handle);
 	}
 }
-
-/* parameter blocks for the effects of the sound processor, and their size in bytes */
-struct s_sound_effect_buffer
-{
-	long data[k_effect_buffer_word_count];
-	long size;
-};
 
 // Keep the variable-time sample separate from the initial sample for the original compiler.
 static inline real sound_track_function_at_time(s_function_data const *function, real input)

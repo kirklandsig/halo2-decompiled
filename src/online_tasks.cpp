@@ -33,7 +33,7 @@ enum { k_maximum_online_tasks = 24 };
 s_clan_name_cache g_online_clan_name_cache = { { 0 }, NONE, 0 };
 
 /* the network addresses of the two machines that count as development machines */
-const s_online_address g_online_development_address_table[2] =
+const s_machine_address g_online_development_address_table[2] =
 {
 	{ 0x00, 0x0d, 0x3a, 0x5d, 0xd1, 0xf1 },
 	{ 0x00, 0x50, 0xf2, 0x10, 0x52, 0x20 },
@@ -52,7 +52,7 @@ void online_tasks_initialize(void)
 	g_online_clan_name_cache.task_index = NONE;
 }
 
-// Gets the status of a task (e_online_task_status).
+// Gets the status of a task (e_online_task_status). A failed logon can still report started.
 // @retail 0x6b5d0
 long online_task_poll(long task_index)
 {
@@ -81,7 +81,7 @@ inline long online_task_new(void)
 
 	if (task_index != NONE)
 	{
-		s_online_operation_record *task = (s_online_operation_record *)g_online_tasks->data + (task_index & 0xffff);
+		s_online_operation_record *task = (s_online_operation_record *)g_online_tasks->data + (task_index & (int)k_online_task_slot_mask);
 		task->handle = 0;
 		task->type = NONE;
 		task->controller_index = NONE;
@@ -94,7 +94,7 @@ inline long online_task_new(void)
 // @retail 0x6b7e0
 long online_task_get_type(long task_index)
 {
-	return ((s_online_operation_record *)g_online_tasks->data)[task_index & 0xffff].type;
+	return ((s_online_operation_record *)g_online_tasks->data)[task_index & (int)k_online_task_slot_mask].type;
 }
 
 static inline void online_task_iterator_new(s_record_pool_iterator *iterator)
@@ -133,7 +133,7 @@ PRIVATE __forceinline byte *online_task_iterator_advance(s_record_pool_iterator 
 	{
 		task = pool->data + pool->size * absolute_index;
 		iterator->index = absolute_index;
-		iterator->datum_index = (*(short *)task << 16) | absolute_index;
+		iterator->datum_index = (*(short *)task << (int)k_online_task_salt_shift) | absolute_index;
 	}
 	else
 	{
@@ -216,7 +216,7 @@ static __forceinline s_online_operation_record *online_task_iterator_step(s_onli
 	{
 		result = iterator->data->data + iterator->data->size * index;
 		iterator->iterator.index = index;
-		iterator->iterator.datum_index = (*(short *)result << 16) | index;
+		iterator->iterator.datum_index = (*(short *)result << (int)k_online_task_salt_shift) | index;
 	}
 	else
 	{
@@ -227,7 +227,7 @@ static __forceinline s_online_operation_record *online_task_iterator_step(s_onli
 	return (s_online_operation_record *)result;
 }
 
-/* Closes all tasks, in passes. The tasks on which others depend stay until only they are left: the logon is
+/* Closes all tasks, in passes. Some tasks wait until few enough are left. The logon is
    the last of all, and the startup of the mute lists waits until nothing reads them any more. */
 // @retail 0x6b950
 void online_tasks_dispose_all(void)
@@ -242,7 +242,7 @@ void online_tasks_dispose_all(void)
 		{
 			bool dispose = true;
 
-			/* The last four go in the order presence, friends, change of users, logon. */
+			/* Presence, friends, change of users and logon can close with four, three, two and one tasks left. */
 			switch (task->type)
 			{
 			case _online_task_type_logon:
@@ -319,6 +319,7 @@ void online_tasks_dispose(void)
 {
 	online_tasks_dispose_all();
 	data_dispose(g_online_tasks);
+	// As in the original, a pending clan lookup checks its task after the pool is disposed.
 	if (g_online_clan_name_cache.task_index != NONE)
 	{
 		online_task_close(g_online_clan_name_cache.task_index);
@@ -653,7 +654,7 @@ void online_check_development_address(void)
 	for (dword i = 0; i < NUMBEROF(g_online_development_address_table); i++)
 	{
 		if (!memcmp(g_transport_and_bandwidth_globals.hardware_address, &g_online_development_address_table[i],
-			sizeof(s_online_address)))
+			sizeof(s_machine_address)))
 		{
 			development = true;
 			break;
@@ -666,7 +667,8 @@ long g_online_logon_task_index = NONE;
 long g_online_last_logon_status = _online_logon_failed;
 bool g_online_logon_message_waiting;
 
-// Gets the status of the logon (e_online_logon_status). Without a task it is the last status that was found.
+// Gets the status of the logon (e_online_logon_status). Can mark the task failed.
+// Without a task it returns the last status saved in g_online_last_logon_status.
 // @retail 0x6cd50
 long online_task_get_logon_status(long task_index)
 {
@@ -841,18 +843,18 @@ long online_task_new_if_logged_on(void)
 // @retail 0x6b780
 void online_task_restart(long task_index)
 {
-	s_online_operation_record *task = (s_online_operation_record *)g_online_tasks->data + (task_index & 0xffff);
+	s_online_operation_record *task = (s_online_operation_record *)g_online_tasks->data + (task_index & (int)k_online_task_slot_mask);
 	long type = task->type;
 	long controller_index = task->controller_index;
 	online_task_close(task_index);
 	long new_index = datum_new_at_index_with_salt(g_online_tasks, task_index);
-	s_online_operation_record *new_task = (s_online_operation_record *)g_online_tasks->data + (new_index & 0xffff);
+	s_online_operation_record *new_task = (s_online_operation_record *)g_online_tasks->data + (new_index & (int)k_online_task_slot_mask);
 	new_task->type = type;
 	new_task->controller_index = controller_index;
 	new_task->flags = 0;
 }
 
-// Gets the e_online_logon_status; false if there is no logon task, and then it is the last status.
+// Gets the e_online_logon_status. Returns false if the logon index is NONE and then gives the cached status.
 // @retail 0x6c7c0
 bool online_get_logon_status(long *status)
 {
@@ -1168,7 +1170,7 @@ static __forceinline s_online_operation_record *online_task_next(s_record_pool_i
 	{
 		result = (s_online_operation_record *)(data->data + data->size * index);
 		iterator->index = index;
-		iterator->datum_index = (result->salt << 16) | index;
+		iterator->datum_index = (result->salt << (int)k_online_task_salt_shift) | index;
 	}
 	else
 	{

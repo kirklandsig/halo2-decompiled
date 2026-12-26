@@ -20,7 +20,7 @@ enum e_online_logon_users_status
 {
 	_online_logon_users_fine,
 	_online_logon_users_have_message,
-	_online_logon_users_need_management    /* At least one account needs attention. */
+	_online_logon_users_need_management    /* Stored directly as _online_logon_account_needs_attention. */
 };
 
 struct s_online_operation_record;

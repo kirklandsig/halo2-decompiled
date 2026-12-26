@@ -82,7 +82,7 @@ public:
 	float position[4];
 };
 
-// Each row of the 3 by 3 matrix occupies a four-component vector.
+// Each column of the 3 by 3 matrix occupies a four-component vector.
 struct s_havok_body_inertia_matrix
 {
 	float rows[3][4];
@@ -207,7 +207,7 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 	restitution = description->restitution;
 }
 
-// The world detaches and reinserts the body when it gains or loses fixed status.
+// When fixed status changes, a locked world queues detachment but reinserts the body immediately.
 class c_havok_indexed_island_entity;
 struct s_havok_removable_constraint_list;
 class c_havok_entity_remover
@@ -240,7 +240,7 @@ static inline bool havok_motion_is_dynamic(int kind)
 
 // Fixed and keyframed bodies can resume dynamic motion only if they saved a dynamic motion.
 // Any-dynamic motion accepts any current or saved dynamic kind. Other dynamic kinds reuse or convert that motion.
-// When fixed status changes, the world detaches and reinserts the body and adjusts its constraints.
+// When fixed status changes, the world adjusts constraints and reinserts the body even if detachment is queued.
 // @retail 0x311e40
 void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 {
@@ -259,7 +259,7 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 		return;
 	}
 
-	// Leaving the fixed island saves the body's constraints for reinsertion. On the way in,
+	// Leaving the fixed island saves the body's constraints held there for reinsertion. On the way in,
 	// the fixed island takes eligible constraints and actions directly.
 	void *const world = body->world;
 	s_havok_constraint_stack_array constraints(k_havok_detached_constraint_stack_capacity);
@@ -320,7 +320,7 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 			old->havok_body_motion_destroy();
 		}
 	}
-	// Switch to fixed or keyframed motion and preserve any dynamic motion.
+	// Switch to fixed or keyframed motion at rest and preserve any dynamic motion.
 	else
 	{
 		c_havok_body_motion *created;

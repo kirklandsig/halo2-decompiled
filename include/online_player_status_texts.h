@@ -45,7 +45,7 @@ enum
 enum e_clan_rank
 {
 	_clan_rank_lowest = 0,
-	_clan_rank_may_invite,         /* that of everybody who accepts an invitation */
+	_clan_rank_may_invite,         /* New members can invite players and message the clan. */
 	_clan_rank_may_change_members, /* the rank of lower members, and remove them */
 	_clan_rank_leader,             /* the user who made the clan has it first */
 
@@ -76,6 +76,7 @@ enum
    matchmaking and whether the playlist limits party size. */
 enum
 {
+	_friend_not_in_multiplayer = 0,
 	_friend_plays_without_hopper = 1,
 	_friend_plays_in_limited_hopper,
 	_friend_plays_in_open_hopper

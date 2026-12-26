@@ -133,7 +133,7 @@ static inline point3f *trigger_volume_apply_point(transform4x3f const *matrix, p
 
 // Take up to 128 objects whose bounding spheres touch the search sphere, then test their centers
 // against the box. The list stays empty if the volume cannot be placed or its center has no cluster.
-// object_list_create can return NONE if it runs out of lists.
+// If object_list_create returns NONE, a match still passes NONE to object_list_prepend.
 // @retail 0x11c5f0
 long trigger_volume_list_objects(long trigger_volume_index, long type_mask)
 {

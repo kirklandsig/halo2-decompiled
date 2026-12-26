@@ -472,8 +472,8 @@ PRIVATE __forceinline void parallel_segments_get_parameters(
 
 // Tells whether two line segments come within a radius of each other. first_start and second_start are the
 // starts, first_vector and second_vector the vectors to the ends. Exactly one radius counts except in the
-// endpoint sphere tests, which require entry into the sphere. Nearly parallel segments use
-// parallel_segments_get_parameters.
+// endpoint sphere tests, which require starting inside the sphere or entering it. Nearly parallel segments use
+// averaged projections that can overestimate the distance.
 // @retail 0x11ea30
 long segments_are_within_radius(
 	point3f const *first_start, vector3f const *first_vector,

@@ -13,7 +13,20 @@ struct s_path_node_position;
 union vector3f;
 struct s_vocalization_table;
 struct s_vocalization_selection;
-struct s_output_entry;
+
+enum { k_path_node_binding_count = 100 };
+
+/* Each of the 100 entries in g_path_node_bindings identifies the object and node that path points follow. */
+struct s_output_entry
+{
+	long object_index;
+	short unknown04;
+	short node_index;
+	byte unknown08[2];
+	byte vertical_axis;
+	byte projection_side;
+	byte unknown0c[4];
+};
 
 /* Maps path points to the objects and nodes they move with. */
 extern s_output_entry *g_path_node_bindings;
@@ -70,9 +83,9 @@ void __fastcall vocalization_queues_update(void);
 /* Fills in the bindings of the nodes of a placed machine or scenery object. The result is always false. */
 bool __fastcall path_bind_object_nodes(s_pair_table *table, long object_index);
 
-/* Returns the index in g_path_node_bindings of an object's node, or NONE if the node has none. Unless node_index is
+/* Returns the index in g_path_node_bindings of an object's node, or NONE if the node has none. Unless bsp_key is
    NONE, its low byte selects the node. */
-short __fastcall path_get_object_node_index(long object_index, long node_index);
+short __fastcall path_get_object_node_index(long object_index, long bsp_key);
 
 /* Returns the index in g_path_node_bindings of the object node that a sector moves with, or NONE for a
    sector that belongs to no object. */

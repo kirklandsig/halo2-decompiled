@@ -10,7 +10,6 @@
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-#define k_datum_index_mask 0xffff
 #define k_havok_component_was_active_at_build_bit 17
 
 struct s_havok_deactivation_header
@@ -30,7 +29,7 @@ void __stdcall havok_object_on_deactivation(long object_index)
 {
 	// Read through the parameter's address to match the original's code.
 	long const *index_address = &object_index;
-	long slot = *index_address & k_datum_index_mask;
+	long slot = *index_address & k_record_pool_index_mask;
 	s_object_common_datum *object = (s_object_common_datum *)((s_havok_deactivation_header *)g_object_headers->data)[slot].instance;
 	s_havok_deactivation_header *header = &((s_havok_deactivation_header *)g_object_headers->data)[slot];
 	if ((1 << header->object_type) & k_object_biped_flag)

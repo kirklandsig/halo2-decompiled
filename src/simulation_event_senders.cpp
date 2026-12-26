@@ -16,6 +16,7 @@
 #include "network_configuration_records.h"
 #include "globals.h"
 #include "game_engine_events.h"
+#include "player_datum.h"
 #include <string.h>
 
 #include "simulation_event_senders.h"
@@ -66,11 +67,11 @@ void simulation_event_send_game_engine(s_event *event)
 
 		// The recipient, cause and effect are sent as player slots.
 		if (copy.recipient_player_index != NONE)
-			copy.recipient_player_index &= 0xffff;
+			copy.recipient_player_index &= k_player_slot_mask;
 		if (copy.cause_player_index != NONE)
-			copy.cause_player_index &= 0xffff;
+			copy.cause_player_index &= k_player_slot_mask;
 		if (copy.effect_player_index != NONE)
-			copy.effect_player_index &= 0xffff;
+			copy.effect_player_index &= k_player_slot_mask;
 		simulation_event_send_excluding_player(NONE, _simulation_event_game_engine, 0, 0, sizeof(copy), &copy,
 			g_network_configuration.simulation_event_settings[_simulation_event_game_engine].send_timeout);
 	}
@@ -134,14 +135,11 @@ void simulation_event_request_device_touch(long unit_index, long device_index)
 	}
 }
 
-struct s_player_boot_message
+struct s_player_boot_message : s_boot_request
 {
-	long betrayer_slot;
-	long victim_slot;
-
 	s_player_boot_message()
 	{
-		memset(&victim_slot, 0, sizeof(victim_slot));
+		memset(&requesting_player, 0, sizeof(requesting_player));
 	}
 };
 
@@ -150,8 +148,8 @@ struct s_player_boot_message
 void simulation_event_request_player_boot(long betrayer_index, long victim_index)
 {
 	s_player_boot_message message;
-	message.betrayer_slot = betrayer_index & 0xffff;
-	message.victim_slot = victim_index & 0xffff;
+	message.player_to_remove = betrayer_index & k_player_slot_mask;
+	message.requesting_player = victim_index & k_player_slot_mask;
 	simulation_event_send_excluding_player(NONE, _simulation_event_player_boot, 0, 0, sizeof(message), &message,
 		g_network_configuration.simulation_event_settings[_simulation_event_player_boot].send_timeout);
 }
@@ -312,11 +310,11 @@ void simulation_event_request_weapon_pickup(long unit_index, long weapon_index, 
 		s_weapon_pickup_payload pickup;
 		long objects[k_event_object_pair_count];
 
-		s_weapon_pickup_message(long source_unit_index, long weapon_index, short pickup_mode)
+		s_weapon_pickup_message(long unit_index, long weapon_index, short pickup_mode)
 		{
 			objects[1] = weapon_index;
-			objects[0] = source_unit_index;
-			pickup.weapon_set = UNIT_RECORD_AT(source_unit_index)->weapon_set;
+			objects[0] = unit_index;
+			pickup.weapon_set = UNIT_RECORD_AT(unit_index)->weapon_set;
 			pickup.pickup_mode = pickup_mode;
 		}
 	};
@@ -339,7 +337,7 @@ struct s_section_damage_message : s_damage_section_response_event_data
 };
 CHECK_SIZE(s_section_damage_message, sizeof(s_damage_section_response_event_data));
 
-// Sends from the host that a permutation of a damage region is destroyed, or starts the delay before it.
+// Sends from the host that a permutation of a damage region is destroyed, or starts its delay effect.
 // @retail 0xa8360
 void simulation_event_send_section_damage(long object_index, long region_index, long permutation_index, long delay_effect_only)
 {
@@ -473,16 +471,6 @@ void simulation_event_request_weapon_drop(long unit_index, short hand)
 	}
 }
 
-struct s_weapon_effect_message
-{
-	long kind;
-	point3f position;
-	s_weapon_effect_message()
-	{
-		memset(&position, 0, sizeof(position));
-	}
-};
-
 // Sends the position of the Assault bomb effect from the host. A value of 0 means detonation and
 // 1 means return. Only weapons of special kind 1 qualify.
 // @retail 0xa8040
@@ -494,7 +482,7 @@ void simulation_event_send_weapon_effect(long weapon_index, long effect_kind, po
 		weapon_get_special_kind(weapon_index) == _weapon_objective_flag_or_bomb)
 	{
 		long object = weapon_index;
-		s_weapon_effect_message message;
+		s_bomb_effect_event message;
 		message.position = *position;
 		message.kind = effect_kind;
 		simulation_event_send_excluding_player(NONE, _simulation_event_weapon_effect,
@@ -546,7 +534,7 @@ PRIVATE __forceinline long event_player(long unit_index)
 	return player;
 }
 
-// Sends that a unit reloads its weapon: from the host to the others, or from the client of its player.
+// Sends a request to reload both hands, from the host to the others or from the client of the unit's player.
 // @retail 0xa8dd0
 void simulation_event_send_weapon_reload(long unit_index)
 {
@@ -635,19 +623,20 @@ void __stdcall simulation_event_send_grenade_start(long unit_index)
 	}
 }
 
+// s_projectile_effect_payload reads the vectors by component and the signed material as a word.
 struct s_projectile_effect_message
 {
 	long definition_index;
 	point3f position;
-	vector3f forward;
+	vector3f direction;
 	dword flags;
 	vector3f surface_normal;
-	short material;
+	short material_index;
 	short unknown2e;
 };
 
 // The host sends the projectile's position and direction for detonation effects. Flag 1 selects an
-// unattached detonation and 2 an attached one. Flag 4 adds the material effect with the material and
+// ordinary detonation and 2 a combined one. Flag 4 adds the material effect with the material and
 // surface normal. Flag 8 requests the detonation sound.
 // @retail 0xa84e0
 void __stdcall simulation_event_send_projectile_effect(long projectile_index, short *material, vector3f const *surface_normal, dword flags)
@@ -663,11 +652,11 @@ void __stdcall simulation_event_send_projectile_effect(long projectile_index, sh
 			message.definition_index = object->definition_index;
 			object_get_world_position(projectile_index, &message.position);
 			vector3f up;
-			object_get_facing_in_world(projectile_index, &message.forward, &up);
+			object_get_facing_in_world(projectile_index, &message.direction, &up);
 			message.flags = flags;
 			if (flags & k_material_effect_flag)
 			{
-				message.material = *material;
+				message.material_index = *material;
 				message.surface_normal = *surface_normal;
 			}
 			simulation_event_send_excluding_player(NONE, _simulation_event_projectile_effect, 0, 0, sizeof(message), &message,
@@ -676,16 +665,17 @@ void __stdcall simulation_event_send_projectile_effect(long projectile_index, sh
 	}
 }
 
+// s_projectile_attached_payload reads the point by component and also tests the flag as a byte.
 struct s_projectile_attachment_message
 {
-	bool attached;
+	bool has_target_node;
 	byte unknown01;
-	short node;
-	point3f point;
+	short node_index;
+	point3f position;
 	s_world_location location;
 	s_projectile_attachment_message()
 	{
-		memset(&node, 0, sizeof(s_projectile_attachment_message) - offsetof(s_projectile_attachment_message, node));
+		memset(&node_index, 0, sizeof(s_projectile_attachment_message) - offsetof(s_projectile_attachment_message, node_index));
 	}
 };
 
@@ -704,9 +694,9 @@ void simulation_event_send_projectile_attached(long projectile_index, long paren
 			s_projectile_attachment_message message;
 			objects[0] = projectile_index;
 			objects[1] = parent_index;
-			message.node = (short)node;
-			message.point = *point;
-			message.attached = parent_index != NONE;
+			message.node_index = (short)node;
+			message.position = *point;
+			message.has_target_node = parent_index != NONE;
 			if (location)
 				memcpy(&message.location, location, sizeof(message.location));
 			else
@@ -731,17 +721,17 @@ CHECK_OFFSET(s_collision_damage_entry, direction, 0x3c);
 // The surface message carries the damage origin, which may differ from the impact point.
 // The direction is omitted only if its bytes match the zero vector or g_real_math_up3d.
 // @retail 0xa87a0
-void simulation_event_send_surface_damage(long instance_index, long intact_bit_index, long collision_surface_index, byte const *damage_event)
+void simulation_event_send_surface_damage(long instance_index, long breakable_index, long collision_surface_index, byte const *damage_event)
 {
 	long mode = g_current_game->simulation_mode;
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode))
 	{
 		s_surface_damage_event_data message;
-		memset(&message.intact_bit_index, 0, sizeof(message) - offsetof(s_surface_damage_event_data, intact_bit_index));
+		memset(&message.breakable_index, 0, sizeof(message) - offsetof(s_surface_damage_event_data, breakable_index));
 		vector3f zero;
 		memset(&zero, 0, sizeof(zero));
 		message.instance_index = instance_index;
-		message.intact_bit_index = intact_bit_index;
+		message.breakable_index = breakable_index;
 		message.collision_surface_index = collision_surface_index;
 		message.damage_definition_index = ((s_collision_damage_entry const *)damage_event)->definition_index;
 		vector3f const *direction = &((s_collision_damage_entry const *)damage_event)->direction;

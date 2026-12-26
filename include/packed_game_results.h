@@ -4,7 +4,8 @@
 #ifndef PACKED_GAME_RESULTS_H
 #define PACKED_GAME_RESULTS_H
 
-/* Bytes to reserve for one packed game result (grs). Campaign completion uses a smaller record. */
+/* Bytes in a packed campaign level result (clc) and a packed game result (grs). */
+enum { k_packed_level_result_size = 0x33b };
 enum { k_packed_grs_size = 0x150bc };
 
 struct s_clc_source;

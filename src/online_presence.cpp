@@ -110,8 +110,8 @@ void clan_name_cache_update(s_clan_name_cache *cache)
 // The search compares only the 64-bit user ID, but queuing a user and returning a team copy full XUIDs.
 // On failure the name is empty and team_id is untouched.
 // @retail 0x8c150
-bool __stdcall clan_name_cache_find_team(void *cache, long allow_stale, unsigned __int64 *user_id,
-	void *name, unsigned __int64 *team_id)
+bool __stdcall clan_name_cache_find_team(void *cache, long allow_stale, const XUID *user_id,
+	void *name, XUID *team_id)
 {
 	s_clan_name_cache_entry *entries = (s_clan_name_cache_entry *)cache;
 	bool user_in_cache = false;
@@ -127,7 +127,7 @@ bool __stdcall clan_name_cache_find_team(void *cache, long allow_stale, unsigned
 		if ((!oldest || entry->time < oldest->time) && (entry->state == _clan_name_cache_entry_known ||
 			entry->state == _clan_name_cache_entry_free))
 			oldest = entry;
-		if (user_id && *user_id == entry->user.qwUserID)
+		if (user_id && user_id->qwUserID == entry->user.qwUserID)
 		{
 			user_in_cache = true;
 			if (entry->state == _clan_name_cache_entry_known)
@@ -144,7 +144,7 @@ bool __stdcall clan_name_cache_find_team(void *cache, long allow_stale, unsigned
 				}
 				wcsncpy((wchar_t *)name, entry->name, k_clan_name_length - 1);
 				((wchar_t *)name)[k_clan_name_length - 1] = 0;
-				*(XUID *)team_id = entry->team;
+				*team_id = entry->team;
 				answer_available = true;
 			}
 			break;
@@ -155,7 +155,8 @@ bool __stdcall clan_name_cache_find_team(void *cache, long allow_stale, unsigned
 	// A read that accepts stale answers never starts a lookup.
 	if (!allow_stale && !user_in_cache && oldest)
 	{
-		oldest->user = *(XUID *)user_id;
+		// As in the original, a new lookup dereferences user_id even if the search skipped a null ID.
+		oldest->user = *user_id;
 		oldest->state = _clan_name_cache_entry_queued;
 	}
 	return answer_available;

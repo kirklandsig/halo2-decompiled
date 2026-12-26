@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// The listener rejects a new contact when its signed separation falls below the threshold.
+// The listener flags a new contact for rejection when its signed separation falls below the threshold.
 
 #include "contact_threshold_listener.h"
 #include "havok_constraint_manager.h"

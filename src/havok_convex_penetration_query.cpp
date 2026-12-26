@@ -12,16 +12,9 @@
 
 #define k_float_sign_mask 0x80000000
 #define k_float_magnitude_mask 0x7fffffff
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_penetration_tolerance 0.001f
 #define k_penetration_hull_inline_vertex_capacity 55
 #define k_face_vertex_mask 7
-
-enum e_havok_allocation_tag
-{
-	_havok_allocation_tag_array = 0x12
-};
 
 enum e_penetration_query_status
 {
@@ -230,7 +223,7 @@ struct s_havok_hull_support_points
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			g_havok_block_allocator->release_block(data,
-				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(__m128), _havok_allocation_tag_array);
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(__m128), k_havok_array_block_tag);
 		}
 	}
 };
@@ -316,7 +309,8 @@ __forceinline __m128 havok_penetration_blend_triangle(__m128 const *points, floa
 
 // Return 0 for a contact, including nearly coincident initial support points. The output holds
 // the direction, point and distance. Return 1 if the hull fills up, or 2 if the simplex cannot grow
-// or the hull exhausts its retries. A full hull still supplies a contact.
+// or the hull exhausts its retries. A full hull can return a discarded face's distance.
+// A stalled simplex can leave the output untouched.
 // @retail 0x309b50
 long c_havok_convex_penetration_query::havok_convex_query_penetration(long result_address)
 {
@@ -330,7 +324,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 		// an earlier stage. grown_stage records the last stage that added a vertex this attempt.
 		switch (simplex->count)
 		{
-		// Start from an initial support pair along the offset between the shapes.
+		// Search from the second shape toward the first, using positive Y for a small offset.
 		case _simplex_stage_empty:
 	first:
 		if (((c_havok_simplex_support_search *)this)->havok_simplex_add_first_vertex(result).value)
@@ -441,7 +435,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 			((c_havok_simplex_support_search *)this)->havok_simplex_choose_farther_support(&normal, differences, &farther_support);
 			if (farther_support.distance < k_penetration_tolerance)
 			{
-				// Use the triangle normal and zero depth for a nearly flat tetrahedron.
+				// Use the triangle normal and zero depth for a tetrahedron with very small volume.
 				normal = havok_penetration_normalize(normal);
 				result->distance = 0.0f;
 				result->direction = normal;

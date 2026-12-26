@@ -63,6 +63,7 @@ CHECK_OFFSET(s_character_body_view, shape, 0xc);
 #define MODE_STATE(type) ((type *)((byte *)state + (long)sizeof(s_character_motion_header)))
 
 // Compute the motion for this tick and test whether the character can stand.
+// Some definitions also move the object immediately.
 // @retail 0x1e55d0
 void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *physics,
 	s_biped_movement_input *movement_input)

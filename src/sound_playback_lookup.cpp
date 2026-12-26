@@ -8,6 +8,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "sound_playback_lookup.h"
+#include "looping_sound_preload.h"
 #include "sound_definition_records.h"
 #include "sound_sources.h"
 #include "sound_permutation_timing.h"
@@ -169,7 +170,8 @@ long sound_platform_playback_from_label(long label)
 	return result;
 }
 
-// NONE and source zero select the sound's default settings. Source three falls through to NULL.
+// NONE and source zero select the sound's default settings. Source zero requires a valid tag index.
+// Source three falls through to NULL.
 // @retail 0x18d090
 void *sound_get_platform_playback(long tag_index, long handle)
 {

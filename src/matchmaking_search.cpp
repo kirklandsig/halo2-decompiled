@@ -16,11 +16,7 @@
 #include "online_session_search.h"
 #include "session_search_results.h"
 
-// Progress includes the current and last search steps, the number of sessions found and the total
-// number of public players in them.
-void session_search_get_progress(s_session_search *search, long *step, long *last_step, long *session_count, long *player_count);
-
-// Once the previous match closes, the host asks the first qualifying session to reserve places.
+// Every machine leaves the previous match. Once it closes, the host asks the first qualifying session to reserve places.
 // A timeout or a finished search with no selection sends the party back to the choice of hosting or
 // searching.
 // @retail 0x70ea0
@@ -79,7 +75,7 @@ bool matchmaking_update_search(c_session_state_matchmaking *state)
 					if (network_session_join(match, _network_session_type_online, destination.uses_local_addresses,
 						(const XNKID *)destination.session_id, (const XNKEY *)destination.session_key,
 						(const s_session_member_identity *)destination.host_address,
-						setup->player_count, setup->player_identities,
+						setup->player_count, setup->player_users,
 						setup->hopper_levels, setup->hopper_ratings,
 						true, NONE, &party_id, &details))
 						network_session_set_mode(party, _network_session_mode_matchmaking_joining);

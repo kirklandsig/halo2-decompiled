@@ -935,9 +935,7 @@ struct s_scenario_netgame_equipment;
 struct s_squad_tree_group_definition;
 struct s_squad_placement_definition;
 struct s_squad_tree_squad_definition;
-struct s_firing_zone_area_table;
 struct s_candidate_block;
-struct s_candidate_positions_block;
 struct s_hs_expression_node;
 struct s_hs_script;
 struct s_hs_expression_node;
@@ -1038,9 +1036,7 @@ struct s_loaded_scenario
 	union
 	{
 		byte *zones;
-		s_firing_zone_area_table *firing_zones;
 		s_candidate_block *candidate_zones;
-		s_candidate_positions_block *position_zones;
 	};
 	long ai_scene_count;
 	s_ai_scene *ai_scenes;
@@ -1177,9 +1173,7 @@ CHECK_OFFSET(s_loaded_scenario, squads, 0x164);
 CHECK_OFFSET(s_loaded_scenario, squad_tree, 0x164);
 CHECK_OFFSET(s_loaded_scenario, zone_count, 0x168);
 CHECK_OFFSET(s_loaded_scenario, zones, 0x16c);
-CHECK_OFFSET(s_loaded_scenario, firing_zones, 0x16c);
 CHECK_OFFSET(s_loaded_scenario, candidate_zones, 0x16c);
-CHECK_OFFSET(s_loaded_scenario, position_zones, 0x16c);
 CHECK_OFFSET(s_loaded_scenario, character_count, 0x178);
 CHECK_OFFSET(s_loaded_scenario, characters, 0x17c);
 CHECK_OFFSET(s_loaded_scenario, character_references, 0x17c);
@@ -1286,7 +1280,9 @@ struct s_structure_bsp_tag
 	s_structure_instance_definition *instance_definitions;
 	long instance_count;
 	s_structure_geometry_instance *instances;
-	byte unknown148[0x204 - 0x148];
+	byte unknown148[0x1e4 - 0x148];
+	long collision_tree_code;  /* The search tree for the level's fixed collision body. */
+	byte unknown1e8[0x204 - 0x1e8];
 	long field_204;  /* Positive when the level supplies a surface tree. */
 	long surface_tree_handle;
 	byte unknown20c[0x214 - 0x20c];
@@ -1314,6 +1310,7 @@ CHECK_OFFSET(s_structure_bsp_tag, materials, 0xa8);
 CHECK_OFFSET(s_structure_bsp_tag, sky_clusters, 0xb0);
 CHECK_OFFSET(s_structure_bsp_tag, instance_definitions, 0x13c);
 CHECK_OFFSET(s_structure_bsp_tag, instances, 0x144);
+CHECK_OFFSET(s_structure_bsp_tag, collision_tree_code, 0x1e4);
 CHECK_OFFSET(s_structure_bsp_tag, water_plane_count, 0x214);
 CHECK_OFFSET(s_structure_bsp_tag, checksum, 8);
 
@@ -1429,7 +1426,9 @@ struct s_hud_globals_definition
 	long image_count;
 	s_hud_marker_icon_definition *images;
 	s_interface_sound_block sounds;
-	byte unknown420[0xc];
+	long hint_count;
+	struct s_player_hint_definition *hints;  /* Indexed by e_player_hint. */
+	byte unknown428[4];
 	long prompt_sound;
 	byte unknown430[4];
 	long alternate_prompt_sound;
@@ -1452,6 +1451,8 @@ CHECK_OFFSET(s_hud_globals_definition, labels, 0x40c);
 CHECK_OFFSET(s_hud_globals_definition, image_count, 0x410);
 CHECK_OFFSET(s_hud_globals_definition, images, 0x414);
 CHECK_OFFSET(s_hud_globals_definition, sounds, 0x418);
+CHECK_OFFSET(s_hud_globals_definition, hint_count, 0x420);
+CHECK_OFFSET(s_hud_globals_definition, hints, 0x424);
 CHECK_OFFSET(s_hud_globals_definition, prompt_sound, 0x42c);
 CHECK_OFFSET(s_hud_globals_definition, alternate_prompt_sound, 0x434);
 CHECK_OFFSET(s_hud_globals_definition, boot_betrayer_prompt, 0x438);
@@ -1591,7 +1592,8 @@ CHECK_OFFSET(s_camera_observer_view, object_matrix, 0x94);
 CHECK_OFFSET(s_camera_observer_view, forward, 0x20);
 CHECK_OFFSET(s_camera_observer_view, deviation, 0x48);
 
-/* One local camera. s_camera_observer_motion in camera_observer_motion.cpp also shows its motion. */
+/* Only the finished view is exposed here. s_camera_observer in resource_requests.cpp names the
+   command fields and s_camera_observer_motion in camera_observer_motion.cpp tracks the blend. */
 struct s_camera_observer_state_view
 {
 	byte unknown00[0xb8];
@@ -1701,7 +1703,7 @@ struct s_player_slot_head
 	dword second_memory_unit : 1;
 	dword can_talk : 1;
 	dword signed_in : 1;
-	dword is_live_user : 1;
+	dword live : 1;
 	dword profile_unsaved : 1;
 	dword flag7 : 1;
 	byte session_user_index[0x114 - 0x4];  /* Starts with the user index or NONE, then profile data. */
@@ -1720,7 +1722,8 @@ struct s_player_slot_flags
 	byte flags;
 };
 
-/* The menu keeps one slot per controller, including account and clan data after the profile. */
+/* The menu keeps one slot per controller. s_player_slot_view in player_slots.h names the
+   account and clan records that follow the profile without exposing their types here. */
 struct s_player_slot : s_player_slot_head, s_player_slot_flags
 {
 	byte unknown479[0xc70 - 0x479];

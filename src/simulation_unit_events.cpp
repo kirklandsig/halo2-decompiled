@@ -60,7 +60,6 @@ enum
 	k_camouflage_update_bits = 0x1f
 };
 
-#define k_fixed_creation_relevance -1.0f
 #define k_melee_scale_factor 255.0f
 #define k_aim_component_tolerance 0.0001f
 
@@ -106,6 +105,7 @@ enum
 	k_grenade_type_bits = 1,
 	k_grenade_release_bits = 0x42,
 	k_grenade_position_bits = 16,
+	// As in the original, v6 estimates zero bits for the two written by v9.
 	k_vehicle_trick_bits = 2,
 	_vehicle_trick_loop = 3,
 	// Boarding estimates 32 bits in v6 but writes only the five-bit seat index in v9.
@@ -136,12 +136,12 @@ enum
 	k_surface_position_bits = 13
 };
 
-/* The codec reads the death position as bytes, respawn_seconds as signed and the statistics
+/* The codec reads the death position as bytes, respawn_seconds as ten unsigned bits and the statistics
    one by one. The host builds s_replicated_player_state and the client applies s_player_update.
    Bit 0 covers the death marker position and its lifetime in ticks (respawn_ticks).
    Bit 1 sets the speed multiplier from 0 to 2. Bit 2 carries the three-bit waypoint action.
    Bits 3 and 4 cover teleporter blocking and connection statistics. Bit 5 gives the remaining lives
-   or -1. Bit 6 identifies the last betrayer or NONE. Bit 7 gives the displayed respawn time.
+   or -1. Bit 6 identifies the first recorded betrayer or NONE. Bit 7 gives the displayed respawn time.
    Bits 8 through 10 say whether the player cannot enter vehicles, is connected or has respawn held.
    Unlike s_replicated_player_state and s_player_update, the codec reads the countdown as a short
    and handles each connection sample separately. */
@@ -814,6 +814,7 @@ const char *c_unit_exit_vehicle_event_definition::v1()
 }
 
 // Request an exit only if the unit still occupies the vehicle and seat named by the sender.
+// Returns true even if the unit refuses the request.
 // @retail 0x9ee20
 bool c_unit_exit_vehicle_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -915,7 +916,8 @@ bool c_unit_enter_vehicle_event_definition::v11(long entity_count, long const *e
 	return result;
 }
 
-// Move the unit to the boarding seat first. Only a unit already in that seat can start boarding.
+// Move the unit to the boarding seat first, making any other occupant leave immediately.
+// Returns true once boarding is requested, even if it fails.
 // @retail 0x9efa0
 bool c_unit_board_vehicle_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -974,7 +976,8 @@ bool c_unit_board_vehicle_event_definition::v11(long entity_count, long const *e
 	return result;
 }
 
-// A living biped starts the throw animation. The empty branches match the original's code.
+// A living biped requests the throw animation. Returns true even if the request fails.
+// The empty branches match the original's code.
 // @retail 0x9f270
 bool c_unit_grenade_initiate_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1007,8 +1010,8 @@ bool c_unit_grenade_initiate_event_definition::v11(long entity_count, long const
 	return result;
 }
 
-// A living biped releases the grenade immediately from the supplied origin in the supplied direction. The empty
-// branches match the original's code.
+// Request an immediate grenade release for a living biped with the supplied origin and direction.
+// Returns true even if the request fails. The empty branches match the original's code.
 // @retail 0x9f460
 bool c_unit_grenade_release_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1070,7 +1073,7 @@ bool c_unit_melee_initiate_event_definition::v11(long entity_count, long const *
 	return false;
 }
 
-// Flips a vehicle over for a unit (request 0x21), if both are alive.
+// Starts righting an overturned vehicle for a unit (request 0x21), if both are alive.
 // @retail 0x9fbf0
 bool c_vehicle_flip_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1306,6 +1309,8 @@ void c_unit_enter_vehicle_event_definition::v8(long queued_event, long context, 
 // @retail 0x9ca70
 void c_breakable_surface_damage_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
+	// As in the original, a broken surface is reported as a damage section response.
+	// The description names the wrong event and omits relevance.
 	string_format_bounded(buffer, buffer_size, "damage section response");
 }
 
@@ -1351,6 +1356,7 @@ bool c_game_engine_player_entity_definition::v13(long data_size, void *creation,
 }
 
 // Writes the requested parts of an update, as far as they fit, and adds the flags of those written.
+// Can return true even if no requested part fits.
 // @retail 0x9b240
 bool c_game_engine_player_entity_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
@@ -1361,7 +1367,7 @@ bool c_game_engine_player_entity_definition::v14(long is_creation, long requeste
 	flags_writer_initialize(&writer, stream, 0, k_player_update_field_count, requested_flags, reserved_bits);
 	if (writer.space)
 	{
-		// The death marker has a position and a lifetime separate from the displayed countdown.
+		// As in the original, the death marker and the separate respawn countdown share a diagnostic name.
 		if (flags_writer_begin(&writer, k_player_death_marker_field, "respawn-timer-exists"))
 		{
 			stream_write_checked(stream, update->respawn_ticks, k_respawn_ticks_bits);
@@ -1520,7 +1526,7 @@ bool c_breakable_surface_group_entity_definition::v13(long data_size, void *crea
 	return false;
 }
 
-// Each of the 32 bits marks whether one surface in the group is broken.
+// Each assigned bit marks a broken surface. Returns true even if only the presence bit fits.
 // @retail 0x9cef0
 bool c_breakable_surface_group_entity_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
@@ -1621,18 +1627,18 @@ bool c_breakable_surface_group_entity_definition::v23(s_entity_slot *entity, lon
 }
 
 /* A zero or an index outside the scenario list decodes to NONE. */
-__forceinline long event_read_scenario_object_name(s_bitstream *stream)
+__forceinline long event_read_scenario_definition(s_bitstream *stream)
 {
 	long result = NONE;
-	long index = bitstream_read_number(stream, k_scenario_object_name_bits) - 1;
+	long index = bitstream_read_number(stream, k_scenario_definition_index_bits) - 1;
 	if (index != NONE)
 	{
-		s_object_name_scenario_view *scenario = (s_object_name_scenario_view *)g_scenario;
+		s_scenario_definition_list *scenario = (s_scenario_definition_list *)g_scenario;
 		result = NONE;
-		if (scenario && scenario->object_name_count > 0)
+		if (scenario && scenario->definition_count > 0)
 		{
-			if ((index < 0 ? 0 : (index > scenario->object_name_count - 1 ? scenario->object_name_count - 1 : index)) == index)
-				result = scenario->object_names[index];
+			if ((index < 0 ? 0 : (index > scenario->definition_count - 1 ? scenario->definition_count - 1 : index)) == index)
+				result = scenario->definition_indices[index];
 		}
 	}
 	return result;
@@ -1643,7 +1649,7 @@ void c_unit_pickup_event_definition::v9(long data_size, void const *payload, s_b
 {
 	s_unit_pickup_event_data const *event = (s_unit_pickup_event_data const *)payload;
 	stream_write_checked(stream, event->type, k_pickup_type_bits);
-	scenario_object_name_encode(event->item_definition_index, stream);
+	scenario_definition_index_encode(event->item_definition_index, stream);
 	if (event->type == _unit_takes_ammunition)
 		bitstream_write_buffer(stream, event->extra, k_pickup_rounds_bits);
 }
@@ -1654,7 +1660,7 @@ void c_unit_pickup_event_definition::v9(long data_size, void const *payload, s_b
 void c_unit_melee_damage_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
 {
 	s_unit_melee_damage_event_data const *event = (s_unit_melee_damage_event_data const *)payload;
-	scenario_object_name_encode(event->damage_definition_index, stream);
+	scenario_definition_index_encode(event->damage_definition_index, stream);
 	stream_write_bit(stream, event->breakable_index != NONE);
 	if (event->breakable_index != NONE)
 	{
@@ -1676,7 +1682,7 @@ void c_breakable_surface_damage_event_definition::v9(long data_size, void const 
 {
 	s_surface_damage_event_data const *event = (s_surface_damage_event_data const *)payload;
 	stream_write_checked(stream, event->instance_index + 1, k_instance_index_bits);
-	stream_write_checked(stream, event->intact_bit_index + 1, k_breakable_index_bits);
+	stream_write_checked(stream, event->breakable_index + 1, k_breakable_index_bits);
 	stream_write_checked(stream, event->collision_surface_index + 1, k_collision_surface_bits);
 	bitstream_write_buffer(stream, event->payload, k_surface_location_bits);
 	stream_write_bit(stream, event->no_direction);
@@ -1685,7 +1691,7 @@ void c_breakable_surface_damage_event_definition::v9(long data_size, void const 
 	real const *components = &event->origin.i;
 	real const *const *components_reference = &components;
 	simulation_write_position(stream, *components_reference, k_surface_position_bits, false);
-	scenario_object_name_encode(event->damage_definition_index, stream);
+	scenario_definition_index_encode(event->damage_definition_index, stream);
 }
 
 // @retail 0x9f3a0
@@ -1712,14 +1718,14 @@ bool c_unit_grenade_release_event_definition::v10(long data_size, void *payload,
 	return false;
 }
 
-static inline long event_scenario_object_name(long index)
+static inline long event_scenario_definition(long index)
 {
-	s_object_name_scenario_view *scenario = (s_object_name_scenario_view *)g_scenario;
+	s_scenario_definition_list *scenario = (s_scenario_definition_list *)g_scenario;
 	long result = NONE;
-	if (scenario && scenario->object_name_count > 0)
+	if (scenario && scenario->definition_count > 0)
 	{
-		if ((index < 0 ? 0 : (index > scenario->object_name_count - 1 ? scenario->object_name_count - 1 : index)) == index)
-			result = scenario->object_names[index];
+		if ((index < 0 ? 0 : (index > scenario->definition_count - 1 ? scenario->definition_count - 1 : index)) == index)
+			result = scenario->definition_indices[index];
 	}
 	return result;
 }
@@ -1730,7 +1736,7 @@ bool c_breakable_surface_damage_event_definition::v10(long data_size, void *payl
 {
 	s_surface_damage_event_data *event = (s_surface_damage_event_data *)payload;
 	event->instance_index = bitstream_read_number(stream, k_instance_index_bits) - 1;
-	event->intact_bit_index = bitstream_read_number(stream, k_breakable_index_bits) - 1;
+	event->breakable_index = bitstream_read_number(stream, k_breakable_index_bits) - 1;
 	event->collision_surface_index = bitstream_read_number(stream, k_collision_surface_bits) - 1;
 	bitstream_read_buffer(stream, event->payload, k_surface_location_bits);
 	event->no_direction = bitstream_read_flag(stream);
@@ -1743,9 +1749,9 @@ bool c_breakable_surface_damage_event_definition::v10(long data_size, void *payl
 		event->direction = *g_real_math_up3d;
 	simulation_read_position(stream, &event->origin.i, k_surface_position_bits);
 	long damage_definition_index = NONE;
-	long index = bitstream_read_number(stream, k_scenario_object_name_bits) - 1;
+	long index = bitstream_read_number(stream, k_scenario_definition_index_bits) - 1;
 	if (index != NONE)
-		damage_definition_index = event_scenario_object_name(index);
+		damage_definition_index = event_scenario_definition(index);
 	event->damage_definition_index = damage_definition_index;
 	return true;
 }
@@ -1774,7 +1780,7 @@ enum
 void c_damage_aftermath_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
 {
 	s_damage_aftermath_event_data const *event = (s_damage_aftermath_event_data const *)payload;
-	scenario_object_name_encode(event->damage_definition_index, stream);
+	scenario_definition_index_encode(event->damage_definition_index, stream);
 	stream_write_checked(stream, event->attacker_slot_index + 1, k_player_slot_bits);
 	stream_write_bit(stream, event->has_direction);
 	if (event->has_direction)
@@ -1816,7 +1822,7 @@ static __forceinline real damage_event_dequantize_real(long value, long maximum,
 bool c_damage_aftermath_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
 {
 	s_damage_aftermath_event_data *event = (s_damage_aftermath_event_data *)payload;
-	event->damage_definition_index = event_read_scenario_object_name(stream);
+	event->damage_definition_index = event_read_scenario_definition(stream);
 	event->attacker_slot_index = (short)(bitstream_read_number(stream, k_player_slot_bits) - 1);
 	event->unknown04 = 0;
 	event->has_direction = bitstream_read_flag(stream);
@@ -1859,7 +1865,7 @@ bool c_unit_pickup_event_definition::v10(long data_size, void *payload, s_bitstr
 {
 	s_unit_pickup_event_data *event = (s_unit_pickup_event_data *)payload;
 	event->type = (short)bitstream_read_number(stream, k_pickup_type_bits);
-	event->item_definition_index = event_read_scenario_object_name(stream);
+	event->item_definition_index = event_read_scenario_definition(stream);
 	if (event->type == _unit_takes_ammunition)
 		bitstream_read_buffer(stream, event->extra, k_pickup_rounds_bits);
 	return true;
@@ -1871,7 +1877,7 @@ bool c_unit_pickup_event_definition::v10(long data_size, void *payload, s_bitstr
 bool c_unit_melee_damage_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
 {
 	s_unit_melee_damage_event_data *event = (s_unit_melee_damage_event_data *)payload;
-	event->damage_definition_index = event_read_scenario_object_name(stream);
+	event->damage_definition_index = event_read_scenario_definition(stream);
 	if (bitstream_read_flag(stream))
 	{
 		event->breakable_index = bitstream_read_number(stream, k_breakable_index_bits);

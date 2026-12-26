@@ -31,7 +31,8 @@ PRIVATE __forceinline real visible_object_get_distance(point3f const *first_poin
 
 // The two pragmas around the function match the original's code.
 #pragma inline_depth(0)
-// Walks the object list. If a light pass selects first-person models, revisit the same entry for the
+// Moves models with light transfer to the front of the object list. If a light pass selects first-person models,
+// revisit the same entry for the
 // ordinary model's shadow. The first-person models themselves cast no shadow.
 // @retail 0x133720
 void visibility_submit_objects(s_bit_vector_pool *query, bool includes_children)
@@ -57,7 +58,7 @@ void visibility_submit_objects(s_bit_vector_pool *query, bool includes_children)
 
 // Prepares one object of the query and submits it with what is attached to it. Returns whether it was prepared
 // with first-person models, even if none are submitted. Lights and shadows skip a camouflaged object.
-// group_counter counts the depth groups in use.
+// group_counter counts the depth groups allocated for overlays.
 // @retail 0x133790
 bool visibility_submit_object(s_bit_vector_pool *query, short list_index, bool only_casts_shadow,
 	long *group_counter, long group_index, bool includes_children)
@@ -74,12 +75,12 @@ bool visibility_submit_object(s_bit_vector_pool *query, short list_index, bool o
 	// How large the object is on the screen: its depth in the view, then its diameter in pixels. One operation in
 	// each statement, so that every product and sum is rounded as in the original.
 	point3f const *sphere_center = &request.bounds_center;
-	real depth_from_y = sphere_center->y * g_render_view_storage.projection.camera.up.k;
-	real view_depth = sphere_center->z * g_render_view_storage.projection.camera.forward.k;
+	real depth_from_y = sphere_center->y * g_render_view_storage.projection.camera.world_y_axis.k;
+	real view_depth = sphere_center->z * g_render_view_storage.projection.camera.world_z_axis.k;
 	view_depth += depth_from_y;
-	real depth_from_x = sphere_center->x * g_render_view_storage.projection.camera.right.k;
+	real depth_from_x = sphere_center->x * g_render_view_storage.projection.camera.world_x_axis.k;
 	view_depth += depth_from_x;
-	view_depth += g_render_view_storage.projection.camera.position.z;
+	view_depth += g_render_view_storage.projection.camera.world_origin.z;
 	if (!(view_depth >= 0.0f))
 		view_depth = 0.0f - view_depth;
 	if (!(view_depth > 0.1f))

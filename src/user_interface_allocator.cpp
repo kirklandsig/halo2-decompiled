@@ -53,14 +53,14 @@ void *__stdcall user_interface_memory_allocate_retry(long size, char const *file
 	return pointer;
 }
 
-// Allocates a block from the user interface's heap, or returns null when there is no room.
+// Allocates a block from the user interface's heap. Frees outgoing screens before retrying. Returns null on failure.
 // @retail 0x1a47fd
 void *__stdcall user_interface_memory_allocate(unsigned int size)
 {
 	return user_interface_memory_allocate_retry(size, NULL, 0);
 }
 
-// Creates a data pool in the user interface's heap.
+// Creates a data pool in the user interface's heap. The caller must activate it before use.
 // @retail 0x1a480d
 s_record_pool *user_interface_data_new(const char *name, long maximum_count, long size)
 {

@@ -1,8 +1,8 @@
 // @flags /O1 /Gr
 /* The screens of the menus that are little more than a list: campaign options, settings, Xbox Live, clan and friend
    options, the pause menu and what it leads to, and the editors of profiles and variants. Each has a function that
-   creates it and puts it into the window that the caller names. The window manager keeps what get_load_proc returns,
-   so that it can open the screen again when the player goes back. */
+   creates it and queues it in the named window. If no window fits, it returns a freed pointer. Menu history keeps
+   what get_load_proc returns so that it can open the screen again when the player goes back. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -355,10 +355,10 @@ c_xbox_live_menu_screen::c_xbox_live_menu_screen(long channel, long window_slot,
 // @retail 0x23115b destructor c_xbox_live_menu_screen
 // @retail 0x2325c5 destructor c_xbox_live_menu_list
 
-/* Set by the choice of the last playlist: the lobby starts its countdown as soon as it opens. */
+/* Choosing the last playlist asks the lobby leader to start the countdown on entry if the party qualifies. */
 bool g_session_lobby_countdown_requested;
 
-// Confirming the download exits the game and starts the content downloader.
+// Confirming the download exits the game and starts the content downloader if the disc has it.
 // @retail 0x230e98
 bool __stdcall xbox_live_menu_download_confirmed(long controller_index)
 {
@@ -743,7 +743,7 @@ screen_load_proc c_mp_change_teams_screen::get_load_proc()
 	return mp_change_teams_screen_load;
 }
 
-// The variant editor groups the current game's settings by category.
+// The variant editor groups the selected variant's settings by category.
 // @retail 0x23764f
 c_ui_screen *__stdcall variant_editing_screen_load(s_screen_parameters *parameters)
 {
@@ -804,8 +804,8 @@ c_profile_edit_menu_screen::c_profile_edit_menu_screen(long channel, long window
 	is_new_profile = false;
 }
 
-/* B or Back ends editing. For a new profile, the controller that closes the editor switches
-   to the profile if already signed in, or signs in with it otherwise. */
+/* B or Back ends editing. On the new profile path, the controller that closes the editor switches
+   to the profile if already signed in, or starts signing in with it otherwise. */
 // @retail 0x2b7abe
 bool c_profile_edit_menu_screen::handle_event(s_widget_event *event)
 {
@@ -1013,7 +1013,7 @@ void c_handicap_settings_screen::on_loaded()
 	c_ui_screen::on_loaded();
 }
 
-/* Both pause screens show another text for players who are on Xbox Live and are not guests. */
+/* Both pause screens show another text when the console is on Xbox Live and the controller is not a guest. */
 // @retail 0x232928
 void c_pause_game_screen::load(void *parameters)
 {

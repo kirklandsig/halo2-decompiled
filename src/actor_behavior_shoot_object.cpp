@@ -56,7 +56,7 @@ bool __stdcall actor_behavior_shoot_obstacle_start(long actor_index, s_slot *slo
 
 // Continues while the obstacle has vitality left and the path planner still calls for shooting it.
 // @retail 0x1be0f0
-short __stdcall actor_behavior_shoot_obstacle_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_shoot_obstacle_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_result_none;
 
@@ -173,7 +173,7 @@ short __stdcall actor_behavior_shoot_blocker_priority(long actor_index)
 
 // Recheck both the blocker's vitality and its AI flags.
 // @retail 0x1be340
-short __stdcall actor_behavior_shoot_blocker_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_shoot_blocker_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_result_none;
 
@@ -193,7 +193,7 @@ s_slot_handler_2 g_actor_behavior_shoot_obstacle =
 		actor_behavior_shoot_obstacle_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_shoot_obstacle_move, slot_proc_nothing, actor_behavior_shoot_obstacle_control
+	actor_behavior_shoot_obstacle_move, slot_proc_nothing, actor_behavior_shoot_obstacle_control
 };
 static c_slot_mask_initializer actor_shoot_obstacle_initialize_mask(
 	g_actor_behavior_shoot_obstacle.head.mask, g_actor_behavior_shoot_obstacle_mask);
@@ -207,7 +207,7 @@ s_slot_handler_2 g_actor_behavior_shoot_blocker =
 		actor_behavior_shoot_blocker_priority, actor_behavior_shoot_blocker_evaluate, slot_start_true, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)slot_start_true, slot_proc_nothing, actor_behavior_shoot_blocker_control
+	slot_start_true, slot_proc_nothing, actor_behavior_shoot_blocker_control
 };
 static c_slot_mask_initializer actor_shoot_blocker_initialize_mask(
 	g_actor_behavior_shoot_blocker.head.mask, g_actor_behavior_shoot_blocker_mask);

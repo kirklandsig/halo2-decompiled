@@ -12,6 +12,7 @@
 
 /* The recording must be shorter than this many bytes. */
 enum { k_voice_mail_capacity = 0x499a };
+enum { k_voice_mail_format = 1 };
 
 struct s_online_message_entry;
 struct s_online_message_block;
@@ -20,10 +21,10 @@ struct s_online_message_block;
    The incoming count does not limit the number copied. */
 void __stdcall online_messages_enumerate(DWORD controller_index, s_online_message_entry *entries, long *count);
 
-/* Matches the sender's user ID. Callers pass an e_selected_player_source as message_kind.
+/* Matches the sender's user ID. Callers pass an e_selected_player_source as mode.
    Friends excludes clan invites, Clan excludes friend requests, and Recent Players and Postgame
    require a game invite. The default excludes both friend requests and clan invites. */
-bool __fastcall online_messages_find_from(const XUID *sender, DWORD controller_index, long message_kind);
+bool __fastcall online_messages_find_from(const XUID *sender, DWORD controller_index, long mode);
 
 /* Tells whether the user has a friend request from the sender among the messages. */
 bool __fastcall online_messages_has_friend_request_from(const XUID *sender, DWORD controller_index);

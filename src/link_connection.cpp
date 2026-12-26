@@ -9,6 +9,7 @@
 #include "link_connection.h"
 #include "network_streams.h"
 #include "network_lifecycle.h"
+#include "session_message_dispatch.h"
 #include <xtl.h>
 #include <string.h>
 #include "out_of_band_packets.h"
@@ -145,8 +146,8 @@ bool link_connection_flags_valid(dword flags)
 	return valid;
 }
 
-/* Only an established connection tells the peer why it closed. One that gives
-   way to a new handshake closes in silence. */
+/* Only an established connection tells the peer why it closed. The replacement
+   close reason suppresses that notice. */
 // @retail 0x88650
 void link_connection_close(s_link_connection *connection, long reason)
 {
@@ -157,7 +158,7 @@ void link_connection_close(s_link_connection *connection, long reason)
 		message.sender_sequence = connection->local_sequence;
 		message.receiver_sequence = connection->remote_sequence;
 		message.reason = reason;
-		network_message_of_band_queue(connection->out_of_band_gateway, (long)&connection->address,
+		network_message_out_of_band_queue(connection->out_of_band_gateway, (long)&connection->address,
 			_network_message_type_connect_closed, sizeof(message), &message);
 	}
 	if (connection->callback)
@@ -294,7 +295,7 @@ void link_connection_update_handshake(s_link_connection *connection)
 
 		message.flags = connection->flags;
 		message.sequence = connection->local_sequence;
-		network_message_of_band_queue(connection->out_of_band_gateway, (long)&connection->address,
+		network_message_out_of_band_queue(connection->out_of_band_gateway, (long)&connection->address,
 			_network_message_type_connect_request, sizeof(message), &message);
 		connection->handshake_next_time = network_time_now() + connection->config->retry_interval;
 	}
@@ -317,7 +318,7 @@ void link_connection_send_acknowledge(s_link_connection *connection, bool first_
 	}
 	else
 	{
-		network_message_of_band_queue(connection->out_of_band_gateway, (long)&connection->address,
+		network_message_out_of_band_queue(connection->out_of_band_gateway, (long)&connection->address,
 			_network_message_type_connect_establish, sizeof(message), &message);
 	}
 }
@@ -376,12 +377,6 @@ public:
 	virtual void message_retired(long sequence, bool delivered)
 	{
 	}
-};
-
-class c_session_message_dispatcher
-{
-public:
-	void dispatch_connection_message(long channel_index, long message_type, long message_size, const void *message);
 };
 
 /* As in bitstream_begin_reading, a leading debug marker sets the error flag.
@@ -584,8 +579,8 @@ void link_connection_update_acknowledgement_stream(s_link_connection *connection
 	}
 }
 
-/* Clients read the packet first. Only accepted in-band packets reset the receive timer
-   and pass complete messages from the message stream to the session. */
+/* Clients read the packet first. Rejection leaves earlier acknowledgements and fragments intact.
+   Only accepted in-band packets reset the receive timer and pass complete messages to the session. */
 // @retail 0x88750
 bool link_connection_read_packet(s_link_connection *connection, s_bitstream *stream, long packet_size, bool out_of_band)
 {
@@ -662,7 +657,7 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 				((c_network_acknowledgement_stream *)network_acknowledgement_stream_get(
 					connection->acknowledgement_stream_index))->mark_received(sequence);
 
-			// Dispatch all messages completed by the accepted fragments.
+			// Dispatch complete messages in order until a gap or decoding error.
 			if (connection->flags & _link_connection_message_stream_flag)
 			{
 				s_network_stream_header *message_stream = network_message_stream_get(connection->message_stream_index);
@@ -692,7 +687,7 @@ static inline long link_next_sequence(c_packet_link *link)
 }
 
 /* Both ends install a route and reset their streams. Only the initiator starts sending requests.
-   Without a free route the connection closes again. */
+   Installing the route can dispose another connection. If installation fails, this connection closes again. */
 // @retail 0x88220
 void link_connection_connect(s_network_address_and_port const *address, s_link_connection *connection, bool initiator)
 {
@@ -896,7 +891,7 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 	long extra_size, const void *extra, long *packet_size, long *stream_size, long *sent_extra_size)
 {
 	long sequence = NONE;
-	bool wrote_data = false;
+	bool client_deferred_data = false;
 	long sent = 0;
 	long bytes = 0;
 	long extra_bytes = 0;
@@ -950,7 +945,7 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 			long bits = reserved[iterator.absolute_index];
 			reserved_bits -= bits;
 			if (iterator.client->write_packet(sequence, stream, bits, reserved_bits))
-				wrote_data = true;
+				client_deferred_data = true;
 			if ((stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position < reserved_bits)
 				goto done;
 		}
@@ -992,7 +987,7 @@ void link_connection_send_packet(bool reliable, s_link_connection *connection, s
 				(c_network_acknowledgement_stream *)network_acknowledgement_stream_get(connection->acknowledgement_stream_index),
 				sequence, sent);
 		if (connection->owner)
-			connection->owner->packet_sent(connection->id, sent, wrote_data);
+			connection->owner->packet_sent(connection->id, sent, client_deferred_data);
 	}
 done:
 	if (packet_size)

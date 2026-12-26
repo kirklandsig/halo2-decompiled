@@ -244,7 +244,7 @@ void c_session_lobby_screen::load(void *parameters)
 	unused1460 = false;
 	c_ui_widget::initialize();
 	focus_first_child(&start_button);
-	if (!(*(byte *)parameters & k_screen_is_return_flag))
+	if (!(((s_screen_parameters const *)parameters)->type & k_screen_is_return_flag))
 	{
 		session_lobby_screen_enter(this);
 	}
@@ -428,7 +428,8 @@ void c_session_lobby_screen::update_tree()
 	{
 		settings_invalid = false;
 	}
-	/* The controls use the signed-in players' mask. The screen itself also accepts new players. */
+	/* The controls use the signed-in players' mask. The screen itself also accepts new players.
+	   Its flags are written as a short to match the original's code. */
 	set_user_flags(player_slots_signed_in_mask());
 	*(short *)&user_flags = NONE;
 	/* Only a custom game with teams allows local players to choose a team. */
@@ -458,7 +459,7 @@ void c_session_lobby_screen::update_tree()
 			players[player_count++] = player_index;
 		}
 	}
-	if (!is_campaign && variant && (*(byte *)&variant->rule_flags & k_variant_teams_flag))
+	if (!is_campaign && variant && (variant->rule_flags & k_variant_teams_flag))
 	{
 		qsort(players, player_count, sizeof(long), session_lobby_player_compare_team);
 	}

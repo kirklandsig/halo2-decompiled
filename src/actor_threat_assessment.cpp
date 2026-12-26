@@ -194,7 +194,7 @@ enum
 #define ASSESSMENT_FIELD(base, type, member) (*(type *)((base) + offsetof(s_actor_view, member)))
 #define WEAPON_RANGE(settings, member) (*(real *)((settings) + offsetof(s_character_weapon_settings, member)))
 
-// Gets the sight point (the head of a unit or creature) and the center of an object, and the location and
+// Gets the sight point (the head of a unit or creature) and the world position of an object, and the location and
 // velocity of its outermost parent.
 // @retail 0x2640c0
 void prop_sample_object_motion(long object_index, s_prop_motion_sample *result)
@@ -221,7 +221,7 @@ void prop_sample_object_motion(long object_index, s_prop_motion_sample *result)
 		result->sight_point = result->position;
 }
 
-// Call out a repeated attacker once, while there are other enemies to choose from.
+// Request a callout for a repeated attacker once, even if the request fails, while there are other enemies.
 // A high threat level or a speaker with no player weight suppresses the line.
 // @retail 0x266540
 void actor_call_out_attacker(long actor_index)
@@ -333,7 +333,7 @@ real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 				range_score = k_firing_range_score;
 		}
 	}
-	// A recent attacker outranks other living targets on awareness alone.
+	// For a non-swarm actor, a recent attacker outranks other living targets on awareness alone.
 	if (state->has_depleted_body)
 		state_score = k_minimum_awareness_score;
 	else if (view && !actor->is_swarm && view->is_recent_attacker)
@@ -405,7 +405,7 @@ short actor_rate_audibility(long actor_index, s_actor_perception_origin const *o
 		vector3d_from_points3d(&origin->sight_point, point, &delta);
 		real range = settings->hearing_range;
 		real distance_squared = length_sq3f(&delta);
-		if (dot3f(&origin->forward, &delta) < 0.0f)
+		if (dot3f(&origin->object_forward, &delta) < 0.0f)
 			range *= k_sound_behind_scale;
 		if (actor->activity_mode == _activity_intermediate)
 			range *= k_intermediate_hearing_scale;
@@ -844,6 +844,7 @@ void actor_change_combat_focus(long prop_ref_index, long actor_index)
 
 // An attacker that just hit the actor takes priority over a visible enemy.
 // Remembered enemies lose urgency as the search for them progresses.
+// A noticed, living enemy requires a tracking record.
 // @retail 0x267180
 short prop_update_threat_level(s_prop_datum *node)
 {
@@ -1088,7 +1089,7 @@ done:
 
 // Gives the direction in which the unit behind a prop fires, and whether it does or may do so soon. A
 // player does after a shot in the last 2.5 seconds or while aiming within 60 degrees of an enemy that the
-// actor perceives or remembers. Swarms never do.
+// actor perceives or remembers. Swarms never do. A player can supply a direction even on false.
 // @retail 0x267840
 bool prop_get_firing_direction(long actor_index, long prop_ref_index, vector3f *direction)
 {
@@ -1498,7 +1499,7 @@ void prop_ref_tick_timers(s_prop_datum *node)
 	}
 }
 
-// Returns the first pending region response on a destroyed object and optionally its remaining ticks.
+// Checks for a pending region response on a destroyed object and optionally gives the first one's remaining ticks.
 // @retail 0x2651e0
 bool object_has_pending_region_damage(long object_index, short *remaining_ticks_out)
 {
@@ -1507,8 +1508,8 @@ bool object_has_pending_region_damage(long object_index, short *remaining_ticks_
 	short remaining_ticks = NONE;
 	if (TEST_FIELD_BIT(object->body_depleted))
 	{
-		long count = (dword)(long)object->region_flags_size / sizeof(s_object_region_state);
-		s_object_region_state *responses = (s_object_region_state *)((byte *)object + object->region_flags_offset);
+		long count = (dword)(long)object->region_states_size / sizeof(s_object_region_state);
+		s_object_region_state *responses = (s_object_region_state *)((byte *)object + object->region_states_offset);
 		remaining_ticks = k_maximum_prop_ticks;
 		for (short i = 0; i < count; i++)
 		{
@@ -1951,6 +1952,7 @@ bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_
 // The pragma keeps the origin lookup and tracking update out of line to match the original's code.
 #pragma inline_depth(0)
 // Updates one prop at once, as perceived from the place that suits its last known position.
+// A sleeping actor does nothing.
 // @retail 0x264210
 void actor_force_prop_update(long actor_index, long prop_ref_index)
 {

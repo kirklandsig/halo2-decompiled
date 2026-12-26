@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Draws a frame of the game: sets up a view for each local player and one for the interface, draws them and
-   shows the finished picture. Without a running game only the interface is drawn. */
+/* Draws a frame of the game: sets up the player views and one for the interface, draws them and
+   shows the finished picture. Without a running game the interface can appear over a movie. */
 
 #include "base_definitions.h"
 #include "globals.h"

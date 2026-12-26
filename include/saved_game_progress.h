@@ -26,7 +26,7 @@ struct s_storage_request
 	bool succeeded;
 	byte unknown03;
 	/* e_saved_game_error */
-	long result;
+	long error;
 	/* The rest of s_saved_game_file_task holds a path or copy record, followed by progress. */
 	byte task_data[sizeof(s_saved_game_file_task) - offsetof(s_saved_game_file_task, path)];
 	char controller;  /* set when showing progress for a single request */

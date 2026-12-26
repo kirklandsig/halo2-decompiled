@@ -71,7 +71,7 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 			s_object_common_datum const *unit =
 				(s_object_common_datum const *)((byte const *)OBJECT_DATUM_AT(player->unit_index));
 
-			/* The unit itself: vitality, aim, grenades, zoom and equipment. */
+			/* The unit itself: vitality, aim, grenades, zoom and camouflage. */
 			s_unit_weapon_hands hands;
 			bool hide_personal_weapons = false;
 			unit_describe_held_weapons(player->unit_index, &hands);

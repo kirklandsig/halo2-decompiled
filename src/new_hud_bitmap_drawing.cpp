@@ -37,7 +37,7 @@ enum
 	k_alternate_style_shield_second_color = 0x9c46c1
 };
 
-/* An image with k_hud_bitmap_extend_flag grows by this many of its widths and heights. */
+/* An image with k_hud_bitmap_extend_flag grows by this many of its widths and heights, except for shields and zones. */
 #define k_extended_image_count 10.0f
 
 PRIVATE __forceinline real new_hud_clamp_shield_fraction(real fraction)
@@ -49,11 +49,9 @@ PRIVATE __forceinline real new_hud_clamp_shield_fraction(real fraction)
 // Draws a bitmap widget: places the image's pivot at the anchor, moved by the offset for the layout size,
 // applies the widget's functions and gives the shader the colors that the widget selects from the status.
 // @retail 0x22aff1
-void new_hud_draw_bitmap_widget(long local_player_index, byte const *status_data, byte const *widget_data,
-	real const *widget_inputs)
+void new_hud_draw_bitmap_widget(long local_player_index, s_hud_player_status const *status,
+	s_new_hud_bitmap_widget const *widget, color4f const *widget_inputs)
 {
-	s_hud_player_status const *status = (s_hud_player_status const *)status_data;
-	s_new_hud_bitmap_widget const *widget = (s_new_hud_bitmap_widget const *)widget_data;
 	long layout_size = new_hud_get_layout_size(widget->anchor);
 	if (widget->shader_index != NONE && widget->bitmap_tag != NONE)
 	{
@@ -80,27 +78,24 @@ void new_hud_draw_bitmap_widget(long local_player_index, byte const *status_data
 			{
 			case _hud_layout_full_screen:
 				origin.x += widget->full_x;
-				origin.y += *(short const *)(widget_data + offsetof(s_new_hud_bitmap_widget, full_y));
-				pivot.x =
-					coordinates.x0 + (coordinates.x1 - coordinates.x0) * *(real const *)(widget_data + offsetof(s_new_hud_bitmap_widget, full_pivot.x));
+				origin.y += widget->full_y;
+				pivot.x = coordinates.x0 + (coordinates.x1 - coordinates.x0) * widget->full_pivot.x;
 				pivot.y = coordinates.y0 + (coordinates.y1 - coordinates.y0) * widget->full_pivot.y;
 				break;
 			case _hud_layout_half_screen:
 				origin.x += widget->half_x;
-				origin.y += *(short const *)(widget_data + offsetof(s_new_hud_bitmap_widget, half_y));
-				pivot.x =
-					coordinates.x0 + (coordinates.x1 - coordinates.x0) * *(real const *)(widget_data + offsetof(s_new_hud_bitmap_widget, half_pivot.x));
+				origin.y += widget->half_y;
+				pivot.x = coordinates.x0 + (coordinates.x1 - coordinates.x0) * widget->half_pivot.x;
 				pivot.y = coordinates.y0 + (coordinates.y1 - coordinates.y0) * widget->half_pivot.y;
 				break;
 			case _hud_layout_quarter_screen:
 				origin.x += widget->quarter_x;
-				origin.y += *(short const *)(widget_data + offsetof(s_new_hud_bitmap_widget, quarter_y));
-				pivot.x =
-					coordinates.x0 + (coordinates.x1 - coordinates.x0) * *(real const *)(widget_data + offsetof(s_new_hud_bitmap_widget, quarter_pivot.x));
+				origin.y += widget->quarter_y;
+				pivot.x = coordinates.x0 + (coordinates.x1 - coordinates.x0) * widget->quarter_pivot.x;
 				pivot.y = coordinates.y0 + (coordinates.y1 - coordinates.y0) * widget->quarter_pivot.y;
 				break;
 			}
-			g_interface_draw_inputs.packed_widget_inputs = *(color4f const *)widget_inputs;
+			g_interface_draw_inputs.packed_widget_inputs = *widget_inputs;
 			new_hud_apply_widget_transform(&widget->transform, &origin, &horizontal_axis, &vertical_axis);
 
 			/* The four corners, in whole pixels from the pivot. */
@@ -209,11 +204,11 @@ void new_hud_draw_bitmap_widget(long local_player_index, byte const *status_data
 				}
 				break;
 			}
-			/* Each zone in the centered row uses its own color and progress as opacity. */
+			/* Each zone in the centered row gives the shader its own color and progress. */
 			case _hud_color_zones:
 			{
 				drawn = true;
-				long zone_count = *(long const *)(status_data + offsetof(s_hud_player_status, zone_count));
+				long zone_count = status->zone_count;
 				if (zone_count > 0)
 				{
 					real repeat_span = (real)(zone_count - 1);

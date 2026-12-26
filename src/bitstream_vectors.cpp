@@ -65,7 +65,7 @@ static __forceinline real normalize_decoded_direction(vector3f *direction)
 	return 0.f;
 }
 
-// Writes one bit if there is room, and moves the position on in any case.
+// Sets the bit for true if there is room. False leaves it alone. Moves the position on in any case.
 // @retail 0x194830
 void bitstream_write_flag(s_bitstream *stream, bool value)
 {

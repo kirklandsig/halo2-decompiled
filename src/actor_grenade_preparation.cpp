@@ -12,7 +12,7 @@
 #include "ai_projectile_clearance.h"
 #include "vocalization_selection.h"
 
-// The throw starts at the actor's head and the collision test covers the first 90 percent of flight.
+// The planned trajectory starts at the actor's head and the collision test covers the first 90 percent of flight.
 // On success the actor keeps the target, launch direction and speed for the attempt.
 // @retail 0x1ffa30
 bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_point, long actor_index, long prop_ref_index,

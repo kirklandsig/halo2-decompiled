@@ -60,7 +60,7 @@ struct s_impact_component_iterator
 	s_record_pool_iterator iterator;
 };
 
-// Clears the impact and component pools, creates the listeners and world, and adds the level and objects.
+// Creates the listeners, clears the impact and component pools, creates the world and adds the level and objects.
 // Allocation starts in the startup buffer and switches to the runtime pools after world creation unless
 // g_havok_memory_mode_locked is set.
 // @retail 0x1c2690

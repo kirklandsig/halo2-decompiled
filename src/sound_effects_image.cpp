@@ -34,10 +34,9 @@ enum
 
 enum
 {
-	_image_effect_11 = 0xb,
-	_image_effect_12 = 0xc,
-	_image_effect_13 = 0xd,
-	_image_effect_14 = 0xe
+	_image_effect_12 = k_first_voice_image_effect + 1,
+	_image_effect_13,
+	_image_effect_14
 };
 
 enum
@@ -56,12 +55,11 @@ struct s_effect_mixbin
 	long input_index;
 };
 
-// The four entries after effect 1 start at the voice engine's first effect (k_first_voice_image_effect in
-// network_voice.cpp). Only effect 1 gets a voice, though the driver checks the second input of all five.
+// Only effect 1 gets a voice. The driver also checks the second input of all four voice engine effects.
 const s_effect_mixbin g_sound_effect_input_mixbin_table[] =
 {
 	{ _image_effect_1, k_effect_voice_input },
-	{ _image_effect_11, k_effect_voice_input },
+	{ k_first_voice_image_effect, k_effect_voice_input },
 	{ _image_effect_12, k_effect_voice_input },
 	{ _image_effect_13, k_effect_voice_input },
 	{ _image_effect_14, k_effect_voice_input },
@@ -153,7 +151,7 @@ long sound_effect_get_mixbin(long string_handle)
 	return result;
 }
 
-// Gets the mask of the processor effects that a named sound effect uses, bit n for effect n. speaker_index selects the whole
+// Gets the mask of the processor effects that a named sound effect uses, bit n for effect n. NONE selects the whole
 // component. Only _sound_effect_component_speakers accepts a single speaker (e_sound_speaker, excluding the center).
 // @retail 0x191660
 dword sound_effect_get_dsp_mask(long string_handle, long speaker_index)
@@ -275,7 +273,7 @@ void sound_effects_reload_image(void)
 }
 
 // Loads the effects image into the sound processor and saves the settings of its four speaker effects. The
-// allocation and its padding count toward the game state checksum. False when the image cannot be loaded.
+// allocation and its padding count toward the game state checksum. A failed download returns false but keeps the allocation.
 // @retail 0x191300
 bool sound_effects_load_image(LPDIRECTSOUND direct_sound)
 {

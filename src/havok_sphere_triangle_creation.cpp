@@ -8,13 +8,13 @@
 #include "havok_sphere_triangle_creation.h"
 
 // @retail 0x2f0e70
-c_havok_sphere_triangle_agent *__cdecl havok_sphere_triangle_agent_create(s_havok_transform_agent_side const *sphere_body, s_havok_sphere_query_triangle const **triangle_body, s_havok_transform_factory_table **dispatcher, long contact_owner)
+c_havok_sphere_triangle_agent *__cdecl havok_sphere_triangle_agent_create(s_havok_transform_agent_side const *sphere_body, s_havok_sphere_query_triangle const **triangle_body, s_havok_transform_factory_table **collision_input, long contact_owner)
 {
 	return new c_havok_sphere_triangle_agent(triangle_body, contact_owner);
 }
 
 // @retail 0x2f0ef0
-c_havok_triangle_sphere_agent *__cdecl havok_triangle_sphere_agent_create(s_havok_sphere_query_triangle const **triangle_body, c_havok_transform_type_view **sphere_body, s_havok_transform_factory_table **dispatcher, long contact_owner)
+c_havok_triangle_sphere_agent *__cdecl havok_triangle_sphere_agent_create(s_havok_sphere_query_triangle const **triangle_body, c_havok_transform_type_view **sphere_body, s_havok_transform_factory_table **collision_input, long contact_owner)
 {
 	return new c_havok_triangle_sphere_agent(triangle_body, contact_owner);
 }

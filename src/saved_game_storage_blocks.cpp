@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* The interface reports save sizes and free space in 16 KB blocks on the saved game drive. */
+/* The interface reports save sizes and checks free space in 16 KB blocks on the saved game drive. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"

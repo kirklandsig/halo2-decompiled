@@ -10,6 +10,7 @@
 #include "filter_kernel_storage.h"
 #include "render_globals_definition.h"
 #include "render_targets.h"
+#include "render_frame_views.h"
 #include "depth_parameters_storage.h"
 #include "geometry_cache.h"
 #include <string.h>
@@ -56,8 +57,6 @@ enum
 	_clip_bound_right = 1,
 	_clip_bound_bottom = 2,
 	_clip_bound_top = 3,
-
-	_split_screen_layout_standard = 1,
 
 	k_view_double_aspect_percent = 200,
 	k_view_half_aspect_percent = 50,
@@ -115,7 +114,7 @@ enum
 typedef void (__stdcall *masked_list_proc)(long light_index, short mask);
 void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc proc);
 
-// Adds the lens flares of the visible lights and of the sky to the view, if world effects are on.
+// Adds the lens flares of the visible lights and of the sky to the view, if lens flares are on.
 // @retail 0x2c340
 void lens_flares_submit_for_view(bool enabled)
 {
@@ -139,12 +138,6 @@ struct s_view_camera_fields : s_camera_storage
 
 CHECK_SIZE(s_camera_placement, sizeof(s_view_setup));
 CHECK_SIZE(s_view_camera_fields, sizeof(s_camera_storage));
-
-/* Width counts columns and height counts rows in the split screen grid. */
-struct s_view_grid_size
-{
-	short width, height;
-};
 
 real g_view_default_horizontal_fov;
 // Copied when the program starts.
@@ -205,9 +198,10 @@ bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *c
 // Builds a camera from a placement, defaulting to the origin if none is supplied. cell_extent gives the
 // cells covered and grid_size the grid size. Scales the supplied vertical angle and field of view ratio
 // by 0.5 for twice the screen aspect ratio, 0.8 for half or 0.785 otherwise.
+// Clears the crop but leaves the offset settings alone.
 // @retail 0x2f800
 void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement const *source,
-	s_view_grid_size const *cell_extent, s_view_grid_size const *grid_size)
+	s_view_grid_point const *cell_extent, s_view_grid_point const *grid_size)
 {
 	// Keep the grid pointer in its argument slot for the original compiler.
 	(void)&grid_size;
@@ -221,7 +215,7 @@ void view_camera_from_placement(s_view_camera_fields *view, s_camera_placement c
 		real factor = k_view_default_fov_scale;
 		if (cell_extent && grid_size)
 		{
-			long ratio = cell_extent->width * grid_size->height * k_view_aspect_percent_scale / (cell_extent->height * grid_size->width);
+			long ratio = cell_extent->x * grid_size->y * k_view_aspect_percent_scale / (cell_extent->y * grid_size->x);
 			if (ratio == k_view_double_aspect_percent)
 				factor = k_view_wide_split_fov_scale;
 			else if (ratio == k_view_half_aspect_percent)
@@ -439,20 +433,14 @@ long points_are_within_distance(point3f const *first_point, point3f const *secon
 	return 0;
 }
 
-struct s_grid_pair
-{
-	short x;
-	short y;
-};
-
-// Finds the smallest grid of columns (x) and rows (y) that holds a number of views. The standard split layout
+// Finds a grid of columns (x) and rows (y) that holds a number of views. The standard split layout
 // puts two views one above the other, and the other layouts put them side by side.
 // @retail 0x2f600
-void split_screen_choose_grid(long view_count, long layout, s_grid_pair *grid)
+void split_screen_choose_grid(long view_count, long layout, s_view_grid_point *grid)
 {
 	long columns = 1;
 	long rows = 1;
-	bool narrow = layout == _split_screen_layout_standard;
+	bool narrow = layout == _split_screen_rows;
 	while (columns * rows < view_count)
 	{
 		bool add_column;
@@ -475,8 +463,8 @@ void split_screen_choose_grid(long view_count, long layout, s_grid_pair *grid)
 // Finds the grid cell of a view and the number of cells it covers. If a cell is left over, the first view
 // covers two: next to each other in the standard split layout, one above the other in the other layouts.
 // @retail 0x2f640
-void split_screen_place_view(long view_index, s_grid_pair const *dimensions, s_grid_pair *extent,
-	long view_count, long layout, s_grid_pair *cell)
+void split_screen_place_view(long view_index, s_view_grid_point const *dimensions, s_view_grid_point *extent,
+	long view_count, long layout, s_view_grid_point *cell)
 {
 	extent->x = extent->y = 1;
 	long width = dimensions->x;
@@ -484,7 +472,7 @@ void split_screen_place_view(long view_index, s_grid_pair const *dimensions, s_g
 	long offset = 0;
 	if (view_count < area)
 	{
-		if (layout == _split_screen_layout_standard)
+		if (layout == _split_screen_rows)
 		{
 			if (!view_index)
 				extent->x = 2;
@@ -604,7 +592,7 @@ CHECK_OFFSET(s_visible_cluster_collection, clusters, 0xa6e);
 
 // Requests resources for clusters visible from the given camera. Insetting safe_area by 48
 // pixels on each edge expands the search beyond the 640 by 480 viewport. The search temporarily closes
-// the physics scratch pool if it occupies the shared visibility buffer.
+// the physics scratch pool if it occupies the shared visibility buffer. This also releases any physical overflow pool.
 // @retail 0x3f660
 void camera_request_visible_resources(transform4x3f const *matrix)
 {
@@ -1003,7 +991,7 @@ void layered_fog_update(void)
 		state->points[index].x -= (dy * sine * g_filter_kernel_storage.aspect + dx * cosine) * definition->motion_scale * radius * 0.5f;
 		state->points[index].y -= (dy * cosine * g_filter_kernel_storage.aspect - dx * sine) * definition->motion_scale * radius * 0.5f;
 
-		// An animated sheet blends all three channels. A still sheet uses only the middle one.
+		// An animated sheet blends all three channels. Zero frame duration selects only the middle one.
 		if (definition->frame_duration != 0.0f)
 		{
 			real frame_fraction = FOG_SHEET(index).fraction;
@@ -1069,6 +1057,7 @@ static inline void transform_point(transform4x3f const *matrix, point3f const *p
 // Moves particles in a box ahead of the camera and wraps them at its edges. Particles inside the camera
 // exclusion radius or a nearby exclusion volume go out of use. New particles start around the camera
 // at age zero and become visible once their age is positive.
+// Returns true even when the particle block is unavailable.
 // state and definition are cast at each use: with typed locals the original compiler makes other code.
 // @retail 0x38450
 bool __stdcall weather_particles_update(byte *state, byte const *definition, real portal_distance)
@@ -1077,7 +1066,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 	real fade = 1.0f;
 	point3f camera = g_frame_storage.camera.position;
 	long nearby_count = 0;
-	// A positive portal distance fades nearby points that stayed inside the box.
+	// A positive portal distance fades nearby points that are not marked as wrapped.
 	if (portal_distance > 0.0f)
 	{
 		if (((s_weather_definition const *)definition)->fade_distance > 0.0f)
@@ -1233,7 +1222,7 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 					}
 					local.z *= extent.depth;
 
-					// Fade nearby points only when they stayed in the box. Lines use their endpoint alphas.
+					// Fade nearby points only when wrapped is false. Lines use their endpoint alphas.
 					if (!wrapped)
 					{
 						if (((s_weather_particle_volume *)state)->type != _weather_particle_line)
@@ -1316,7 +1305,8 @@ static __forceinline dword weather_render_float_bits(real value)
 }
 
 /* Draws the weather particles of the current view as points with a bitmap or, for type 2, as lines. A line
-   runs from a place back along the particle's path to the particle, with an opacity for each end. */
+   runs from a place back along the particle's path to the particle, with an opacity for each end.
+   Returns true even when the particle block is unavailable. */
 // @retail 0x391f0
 bool __stdcall weather_particles_render(void *state_address)
 {
@@ -1401,7 +1391,7 @@ bool __stdcall weather_particles_render(void *state_address)
 			}
 		}
 
-		// Restore the point and blend states for the next draw.
+		// Turn off point sprites, point scaling, alpha blending and alpha testing for the next draw.
 		D3DDevice_End();
 		D3DDevice_SetRenderState(D3DRS_POINTSPRITEENABLE, FALSE);
 		D3DDevice_SetRenderState(D3DRS_POINTSCALEENABLE, FALSE);

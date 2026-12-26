@@ -36,10 +36,10 @@ static inline real normalize2d(vector2f *axis)
 // @retail 0xde080
 void biped_camera_get_horizontal_axes(vector3f const *forward, vector3f const *up, vector2f *forward2d, vector2f *left2d)
 {
-	*forward2d = *(vector2f const *)forward;
+	forward2d->xy = forward->xy;
 	if (normalize2d(forward2d) == 0.0f)
 	{
-		*forward2d = *(vector2f const *)up;
+		forward2d->xy = up->xy;
 		if (forward->k > 0.0f)
 		{
 			forward2d->i = -forward2d->i;
@@ -53,7 +53,7 @@ void biped_camera_get_horizontal_axes(vector3f const *forward, vector3f const *u
 }
 
 // Downward pitch in radians controls the blend toward the saved camera offset.
-// The exclusion distance sets the minimum forward component in the root's horizontal frame.
+// The exclusion distance sets the target's minimum forward component along the horizontal aim.
 // @retail 0xdf380
 void biped_camera_apply_pitch_offset(long unit_index, point3f *position, vector3f *forward, vector3f *up)
 {
@@ -91,7 +91,7 @@ void biped_camera_apply_pitch_offset(long unit_index, point3f *position, vector3
 			point3f target;
 			vector3f delta;
 
-			// Measure the eye in the same horizontal frame as biped_camera_update_offset.
+			// Measure the eye from the root along the horizontal axes of the view.
 			biped_camera_get_horizontal_axes(forward, up, &forward2d, &left2d);
 			origin = &object_node_matrix(object_get(unit_index), 0)->position;
 			offset.i = position->x - origin->x;

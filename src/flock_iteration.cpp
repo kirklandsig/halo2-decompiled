@@ -25,7 +25,8 @@ __forceinline byte *flock_update_iterator_next(s_flock_update_iterator *walk)
 	return next_flock;
 }
 
-// Update each flock once per AI tick. If the AI is inactive, the walk ends before reading the iterator.
+// Update each flock once per enabled AI tick outside distributed clients.
+// If the AI is inactive, the walk ends before reading the iterator.
 // @retail 0x293830
 void flock_update_all()
 {

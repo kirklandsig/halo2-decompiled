@@ -38,7 +38,7 @@ void __stdcall biped_mark_airborne(long object_index)
 	s_biped_record *biped = (s_biped_record *)OBJECT_DATUM_AT(object_index);
 
 	biped->biped_flags |= k_biped_airborne_flag;
-	*(byte *)&biped->airborne_ticks = (byte)real_to_long(g_game_time_globals->ticks_per_second * k_airborne_delay_seconds);
+	biped->airborne_ticks = (signed char)real_to_long(g_game_time_globals->ticks_per_second * k_airborne_delay_seconds);
 	object_set_physics_at_rest(object_index, false);
 }
 

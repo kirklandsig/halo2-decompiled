@@ -104,6 +104,13 @@ struct s_placement_instance
 
 CHECK_SIZE(s_placement_instance, 24);
 
+/* A visible leaf cell and its center in world space. */
+struct s_octree_output
+{
+	long node;
+	point3f center;
+};
+
 /* The BSP stores batches in an octree centered on center. Each leaf cell is eight units wide. */
 struct s_placement_table_view
 {

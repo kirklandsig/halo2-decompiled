@@ -68,7 +68,7 @@ plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane)
 s_cluster_marks_storage g_cluster_marks_storage;
 
 /* The sphere must cross the portal plane and overlap the portal's bounding sphere. Dropping the
-   dominant axis of the plane normal gives a 2D edge test with the cross-section radius as a margin.
+   dominant axis of the loaded BSP's plane normal gives a 2D edge test with the cross-section radius as a margin.
    This can accept near misses at corners. The number of vertices is not checked against the limit. */
 // @retail 0x14a370
 bool cluster_portal_touches_sphere(s_structure_bsp_tag const *bsp, point3f const *point, short portal_index, real radius)
@@ -114,8 +114,8 @@ bool cluster_portal_touches_sphere(s_structure_bsp_tag const *bsp, point3f const
 	return false;
 }
 
-// Lists the clusters whose bits are set and returns how many were written. count gets the number of all set
-// bits, including those that did not fit.
+// Lists the clusters whose bits are set and returns how many were written. count gets the number of marked
+// clusters, including those that did not fit. Bits beyond the last cluster are ignored.
 // @retail 0x14a550
 short structure_clusters_from_bit_vector(dword const *bits, short *count, short maximum_count, short *clusters)
 {
@@ -255,27 +255,11 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 	return cluster_count;
 }
 
-/* The distance test treats the portal as a disk around its center. */
-struct s_bsp3d_disk
-{
-	short back_cluster_index;
-	short front_cluster_index;
-	long plane_index;
-	point3f center;
-	real radius;
-};
-
-struct s_structure_bsp_planes_view
-{
-	byte unknown00[offsetof(s_structure_bsp_tag, bsp)];
-	s_bsp3d *bsp;
-};
-
 /* Returns the distance to the portal disk: the distance from the plane when projected inside the
    disk, or the distance to the rim outside it. The parts of the dot product are added one by one
    to match the original's code. */
 // @retail 0x14b240
-real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point)
+real structure_portal_distance_to_point(s_structure_bsp_tag const *owner, s_structure_portal const *disk, point3f const *point)
 {
 	s_bsp3d_plane const *plane = &owner->bsp->planes[disk->plane_index];
 	vector3f offset;

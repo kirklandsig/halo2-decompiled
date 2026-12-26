@@ -112,7 +112,7 @@ struct s_path_search_state
 	s_path_source source;
 	union
 	{
-		long flags;
+		long avoidance_cache_address;
 		/* the obstacles and searches kept between calls, or NULL (avoidance_build_path_steps) */
 		struct s_avoidance_cache *cache;
 	};
@@ -128,7 +128,9 @@ struct s_path_search_state
 	short node_count;
 	byte first_node_prefix[0xf0 - 0xb0];
 	s_path_node_heap_view nodes[k_path_search_maximum_nodes - 1];
-	byte unknown_pad[4];
+	/* The shifted view ends here. As in the original, nodes[1023].heap_index reaches this short. */
+	short last_node_heap_index;
+	short unknown110ae;
 	short heap_count;
 	path_heap_entry heap[k_path_search_maximum_nodes];
 	byte heap_tail_and_hash[0x140b8 - 0x120b2];
@@ -153,9 +155,9 @@ static inline void path_source_initialize(s_path_source *source, real radius,
 }
 
 /* Reset the search. NULL location excludes no links and NULL settings allow ordinary edges only.
-   The flags word also carries the avoidance cache address, or zero for no cache. */
+   Pass zero for no avoidance cache. */
 void path_search_initialize(s_path_search_state *state, s_path_location const *location,
-	s_path_settings const *settings, s_path_source const *source, long flags);
+	s_path_settings const *settings, s_path_source const *source, long avoidance_cache_address);
 
 /* Set the start point and the index of its sector. */
 void __fastcall path_source_assign_origin(

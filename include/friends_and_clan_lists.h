@@ -71,7 +71,7 @@ struct s_friend_clan_id
 
 /* Both lists end with an empty entry whose ID is zero. The menu shows the gamertag and may add a clan
    name or rank. status_flags combines the flags from online_friend_state_get_flags and online presence
-   (e_friend_flag_bit). The Y menu reads just the account ID through s_friend_list_entry. */
+   (e_friend_flag_bit). */
 struct s_friend
 {
 	byte salt[2];

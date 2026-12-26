@@ -11,15 +11,18 @@
 #include "placement_identifier.h"
 #include "layout_checks.h"
 
-/* A grenade placed in a hand can start outside the map's clusters. */
 enum
 {
-	k_placement_allow_no_cluster = 4,
+	k_placement_prevent_inactive_deletion = 2,
+	k_placement_allow_no_cluster = 4,  /* A grenade placed in a hand can start outside the map's clusters. */
+	k_placement_skip_adjustment = 0x10,
+	_placement_was_carried_bit = 5,
 	k_placement_origin_and_type_bytes =
 		offsetof(s_placement_identifier, source) - offsetof(s_placement_identifier, origin_bsp)
 };
 
-/* Callers fill in the placement after object_placement_set_defaults and pass it to object_new_from_placement. */
+/* Callers fill in the placement after object_placement_set_defaults and pass it to object_new_from_placement.
+   Damage uses s_damage_object_creation to copy the cluster and BSP together when a piece breaks off. */
 struct s_object_placement_data
 {
 	long tag_index;  /* object definition, NONE cancels placement */

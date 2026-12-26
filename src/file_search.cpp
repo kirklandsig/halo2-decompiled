@@ -202,6 +202,7 @@ done:
 }
 
 // Adds a file or directory name to the end of a path, with a backslash between if the path needs one.
+// Allow 256 characters and leave room for the backslash.
 // @retail 0x137320
 void file_path_append_name(char *path, const char *name)
 {
@@ -221,6 +222,7 @@ void file_path_append_name(char *path, const char *name)
 }
 
 // Adds an extension to the end of a path, with a dot between.
+// Allow 256 characters and leave room for the dot.
 // @retail 0x137370
 void file_path_append_extension(char *path, const char *extension)
 {
@@ -251,7 +253,7 @@ void file_path_string_cut_last_part(char *path)
 	path[index] = 0;
 }
 
-// All four results point into path. Scan backwards without testing path[0].
+// Splits path in place. All four results point into path. Scan backwards without testing path[0].
 // For d:\maps\level.map, directory is d:\maps and directory_name is maps.
 // For a directory, name and extension both point to the terminating zero.
 // @retail 0x137400
@@ -301,6 +303,7 @@ void file_path_string_separate_parts(char *path, char **name, char **extension, 
 char g_file_path_default_drive_root[] = "d:\\";
 
 // Prepends the disc root unless the path starts with a drive letter, a colon and a backslash.
+// dest must be a separate buffer of 256 characters.
 // @retail 0x1374c0
 void file_path_make_absolute(const char *path, char *dest)
 {

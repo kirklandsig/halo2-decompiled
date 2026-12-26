@@ -33,6 +33,7 @@ struct s_fog_value_range
 	long size;
 };
 
+// The range table selects one real at a time by its byte offset, including each channel of a color.
 #define FOG_COMPONENT(entry, offset) (*(real *)((byte *)(entry) + (offset)))
 #define FOG_VALUE(field) {offsetof(s_fog_entry, field), sizeof(((s_fog_entry *)0)->field)}
 

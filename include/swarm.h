@@ -32,7 +32,7 @@ struct s_swarm_spawn_slot
 	real minimum_launch_speed;       /* both speeds in world units per second */
 	real maximum_launch_speed;
 	long swarm_handle;               /* NONE once the swarm is deleted */
-	short event_delay_ticks;         /* active duration of the effect event, zero or less for a free slot */
+	short event_duration_ticks;      /* zero or less for a free slot */
 	short spawn_interval_ticks;      /* random interval of 0.1 to 0.5 seconds converted to ticks */
 };
 CHECK_OFFSET(s_swarm_spawn_slot, transform, 0x8);
@@ -117,7 +117,7 @@ struct s_object_ai_data
 	point3f pending_velocity;         /* launch velocity in world units per second, consumed once */
 	short wander_duration;           /* blend length in ticks, NONE to start a new direction */
 	short wander_elapsed;            /* ticks into the blend */
-	byte wander_current[0x74 - 0x68]; /* current direction in s_ai_wander_state */
+	vector3f wander_current;         /* current direction in s_ai_wander_state */
 	point3f wander_previous;
 	vector3f forward;
 	vector3f up;
@@ -135,7 +135,9 @@ CHECK_OFFSET(s_object_ai_data, order.direction, 0x34);
 CHECK_OFFSET(s_object_ai_data, wander_duration, 0x64);
 CHECK_OFFSET(s_object_ai_data, goal_prop_ref, 0x50);
 CHECK_OFFSET(s_object_ai_data, pending_velocity, 0x58);
+CHECK_OFFSET(s_object_ai_data, wander_current, 0x68);
 CHECK_OFFSET(s_object_ai_data, forward, 0x80);
+CHECK_OFFSET(s_object_ai_data, up, 0x8c);
 CHECK_SIZE(s_object_ai_data, 0xb0);
 
 /* The swarm reads attachment and damage from the object and sends its movement to the creature. */

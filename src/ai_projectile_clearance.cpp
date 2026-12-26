@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Tells the AI whether a grenade it wants to throw would fly freely to its target.
+// Tells the AI whether a grenade it wants to throw would fly freely through the first 90% of its flight.
 #include "collision_flags.h"
 #include "base_definitions.h"
 #include "real_math_types.h"

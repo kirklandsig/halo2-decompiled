@@ -73,7 +73,7 @@ static inline HANDLE cache_file_handle(long type)
 }
 
 // Queues a read from the cache file that the top two bits of the location name. category is an
-// e_async_task_purpose, and the result is the number of the task.
+// e_async_task_purpose, and the result is the number of the task. A short read also sets done.
 // @retail 0x213760
 long cache_file_queue_location_read(dword location, long size, void *buffer, dword *bytes_read, bool *done,
 	long category, long priority)
@@ -145,7 +145,7 @@ PRIVATE inline void cache_header_initialize_strings(s_cache_header *header)
 
 /* Opens the cache files of all slots and deletes those of slots that the game does not have. The first size
    mismatch also deletes all later slots before resizing begins. Invalid maps lose their in-memory headers. The
-   campaign shared map must have the identifier of the one on the disc. */
+   campaign shared map must have the identifier of its source file. */
 // @retail 0x213970
 void cache_files_open_slots(void)
 {
@@ -211,8 +211,7 @@ void cache_files_open_slots(void)
 						map_valid = cache_file_read_map_header(
 							(char const *)file + CACHE_FILE_HEADER_OFFSET(s_cache_header, map_file_path), &header);
 						if (map_valid)
-							map_valid = *(long *)((byte *)file + CACHE_FILE_HEADER_OFFSET(s_cache_header, map_value)) ==
-								*(long *)((byte *)&header + offsetof(s_cache_header, map_value));
+							map_valid = ((s_cache_header const *)file->header)->map_value == header.map_value;
 						/* This is never true, because only the campaign shared map gets here. The test would compare the
 						   times of the maps that this map depends on with those that its header names. */
 						if (map_valid && index != _cache_file_slot_shared && index != _cache_file_slot_campaign_shared)

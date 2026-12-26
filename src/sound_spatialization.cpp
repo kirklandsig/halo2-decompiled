@@ -15,7 +15,7 @@
 #include "player_datum.h"
 #include "local_cameras.h"
 
-// In first-person and follow views, sounds from the local unit or any object attached
+// In first-person and follow views, world sounds from the local unit or any object attached
 // above or below it lose spatial positioning. The optional output identifies the first matching player.
 // @retail 0x18d4f0
 void sound_adjust_local_player_spatialization(long object_index, char *spatialization, long *local_player_index)
@@ -66,8 +66,7 @@ char sound_get_object_spatialization_mode(long tag_index, char spatialization, l
 	return result;
 }
 
-// This walk keeps its pointer eight bytes before each s_local_camera.
-// Keep that base for the original compiler.
+// This walk starts eight bytes before each s_local_camera to match the original's code.
 struct s_listener_range_view
 {
 	byte unknown00[0xe];

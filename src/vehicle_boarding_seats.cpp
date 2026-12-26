@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// A boarding seat may target one occupied seat or serve any seat on the vehicle.
+// A boarding seat may target one occupied seat or serve any other seat on the vehicle.
 
 #include "base_definitions.h"
 #include "slot_handler.h"

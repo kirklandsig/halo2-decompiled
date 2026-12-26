@@ -30,9 +30,8 @@ extern HANDLE g_content_signature_handle;
 
 enum
 {
-	k_preferences_write_priority = 2,       /* nobody waits for it */
-	k_last_playlist_index = 15,
-	k_default_difficulty = 1
+	k_preferences_write_priority = 2,       /* a flush waits for it */
+	k_last_playlist_index = 15
 };
 
 char const *g_global_preferences_path = "z:\\preferences.dat";
@@ -40,17 +39,6 @@ char const *g_global_preferences_path = "z:\\preferences.dat";
 s_global_preferences_globals global_preferences_globals;
 
 void global_preferences_write_if_changed(void);
-
-struct s_preferences_name_entry
-{
-	byte unknown00[0x1c];
-	long string_index;
-};
-struct s_preferences_name_table
-{
-	long count;
-	s_preferences_name_entry *entries;
-};
 
 // Return the file index of the last variant. An empty name or a failed lookup gives default
 // Slayer settings and NONE. The lookup itself handles the empty name.
@@ -68,15 +56,15 @@ long __stdcall global_preferences_get_game_variant(byte *buffer)
 			s_game_variant value;
 			unsigned __int64 alignment[sizeof(s_game_variant) / 8];
 		} defaults;
-		word name[0x100];
+		word name[k_variant_localized_name_capacity];
 		memset(&defaults.value, 0, sizeof(defaults.value));
 		name[0] = 0;
 		if (g_globals_tag && g_globals_tag->index != NONE)
 		{
-			s_preferences_name_table *table =
-				(s_preferences_name_table *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
-			if (table->entries->string_index != NONE)
-				localized_text_copy(table->entries->string_index, _variant_default_name_slayer, name);
+			s_multiplayer_globals *table =
+				(s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
+			if (table->universal->string_list_tag_index != NONE)
+				localized_text_copy(table->universal->string_list_tag_index, _variant_default_name_slayer, name);
 		}
 		s_game_variant &result = defaults.value;
 		wcsncpy(result.name, name, k_variant_name_limit);
@@ -128,7 +116,7 @@ void global_preferences_flush(void)
 		if (global_preferences_globals.dirty)
 			global_preferences_write_if_changed();
 		async_wait_until_done(&global_preferences_globals.done, false);
-		async_flush_file_blocking(global_preferences_globals.file, 8);
+		async_flush_file_blocking(global_preferences_globals.file, _async_category_saved_state);
 	}
 }
 
@@ -263,8 +251,8 @@ void global_preferences_set_defaults(void)
 	global_preferences_globals.current.font_cache_language = NONE;
 	global_preferences_globals.current.version = k_preferences_version;
 	global_preferences_globals.current.map_cache_version = 0;
-	global_preferences_globals.current.solo_difficulty = k_default_difficulty;
-	global_preferences_globals.current.lobby_difficulty = k_default_difficulty;
+	global_preferences_globals.current.solo_difficulty = _game_difficulty_normal;
+	global_preferences_globals.current.lobby_difficulty = _game_difficulty_normal;
 	memset(PREFERENCES_DATA(&global_preferences_globals.saved), 0, k_preferences_data_size);
 	global_preferences_globals.dirty = true;
 }

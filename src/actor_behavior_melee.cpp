@@ -164,7 +164,7 @@ short __stdcall actor_behavior_threat_aggression_trigger(long actor_index, s_slo
 
 // A leap can hand off to a normal attack. Otherwise stop on a strike or a disabled behavior.
 // @retail 0x1a9cf0
-short __stdcall actor_behavior_melee_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_melee_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	short result = g_actor_behavior_result_continue;
 	s_actor_melee_slot *state = (s_actor_melee_slot *)slot;
@@ -329,7 +329,7 @@ short __stdcall actor_behavior_leap_melee_priority(long actor_index)
 	return result;
 }
 
-// Counts ticks after the leap while the actor is grounded and has yet to strike.
+// Counts ticks after the leap request while the actor is grounded and has yet to strike.
 // @retail 0x1ab2c0
 void __stdcall actor_behavior_leap_melee_tick(long actor_index, s_slot *slot)
 {
@@ -339,7 +339,7 @@ void __stdcall actor_behavior_leap_melee_tick(long actor_index, s_slot *slot)
 		state->attack.grounded_ticks++;
 }
 
-// Faces the target and passes the direction and speeds of a pending leap to the actor, which then jumps.
+// Faces the target and passes the direction and speeds of a pending leap to the actor for a jump request.
 // @retail 0x1ab300
 void __stdcall actor_behavior_leap_melee_control(long actor_index, s_slot *slot)
 {
@@ -408,7 +408,7 @@ s_slot_handler_2 g_actor_behavior_melee =
 			actor_behavior_melee_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_melee_move, 0, actor_behavior_melee_face_target
+	actor_behavior_melee_move, 0, actor_behavior_melee_face_target
 };
 static c_slot_mask_initializer actor_melee_initialize_mask(g_actor_behavior_melee.head.mask, g_actor_behavior_melee_mask);
 
@@ -422,7 +422,7 @@ s_slot_handler_2 g_actor_behavior_leap_melee =
 			actor_behavior_leap_melee_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_leap_melee_move, actor_behavior_leap_melee_tick, actor_behavior_leap_melee_control
+	actor_behavior_leap_melee_move, actor_behavior_leap_melee_tick, actor_behavior_leap_melee_control
 };
 static c_slot_mask_initializer actor_leap_melee_initialize_mask(g_actor_behavior_leap_melee.head.mask,
 	g_actor_behavior_leap_melee_mask);
@@ -487,11 +487,11 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 			long unit_index = actor->unit_index;
 			if (!unit_animation_blocks_new_action(unit_index))
 			{
-				vector3f const *direction_to_target = &target_view->direction_to_prop;
+				vector3f const *direction_to_target = &target_view->direction_to_object;
 				vector3f strike_direction;
 
 				// At close range a rear strike can take the target without turning around.
-				if (k_rear_strike_cosine > dot3f(&target_view->direction_to_prop, &actor->forward) &&
+				if (k_rear_strike_cosine > dot3f(&target_view->direction_to_object, &actor->forward) &&
 					settings->strike_range > target_prop->distance && !actor->is_airborne &&
 					unit_animation_has_action(actor->unit_index, _string_id_current, _animation_melee_variant_1) &&
 						!state->is_attack_restricted)
@@ -512,7 +512,7 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 					real lead_fraction = 0.0f;
 					real target_speed = magnitude3d(&target_motion->velocity);
 					if (target_speed > 0.0f)
-						lead_fraction = (1.0f + dot3f(&target_view->direction_to_prop,
+						lead_fraction = (1.0f + dot3f(&target_view->direction_to_object,
 							&target_motion->velocity) / target_speed) * 0.5f;
 					point3f predicted;
 					real lead_time = (real)state->strike_delay_ticks * g_game_time_globals->seconds_per_tick * lead_fraction;
@@ -551,7 +551,7 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 						goto update_movement;
 				}
 
-				// Forward strikes need the target within 30 degrees of the facing direction.
+				// Forward strikes need the horizontal strike direction within 30 degrees of the facing direction.
 				if (!state->can_ignore_facing && (state->strike_type == _actor_strike_normal ||
 					state->strike_type == _actor_strike_restricted || state->strike_type == _actor_strike_extended))
 				{
@@ -607,7 +607,7 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 
 // Closes on the target and uses its predicted distance to decide whether to leap at its current position.
 // Before takeoff, a nonflying target below the minimum distance prompts a switch to ordinary melee.
-// Returns false if a previous call ended the attack or the approach failed.
+// Returns false if a previous call ended the attack or the approach failed. Needs a tracked target to prepare an attack.
 // @retail 0x1aab50
 bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 {
@@ -669,7 +669,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 				vector3f strike_direction;
 				if (k_close_strike_distance > target_prop->distance)
 				{
-					strike_direction = target_view->direction_to_prop;
+					strike_direction = target_view->direction_to_object;
 					should_strike = true;
 				}
 				else
@@ -679,23 +679,23 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					real lead_fraction = 0.0f;
 					if (target_speed > 0.0f)
 						lead_fraction = (1.0f + dot3f(&target_motion->velocity,
-							&target_view->direction_to_prop) / target_speed) * 0.5f;
+							&target_view->direction_to_object) / target_speed) * 0.5f;
 					long delay_ticks = state->strike_delay_ticks;
 					point3f predicted;
 					point_offset_along_vector(&target_motion->position, &target_motion->velocity, (real)delay_ticks *
 						g_game_time_globals->seconds_per_tick * lead_fraction, &predicted);
 					vector3d_from_points3d(&actor->position, &predicted, &strike_direction);
 					real target_distance;
-					if (0.0f > dot3f(&target_view->direction_to_prop, &strike_direction))
+					if (0.0f > dot3f(&target_view->direction_to_object, &strike_direction))
 					{
 						target_distance = 0.0f;
-						strike_direction = target_view->direction_to_prop;
+						strike_direction = target_view->direction_to_object;
 					}
 					else
 					{
 						target_distance = vector3f_normalize_get_length(&strike_direction);
 						if (target_distance == 0.0f)
-							strike_direction = target_view->direction_to_prop;
+							strike_direction = target_view->direction_to_object;
 					}
 
 					// Use the predicted range to decide when to launch at the current position.
@@ -765,7 +765,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					point2f horizontal_direction = *(point2f const *)&strike_direction;
 					if (normalize2d(&horizontal_direction) > 0.0f)
 					{
-						/* The facing limit is about 18 degrees before the leap and 90 degrees after. */
+						/* The facing limit is about 18 degrees before the leap request and 90 degrees after. */
 						real minimum_alignment = state->has_leaped ? k_after_leap_facing_cosine : k_leap_facing_cosine;
 						if (minimum_alignment > actor->forward.i * horizontal_direction.x + actor->forward.j *
 							horizontal_direction.y)
@@ -776,7 +776,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					}
 				}
 
-				// The unit chooses the rising or airborne animation from its current motion.
+				// The unit can choose a rising or airborne animation instead of the normal strike.
 				if (should_strike)
 				{
 					s_unit_request request;
@@ -803,13 +803,13 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 			}
 
 		update_movement:
-			// Time out the pursuit before takeoff or the wait for a strike after landing.
+			// Time out the pursuit before the leap request or the wait for a strike on the ground afterward.
 			long current_time = g_game_time_globals->game_time;
 			if (!state->has_started_strike && !state->is_leap_pending)
 			{
 				if (state->has_leaped)
 				{
-					/* More than half a second grounded after the leap without a strike ends the attack. */
+					/* More than half a second grounded after the leap request without a strike ends the attack. */
 					if ((real)state->grounded_ticks * g_game_time_globals->seconds_per_tick > k_leap_ground_timeout_seconds)
 						state->should_abort = true;
 				}
@@ -836,7 +836,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 }
 
 // For an eligible target, aggressive pursuit takes precedence and gives priority 3. Otherwise an actor
-// that cannot fire or has a rear strike available against a close target gets priority 4. After cooldown,
+// that cannot fire or has a rear strike animation for a close target behind it gets priority 4. After cooldown,
 // a target in range outside a vehicle can also earn priority 3 by chance.
 // @retail 0x1a9ec0
 short __stdcall actor_behavior_melee_priority(long actor_index)
@@ -866,8 +866,8 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 					{
 						bool use_urgent_priority = !actor_can_fire(actor_index) || (target_view &&
 							settings->strike_range > target_prop->distance &&
-							k_rear_strike_cosine > target_view->direction_to_prop.k * facing->k +
-								target_view->direction_to_prop.j * facing->j + target_view->direction_to_prop.i * facing->i &&
+							k_rear_strike_cosine > target_view->direction_to_object.k * facing->k +
+								target_view->direction_to_object.j * facing->j + target_view->direction_to_object.i * facing->i &&
 							!actor->is_airborne && unit_animation_has_action(actor->unit_index, _string_id_current,
 								_animation_melee_variant_1));
 						if (use_urgent_priority)
@@ -928,7 +928,7 @@ bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, boo
 				&duration_ticks, &total_travel))
 			{
 				short delay_ticks = event_ticks;
-				/* An animation without an event strikes halfway through, a leap at once. */
+				/* Without an event, predict the strike halfway through the animation, a leap at once. */
 				if (delay_ticks == NONE)
 				{
 					if (is_leap)

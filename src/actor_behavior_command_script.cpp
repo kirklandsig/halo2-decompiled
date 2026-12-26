@@ -134,7 +134,7 @@ void __stdcall actor_behavior_command_script_stop(long actor_index, s_slot *slot
 
 /* Losing the script marks it finished so the stop callback skips suspension. */
 // @retail 0x1b2e40
-short __stdcall actor_behavior_command_script_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_command_script_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_command_script_behavior_state *state = (s_command_script_behavior_state *)slot;
 	short result = g_actor_behavior_result_continue;

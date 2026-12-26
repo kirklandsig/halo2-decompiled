@@ -84,11 +84,11 @@ done:
 	return result;
 }
 
-// Requires a target and a saved blocker. Until a jump succeeds, the blocker's speed must be below 0.1.
+// Requires a target and a saved blocker. Until a jump request succeeds, the blocker's speed must be below 0.1.
 // Once the actor has been seen airborne, the blocker no longer has to hide the target. After landing
 // recovery the actor requests a flinch facing the target if possible and the behavior ends.
 // @retail 0x1be6e0
-short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_blocker_leap_slot *state = (s_blocker_leap_slot *)slot_state_get(slot);
 	short result = g_actor_behavior_result_none;
@@ -119,7 +119,7 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// Uses the nearest upward-facing leap marker, allowing the character's radius at the ends of its span.
+// Uses the nearest upward-facing leap marker, allowing the character's radius at both ends if the span is long enough.
 // Falls back to the top of the bounding sphere if no marker qualifies. Always returns true.
 // @retail 0x1be410
 bool actor_find_leap_point(point3f *point, long actor_index, long object_index)
@@ -170,7 +170,7 @@ void __stdcall actor_behavior_blocker_leap_stop(long actor_index, s_slot *slot)
 	actor_get(actor_index)->is_blind = false;
 }
 
-// Moves the actor toward the object until it leaps, then notes when it is in the air. Returns false to give up.
+// Moves the actor toward the object until a jump request succeeds, then watches for takeoff. Returns false to give up.
 // @retail 0x1be840
 bool __stdcall actor_behavior_blocker_leap_move(long actor_index, s_slot *slot)
 {
@@ -217,7 +217,7 @@ s_slot_handler_2 g_actor_behavior_blocker_leap =
 		actor_behavior_blocker_leap_start, actor_behavior_blocker_leap_stop, NONE, {0},
 		0, 0, actor_behavior_clear_matching_slot_index, actor_behavior_blocker_leap_reset, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_blocker_leap_move, slot_proc_nothing, actor_behavior_blocker_leap_control
+	actor_behavior_blocker_leap_move, slot_proc_nothing, actor_behavior_blocker_leap_control
 };
 static c_slot_mask_initializer actor_blocker_leap_initialize_mask(
 	g_actor_behavior_blocker_leap.head.mask, g_actor_behavior_blocker_leap_mask);

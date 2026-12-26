@@ -3,6 +3,7 @@
    Also here: the trigger that smashes an obstacle in the actor's path (8), and the planning of a grenade
    throw, which checks that no friend is near the point. */
 
+#include "data_array.h"
 #include "object_kinds.h"
 #include "unit_request_ticks.h"
 #include "unit_record.h"
@@ -46,8 +47,7 @@ enum
 	_smash_ahead = 0,
 	_smash_left = 1,
 	_smash_right = 2,
-	k_smash_passable_edge_high_flag = 4,
-	k_datum_salt_shift = 16
+	k_smash_passable_edge_high_flag = 4
 };
 
 #define k_flee_trace_distance 5.f
@@ -93,7 +93,7 @@ s_slot_handler_2 g_actor_behavior_flee_projectile =
 		actor_behavior_flee_projectile_start, actor_behavior_flee_projectile_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)slot_start_true, 0, actor_behavior_flee_projectile_update_movement
+	slot_start_true, 0, actor_behavior_flee_projectile_update_movement
 };
 
 // @retail 0x2551c0
@@ -116,7 +116,7 @@ static inline real direction_score(vector3f const *forward_direction, vector3f c
 	return alignment * reach;
 }
 
-// Starts up to ten seconds of wandering along the actor's horizontal heading. With ground contact and
+// Starts up to ten seconds of wandering with the actor's horizontal heading as a fallback. With ground contact and
 // a valid sector, the actor tries eight directions and favors open paths close to its forward direction.
 // If none scores above zero it keeps the initial heading.
 // @retail 0x2551f0
@@ -199,7 +199,7 @@ void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slo
 
 // Once the last projectile comes loose, let the actor run for at most another half second.
 // @retail 0x255570
-short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_flee_projectile_slot *state = (s_flee_projectile_slot *)slot;
 	short result = g_actor_behavior_flee_projectile_continue;
@@ -290,7 +290,7 @@ PRIVATE __forceinline s_clump *clump_datum_walk_next(s_clump_datum_walk *iterato
 		{
 			datum = pool->data + pool->size * index;
 			iterator->iterator.index = index;
-			iterator->iterator.datum_index = (*(short *)datum << k_datum_salt_shift) | index;
+			iterator->iterator.datum_index = (*(short *)datum << k_record_pool_salt_shift) | index;
 		}
 		else
 		{
@@ -574,7 +574,7 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 									break;
 								}
 
-								// Allow for travel before impact. Use a fixed reach if timing is unavailable.
+								// Allow for travel before impact. Use a fixed reach if the animation lookup fails.
 								short event_ticks, duration_ticks;
 								real event_distance, total_distance;
 								if (unit_animation_get_timing(actor->unit_index, _string_id_current, animation_name,

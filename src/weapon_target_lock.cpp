@@ -7,6 +7,7 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "data_array.h"
+#include "devices.h"
 #include "weapon_target_lock.h"
 #include "object_queries.h"
 #include "object_kinds.h"
@@ -89,16 +90,16 @@ bool weapon_get_recent_target(long object_index, long *out_object_index, byte *o
 	return result;
 }
 
-// Either the biped or its model target marker can allow homing, unconditionally or while shields remain.
+// A biped or any object's model target marker can allow homing, unconditionally or while shields remain.
 // @retail 0x106320
 bool weapon_charged_shot_can_track(s_weapon_target_reference *target)
 {
 	bool result = false;
 	bool shielded = false;
 
-	if (target->object_index != NONE)
+	if (target->target_object_index != NONE)
 	{
-		s_object_common_datum *target_object = (s_object_common_datum *)object_try_get(target->object_index, NONE);
+		s_object_common_datum *target_object = (s_object_common_datum *)object_try_get(target->target_object_index, NONE);
 
 		if (target_object)
 		{
@@ -114,13 +115,13 @@ bool weapon_charged_shot_can_track(s_weapon_target_reference *target)
 					shielded) || (((s_biped_definition *)definition)->biped.lock_on_data.flags & k_biped_tracks_always))
 					result = true;
 			}
-			if (definition->model_tag_index != NONE && target->entry_index != NONE)
+			if (definition->model_tag_index != NONE && target->target_marker_index != NONE)
 			{
 				s_model_tag_view *model = (s_model_tag_view *)TAG_DATA(definition->model_tag_index);
 
-				if (target->entry_index < model->target_count)
+				if (target->target_marker_index < model->target_count)
 				{
-					s_model_target *marker = &model->targets[target->entry_index];
+					s_model_target *marker = &model->targets[target->target_marker_index];
 
 					if (((marker->lock_on_flags & k_marker_tracks_with_shield) && shielded) ||
 						(marker->lock_on_flags & k_marker_tracks_always))
@@ -153,22 +154,11 @@ bool weapon_has_charged_shot(long object_index, bool ignore_charge_state)
 	return result;
 }
 
-// This view supplies the pool's record size. devices.cpp calls the last field initial_value and
-// restores the group's value from it on reset.
-struct s_device_group_record
-{
-	short identifier;
-	word flags;
-	real value;
-	real desired_value;
-};
-CHECK_SIZE(s_device_group_record, 0xc);
-
 // @retail 0x106460
 void device_groups_initialize()
 {
 	g_device_groups.groups = data_new("device groups", k_device_group_capacity,
-		sizeof(s_device_group_record), 0, g_game_state_allocator);
+		sizeof(s_device_group), 0, g_game_state_allocator);
 	g_device_groups.initialized = false;
 }
 

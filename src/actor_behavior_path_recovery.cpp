@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* The path recovery behavior (type 0x81), requested for an actor whose searches for a position keep finding
-   nothing within reach. It makes a short move over clear ground, toward the nearest prop the actor perceives
+   nothing within reach. It makes a short move over clear ground, toward the nearest tracked prop it sees clearly
    or along one of eight headings around its facing. */
 
 #include "collision_flags.h"
@@ -178,7 +178,7 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 	return result;
 }
 
-// Finding a clearly detected prop counts as an attempt even if the move fails.
+// Finding a clearly visible tracked prop counts as an attempt even if the move fails.
 // @retail 0x1c1d50
 bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_state *path)
 {
@@ -279,7 +279,7 @@ short __stdcall actor_behavior_path_recovery_priority(long actor_index)
 
 // Ends recovery when the firing position search clears the isolation count, even if it selects no position.
 // @retail 0x1c2100
-short __stdcall actor_behavior_path_recovery_evaluate(long actor_index, s_slot *slot, bool active)
+short __stdcall actor_behavior_path_recovery_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_recovery_slot *state = (s_recovery_slot *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -301,9 +301,9 @@ bool __stdcall actor_behavior_path_recovery_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Tests for isolation again. While isolated, the actor tries the nearest visible prop, then scans eight
-// headings on the next attempt or immediately if no prop qualifies. After both attempts, one more
-// unsuccessful recovery check resets the flags for another cycle.
+// Tests for isolation again. While isolated, the actor tries the nearest clearly visible tracked prop,
+// then scans eight headings on the next attempt or immediately if no prop qualifies. After both attempts,
+// one more unsuccessful recovery check resets the flags for another cycle. Always returns true.
 // @retail 0x1c2130
 bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 {
@@ -377,5 +377,5 @@ s_slot_handler_2 g_actor_behavior_path_recovery =
 			actor_behavior_path_recovery_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
-	(t_slot_proc)actor_behavior_path_recovery_move, 0, actor_behavior_path_recovery_update_controls
+	actor_behavior_path_recovery_move, 0, actor_behavior_path_recovery_update_controls
 };

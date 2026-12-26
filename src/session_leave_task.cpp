@@ -1,5 +1,5 @@
 // @flags /O1 /arch:SSE /Gr
-// The wait screen covers the return to the main menu while this machine leaves the squad.
+// The wait screen stays up while this machine leaves the squad.
 
 #include "session_leave_task.h"
 #include "session_lobby.h"

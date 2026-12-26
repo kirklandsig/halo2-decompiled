@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 
 #define k_bit_vector_dword_shift 5
+#define k_bit_vector_dword_bits 32
 #define k_bit_vector_dword_mask 31
 
 static inline bool bit_vector_test(dword const *vector, long bit)

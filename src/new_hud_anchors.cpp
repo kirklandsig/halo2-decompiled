@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* Finds the screen points that hud widgets are placed from: the corners of the view, its center, or the
-   target a weapon locks on to. */
+/* Finds the screen points that hud widgets are placed from: the corners of the safe area, the hud center,
+   or the target a weapon locks on to. */
 
 #include "hud_status.h"
 #include "hud_widgets.h"
@@ -23,9 +23,9 @@
 /* An anchor that has no point on the screen lies here, outside every view. */
 #define k_anchor_off_screen 10000.0f
 
-// Gives the point on the screen of an anchor (e_hud_anchor). In first person the center lies at the height of
-// the point that the camera would look at if its view were not shifted on the screen. An anchor without a name
-// follows the target that the primary weapon locks on to, or goes off the screen without one.
+// Gives the point on the screen of an anchor (e_hud_anchor). In first person the camera's screen shift
+// lowers the center by the size of the deviation. An unnamed anchor needs the current hud status and follows
+// the primary weapon's target during lock acquisition or lock, going off screen if it cannot be projected.
 // @retail 0x1396c7
 void new_hud_get_anchor_position(long anchor, point2f *point)
 {
@@ -77,13 +77,13 @@ void new_hud_get_anchor_position(long anchor, point2f *point)
 			ahead.z = g_render_view_storage.camera.position.z + g_render_view_storage.camera.forward.k;
 			s_camera_observer_view *view =
 				camera_observer_player_get_view_state(g_render_view_storage.view_context.local_user);
-			point3f unshifted;
-			unshifted.x = (0.0f - view->deviation) * g_render_view_storage.camera.up.i + ahead.x;
-			unshifted.y = (0.0f - view->deviation) * g_render_view_storage.camera.up.j + ahead.y;
+			point3f lowered_point;
+			lowered_point.x = (0.0f - view->deviation) * g_render_view_storage.camera.up.i + ahead.x;
+			lowered_point.y = (0.0f - view->deviation) * g_render_view_storage.camera.up.j + ahead.y;
 			real const &height = 0.0f - view->deviation;
-			unshifted.z = g_render_view_storage.camera.up.k * height + ahead.z;
+			lowered_point.z = g_render_view_storage.camera.up.k * height + ahead.z;
 			point3f transformed;
-			transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &unshifted,
+			transform4x3f_apply_point((transform4x3f const *)&g_render_view_storage.projection.camera, &lowered_point,
 				&transformed);
 			point2f screen;
 			if (render_project_point_to_screen(&g_render_view_storage.projection.camera, 0,

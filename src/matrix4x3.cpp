@@ -62,7 +62,7 @@ void matrix4x3_invert(
 			out->scale = 1.f;
 		}
 
-		// Transpose the axes in place before turning the translation back into local space.
+		// Transpose the axes before turning the translation back into local space.
 		out->forward.i = in->forward.i;
 		out->left.j = in->left.j;
 		out->up.k = in->up.k;
@@ -150,8 +150,8 @@ static inline void quaternion_transform_vector(
 	out->k = vector->k * vector_scale + cross_k * w_twice + dot_twice * quaternion->k;
 }
 
-/* The rotation takes one unit direction to another. Opposite directions need a half turn
-   around a perpendicular axis because their cross product is zero. */
+/* The rotation takes one unit direction toward another. For opposite directions the half turn
+   can miss the target because the perpendicular axis need not have unit length. */
 // @retail 0x1417b0
 void matrix4x3_rotation_between_vectors(
 	transform4x3f *matrix,
@@ -193,7 +193,7 @@ void matrix4x3_rotation_between_vectors(
 		rotation = *g_real_math_identity_quaternion;
 	}
 
-	// Rotate the identity axes and correct any loss of perpendicularity.
+	// Rotate the identity axes and correct deviations from orthonormality outside tolerance.
 	*matrix = *g_real_math_identity_matrix4x3;
 	quaternion_transform_vector(&rotation, &matrix->forward, &matrix->forward);
 	quaternion_transform_vector(&rotation, &matrix->up, &matrix->up);
@@ -516,6 +516,7 @@ void matrix4x3_on_plane(
 
 // Computes the shortest rotation from the first frame to the second. The result points along
 // the rotation axis and its length is the angle in radians, at most half a turn.
+// Very small rotations give a zero vector.
 // @retail 0x1424f0
 vector3f *matrix4x3_rotation_between(
 	transform4x3f const *from,
@@ -706,6 +707,7 @@ void square_matrix_multiply_vector(
 // Rotation leaves the constant lighting coefficient unchanged. Band 1 uses a 3 by 3 matrix.
 // Orders above 2 add a 5 by 5 matrix for band 2, and orders above 3 add a 7 by 7 matrix for band 3.
 // The renderer rotates each color separately, with nine coefficients per color at order 3.
+// Use separate input and output arrays.
 // @retail 0x143600
 real *spherical_harmonics_rotate(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {

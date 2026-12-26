@@ -10,6 +10,7 @@
 #include "sound_stream_codecs.h"
 #include "movie_player.h"
 #include "sound_permutation_timing.h"
+#include "sound_portal_angles.h"
 
 enum
 {
@@ -88,14 +89,12 @@ struct s_sound_driver_reverb
 	byte unknown38[0x48 - 0x38];
 };
 
-/* The driver sets each speaker level from the fraction of its half circle covered by this
-   range of angles in radians, adjusted by scale and offset. */
-struct s_sound_driver_occlusion
+/* The listener hears this reverb over the given arc. Its fade sets the overall scale. */
+struct s_sound_driver_environment
 {
-	real minimum;
-	real maximum;
+	s_sound_driver_reverb const *reverb;
+	s_sound_portal_angles occlusion;
 	real scale;
-	real offset;
 };
 
 /* The driver calls these three methods of c_sound_effects to route sound to the effects processor. */
@@ -130,7 +129,7 @@ struct s_sound_driver_globals
 	byte unknown293c[0x2950 - 0x293c];
 	s_sound_driver_reverb reverbs[k_sound_driver_reverb_count];
 	real reverb_scales[k_sound_driver_reverb_count];
-	s_sound_driver_occlusion occlusions[k_sound_driver_reverb_count];
+	s_sound_portal_angles occlusions[k_sound_driver_reverb_count];
 	bool reverb_dirty[k_sound_driver_reverb_count];
 	bool occlusion_dirty[k_sound_driver_reverb_count];
 	dword effect_levels_a[k_sound_driver_mix_levels]; /* direct levels in decibels, as real bits */

@@ -18,8 +18,8 @@ void __cdecl havok_triangle_capsule_closest_points(void const *triangle_body, vo
 }
 
 // Sweeping the triangle is equivalent to moving the capsule in the opposite direction.
-// Both collectors use the original direction to adjust hit positions. The optional second
-// collector receives contacts within tolerance at the start of the sweep.
+// Both collectors use the original displacement to adjust hit positions. The optional second
+// collector receives the closest starting contact within tolerance and scales the displacement by its signed separation.
 // @retail 0x2f7910
 void __cdecl havok_triangle_capsule_linear_cast(void const *triangle_body, void const *capsule_body, void const *input, void *collector, void *start_collector)
 {

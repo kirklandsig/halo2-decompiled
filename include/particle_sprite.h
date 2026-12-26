@@ -11,6 +11,7 @@ struct s_bitmap_tag;
 struct s_bitmap_sequence;
 struct s_particle_input_cache;
 union point3f;
+union vector3f;
 struct color4f;
 
 /* The sprite pass supplies the bitmap and starting sequence for a location. */
@@ -24,9 +25,9 @@ struct s_draw_sprite_context
 
 /* Draw a quad at the world position, using the world velocity as direction. A fixed quad takes
    its shape and texture coordinates from the tag. Otherwise a random sequence replaces
-   context->sequence before sampling the animation and requires a sprite bitmap with a sequence. */
+   the sequence in s_draw_sprite_context before sampling the animation and requires a sprite bitmap with a sequence. */
 void __stdcall particle_on_sprite_draw(
-	s_particle_datum const *particle, s_particle_input_cache *inputs, point3f *position, point3f *direction,
-	real scale, color4f const *color, s_draw_sprite_context *context);
+	s_particle_datum *particle, s_particle_input_cache *inputs, point3f const *position, vector3f const *velocity,
+	real scale, color4f const *color, void *context);
 
 #endif

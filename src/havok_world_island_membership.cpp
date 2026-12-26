@@ -171,7 +171,7 @@ void c_havok_island_entity_remover::havok_entity_detach_from_island(c_havok_inde
 
 // The world skips fixed bodies and assigns the action to the first remaining body's island.
 // It wakes that island if needed and queues merges with the others. An action with only fixed
-// bodies still triggers the insertion event.
+// bodies still triggers the insertion event and gains a reference without joining an island.
 // @retail 0x30e3b0
 c_havok_world_action *c_havok_island_entity_remover::havok_world_add_action(c_havok_world_action *action)
 {

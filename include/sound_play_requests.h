@@ -6,16 +6,28 @@
 #define SOUND_PLAY_REQUESTS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 union point3f;
 union vector3f;
 struct s_sound_source_description;
 struct s_sound_request;
 struct s_sound_position;
-struct s_sound_label_play;
 struct s_sound_marker;
 struct s_sound_source_callbacks;
 struct s_location;
+
+/* The label names platform playback settings. On a node, a non-null variant points to the two bytes
+   of s_sound_permutation_choice, pitch range first. Fixed-position and nonspatial playback ignore it.
+   sound_play_at_marker_position uses only the tag and scale. */
+struct s_sound_label_play
+{
+	long label;
+	long tag_index;
+	real scale;
+	char const *variant;
+};
+CHECK_SIZE(s_sound_label_play, 0x10);
 
 /* Sets the marker's node (NONE selects the first), node-relative position and direction. Only a weapon
    with a linked sound and a holder supplies a holder_index. Otherwise it is NONE.

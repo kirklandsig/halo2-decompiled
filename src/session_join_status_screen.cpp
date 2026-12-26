@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /Gr
-/* The screen that blocks input while the local players join a network session.
+/* The screen that shows the status of the local players' attempt to join a network session.
    It shows any error to the signed-in players and closes when the join ends. */
 
 #include <string.h>

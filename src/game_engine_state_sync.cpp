@@ -52,7 +52,7 @@ void game_engine_globals_describe_update(c_game_engine_entity_definition const *
 		string_append_bounded(buffer, "round-timer:", size);
 }
 
-// Keep reserve_bits free. Report the fields that fit, or fail if even the presence bits won't fit.
+// Keep reserve_bits free. Add the fields that fit to *written, or fail if even the presence bits won't fit.
 // @retail 0xa4ab0
 bool game_engine_globals_write_update(c_game_engine_entity_definition const *definition, long reserve_bits,
 	dword requested, dword *written, s_game_engine_globals_update const *update, s_bitstream *stream)
@@ -95,8 +95,8 @@ bool game_engine_globals_write_update(c_game_engine_entity_definition const *def
 	return update_space_available;
 }
 
-// An invalid team mapping stops the team index loop. The remaining fields are still read
-// and their presence bits added to the mask, but the update fails.
+// An invalid team mapping stops the team index loop. Reading continues without skipping
+// any unread team indices, and the update fails.
 // @retail 0xa4e20
 bool game_engine_globals_read_update(c_game_engine_entity_definition const *definition,
 	s_game_engine_globals_update *update, s_bitstream *stream, dword *read)

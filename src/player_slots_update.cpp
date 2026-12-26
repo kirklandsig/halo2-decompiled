@@ -1,7 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 
-// Each update sends controller input to the menus, tracks connected devices and refreshes
-// the status shown to friends and clan details for the four local player slots.
+// Each update checks for menu input, tracks connected devices and checks for changes
+// to friends status and clan details for the four local player slots.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -16,14 +16,15 @@
 #include "network_voice.h"
 #include "online_tasks.h"
 #include "online_teams.h"
+#include "online_clan_name_cache.h"
 #include "session_local_users.h"
 
 #if !GAME_BUILD // The PC build reads the time from the window manager in globals.h.
 extern dword g_window_manager_time_ms;
 #endif
 
-// A slot of g_player_slots, with the records of the online service as they are: the user's clan (team) and the
-// user's place in it (member). s_player_slot_view (player_slots.h) names the rest.
+// The online lookups write XONLINE_TEAM and XONLINE_TEAM_MEMBER directly into the slot.
+// s_player_slot_view in player_slots.h uses the menu's views of those records.
 struct s_slot_update_view
 {
 	union
@@ -37,13 +38,13 @@ struct s_slot_update_view
 	};
 	byte unknown004[0x470 - 0x4];
 	XONLINE_USER user;
-	XONLINE_TEAM team;
-	XONLINE_TEAM_MEMBER member;
+	XONLINE_TEAM clan;
+	XONLINE_TEAM_MEMBER clan_roster_entry;
 	long clan_task;
 	long clan_member_task;
-	byte unknownc1c[0xc70 - 0xc1c];
+	byte unknownc1c[sizeof(s_player_slot) - 0xc1c];
 };
-C_ASSERT(sizeof(s_slot_update_view) == 0xc70);
+C_ASSERT(sizeof(s_slot_update_view) == sizeof(s_player_slot));
 
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);
 void online_team_member_get_details(long task_index, XUID const *id, XONLINE_TEAM_MEMBER *member);
@@ -95,11 +96,12 @@ void player_slots_update()
 		s_controller_event *event = ((s_player_slots_storage *)g_player_slots)->events;
 
 		window_manager_dispatch_controller_event(event);
-		for (long i = 0; i < 3; i++)
+		for (long i = 0; i < (long)k_controller_event_capacity - 1; i++)
 		{
 			event[i] = event[i + 1];
 		}
-		memset(((s_player_slots_storage *)g_player_slots)->events + 3, 0, sizeof(s_controller_event));
+		memset(((s_player_slots_storage *)g_player_slots)->events + ((long)k_controller_event_capacity - 1),
+			0, sizeof(s_controller_event));
 	}
 	else if (!((s_player_slots_storage *)g_player_slots)->menu_input_blocked)
 	{
@@ -181,13 +183,13 @@ void player_slots_update()
 
 			if (status > _online_task_started && status <= _online_task_finished)
 			{
-				XUID teams[8];
+				XUID teams[k_maximum_clans_of_a_user];
 				DWORD count = (long)NUMBEROF(teams);
 
 				online_teams_enumerate_get_results(slot->clan_task, &count, teams);
 				if ((long)count > 0)
 				{
-					online_team_get_details(slot->clan_task, teams, &slot->team);
+					online_team_get_details(slot->clan_task, teams, &slot->clan);
 					clan_found = true;
 					slot->clan_member_task = online_team_members_enumerate(index, teams);
 				}
@@ -218,7 +220,7 @@ void player_slots_update()
 				{
 					if (xuid_equal(&members[i], id, false))
 					{
-						online_team_member_get_details(slot->clan_member_task, id, &slot->member);
+						online_team_member_get_details(slot->clan_member_task, id, &slot->clan_roster_entry);
 						break;
 					}
 				}

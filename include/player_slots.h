@@ -14,10 +14,11 @@
 #include "layout_checks.h"
 #include "player_profile_storage.h"
 #include "local_clan_info.h"
+#include "saved_game_storage.h"
 
 #define k_player_slot_count 4
 
-/* The bits of s_player_slot_view::flags. player_slots_update sets the first four at each update. */
+/* The bits of s_player_slot_view::flags. player_slots_update checks both memory unit bits for connected pads. */
 enum e_player_slot_flags
 {
 	_player_slot_flag_connected = 0x1,          /* a gamepad is plugged in */
@@ -42,7 +43,9 @@ enum e_signed_in_player
 /* One controller's slot in g_player_slots. The constructor initializes only sign_in_profile.
    s_player_slot in globals.h exposes the controller flags without the full profile.
    s_player_slot_sign_in_view in player_slot_sign_in.h skips to the pending sign-in choice.
-   player_slots_initialize clears the slots and signs them out. */
+   player_slots_initialize clears the slots and signs them out. s_player_slot in globals.h
+   supplies the storage. The sign-in screens use s_player_slot_sign_in_view and the clan
+   lookup uses the service records in s_slot_update_view. */
 struct s_player_slot_view
 {
 	s_player_slot_view();
@@ -70,9 +73,9 @@ struct s_player_slot_view
 		long profile_index;
 		struct
 		{
-			dword : 21;
+			dword : k_saved_game_index_builtin_bit;
 			/* Bit 21 marks a built-in profile held in memory when the index is valid. */
-			dword profile_index_flag : 1;
+			dword is_builtin_profile : 1;
 		};
 	};
 	long team;  /* NONE leaves the team unassigned in the session. */
@@ -100,9 +103,9 @@ struct s_player_slot_view
 	bool has_session;
 	bool friends_status_changed;
 	byte session_id[sizeof(XNKID)];  /* Valid while has_session is set. */
-	byte unknownc6e[0xc70 - 0xc6e];
+	byte unknownc6e[sizeof(s_player_slot) - 0xc6e];
 };
-CHECK_SIZE(s_player_slot_view, 0xc70);
+CHECK_SIZE(s_player_slot_view, sizeof(s_player_slot));
 CHECK_OFFSET(s_player_slot_view, profile, 0x18);
 CHECK_OFFSET(s_player_slot_view, profile_index, 0x1f8);
 CHECK_OFFSET(s_player_slot_view, team, 0x1fc);

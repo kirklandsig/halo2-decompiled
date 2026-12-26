@@ -17,8 +17,8 @@ void __cdecl havok_box_sphere_closest_points(void const *box_body, void const *s
 }
 
 // Casts a box along the direction of the input against a sphere. The sides are swapped, so the direction is
-// reversed too. The optional start collector receives the nearest starting contact if its separation
-// is below the input tolerance, even if the cast subsequently misses.
+// reversed too. The optional start collector receives contacts below the input tolerance even on a miss.
+// Their points shift by the original displacement times the signed separation.
 // @retail 0x2f26a0
 void __cdecl havok_box_sphere_linear_cast(void const *box_body, void const *sphere_body, void const *input, void *collector, void *start_collector)
 {

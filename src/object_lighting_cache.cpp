@@ -54,8 +54,8 @@ void first_person_render_models_update()
 }
 
 // Returns the lighting to draw the object with: the scripted lighting, a record stored in the level, or that
-// of its topmost parent, which attached objects share. Without a cache record it is worked out on the spot.
-// screen_size is the projected diameter of the bounding sphere in pixels.
+// of its topmost parent, which attached objects share. Without a cache record it uses shared temporary storage.
+// screen_size is the projected diameter of the bounding sphere in pixels, scaled for split-screen.
 // @retail 0x3db00
 s_lighting_record *object_lighting_for_drawing(long object_index, real screen_size)
 {
@@ -100,7 +100,7 @@ s_lighting_record *object_lighting_for_drawing(long object_index, real screen_si
 }
 
 // Reuses the object's render state or takes a free one. If the cache is full, it takes the state whose object
-// was drawn the longest ago, counting negative ages as 1000 frames. A new state has no light yet, and the
+// was drawn the longest ago, counting negative ages as 1000 frames. A new state has default lighting and the
 // object's present permutations for each of the four views.
 // @retail 0x3ddd0
 long __stdcall object_cached_state_acquire(long object_index)

@@ -36,7 +36,7 @@ void map_construct_physics_shapes()
 			break;
 		case _tag_code_creature:
 			((s_part_table *)(g_tag_instances[tag_index & k_tag_index_mask].bytes +
-				(long)offsetof(s_creature_definition, physics_flags)))->construct_shapes();
+				(long)offsetof(s_creature_definition, physics.flags)))->construct_shapes();
 			break;
 		case _tag_code_physics_model:
 			physics_model_construct_shapes(tag_index, false);

@@ -53,7 +53,7 @@ bool string_table_has_string(s_string_table *table, long first, long count, long
 	return result;
 }
 
-/* Convert to UTF-16 and reserve the last of the buffer's code units for the terminator. */
+/* Keep the low 16 bits of each decoded character and reserve the last code unit for the terminator. */
 // @retail 0x1a0350
 void string_table_get_string(s_string_table *table, long first, long count, long string_handle, word *buffer)
 {

@@ -102,7 +102,7 @@ PRIVATE inline void node_mask_clear(dword *mask)
 /* The bytes of a bit vector with a bit for each node, in whole dwords */
 #define NODE_FLAGS_SIZE(node_count) ((((node_count) + 31) >> 3) & ~3)
 
-/* Larger weights and frame fractions count as one. */
+/* Larger pose weights count as one, as do frame fractions unless blending two samples. */
 #define k_animation_nearly_one 0.9999f
 
 enum
@@ -270,7 +270,7 @@ void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight
 // The pragma keeps node_mask_and a real call, to match the original's code.
 #pragma inline_depth(0)
 // Returns the nodes that are in both masks. A NULL mask means every node, so with one mask NULL the other is
-// returned, and with both NULL the result is NULL.
+// returned, and with both NULL the result is NULL. Two distinct non-NULL masks reuse a shared buffer.
 // @retail 0x279d40
 dword const *node_masks_combine(dword const *mask, dword const *other)
 {
@@ -387,7 +387,7 @@ void animation_sample_aiming_screen(s_aiming_screen const *screen, s_graph_tag *
 	}
 }
 
-// Samples an animation at a fraction (0 to 1) of its length, with interpolation.
+// Samples an animation at a fraction (0 to 1) of its length, requesting interpolation.
 // @retail 0x27a060
 void animation_sample_by_ratio(s_graph_tag *graph, c_animation_in_graph animation_id, long node_count, real ratio, real weight,
 	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms)
@@ -1294,7 +1294,7 @@ __forceinline void root_offset_scale(long node_kind, long component, long node_i
 }
 
 /* Blends or overlays the first sample buffer onto the destination. _animation_blend_method_write_corrected corrects
-   the current decoder output using the destination node's flags and parent transform. */
+   the current decoder output using the destination node's flags and parent correction. */
 __forceinline void component_apply(long blend_method, long component, s_animation_output *destination, long node_index)
 {
 	/* Move the existing pose toward the sample. */
@@ -1405,7 +1405,7 @@ __forceinline void compute_component_orientations(long blend_method, long node_k
 	bool in_place = blend_method == _animation_blend_method_write || blend_method == _animation_blend_method_write_corrected;
 	s_animation_output *destination = (s_animation_output *)g_sampling_settings.destination_transforms;
 
-	// The decoder writes into the destination itself, or into a buffer that is then blended with it.
+	// The decoder writes into the destination itself, or into a buffer for blending or overlaying.
 	g_animation_decode_output = in_place ? destination : &g_animation_first_frame_output;
 	bit_flags = component == _animation_component_rotation ? g_sampling_settings.rotation_bit_flags :
 		(component == _animation_component_translation ? g_sampling_settings.translation_bit_flags :
@@ -1931,7 +1931,7 @@ __forceinline void compute_component_orientations_shared(long blend_method, long
 	}
 }
 
-/* compute_orientations with a node index and a last node for each component pass */
+/* compute_orientations with a node index and an exclusive upper bound for each component pass */
 __forceinline void compute_orientations_split_index_last(long blend_method, long node_kind, bool destination_mask, bool interpolate)
 {
 	long rotation_node_index;
@@ -2362,6 +2362,7 @@ void animation_rebase_masked_frames(void)
 }
 
 // Decodes masked nodes and applies the flagged object-space parent offsets.
+// All three translation offsets go to i.
 // @retail 0x288bd0
 void animation_rebase_masked_pose(void)
 {
@@ -2376,6 +2377,7 @@ void animation_rebase_frames(void)
 }
 
 // Decodes nodes and applies the flagged object-space parent offsets.
+// All three translation offsets go to i.
 // @retail 0x289580
 void animation_rebase_pose(void)
 {
@@ -2416,6 +2418,7 @@ void animation_rebase_masked_inherited_frames(void)
 }
 
 // Decodes masked inherited nodes and applies the flagged object-space parent offsets.
+// All three translation offsets go to i.
 // @retail 0x289fa0
 void animation_rebase_masked_inherited_pose(void)
 {
@@ -2430,6 +2433,7 @@ void animation_rebase_inherited_frames(void)
 }
 
 // Decodes inherited nodes and applies the flagged object-space parent offsets.
+// All three translation offsets go to i.
 // @retail 0x28aaa0
 void animation_rebase_inherited_pose(void)
 {
@@ -2445,6 +2449,7 @@ void animation_rebase_masked_restricted_frames(void)
 }
 
 // Applies parent offsets to masked mapped rotations and to translation and scale at the root only.
+// All three translation offsets go to i.
 // @retail 0x28b570
 void animation_rebase_masked_restricted_pose(void)
 {
@@ -2459,6 +2464,7 @@ void animation_rebase_restricted_frames(void)
 }
 
 // Applies parent offsets to mapped rotations and to translation and scale at the root only.
+// All three translation offsets go to i.
 // @retail 0x28c090
 void animation_rebase_restricted_pose(void)
 {

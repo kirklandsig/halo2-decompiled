@@ -19,7 +19,7 @@ void session_owner_update(s_session_owner_view *owner)
 			owner->state_change_pending = false;
 
 			long transition_size = owner->data_size;
-			void *transition_data = transition_size > 0 ? owner->data : NULL;
+			void *transition_data = transition_size > 0 ? owner->transition_data : NULL;
 			long next = owner->requested_state;
 			long current = owner->state;
 

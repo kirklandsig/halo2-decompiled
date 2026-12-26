@@ -41,7 +41,7 @@ bool push_buffer_reserve(dword **out, long count)
 		((D3D::CDevice *)D3D__pDevice)->LazySetStateVB(0);
 		dword *const *push_pointers = (dword *const *)D3D__pDevice;
 		dword *push;
-		// The second pointer is the device's usual refill threshold. This test allows another 128 dwords.
+		// The second pointer is the device's usual refill threshold. This test allows another 126 dwords.
 		if (push_pointers[_device_push_current] + count + 1 < push_pointers[1] + 0x80)
 			push = push_pointers[_device_push_current];
 		else

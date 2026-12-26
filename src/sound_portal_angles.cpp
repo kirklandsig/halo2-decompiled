@@ -22,23 +22,12 @@ struct s_sound_listener_rotation
 	matrix3x3 rotation;
 };
 
-/* The azimuths bound the audible arc in radians. Within range, the scales use the absolute vertical
-   offset of the portal center in listener space. The direction is not normalized, so the horizontal
-   scale can be negative when the offset exceeds one unit. */
-struct s_sound_portal_angles
-{
-	real lower;
-	real upper;
-	real horizontal_scale;
-	real vertical_scale;
-};
-
 #define k_full_turn 6.2831855f
 #define k_minimum_environment_radius 0.001f
 
-// Finds the azimuth range and the scales in the listener's axes. With reverse set, the listener is inside
+// Finds the azimuth range, scale and offset in the listener's axes. With reverse set, the listener is inside
 // the environment and the portal leads out of it. Without a portal, or with the portal at least radius away,
-// the range is the full circle, at horizontal scale 1 inside the environment and 0 outside.
+// the range is the full circle, at scale 1 inside the environment and 0 outside.
 // @retail 0x18ab70
 void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_sound_portal_bsp const *bsp, long portal_index,
 	point3f const *point, real environment_radius, bool reverse, s_sound_portal_angles *angles)
@@ -53,8 +42,8 @@ void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_so
 		direction.i = (*point_reference)->x - portal->center.x;
 		direction.j = (*point_reference)->y - portal->center.y;
 		direction.k = (*point_reference)->z - portal->center.z;
-		real distance = structure_portal_distance_to_point((s_structure_bsp_planes_view const *)bsp,
-			(s_bsp3d_disk const *)portal, *point_reference);
+		real distance = structure_portal_distance_to_point((s_structure_bsp_tag const *)bsp,
+			portal, *point_reference);
 
 		// Project onto the listener axes before choosing which way the arc faces.
 		real i = direction.i;
@@ -94,33 +83,32 @@ void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_so
 			}
 
 			// Wrap both ends together so the arc stays continuous.
-			angles->lower = azimuth - half_width;
-			angles->upper = azimuth + half_width;
-			if (angles->lower < -k_full_turn)
+			angles->lower_azimuth = azimuth - half_width;
+			angles->upper_azimuth = azimuth + half_width;
+			if (angles->lower_azimuth < -k_full_turn)
 			{
-				angles->lower += k_full_turn;
-				angles->upper += k_full_turn;
+				angles->lower_azimuth += k_full_turn;
+				angles->upper_azimuth += k_full_turn;
 			}
-			else if (angles->upper > k_full_turn)
+			else if (angles->upper_azimuth > k_full_turn)
 			{
-				angles->lower -= k_full_turn;
-				angles->upper -= k_full_turn;
+				angles->lower_azimuth -= k_full_turn;
+				angles->upper_azimuth -= k_full_turn;
 			}
 
-			// The driver uses vertical_scale as a common offset. horizontal_scale controls how much
-			// each speaker's gain differs from that offset according to its overlap with the arc.
+			// The direction is unnormalized, so a height over one unit gives a negative scale.
 			if (reverse)
-				angles->vertical_scale = (real)((1.0f + fabs(ratio)) * 0.5f);
+				angles->offset = (real)((1.0f + fabs(ratio)) * 0.5f);
 			else
-				angles->vertical_scale = (real)((1.0f - fabs(ratio)) * 0.5f);
-			angles->vertical_scale = (real)(fabs(direction.k) * angles->vertical_scale);
-			angles->horizontal_scale = (real)(1.0f - fabs(direction.k));
+				angles->offset = (real)((1.0f - fabs(ratio)) * 0.5f);
+			angles->offset = (real)(fabs(direction.k) * angles->offset);
+			angles->scale = (real)(1.0f - fabs(direction.k));
 			return;
 		}
 	}
 
-	angles->lower = 0.0f;
-	angles->upper = k_full_turn;
-	angles->horizontal_scale = reverse ? 1.0f : 0.0f;
-	angles->vertical_scale = 0.0f;
+	angles->lower_azimuth = 0.0f;
+	angles->upper_azimuth = k_full_turn;
+	angles->scale = reverse ? 1.0f : 0.0f;
+	angles->offset = 0.0f;
 }

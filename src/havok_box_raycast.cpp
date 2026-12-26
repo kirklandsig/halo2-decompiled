@@ -26,9 +26,9 @@ struct s_havok_box_cast_segment
 	__m128 end;
 };
 
-// Returns true and fills the hit on entry. A start strictly inside misses, but a start on a face
-// can hit at fraction zero when moving inward. Both endpoints on or beyond the same face miss.
-// A hit sets key to _havok_box_key_none because the box has no separate parts.
+// Returns true and fills the hit on entry up to hit->fraction. The test ignores the rounding radius.
+// A start strictly inside misses, but a start on a face can hit at fraction zero when moving inward.
+// Both endpoints on or beyond the same face miss. A hit sets key to _havok_box_key_none.
 // @retail 0x2fe550
 s_havok_box_cast_result c_havok_box_ray_query::havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_collection_ray_hit *hit) const
 {

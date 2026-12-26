@@ -11,6 +11,8 @@
 
 /* The host compares bool flags and a real speed. The receiver's s_player_update copies
    the speed bits and reads byte flags. s_game_engine_player_update encodes individual statistics. */
+// The host compares Boolean flags here. s_game_engine_player_update encodes the statistics
+// individually and s_player_update applies the flags as bytes.
 struct s_replicated_player_state
 {
 	byte waypoint_action;
@@ -55,7 +57,7 @@ struct s_player_update_source
 };
 
 // The mask selects fields to check and returns the fields written. An empty slot clears it.
-// A requested death marker is always sent, even if its values are unchanged.
+// A requested death marker is always marked for sending, even if its values are unchanged.
 // On receipt, apply_player_update restarts the marker timer on the client.
 // @retail 0x24de80
 void c_game_engine::build_player_update(short player_slot, dword *mask, long state_size, s_replicated_player_state *state)
@@ -81,7 +83,7 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 		long marker_ticks = (short)g_multiplayer_match_state->players[slot].death_marker_duration_ticks;
 		point3f marker_position = g_multiplayer_match_state->players[slot].death_position;
 		// The warning timer runs while the player blocks a teleporter.
-		bool blocks_teleporter = player->death_warning_ticks > 0;
+		bool teleporter_warning_active = player->death_warning_ticks > 0;
 		short lives_left = player->remaining_life_count;
 		// Only the slot travels with the update. The client supplies its own record identifier.
 		long betrayer_slot = player->betrayer_player_index == NONE ? NONE : player->betrayer_player_index & k_record_pool_index_mask;
@@ -103,9 +105,9 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 			state->waypoint_action = marker_action;
 			written_mask |= k_player_update_waypoint_flag;
 		}
-		if ((*mask & k_player_update_teleporter_flag) && state->is_blocking_teleporter != blocks_teleporter)
+		if ((*mask & k_player_update_teleporter_flag) && state->is_blocking_teleporter != teleporter_warning_active)
 		{
-			state->is_blocking_teleporter = blocks_teleporter;
+			state->is_blocking_teleporter = teleporter_warning_active;
 			written_mask |= k_player_update_teleporter_flag;
 		}
 

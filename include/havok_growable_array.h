@@ -38,7 +38,7 @@ void __cdecl havok_array_double_capacity(void *array, long element_size);
 	/* Reserve the next slot and leave its value for the caller to set. */ \
 	__forceinline type &next_slot() \
 	{ \
-		if (size == (capacity_and_flags & k_havok_growable_capacity_mask)) \
+		if (size == (capacity_and_flags & k_havok_array_capacity_mask)) \
 		{ \
 			havok_array_double_capacity(this, sizeof(type)); \
 		} \
@@ -47,7 +47,7 @@ void __cdecl havok_array_double_capacity(void *array, long element_size);
 	/* Growth happens before the copy, so the source must survive reallocation. */ \
 	__forceinline void append_copy(type const &value) \
 	{ \
-		if (size == (capacity_and_flags & k_havok_growable_capacity_mask)) \
+		if (size == (capacity_and_flags & k_havok_array_capacity_mask)) \
 		{ \
 			havok_array_double_capacity(this, sizeof(type)); \
 		} \
@@ -57,7 +57,7 @@ void __cdecl havok_array_double_capacity(void *array, long element_size);
 	/* When growth is needed, reserve at least twice the old capacity. */ \
 	__forceinline void ensure_capacity(long count) \
 	{ \
-		long capacity = capacity_and_flags & k_havok_growable_capacity_mask; \
+		long capacity = capacity_and_flags & k_havok_array_capacity_mask; \
 		if (capacity < count) \
 		{ \
 			capacity *= 2; \
@@ -86,7 +86,7 @@ void __cdecl havok_array_double_capacity(void *array, long element_size);
 		/* The local copy survives reallocation of the array. */ \
 		__forceinline void append(type value) \
 		{ \
-			if (size == (capacity_and_flags & k_havok_growable_capacity_mask)) \
+			if (size == (capacity_and_flags & k_havok_array_capacity_mask)) \
 			{ \
 				havok_array_double_capacity(this, sizeof(type)); \
 			} \

@@ -60,9 +60,9 @@ struct s_havok_world_constraint_view
 // All object bodies share this c_havok_component_listener.
 byte *g_havok_component_listener;
 
-// Registers each body for wake and sleep events. Bit 8 of rigid_body_flags requests sleep
-// on insertion. The velocity setters then wake nonfixed bodies and copy the object's velocities,
-// skipping angular velocity when rotation is locked.
+// Registers each body for wake and sleep events. Insertion can evict other objects.
+// Bit 8 of rigid_body_flags requests sleep. The velocity setters leave queued sleep requests
+// intact and copy the object's velocities to nonfixed bodies, skipping angular velocity when rotation is locked.
 // @retail 0x1d1540
 void havok_component_add_to_world(s_havok_component *component)
 {

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Questions about a unit's animation: how far the base animation is, which animations the unit's graph has
    for a mode, a weapon and a set, and how long they take. Also the resets of the two layers of the animation
-   control (unit_animation_access.h), which unit_animation_layers.cpp runs. The mode, the weapon class, the
+   control (unit_animation_access.h), which unit_animation_control.cpp runs. The mode, the weapon class, the
    weapon type and the set are string ids (s_animation_names in animation_state.h). */
 
 #include "string_handles.h"
@@ -26,7 +26,6 @@ enum
 	_animation_channel_blend = 0x800004d,
 	_animation_mode_retreat = 0x4000089,
 	_unit_mode_ignores_facing = 0x6000084,
-	_unit_mode_skip_idle_turn = 0x7000039,
 	_animation_mode_impulse_reaction = 0x70000c9,
 	k_stance_preload_requests = 4,
 	k_animation_lookup_no_flags = 0
@@ -109,7 +108,7 @@ bool unit_is_playing_hit_reaction(long unit_index)
 /* Written this way to match the original's code. */
 __declspec(noinline) long unit_animation_get_overlay_name(long unit_index);
 
-// Returns the name of the action overlay (the control's first channel) that the unit plays, or NONE.
+// Returns the name of the action overlay (the control's first channel), even if it has ended, or NONE.
 // @retail 0x10f8f0
 long unit_animation_get_overlay_name(long unit_index)
 {
@@ -122,7 +121,7 @@ long unit_animation_get_overlay_name(long unit_index)
 }
 
 /* Moves the base animation to a time in seconds from its start, or back from its end with from_end. Returns
-   false if no animation plays. */
+   false if there is no base clip. */
 // @retail 0x10f930
 bool unit_animation_seek(long unit_index, real time, bool from_end)
 {
@@ -206,7 +205,7 @@ void unit_animation_channel_blend_reset(long unit_index)
 }
 
 // The first change after reset is immediate. The next four requests for a different
-// mode preload it while the current mode plays. Vertical movement skips this delay.
+// mode preload it while the current mode plays. Vertical movement and no_request skip this delay.
 // @retail 0x10eef0
 long unit_animation_mode_from_stance(long unit_index, bool crouched, bool no_request)
 {
@@ -329,7 +328,8 @@ byte unit_animation_supports_weapon(long unit_index, long mode, long weapon_clas
 #define TAG_GET(index) (g_tag_instances[(index) & 0xffff].bytes)
 
 /* Gets the matrix of the root node at the start of the animation for a mode and set. any_weapon looks it up
-   for the default weapon class instead of the unit's. Returns false if the graph has no such animation. */
+   for the default weapon class instead of the unit's. lookup_flags can allow a fallback to idle.
+   Returns false if the lookup finds no animation. */
 // @retail 0x10f9b0
 bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long lookup_flags,
 	transform4x3f *matrix, bool any_weapon)
@@ -378,8 +378,8 @@ bool unit_animation_state_finished(s_animation_state *state)
 	return result;
 }
 
-/* Tries an overlay if the base lookup fails. On success, event_ticks gives ticks to the primary event
-   (NONE if absent) and duration_ticks gives total ticks. */
+/* Tries an overlay in the current stance if the base lookup fails. On success, event_ticks gives ticks
+   to the primary event (NONE if absent) and duration_ticks gives total ticks. */
 // @retail 0x10fa80
 bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *event_distance,
 	short *duration_ticks, real *total_distance)
@@ -418,7 +418,7 @@ bool unit_animation_get_timing(long unit_index, long mode, long set, short *even
 			}
 		}
 
-		// Sum movement through the primary event and through the whole clip.
+		// Sum one movement value per frame through the primary event and the whole clip. Axes and turns can mix.
 		// Without an event, event_distance is zero and event_ticks is NONE.
 		if (animation)
 		{

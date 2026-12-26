@@ -44,11 +44,11 @@ void s_particle_emitter_datum::particle_emitter_update_emission(real time_step, 
 		vector3f offset;
 		matrix3x3_apply_to_vector(&rotation, particle_emitter_local_translation(definition), &offset);
 		// Only skip the rotation if both yaw and pitch are within tolerance.
-		if (!(real_absolute_value(turn[1] - 0.f) < g_particle_emitter_angle_epsilon) ||
-			!(real_absolute_value(turn[0] - 0.f) < g_particle_emitter_angle_epsilon))
+		if (!(real_absolute_value(turn[_emitter_pitch] - 0.f) < g_particle_emitter_angle_epsilon) ||
+			!(real_absolute_value(turn[_emitter_yaw] - 0.f) < g_particle_emitter_angle_epsilon))
 		{
 			matrix3x3 offset_rotation;
-			matrix3x3_from_euler_angles(turn[0], turn[1], 0.f, &offset_rotation);
+			matrix3x3_from_euler_angles(turn[_emitter_yaw], turn[_emitter_pitch], 0.f, &offset_rotation);
 			matrix3x3_concatenate(&rotation, &offset_rotation, &rotation);
 		}
 		position.x += offset.i;
@@ -64,8 +64,8 @@ void s_particle_emitter_datum::particle_emitter_update_emission(real time_step, 
 		real step_fraction = 0.f;
 		real fraction_increment;
 
-		// A previous emission update supplies the other endpoint for interpolation, even if it
-		// produced no particles. Spread births over the step and, in world space, along the path.
+		// A previous emission update of the system allows interpolation, even if it produced no particles.
+		// Spread births over the step and, in world space, from the emitter's previous position.
 		// Without interpolation all births use the end transform and start at age zero.
 		if ((byte)particle_system_has_previous_emission(particle_system) &&
 			(byte)particle_definition_can_interpolate(particle_system->particle_system_lookup_source_block()))

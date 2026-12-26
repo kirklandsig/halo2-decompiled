@@ -12,7 +12,7 @@ enum { k_zlib_decompression_pool_size = 0x10000 };
 // Keep zlib_block_get_unpacked_size out of line to match the original's code.
 __declspec(noinline) dword zlib_block_get_unpacked_size(void *block, dword size);
 
-// Uses the header size as the destination capacity. On success, writes the actual byte count to
+// Uses the unpacked size in the header as the destination capacity. On success, writes the actual byte count to
 // decompressed_size and returns true. The original passes the whole block size for the data after
 // the header, which overstates the available input by four bytes.
 // @retail 0x199740

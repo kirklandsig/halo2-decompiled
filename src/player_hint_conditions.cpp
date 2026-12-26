@@ -71,7 +71,7 @@ PRIVATE __forceinline real player_hint_angle_delta(real angle, real previous)
 // Direct member access changes the generated code in both tests. Each read keeps its original width.
 #define HINT_FIELD(type, member) (*(type *)(hint_bytes + (long)offsetof(s_player_hint_state, member)))
 
-// Looking, movement and zoom need a fresh starting point whenever they become current.
+// Testing a new look, movement or zoom hint can reset the current goal's starting point.
 // @retail 0x1e7ab0
 bool player_hint_can_start(long local_index, long type)
 {
@@ -251,9 +251,11 @@ bool player_hint_can_start(long local_index, long type)
 				{
 					s_weapon_status status;
 					weapon_get_status(player_hint_get_weapon(player, false, g_object_headers->data), &status);
-					if (status.magazine_count > 0 && status.magazines[0].magazine_capacity != 0 &&
-						status.magazines[0].loaded_round_count * 2 <= status.magazines[0].magazine_capacity &&
-						status.magazines[0].reserve_capacity != 0 && status.magazines[0].reserve_round_count > 0)
+					if (status.magazine_count > 0 && status.magazines[_first_magazine].magazine_capacity != 0 &&
+						status.magazines[_first_magazine].loaded_round_count * 2 <=
+							status.magazines[_first_magazine].magazine_capacity &&
+						status.magazines[_first_magazine].reserve_capacity != 0 &&
+						status.magazines[_first_magazine].reserve_round_count > 0)
 						result = true;
 				}
 				break;
@@ -280,8 +282,8 @@ bool player_hint_can_start(long local_index, long type)
 					result = true;
 				break;
 
-			// Both start below a quarter shield. While current, _hint_low_shield needs _hint_shield_recharging
-			// complete, and _hint_shield_recharging stays eligible while the shield is still recharging.
+			// Both start below a quarter shield. At or above a quarter, the current _hint_low_shield needs
+			// _hint_shield_recharging complete, and the current _hint_shield_recharging needs the shield still recharging.
 			case _hint_low_shield:
 				if (unit->shield_vitality < k_hint_low_shield ||
 					(HINT_FIELD(long, current_hint_index) == _hint_low_shield &&
@@ -561,13 +563,16 @@ bool player_hint_has_met_goal(long local_index, long type)
 
 			// A reload press counts while the main magazine has room.
 			case _hint_reload:
-				if (unit_inventory_weapon_index(player->unit_index, UNIT_RECORD_AT(player->unit_index)->weapon_slots[0]) != NONE)
+				if (unit_inventory_weapon_index(player->unit_index,
+					UNIT_RECORD_AT(player->unit_index)->weapon_slots[_unit_hand_primary]) != NONE)
 				{
 					s_weapon_status status;
 					s_unit_record *current_unit = UNIT_RECORD_AT(player->unit_index);
-					weapon_get_status(unit_inventory_weapon_index(player->unit_index, current_unit->weapon_slots[0]), &status);
-					if (status.magazine_count > 0 && status.magazines[0].magazine_capacity != 0 &&
-						status.magazines[0].loaded_round_count < status.magazines[0].magazine_capacity &&
+					weapon_get_status(unit_inventory_weapon_index(player->unit_index,
+						current_unit->weapon_slots[_unit_hand_primary]), &status);
+					if (status.magazine_count > 0 && status.magazines[_first_magazine].magazine_capacity != 0 &&
+						status.magazines[_first_magazine].loaded_round_count <
+							status.magazines[_first_magazine].magazine_capacity &&
 						(unit->input_button_bits & k_unit_reload_button))
 						result = true;
 				}
@@ -592,7 +597,7 @@ bool player_hint_has_met_goal(long local_index, long type)
 					result = true;
 				break;
 			case _hint_vehicle_1_offhand_trigger:
-				if (HINT_FIELD(dword, action.buttons) & 0x4000)
+				if (HINT_FIELD(dword, action.buttons) & (1 << (long)_input_offhand_trigger_14_bit))
 					result = true;
 				break;
 			case _hint_vehicle_4_boost:
@@ -614,7 +619,7 @@ bool player_hint_has_met_goal(long local_index, long type)
 					result = true;
 				break;
 
-			// Device use must have happened recently. A vehicle entry request alone counts.
+			// A recent device use request counts even if denied. A vehicle entry request alone counts.
 			// For weapons, check the appropriate hold bit against the tracked pickup or swap.
 			case _hint_use_device:
 				if (state->device_use_ticks > 0)

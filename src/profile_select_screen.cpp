@@ -27,6 +27,7 @@
 #include "ui_widgets.h"
 #include "game_engine_scoreboard.h"
 #include "saved_game_catalog.h"
+#include "saved_game_storage.h"
 #include "list_widget_navigation.h"
 #include "transport_state.h"
 #include "saved_preferences.h"
@@ -42,7 +43,7 @@
 /* s_profile_list_entry (profile_select_screen.h) without its constructor */
 struct s_profile_list_cached_entry
 {
-	long index;
+	long profile_index;
 	s_player_profile_settings settings;
 	word display_name[k_profile_display_name_length];
 };
@@ -52,8 +53,7 @@ enum
 {
 	_text_new_profile = 0x12000195,
 
-	k_saved_profile_limit = 0x1000,
-	/* How many row indices refresh_cached_records sets aside. The two lists show four and six rows. */
+	/* How many file indices refresh_cached_records sets aside. The two lists show four and six rows. */
 	k_profile_row_limit = 16
 };
 
@@ -78,7 +78,7 @@ void *c_profile_selection_list_base::profile_list_get_appearance(long file_index
 	void *result = 0;
 	for (long i = 0; i < count; ++i)
 	{
-		if (entries[i].index == file_index)
+		if (entries[i].profile_index == file_index)
 		{
 			result = entries[i].settings.colors;
 			break;
@@ -107,7 +107,7 @@ s_profile_list_cached_entry *profile_list_get_focused_entry(c_profile_selection_
 		s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)list->get_items(&count);
 		for (long i = 0; i < count; ++i)
 		{
-			if (entries[i].index == datum->index)
+			if (entries[i].profile_index == datum->index)
 			{
 				result = &entries[i];
 				break;
@@ -191,7 +191,8 @@ void c_profile_selection_list_base::bind_item_row(c_ui_widget *item, long unused
 	}
 }
 
-// Gets the name to show for a cached profile. With append_gamertag, its gamertag follows in parentheses if it has one.
+// Gets the name to show for a cached profile. With append_gamertag, up to 14 characters of its gamertag
+// follow in parentheses if it has one.
 // @retail 0x24a691
 word const *c_profile_selection_list_base::profile_list_get_display_name(long file_index, bool append_gamertag)
 {
@@ -200,11 +201,11 @@ word const *c_profile_selection_list_base::profile_list_get_display_name(long fi
 	word const *result = (word const *)L"";
 	for (long i = 0; i < count; ++i)
 	{
-		if (entries[i].index == file_index)
+		if (entries[i].profile_index == file_index)
 		{
 			if (append_gamertag && entries[i].settings.gamertag[0])
 			{
-				word suffix[16] = { 0 };
+				word suffix[k_saved_gamertag_capacity] = { 0 };
 				ascii_string_to_unicode((char const *)entries[i].settings.gamertag, suffix, NUMBEROF(suffix) - 1);
 				long maximum_length = NUMBEROF(entries[i].display_name) - 1;
 				unicode_string_copy(entries[i].display_name, entries[i].settings.name, maximum_length);
@@ -252,7 +253,7 @@ void c_profile_selection_list_base::refresh_cached_records()
 	/* Cross off profiles already in the cache. Free the other entries, including the one being edited. */
 	for (i = 0; i < count; ++i)
 	{
-		long index = entries[i].index;
+		long index = entries[i].profile_index;
 		long j;
 		for (j = 0; j < k_profile_row_limit; ++j)
 		{
@@ -263,7 +264,7 @@ void c_profile_selection_list_base::refresh_cached_records()
 			}
 		}
 		if (j == k_profile_row_limit && index != NONE)
-			entries[i].index = NONE;
+			entries[i].profile_index = NONE;
 	}
 
 	/* Fill the free entries from the files still on the list or from the current edit. */
@@ -274,19 +275,20 @@ void c_profile_selection_list_base::refresh_cached_records()
 		{
 			long j;
 			for (j = 0; j < capacity; ++j)
-				if (entries[j].index == NONE)
+				if (entries[j].profile_index == NONE)
 					break;
 			if (j >= 0 && j < capacity)
 			{
 				s_profile_list_cached_entry *entry = entries + j;
-				entry->index = index;
+				entry->profile_index = index;
 				s_player_profile_settings *settings = &entry->settings;
 				if (index == g_window_manager.profile_edit.profile_index)
 					*settings = g_window_manager.profile_edit.settings;
 				else if (!player_profile_load(index, settings))
 				{
 					memset(settings, 0, sizeof(*settings));
-					saved_game_copy_file_title(entry->index, entry->settings.name);
+					// As in the original, the title terminator at index 127 falls past the 32-word name.
+					saved_game_copy_file_title(entry->profile_index, entry->settings.name);
 				}
 			}
 		}
@@ -302,12 +304,12 @@ c_profile_selection_list_base::c_profile_selection_list_base(word user_flags) :
 	previous_edit_index(NONE),
 	selection_callback(this, (list_item_method)&c_profile_selection_list_base::profile_list_on_selection)
 {
-	data = user_interface_data_new("player profile list", k_saved_profile_limit + 1, sizeof(s_profile_list_datum));
+	data = user_interface_data_new("player profile list", k_saved_game_location_count + 1, sizeof(s_profile_list_datum));
 	record_pool_activate(data);
 	delegate_register(&item_handlers, &selection_callback);
 }
 
-// Rebuilds the rows and clears the profile cache. Sign-in includes built-in profiles and skips those in use.
+// Rebuilds the rows and clears the profile cache. Sign-in skips profiles in use except for built-in profiles.
 // The first row offers to create a profile unless the machine is in a party it has not begun to leave.
 // @retail 0x24a190
 void profile_list_rebuild(void *profile_list)
@@ -317,8 +319,8 @@ void profile_list_rebuild(void *profile_list)
 	list_detach_children(list);
 
 	bool include_builtin = !list->is_edit_mode;
-	word file_count = k_saved_profile_limit;
-	long file_indices[k_saved_profile_limit];
+	word file_count = k_saved_game_location_count;
+	long file_indices[k_saved_game_location_count];
 	long row_index = 0;
 	long i = 0;
 	c_ui_list_entry *items = (c_ui_list_entry *)list->get_item_data();
@@ -351,7 +353,7 @@ void profile_list_rebuild(void *profile_list)
 		s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)list->get_items(&entry_count);
 		for (long entry_index = 0; entry_index < entry_count; ++entry_index)
 		{
-			entries[entry_index].index = NONE;
+			entries[entry_index].profile_index = NONE;
 			memset(&entries[entry_index].settings, 0, sizeof(entries[entry_index].settings));
 		}
 	}
@@ -450,7 +452,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 			}
 			else
 			{
-				/* offer to delete a profile that cannot be read */
+				// As in the original, cancel has no callback and leaves both deletion markers set.
 				g_profile_pending_delete_index = datum->index;
 				is_delete_pending = true;
 				dialog_choice_show(_window_channel_dialog, _dialog_unreadable_profile, k_window_channel_shared_window,
@@ -460,7 +462,7 @@ void c_profile_selection_list_base::profile_list_on_selection(s_controller_refer
 	}
 }
 
-// Focuses the profile that this controller used last, if the list has it.
+// Focuses the profile remembered by name for this controller, if found. The lookup skips memory units.
 // @retail 0x249fcc
 void profile_list_focus_preferred(c_profile_selection_list_base *profile_list)
 {
@@ -558,7 +560,7 @@ void c_profile_select_screen::update_tree()
 				shown_id = _text_stick_layout_look_sideways_on_right;
 				break;
 			default:
-				shown_id = 0;
+				shown_id = _string_id_none;
 				break;
 			}
 		}
@@ -588,7 +590,7 @@ void c_profile_select_screen::update_tree()
 				shown_id = _text_button_layout_melee_on_right_stick;
 				break;
 			default:
-				shown_id = 0;
+				shown_id = _string_id_none;
 				break;
 			}
 		}

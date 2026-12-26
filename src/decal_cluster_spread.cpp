@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Two steps in the making of a decal: it is copied to every cluster it reaches into, and the texture
+/* Two steps in the making of a decal: it is copied to other clusters its bounding sphere reaches, and the texture
    coordinates and the brightness of each of its vertices are packed into 32 bits. */
 
 #include "base_definitions.h"

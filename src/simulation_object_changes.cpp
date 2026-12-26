@@ -32,9 +32,6 @@ enum { _vitality_body_depleted_bit = 2 };
 #define k_body_vitality_step 0.007874015718698502f
 #define k_shield_vitality_step 0.011811023578047752f
 
-/* Position, axis and velocity components count as equal when they differ by less than this. */
-#define k_real_epsilon 0.0001f
-
 /* Positions are clamped to the world bounds before comparison. */
 struct s_position_bounds
 {

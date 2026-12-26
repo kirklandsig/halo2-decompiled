@@ -88,16 +88,16 @@ void c_object_type_definition::v26(long object_index, long data_size, s_entity_s
 	if (*(byte *)&variant_source->variant_index != k_no_model_variant && definition->model_tag_index != NONE)
 	{
 		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
-		state->variant_or_parent_index = model->variants[(char)*(byte *)&variant_source->variant_index].name;
+		state->variant_name = model->variants[(char)*(byte *)&variant_source->variant_index].name;
 	}
 	else
 	{
-		state->variant_or_parent_index = _string_id_none;
+		state->variant_name = _string_id_none;
 	}
 }
 
-// Creates the object that another machine announced and puts its physics to rest. An object that has a
-// placement in the scenario is made from that instead. Returns the object index or NONE.
+// Creates the announced object and clears the flags used for placement. Scenario placement can request
+// deletion of the old object even if creation fails. Returns the object index or NONE.
 // @retail 0xa07f0
 long c_object_type_definition::v29(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
@@ -105,8 +105,7 @@ long c_object_type_definition::v29(long data_size, s_entity_info *info, long *fl
 	long object_index;
 
 	simulation_object_fill_placement(&creation, info, flags, state, this);
-	// Here identifier holds the variant name that v13 read into subtype_data.
-	creation.model_variant_override = info->identifier;
+	creation.model_variant_override = info->variant_name;
 	if (info->placement_index != NONE)
 		object_index = simulation_object_create_from_scenario(info);
 	else
@@ -125,7 +124,7 @@ long c_object_type_definition::v29(long data_size, s_entity_info *info, long *fl
 void c_object_type_definition::v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream)
 {
 	simulation_object_write_creation(info, stream, this);
-	bitstream_write_buffer(stream, info->subtype_data, k_model_variant_name_bits);
+	bitstream_write_buffer(stream, &info->variant_name, k_model_variant_name_bits);
 }
 
 // Reads the creation data. Returns false if the shared part is not valid or the stream ended early.
@@ -134,7 +133,7 @@ bool c_object_type_definition::v13(long data_size, s_entity_info *info, s_bitstr
 {
 	bool creation_valid = simulation_object_read_creation(info, stream, this);
 
-	bitstream_read_buffer(stream, info->subtype_data, k_model_variant_name_bits);
+	bitstream_read_buffer(stream, &info->variant_name, k_model_variant_name_bits);
 	if (stream->bit_position <= (stream->size_in_bytes << (long)k_byte_to_bit_shift) && creation_valid)
 	{
 		return true;
@@ -146,7 +145,7 @@ bool c_object_type_definition::v13(long data_size, s_entity_info *info, s_bitstr
 // @retail 0xa09f0
 void c_vehicle_type::v10(s_creation_request *request, long observers, long size, char *buffer)
 {
-	real relevance = -1.0f;
+	real relevance = k_fixed_creation_relevance;
 	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
 
 	if (!(entry->weight > g_math_real_zero))

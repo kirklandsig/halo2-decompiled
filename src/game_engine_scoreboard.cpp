@@ -5,6 +5,7 @@
    clock. */
 
 #include "saved_game_variant_types.h"
+#include "game_time_conversion.h"
 #include "base_definitions.h"
 #include "player_update_fields.h"
 #include "player_datum.h"
@@ -14,6 +15,7 @@
 #include "game_engine_interface.h"
 #include <string.h>
 #include "game_engine_scoreboard.h"
+#include "player_spawn_influences.h"
 #include "render_device.h"
 #include "ctf_assault.h"
 #include "localized_string_tables.h"
@@ -57,7 +59,6 @@ enum
 	k_session_simulation_synchronous = 1,
 	k_session_simulation_distributed = 2,
 	k_bomb_objective = 1,
-	k_seconds_per_minute = 60,
 	k_last_single_digit = 9,
 	k_no_marker_activity = 0,
 	k_marker_activity_changed = 4,
@@ -119,7 +120,7 @@ struct s_game_variant_type_view
 	long type;
 };
 
-// The lobby and matchmaking select distributed simulation for the supported multiplayer game types.
+// The lobby outside offline play and matchmaking select distributed simulation for the supported multiplayer game types.
 // @retail 0x161c90
 long game_variant_get_simulation_kind(s_game_variant_type_view const *variant)
 {
@@ -185,7 +186,7 @@ void game_engine_clear_simulation_entities(void)
 	}
 }
 
-// Tells whether an object is the bomb of an Assault game (game type 9).
+// Tells whether a weapon is the bomb of an Assault game (game type 9).
 // @retail 0x162b10
 bool game_engine_is_assault_bomb(long object_index)
 {
@@ -348,7 +349,7 @@ void game_engine_record_betrayer(long player_index, long betrayer_player_index)
 	}
 }
 
-// The prompt expires after ten seconds. Keep its start time until the victim respawns
+// The first qualifying check starts the ten-second prompt. Keep its start time until the victim respawns
 // or the betrayer no longer qualifies, so the prompt cannot restart on the next tick.
 // @retail 0x162c50
 bool game_engine_has_betrayal_prompt(long player_index, long *betrayer_player_index)
@@ -503,7 +504,8 @@ void voice_update_talking_frames(void)
 
 bool g_game_engine_clock_change_announced;
 
-// Announce the first adjustment to the clock. An unadjusted reading enables the next announcement.
+// With announcements enabled, update overtime and announce the first adjustment.
+// An unadjusted reading then enables the next announcement.
 // @retail 0x162470
 long game_engine_round_ticks_remaining(bool announce_changes)
 {
@@ -622,7 +624,8 @@ void player_name_update_target_fade(long player_index)
 	}
 }
 
-// A third distinct activity moves the queued one into view and takes its place in the queue.
+// Distributed clients do nothing. Elsewhere, a third distinct activity moves the queued one into view
+// and takes its place in the queue.
 // If the current activity is a hit, it stays in view and the old queued activity is discarded.
 // Repeating the current activity refreshes its timer unless a hit is waiting behind it.
 // @retail 0x1628f0
@@ -681,7 +684,7 @@ void player_marker_set_activity(long player_index, char state)
 	}
 }
 
-// Announce the boot request before looking up the betrayer's machine. Only the host can carry it out.
+// Announce the boot request before looking up the betrayer's machine. Only the host can boot the whole machine.
 // @retail 0x162d00
 void game_engine_boot_player(long player_index)
 {
@@ -705,38 +708,24 @@ void game_engine_boot_player(long player_index)
 	}
 }
 
-/* a kill plane of the scenario: what falls below its height is lost */
-struct s_scenario_kill_plane_height
-{
-	byte unknown00[8];
-	real height;
-};
-
-struct s_scenario_kill_planes_view
-{
-	byte unknown000[0x318];
-	long kill_plane_count;
-	s_scenario_kill_plane_height *kill_planes;
-};
-
 /* Tests the item's carried position against the first kill plane. A zero height disables the test.
    The item index check rejects zero, not NONE. */
 // @retail 0x162b90
 bool item_is_below_kill_plane(long item_index)
 {
 	bool result = false;
-	s_scenario_kill_planes_view *scenario = (s_scenario_kill_planes_view *)g_scenario;
+	s_scenario_spawn_settings_view *scenario = (s_scenario_spawn_settings_view *)g_scenario;
 
-	if (scenario->kill_plane_count > 0)
+	if (scenario->count > 0)
 	{
-		s_scenario_kill_plane_height *kill_plane = scenario->kill_planes;
+		s_spawn_influence_settings *kill_plane = scenario->settings;
 
-		if (kill_plane->height != 0.0f && item_index)
+		if (kill_plane->kill_plane_height != 0.0f && item_index)
 		{
 			point3f position;
 
 			item_get_carried_position(item_index, &position);
-			if (kill_plane->height > position.z)
+			if (kill_plane->kill_plane_height > position.z)
 			{
 				result = true;
 			}
@@ -1033,12 +1022,6 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	}
 }
 
-struct s_event_name_buffer
-{
-	word text[k_engine_text_capacity];
-	void game_engine_event_team_name(long team);
-};
-
 /* a player's row; selected marks the player whose view the scoreboard is drawn in */
 struct s_scoreboard_player_entry
 {
@@ -1103,7 +1086,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 	if (game_engine_get())
 		scores = &game_engine_multiplayer_state()->statborg;
 
-	// Rank by round score during play and by totals at the end of the game.
+	// Rank by round score during play. At the end, compare wins before total plus round score.
 	s_score_display display;
 	game_engine_build_standings(&display, g_current_game->finish_countdown_started != false, true);
 	long total_rows = display.team_count + display.player_count + k_heading_rows;

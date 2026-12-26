@@ -83,7 +83,8 @@ void render_close_map_states(void)
 	}
 }
 
-// Pack the object's current tints into its cached shader inputs. A forced update bypasses the definition's change-
+// Pack the object's current tints into its cache slot without checking ownership.
+// A forced update bypasses the definition's change-
 // color flag. The casts of parameter addresses to void here and below match the original's code.
 // @retail 0x3dd10
 void object_render_state_update_colors(long object_index, bool force)
@@ -97,6 +98,7 @@ void object_render_state_update_colors(long object_index, bool force)
 			k_object_shows_change_colors_flag)))
 	{
 		s_object_drawing_state *state = &((s_object_drawing_state *)g_object_lighting_cache_pool->data)[cache_index & 0xffff];
+		// As in the original, an evicted object's index can now select another object's tints.
 		state->inputs.tint_count = 0;
 		for (long i = 0; i < k_object_tint_limit; ++i)
 		{
@@ -130,7 +132,7 @@ signed char *object_render_state_get_permutations(long object_index)
 	return result;
 }
 
-// Stores the detail level at which the current player's view last showed the object.
+// Stores the detail level selected for the current player's view, or NONE if neither level loads.
 __declspec(noinline)
 // @retail 0x4c640
 void object_render_state_set_detail_level(long object_index, signed char value)
@@ -143,12 +145,13 @@ void object_render_state_set_detail_level(long object_index, signed char value)
 		long cache = object_cached_state_acquire(object_index);
 		if (cache != NONE)
 			levels = OBJECT_RENDER_STATE_AT(cache)->detail_levels;
+		// As in the original, a failed acquisition would leave levels null here.
 		levels[g_render_cache_view_index] = value;
 	}
 }
 
 // Returns the lighting last computed for the object, or for its topmost parent if it has one, or null if
-// there is none. Objects lit by a script share one record.
+// there is none. Objects lit by a script share one record. A lookup can evict another object's state.
 // @retail 0x3dc90
 s_lighting_record *__stdcall object_render_state_get_lighting(long object_index)
 {

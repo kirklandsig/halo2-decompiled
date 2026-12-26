@@ -76,24 +76,24 @@ c_y_menu_tab_screen::c_y_menu_tab_screen(long channel, long window_slot, word us
 {
 }
 
-/* What the session knows of a user (s_player_properties). second_name is its group_title, the name of the user's clan. */
+/* The menu reads group_title in s_player_properties as wide text and highest_level as signed. */
 struct s_y_menu_record_view
 {
-	wchar_t gamertag[0x20];
+	wchar_t name[0x20];
 	dword appearance[4];
-	word second_name[0x10];
+	word group_title[0x10];
 	byte unknown70[0x7f - 0x70];
 	char highest_level;
 	byte unknown80[0x90 - 0x80];
 };
 CHECK_SIZE(s_y_menu_record_view, 0x90);
-CHECK_OFFSET(s_y_menu_record_view, second_name, 0x50);
+CHECK_OFFSET(s_y_menu_record_view, group_title, 0x50);
 
 struct s_player_profile;
 struct s_player_properties;
 struct s_player_clan_roster_entry;
 
-/* Shows the user's gamertag with the rank in the clan (on the clan members tab) or the clan's name, and two
+/* Shows the user's display name with the rank in the clan (on the clan members tab) or the clan's name, and two
    icons: whether the user appears online, and how the user hears voices. Unless voices come through the
    speakers, the second one shows only while the user can talk. */
 // @retail 0x2314ce
@@ -106,8 +106,8 @@ void c_y_menu_tab_screen::update_tree()
 	long profile_index;
 	s_y_menu_record_view record;
 	s_clan_membership membership;
-	word state[0x100];
-	word format[0x100];
+	word state[(int)k_ui_text_capacity];
+	word format[(int)k_ui_text_capacity];
 
 	c_ui_widget::update_tree();
 	voice_bitmap = find_child(_ui_widget_image, _tab_image_voice, false);
@@ -129,17 +129,17 @@ void c_y_menu_tab_screen::update_tree()
 		format[0] = 0;
 		clan_rank_get_name(membership.rank, state);
 		ui_definition_get_string(_player_text_name_and_clan_rank, format);
-		unicode_string_format(text.text, format, record.gamertag, state);
+		unicode_string_format(text.text, format, record.name, state);
 	}
-	else if (record.second_name[0])
+	else if (record.group_title[0])
 	{
 		format[0] = 0;
 		ui_definition_get_string(_player_text_name_and_clan, format);
-		unicode_string_format(text.text, format, record.gamertag, record.second_name);
+		unicode_string_format(text.text, format, record.name, record.group_title);
 	}
 	else
 	{
-		name_buffer_set((s_name_buffer *)text.text, record.gamertag);
+		name_buffer_set((s_name_buffer *)text.text, record.name);
 	}
 	item.flags |= k_widget_item_has_text_flag;
 	item.display_text = (long)text.text;
@@ -188,7 +188,7 @@ void c_y_menu_tab_screen::update_tree()
 	}
 }
 
-/* The tabs only lay out their children. The original has this one function for all three. */
+/* The tabs initialize themselves and their children. The original has this one function for all three. */
 // @retail 0x2312b4
 void c_y_menu_friends_screen::load(void *parameters)
 {
@@ -256,7 +256,7 @@ c_y_menu_clan_screen::c_y_menu_clan_screen(long channel, long window_slot, word 
 	shows_clan_rank = true;
 }
 
-/* X opens the clan options when the user has a clan, and else only plays a sound. B, Y and back close the
+/* X opens the clan options when the user's clan is cached, and else only plays a sound. B, Y and back close the
    menu. */
 // @retail 0x2318d1
 bool c_y_menu_clan_screen::handle_event(s_widget_event *event)
@@ -272,9 +272,9 @@ bool c_y_menu_clan_screen::handle_event(s_widget_event *event)
 			return true;
 		case _gamepad_button_x:
 		{
-			s_local_clan_info request;
+			s_local_clan_info clan_info;
 
-			if (local_clan_get(&request))
+			if (local_clan_get(&clan_info))
 			{
 				s_screen_parameters parameters;
 				c_clan_options_screen *screen;
@@ -398,8 +398,7 @@ void c_online_y_menu_screen::before_load()
 	tab->before_load();
 }
 
-/* Deletes the plain messages from players who are neither friends nor members of the user's
-   clan. */
+/* Deletes the plain messages from players on neither the friends list nor the clan members list. */
 // @retail 0x231ca0
 void online_y_menu_delete_strangers_messages(s_online_message_entry *messages, long count,
 	c_online_y_menu_screen *screen)
@@ -408,7 +407,7 @@ void online_y_menu_delete_strangers_messages(s_online_message_entry *messages, l
 	{
 		XUID const *xuid = 0;
 		if (messages)
-			xuid = (XUID const *)&messages->sender_xuid_low;
+			xuid = (XUID const *)&messages->sender.low;
 
 		if ((messages->flags & _online_message_plain_flag) && !friends_list_contains(xuid) &&
 			!clan_members_list_contains(xuid))
@@ -419,7 +418,7 @@ void online_y_menu_delete_strangers_messages(s_online_message_entry *messages, l
 }
 
 /* Refreshes the lists and messages. The icon of the tab bar shows which tab is open. Once both lists are ready, the
-   menu makes one pass to delete plain messages from strangers. A user without a clan needs only the friends list. */
+   menu makes one pass to delete plain messages from strangers. Without a cached clan, only the friends list need be ready. */
 // @retail 0x231cea
 void c_online_y_menu_screen::update_tree()
 {
@@ -465,7 +464,7 @@ done:
 }
 
 /* Uses the first controller in the user flags, defaulting to controller 0. Sets up all three tabs
-   for that user, reads their messages and gives the friends list initial focus. */
+   for that user, reads their messages, clears the new message indicator and gives the friends list initial focus. */
 // @retail 0x231ae9
 void c_online_y_menu_screen::load(void *parameters)
 {

@@ -243,7 +243,7 @@ void qos_attempts_initialize(void)
 		sizeof(s_qos_handle), k_qos_alignment_bits, g_memory_virtual_allocator);
 }
 
-// Shutdown releases every outstanding lookup before marking the pool unavailable.
+// Shutdown frees every lookup slot even if the transport fails to release a probe.
 // @retail 0x7b430
 void qos_attempts_release_all(void)
 {
@@ -328,7 +328,7 @@ void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data)
 		for (; i < k_variant_name_capacity; i++)
 		{
 			word character = variant->name[i];
-			bitstream_write_number(stream, character, k_wide_character_bits);
+			bitstream_write_number(stream, character, k_stream_word_bits);
 			if (character == 0)
 				break;
 		}
@@ -438,6 +438,7 @@ enum
 };
 
 // A zero color or model code decodes to NONE. The emblem indices and flags use their stored values.
+// The caller checks for stream overflow.
 // @retail 0x7efa0
 bool player_appearance_decode(s_bitstream *stream, s_player_appearance *appearance)
 {
@@ -567,7 +568,7 @@ bool matchmaking_session_is_valid(const s_session_description_payload *descripti
 	return false;
 }
 
-// Matchmaking reads the host's bandwidth, open slots and player levels from the probe reply.
+// Matchmaking reads the best host candidate's bandwidth, open slots and player levels from the probe reply.
 // In clan matches the four-bit count gives the number of clan IDs that follow.
 // The search uses them to exclude matches that already contain the searching party's clan.
 // @retail 0x7df00
@@ -690,7 +691,7 @@ void player_appearance_encode(s_bitstream *stream, const s_player_appearance *ap
 }
 
 /* While the transport runs, this tries to fill the cache before returning either address.
-   The result tells the caller whether the console has an address. */
+   The console can have a title address while its IPv4 address remains zero. */
 // @retail 0x7aaa0
 bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *address)
 {
@@ -810,7 +811,7 @@ void matchmaking_session_encode(s_bitstream *stream, const s_session_description
 
 // An inactive game type clears the whole variant. An unrecognized type fails the read.
 // Active variants rely on the caller to clear fields absent from the stream.
-// In particular, validation requires reserved_zero to be zero.
+// In particular, validation requires reserved_zero to be zero. The caller checks for stream overflow.
 // @retail 0x7d520
 bool game_variant_decode(s_bitstream *stream, void *variant_data)
 {
@@ -924,7 +925,7 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 	for (long i = 0; i < k_session_player_name_length; i++)
 	{
 		word character = properties->name[i];
-		bitstream_write_number(stream, character, k_wide_character_bits);
+		bitstream_write_number(stream, character, k_stream_word_bits);
 		if (!character)
 			break;
 	}
@@ -938,7 +939,7 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 		for (long i = 0; i < k_clan_name_length; i++)
 		{
 			word character = properties->group_title[i];
-			bitstream_write_number(stream, character, k_wide_character_bits);
+			bitstream_write_number(stream, character, k_stream_word_bits);
 			if (!character)
 				break;
 		}
@@ -1015,6 +1016,7 @@ static inline long adjusted_player_level(s_session_summary *summary, long player
 
 // Matchmaking checks whether the roster fits the playlist and whether open slots can make
 // up for uneven teams. On success it reports player levels and the party sizes that can join.
+// Each party needs a non-guest to avoid division by zero.
 // @retail 0x7e210
 bool matchmaking_session_rate_players(c_network_game_session *session, s_matchmaking_ratings *out)
 {

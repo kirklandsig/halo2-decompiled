@@ -12,18 +12,10 @@
 
 enum
 {
-	_havok_allocator_tag_array = 0x12
-};
-
-enum
-{
 	k_havok_shape_type_count = 32
 };
 
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
 #define k_inline_contact_count 8
-#define k_datum_index_mask 0xffff
 #define k_sse_exception_status_mask 0x3f
 #define k_closest_point_query_radius 0.05f
 
@@ -62,7 +54,7 @@ struct s_query_collector_entries
 		{
 			g_havok_memory_allocator->release_block((long)data,
 				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_distance_contact),
-				_havok_allocator_tag_array);
+				k_havok_array_block_tag);
 		}
 	}
 };
@@ -176,7 +168,7 @@ bool havok_component_find_closest_point(long component_index, point3f const *que
 	s_havok_distance_context *world_settings = ((s_havok_query_world_view *)g_physics_simulation_world)->collision_settings;
 	s_havok_distance_context context = *world_settings;
 	s_havok_query_component_view *component =
-		&((s_havok_query_component_view *)g_havok_components->data)[component_index & k_datum_index_mask];
+		&((s_havok_query_component_view *)g_havok_components->data)[component_index & k_record_pool_index_mask];
 	bool is_found = false;
 	if (TEST_FIELD_BIT(component->flags.is_in_world))
 	{

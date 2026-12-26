@@ -37,12 +37,13 @@ void __stdcall biped_on_bsp_unload(long biped_index)
 }
 
 // A nonflying biped with a centered shape uses the lower sphere center as its origin.
-// Move that origin one radius along the placement's up axis.
+// The origin moves one radius along the placement's up axis.
 // @retail 0xdc4c0
 void __stdcall biped_offset_spawn_by_radius(s_object_placement_data *placement)
 {
 	s_biped_definition *definition = (s_biped_definition *)g_tag_instances[placement->tag_index & 0xffff].bytes;
 
+	// The first flag is read as a byte to match the original's code.
 	if ((*(byte *)&definition->biped.physics.flags & k_biped_centered_shape) &&
 		!TEST_FIELD_BIT((definition->biped.physics.flags >> _biped_flies_bit) & 1))
 	{
