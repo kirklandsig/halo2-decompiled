@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* The scoreboard of a multiplayer match: it lays out the title, the rows of the teams and the rows of the
    players, and draws them. Start at game_engine_scoreboard_draw, at the end.
-   Three small functions stand before it. Two tell whether the open scoreboard or a view that is still black
-   prevents a player's HUD (the display over the view), and one looks up the texts of multiplayer games. */
+   Three small functions stand before it. One checks whether the scoreboard lets the game draw the player's HUD
+   (the display over the view). Another checks whether the view is held black while geometry loads. The third
+   looks up multiplayer text. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -665,7 +666,8 @@ CHECK_OFFSET(s_game_engine_player_row, connection, 0x184);
 CHECK_OFFSET(s_scoreboard_player_entry, selected, 0x1c4);
 
 struct s_engine_border_state;
-/* Defined in game_engine_shared_rules.cpp, which reads the entry of a player through a short record of its own. */
+/* Draws a pulsing border around a player's scoreboard row. The definition in game_engine_shared_rules.cpp
+   reads the player's entry through a shorter record of its own. */
 void score_panel_draw_row_border(s_engine_border_state const *state);
 
 /* Tells whether a cell was laid out. Every kind of cell is passed as a value cell, since they differ only in how many
@@ -697,9 +699,10 @@ PRIVATE __forceinline void scoreboard_draw_cell_text(s_scoreboard_value_cell con
 #define DRAW_CELL_BACKGROUND(cell) scoreboard_draw_cell_background((s_scoreboard_value_cell const *)&(cell), sizeof((cell).text) / sizeof(word))
 #define DRAW_CELL_TEXT(cell) scoreboard_draw_cell_text((s_scoreboard_value_cell const *)&(cell), sizeof((cell).text) / sizeof(word))
 
-// Lays out the scoreboard and draws it in the view of a player at the given opacity. Icons come first, then header and
-// team backgrounds. Each player row gets its backgrounds and connection bars, with a border around the local player's
-// row. Text comes last in font 6 with a black shadow if the shadow color is available.
+// Lays out and draws the scoreboard in a player's view. As alpha rises from 0 to 1, the rows fade in from top
+// to bottom. Icons come first, then header and team backgrounds. Each player row gets its backgrounds and
+// connection bars, with a border around the local player's row. Text comes last in font 6 with a black shadow
+// if the shadow color is available.
 // @retail 0x161420
 void game_engine_scoreboard_draw(long player_index, real alpha)
 {

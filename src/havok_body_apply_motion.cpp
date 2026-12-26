@@ -7,7 +7,8 @@
 #include "havok_components.h"
 #include "havok_motion_deactivator.h"
 
-// These motion slots let the body apply the settings in its description.
+// This view lets the body apply settings to its motion. The numbered methods hold the places of
+// operations this file never calls. c_motion_dispatch in havok_motion_base.h declares the full table.
 class c_havok_motion_settings_target
 {
 public:

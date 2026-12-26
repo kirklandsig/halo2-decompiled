@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-// A Grunt approaches a nearby Elite. When the Elite faces it and flinches,
-// the Grunt requests a retreat. The pair share a behavior (a joint) and their group
-// (the clump) shares a cooldown.
+// A Grunt approaches a nearby Elite and requests a retreat when the Elite faces it and flinches.
+// The pair share a behavior (a joint) and their group (the clump) shares a cooldown.
+// Start at actor_behavior_provoke_ally_create_joint for partner selection and
+// actor_behavior_provoke_ally_evaluate for the flinch and retreat.
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -111,8 +112,10 @@ short __stdcall actor_behavior_provoke_ally_priority(long actor_index)
 	return result;
 }
 
-// The Grunt requests three seconds of retreat on its next evaluation after the Elite's flinch starts.
-// The retreat can still end early if no position is found.
+// Decides whether each actor continues the encounter, ends it or switches to retreat.
+// Losing either partner ends the encounter. The Elite ends its part when it faces the Grunt
+// and its flinch request succeeds. On its next evaluation the Grunt requests three seconds
+// of retreat. The retreat can still end early if no position is found.
 // @retail 0x2576c0
 short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *slot, s_slot *candidate_slot)
 {
@@ -159,7 +162,7 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 		direction.x = leader_position->x - actor->position.x;
 		direction.y = leader_position->y - actor->position.y;
 		normalize2d(&direction);
-		// The animation request copies the two horizontal components as words.
+		// The animation request copies the two horizontal components as two 32-bit values.
 		if (direction.y * actor->forward.j + direction.x * actor->forward.i > k_provoke_facing_cosine &&
 			actor_request_animation(actor_index, _animation_flinch, (long const *)&direction))
 		{
@@ -193,8 +196,9 @@ static __forceinline s_actor_view *actor_provoke_next_member(s_joint_partner_ite
 	return result;
 }
 
-// Starts a joint with the nearest Elite in the clump within one unit, or accepts an invitation.
-// Starting the joint starts the clump's cooldown.
+// Creates or joins the shared behavior and returns its joint index, or NONE on failure.
+// The Grunt chooses the nearest Elite in the clump less than one unit away.
+// The Elite accepts an invitation. Creating the joint starts the clump's cooldown.
 // @retail 0x257870
 long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot *slot)
 {
@@ -284,7 +288,9 @@ void __stdcall actor_behavior_provoke_ally_leave_joint(long actor_index, s_slot 
 	}
 }
 
-// Moves the first actor to its partner while the partner holds its position.
+// Updates the pair's movement and returns true if the encounter can continue.
+// The Grunt approaches the Elite while the Elite holds position.
+// Missing partner indices, a failed actor lookup or a failed movement request give false.
 // @retail 0x257a90
 bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot *slot, s_actor_joint_state *joint)
 {

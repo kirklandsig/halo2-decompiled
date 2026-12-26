@@ -25,10 +25,11 @@ void mission_objectives_init();
 /* Show hidden objectives through last_index inclusive. Ignore an index outside 0 to 4. */
 void mission_objectives_reveal_through(long last_index);
 
-/* An out-of-range index reads as hidden. */
+/* Returns the objective's current state. An out-of-range index reads as hidden. */
 long mission_objectives_state(long index);
 
-/* Supply an index from 0 to 4. Returns the string ID for "1" through "5" in the scenario's objective list. */
+/* Returns the string ID for "1" through "5" in the scenario's objective list.
+   Supply an index from 0 to 4, where 0 selects "1". */
 long mission_objectives_text_id(long index);
 
 #endif

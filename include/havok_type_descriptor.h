@@ -51,7 +51,7 @@ CHECK_SIZE(s_havok_type_member, 16);
 struct s_havok_descriptor_own_type;
 struct s_havok_block_header;
 
-/* Returns the block with its recorded size if construction fails. */
+/* Releases the block to the allocator if construction fails. The allocator uses the recorded block size. */
 void __cdecl havok_type_descriptor_free_block(s_havok_block_header *object);
 
 /* The descriptor shares its lists with the settings record. Each list holds only this type's own
@@ -63,13 +63,14 @@ public:
 	REFERENCED_NEW_WITH_RELEASE(k_havok_type_descriptor_tag, s_havok_block_header,
 		havok_type_descriptor_free_block)
 
-	/* Requires a name. Returns its full byte length and terminates the copy only if size exceeds that length. */
+	/* Copies the type name and returns its full length in bytes. The descriptor must have a name.
+	   The copy includes a terminator only if size exceeds that length. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size)
 	{
 		return havok_type_descriptor_copy_name(buffer, size);
 	}
 
-	/* Type names come from the descriptor. Requests to rename it have no effect. */
+	/* Ignores requests to rename the type. The name comes from the descriptor. */
 	virtual void set_name(char const *) {}
 	virtual void *get_type_descriptor() { return havok_type_descriptor_get_own_type(); }
 	virtual void add_referenced_object(dword) {}
@@ -118,7 +119,8 @@ public:
 
 	c_havok_type_descriptor(s_havok_type_descriptor_settings const &values);
 
-	/* The argument list puts the parent before the callbacks. The settings record puts the callbacks first. */
+	/* Builds a descriptor from eight individual values. The parent comes before the callbacks
+	   in the argument list. The settings record puts the callbacks first. */
 	c_havok_type_descriptor(long name_address, long parent_address, descriptor_callback const *operations,
 		long size_in_bytes, long item_list, long number_of_items, long member_list, long number_of_members);
 };

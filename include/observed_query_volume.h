@@ -57,7 +57,8 @@ public:
 	/* Returns the physics library's description of this class. */
 	virtual void *get_type_descriptor();
 #if GAME_BUILD
-	/* The physics world calls boxes (kind 0) and shapes (kind 1) through these same slots. */
+	/* Returns 0 for a box and 1 for a placed shape. The physics world calls both kinds
+	   through the same virtual functions. */
 	virtual long kind() = 0;
 
 	/* Writes the lower and upper world corners to out[0] and out[1]. */

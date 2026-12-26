@@ -105,7 +105,8 @@ short __stdcall actor_behavior_body_visit_evaluate(long actor_index, s_slot *slo
 	return result;
 }
 
-// Sends the actor to the recorded location of the body; fails if its path sector is not known.
+// Updates the goal for the body visit and returns true if the goal is set or no update is due.
+// When the actor needs a new goal, an unknown path sector or a failed move request gives false.
 // @retail 0x1b3600
 bool __stdcall actor_behavior_body_visit_move(long actor_index, s_slot *slot)
 {
@@ -145,7 +146,8 @@ short __stdcall actor_behavior_enemy_body_priority(long actor_index)
 	return result;
 }
 
-// Marks the enemy body as claimed and allows fifteen seconds to reach it and four to stay.
+// Claims the enemy body and allows fifteen seconds to reach it and four to stay.
+// Both kinds of body visit set unknown08 to 2. No callback reads it, so its purpose is unknown.
 // @retail 0x1b36e0
 bool __stdcall actor_behavior_enemy_body_start(long actor_index, s_slot *slot)
 {
@@ -237,7 +239,8 @@ void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *volat
 	}
 }
 
-// Any nearby fallen ally qualifies once observed, until someone claims the body.
+// Gives an ally body visit high priority if the actor has observed a nearby fallen ally
+// and nobody has claimed the body.
 // @retail 0x1b39e0
 short __stdcall actor_behavior_ally_body_priority(long actor_index)
 {
@@ -269,8 +272,9 @@ short __stdcall actor_behavior_ally_body_priority(long actor_index)
 	return (short)result;
 }
 
-// Claim the first eligible ally and request a line now. actor_behavior_visit_ally_body_control
-// can request a different line on arrival, so leave vocalized clear.
+// Returns true if the actor finds and claims the first eligible fallen ally.
+// Request a line now if the actor has a unit. Leave vocalized clear because
+// actor_behavior_visit_ally_body_control can request a different line on arrival.
 // @retail 0x1b3a80
 bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
 {
@@ -604,7 +608,9 @@ s_slot_trigger_handler g_actor_behavior_grenade_probe =
 static c_slot_mask_initializer actor_grenade_probe_initialize_mask(
 	g_actor_behavior_grenade_probe.mask, g_actor_behavior_grenade_probe_trigger_mask);
 
-// Walks to the closest clump member that a path search of 10 units reaches and that is not itself regrouping.
+// Updates the regrouping goal and returns true if the goal is set or no search is due.
+// Choose the closest clump member within a path search of 10 units who is not regrouping.
+// A missing clump, a failed search, no suitable partner or a failed goal request gives false.
 // @retail 0x1b3fd0
 bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 {
@@ -685,8 +691,8 @@ bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 	return result;
 }
 
-// When sight is blocked near the target, try a grenade at the last sighting. Call out only if the plan succeeds.
-// Always returns no behavior, even on success.
+// Tries to plan a grenade throw at the last sighting and always returns no behavior, even on success.
+// The actor tries only when sight is blocked near the target and calls out only if the plan succeeds.
 // @retail 0x1b4560
 short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *slot)
 {

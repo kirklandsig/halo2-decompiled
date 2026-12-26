@@ -21,7 +21,8 @@ enum e_dashboard_page
 /* Request the main menu without signing out. */
 bool __stdcall dialog_callback_return_to_main_menu(long controller);
 
-/* Yield, then sign out through the window manager and request the main menu. */
+/* Signs out through the window manager, requests the main menu and returns true to close the dialog.
+   Yields to other ready threads first. */
 bool __stdcall dialog_callback_leave_sessions(long controller);
 
 /* Leave the party and match, end online logon and request the main menu without yielding first. */

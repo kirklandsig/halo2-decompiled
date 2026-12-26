@@ -24,7 +24,7 @@ public:
 	virtual void unused_first_key_slot() {}
 	virtual void unused_next_key_slot() {}
 
-	// The collection can build the requested child in the caller's buffer.
+	// Returns the child shape for the given key. The collection can build it in the caller's buffer.
 	virtual c_havok_part_container const *part(long key, char *buffer) const { return 0; }
 };
 

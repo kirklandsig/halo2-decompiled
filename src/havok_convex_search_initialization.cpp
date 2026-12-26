@@ -56,8 +56,8 @@ public:
 	virtual void gather() {}
 	// Writes the shape's first vertex. For a box this is the positive corner.
 	virtual void get_first_vertex(__m128 *out) const {}
-	// The search uses a signed corner limit. A sphere returns 1, a capsule 2 and a triangle 3.
-	// A return value of -1 means there is no limit.
+	// Returns the maximum number of vertices the search can keep from this shape.
+	// A sphere returns 1, a capsule 2 and a triangle 3. A return value of -1 means there is no limit.
 	virtual signed char vertex_limit() const { return 0; }
 };
 #undef c_havok_pair_support_query_view

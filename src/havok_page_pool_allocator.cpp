@@ -46,7 +46,8 @@ void __cdecl havok_pool_on_oversized_free(void *address)
 }
 void (__cdecl *g_havok_pool_oversized_free_handler)(void *address) = havok_pool_on_oversized_free;
 
-/* The text report says statistics are disabled even though get_statistics returns pool counters. */
+/* Writes a message to the stream saying that statistics are disabled.
+   get_statistics still returns the pool counters. */
 // @retail 0x22c720
 void c_havok_page_pool_allocator::print_statistics(long stream)
 {
@@ -112,7 +113,8 @@ void c_havok_page_pool_allocator::deallocate_aligned(void *address)
 }
 
 /* Cuts a batch of small blocks from the current page, or from a new page if not even one fits.
-   The caller gets the first block and the others go on the free list. Returns null when all pages are taken.
+   The caller gets the first block and the others go on the free list.
+   Returns null if the current page cannot fit one block and all pages are taken.
    The first block may end at the usable limit, 64 bytes before the page ends.
    Extra blocks must end before that limit. The batch stops growing once it covers 256 bytes.
    The loop counts each extra block out of use, although it never was in use. Both refills therefore put
@@ -192,7 +194,7 @@ static __forceinline void *havok_pool_refill_large_class(c_havok_page_pool_alloc
 }
 
 /* Gives a block of at least size bytes from the free list of its size class, and refills the class when its list
-   is empty. Returns null above 8192 bytes or when no page is left.
+   is empty. Returns null above 8192 bytes or if the refill fails.
    Requests up to 512 bytes use the small size table. Larger requests index the table in 1024-byte
    steps to select blocks of 1024, 2048, 4096 or 8192 bytes.
    If all 118 pages are taken and a refill fails, the in-use count still includes the request. */

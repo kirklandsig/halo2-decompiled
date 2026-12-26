@@ -90,7 +90,8 @@ c_havok_pointer_array_service::~c_havok_pointer_array_service() {}
 
 // @retail 0x372730 deleting c_havok_pointer_array_service
 
-// Returns the storage to the allocator if the list owns it. The records are already destroyed.
+// Returns the storage to the allocator if the list owns it. This also happens if an exception
+// stops the list from destroying all its records.
 // @retail 0x372760
 inline s_havok_text_record_buffer::~s_havok_text_record_buffer()
 {

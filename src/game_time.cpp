@@ -109,14 +109,15 @@ static __forceinline void game_time_apply_speed(real speed)
 	globals->scale = (real)options->ticks_per_second / (real)ticks;
 }
 
-/* the number of ticks the network allows now; synchronous tells that they wait in a queue, sent by another
-   machine */
+/* Returns the number of ticks the simulation allows now. Sets the output to true when the count
+   comes from the client's queue of updates sent by another machine. */
 long simulation_get_available_ticks(bool *synchronous);
 PRIVATE void game_time_set_speed_internal(real speed);
 
-// Returns scaled frame seconds and whole ticks due. Advances timed speed changes even while paused.
-// Normally the fractional tick carries over. When a cap cuts the count or the entire network queue is due,
-// elapsed covers just the ticks due and the fraction is discarded. Either output may be NULL.
+// Writes the scaled frame time in seconds to elapsed and the whole tick count to ticks_due.
+// Advances timed speed changes even while paused. Normally the fractional tick carries over.
+// When a cap cuts the count or the entire network queue is due, elapsed covers just the ticks due
+// and the fraction is discarded. Either output may be NULL.
 // @retail 0x146660
 void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 {
@@ -193,8 +194,9 @@ void game_time_compute_frame_ticks(real seconds, real *elapsed, long *ticks_due)
 			ticks_elapsed = (real)globals->ticks_per_second * elapsed_seconds + globals->leftover_ticks;
 			long candidate_ticks = real_truncate(ticks_elapsed);
 
-			/* The last two comparisons require the clock to leave exactly one update queued. At any other queue
-			   depth, run every available update. The repeated tests and assignments match the original's code. */
+			/* The first two comparisons allow zero to seven updates to remain in the queue.
+			   The last two narrow that range to exactly one. Otherwise run every available update.
+			   The repeated tests and assignments match the original's code. */
 			bool use_maximum_ticks = true;
 			if (ticks_from_queue)
 			{

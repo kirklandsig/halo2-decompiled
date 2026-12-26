@@ -6,12 +6,14 @@
 struct s_bitstream;
 class c_network_message_type_table;
 
-/* Supply a type that fits in 8 bits and a decoded byte count that fits in 16. The writer discards
-   higher bits without reporting an error to the caller. */
+/* Writes the message type and decoded byte count to the stream. Supply a type that fits in
+   8 bits and a byte count that fits in 16. The writer discards higher bits without reporting
+   an error to the caller. */
 void __fastcall network_message_write_header(s_bitstream *stream, long type, long size);
 
-/* Fills both outputs before validation. Returns true only for a valid stream and a registered type whose
-   minimum and maximum sizes include the decoded size. */
+/* Reads the message type and decoded byte count. Returns true only for a valid stream and
+   a registered type whose minimum and maximum sizes include the decoded size. Both outputs
+   are filled before validation. Use them only on success. */
 bool __fastcall network_message_read_header(
 	s_bitstream *stream, long *type, c_network_message_type_table const *collection, long *size);
 

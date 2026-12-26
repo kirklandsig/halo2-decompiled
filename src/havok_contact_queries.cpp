@@ -76,7 +76,7 @@ public:
 	bool found;
 };
 
-/* Only a rigid body at the root of the hit chain supplies an entity. */
+/* Returns the entity at the root of the hit chain, or null if the root is not a rigid body. */
 static __forceinline hkEntity *query_node_entity(s_node *node)
 {
 	s_query_node *last = (s_query_node *)node->get_last();
@@ -192,9 +192,10 @@ __forceinline real havok_clamp_ray_coordinate(real coordinate, real const *lower
 	return *lower > coordinate ? *lower : (coordinate > *upper ? *upper : coordinate);
 }
 
-/* Finds the nearest ray hit outside the excluded component. The hit fraction measures progress along
-   the segment with both endpoints clamped to the volume's bounds, but the normal must face against
-   the original direction. */
+/* Returns true if the ray hits a surface outside the excluded component before the far endpoint
+   and the surface normal opposes the original ray direction. Writes the nearest such hit's fraction
+   and normal to ray_data. The fraction measures progress along the segment with both endpoints
+   clamped to the volume's bounds. */
 // @retail 0x182800
 bool c_havok_bounds_volume_ray_query::havok_bounded_ray_find_nearest(s_vehicle_ray *ray_data, long excluded_component)
 {
@@ -309,8 +310,11 @@ __forceinline void havok_get_opposite_contact_point(point3f *opposite_point, poi
 	opposite_point->z = normal.k * distance + contact_point->z;
 }
 
-/* Tests every pair of bodies and keeps the smallest signed separation. The contact point
-   lies on body B, so moving along the normal by that separation gives the point on A. */
+/* Returns true if a pair of bodies supplies contact points. Tests every pair and keeps the
+   smallest signed separation. The contact point lies on body B, so moving along the normal
+   by that separation gives the point on A. Returns false without writing outputs for NONE
+   or a component outside the world. If the search finds no points, it returns false with
+   distance set to FLT_MAX. */
 // @retail 0x183670
 bool __stdcall havok_components_find_closest_points(long component_a, long component_b, point3f *point_a, point3f *point_b, real *distance)
 {
@@ -417,13 +421,14 @@ PRIVATE __forceinline s_batch_contact_pair batch_contact_pair_new(long component
 	return pair;
 }
 
-/* Callers already check the body. The repeated test matches the original's code. */
+/* Returns the body's shape, or null for a null body. Callers already check the body.
+   The repeated test matches the original's code. */
 PRIVATE __forceinline c_contact_shape_view *contact_body_shape_get(s_contact_body_view const *body)
 {
 	return body ? body->shape : NULL;
 }
 
-/* Shape numbers occupy the inclusive range from 1 to 16. */
+/* Returns true if the shape's user data holds a shape number from 1 through 16. */
 PRIVATE __forceinline bool contact_shape_is_numbered(c_contact_shape_view const *shape)
 {
 	return (contact_shape_word_get(shape).value < k_shape_user_data_minimum_number ?
@@ -433,7 +438,7 @@ PRIVATE __forceinline bool contact_shape_is_numbered(c_contact_shape_view const 
 		contact_shape_word_get(shape).value;
 }
 
-/* The separate setter matches the original's code. */
+/* Copies all three vector components to result. The separate setter matches the original's code. */
 PRIVATE inline void vector3f_assign_from(vector3f *result, vector3f const *vector)
 {
 	vector3f_assign(result, vector->i, vector->j, vector->k);

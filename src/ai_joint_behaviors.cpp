@@ -126,9 +126,10 @@ short joint_find_invitation(long actor_index, long joint_index)
 	return result;
 }
 
-// Turns down an invitation for the actor: clears it and marks the actor's place in the joint withdrawn.
-// Always returns true. The joint uses _participant_declined when it turns an actor away. Neither changes
-// the count of accepted participants.
+// Declines the actor's invitation and always returns true.
+// Clears the invitation and marks the actor's place in the joint withdrawn.
+// The joint uses _participant_declined when it turns an actor away.
+// Neither action changes the count of accepted participants.
 // @retail 0x26ed40
 bool joint_decline(long actor_index, short invitation_index)
 {
@@ -186,8 +187,9 @@ short joint_choose_invitation_slot(long actor_index, short priority)
 	return result;
 }
 
-// Lists a candidate for a later invitation. Returns true if the joint had a place for it. Checking the
-// actor's slots can displace an existing invitation even if the joint turns out to be full.
+// Returns true if the actor has room for an invitation and the joint adds it as a candidate.
+// Checking the actor's slots can displace an existing invitation even if the joint
+// turns out to be full.
 // @retail 0x26eae0
 bool joint_add_candidate(long joint_index, long actor_index, short priority, real score)
 {
@@ -264,7 +266,8 @@ void joint_send_invitations(s_joint_invitation_message const *invitation, long l
 	}
 }
 
-// Has the actor accept an invitation: it becomes a participant of the joint. Always returns true.
+// Adds the actor to the count of accepted participants and always returns true.
+// Records the joint and the actor's place in its behavior slot, then clears the invitation.
 // @retail 0x26ecc0
 bool joint_accept_invitation(long actor_index, short invitation_index, s_joint_behavior_state *behavior)
 {
@@ -478,7 +481,9 @@ void __stdcall joint_leave(long actor_index, s_slot *slot)
 	}
 }
 
-// Advances the joint and runs the behavior's update callback. Returns false when the actor should stop.
+// Advances the joint and returns true if the actor should continue.
+// If participation continues, the behavior's update callback decides whether to keep
+// going. Without a callback the actor continues.
 // @retail 0x26e650
 bool __stdcall joint_update(long actor_index, s_slot *slot)
 {
@@ -532,9 +537,9 @@ PRIVATE inline long joint_invitation_ticks(real seconds)
 	return ticks;
 }
 
-// Starts a joint behavior. The actor joins or creates a joint; if it leads, it gathers candidates and
-// invites them for the time set in the definition, at least 2 ticks. Without enough candidates it leaves
-// again and returns false.
+// Returns true if the actor joins a joint or starts one with enough candidates.
+// The leader gathers candidates and invites them for the time set in the definition,
+// at least 2 ticks. Without enough candidates the leader leaves and returns false.
 // @retail 0x26e4b0
 bool __stdcall joint_initiate(long actor_index, s_slot *slot)
 {
@@ -582,8 +587,9 @@ bool __stdcall joint_initiate(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Starts a joint group: the same as joint_initiate, for behaviors that choose a child behavior. Their
-// definition has the other layout.
+// Returns true if the actor joins a joint group or starts one with enough candidates.
+// A group chooses a child behavior. It follows the invitation rules of joint_initiate
+// but reads its callbacks and limits from s_joint_group_definition.
 // @retail 0x26e750
 bool __stdcall joint_group_initiate(long actor_index, s_slot *slot)
 {

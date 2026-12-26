@@ -40,8 +40,8 @@ public:
 	char unknown0[0x108];
 	s_havok_pending_deactivation_list entries;
 
-	/* Release one reference per request removed. A duplicate moved into the current slot can survive the
-	   scan. */
+	/* Cancel the body's pending sleep requests. Release one reference per request removed.
+	   A duplicate moved into the current slot can survive the scan. */
 	void havok_world_cancel_body_deactivation(c_havok_referenced_object *entry);
 };
 

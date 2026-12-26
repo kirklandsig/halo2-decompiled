@@ -12,8 +12,9 @@ struct s_firing_position_candidate_view;
 struct s_path_node_position;
 struct s_firing_position_request;
 
-/* Runs the filters and selection rules on this position alone. A scenario position counts as preferred
-   here regardless of the squad's area orders. */
+/* Returns true if the filters and selection rules choose this position when it is the only candidate.
+   A scenario position counts as preferred here regardless of the squad's area orders.
+   Random fallback clears the actor's position history. */
 bool __fastcall firing_position_is_suitable(long actor_index, s_reference reference, s_firing_position_search *search);
 
 /* Stores the straight distance from the target to a candidate, and the direction if the search asks for
@@ -28,7 +29,8 @@ void __fastcall firing_position_measure_target_offset(
 bool __fastcall firing_position_evaluate_fallback(
 	long actor_index, s_firing_position_search *search, s_firing_position_candidate_view *entry);
 
-/* Looks strictly inside the radius in the squad's areas. Ground actors need a valid starting sector.
+/* Returns true if a firing position in the squad's areas lies strictly inside the radius
+   and passes the route test. Ground actors need a valid starting sector.
    A positive path_distance also requires a shorter ground route. Both distances are in world units.
    Flyers instead need clear flight from 0.1 units above the point. */
 bool __fastcall squad_has_nearby_firing_position(

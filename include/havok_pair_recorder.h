@@ -112,7 +112,8 @@ public:
 	s_havok_pair_collidable *body;
 	s_havok_affected_island_list groups;
 
-	/* The tracked body can occupy either position in the pair. */
+	/* Return the collidable paired with the tracked body.
+	   The tracked body can occupy either position in the pair. */
 	__forceinline s_havok_pair_collidable *other(s_havok_broadphase_collision_pair const *pair) const
 	{
 		s_havok_broadphase_pair_link *body_link = static_cast<s_havok_broadphase_pair_link *>(body);

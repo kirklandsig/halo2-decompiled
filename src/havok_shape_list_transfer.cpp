@@ -21,6 +21,7 @@ void c_havok_shape_list_storage::havok_shape_list_export_entries(s_havok_shape_l
 	}
 }
 
+// Builds the list entries by pairing each nonnull child with the filter at the same index.
 // The list retains each nonnull child. A missing filter array gives each such child a null filter.
 // A null child still counts toward the list size, but the loop leaves its entry untouched.
 // @retail 0x2fc2a0

@@ -515,9 +515,9 @@ void c_juggernaut_engine::build_mode_update(dword *flags, long, long update_addr
 	*flags = changed;
 }
 
-// Applies the host's changes to the shared settings and the juggernaut player mask.
-// The client updates the player mask independently of the shared settings and rebuilds the team mask if the players
-// change.
+// Applies the host's changes and returns true if the shared settings are accepted or none are sent.
+// The client updates the juggernaut player mask independently of that result.
+// It rebuilds the team mask if the players change.
 // @retail 0x192900
 bool c_juggernaut_engine::apply_mode_update(dword flags, long, long update_address)
 {

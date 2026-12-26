@@ -107,6 +107,7 @@ void bitmap_draw_about_origin(byte const *bitmap, short_point2d const *screen_po
 	dword vertex_color = ((dword)(alpha * 255.0f) << 24) | 0xffffff;
 	s_interface_quad_vertex vertices[k_quad_corner_count];
 	// Visit the bitmap corners clockwise from the top left before rotating them about the registration point.
+	// Bit 1 of corner + 1 selects the right edge for corners 1 and 2. Corners 2 and 3 use the bottom edge.
 	for (short corner = 0; corner < (int)k_quad_corner_count; corner++)
 	{
 		real u = ((corner + 1) & 2) ? bounds->x1 : bounds->x0;

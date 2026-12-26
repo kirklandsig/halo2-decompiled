@@ -123,7 +123,8 @@ long bitmap_get_row_size(s_bitmap_element const *bitmap, short mipmap_index)
 	return bits * width / k_bits_per_byte;
 }
 
-// The same as bitmap_format_bit_count. The format comes twice, in two sizes, to match the original's code.
+// Returns the bits per pixel of the format, or zero for NONE, like bitmap_format_bit_count.
+// The format comes twice, in two sizes, to match the original's code.
 PRIVATE __forceinline short bitmap_format_lookup_bits(short format, long format_index)
 {
 	long bits = 0;
@@ -154,7 +155,8 @@ long bitmap_compute_mipmap_size(short width, short height, short mipmap_index, s
 	return row_size * mipmap_depth * mipmap_height;
 }
 
-// Keep the sum over levels out of line in the original compiler.
+// Adds up the bytes of the full image and its smaller mipmap levels.
+// Keep this sum out of line in the original compiler.
 __declspec(noinline) long bitmap_compute_total_size(short width, short height, short depth,
 	short format, short alignment, long mipmap_count);
 
@@ -219,8 +221,9 @@ s_bitmap_element *bitmap_allocate_at_run_time(short width, short height, short m
 	return bitmap;
 }
 
-// Returns the address of a pixel in consecutive rows of a flat bitmap, largest level first. For swizzled
-// or compressed bitmaps, use column and row zero to find the start of the level.
+// Returns the address of a pixel in consecutive rows of a flat bitmap, largest level first.
+// Swizzled bitmaps interleave the bits of the column and row to form the pixel index.
+// For swizzled or compressed bitmaps, use column and row zero to find the start of the level.
 // @retail 0x135a30
 void *bitmap_locate_pixel(s_bitmap_element const *bitmap, short mipmap_index, short column, short row)
 {

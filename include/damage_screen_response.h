@@ -1,5 +1,7 @@
-/* What a player sees, feels and hears on a hit. A damage tag has a list of these, and the first response that suits
-   the state of the player's shields supplies the screen flash, the rumble and the sound track. */
+/* Defines the flash request, controller rumble and sound track for a hit.
+   The game uses the first response that suits the player's shield state. The request determines
+   whether a flash plays and can select a stronger flash. camera_effects_on_damage sets the
+   displayed color, strength and timing. */
 
 #ifndef DAMAGE_SCREEN_RESPONSE_H
 #define DAMAGE_SCREEN_RESPONSE_H

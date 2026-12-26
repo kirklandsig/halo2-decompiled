@@ -43,7 +43,8 @@ PRIVATE __forceinline vector3f *vector3f_normalize_axis(vector3f *axis)
 	return axis;
 }
 
-/* The same for a transform's forward axis. It is a function of its own to match the original's code. */
+/* Brings the transform's forward axis to length 1 and returns its address. An axis shorter than
+   0.0001 stays as it is. This is a separate function to match the original's code. */
 PRIVATE __forceinline vector3f *havok_component_normalize_forward(transform4x3f *matrix)
 {
 	real length = (real)sqrt(length_sq3f(&matrix->forward));

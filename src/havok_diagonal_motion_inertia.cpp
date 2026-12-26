@@ -79,8 +79,8 @@ void c_havok_world_inertia_view::havok_motion_get_world_inertia(s_havok_rotation
 	out->havok_tensor_turn_by_rotation(&rotation);
 }
 
-// The integrator reads inverse mass from the motion. The solver gets it in the fourth component
-// of the inverse inertia vector.
+// Store inverse mass in both places that use it. The integrator reads it from the motion.
+// The solver gets it in the fourth component of the inverse inertia vector.
 // @retail 0x31ac80
 void c_havok_diagonal_inertia_motion::havok_motion_set_inverse_mass(float new_inverse_mass)
 {
@@ -95,7 +95,8 @@ void c_havok_diagonal_inertia_motion::add_force(__m128 const &added_force)
 	force = _mm_add_ps(force, added_force);
 }
 
-// The integrator tests the fourth component to see whether the body has any torque to apply.
+// Add torque for the next velocity update and mark it as pending.
+// The integrator tests the fourth component to see whether it has torque to apply.
 // @retail 0x31ad50
 void c_havok_diagonal_inertia_motion::add_torque(__m128 const &added_torque)
 {
@@ -103,7 +104,8 @@ void c_havok_diagonal_inertia_motion::add_torque(__m128 const &added_torque)
 	torque.m128_f32[3] = 1.0f;
 }
 
-// Both diagonal setters ignore off-diagonal terms and preserve the inverse mass.
+// Store the reciprocals of the three diagonal entries of the body's inertia matrix.
+// Both diagonal setters ignore off-diagonal terms and preserve inverse mass.
 // @retail 0x31adf0
 void c_havok_diagonal_inertia_motion::set_inertia_diagonal(hkRotation const &inertia_tensor)
 {
@@ -141,6 +143,8 @@ void c_havok_diagonal_inertia_motion::inverse_inertia_world(__m128 *out) const
 	((c_havok_world_inertia_view const *)this)->havok_motion_get_world_inverse_inertia((s_havok_rotation_matrix *)out);
 }
 
+// Accumulate a force at a world point and its torque about the center of mass.
+// The torque is the cross product of the arm from the center to the point and the force.
 // The fourth component tells the next velocity update to apply the accumulated torque.
 // @retail 0x31acd0
 void c_havok_motion_force_view::add_force_at(__m128 const &added_force, __m128 const &point)

@@ -1,7 +1,9 @@
-/* The rules shared by multiplayer games, from assigning bases and starting a round to counting scores and wins.
-   The match also tracks respawns, objective items, map equipment and what each local player sees.
-   The rules of a single game type, such as Slayer, are its game engine (c_game_engine_interface), "the engine" below.
-   A distributed client is a machine that takes the results of these rules from the host. */
+/* Declares the rules shared by multiplayer games, from assigning bases and starting a round to counting scores and
+   wins. The match also tracks respawns, objective items, map equipment and what each local player sees. Start with
+   s_game_engine_globals for the match record. game_engine_multiplayer_state returns that record. game_engine_get
+   returns the rules of one game type, such as Slayer. This is its game engine (c_game_engine_interface), "the engine"
+   below. game_engine_start_game starts the first round. A distributed client is a machine that takes the results of
+   these rules from the host. */
 
 #ifndef GAME_ENGINE_SHARED_RULES_H
 #define GAME_ENGINE_SHARED_RULES_H
@@ -86,8 +88,9 @@ CHECK_SIZE(s_game_engine_player_info, 0x18);
 CHECK_OFFSET(s_game_engine_player_info, waypoint_action, 0x14);
 
 /* The shared rules use this view of g_multiplayer_match_state. Each map designator identifies a base.
-   The game type keeps its own state starting at stats. This view reads a signed clock and score rows
-   after a four-byte header. The network view in globals.h reads an unsigned clock. */
+   The game type keeps its own state starting at game_type_state. The score table, statborg, follows it.
+   Its player and team rows start after a four-byte header. This view reads a signed round clock.
+   The network view in globals.h reads an unsigned clock. */
 struct s_game_engine_globals
 {
 	enum
@@ -199,7 +202,8 @@ s_statborg *game_engine_get_statborg();
 /* Moves an objective item to a point, first making the unit that holds it drop it. */
 void __fastcall game_engine_return_objective(point3f const *point, long object_index);
 
-/* In a team game the host or local game chooses teams if needed, assigns bases and updates membership. */
+/* Chooses teams if needed, assigns bases and updates team membership.
+   Runs only in a team game on the host or in a local game. */
 void __fastcall game_engine_refresh_teams(void);
 
 /* Gives the teams in play the bases (team designators) of the map until none is free, starting from the team the engine
@@ -271,7 +275,7 @@ short __fastcall player_shot_log_add(long player_index, byte damage_type);
 /* Tells whether no player of a team has a unit or a life left, in a team game with limited lives. */
 bool __fastcall game_engine_team_is_eliminated(long team);
 
-/* On the host or in a local game, bars the player from entering vehicles for two seconds. */
+/* Bars the player from entering vehicles for two seconds. Runs on the host or in a local game. */
 void __fastcall player_block_vehicle_entry(long player_index);
 
 /* Notes again which player owns the unit that holds an objective item. */
@@ -315,9 +319,10 @@ void __fastcall game_engine_rebind_map_items(s_netgame_entry_state *entries);
    Without an engine only an explicit inactive entry matches. */
 long __fastcall game_engine_type_list_find(long type, long count, short const *types);
 
-/* Adds delta to the player's round score, clamped to plus or minus k_statistic_limit.
-   A team adds the points or takes its lowest or highest player score, counting only increases in the
-   latter two modes. Reaching the score to win ends the round. Returns false without an active round or player. */
+/* Applies delta to the player's round score and returns true if the round accepts the change.
+   The score stays within plus or minus k_statistic_limit. Returns false without an active round or player.
+   A team adds the points or takes its lowest or highest player score. Only increases count in the latter
+   two modes, so the team score can stay unchanged. Reaching the score to win can end the round. */
 bool __fastcall game_engine_add_player_score(long delta, long player_index);
 
 /* Starts the unit's camouflage fade for active camouflage. Ignores other effects. */
@@ -360,7 +365,8 @@ void __fastcall game_engine_on_player_left(long player_index);
    flags marks. */
 void __fastcall game_engine_on_vehicle_boarded(long unit_index, long vehicle_index);
 
-/* Counts down and announces respawn during active play. After the first four ticks, a ready player
+/* Advances the respawn countdown and returns true if the player may spawn on this tick.
+   Announces the last seconds during active play. After the first four ticks of the round, a ready player
    can spawn only on the matching slot in a 32-tick cycle. Returns true without a multiplayer engine. */
 bool __fastcall game_engine_update_player_respawn(long player_index);
 
@@ -383,8 +389,10 @@ void __fastcall game_engine_update_respawn_holds(void);
 /* Updates teams, clears statistics, announces the new player and sets starting lives. */
 void __fastcall game_engine_on_player_joined(dword player_index);
 
-/* Writes a local player's notice or the end-of-round or game message. Size counts wide characters.
-   During play suppress_score hides standings. Returns false if no message was selected. */
+/* Writes the local player's status text and returns true if a message is selected.
+   The text can be a notice during play, a waiting message or the end-of-round or game message.
+   Size counts wide characters. During play suppress_score hides standings.
+   Returns false if no message is selected. */
 bool __fastcall game_engine_get_status_text(long player_index, word *buffer, long size, long suppress_score);
 
 /* Chooses the status message of each local player and looks up its texts when it changed. */
@@ -394,7 +402,8 @@ void __fastcall game_engine_update_status_messages(void);
    type. The high two bits mark a headshot (1), stealth kill or stuck grenade (2), or collision (3). */
 void __fastcall game_engine_player_death(long attacker_index, long victim_index, bool kill_uncredited, byte damage);
 
-/* Fills in the local player's score, best rival score, clock, charge and territories.
+/* Fills in the local player's score bar and returns true if the HUD can draw it.
+   Includes the player's score, best rival score, clock, charge and territories.
    The scores are rounds won if the score to win is 1. Returns false without a score table, a player or
    a team. */
 bool __fastcall game_engine_build_score_display(long local_index, s_player_score_display *display);
@@ -444,7 +453,8 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries);
 /* Starts the round with local views black and registers match, score and player entities as needed. */
 void __fastcall game_engine_start_game(void);
 
-/* The multiplayer rules' entries in the table of the parts of the game (game_subsystem_callbacks.cpp). */
+/* Allocate the match state, set up the rules for a new map and close them when the map ends.
+   game_subsystem_callbacks.cpp registers these three functions in that order. */
 void game_engine_state_allocate(void);
 void game_engine_set_up_for_map(void);
 void game_engine_close_for_map(void);

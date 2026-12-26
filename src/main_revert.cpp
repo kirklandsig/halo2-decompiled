@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-// The main loop restores the last checkpoint with the sound settings requested for this revert.
-// The checkpoint supplies its own BSP, so a pending switch no longer applies.
+// The main loop tries to restore the selected checkpoint with the requested sound settings.
+// Repeated quick reverts can select the older checkpoint. The checkpoint supplies its own
+// section of the map (BSP), so a pending switch no longer applies.
 
 #include "base_definitions.h"
 #include "main_globals.h"

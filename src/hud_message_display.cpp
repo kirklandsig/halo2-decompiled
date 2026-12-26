@@ -448,8 +448,9 @@ void hud_messages_update(long local_player_index)
 	}
 }
 
-/* Swells the letters of a new prompt. The text renderer passes the flash strength as the bits of a real
-   number. At full strength each letter grows by half around its center. */
+/* Enlarges a letter of a new prompt and always returns true to let the renderer draw it.
+   The text renderer passes the flash strength as the bits of a real number.
+   At full strength each letter grows by half around its center. */
 // @retail 0x24cedf
 bool __stdcall hud_prompt_on_quad_draw(real *vertices, long flash_bits)
 {

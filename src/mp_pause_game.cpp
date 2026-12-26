@@ -82,7 +82,9 @@ screen_load_proc c_mp_pause_game_screen::get_load_proc()
 	return mp_pause_game_open;
 }
 
-/* B or Back closes the screen, just as on the campaign pause screen. */
+/* Handles pause screen input and returns true if the event is handled. B or Back starts
+   the closing animation, just as on the campaign pause screen. The base screen handles
+   other events. */
 bool c_mp_pause_game_screen::handle_event(s_widget_event *event)
 {
 	bool result;
@@ -99,7 +101,8 @@ bool c_mp_pause_game_screen::handle_event(s_widget_event *event)
 	return result;
 }
 
-/* Both pause screens show another text for non-guests when Xbox Live is connected. */
+/* Loads the multiplayer pause screen. Both pause screens use the online subtitle
+   for non-guests when Xbox Live is connected. */
 void c_mp_pause_game_screen::load(void *parameters)
 {
 	c_screen_with_menu::load(parameters);
@@ -118,7 +121,8 @@ void c_mp_pause_game_screen::load(void *parameters)
 
 // @retail 0x231f18 deleting c_mp_pause_game_list
 
-/* The item number selects the text even when other rows are left out. */
+/* Sets the text of one pause menu row. The item number selects the text even when
+   other rows are left out. */
 // @retail 0x23284e
 void c_mp_pause_game_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -139,8 +143,10 @@ void c_mp_pause_game_list::bind_item_row(c_ui_widget *item, long unused)
 	list_item_set_table_text(this, item, table, 0, k_mp_pause_game_item_count);
 }
 
-/* A non-guest starts leaving the session for this machine when playing alone locally or when
-   exactly one non-guest account is online locally. Otherwise the menu requests sign-out for the selected profile. */
+/* Handles a confirmed quit and returns true to let the dialog close.
+   A non-guest starts leaving the session for this machine when playing alone locally
+   or when exactly one non-guest account is online locally. Otherwise the menu requests
+   sign-out for the selected profile. */
 // @retail 0x232c9e
 bool __stdcall mp_pause_game_quit_confirmed(long controller_index)
 {
@@ -168,9 +174,10 @@ bool __stdcall mp_pause_game_end_game_confirmed(long controller_index)
 	return true;
 }
 
-/* The quit prompt depends on party size, leadership and matchmaking rules.
-   When several accounts play online, an account holder with guests gets a warning
-   instead of the option to sign out alone. */
+/* Chooses and opens the quit prompt according to party size, leadership and matchmaking rules.
+   A confirmation prompt starts the pause menu's closing animation. When several accounts
+   play online, an account holder with guests gets a warning instead of the option to sign
+   out alone. That warning leaves the pause menu open. */
 // @retail 0x2329a7
 void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference **controller)
 {
@@ -242,8 +249,9 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference 
 	screen->start_animation(_widget_animation_close);
 }
 
-/* Guests go straight to controller settings. Other players get the full settings menu
-   if they can use voice or the online service is connected. */
+/* Returns true if Settings should open controller settings directly. Guests always
+   go there. Other players get the full settings menu if they can use voice or the
+   online service is connected. */
 // @retail 0x2b505c
 bool __stdcall mp_pause_game_controller_settings_only(long controller_index)
 {
@@ -263,8 +271,8 @@ bool __stdcall mp_pause_game_controller_settings_only(long controller_index)
 	return result;
 }
 
-/* The chosen settings screen opens in the same window and accepts input only from the
-   controller that selected Settings. */
+/* Opens either controller settings or the full player settings menu in the same window.
+   The new screen accepts input only from the controller that selected Settings. */
 // @retail 0x232aff
 void mp_pause_game_list_choose_settings(c_ui_screen *screen, s_controller_reference **controller)
 {
@@ -303,7 +311,9 @@ void mp_pause_game_list_choose_handicap(c_ui_screen *screen, s_controller_refere
 	parameters.load(&parameters);
 }
 
-/* A custom game must allow switching and either use teams or allow players to have no team. */
+/* Returns true if the current game is custom and its variant allows team switching
+   and either enables teams or allows players to have no team. Without a variant
+   the result is false. */
 // @retail 0x232d06
 bool mp_pause_game_can_change_teams()
 {
@@ -372,7 +382,9 @@ c_mp_pause_game_list_item::c_mp_pause_game_list_item()
 {
 }
 
-/* While a list item has focus, Start closes the menu as well as B and Back. */
+/* Handles input on a focused menu row and returns true if the event is handled.
+   Start, B and Back start the menu's closing animation. The base list entry
+   handles other events. */
 // @retail 0x2326ce
 bool c_mp_pause_game_list_item::handle_event(s_widget_event *event)
 {
@@ -384,7 +396,8 @@ bool c_mp_pause_game_list_item::handle_event(s_widget_event *event)
 	return c_ui_list_entry::handle_event(event);
 }
 
-/* Quit, Settings and Handicap always appear. The session rules can add Change Teams.
+/* Builds the pause menu rows and connects them to the selection handler.
+   Quit, Settings and Handicap always appear. The session rules can add Change Teams.
    Players on the leader's machine also get Squad Privacy in System Link and online games,
    and End Game outside matchmaking. */
 // @retail 0x232708
@@ -415,7 +428,8 @@ c_mp_pause_game_list::c_mp_pause_game_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-/* The selected list entry stores the action number, which can differ from its position in the list. */
+/* Runs the action chosen by the player. The selected list entry stores the action number,
+   which can differ from its position in the list. */
 // @retail 0x2328b5
 void c_mp_pause_game_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -450,7 +464,8 @@ void c_mp_pause_game_list::handle_item(s_controller_reference **controller, long
 	}
 }
 
-/* Each player's pause screen shows bitmap 4 while that player has new messages. */
+/* Refreshes the player's new-message indicator and updates the widgets on the pause screen.
+   Bitmap 4 is visible while that player has new messages. */
 // @retail 0x23296e
 void c_mp_pause_game_screen::update_tree()
 {

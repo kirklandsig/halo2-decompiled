@@ -17,6 +17,7 @@ void __cdecl havok_box_compute_bounds(const __m128 *matrix, const __m128 *extent
 	__m128 *upper = &output[1];
 	__m128 *lower = &output[0];
 	// box_vector is the half extents here, then the center, then the transformed center.
+	// The shuffle masks 0, 0x55 and 0xaa repeat x, y and z respectively in all four lanes.
 	__m128 box_vector = *extent;
 	__m128 absolute_mask = *(__m128 *)g_havok_vector_absolute_value_mask;
 	__m128 z_term = *column_2;

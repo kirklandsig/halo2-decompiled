@@ -15,7 +15,8 @@ typedef bool (__stdcall *t_sort_2byte_compare_function)(word, word, const void *
 class c_array_sorter
 {
 public:
-	/* Both sorts leave arrays of fewer than two values alone. */
+	/* Sort 4-byte or 2-byte values in place using compare to order them.
+	   Both sorts leave arrays of fewer than two values alone. */
 	void sort_4byte(long *elements, unsigned long count, t_sort_4byte_compare_function compare,
 		const void *context);
 	void sort_2byte(word *elements, unsigned long count, t_sort_2byte_compare_function compare,

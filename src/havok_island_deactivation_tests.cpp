@@ -34,8 +34,9 @@ struct s_havok_deactivation_periods
 	float relaxed_sleep_test_time;
 };
 
-// Starting at zero, the strict timer counts five unanimous votes and allows sleep on the sixth. A
-// failed vote leaves the count intact. The relaxed timer needs only one unanimous vote.
+// Advance both timers and return true if the island can sleep on this step.
+// Starting at zero, the strict test counts five unanimous votes and allows sleep on the sixth.
+// A failed vote leaves the count intact. The relaxed test needs only one unanimous vote.
 // @retail 0x316b30
 s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_deactivate(float const *step_seconds)
 {

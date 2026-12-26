@@ -7,8 +7,9 @@
 struct s_havok_child_query_body;
 struct s_havok_distance_query_input;
 
-/* When the MOPP comes first, reverse the query. Move each point to the other body along the normal,
-   reverse the normal and report the bodies in the caller's order. point_collector is a collector address. */
+/* Find the closest points against the first body's MOPP by reversing the query.
+   Move each point to the other body along the normal, reverse the normal and report the bodies
+   in the caller's order. point_collector is a collector address. */
 void __cdecl havok_mopp_query_closest_points_swapped(
 	s_havok_child_query_body const *mopp_body, s_havok_child_query_body const *other_body,
 	s_havok_distance_query_input const *input, long point_collector);

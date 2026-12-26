@@ -62,7 +62,8 @@ inline void c_havok_sphere_motion::add_point_torque(__m128 const &added_torque)
 	c_havok_sphere_motion::add_torque(added_torque);
 }
 
-// The next two work on the force and the torque as plain vectors, through the solver's view of the same record.
+// Adds a force for the next step. Both this method and write_state use the solver's view
+// of the same record, where force and torque are plain vectors.
 void c_havok_sphere_motion::add_force(__m128 const &vector)
 {
 	((c_motion_solver_view *)this)->add_force(vector);

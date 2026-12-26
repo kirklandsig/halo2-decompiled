@@ -4,6 +4,7 @@
 #include "havok_text_stream.h"
 #include "havok_reference.h"
 
+// Releases the text stream's reference to its destination.
 // A cached destination keeps one reference even after the last writer releases it.
 // @retail 0x2d8e70
 c_havok_text_stream::~c_havok_text_stream()

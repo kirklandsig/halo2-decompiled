@@ -1,5 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-// Leap onto the object blocking the actor's view of its target.
+// Makes an actor leap onto the object blocking its view of the target.
+// Start at actor_behavior_blocker_leap_priority for the jump test.
+// actor_behavior_blocker_leap_control requests the jump and actor_behavior_blocker_leap_evaluate
+// decides when landing recovery is over.
 #include "object_kinds.h"
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -172,7 +175,9 @@ void __stdcall actor_behavior_blocker_leap_stop(long actor_index, s_slot *slot)
 	actor_get(actor_index)->is_blind = false;
 }
 
-// Moves the actor toward the object until a jump request succeeds, then watches for takeoff. Returns false to give up.
+// Returns true if the leap behavior can continue, even while the actor is still on the ground.
+// Moves the actor toward the object until a jump request succeeds, then watches for takeoff.
+// Returns false to give up.
 // @retail 0x1be840
 bool __stdcall actor_behavior_blocker_leap_move(long actor_index, s_slot *slot)
 {

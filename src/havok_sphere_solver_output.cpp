@@ -10,9 +10,9 @@ inline __m128 havok_sphere_solver_splat(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
+// Updates the sphere's velocities, writes its solver state and returns the next output slot.
 // The step consumes the accumulated force and torque. Damping can stop motion but cannot reverse it.
-// The fourth component of the inverse inertia vector holds inverse mass. The return value points
-// to the next output slot.
+// The fourth component of the inverse inertia vector holds inverse mass.
 // @retail 0x319df0
 void *c_motion_solver_view::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {

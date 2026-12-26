@@ -1,6 +1,6 @@
-/* Walk the actors of a clump, or one actor's references to the clump's props. A clump is a group of nearby
-   actors on the same team. Its props are the objects they know about, and each actor refers to those that it
-   has noticed itself. */
+/* Walk the actors of a clump, or one actor's references to the clump's props.
+   A clump is a group of nearby actors on the same team. Its props are shared records of known
+   objects or swarms. Each actor has its own list of references, which can include unnoticed props. */
 
 #ifndef AI_CLUMP_ITERATORS_H
 #define AI_CLUMP_ITERATORS_H

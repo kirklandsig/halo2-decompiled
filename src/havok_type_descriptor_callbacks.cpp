@@ -4,7 +4,8 @@
 #include "havok_type_descriptor.h"
 #include "havok_type_descriptor_callbacks.h"
 
-// The declared item list and count in the output record stay untouched.
+// Copies six fields from the descriptor into the output record.
+// The declared item list and count keep their previous values.
 // @retail 0x2da000
 void __cdecl havok_type_descriptor_get_description(c_havok_type_descriptor_values const *object, s_havok_type_description *out)
 {

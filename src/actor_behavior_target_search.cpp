@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Search for a lost target, remember the areas checked and return to a firing position.
+// Actors search for a lost target, share a history of areas checked and can return to a firing position.
+// Start at actor_behavior_search_choose to see how the search cycles through its children.
+// One child, actor_behavior_request_support_trigger, asks a nearby searcher for covering fire.
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
@@ -33,7 +35,8 @@ enum
 short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot);
 
-// Priority 3 while the search is unfinished and the actor remembers the target or is reacquiring it.
+// Gives the search priority 3 if the actor remembers the target or is reacquiring it
+// and its tracking view shows an unfinished search. Otherwise returns zero.
 // @retail 0x1b5a20
 short __stdcall actor_behavior_search_priority(long actor_index)
 {

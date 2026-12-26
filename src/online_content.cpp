@@ -57,7 +57,8 @@ void content_item_from_find_data(const XCONTENT_FIND_DATA *find_data, s_content_
 	display_name[MAX_CONTENT_DISPLAY_NAME - 1] = 0;
 }
 
-// Finds the first content package and returns a handle through find_handle. An empty search returns false.
+// Returns true when it fills item with the first content package and gives the open search handle
+// through find_handle. An empty search or an error clears both outputs and returns false.
 // Only unexpected errors raise the main menu warning in either search function.
 // @retail 0x8d5a0
 bool content_find_first(s_content_item *item, HANDLE *find_handle)

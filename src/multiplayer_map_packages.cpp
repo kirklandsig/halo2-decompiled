@@ -20,6 +20,7 @@
 
 #define k_map_package_crc_seed 0xffffffff
 
+// Allocate the campaign and multiplayer level handle pools.
 // Entry 13 of g_game_subsystem_callback_table manages both pools across map loads.
 // @retail 0x19bcd0
 void level_handle_tables_initialize(void)
@@ -84,8 +85,9 @@ CHECK_SIZE(s_map_package, 0x2d3fc);
 // Keep the checksum call out of line in the original compiler.
 __declspec(noinline) bool map_file_checksum_valid(s_map_file_header *header);
 
-// Checks the map package type and checksum. The caller must supply the complete package.
-// The checksum covers the entire package, including the header with its checksum field temporarily set to zero.
+// Return true if the package has the expected type and its checksum matches.
+// The caller must supply the complete package. The checksum covers the entire package,
+// including the header with its checksum field temporarily set to zero.
 // @retail 0x19bdc0
 bool map_file_checksum_valid(s_map_file_header *header)
 {
@@ -104,7 +106,8 @@ bool map_file_checksum_valid(s_map_file_header *header)
 	return valid;
 }
 
-// A valid package of a multiplayer map replaces the entry with the same map ID or takes a free slot.
+// Install a multiplayer map in the catalog and return true if it takes a slot.
+// A valid package replaces the entry with the same map ID or takes a free slot.
 // The slot keeps its picture tag. If the bitmap lock returns NULL, the patch succeeds without updating the preview.
 // @retail 0x19be00
 bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *package)
@@ -174,6 +177,7 @@ bool __stdcall level_apply_map_package(s_content_item *item, s_map_package *pack
 	return result;
 }
 
+// Read patch.lvl from the content directory and return true if the map is installed.
 // A missing, unreadable or rejected patch makes level_load_content_maps flag a main menu error.
 // @retail 0x19bfd0
 bool __stdcall level_load_map_patch(s_content_item *item)

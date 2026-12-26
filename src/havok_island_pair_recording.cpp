@@ -7,7 +7,8 @@
 // Either endpoint can belong to the fixed body. Both callbacks spell out the selection
 // of the other endpoint to preserve the original order of operations.
 
-// A new overlap goes into the island's pending additions.
+// Queues the new overlap on the other body's island and records that island for an update.
+// Skips the pair if the other body is fixed.
 // @retail 0x30dad0
 void c_havok_pair_island_recorder::pair_added(void const *pair_input)
 {
@@ -24,7 +25,8 @@ void c_havok_pair_island_recorder::pair_added(void const *pair_input)
 	}
 }
 
-// An overlap that ends goes into the island's removal queue.
+// Queues the ended overlap for removal on the other body's island and records that island for an update.
+// Skips the pair if the other body is fixed.
 // @retail 0x30dba0
 void c_havok_pair_island_recorder::pair_removed(void const *pair_input)
 {

@@ -5,7 +5,8 @@
 
 #include "base_definitions.h"
 
-/* Ignore the load flags. Prompts, event lines and the shared countdown stay in place. */
+/* Clear each local player's four message slots. Ignore the load flags.
+   Prompts, event lines and the shared countdown stay in place. */
 void __stdcall hud_messages_after_load(dword flags);
 
 #endif

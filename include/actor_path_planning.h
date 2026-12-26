@@ -1,4 +1,5 @@
-/* Actors plan routes on the ground or through the air and track arrival or failure. */
+/* Actors plan routes on the ground or through the air and track arrival or failure.
+   Steering also converts movement into a direction relative to the actor's facing. */
 
 #ifndef ACTOR_PATH_PLANNING_H
 #define ACTOR_PATH_PLANNING_H

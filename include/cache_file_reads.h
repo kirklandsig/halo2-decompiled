@@ -18,7 +18,8 @@ struct s_cache_header;
 long __fastcall cache_file_queue_location_read(
 	dword location, long size, void *buffer, dword *bytes_read, bool *done, long category, long priority);
 
-/* Opens the map by name. Returns true only for a complete header that passes cache_header_verify. */
+/* Reads the named map's header into header and returns true only for a complete header that passes
+   cache_header_verify. Closes the file before returning. */
 bool __fastcall cache_file_read_map_header(char const *map_name, s_cache_header *header);
 
 /* Deletes obsolete slots and opens or resizes the rest. The first size mismatch also removes later files.

@@ -468,8 +468,10 @@ bool matchmaking_hopper_file_write(s_matchmaking_hopper_file *hopper_file)
 	return result;
 }
 
-// Reads the maps and game variants of one hopper from the cache drive, because only the hopper descriptions
-// stay in memory. The caller must supply a slot from 0 to 15 to locate the corresponding map block on disk.
+// Reads one hopper's maps and game variants from the cache drive and returns true if the read succeeds
+// and the build accepts the map count. Only the hopper descriptions stay in memory.
+// The caller must supply a slot from 0 to 15 to locate the corresponding map block on disk.
+// The whole-game build rejects counts above k_hopper_map_limit. The original accepts any count.
 // @retail 0x1943d0
 bool matchmaking_hopper_read_map_block(long index, s_matchmaking_hopper_map_block *block)
 {
@@ -591,7 +593,8 @@ static inline short random_range(dword *seed, short lower, short upper)
 	return (short)(lower + ((random_next(seed) * (upper - lower)) >> 16));
 }
 
-// Draws a map and its game settings together for the match host. Missing maps get no weight and each
+// Draws a map and its game settings for the match host and returns true if it fills both outputs.
+// A failed read or draw leaves both outputs unchanged. Missing maps get no weight and each
 // available entry gets a weight from 1 to 1000. The draw casts the total plus one to a signed
 // 16-bit limit, so totals above 32766 can distort the choice.
 // @retail 0x192eb0

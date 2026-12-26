@@ -113,8 +113,10 @@ public:
 	virtual s_havok_solver_result *runtime();
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output);
 	virtual long result_count() const { return k_havok_prismatic_results; }
-	/* Require minimum <= maximum. For axis_b and perpendicular_b, the absolute dot product and
-	   each squared length's difference from one must be below 0.00001. The check ignores axis_a. */
+	/* Return true if the travel limits are in order and body B's directions pass the unit length
+	   and perpendicularity checks. The minimum must not exceed the maximum.
+	   For axis_b and perpendicular_b, the absolute dot product and each squared length's difference
+	   from one must be below 0.00001. The check ignores axis_a. */
 	virtual s_havok_bool_result valid() const;
 	virtual long kind() const { return _havok_joint_kind_prismatic; }
 	/* Copy the slider settings and check them. The values stay in place even if validation fails. */

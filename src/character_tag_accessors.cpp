@@ -85,7 +85,8 @@ s_actor_creation_definition *character_general_settings_get(long character_index
 	return result;
 }
 
-// Returns the chances, by difficulty and substitution mode, that a squad puts another character in this one's place.
+// Returns the address of the substitution chances, or zero if the character and its parents lack them.
+// The chances depend on difficulty and substitution mode and tell a squad when to replace this character.
 // @retail 0x1e49d0
 long character_get_difficulty_values(long character_index)
 {
@@ -149,7 +150,8 @@ long character_movement_settings_get(long character_index)
 	return result;
 }
 
-// Delays before the first and second lines when a player stares at the character.
+// Returns the address of the delays before the first and second lines when a player stares at the character.
+// Returns zero if the character and its parents lack these settings.
 // @retail 0x1e4a90
 long character_get_player_stare_delays(long character_index)
 {
@@ -488,7 +490,8 @@ void *actor_get_character_melee_settings(long actor_index)
 	return result;
 }
 
-// Lower and upper bounds in seconds for the wait behavior.
+// Returns a pointer to the wait range selected by the actor's style, or NULL if no block is available.
+// The lower and upper bounds are in seconds.
 // @retail 0x1e5030
 void *actor_get_character_wait_range(long actor_index)
 {

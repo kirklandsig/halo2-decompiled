@@ -85,9 +85,9 @@ CHECK_OFFSET(c_havok_world_settings_writer, contact_coupling_scale, 0x1a8);
 CHECK_OFFSET(c_havok_world_settings_writer, contact_iteration_fraction, 0x1ac);
 CHECK_SIZE(c_havok_world_settings_writer, 0x1b0);
 
-/* The snapshot includes gravity, broad phase bounds, solver settings and collision options. It expresses
-   the penetration increment as a fraction of the penetration limit, which must be nonzero.
-   The destination's weld alignment limit stays unchanged. */
+/* Copy the world's gravity, broad phase bounds, solver settings and collision options into the snapshot.
+   The penetration limit must be nonzero. The snapshot stores the penetration increment as a fraction
+   of that limit. The destination's weld alignment limit stays unchanged. */
 void __cdecl havok_world_export_settings(
 	c_havok_world_settings_reader const *object, s_havok_world_settings_snapshot *out);
 

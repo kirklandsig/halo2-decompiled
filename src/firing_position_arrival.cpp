@@ -11,7 +11,8 @@
 #include "firing_position_geometry.h"
 #include "path_node_bindings.h"
 
-/* Written this way to match the original's code, which never inlines it. */
+/* Finds the perch point and its horizontal facing. Written this way to match the original's code,
+   which never inlines it. */
 __declspec(noinline) bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *facing);
 
 // Gives the world point of a perch and a horizontal unit vector for its facing. Returns false if the

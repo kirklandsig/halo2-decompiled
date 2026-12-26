@@ -1,4 +1,4 @@
-/* Fills an array of sixteen numbers, one for each player of a game, with the same value. */
+/* Fills an array of sixteen longs with the same value. */
 
 #ifndef ARRAY_FILL_H
 #define ARRAY_FILL_H

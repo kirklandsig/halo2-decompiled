@@ -31,10 +31,12 @@ public:
 	void havok_sweep_move_origin(__m128 const *offset, __m128 *applied, void *clamped);
 };
 
-// Moves the origin by offset and writes the actual change to applied, which is offset rounded to whole steps of the
-// sweep's grid. The endpoints of the boxes shift the opposite way. The upper corner's offset stays one step above
-// the lower one on each axis. An endpoint that would leave the sweep is clamped, and each clamp appends the box's
-// owner or a tagged cell offset to the list clamped.
+// Moves the sweep's origin and writes the actual change in world units to applied.
+// The endpoint shifter rounds the reversed offset to grid steps and clears the low bit of each
+// step count. The origin moves by the opposite amount, an even number of steps on each axis.
+// The upper corner's offset stays one step above the lower one on each axis.
+// An endpoint that would leave the sweep is clamped. Each clamp appends the box's owner
+// or a tagged cell offset to the list clamped.
 // @retail 0x2e0120
 void c_havok_sweep_origin_view::havok_sweep_move_origin(__m128 const *offset, __m128 *applied, void *clamped)
 {

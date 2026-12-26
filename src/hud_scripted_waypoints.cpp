@@ -145,8 +145,9 @@ void __stdcall hud_remove_team_waypoint(short player_team, short target_type, lo
 	}
 }
 
-// While the player has a unit, checks the sight lines from its head to each target at the scripted height. A
-// missing object or one with a depleted body frees its slot.
+// Records whether each waypoint is in sight from the head of the player's unit.
+// With a unit, the HUD tests each target at the scripted height and frees the slot of a missing
+// object or one with a depleted body. Without a unit, it skips both checks.
 // @retail 0x24d8d3
 void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 {

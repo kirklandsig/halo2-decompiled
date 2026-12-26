@@ -4,7 +4,8 @@
 #include "havok_motion_force_view.h"
 #include "havok_motion_integration.h"
 
-// The body first rewinds the stored fraction, then advances from the start of the sweep.
+// Reconstructs the body's pose at the requested fraction of the step using its saved velocities.
+// It first rewinds the stored fraction, then advances from the start of the sweep.
 // The two passes use double precision for the time step and single precision for vector updates to match the
 // original's code. The vector updates take a float, while the sweep distance uses the double step directly.
 // @retail 0x31b700

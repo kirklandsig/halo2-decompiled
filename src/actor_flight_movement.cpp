@@ -1,5 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 /* Flying units and flying vehicles that can strafe switch between forward flight and hovering.
+   Start at actor_update_flight_movement. Its turn test checks whether the actor can reach
+   the waypoint in forward flight.
    Flying vehicles without strafing use actor_forward_flight.cpp. */
 
 #include "base_definitions.h"
@@ -53,8 +55,8 @@ PRIVATE __forceinline real actor_flight_correct_throttle(real throttle, real thr
 	return (real)(sqrt(fabs((double)throttle_error)) * sign * settings->correction_gain + throttle);
 }
 
-// Boost requires the velocity and path directions to be within about 32 degrees. The order of the sum matches the
-// original's code.
+// Return true if the velocity and path directions are within about 32 degrees of each other.
+// Boost requires this alignment. The order of the sum matches the original's code.
 static bool vectors_closely_aligned(vector3f const *velocity, vector3f const *direction)
 {
 	real alignment = velocity->k * direction->k;
@@ -63,6 +65,7 @@ static bool vectors_closely_aligned(vector3f const *velocity, vector3f const *di
 	return alignment > k_flight_boost_cosine;
 }
 
+// Compute facing and throttle for this steering pass.
 // Fly forward when the actor can make the turn. Hover to aim or to approach a tight waypoint.
 // Reaching a waypoint leaves the throttle at zero for this pass.
 // Only forward flight clears is_blocked_out. Hovering leaves it unchanged.

@@ -7,7 +7,8 @@
 /* True when the local slot has a player. NONE means no slot. */
 bool __fastcall local_player_is_active(long local_player_index);
 
-/* A missing slot and an unassigned slot both give NONE. */
+/* Returns the index of the player assigned to the local user slot.
+   A missing slot and an unassigned slot both give NONE. */
 long __fastcall player_get_index(long local_player_index);
 
 #endif

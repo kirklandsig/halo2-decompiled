@@ -85,6 +85,7 @@ class c_havok_collision_cache_island : public c_havok_pair_island_prefix, public
 {
 };
 
+// Returns true if the cached record comes before the pair being removed.
 // The merge orders pairs by the first collidable's ID and breaks ties with the second ID.
 inline bool havok_cached_pair_is_earlier(s_havok_pair_agent_record const *record, s_havok_cached_pair_key const *pair)
 {
@@ -104,7 +105,8 @@ inline c_havok_collision_cache_island *havok_collidable_get_island(c_havok_pair_
 	return static_cast<c_havok_pair_collidable_view *>(collidable)->owner->island;
 }
 
-// Save the contact manager before ending the agent so its cleanup needs no further access to the agent.
+// Cleans up the agent and then its contact manager if the agent exists.
+// Save the manager first so its cleanup needs no further access to the agent.
 inline void havok_cached_agent_end(c_havok_cached_pair_agent *agent)
 {
 	if (agent)

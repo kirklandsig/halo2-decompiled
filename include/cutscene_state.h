@@ -70,7 +70,7 @@ void cutscene_state_stop(void);
    The bars take one second to move all the way in or out. */
 void __fastcall cutscene_update(void);
 
-/* Returns false before initialization and between cutscenes. */
+/* Returns true while a cutscene is playing. Returns false before initialization and between cutscenes. */
 bool __fastcall cutscene_is_playing(void);
 
 /* Replaces the subtitle for the given number of seconds plus its fade.

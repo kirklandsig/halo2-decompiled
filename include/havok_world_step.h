@@ -10,9 +10,10 @@
 #include "havok_step_timing.h"
 #include "layout_checks.h"
 
-/* If the world exists, the game steps it and requests late updates for bodies on active islands
-   and those that fell asleep during the step and are still asleep. A body without an island
-   counts as asleep. Only components in the world receive updates. */
+/* Advance the physics world one tick and request late updates for objects whose bodies may have moved.
+   Do nothing if the world does not exist. Include bodies on active islands and bodies that fell asleep
+   during the step and are still asleep. A body without an island counts as asleep.
+   Only components in the world receive updates. */
 void __fastcall havok_world_step();
 
 // Each iteration advances an equal fraction of the step. The world keeps these times at offset 0x170.

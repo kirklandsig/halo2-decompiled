@@ -1,5 +1,6 @@
-/* The world's collision filter must allow the pair. On a recorded impact, the listener slows each
-   qualifying swept body to its speed limit minus its margin and clears restitution for the contact. */
+/* The contact listener slows each swept body that records an impact to its speed limit minus
+   its margin and clears restitution for the contact. The world's collision filter must allow
+   the pair. */
 
 #ifndef HAVOK_CONTACT_SPEED_LIMITER_H
 #define HAVOK_CONTACT_SPEED_LIMITER_H

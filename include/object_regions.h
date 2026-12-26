@@ -89,7 +89,8 @@ void __stdcall object_choose_permutations(long object_index, dword fixed_region_
 /* True for the ancestor itself or any object attached below it. Either index being NONE returns false. */
 bool __fastcall object_is_descendant_of(long ancestor_index, long object_index);
 
-/* Sets both base and current tint and refreshes cached colors. An invalid tint index returns false. */
+/* Sets both base and current tint and returns true if the tint index is valid.
+   A successful change refreshes the cached colors. An invalid index returns false. */
 bool __fastcall object_change_color_store(long object_index, long tint_index, point3f const *color);
 
 /* Requests a permutation change for one region or all regions for NONE. Each region's bit in the

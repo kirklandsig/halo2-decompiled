@@ -59,8 +59,10 @@ public:
 	/* Position of the next unread byte, or -1 if the source cannot tell. */
 	virtual long tell();
 
-	/* Returns 1 if the source is unreadable or a read supplies no bytes. Drops a mark when
-	   position - mark exceeds mark_limit. Returns 0 without reading if the saved bytes fill the buffer. */
+	/* Refills the buffer and returns 0 on success. A short read succeeds if it supplies any bytes.
+	   Returns 1 if the source is unreadable or a read supplies no bytes.
+	   Drops a mark when position - mark exceeds mark_limit.
+	   Returns 0 without reading if the saved bytes fill the buffer. */
 	int havok_buffered_reader_refill();
 };
 

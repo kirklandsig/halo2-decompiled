@@ -99,7 +99,8 @@ bool checkpoint_cooldown_is_active(void)
 	return !checkpoint_cooldown_is_over();
 }
 
-// Before a save, restore body vitality and clear body stun only for players below full health.
+// Restore body vitality and clear body stun only for players below full health.
+// The checkpoint sequence does this before requesting a save outside a playing cutscene.
 // @retail 0x2262d0
 void checkpoint_restore_player_vitality(void)
 {

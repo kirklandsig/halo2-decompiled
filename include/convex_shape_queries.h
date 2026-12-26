@@ -59,12 +59,15 @@ struct __declspec(novtable) c_convex_shape : c_model_shape
 	c_convex_shape(void *owner) : c_model_shape(owner) {}
 
 	virtual long shape_kind() const = 0;
-	/* Boxes and triangles grow the transformed bounds by the radius plus tolerance on each side. */
+	/* Writes the shape's bounding box after applying the transform.
+	   Boxes and triangles expand each side by the collision radius plus tolerance. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_convex_shape_bounds *out) const = 0;
 	/* Returns how far the shape reaches along a unit direction: the largest vertex projection plus the radius. */
 	virtual float reach(__m128 const *direction) const;
 
-	/* The fraction in output limits the cast. A hit writes the fraction along the segment and the local normal. */
+	/* Tests the ray against the shape and returns a true flag for a hit.
+	   The incoming fraction in output limits the cast. A hit writes the fraction along
+	   the segment and the local normal. */
 	virtual s_havok_convex_ray_result cast_ray(s_havok_convex_ray_input const *input,
 		s_havok_convex_ray_output *output) const = 0;
 	/* Casts up to the collector's current fraction. Reports a hit with the body's shape key and a world normal. */
@@ -86,8 +89,9 @@ struct __declspec(novtable) c_convex_shape : c_model_shape
 CHECK_OFFSET(c_convex_shape, radius, 0xc);
 CHECK_SIZE(c_convex_shape, k_convex_shape_header_size);
 
-/* The view of c_convex_shape through which its reach is computed. support is get_support, the thirteenth virtual
-   method. slot_0 to slot_11 hold the places of the twelve before it. */
+/* This view computes how far a convex shape reaches using its farthest vertex and collision radius.
+   support calls get_support, the thirteenth virtual method of c_convex_shape.
+   slot_0 to slot_11 hold the places of the twelve methods before it. */
 class c_havok_convex_reach_view
 {
 public:

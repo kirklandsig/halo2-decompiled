@@ -12,7 +12,9 @@ inline void havok_fixed_motion_clear_rows(__m128 *rows, __m128 zero)
 	rows[2] = zero;
 }
 
-// Keyframed and fixed bodies report zero inertia and inverse inertia in both local and world space.
+// Writes three zero rows for the body's local inertia matrix.
+// Keyframed and fixed bodies use the same zero matrix for inertia and inverse inertia
+// in both local and world space.
 // @retail 0x31a750
 __forceinline void c_havok_keyframed_motion::inertia(__m128 *rows) const
 {
@@ -23,8 +25,8 @@ __forceinline void c_havok_keyframed_motion::inertia(__m128 *rows) const
 }
 
 // Writes a fixed body's record for the solver and returns the address of the next record.
-// Fixed and keyframed bodies both use solver kind 2. A fixed body clears all seven rows.
-// Clearing the third row first matches the original code.
+// Kind 2 marks a body record in the solver buffer. Fixed and keyframed bodies both use it.
+// A fixed body clears all seven rows. Clearing the third row first matches the original code.
 // @retail 0x31a770
 void *c_havok_fixed_motion::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {

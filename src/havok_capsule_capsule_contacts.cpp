@@ -436,8 +436,9 @@ void __cdecl havok_capsule_segment_get_contacts(s_havok_capsule_segment_body con
 	havok_capsule_segment_find_contacts(body, segment, radius, points);
 }
 
-// Each slot keeps its ID while its separation stays strictly below the tolerance and releases it
-// otherwise. Only contacts with an ID from the contact manager enter the results.
+// Finds contacts between the two capsules and appends those with a contact ID to the results.
+// The contact manager assigns IDs to new contacts. Each slot keeps its ID while its separation
+// stays strictly below the tolerance and releases it otherwise.
 // @retail 0x2f3030
 void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 	s_havok_capsule_segment_body const *first_body, s_havok_capsule_segment_body const *second_body,

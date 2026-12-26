@@ -221,7 +221,8 @@ bool actor_start_directional_move(
 /* Write the active direction and count down one tick. Return false for an absent or finished move. */
 bool actor_get_movement_override(long actor_index, vector3f *normal);
 
-/* Requires a valid path and k_route_following. A paused actor can still be following its path. */
+/* Return true if the actor has a valid path and its route status is k_route_following.
+   A paused actor can still be following its path. */
 bool actor_is_following_path(long actor_index);
 
 /* Clear the goal, route status, blocking object and saved link exclusions. */

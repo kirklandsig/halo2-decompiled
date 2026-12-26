@@ -13,7 +13,8 @@ public:
 	virtual c_havok_type_chain_entry *get_type_descriptor() = 0;
 };
 
-// A match requires the same descriptor address. The search includes the object's own type.
+// Returns true if this descriptor describes the object's own type or any of its parent types.
+// The search compares descriptor addresses.
 // @retail 0x2d9710
 s_havok_type_check_result c_havok_type_check::is_in(c_havok_typed_object *owner) const
 {

@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
 // Havok tests a wrapper for collisions by substituting its child at the same placement and shape key.
+// Start at havok_wrapped_child_agent_register at the end. It selects the functions for each body order.
 // A pair agent reuses the child's agent across queries. A single query goes straight to the dispatcher.
 // If the wrapper comes second, the query swaps the bodies and reports hits in the caller's order.
 
@@ -7,8 +8,9 @@
 #include "havok_wrapper_agents.h"
 #include "havok_wrapped_child_agent.h"
 
-// Agent creation sets the parent before the placement to match the original's code,
-// while the query body constructor stores them in the opposite order.
+// Build the child body for agent creation with the wrapper as its parent and the same shape key.
+// Agent creation sets the parent before the placement to match the original's code.
+// The query body constructor stores them in the opposite order.
 struct s_havok_wrapped_child_side : s_havok_child_query_body
 {
 	s_havok_wrapped_child_side(s_havok_child_query_body const *parent_, void const *placement_,
@@ -162,6 +164,7 @@ void c_havok_wrapper_agent::update_filter(
 	agent->update_filter(&child, other_body, input);
 }
 
+// Test the first body for overlap with the child of the second body.
 // The collector swaps each overlapping pair back before passing it to the caller.
 // @retail 0x2e6780
 void __cdecl havok_wrapped_child_query_penetrations_swapped(
@@ -172,6 +175,7 @@ void __cdecl havok_wrapped_child_query_penetrations_swapped(
 	havok_wrapped_child_query_penetrations(wrapped_body, other_body, input, &flipped);
 }
 
+// Find the closest points between the first body and the child of the second body.
 // The collector moves each point to the opposite surface and reverses its normal.
 // @retail 0x2e67e0
 void __cdecl havok_wrapped_child_query_closest_points_swapped(
@@ -202,7 +206,8 @@ void c_havok_wrapper_agent_swapped::get_closest_points(
 	agent->get_closest_points(&child, other_body, input, &flipped);
 }
 
-// The output may already contain contacts. Only the points added by this child need reversed normals.
+// Append the child's contacts in the caller's body order.
+// The output may already contain contacts. Reverse the normals only for points added by this child.
 // @retail 0x2e6950
 void c_havok_wrapper_agent_swapped::process_collision(
 	s_havok_child_query_body const *other_body, void const *wrapped_body, void const *input, void *contact_output)
@@ -232,6 +237,7 @@ void c_havok_wrapper_agent_swapped::is_swapped(bool *result)
 	*result = true;
 }
 
+// Sweep the first body against the child of the second body.
 // Swapping the bodies reverses the cast path. Both the hit collector and the optional collector
 // for contacts at the start use the original path to convert hit positions back.
 // @retail 0x2e6a20
@@ -259,7 +265,8 @@ void __cdecl havok_wrapped_child_query_linear_cast_swapped(
 	}
 }
 
-// The wrapper comes second, so its child agent casts along the reversed path.
+// Use the existing child agent to sweep the other body against the wrapped child.
+// The wrapper comes second, so the child agent casts along the reversed path.
 // The collectors use the original path to return hits in the caller's frame.
 // @retail 0x2e6b20
 void c_havok_wrapper_agent_swapped::linear_cast(

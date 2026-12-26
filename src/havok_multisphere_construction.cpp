@@ -15,8 +15,9 @@ c_havok_allocated_sphere_set::c_havok_allocated_sphere_set(s_havok_sphere_set_in
 	}
 }
 
-// Each method from here on calls the one of the same name for a sphere set in a physics model. The two classes keep
-// their count and spheres at the same offsets.
+// The methods through get_descriptor call the corresponding methods of a sphere set in a physics model.
+// The two classes keep their count and spheres at the same offsets. Both use c_shape_first_vector
+// to return the address of the first sphere regardless of the requested index.
 void *c_havok_allocated_sphere_set::get_type_descriptor()
 {
 	return ((c_sphere_set_shape *)this)->c_sphere_set_shape::get_type_descriptor();

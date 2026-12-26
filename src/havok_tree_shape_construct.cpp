@@ -12,7 +12,8 @@ __forceinline c_shape_reference::c_shape_reference(s_havok_tree_shape_descriptio
 	child->reference_count++;
 }
 
-// The level supplies its surface collection and tree code separately. The user value starts at zero.
+// Builds a tree shape and retains both the surface collection and the tree code.
+// The level supplies them separately. The user value starts at zero.
 // @retail 0x2df760
 c_havok_tree_shape::c_havok_tree_shape(c_havok_reference_counted *collection, long tree_code)
 	: c_shape_reference(collection)
@@ -21,7 +22,8 @@ c_havok_tree_shape::c_havok_tree_shape(c_havok_reference_counted *collection, lo
 	((c_havok_counted_tree *)tree_code)->havok_tree_add_reference();
 }
 
-// The base constructor also restores the user value from the description.
+// Builds a tree shape from a description and retains both the child collection and the tree code.
+// The base constructor restores the user value from the description.
 // @retail 0x2df7d0
 c_havok_tree_shape::c_havok_tree_shape(s_havok_tree_shape_description const &info)
 	: c_shape_reference(info)

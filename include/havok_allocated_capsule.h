@@ -64,7 +64,8 @@ public:
 	/* Returns the larger endpoint projection plus the radius. */
 	virtual float reach(__m128 const *direction) const;
 
-	/* Reports entry fraction and outward normal. Starts inside miss. Only a side hit can count at fraction 1. */
+	/* Returns true if the segment hits the capsule and writes the entry fraction and outward normal to hit.
+	   Starts inside miss. Only a side hit can count at fraction 1. */
 	virtual struct s_havok_sphere_cast_answer cast_ray(
 		struct s_havok_segment const *segment, struct s_havok_sphere_ray_hit *hit) const;
 

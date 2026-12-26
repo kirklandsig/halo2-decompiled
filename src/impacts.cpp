@@ -237,6 +237,7 @@ PRIVATE inline byte *impact_tag_get(long tag_index)
 	return g_tag_instances[tag_index & k_tag_index_mask].bytes;
 }
 
+// Returns the object definition for a physics component.
 // Sound size uses an ordinary inline lookup. Material selection forces the lookup inline.
 PRIVATE inline byte *impact_component_definition_get(long component_index)
 {
@@ -287,8 +288,8 @@ bool c_impact_material_comparator::impact_has_same_materials(
 	return false;
 }
 
-// The sorter asks whether A goes after B. The context is unused.
-// Returning the result as a long matches the original's code.
+// Returns 1 if A has a larger priority value than B and goes after it, or 0 otherwise.
+// The context is unused. Returning the result as a long matches the original's code.
 // @retail 0x227350
 long __stdcall impact_sort_compare(
 	long impact_index_a,
@@ -300,8 +301,9 @@ long __stdcall impact_sort_compare(
 	return impacts[impact_index_a & k_record_pool_index_mask].priority > impacts[impact_index_b & k_record_pool_index_mask].priority;
 }
 
-// Returns the last slot as it stood on entry. If it was empty, the scan moves the cursor
-// for the next call and this call still returns NONE.
+// Returns the impact index in the last priority slot as it stood on entry, or NONE for an empty list.
+// If the slot was empty, the scan moves the cursor past trailing empty slots for the next call.
+// This call still returns NONE.
 // @retail 0x227390
 long impacts_last_sorted(void)
 {
@@ -346,8 +348,8 @@ void impact_set_peak(
 	}
 }
 
-// Priority uses the squared distance to the nearest local camera. The limit is the square
-// of 5,000 world units and also applies when there are no local players.
+// Returns the squared distance to the nearest local camera for use in ranking impacts.
+// The limit is the square of 5,000 world units. With no local players, the function returns that limit.
 // @retail 0x22a560
 real impact_distance_squared_to_nearest_player(
 	point3f const *point,
@@ -515,7 +517,8 @@ matched:
 	return true;
 }
 
-// The squared distance helper is forced inline and adds each square separately to match the original's code.
+// Returns the squared length of the vector.
+// The helper is forced inline and adds each square separately to match the original's code.
 PRIVATE __forceinline real vector3d_length_squared(vector3f const *vector)
 {
 	real length_squared = vector->i * vector->i;
@@ -524,8 +527,10 @@ PRIVATE __forceinline real vector3d_length_squared(vector3f const *vector)
 	return length_squared;
 }
 
-// True if the contact can join the impact. The two must pass impacts_match and be near enough.
-// With position checking enabled, contacts closer than half a world unit need no normal test.
+// True if the contact can join the impact. The two must pass impacts_match,
+// and the contact's components must pass impact_components_valid.
+// With position checking off, distance and normals do not matter.
+// With it on, contacts closer than half a world unit need no normal test.
 // From there to just under four units, their normals must also pass the alignment test.
 // @retail 0x2274f0
 bool impact_matches_data(
@@ -561,7 +566,8 @@ bool impact_matches_data(
 	return false;
 }
 
-// The contact basis sums the projection in reverse component order.
+// Returns the dot product of two vectors. The contact calculation adds the products
+// in reverse component order, k, j, i.
 PRIVATE __forceinline real vector3d_dot_product(vector3f const *first, vector3f const *second)
 {
 	real dot = first->k * second->k;
@@ -570,8 +576,9 @@ PRIVATE __forceinline real vector3d_dot_product(vector3f const *first, vector3f 
 	return dot;
 }
 
-/* impact_build_matrix supplies the dot product of the up and forward axes as the scale.
-   Subtracting the projection leaves a forward direction tangent to the contact. */
+/* Subtract the scaled axis from the vector. impact_build_matrix supplies the dot product
+   of the up and forward axes as the scale. Subtracting the projection leaves a forward
+   direction tangent to the contact. */
 PRIVATE __forceinline void vector3d_subtract_scaled(vector3f const *axis, vector3f *vector, real scale)
 {
 	vector3f projection;
@@ -584,7 +591,9 @@ PRIVATE __forceinline void vector3d_subtract_scaled(vector3f const *axis, vector
 	vector->k -= projection.k;
 }
 
-/* A forward axis nearly parallel to the normal would give a poor tangent, so the up axis takes its place. */
+/* Choose an object axis from which to build a tangent to the contact.
+   Use the forward axis unless it is nearly parallel to the normal.
+   In that case it gives a poor tangent, so use the up axis. */
 PRIVATE __forceinline vector3f const *impact_choose_reference_axis(s_object_common_datum *object, vector3f const *normal)
 {
 	vector3f const *axis = &object->forward;
@@ -664,7 +673,8 @@ PRIVATE inline s_physics_model_shape_key physics_model_shape_key_make(short type
 	return key;
 }
 
-// A joint supplies both body indices and a friction point uses only the main body.
+// Finds the rigid body indices that represent the impact on its two sides.
+// A joint supplies both indices. A friction point uses the main body and sets the other index to NONE.
 // For ordinary contacts the lowest body index on each side represents the whole impact.
 // @retail 0x227990
 void impact_rigid_body_indices_get(
@@ -939,7 +949,8 @@ void impact_orientation_get(
 	}
 }
 
-/* The sum uses the order k, i, j to match the original's code. */
+/* Returns the squared length of the vector.
+   The sum uses the order k, i, j to match the original's code. */
 static inline real squared_length_kij(vector3f const *vector)
 {
 	real sum = vector->k * vector->k;
@@ -1300,7 +1311,8 @@ void impact_delete(
 	record_pool_release(g_impacts, impact_index);
 }
 
-// Starts an impact with the smaller of the two sound sizes. The caller links the new record
+// Creates an impact and returns its index. The impact uses the smaller of the two sound sizes,
+// or the first component's sound size for a hit on the level. The caller links the new record
 // to the first component and adds a reference for the contact.
 // @retail 0x2264a0
 long impact_new(
@@ -1390,7 +1402,9 @@ long impact_new(
 	return impact_index;
 }
 
-/* The extra references in these two lookups match the original's code. */
+/* The first lookup returns the object that owns the component.
+   The second returns the object's footstep effects tag index.
+   The extra references in these two lookups match the original's code. */
 static __forceinline s_object_common_datum *impact_component_get_object(long component_index)
 {
 	s_havok_component *component = havok_component_get(component_index);
@@ -1482,7 +1496,8 @@ PRIVATE __forceinline s_object_definition *impact_object_definition_get(long com
 		impact_object_header_get(havok_component_get(component_index)->object_index)->object->definition_index);
 }
 
-// Component A supplies the effects unless only B has a footstep effects tag.
+// Selects sound and effect tags for the impact's materials and type of motion.
+// The lookup uses component A as its source unless only B has a footstep effects tag.
 // The chosen component's material comes first in the lookup.
 // @retail 0x2284c0
 void impact_material_effects_get(
@@ -1540,7 +1555,8 @@ PRIVATE __forceinline real impact_level_get(s_impact const *impact, char type)
 	return level;
 }
 
-/* These defaults match effect_parameters_initialize_inline in the effect system. */
+/* Initialize the parameters for a new impact effect.
+   These defaults match effect_parameters_initialize_inline in the effect system. */
 PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *parameters)
 {
 	memset(parameters, 0, sizeof(*parameters));
@@ -2192,7 +2208,8 @@ struct s_impact_iterator
 
 s_impact_component_iterator g_impact_component_iterator;
 
-/* The iterator keeps the current component and clears it when the scan reaches the end.
+/* Advance to the next component and return true if one exists.
+   The iterator keeps that component and clears it when the scan reaches the end.
    The single assignment after the two branches matches the original's code. */
 static __forceinline bool impact_component_iterator_next(s_impact_component_iterator *iterator)
 {
@@ -2462,7 +2479,9 @@ struct s_impact_sound_location
 	s_sound_position spatial;
 };
 
-// High body levels keep the sound at the point of contact.
+// Returns true if it writes the main rigid body's center of mass to center.
+// A maximum body level above 3 or a missing main body leaves center unchanged.
+// The sound then stays at the point of contact.
 static __forceinline bool impact_component_center_get(s_havok_component *component, point3f *center)
 {
 	if ((char)component->maximum_body_level <= k_maximum_sound_center_body_level &&

@@ -80,7 +80,8 @@ inline long actor_swarm_index(long actor_index)
 	return actor_get(actor_index)->swarm_index;
 }
 
-/* Return NULL at the end. A creature without AI data ends the chain after this step. */
+/* Return the next creature in the swarm and save its object index in the iterator.
+   Return NULL at the end. A creature without AI data ends the chain after this step. */
 s_handler_object_view *swarm_creature_iterator_next(s_ai_object_iterator *iterator);
 
 #endif

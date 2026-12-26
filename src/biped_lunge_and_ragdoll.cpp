@@ -121,7 +121,7 @@ struct s_biped_lunge_state
 	real limit; // The longest distance allowed, or zero for none.
 	bool braking;
 	byte pad4d[3];
-	real braking_speed; // World units per tick when braking began.
+	real braking_speed; // Speed to shed, in world units per tick. At least the residual speed.
 	real braking_distance; // The gap to the endpoint when braking began.
 	vector3f initial_aim; // The biped's code saves its aim here when the lunge begins.
 };
@@ -573,7 +573,7 @@ void __stdcall biped_ragdoll_detach_platform(void *ragdoll, long object_index)
 	}
 }
 
-// Returns a tick counter plus one. The counters stop at 254, so that they fit in a byte.
+// Returns the tick count plus one, up to a maximum of 254.
 PRIVATE __forceinline long movement_counter_increment(byte ticks)
 {
 	long next = ticks + 1;
@@ -815,7 +815,8 @@ static __forceinline long biped_ragdoll_find_clear_sphere(byte const *input, s_b
 	return last_clear_index;
 }
 
-/* Widens the index of a component's main body, the one that stands for the whole object. Returns false for NONE. */
+/* Returns true if it stores the main body's index in slot as a long. The main body stands for the whole
+   object. Returns false for NONE and leaves slot unchanged. */
 static inline bool movement_body_slot(short index, long *slot)
 {
 	if (index == NONE)
@@ -824,7 +825,8 @@ static inline bool movement_body_slot(short index, long *slot)
 	return true;
 }
 
-/* Gives the main body's velocity at a point. Returns false if there is no main body. */
+/* Returns true if it writes the main body's velocity at the given point. Returns false if there is no
+   main body and leaves velocity unchanged. */
 static inline bool movement_point_sample(s_havok_component *component,
 	point3f const *point, vector3f *velocity)
 {

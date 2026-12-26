@@ -211,7 +211,7 @@ struct s_havok_saved_inertia
 	__m128 columns[3];
 };
 
-// Dynamic motion excludes both keyframed and fixed motion.
+// Returns true for every motion kind except keyframed and fixed.
 static inline bool havok_motion_is_dynamic(int kind)
 {
 	return !(kind == _havok_motion_kind_fixed || kind == _havok_motion_kind_keyframed);

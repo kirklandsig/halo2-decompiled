@@ -80,9 +80,11 @@ static void transform_point(const transform4x3f *matrix, const point3f *point, p
 	out->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
-// Projects a sphere at unit depth unless it lies wholly behind the eye. A silhouette angle past either
-// 90-degree limit gives a bound of -10000 or 10000. Both bounds apply if the projected circle covers the
-// eye in that axis's plane. The depth range uses camera z, capped at -1.52588e-5.
+// Returns true and writes the sphere's projected bounds at unit depth unless the sphere lies wholly
+// behind the eye. In that case it returns false and leaves the bounds unchanged.
+// A silhouette angle past either 90-degree limit gives a bound of -10000 or 10000. Both bounds apply
+// if the projected circle covers the eye in that axis's plane. The depth range uses camera z,
+// capped at -1.52588e-5.
 // @retail 0x1650a0
 bool view_project_sphere(const s_planar_camera_view *view, const point3f *center, s_bounds3d *bounds, real radius)
 {
@@ -226,8 +228,9 @@ PRIVATE inline real plane_get_absolute_distance(s_plane const *plane, point3f co
 	return (real)fabs(plane->normal.k * point->z + plane->normal.j * point->y + plane->normal.i * point->x - plane->d);
 }
 
-// Builds the corners, bounds, planes and edge directions of the frustum behind a rectangle of a camera. The
-// rectangle is given at a depth of 1. Returns false if it is empty.
+// Returns true and builds the frustum if the camera rectangle has positive width and height.
+// An empty rectangle gives false. The rectangle is at a depth of 1.
+// Builds the corners, bounds, planes and edge directions. The plane checks do not change the result.
 // Leaves cluster_index, plane_index and distance to the caller.
 // @retail 0x163db0
 bool frustum_build_from_camera(s_frustum_camera_view const *camera, long camera_index, box2f const *rectangle, s_view_frustum *result)
@@ -373,11 +376,12 @@ PRIVATE inline real ray_get_plane_distance(point3f const *origin, vector3f const
 	return distance;
 }
 
-// Projects a frustum onto a view and gives the bounds of its picture and, if asked for, the convex hull.
-// Usually it takes the eight edges of the source pyramid. If a portal (an opening between two rooms of the level) cuts
-// the pyramid, the four rays from the eye meet the portal's plane at four new corners, and it takes the two four-sided
-// outlines and the four edges joining them. At least two segments must survive clipping and their projected bounds must
-// overlap or touch the clip rectangle. Only the x and y bounds are trimmed to that rectangle.
+// Returns true if at least two frustum edges survive clipping and their projected bounds touch or overlap
+// the clip rectangle. Writes those bounds and trims only x and y to the rectangle.
+// The optional convex hull is the smallest convex outline around the projected points before trimming.
+// Usually the projection uses the eight edges of the source pyramid. A portal is an opening between
+// two rooms of the level. If its plane cuts the pyramid, the four rays from the eye meet that plane
+// at four new corners. The projection then uses the two four-sided outlines and the four edges joining them.
 // @retail 0x1648d0
 bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_view *view,
 	s_projection_clip_bounds const *clip, s_projected_frustum *result, bool make_hull)
@@ -459,9 +463,10 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_vie
 	return success;
 }
 
-/* Clips up to 16 endpoint pairs and bounds their projections. clip_near enables near clipping. clip_far
-   enables far clipping only if the view has a far clip or clips segments at depth. The projected points
-   and count are optional outputs. Returns false if no segment survives. */
+/* Returns true if any segment survives clipping and writes the bounds of the surviving projections.
+   Takes up to 16 endpoint pairs. clip_near enables near clipping. clip_far enables far clipping
+   only if the view has a far clip or clips segments at depth. The projected points and count are
+   optional outputs. If no segment survives, the bounds are empty and the function returns false. */
 // @retail 0x1652e0
 bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, const point3f *points, long point_count,
 	point3f *projected_points, short *projected_count, s_bounds3d *bounds, bool clip_near, bool clip_far)

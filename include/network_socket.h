@@ -65,12 +65,14 @@ struct s_transport_endpoint
 	short type;                     /* an e_transport_endpoint_protocol */
 };
 
-/* Open and bind to the local port. An all-zero IPv4 address accepts traffic on any local address.
+/* Open the socket and return true if it binds to the local port.
+   An all-zero IPv4 address accepts traffic on any local address.
    If the bind fails, return false and leave the socket open. */
 bool transport_endpoint_open_at_local_address(
 	s_transport_endpoint *endpoint, s_network_address_and_port const *address);
 
-/* Set an e_transport_endpoint_option. Only the connection data option takes an address in setting. */
+/* Set an e_transport_endpoint_option and return true if the socket library accepts it.
+   Only the connection data option takes an address in setting. */
 bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option, long setting);
 
 /* Shut down a connected socket before closing. Clear the handle and flags even if transport has stopped. */
@@ -86,8 +88,10 @@ short transport_endpoint_receive_from(
 short transport_endpoint_send_to(
 	s_transport_endpoint *endpoint, void const *buffer, short length, s_network_address_and_port const *address);
 
-/* The packet link and outgoing connections use nonblocking sockets to avoid waiting for data.
-   This succeeds without changing the socket if the transport is stopped. */
+/* Switch the socket to nonblocking mode and return true if the switch succeeds or no change is needed.
+   The packet link and outgoing connections use this mode to avoid waiting for data.
+   A stopped transport returns true without changing the socket.
+   A running transport returns false if the endpoint has no socket. */
 __forceinline bool transport_endpoint_set_nonblocking(s_transport_endpoint *endpoint)
 {
 	bool result = true;
@@ -119,13 +123,14 @@ short __fastcall transport_endpoint_receive(s_transport_endpoint *endpoint, void
    without sending. */
 short __fastcall transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length);
 
-/* A nonblocking connection can still be pending when this returns true. The caller polls
-   transport_endpoint_test_connection to check for completion. */
+/* Start a nonblocking connection and return true if it opens or is still pending.
+   The caller polls transport_endpoint_test_connection to check for completion. */
 bool __fastcall transport_endpoint_begin_connection(
 	s_transport_endpoint *endpoint, s_network_address_and_port const *address);
 
-/* Checks a connection attempt without waiting. Returns false if the attempt or the check itself failed.
-   After a true result, connected tells whether the connection is open or still in progress. */
+/* Poll the connection without waiting and return true if it is open or still in progress.
+   After a true result, connected tells whether the connection is open.
+   Return false if the attempt or the check itself fails. */
 bool __fastcall transport_endpoint_test_connection(s_transport_endpoint *endpoint, bool *connected);
 
 #endif

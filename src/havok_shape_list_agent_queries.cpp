@@ -119,7 +119,8 @@ void c_havok_shape_list_agent::havok_shape_list_agent_collect_contacts(s_havok_s
 	}
 }
 
-// All child agents share a collector for closest points.
+// Finds the closest points between each child and the other body.
+// All child agents send their results to the same collector.
 // @retail 0x2eda90
 void c_havok_shape_list_agent::havok_shape_list_agent_closest_points(s_havok_shape_list_side const *description, long other_body, long input, long output_collector)
 {
@@ -178,8 +179,10 @@ void c_havok_shape_list_agent::havok_shape_list_agent_penetrations(s_havok_shape
 	}
 }
 
-// Newly accepted children get an agent chosen by the two shape types. Rejected children
-// release their agents and take the shared empty agent. Other active agents update in place.
+// Checks each child against the current collision filter and updates its agent.
+// Newly accepted children get an agent chosen by the two shape types.
+// Newly rejected children release their agents and take the shared empty agent.
+// Children that remain accepted update their agents in place.
 // @retail 0x2edbd0
 void c_havok_shape_list_agent::havok_shape_list_agent_update_filter(s_havok_shape_list_side const *description, s_havok_shape_list_other_shape **other, s_havok_shape_list_query_input const *context)
 {

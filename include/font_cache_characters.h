@@ -67,15 +67,16 @@ static inline s_font_render_entry *font_render_entry_get(long render_index)
 	return &g_glyph_cache.entries[render_index];
 }
 
-/* Requires an allocated character index. The low half selects its slot without checking the salt. */
+/* Returns the cached character at an allocated character index.
+   The low half selects its slot without checking the salt. */
 static inline s_font_character *font_character_at_index(long character_index)
 {
 	return (s_font_character *)(g_font_glyph_records->data +
 		(character_index & k_font_character_index_mask) * sizeof(s_font_character));
 }
 
-/* Requires an allocated character index. Returns NULL until the header has been checked.
-   The pixels need not be ready. */
+/* Returns the character's header once it has been checked, or NULL until then.
+   Requires an allocated character index. The pixels need not be ready. */
 static inline s_font_character_header *font_cache_character_get_header(long character_index)
 {
 	s_font_character_header *header = NULL;
@@ -86,7 +87,8 @@ static inline s_font_character_header *font_cache_character_get_header(long char
 	return header;
 }
 
-/* Returns NONE if the character index is NONE or the character has no slot in the bitmap. */
+/* Returns the character's slot in the font bitmap, or NONE if the character index is NONE
+   or the character has no slot. */
 static inline long font_cache_character_render_index_get(long character_index)
 {
 	long render_index = NONE;

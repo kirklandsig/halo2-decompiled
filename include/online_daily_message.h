@@ -17,7 +17,8 @@ struct s_name_buffer;
    The saved file may still be missing. */
 bool __fastcall message_of_the_day_available(void);
 
-/* _daily_message_random_line picks a lobby line. A count of zero still selects the first slot.
+/* Reads the saved message or a random lobby line into output and returns true on success.
+   _daily_message_random_line picks a lobby line. A count of zero still selects the first slot.
    Any other mode copies the message. Returns false without changing output if the data is unavailable,
    the read fails or the list has more than 32 lines. */
 bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output);

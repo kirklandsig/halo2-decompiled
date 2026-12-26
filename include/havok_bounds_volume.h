@@ -46,8 +46,9 @@ public:
 		havok_query_volume_free_block)
 	virtual ~c_contact_query_bounds_volume();
 
-	/* Returns the full name length. A name of size bytes or more leaves no terminator.
-	   An unnamed volume returns zero and leaves the buffer untouched. A null name removes it. */
+	/* copy_name copies the registered name into the buffer and returns its full length.
+	   A name of size bytes or more leaves no terminator. An unnamed volume returns zero
+	   and leaves the buffer untouched. set_name removes the registered name if passed null. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size);
 	virtual void set_name(char const *name);
 	virtual void *get_type_descriptor();
@@ -57,15 +58,17 @@ public:
 	/* Writes the lower and upper world corners, in that order. */
 	virtual void get_bounds(__m128 *out) const;
 
-	/* Notify listeners before appending. A detected duplicate is always skipped. With checks disabled,
-	   listeners receive a false membership flag and an accepted body can appear more than once. */
+	/* Add a body to the overlap list unless the listeners reject it or the duplicate check finds it.
+	   Listeners run before the append. With checks disabled, they receive a false membership flag
+	   and an accepted body can appear more than once. */
 	virtual void add_body(void *body, bool check_duplicates)
 	{
 		havok_bounds_volume_add_body((s_havok_bounds_volume_body *)body, check_duplicates);
 	}
 	void havok_bounds_volume_add_body(s_havok_bounds_volume_body *body, bool check_duplicates);
 
-	/* Notify even for an absent body. Replace the first match with the last body in the list. */
+	/* Remove the first matching body by putting the last body in its place.
+	   Notify listeners before removal, even if the body is absent. */
 	virtual void remove_body(void *body);
 	/* Box and transform volumes leave this shared callback empty. Its purpose is unknown. */
 	virtual void empty_overlap_callback() {}
@@ -81,8 +84,8 @@ public:
 	};
 	c_query_body_list overlapping_bodies;
 
-	/* Start with the duplicate check's result. Ask listeners from last to first and return their
-	   final answer, nonzero to reject the body. */
+	/* Ask the listeners whether to reject the body and return their final answer, nonzero to reject.
+	   The initial answer comes from the duplicate check. Listeners run from last to first. */
 	int havok_volume_is_overlap_rejected(long body, s_havok_prior_overlap_flag already_present)
 	{
 		return ((c_havok_overlap_admission_query *)this)->havok_volume_is_overlap_rejected(body,

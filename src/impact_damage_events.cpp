@@ -1,6 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* Collisions can break level surfaces and damage objects. The object that takes the hit
-   sets the damage limits. A moving object can transfer force and give its owner credit. */
+/* Builds damage events for collisions with level surfaces and other objects.
+   Start with havok_component_apply_collision_damage in havok_component_collision_damage.cpp.
+   It saves surface hits for a later shatter test. It applies speed damage and damage
+   transferred from another object immediately. The object that takes the hit sets the
+   damage limits. A moving object can transfer force and give its owner credit. */
 
 #include "base_definitions.h"
 #include "object_datum.h"
@@ -56,7 +59,8 @@ PRIVATE __forceinline s_havok_component_contact *collision_damage_contact_get(s_
 	return &component->contacts.data[index];
 }
 
-/* When the top three bits read 001, the low 16 bits name a level surface.
+/* Decode a contact's shape key into the geometry instance, breakable index and surface index.
+   When the top three bits read 001, the low 16 bits name a level surface and the instance is NONE.
    Otherwise they name a geometry instance and bits 16 through 28 select its surface. */
 PRIVATE __forceinline void collision_damage_location(dword key, long *instance, long *breakable_index, long *surface)
 {
@@ -163,7 +167,8 @@ CHECK_SIZE(s_collision_damage_event, 0x88);
 CHECK_OFFSET(s_collision_damage_event, scale, 0x54);
 CHECK_OFFSET(s_collision_damage_event, attack_category, 0x84);
 
-/* This copy of the time test matches the original's code. */
+/* Returns true while the component's last impact is less than 0.35 seconds old,
+   with the limit rounded to whole ticks. This copy of the time test matches the original's code. */
 PRIVATE inline bool collision_damage_recent_inlined(s_havok_component const *component)
 {
 	long game_time = g_game_time_globals->game_time;
@@ -244,7 +249,7 @@ struct s_collision_damage_info
 };
 CHECK_OFFSET(s_collision_damage_info, collision_category, 0x10);
 
-// Applies collision damage transferred from the striker to the hit object and credits the striker's owner.
+// Returns true if it sends the hit object a damage event credited to the striker's owner.
 // The contact impulse must exceed a quarter of the world impulse supplied by the caller.
 // The event position and origin stay at zero. A vehicle that transfers damage to a biped stuns it.
 // @retail 0x1da6d0

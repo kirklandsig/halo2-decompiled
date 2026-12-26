@@ -22,7 +22,8 @@ struct s_havok_growable_array
    Release the old block only if the array owned it. */
 void __cdecl havok_array_set_capacity(void *array, long capacity, long element_size);
 
-/* The new capacity is twice the current element count, or one if the array is empty. */
+/* Move the live elements into a new block owned by the array.
+   Its capacity is twice the current element count, or one if the array is empty. */
 void __cdecl havok_array_double_capacity(void *array, long element_size);
 
 /* Macros keep the typed operations inline to match the original code. */
@@ -44,7 +45,7 @@ void __cdecl havok_array_double_capacity(void *array, long element_size);
 		} \
 		return data[size++]; \
 	} \
-	/* Growth happens before the copy, so the source must survive reallocation. */ \
+		/* Append a copy of value. The array grows before the copy, so the source must survive reallocation. */ \
 	__forceinline void append_copy(type const &value) \
 	{ \
 		if (size == (capacity_and_flags & k_havok_array_capacity_mask)) \
@@ -54,7 +55,7 @@ void __cdecl havok_array_double_capacity(void *array, long element_size);
 		data[size] = value; \
 		size++; \
 	} \
-	/* When growth is needed, reserve at least twice the old capacity. */ \
+		/* Reserve room for at least count elements. Any growth at least doubles the old capacity. */ \
 	__forceinline void ensure_capacity(long count) \
 	{ \
 		long capacity = capacity_and_flags & k_havok_array_capacity_mask; \
@@ -83,7 +84,7 @@ void __cdecl havok_array_double_capacity(void *array, long element_size);
 	struct name \
 	{ \
 		HAVOK_GROWABLE_ARRAY_MEMBERS(type) \
-		/* The local copy survives reallocation of the array. */ \
+		/* Append an element passed by value. The local copy survives reallocation of the array. */ \
 		__forceinline void append(type value) \
 		{ \
 			if (size == (capacity_and_flags & k_havok_array_capacity_mask)) \

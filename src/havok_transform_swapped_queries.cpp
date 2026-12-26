@@ -7,8 +7,8 @@
 #include "havok_transform_swapped_queries.h"
 #include "havok_transform_child_queries.h"
 
-// The collector swaps each penetrating pair back before reporting it.
-// It ignores the caller's stop flag.
+// Reports overlaps with the transformed child in the caller's body order.
+// The collector swaps each pair back and ignores the caller's stop flag.
 // @retail 0x2ed0b0
 void __cdecl havok_transform_query_penetrations_swapped(void const *other_body, void const *wrapped_body, void const *input, void *collector)
 {
@@ -16,7 +16,8 @@ void __cdecl havok_transform_query_penetrations_swapped(void const *other_body, 
 	havok_transform_query_penetrations(wrapped_body, other_body, input, &swapped);
 }
 
-// The collector reports each closest point from the opposite side of the pair.
+// Reports closest points between the other shape and the transformed child.
+// The collector moves each point to the other side of the pair and reverses the normal.
 // @retail 0x2ed110
 void __cdecl havok_transform_query_closest_points_swapped(void const *other_body, void const *wrapped_body, void const *input, void *collector)
 {

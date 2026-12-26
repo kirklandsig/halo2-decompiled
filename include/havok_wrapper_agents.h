@@ -1,6 +1,7 @@
-/* Havok collision agents for shape type 0x14 test the wrapper's single child against the other body.
-   The child keeps the wrapper's placement and key. If the wrapper comes second, the swapped
-   agent reverses the pair for the test and restores the original order for the caller. */
+/* Havok tests the single child of shape type 0x14 against the other body.
+   Pair agents reuse the child's agent. The single queries below select a handler for each test.
+   The child keeps the wrapper's placement and key. If the wrapper comes second, both kinds
+   of test reverse the pair and restore the original order for the caller. */
 
 #ifndef HAVOK_WRAPPER_AGENTS_H
 #define HAVOK_WRAPPER_AGENTS_H
@@ -34,7 +35,9 @@ public:
 		s_havok_child_query_body const *wrapped_body, void const *other_body, void const *input,
 		void *collector);
 
-	/* start_collector may be null if the caller only needs hits along the path. */
+	/* Sweep the wrapped child against the other body and report hits along the path.
+	   start_collector receives contacts at the start. It may be null if the caller only needs
+	   hits along the path. */
 	virtual void linear_cast(
 		s_havok_child_query_body const *wrapped_body, void const *other_body, void const *input,
 		void *collector, void *start_collector);
@@ -75,7 +78,9 @@ public:
 		s_havok_child_query_body const *other_body, void const *wrapped_body, void const *input,
 		void *collector);
 
-	/* start_collector may be null if the caller only needs hits along the path. */
+	/* Sweep the other body against the wrapped child and report hits along the path.
+	   start_collector receives contacts at the start. It may be null if the caller only needs
+	   hits along the path. */
 	virtual void linear_cast(
 		s_havok_child_query_body const *other_body, void const *wrapped_body, void const *input,
 		void *collector, void *start_collector);
@@ -114,7 +119,9 @@ c_havok_wrapper_agent *__cdecl havok_wrapped_child_agent_create(
 	s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *manager);
 
-/* With the wrapper second, swap overlapping pairs back and move contact points to the opposite surface. */
+/* Test the first body against the child of the second body and report results in the caller's order.
+   The overlap query swaps each pair back. The closest point query moves each point to the opposite
+   surface and reverses its normal. The sweep reverses the path and converts hit positions back. */
 void __cdecl havok_wrapped_child_query_penetrations_swapped(
 	s_havok_child_query_body const *other_body, s_havok_child_query_body const *wrapped_body,
 	s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector);

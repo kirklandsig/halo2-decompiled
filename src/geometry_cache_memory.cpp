@@ -54,7 +54,8 @@ void __stdcall geometry_cache_memory_initialize(long stage)
 	}
 }
 
-// Setting the page count to zero frees all blocks before the game releases the stage memory.
+// Frees all cached blocks and clears the cache's base address. Setting the page count
+// to zero frees the blocks before the game releases the stage memory.
 // @retail 0x12dad0
 void geometry_cache_memory_dispose(void)
 {

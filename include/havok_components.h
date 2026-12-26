@@ -1,6 +1,8 @@
 /* A physics component links a game object to its rigid bodies, joints and contacts in Havok.
-   s_havok_component holds the arrays for one object. The preceding records show how the game
-   reaches each body's motion and the island, the group of bodies that wakes and sleeps together. */
+   Start at s_havok_component for one object's arrays and its searches for a clear position.
+   The preceding records show how the game reaches each body's motion and its island, the group
+   of bodies that wakes and sleeps together. The functions after the record build and move bodies,
+   copy their poses to model nodes and maintain joints, contacts and phantom overlaps. */
 
 #ifndef HAVOK_COMPONENTS_H
 #define HAVOK_COMPONENTS_H
@@ -103,7 +105,7 @@ CHECK_OFFSET(hkEntity, reference_count, 0x6);
 CHECK_OFFSET(hkEntity, m_properties, 0x30);
 CHECK_OFFSET(hkEntity, island, 0x44);
 
-/* Returns zero if the entity lacks the property. */
+/* Returns the value stored under this key, or zero if the entity lacks the property. */
 inline long havok_entity_property_get(hkEntity const *entity, dword key)
 {
 	long i;
@@ -127,7 +129,8 @@ struct hkVector4
 	real const &operator()(long lane) const { return m_quad.m128_f32[lane]; }
 	real &operator()(long lane) { return m_quad.m128_f32[lane]; }
 
-	/* Each component is stored through the element accessor to match the original's code. */
+	/* Sets all four coordinates, with zero as the default for w.
+	   Each component is stored through the element accessor to match the original's code. */
 	void set(real x, real y, real z, real w = 0.0f)
 	{
 		(*this)(0) = x;
@@ -160,7 +163,8 @@ struct hkTransform
 
 	/* Multiplies this transform on the right by the supplied transform. */
 	void transform_compose_in_place(hkTransform const &right);
-	/* Requires a separate source because the transpose reads the original columns. */
+	/* Sets this transform to the inverse of the source. The source must be separate because
+	   the transpose reads the original columns. */
 	void transform_set_to_inverse(hkTransform const &source);
 
 	hkRotation const &rotation_part() const { return m_rotation; }
@@ -206,7 +210,7 @@ public:
 	virtual void slot1b(void) {}
 	virtual void add_torque(hkVector4 const &added_torque) {}
 
-	/* Returns zero for zero inverse mass. */
+	/* Returns the reciprocal of the inverse mass, or zero if the inverse mass is zero. */
 	real getMass(void) const
 	{
 		real mass_inverse = ((real const *)&m_local_centre_inverse_mass)[3];
@@ -246,9 +250,10 @@ struct s_havok_body_island_activity;
 class hkRigidBody
 {
 public:
-	/* Returns false for a sleeping island or a body without an island. */
+	/* Returns true if the body's island is awake. A body without an island counts as asleep. */
 	hkBool body_is_simulating(void) const;
-	/* In a world, cancels pending sleep and wakes the island unless it is fixed. */
+	/* Cancels pending sleep and wakes the body's island if the body is in a world and the
+	   island is not fixed. */
 	void activate(void);
 	/* Wakes the body and sets its pose unless it is fixed in a world. */
 	inline void motion_transform_set(hkTransform const &transform);
@@ -339,7 +344,8 @@ HAVOK_GROWABLE_ARRAY(s_havok_pending_entity_removals, hkEntity *);
 class hkWorld
 {
 public:
-	/* Returns false and queues removal if locked. Otherwise removes the entity and drops its reference. */
+	/* Removes the entity, drops the world's reference and returns true. A locked world queues
+	   the removal and returns false. */
 	hkBool entity_world_remove(hkEntity *entity);
 	/* Assigns an ID and island, enters the broad phase (the search for overlapping boxes)
 	   and returns the retained entity. */
@@ -674,8 +680,9 @@ struct s_havok_component
 	~s_havok_component();
 	/* Starts with no bodies, contacts or recent impact. */
 	void initialize(long object_index);
-	/* Leaves the model root alone. Saves updated poses relative to their parents if orientations is supplied.
-	   Restores other marked nodes to their default poses and sets their bits in updated.
+	/* Rebuilds node poses in the subtree and leaves the model root alone. Saves updated poses
+	   relative to their parents if orientations is supplied. Restores other marked nodes to
+	   their default poses and sets their bits in updated.
 	   orientation_count is passed down without a bounds check. */
 	void havok_component_rebuild_node_subtree(long node_index, dword *updated, dword const *restore,
 		rigid_transform_scaled *orientations, long orientation_count);
@@ -683,7 +690,7 @@ struct s_havok_component
 	bool rigid_body_keyframed(long rigid_body_index);
 	/* Writes the inertia tensor in body axes through motion slot 9. */
 	void rigid_body_inertia_get(long rigid_body_index, struct matrix3x3 *inertia);
-	/* Returns at least one, including for bodies with zero inverse mass. */
+	/* Returns the body's mass with a minimum of one. Zero inverse mass also gives one. */
 	real rigid_body_mass_get(long rigid_body_index);
 	/* Estimates the radius of the collision shape in world units. */
 	real havok_component_body_radius_get(long rigid_body_index);
@@ -694,16 +701,18 @@ struct s_havok_component
 	/* Sets the sum of the current velocity and change. Fixed bodies stay still. */
 	void rigid_body_linear_velocity_change(long rigid_body_index, vector3f const *change);
 	void rigid_body_transform_set(long rigid_body_index, hkTransform const *transform);
-	/* Tests the shape at step_count times step_height above or below the body, then steps toward zero,
-	   excluding zero. On success moves the body and writes the signed number of tests to settled_steps.
-	   The member form matches the original's code. */
+	/* Moves the body to the first clear height and returns true if it finds one. Tests the shape
+	   at step_count times step_height above or below the body, then steps toward zero, excluding
+	   zero. On success writes the signed number of tests to settled_steps. On failure the body
+	   stays in place. The member form matches the original's code. */
 	bool havok_component_adjust_body_height(long rigid_body_index, long collision_layer, long shape_address,
 		real step_height, long step_count, long *settled_steps);
-	/* Tries positions around target, skipping downward directions unless allowed. A positive minimum_radius
-	   skips the target and vertical directions and adds a horizontal shift of minimum_radius times radius.
-	   The body must fit and the offset point must lie outside solids. With root_point supplied, the ray
-	   to the offset point must be clear after clamping both ends to the search box and ignoring the root component.
-	   Returns true with an object position and cluster. Failed tests can also write the outputs. */
+	/* Returns true if it finds a clear placement near target and writes the object position and cluster.
+	   Skips downward directions unless allowed. A positive minimum_radius skips the target and vertical
+	   directions and adds a horizontal shift of minimum_radius times radius. The body must fit and the
+	   offset point must lie outside solids. With root_point supplied, the ray to the offset point must
+	   be clear after clamping both ends to the search box and ignoring the root component.
+	   Failed tests can also write the outputs. */
 	bool havok_component_find_clear_position(point3f *clear_position, long rigid_body_index, long collision_layer,
 		point3f const *target, vector3f const *offset, struct s_location *location,
 		real minimum_radius, real radius, bool allow_downward, point3f const *root_point,
@@ -736,7 +745,7 @@ inline hkRigidBody *havok_component_rigid_body_get(long rigid_body_index, s_havo
 void havok_component_rigid_body_transform_set(long rigid_body_index, s_havok_component *component,
 	hkTransform const *transform);
 
-/* Callers use this member wrapper to match the original's code. */
+/* Sets the body's world pose. Callers use this member wrapper to match the original's code. */
 inline void s_havok_component::rigid_body_transform_set(long rigid_body_index, hkTransform const *transform)
 {
 	havok_component_rigid_body_transform_set(rigid_body_index, this, transform);
@@ -758,7 +767,7 @@ inline bool havok_component_rigid_body_keyframed(long rigid_body_index, s_havok_
 	return component->rigid_body_keyframed(rigid_body_index);
 }
 
-/* Returns NONE if the main body index is outside the body array. */
+/* Returns the main body's index, or NONE if the index is outside the body array. */
 inline short havok_component_main_rigid_body_index_get(s_havok_component const *component)
 {
 	short rigid_body_index;
@@ -841,7 +850,7 @@ void __fastcall havok_component_rigid_body_linear_velocity_get(
 void __fastcall havok_component_rigid_body_angular_velocity_get(
 	s_havok_component *component, long rigid_body_index, vector3f *velocity);
 
-/* The velocity of a body at a point of the world, zero for a fixed body. */
+/* Writes the body's velocity at the supplied world point, or zero for a fixed body. */
 void __fastcall havok_component_rigid_body_point_velocity_get(
 	vector3f *velocity, long rigid_body_index, s_havok_component *component, point3f const *point);
 
@@ -924,8 +933,9 @@ void __fastcall havok_component_scale_joint_limits(
 void __fastcall havok_constraint_pivots_get(
 	s_havok_component_constraint const *component_joint, point3f *pivot_a, point3f *pivot_b);
 
-/* Encloses the padded body boxes with 0.001 extra radius. Returns false without writing outputs unless
-   the component has bodies in the world, uses a physics model and has object runtime flag bit 1 clear. */
+/* Returns true if it writes the center and radius of a sphere enclosing the padded body boxes
+   with 0.001 extra radius. The component must have bodies in the world, use a physics model and
+   have object runtime flag bit 1 clear. Otherwise returns false without writing either output. */
 bool __stdcall havok_component_bounding_sphere_get(s_havok_component *component, point3f *center, real *radius);
 
 /* Finds and removes one contact by its id and the rigid bodies on both sides. */
@@ -944,8 +954,9 @@ long __stdcall havok_component_contact_add(
    can loop if the node has a parent and neither has a model body. */
 long __fastcall havok_component_last_mapped_body(s_havok_component *component, long node_index);
 
-/* Skips single-root components. Copies poses from bodies other than keyframed ones to unmarked nodes,
-   adds height_offset in world units and marks them in updated. Restores missing ancestors below the root. */
+/* Copies body poses to unmarked model nodes, adds height_offset in world units and marks the nodes
+   in updated. Skips single-root components and keyframed bodies. Restores missing ancestors below
+   the root. */
 void __stdcall havok_component_update_node_matrices(byte *component_bytes, dword *updated, real height_offset);
 
 /* Limits speed to 100 world units per second and rotation to 50 radians per second while the

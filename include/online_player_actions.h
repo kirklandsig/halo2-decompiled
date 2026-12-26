@@ -30,7 +30,9 @@ void __fastcall live_feedback_open_for_message(long controller_index);
 void __stdcall online_message_decline_game_invite(
 	void *message, long controller_index, unsigned __int64 session_id);
 
-/* Invites the selected player to the current session, even from outside the friends list. */
+/* Invites the selected player to the current session, even from outside the friends list.
+   While connected, the caller must have a live party session with a listing ID.
+   Otherwise the invite dereferences a null pointer. */
 void __fastcall online_player_send_game_invite(long controller_index);
 
 /* Accepts the selected player's friend request. */
@@ -45,8 +47,9 @@ void __fastcall online_friend_request_block(long controller_index);
 /* Takes back the user's friend request to the selected player by removing the player from the friends list. */
 void __fastcall online_friend_request_cancel(long controller_index);
 
-/* Starts joining the selected friend's game. The e_friend_join_mode determines what happens to the squad. A friend in
-   another title gets a notice instead of a lobby join. Does nothing unless a friend is selected. */
+/* Starts joining the selected friend's game. The e_friend_join_mode determines what happens to the squad.
+   If the friend is playing another title, the local player sees a notice and the game skips the lobby join.
+   Does nothing unless a friend is selected. */
 void __stdcall online_friend_join_with_mode(long controller_index, long mode);
 
 /* Starts joining the selected friend with the default squad options. */

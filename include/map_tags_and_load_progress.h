@@ -184,28 +184,29 @@ CHECK_OFFSET(s_structure_bsp_reference, sky_index, 0x40);
 
 extern s_cache_file_globals cache_file_globals;
 
-/* A location packs the file index into the low 32 bits and the offset into the high 32 bits.
+/* Returns a packed read location with the file index in the low 32 bits and the offset in the high 32 bits.
    Map and BSP reads pass NONE for the index. The top two bits of the offset select the file. */
 static inline unsigned __int64 cache_file_location_make(long file_index, dword offset)
 {
 	return ((unsigned __int64)offset << k_cache_location_offset_shift) | (dword)file_index;
 }
 
-/* Checks both signatures, format version, map type, size limits and short name length. The loader checks build
-   compatibility separately. */
+/* Returns true if both signatures, the format version, map type, size and short name length pass their checks.
+   The loader checks build compatibility separately. */
 bool __fastcall cache_header_verify(s_cache_header const *header);
 
-/* Reads the tags from an existing cache slot. A bad header, incompatible build, allocation failure, failed read
-   or invalid tag index releases the slot and returns false. A failed read or invalid tag index also causes the
-   next startup to discard all cached maps. A valid index can lack a scenario. */
+/* Loads the tags from an existing cache slot and returns true on success, even if the tag index has no scenario.
+   A bad header, incompatible build, allocation failure, failed read or invalid tag index releases the slot
+   and returns false. A failed read or invalid tag index also causes the next startup to discard all cached maps. */
 bool __fastcall cache_files_load_map(char const *map_name);
 
 /* Releases the loaded map's cache slot and clears the cache's tag pointers. Pending reads finish first.
    The caller owns the map's memory stage. */
 void __fastcall cache_files_dispose_map(void);
 
-/* Reads the structure and optional lightmap together in whole sectors. Returns false on a failed read or
-   missing sbsp signature, in the PC version also for a section that the game's tables have no room for.
+/* Loads the structure and its optional lightmap and returns true on success.
+   Reads both together in whole sectors. Returns false if the read fails or the 'sbsp' signature is missing.
+   The PC version also returns false if the game's tables have no room for the section.
    Only success replaces the tag addresses. */
 bool __fastcall cache_files_load_structure_bsp(s_structure_bsp_reference *bsp);
 
@@ -217,13 +218,13 @@ void __fastcall cache_files_unload_structure_bsp(s_structure_bsp_reference *bsp)
    slot selected by its low 16 bits. The tag's own group and either parent group qualify. */
 __declspec(noinline) void *__fastcall cache_tag_get_in_group(long group_tag, long tag_index);
 
-/* Returns the full index of the next tag in the iterator's group, or NONE at the end of the table. Each call
-   advances next_index, which the first call needs at zero. group_tag holds the desired group, which also matches
-   its descendants, or NONE for all occupied slots. */
+/* Returns the full index of the next tag in the iterator's group, or NONE at the end of the table.
+   Set next_index to zero before the first call. It advances once for each slot examined.
+   group_tag holds the desired group, which also matches its descendants, or NONE for all occupied slots. */
 long __fastcall cache_list_find_next(s_tag_iterator *iterator);
 
-/* Waits for size bytes at the packed offset. Ignores the file index and returns true only for an exact byte
-   count. */
+/* Reads into buffer at the packed offset and returns true only if the read delivers exactly size bytes.
+   Waits for the read to finish and ignores the file index. */
 bool __fastcall cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer);
 
 /* Returns the fraction copied, or the work left to copy, for a map and the shared maps it depends on. mode is an

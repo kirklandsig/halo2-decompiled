@@ -10,6 +10,7 @@ char const *c_havok_fixed_motion::next_result(s_havok_motion_step const *step, f
 	return base + (long)sizeof(s_havok_motion_output);
 }
 
+// Initializes a stationary body at the given position and orientation.
 // Zero inverse mass and inverse inertia keep impulses from changing the motion.
 // @retail 0x31a6b0
 c_havok_fixed_motion::c_havok_fixed_motion(void const *position, void const *orientation)

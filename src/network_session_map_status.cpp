@@ -17,8 +17,9 @@
 #include "loading.h"
 #include "map_tags_and_load_progress.h"
 
-// The party supplies the map for a regular game. Matchmaking and matches use the match session.
-// Neither session supplies a map while the manager is joining.
+// Returns true and puts the selected session in out if that session is open.
+// A regular game uses the party. Matchmaking and matches use the match session.
+// The manager selects neither while joining. The caller checks whether the session is live.
 static __forceinline bool network_session_interface_get_active_session(c_network_game_session **out)
 {
 	long state = _session_manager_state_none;

@@ -1,4 +1,6 @@
-/* Physics compares the three axes of two rotations with a common tolerance. */
+/* Compare the three axes of two rotations with a common tolerance.
+   This header also defines the Boolean result type shared by Havok tests and the constants
+   that select one vector component to copy into all four lanes. */
 
 #ifndef HAVOK_MATRIX_COMPARE_H
 #define HAVOK_MATRIX_COMPARE_H
@@ -32,7 +34,8 @@ struct s_havok_comparable_matrix
 {
 	__m128 column[k_havok_matrix_columns];
 
-	/* False if any absolute difference in x, y or z exceeds tolerance. Equality at the limit passes. */
+	/* Return true if no corresponding x, y or z values differ by more than the tolerance.
+	   Equality at the limit passes. */
 	s_havok_bool_result equal_within(s_havok_comparable_matrix const &other, float tolerance) const;
 };
 

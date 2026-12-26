@@ -26,7 +26,8 @@ bool __stdcall message_ping_decode(s_bitstream *stream, long size, s_network_mes
 	return stream_overflowed(stream) ? false : true;
 }
 
-// A pong echoes the ping's identifier and timestamp and supplies the fixed state k_pong_state.
+// Write the pong's identifier, timestamp and state. The sender copies the identifier and
+// timestamp from the ping and sets the state to k_pong_state.
 // @retail 0x000ac580
 void __stdcall message_pong_encode(s_bitstream *stream, long size, s_network_message_pong *message)
 {
@@ -152,7 +153,8 @@ void __stdcall message_connect_closed_encode(s_bitstream *stream, long size, s_n
 	stream_write_checked(stream, message->reason, k_close_reason_bits);
 }
 
-// Reads the connection's sequence numbers and rejects close reasons outside the game's range.
+// Read both sequence numbers and the close reason. Return true if the stream has enough
+// data and the reason is in the game's range.
 // @retail 0x000acab0
 bool __stdcall message_connect_closed_decode(s_bitstream *stream, long size, s_network_message_connect_closed *message)
 {

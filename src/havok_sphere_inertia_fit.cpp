@@ -8,6 +8,7 @@ inline float havok_sphere_inertia_maximum(float a, float b)
 	return a > b ? a : b;
 }
 
+// Sets the sphere's inverse inertia to the reciprocal of the largest diagonal entry.
 // A nonpositive maximum gives zero inverse inertia.
 // @retail 0x319a50
 void c_havok_sphere_motion::set_inertia(float const *columns)

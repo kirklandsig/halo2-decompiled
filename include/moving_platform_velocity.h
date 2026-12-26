@@ -13,8 +13,9 @@ union vector3f;
 bool __fastcall object_get_platform_velocity(
 	long object_index, vector3f *velocity, bool require_rotates_riders);
 
-/* Returns the linear velocity stored in the platform's slot, even if inactive or reused.
-   NONE or an unlisted platform returns false and leaves velocity alone. */
+/* Writes the platform's stored linear velocity and returns true if the platform has a slot.
+   The slot can be inactive or reused. NONE or an unlisted platform returns false and
+   leaves velocity alone. */
 bool __fastcall platform_get_velocity(long object_index, vector3f *velocity);
 
 #endif

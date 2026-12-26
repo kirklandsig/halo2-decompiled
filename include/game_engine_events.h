@@ -56,7 +56,8 @@ void simulation_event_send_game_engine(s_event *event);
    gets through. */
 void game_engine_event_dispatch(s_event *event);
 
-/* Requires a valid player. The lookup uses the slot without checking its identifier. */
+/* Returns the player record at the slot in player_index. The caller must supply a valid player.
+   The lookup does not check the identifier. */
 static inline s_player_datum *event_player_get(long player_index)
 {
 	return (s_player_datum *)(g_player_records->data +
@@ -84,7 +85,8 @@ inline void game_engine_event_set_effect_player_inline(s_event *event, long play
 	event->effect_team = event_player_get(player_index)->team;
 }
 
-/* A distributed client gets its announcements from the host. */
+/* Announces the event locally and forwards it from the host.
+   A distributed client gets its announcements from the host and does nothing here. */
 inline void game_engine_event_send_inline(s_event *event)
 {
 	if (g_current_game->simulation_mode != _simulation_distributed_client)

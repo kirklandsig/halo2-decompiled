@@ -24,7 +24,7 @@ HAVOK_GROWABLE_ARRAY(s_havok_entity_removal_queue, hkEntity *);
 struct s_havok_world_removal_state
 {
 	char unknown0[0x24];
-	long pending_merge_count; // simulation islands that wait to be joined
+	long pending_merge_count; // Pairs of entities whose islands the world may need to join.
 	char unknown28[0xf0 - 0x28];
 	s_havok_entity_removal_queue pending_removals;
 	char unknownfc[0x12c - 0xfc];

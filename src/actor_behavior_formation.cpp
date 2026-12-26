@@ -68,7 +68,8 @@ __forceinline s_scenario_script_point *formation_script_point(long reference)
 	return set->points + (reference & k_point_reference_mask);
 }
 
-// The horizontal heading uses just the first two coordinates of each script point.
+// Return a pointer to the script point's first two coordinates.
+// These are the coordinates used to find the horizontal heading.
 __forceinline point2f *formation_point_xy(long reference)
 {
 	return (point2f *)&formation_script_point(reference)->position;
@@ -88,7 +89,8 @@ static inline real distance2d(point2f const *from, point2f const *to)
 
 bool __stdcall actor_behavior_formation_move(long actor_index, s_slot *slot, long list_address);
 
-// An unexpired invitation gives the formation priority.
+// Give the formation high priority if the actor has an unexpired invitation
+// to join it. Otherwise give it zero priority.
 // @retail 0x1b0cd0
 short __stdcall actor_behavior_formation_priority(long actor_index)
 {
@@ -167,8 +169,9 @@ long __stdcall actor_behavior_formation_join(long actor_index, s_slot *slot)
 	return joint_index;
 }
 
-/* The place of a member in a wedge. The leader (0) is at the point; each further row is 0.225 units behind
-   the one before and 0.45 wider to each side, with odd places on the left and even ones on the right. */
+/* Write the position of a member in a wedge. The leader (0) is at the point.
+   Each further row is 0.225 units behind the one before and 0.45 wider to each side.
+   Odd places are on the left and even ones on the right. */
 PRIVATE __forceinline void actor_formation_wedge_position(short index, vector2f const *left,
 	vector2f const *forward, point2f const *origin, point2f *point)
 {
@@ -184,8 +187,9 @@ PRIVATE __forceinline void actor_formation_wedge_position(short index, vector2f 
 	point->y += side * left->j;
 }
 
-// Computes the position of a member in a line ahead of the origin or a wedge behind it.
-// Other modes leave the point untouched but still report success.
+// Compute a member's position for a line or wedge and always return true.
+// A line extends ahead of the origin and a wedge extends behind it.
+// Other modes leave the point untouched despite the true result.
 // @retail 0x1b0e40
 bool actor_formation_place_member(short index, point2f const *origin, vector2f const *forward, point2f *point,
 	short mode, vector2f const *left)
@@ -374,8 +378,10 @@ short actor_formation_choose_position(long actor_index, s_formation_slot *state,
 	return result;
 }
 
-// Modes 0 through 4 and the wedge leader allow fire in any direction. Other wedge members need a horizontal
-// target direction on their own side, directly ahead or behind, or within a forward cone of cosine 0.9.
+// Return true if the member's place in the formation permits fire toward the target.
+// Modes 0 through 4 and the wedge leader allow fire in any direction.
+// Other wedge members need a horizontal target direction on their own side,
+// directly ahead or behind, or within a forward cone of cosine 0.9.
 // @retail 0x1b1970
 bool actor_formation_can_fire(long actor_index, short index, short mode, vector2f const *forward,
 	vector2f const *left)
@@ -424,10 +430,11 @@ bool actor_formation_can_fire(long actor_index, short index, short mode, vector2
 	return result;
 }
 
-// While gathering, members face the formation heading on arrival. At combat alertness or higher
-// they withhold fire on the way to their places and may fire during the advance. They advance
-// crouched. Followers steer toward their places only while the leader moves and the direction
-// scores at least 0.5 against its forward vector.
+// Set the member's steering, aim, firing and crouch requests as the formation gathers and advances.
+// Members face the formation heading on arrival. At combat alertness or higher
+// they withhold fire on the way to their places and may fire during the advance.
+// They advance crouched. Followers steer toward their places only while the leader
+// moves and the dot product with the leader's forward vector is at least 0.5.
 // @retail 0x1b1a90
 void __stdcall actor_behavior_formation_steer_and_aim(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
@@ -580,11 +587,12 @@ s_slot_joint_action_handler g_actor_behavior_formation =
 	k_formation_minimum_participants, k_maximum_joint_participants, k_formation_invitation_seconds, 0
 };
 
+// Gather the formation and direct its advance, returning true while the actor can continue or wait.
 // Participants gather around the leader or, on a scripted route, around the route vector used
 // as a point. Once ready, the leader heads for the script's end point or seeks a firing position
 // within 50 units. A random fallback can be farther away.
-// Waiting returns true. Returns false if the leader is missing, a follower cannot find a place
-// or ground below it, or the actor cannot set a movement goal or adopt a firing position.
+// Return false if the leader is missing, a follower cannot find a place or ground below it,
+// or the actor cannot set a movement goal or adopt a firing position.
 // @retail 0x1b13b0
 bool __stdcall actor_behavior_formation_move(long own_actor_index, s_slot *slot, long list_address)
 {

@@ -72,7 +72,7 @@ void c_havok_motion_radius_calculator::havok_motion_compute_bounding_radius()
 	sphere->radius = diagonal * 0.5f + havok_vector_xyz_length(_mm_sub_ps(box_centre, sphere->centre));
 }
 
-// A sphere motion starts at rest at the given pose.
+// Initializes the sphere motion at rest at the given pose.
 // The four vector constructors clear the accumulated force, torque and both saved velocities.
 // @retail 0x311890
 c_havok_sphere_motion::c_havok_sphere_motion(void const *position, void const *orientation) : c_motion_dispatch(position, orientation)

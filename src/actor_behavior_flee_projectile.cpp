@@ -86,8 +86,10 @@ static inline real direction_score(vector3f const *forward_direction, vector3f c
 	return alignment * reach;
 }
 
-// Starts up to ten seconds of wandering with the actor's horizontal heading as a fallback. With ground contact and
-// a valid sector, the actor tries eight directions and favors open paths close to its forward direction.
+// Start up to ten seconds of wandering and return true if the actor has a unit
+// and a horizontal heading that can be normalized. Use that heading as a fallback.
+// With ground contact and a valid sector, the actor tries eight directions and
+// favors open paths close to its forward direction.
 // If none scores above zero it keeps the initial heading.
 // @retail 0x2551f0
 bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *slot)

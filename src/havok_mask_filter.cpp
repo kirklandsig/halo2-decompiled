@@ -98,7 +98,8 @@ hkBool c_contact_rule_fallback::accepts(long first_key, long second_key)
 	return static_cast<c_havok_collision_group_filter &>(*this).test(first_key, second_key);
 }
 
-// Test the ray's filter key against the collision filter key of the selected child.
+// Return true if the filter allows the ray to hit the selected child.
+// Compare the ray's shape query key with the child's collision filter key.
 // @retail 0x2df8f0
 hkBool c_havok_collision_group_filter::havok_filter_test_ray_child(void const *ray, void const *collection, long child_index)
 {
@@ -136,7 +137,8 @@ hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_shap
 	return test(filter_key, other_key);
 }
 
-// A ray tested against a body uses its world key.
+// Return true if the filter allows the ray to hit the body.
+// Compare the ray's world query key with the body's collision filter key.
 // @retail 0x2dfae0
 hkBool c_havok_collision_group_filter::havok_mask_filter_test_ray(void const *ray, void const *body)
 {
@@ -154,7 +156,8 @@ c_havok_collision_group_filter::c_havok_collision_group_filter(s_havok_mask_filt
 	leading_word = settings.leading_word;
 }
 
-// All group pairs start enabled. Matching nonzero upper halves still exclude a pair.
+// Construct a collision filter with all group pairs enabled.
+// Matching nonzero upper halves of the two keys still exclude a pair.
 // @retail 0x2dfbf0
 c_havok_collision_group_filter::c_havok_collision_group_filter()
 {

@@ -76,9 +76,11 @@ CHECK_OFFSET(s_vehicle_flip_joint, side.required_count, 0x86);
 CHECK_OFFSET(s_vehicle_flip_joint, side.push_direction, 0x88);
 CHECK_OFFSET(s_vehicle_flip_joint, side.next_place_index, 0x94);
 
-// Traces a walkable path out from the vehicle for 80% of the character's clearance radius for it.
+// Returns true if the path to the center is clear and all required side positions are reachable.
+// The center lies 80% of the character's clearance radius out from the vehicle.
 // With check_sides, both points 0.5 units along the forward axis from the center must also be reachable.
 // place_index selects the center (0), or with check_sides the forward (1) or rear (2) point.
+// On success the optional outputs receive the selected point and its sector.
 // @retail 0x1bd400
 bool vehicle_flip_trace_position(long object_index, long actor_index, s_path_node_position const *point,
 	long sector_index, vector3f const *direction, short place_index, bool check_sides,
@@ -224,9 +226,9 @@ short __stdcall actor_behavior_vehicle_flip_priority(long actor_index)
 	return result;
 }
 
-// Only an actor with a target can join. Without a specified vehicle it can accept any invitation but
+// Joins or starts a group to turn a vehicle upright and returns the joint index or NONE.
+// The actor must have a target. Without a specified vehicle it can accept any invitation but
 // cannot start a group. A positive AI hazard rank requires three actors. Other ranks require one.
-// Returns the joint index or NONE.
 // @retail 0x1bd890
 long __stdcall actor_behavior_vehicle_flip_join(long actor_index, s_slot *slot)
 {
@@ -311,11 +313,12 @@ short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *s
 // Reading the short through its address keeps the flag updates in their original order.
 #define FLIP_FLAGS(place) (*(short *)((byte *)(place) + (long)offsetof(s_vehicle_flip_place, flags)))
 
-// Moves the actor into place and requests a flip when every participant counts as ready.
-// An actor in place becomes ready when the dot product of its forward vector and the push
-// direction exceeds 0.95. Turning away leaves it ready. Losing the push position clears readiness.
-// At vehicle speeds of 0.2 or more the actor gives up its position and readiness until the vehicle
-// slows. The group keeps its assigned places.
+// Moves the actor into place and returns true while it can continue the flip attempt.
+// The actor requests a flip when every participant counts as ready. The result of that request
+// does not affect the return value. An actor in place becomes ready when the dot product of
+// its forward vector and the push direction exceeds 0.95. Turning away leaves it ready.
+// Losing the push position clears readiness. At vehicle speeds of 0.2 or more the actor gives
+// up its position and readiness until the vehicle slows. The group keeps its assigned places.
 // @retail 0x1bdad0
 bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, long joint_address)
 {

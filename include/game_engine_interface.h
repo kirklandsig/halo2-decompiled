@@ -25,7 +25,8 @@ class c_game_engine_interface
 {
 public:
 	virtual long get_type() { return 0; }
-	/* Returning false leaves the map without a game engine. */
+	/* Initializes the game mode for the map and returns true on success.
+	   Returning false leaves the map without a game engine. */
 	virtual bool initialize_for_map() { return false; }
 	virtual void dispose_from_map() {}
 	virtual bool prepare_round() { return false; }
@@ -62,7 +63,8 @@ public:
 
 	/* Returns the round clock in ticks after any overtime adjustment. */
 	virtual long get_round_ticks_remaining(long ticks, bool updates_overtime, bool allows_overtime) { return 0; }
-	/* Returns the team to assign to the first base, or NONE. */
+	/* Returns the first team to consider when assigning bases. NONE starts the search at team zero.
+	   The search skips teams that are not in play. */
 	virtual long get_first_team() { return 0; }
 	virtual bool teams_are_hostile(short team, short other_team) { return false; }
 	virtual void format_score_column_label(long buffer) {}
@@ -74,8 +76,8 @@ public:
 	virtual long get_kill_event(long killer, long victim, bool kill_uncredited) { return 0; }
 	virtual void add_spawn_influences(long player_index, long list_pointer) {}
 	virtual bool meets_objective_conditions(long player_index, long query_address) { return true; }
-	/* Capture the Flag and Assault accept 0,
-	   Slayer and Juggernaut accept 1. */
+	/* Returns true if the game mode accepts the selector. Capture the Flag and Assault accept 0.
+	   Slayer and Juggernaut accept 1. What the selector represents is unknown. */
 	virtual bool accepts_selector(long selector) { return false; }
 	/* Bonuses are camouflage (1), extra damage (2) and damage resistance (3). */
 	virtual bool player_has_bonus(long player_index, long bonus_type) { return false; }
@@ -89,7 +91,7 @@ public:
 
 	/* Each group initializes a baseline, collects requested changes and applies them on a client.
 	   The groups cover shared settings, the whole game mode and one player. Sizes are in bytes.
-	   initialize_mode_state receives the full mode update through s_stats *. Each mode treats
+	   initialize_mode_state receives the full mode update through s_game_type_state_prefix *. Each mode treats
 	   its first bytes as s_engine_settings. initialize_player_state receives an s_player_update
 	   through real *. build_shared_settings adds bits to *changed. The mode and player builds
 	   replace the requested mask in *flags or *mask with the fields written. */

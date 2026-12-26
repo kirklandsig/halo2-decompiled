@@ -21,8 +21,9 @@ void __cdecl havok_convex_agent_register(s_havok_collision_dispatcher *table)
 	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_convex, _havok_shape_type_convex);
 }
 
-// The cached query skips the search while motion cannot close the gap. A miss can update the
-// separating direction for the next query. Contacts within tolerance go to the collector in world space.
+// Sends the closest point on the second surface to the collector in world space when the gap is
+// below tolerance. The query skips the search while motion cannot close the cached gap.
+// A miss can update the separating direction for the next query.
 // @retail 0x2eeed0
 void c_havok_convex_pair_agent::havok_convex_cached_closest_points(s_havok_convex_query_body const *first_body,
 	s_havok_convex_query_body const *second_body, void const *input, void *collector)

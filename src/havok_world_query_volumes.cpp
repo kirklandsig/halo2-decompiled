@@ -25,7 +25,8 @@ public:
 #endif
 };
 
-// A missing volume gives an index of -1. Removal assumes the volume belongs to this world.
+// Returns the volume's index in the world list, or -1 if the volume is absent.
+// Removal assumes the volume belongs to this world.
 inline int havok_world_find_volume(s_havok_volumes const &objects, c_havok_overlap_volume const *object)
 {
 	for (int i = 0; i < objects.size; i++)
@@ -50,6 +51,8 @@ public:
 
 // Adds a query volume to the world and reports its initial overlaps. The world assigns the volume
 // an ID before ordering pairs and takes a reference after overlap callbacks, before insertion listeners run.
+// Here and in remove, the conversion to the second base of s_havok_volume_collidable
+// reaches object->handle just after the shape header.
 // @retail 0x30e4b0
 void *c_contact_query_world::add(void *volume)
 {

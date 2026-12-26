@@ -1,8 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Campaign alliances affect how actors treat members of the other team. For each team pair,
-   game_has_team_alliance reads ally_bits and game_is_team_hostile tests for a missing bit in peace_bits.
-   Incidents such as an ally's death can break the peace while leaving the alliance in place.
-   If incident decay is enabled, peace returns when the last incident expires. */
+/* Campaign alliances affect how actors treat members of the other team.
+   Start with game_has_team_alliance and game_is_team_hostile. The first reads ally_bits for a team pair.
+   The second tests for a missing bit in peace_bits. Incidents such as an ally's death can break the peace
+   while leaving the alliance in place. If incident decay is enabled, peace returns when the last incident expires.
+   See ai_on_allegiance_changed for how actors update their records of the other team and score new enemies. */
 
 #include "base_definitions.h"
 #include "bit_vector.h"
@@ -229,9 +230,10 @@ bool game_allegiance_disband_team_alliance(short team_a, short team_b)
 	return result;
 }
 
-// Adjusts the alliance's incident count for an act by team_a against team_b. More than a fifth of a second,
-// rounded to ticks, must pass between incidents in either direction. Returns true if the count reaches
-// or exceeds the enabled threshold, even if peace was already broken.
+// Adjusts the alliance's incident count and returns true if this act counts and meets the enabled threshold.
+// The act is by team_a against team_b. More than a fifth of a second, rounded to ticks, must pass
+// between incidents in either direction. A count at or above the threshold qualifies even if peace
+// was already broken.
 // @retail 0x1df820
 bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b, short incident_type)
 {

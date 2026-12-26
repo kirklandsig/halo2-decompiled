@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Boarding the vehicle of a target to attack it (behavior 0x50): when to try it, the choice of a boarding
-   seat, the way there, and what the actor does once aboard. */
+/* An actor boards a vehicle to attack a rider (behavior 0x50).
+   Start at actor_behavior_vehicle_board_priority to see when it tries. The start callback chooses
+   a boarding seat and the move callback handles the approach and the attack aboard.
+   actor_behavior_vehicle_board_control in actor_behavior.cpp aims the actor during the approach. */
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -137,8 +139,10 @@ void __stdcall actor_behavior_vehicle_board_stop(long actor_index, s_slot *slot)
 	}
 }
 
-// The actor keeps pursuing the same rider while the target is perceived, just lost, or a recent threat.
-// On approach the abort speed is higher than the speed allowed at the start.
+// Decides whether to continue the approach or the attack from the boarding seat.
+// The actor must still target the same rider and perceive it, have just lost it or regard it
+// as a recent threat. On approach the abort speed is higher than the speed allowed at the start.
+// Once aboard, the actor waits for entry to finish before it attacks.
 PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
@@ -278,8 +282,10 @@ bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot
 	return result;
 }
 
-// Approach and enter the boarding seat. Once idle, request the boarding action once,
-// then strike on subsequent returns to idle if the rider is still there.
+// Handles the approach, entry and attack, and returns true while boarding can continue.
+// Once idle in the boarding seat, the actor requests the boarding action once.
+// Even a refused request counts as the attempt. On later returns to idle the actor
+// requests a strike if the rider is still there.
 // @retail 0x1bff80
 bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 {

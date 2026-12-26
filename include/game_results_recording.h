@@ -9,7 +9,8 @@
 
 struct s_game_results_appearance;
 
-/* The three lookups take a player slot from 0 through 15. Before the finish, for NONE or for an
+/* Read the player's team, appearance and adjusted skill level from the final results.
+   The three lookups take a player slot from 0 through 15. Before the finish, for NONE or for an
    inactive slot, they return NONE for the team and level and clear the appearance. */
 long __fastcall game_results_get_player_team(long index);
 
@@ -44,7 +45,8 @@ enum e_result_objective_type
    A flag has the type _result_objective_flag and objective_index equal to its team slot or 8 for neutral. */
 void __fastcall game_results_record_flag_score(long player_index, long objective_type, long objective_index);
 
-/* Records a holder position at most once per second across all players, even if the lookup fails.
+/* Records the objective holder's position at most once per second across all players.
+   A failed position lookup resets the timer without recording an event.
    objective_type is an e_result_objective_type.
    objective_index is the team slot (8 for neutral), the ball slot or NONE for a hill. */
 void __fastcall game_results_record_objective_holder(long player_index, long objective_type, long objective_index);

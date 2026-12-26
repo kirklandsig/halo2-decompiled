@@ -24,10 +24,10 @@ void __fastcall character_physics_select_flight_direction(
 /* Gives a flying character 1.5 seconds to right itself after a fall, starting without angular velocity. */
 void __fastcall character_physics_start_flight_recovery(s_character_flight_recovery *timer);
 
-/* Turns the object's forward axis toward facing, correcting for vertical input. settings_pointer
-   points to s_biped_movement_flying. Near rest with negligible input, a forward dot product above
-   threshold keeps the current heading. Updates the bank angle in turn (radians, positive to the
-   right) and always returns true. */
+/* Turns the object's forward axis toward facing, updates the bank angle and always returns true.
+   Vertical input adjusts the requested facing. settings_pointer points to s_biped_movement_flying.
+   Near rest with negligible input, a forward dot product above threshold keeps the current heading.
+   The last parameter holds the bank angle in radians, positive to the right. */
 bool __fastcall character_physics_steer_flight(
 	long object_index, void const *settings_pointer, vector3f *facing, vector3f const *control,
 	real threshold, real *turn);

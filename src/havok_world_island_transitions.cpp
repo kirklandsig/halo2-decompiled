@@ -19,7 +19,9 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
+// Releases the queue's reference and destroys the object when its count reaches zero.
 // Objects in the map's tag data keep one reference when the queue releases the last one.
+// The flag 1 passed to destroy also frees the object's storage.
 static __forceinline void havok_world_release_queued_reference(void *pointer)
 {
 	c_havok_referenced_object *object = (c_havok_referenced_object *)pointer;
@@ -144,8 +146,8 @@ void c_havok_world_constraint_removal_view::havok_world_flush_constraint_removal
 	pending_constraint_removals.size = 0;
 }
 
-// Before integration, the world puts each queued body's island to sleep if it is still active.
-// Every request releases its reference, even if the body has left the world.
+// Puts each queued body's island to sleep if it is still active. The world processes these
+// requests before integration. Every request releases its reference, even if the body has left the world.
 // @retail 0x30ce20
 void hkWorld::havok_world_flush_deactivation_requests()
 {
@@ -163,8 +165,9 @@ void hkWorld::havok_world_flush_deactivation_requests()
 
 // @retail 0x30cea0 deleting c_havok_world_pair_filter
 
-// Decides whether a pair of bodies needs a search for the time of first contact within a step.
-// Returns true if either body is fixed or has keyframed motion.
+// Returns true if either body is fixed or follows a prescribed path that forces cannot change.
+// This second kind of motion is called keyframed motion. A true result selects the pair for
+// a search for the time of first contact within the step.
 s_havok_pair_filter_result c_havok_world_pair_filter::query_pair(
 	s_havok_pair_filter_collidable const *first, s_havok_pair_filter_collidable const *second) const
 {

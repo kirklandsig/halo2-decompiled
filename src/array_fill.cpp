@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Fills an array of sixteen numbers, one for each player of a game, with the same value. */
+/* Fills sixteen longs with the same value. The profile selection screen uses it to clear
+   the pending file index for each row. */
 
 #include "base_definitions.h"
 #include "globals.h"

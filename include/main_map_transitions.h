@@ -10,9 +10,9 @@ struct s_game_options;
    unloaded state and reports a load error instead of trying the menu again. */
 void __fastcall main_recover_from_map_failure(void);
 
-/* Unloads the current map, then loads and starts the requested one. Requests pending for the old map are
-   discarded. NULL options only unload the map and return true. Otherwise the result is true only if the requested
-   map starts. It stays false if recovery opens the menu instead. */
+/* Changes maps and returns true if the requested map starts or the caller asks only for an unload.
+   The game unloads the current map and discards pending requests for it. NULL options request an
+   unload only. The result stays false if recovery opens the menu instead of the requested map. */
 bool __stdcall main_change_map(s_game_options const *requested_options);
 
 /* Starts the loaded map again with the same options, players and simulation. The starting BSP stays in

@@ -98,8 +98,9 @@ char const *language_get_code(
 	return name;
 }
 
-// Caches the console's game region on the first call. North America is 0, Japan is 1, the rest of the
-// world is 2 and manufacturing is 3. An unknown region counts as North America.
+// Returns the game's region number for the console. The first call saves it for later calls.
+// North America is 0, Japan is 1, the rest of the world is 2 and manufacturing is 3.
+// An unknown region counts as North America.
 // @retail 0x11cbb0
 long console_get_region()
 {

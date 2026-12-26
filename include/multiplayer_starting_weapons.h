@@ -1,4 +1,6 @@
-/* Scenario rules and game variants determine starting weapons, grenade counts and map pickups. */
+/* Scenario rules and game variants determine starting weapons, grenade counts and map pickups.
+   The runtime multiplayer globals supply the equipment lists, objective effects, radio sounds
+   and scoreboard graphics. See s_multiplayer_globals_data for that record. */
 
 #ifndef MULTIPLAYER_STARTING_WEAPONS_H
 #define MULTIPLAYER_STARTING_WEAPONS_H

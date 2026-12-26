@@ -21,7 +21,8 @@ public:
 class c_havok_debug_writer;
 class c_havok_stream_writer;
 
-/* If construction fails, frees the service block using the size stored in the object. */
+/* Frees the memory of a service whose construction fails. The object stores the block size
+   that the allocator needs. */
 void __cdecl havok_service_free(void *object);
 
 /* The file factory installed at physics startup also supplies the two debug outputs. */

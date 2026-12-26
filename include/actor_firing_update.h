@@ -72,7 +72,8 @@ struct s_actor_combat_view
 	short shot_delay; /* Ticks until the next primary shot. */
 	short blocked_ticks; /* Capped at 60 seconds. A clear firing line resets the count. */
 	short special_cooldown_ticks;
-	short remaining_charge_count;
+	short remaining_charge_count; /* Vehicle charge attempts with a gunner special weapon still needed
+	                                  before another special attack. */
 	bool special_pending; /* Hold the primary trigger until the firing tick. */
 	bool second_barrel; /* Barrel selected for this burst. */
 	bool special_second_barrel; /* Request for the next burst. */

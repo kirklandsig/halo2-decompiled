@@ -79,6 +79,7 @@ CHECK_OFFSET(s_animation_keyframe_table, rotation_runs, 0x30);
 /* Normalize the weighted sum of two quantized rotations into a quaternionf.
    Both rotation macros unpack each signed component into the upper half of a 32-bit word.
    Shifting right by 16 with the sign bit preserved gives its value for conversion to a real.
+   In the blend, shuffle 0 copies each weight to all four lanes of its register.
    After squaring, shuffle 0x4e swaps the two halves. Adding gives alternating sums
    i*i + k*k and j*j + w*w. Shuffle 0x11 reverses that pattern so the next addition
    gives the squared length in every lane. */
@@ -166,7 +167,8 @@ __forceinline void animation_scale_interpolate(real current, real next, real rec
 	*result = (next - current) * (reciprocal * offset) + current;
 }
 
-/* Static channels ignore the frame and use one value per node with that channel. */
+/* Read the node's fixed rotation, translation or scale into the output.
+   Each static channel stores one value per node with that channel and ignores the frame. */
 void __fastcall animation_codec_static_rotation_sample();
 void __fastcall animation_codec_static_translation_sample();
 void __fastcall animation_codec_static_scale_sample();
@@ -180,13 +182,15 @@ void __fastcall animation_codec_scale_interpolate();
 void __fastcall animation_codec_blend_screen_rotation_sample();
 void __fastcall animation_codec_translation_sample();
 
-/* Only rotations are quantized. Both rotation paths normalize the result. */
+/* Read the current rotation or blend two frames of rotation or translation.
+   Only rotations are quantized. Both rotation paths normalize the result. */
 void __fastcall animation_codec_quantized_rotation_interpolate();
 void __fastcall animation_codec_quantized_translation_interpolate();
 void __fastcall animation_codec_quantized_rotation_sample();
 
-/* For byte frame numbers, find the last rotation key of the node at or before the frame and blend it
-   toward the next key using the fractional frame. Hold the last rotation past the final key. */
+/* Blend the node's rotation keys at the requested fractional frame.
+   Search the byte frame numbers for the last key at or before the frame and blend toward
+   the next key. Hold the last rotation past the final key. */
 void __fastcall animation_codec_byte_keyframe_rotation_interpolate();
 
 /* Finds the translation key at or before the frame and blends toward the next key by the fraction of the

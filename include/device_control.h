@@ -7,9 +7,10 @@ struct s_control_type_definition_view;
 
 extern s_control_type_definition_view g_object_type_control;
 
-/* Only touch controls with a position group respond. A toggle requests 0 if the group's target
-   is above 0.5 and 1 otherwise, even while the device is moving. A refused change plays the
-   denied effect. The control ignores which unit touched it. */
+/* Requests a change to the position group's value when a unit touches the control.
+   Only controls with a touch trigger and a position group respond. A toggle requests 0 if
+   the group's target is above 0.5 and 1 otherwise, even while the device is moving.
+   A refused change plays the denied effect. The control ignores which unit touched it. */
 void __fastcall control_touched_by_unit(long control_index, long unit_index);
 
 /* Returns the prompt's string ID from the definition without consulting the placement override.

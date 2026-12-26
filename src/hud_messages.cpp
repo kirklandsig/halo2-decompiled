@@ -30,7 +30,7 @@ long const g_hud_message_string_ids[k_campaign_modifier_message_count] =
 	0x11000701, /* no cooperative respawn */
 	0x11000702, /* double vitality */
 	0x11000703, /* double enemy fire rate */
-	0
+	0 /* same noise has no message text */
 };
 
 /* The globals tag supplies a single sound for all the messages. */

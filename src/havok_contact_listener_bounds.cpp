@@ -4,7 +4,7 @@
 #include "shape_bounds_projection.h"
 #include "pair_agent_base.h"
 
-// The bounding box is two zero vectors, whatever the transform and tolerance.
+// Writes two zero vectors as the bounding box, regardless of the transform and tolerance.
 // @retail 0x2fdfb0
 void c_shape_contact_listener::get_bounds(s_havok_bounds_transform const &transform, float tolerance, __m128 *out) const
 {

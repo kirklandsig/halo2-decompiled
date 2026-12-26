@@ -83,7 +83,8 @@ static __forceinline bool __cdecl havok_sphere_sphere_get_contact(s_havok_sphere
 	return false;
 }
 
-// The closest-point query of a pair that has an agent.
+// Reports a point on the second sphere to the collector when the agent finds
+// that the gap between the surfaces is below tolerance.
 // @retail 0x2ef9a0
 void c_havok_sphere_pair_agent::get_closest_points(s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body, s_havok_contact_query_input const *input, c_havok_sphere_contact_collector *collector)
 {
@@ -96,7 +97,8 @@ void c_havok_sphere_pair_agent::get_closest_points(s_havok_sphere_contact_body c
 	havok_timer_try_append("Et");
 }
 
-// The same query for a pair without an agent.
+// Reports a point on the second sphere when the gap between the surfaces is
+// below tolerance. This query needs no agent.
 // @retail 0x2efb10
 void __cdecl havok_sphere_sphere_closest_points(s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body, s_havok_contact_query_input const *input, c_havok_sphere_contact_collector *collector)
 {

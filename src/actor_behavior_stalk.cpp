@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* In the stalk behavior (type 0x12), an actor sneaks up on an inattentive target and attacks at close range.
    It can invite members of its clump, a group of nearby teammates, to follow a little way behind.
-   The initiator and its followers share one behavior, called a joint (ai_joint_behaviors.cpp). */
+   The initiator and its followers share one behavior, called a joint (ai_joint_behaviors.cpp).
+   Start at actor_behavior_stalk_priority to see who can stalk. Then follow actor_behavior_stalk_join
+   to see how the actors agree on a target. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -194,8 +196,9 @@ short __stdcall actor_behavior_stalk_evaluate(long actor_index, s_slot *slot, bo
 	return result;
 }
 
-// Everyone approaches the target. Followers use a larger stopping radius than the initiator.
-// A failed attempt to set the goal marks the target unreachable.
+// Sets a goal near the shared target and returns true if the goal is accepted or no path update is due.
+// A different target returns false. Followers stop farther away than the initiator.
+// A failed attempt to set the goal marks the target unreachable and returns false.
 // @retail 0x1b82d0
 bool __stdcall actor_behavior_stalk_move(long actor_index, s_slot *slot, long joint_address)
 {

@@ -1,5 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* How a flying character moves: its velocity, which way it turns and banks, and how it rights itself after a fall. */
+/* Computes a flying character's motion and chooses its movement animation.
+   Start at character_physics_compute_flight_velocity for speed and direction,
+   character_physics_steer_flight for turning and banking, and character_physics_orient_flyer
+   for the body's axes and recovery after a fall. */
 
 #include "angles.h"
 #include "base_definitions.h"
@@ -125,10 +128,11 @@ void character_physics_start_flight_recovery(s_character_flight_recovery *timer)
 // The angular velocity limit for the flight rest test: 2 degrees a second, in radians.
 real g_character_physics_flight_rest_turn_rate = g_character_flight_rest_threshold;
 
-/* Turns a flying biped or creature toward the requested facing, adjusted for vertical input.
-   At near rest with negligible input, it targets its current heading if the facing dot product exceeds threshold.
+/* Steers a flying biped or creature, updates its bank angle and always returns true.
+   Vertical input adjusts the requested facing. At near rest with negligible input, the flyer
+   targets its current heading if the facing dot product exceeds threshold.
    Forward input banks the flyer into the requested turn. Sidestepping also banks it.
-   The last parameter holds the bank angle in radians, positive to the right. Always returns true. */
+   The last parameter holds the bank angle in radians, positive to the right. */
 // @retail 0x1faf80
 bool character_physics_steer_flight(long object_index, void const *settings_pointer, vector3f *facing, vector3f const *control,
 	real threshold, real *turn)

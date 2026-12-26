@@ -46,9 +46,10 @@ struct s_map_restart_options
 long g_main_map_change_unused;
 bool g_main_map_failure_recovery_active;
 
-// Starts a game on the loaded map. Returns false if its starting BSP does not load.
+// Starts a game on the loaded map and returns true if the game starts.
 // The game sets up objects, lights and players before it activates the starting BSP.
-// If that BSP fails to load, the game ends the map before the engine or launch script starts.
+// If that BSP fails to load, the game ends the map before the engine or launch script
+// starts and returns false.
 // @retail 0x18f000
 bool main_start_loaded_map(s_game_options const *options)
 {
@@ -102,9 +103,9 @@ void main_recover_from_map_failure(void)
 #pragma inline_depth(255)
 
 #pragma inline_depth(0)
-// Unloads the current map, then loads and starts the requested one. Requests that are pending for the
-// old map are discarded. Null options mean an unload only, which returns true.
-// A failed load or startup returns false even if recovery succeeds in opening the menu.
+// Changes maps and returns true if the requested map starts or the caller asks only for an unload.
+// The game unloads the current map and discards pending requests for it. Null options request
+// an unload only. A failed load or startup returns false even if recovery opens the menu.
 // @retail 0x18e8b0
 bool __stdcall main_change_map(s_game_options const *requested_options)
 {

@@ -30,7 +30,7 @@ public:
 	}
 };
 
-// The original calls the constructor for each BSP out of line.
+// Construct the collision shapes for one BSP. The original calls this function out of line.
 __declspec(noinline) void collision_bsp_construct_shapes(long shape_storage, void *collision_bsp);
 
 // The three shapes fit their places in the tag's storage.

@@ -6,8 +6,8 @@
 class c_havok_placed_query_shape;
 struct s_havok_placed_shape_description;
 
-/* Start with an empty property list. Export appends the properties and copies the filter, collision shape,
-   broad phase type and pose. */
+/* Exports the placed shape's properties, filter, collision shape, broad phase type and pose.
+   The caller must supply an empty property list because export appends the properties. */
 void __cdecl havok_placed_shape_get_description(
 	c_havok_placed_query_shape const *object, s_havok_placed_shape_description *description);
 

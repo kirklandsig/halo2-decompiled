@@ -13,7 +13,7 @@
 #include "animation_node_decoders.h"
 #include "animation_channel_decoders.h"
 
-/* Each static rotation channel holds a single quantized quaternion, which is normalized on load. */
+/* Read and normalize the node's single quantized quaternion. All frames share this rotation. */
 // @retail 0x28c470
 void animation_codec_static_rotation_sample()
 {
@@ -49,8 +49,11 @@ void animation_codec_static_scale_sample()
 	g_animation_decode_output->scale = ((real *)((byte *)table + table->scale_offset))[g_animation_scale_channel_index];
 }
 
-/* _blend_screen_codec: blends the node's rotations of the two frames, which are full quaternions, and
-   normalizes the result. The shuffles sum the four squared components as in QUANTIZED_ROTATION_BLEND. */
+/* Blend the node's full quaternions from the current and next frames and normalize the result.
+   The _blend_screen_codec uses this operation. Shuffle 0 copies the frame fraction to all four lanes.
+   After squaring, shuffle 0x4e swaps the two halves so the first addition sums opposite components.
+   Shuffle 0x11 exchanges those sums so the next addition gives the squared length in every lane,
+   as in QUANTIZED_ROTATION_BLEND. */
 // @retail 0x28c530
 void animation_codec_blend_screen_rotation_interpolate()
 {
@@ -99,7 +102,7 @@ PRIVATE __forceinline void animation_vector_interpolate(vector3f const *current,
 	result->k = (next->k - current->k) * fraction + current->k;
 }
 
-/* the translations of one channel, one for each frame */
+/* Return a pointer to the channel's first translation. Each frame has one vector. */
 PRIVATE __forceinline vector3f *animation_frame_table_translations(long channel_index, s_animation_frame_table *table)
 {
 	long stride = table->translation_stride;
@@ -107,8 +110,8 @@ PRIVATE __forceinline vector3f *animation_frame_table_translations(long channel_
 	return (vector3f *)(((byte *)table + stride * channel_index) + offset);
 }
 
-/* _blend_screen_codec: blends the node's translations of the two frames. The two vectors are static to match
-   the original's code. */
+/* Blend the node's translations from the current and next frames for _blend_screen_codec.
+   The two vectors are static to match the original's code. */
 // @retail 0x28c5d0
 void animation_codec_blend_screen_translation_interpolate()
 {
@@ -138,7 +141,7 @@ void animation_codec_scale_interpolate()
 	g_animation_decode_output->scale = (next - current) * g_sampling_settings.frame_fraction + current;
 }
 
-/* _blend_screen_codec: copies the node's rotation of the frame */
+/* Copy the node's rotation from the current frame for _blend_screen_codec. */
 // @retail 0x28c710
 void animation_codec_blend_screen_rotation_sample()
 {
@@ -150,7 +153,8 @@ void animation_codec_blend_screen_rotation_sample()
 	*destination = *source;
 }
 
-/* _8byte_quantized_rotation_only_codec and _blend_screen_codec: copies the node's translation of the frame */
+/* Copy the node's translation from the current frame.
+   Both _8byte_quantized_rotation_only_codec and _blend_screen_codec use this reader. */
 // @retail 0x28c750
 void animation_codec_translation_sample()
 {
@@ -162,8 +166,8 @@ void animation_codec_translation_sample()
 	*destination = *source;
 }
 
-/* _8byte_quantized_rotation_only_codec: blends the node's quantized rotations of the two frames and
-   normalizes the result */
+/* Blend the node's quantized rotations from the current and next frames and normalize the result.
+   The _8byte_quantized_rotation_only_codec uses this operation. */
 // @retail 0x28c790
 void animation_codec_quantized_rotation_interpolate()
 {
@@ -195,7 +199,8 @@ void animation_codec_quantized_translation_interpolate()
 	animation_vector_interpolate(&current_translation, &next_translation, fraction, &g_animation_decode_output->position);
 }
 
-/* _8byte_quantized_rotation_only_codec: the node's quantized rotation of the frame, normalized */
+/* Decode and normalize the node's quantized rotation from the current frame
+   for _8byte_quantized_rotation_only_codec. */
 // @retail 0x28c960
 void animation_codec_quantized_rotation_sample()
 {
@@ -208,9 +213,10 @@ void animation_codec_quantized_rotation_sample()
 	QUANTIZED_ROTATION_LOAD(source, result);
 }
 
-/* Byte keyframe codecs: finds the last rotation key of the node at or before the frame and blends it toward
-   the next key by the exact frame, fraction included. The two weights need not add up to 1, since the result
-   is normalized. After the last key the rotation stays. */
+/* Blend the node's rotation keys at the requested frame, including its fractional part.
+   The byte keyframe codecs store frame numbers as bytes. Find the last key at or before
+   the frame and blend toward the next key. The two weights need not add up to 1 because
+   the result is normalized. Hold the last rotation after the final key. */
 // @retail 0x28c9e0
 void animation_codec_byte_keyframe_rotation_interpolate()
 {

@@ -116,6 +116,8 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long cha
 		game_results_add_category_statistic(index, _category_headshots, damage_category, 1);
 
 	// Save a new personal best within the limits of the results table.
+	// The lookup below reaches statistics->players[index] from the table header.
+	// Its player member skips the four header bytes after stepping by the size of each row.
 	long previous_best = NONE;
 	if (g_game_results.enabled)
 	{
@@ -541,6 +543,8 @@ void __stdcall game_engine_build_statistics_update(void *statistics_state, long 
 
 	// Keep the two pointer bases for the compiler. The round score is two columns before kills
 	// in the source and eight columns before betrayal assists in the destination.
+	// Both rows run in the same order. Round score and total score come first, then kills,
+	// deaths, suicides, betrayals, assists, rounds won and betrayal assists.
 	short const *source = table->teams[0] + k_kills_field;
 	for (long team = 0; team < k_variant_team_limit; source += k_replicated_score_columns, team++)
 	{

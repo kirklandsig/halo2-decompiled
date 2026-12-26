@@ -24,8 +24,9 @@ struct s_bounds3d
 
 enum { k_projected_frustum_maximum_hull_points = 12 };
 
-/* What frustum_project_onto_view gives: the bounds of the projection and, if asked for, its convex hull. The hull
-   uses the projected points before the rectangle limits the bounds. */
+/* frustum_project_onto_view gives the projected bounds and optionally the convex hull.
+   The hull is the smallest convex outline around the projected points. It uses the points
+   before the rectangle limits the bounds. */
 struct s_projected_frustum
 {
 	s_bounds3d bounds;
@@ -60,31 +61,32 @@ CHECK_OFFSET(s_planar_camera_view, near_plane_origin, 0xe4);
 
 extern s_bounds3d *g_real_math_empty_bounds3d;
 
-/* Projects a sphere onto a view and writes the bounds of its picture at unit depth, which is a depth of 1. Returns
-   false for a sphere wholly behind the eye. An unbounded edge gets -10000 or 10000. Both camera z bounds are capped
-   at -1.52588e-5. */
+/* Returns true and writes the sphere's projected bounds at a depth of 1 unless the sphere lies wholly
+   behind the eye. In that case it returns false and leaves the bounds unchanged.
+   An unbounded edge gets -10000 or 10000. Both camera z bounds are capped at -1.52588e-5. */
 bool __fastcall view_project_sphere(const s_planar_camera_view *view, const point3f *center, s_bounds3d *bounds, real radius);
 
-/* Builds the corners, bounds, planes and edge directions of the frustum behind a rectangle of a camera.
-   The rectangle is at depth 1. Returns false for an empty rectangle. Leaves cluster_index, plane_index and
+/* Returns true and builds the frustum if the camera rectangle has positive width and height.
+   An empty rectangle gives false. The rectangle is at depth 1.
+   Builds the corners, bounds, planes and edge directions. Leaves cluster_index, plane_index and
    distance to the caller. frustum_project_onto_view reads plane_index. */
 bool __fastcall frustum_build_from_camera(
 	s_frustum_camera_view const *camera, long camera_index, box2f const *rectangle, s_view_frustum *result);
 
-/* Projects a frustum onto a view and writes the bounds of its picture, trimmed to the clip rectangle. Returns false
-   unless at least two segments survive the clipping and their bounds touch or overlap that rectangle.
-   Takes the eight edges of the pyramid if source->plane_index is NONE, otherwise the twelve edges of the part behind
-   that plane, which holds a portal (an opening between two rooms of the level). The optional hull uses the points
-   before the x and y bounds are trimmed. */
+/* Returns true if at least two frustum edges survive clipping and their projected bounds touch or overlap
+   the clip rectangle. Writes the projected bounds and trims x and y to that rectangle.
+   Takes the eight edges of the pyramid if source->plane_index is NONE. Otherwise it takes the twelve
+   edges of the part behind the portal plane. A portal is an opening between two rooms of the level.
+   The optional hull uses the projected points before the x and y bounds are trimmed. */
 bool __fastcall frustum_project_onto_view(
 	s_view_frustum const *source, s_planar_camera_view *view, s_projection_clip_bounds const *clip,
 	s_projected_frustum *result, bool make_hull);
 
-/* Clips line segments at the near and far planes that the last two arguments enable and projects what is left onto
-   the view. Returns true if any segment survives. Writes the bounds and optionally the surviving endpoints and their
-   count. x and y are projected at unit depth. z keeps its camera-space value.
-   point_count counts endpoints in pairs, up to 32 points. margin adds to the near plane distance.
-   Far clipping also requires a far clip or depth clipping on the view. */
+/* Returns true if any segment survives clipping and writes the bounds of the surviving projections.
+   The last two arguments enable clipping at the near and far planes. Far clipping also requires
+   a far clip or depth clipping on the view. margin adds to the near plane distance.
+   point_count counts endpoints in pairs, up to 32 points. The surviving endpoints and their count
+   are optional outputs. x and y are projected at unit depth. z keeps its camera-space value. */
 bool __fastcall view_clip_and_project_segments(
 	s_planar_camera_view *view, real margin, const point3f *points, long point_count, point3f *projected_points,
 	short *projected_count, s_bounds3d *bounds, bool clip_near, bool clip_far);

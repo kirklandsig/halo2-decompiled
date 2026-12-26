@@ -20,9 +20,9 @@ void __fastcall object_set_shield_vitality(long object_index, real shield, short
    Objects without a match or whose definition does not use baked lighting get NONE. */
 void __fastcall objects_match_baked_lighting(void);
 
-/* Gets the object's render and collision models for a lookup in the lightmap. Writes both tag indices only
-   when both models exist. Returns true only if the render model also has light transfer data and section
-   triangles. */
+/* Returns true if both models exist and the render model has light transfer data and section triangles
+   for the lightmap lookup. When both models exist, it writes both tag indices even if it returns false.
+   Otherwise it leaves both outputs unchanged. */
 bool __fastcall object_get_lightmap_models(long object_index, long *render_index, long *collision_model_index);
 
 #endif

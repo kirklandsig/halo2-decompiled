@@ -131,7 +131,8 @@ c_havok_bounding_volume_agent *__cdecl havok_bounding_volume_agent_create(
 	s_havok_child_query_body const *bounded_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *manager);
 
-/* A hit at the start also qualifies the inner shape for the cast. start_collector may be null. */
+/* Cast the inner shape only if the bounding volume hits the other body along the path or already
+   touches it at the start. start_collector may be null. */
 void __cdecl havok_bounding_volume_query_linear_cast(
 	s_havok_child_query_body const *bounded_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *collector, void *start_collector);

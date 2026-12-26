@@ -6,8 +6,9 @@
 #include <new>
 #include "havok_bsp_surface_shapes.h"
 
-// The base already holds one reference to the collection. level_collection owns a second one,
-// released by the level tree destructor in havok_bsp_surface_shapes.cpp.
+// Builds the level tree shape from the surface collection and the tree code.
+// The base holds one reference to the collection. level_collection owns a second one.
+// The level tree destructor in havok_bsp_surface_shapes.cpp releases the second reference.
 inline c_havok_level_tree_shape::c_havok_level_tree_shape(c_havok_reference_counted *collection, long tree_code)
 	: c_havok_tree_shape(collection, tree_code), level_collection(collection)
 {

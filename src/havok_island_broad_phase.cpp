@@ -7,7 +7,8 @@
 #include "havok_growable_array.h"
 #include "havok_overlap_dispatcher.h"
 
-// The dispatcher needs both the endpoints within each pair and the pairs themselves in key order.
+// Put the endpoint with the smaller object ID first in each pair, then sort the pairs by both IDs.
+// The dispatcher needs both orders to merge the lists.
 void __cdecl havok_broadphase_prepare_pair_list(s_havok_overlap_pair *pairs, long count);
 
 // The sweep reads the contact margin from the world's collision input.
@@ -94,8 +95,9 @@ public:
 CHECK_OFFSET(c_havok_island_broad_phase_view, entries, 0x68);
 #undef c_havok_island_broad_phase_view
 
-// The stack buffer holds one 16-byte overlap record per vector.
-// The caller reserves enough space for all retained records before copying them back.
+// Replace the island's overlap records with the stack buffer's records and set the new count.
+// Each vector holds one 16-byte overlap record.
+// The caller must reserve enough space for all retained records before the copy.
 inline void havok_island_replace_pair_records(s_havok_island_overlap_array &entries, s_havok_stack_vector_buffer const &from)
 {
 	s_havok_island_cache_entry *destination = entries.data;

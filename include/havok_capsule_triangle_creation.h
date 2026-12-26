@@ -8,7 +8,8 @@ struct s_havok_transform_agent_side;
 struct s_havok_capsule_query_triangle;
 struct s_havok_transform_factory_table;
 
-/* Caches the triangle's edge and area measures and keeps the pair's contact manager.
+/* Creates and returns the collision agent for a capsule and a triangle, in that order.
+   The agent caches the triangle's edge and area measures and keeps the pair's contact manager.
    The capsule and dispatcher are unused during creation. */
 c_havok_capsule_triangle_agent *__cdecl havok_capsule_triangle_agent_create(
 	s_havok_transform_agent_side const *capsule_side, s_havok_capsule_query_triangle const **triangle_side,

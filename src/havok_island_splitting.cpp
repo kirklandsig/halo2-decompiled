@@ -198,7 +198,8 @@ static __forceinline void havok_world_append_island(s_havok_island_pointer_array
 	list.size++;
 }
 
-// Body zero is a root. Its entry equals the negative body count only if every body belongs to its group.
+// Returns true if all bodies in this nonempty island belong to one connected group.
+// Body zero is a root. Its entry holds the negative of the number of bodies in its group.
 static __forceinline bool havok_island_is_connected(c_havok_island_union_find const &grouping)
 {
 	long const count = grouping.parents->size;

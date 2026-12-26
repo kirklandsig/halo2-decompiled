@@ -88,7 +88,8 @@ struct s_collision_shape_collection
 };
 
 /* Where a segment hits. The test copies the nearest qualifying shape's header and gives the hit position and plane.
-   A cylinder gives its side plane even at an end. A prism gives its outer plane even at a side. */
+   A cylinder uses a radial normal even at an end. Near the axis the normal defaults to positive X.
+   A prism gives its outer plane even at a side. */
 struct s_ray_shape_result
 {
 	s_shape_header header;

@@ -281,6 +281,7 @@ void hill_reset_colors()
 	state->colors[3] = *g_color_rgb_white;
 }
 
+// Return true if the player has the requested bonus.
 // Occupants use the hill's bonus settings in place of the usual player bonuses.
 // Distributed clients use the usual bonuses.
 // @retail 0x2bd9d0
@@ -365,7 +366,8 @@ void c_hill_game_engine::build_mode_update(dword *flags, long state_size, long u
 	*flags = result;
 }
 
-// Applies a hill update on a client. Only a change of hill index rebuilds the boundary.
+// Apply a hill update on a client and return true if the shared settings succeed or none are requested.
+// Only a change of hill index rebuilds the boundary.
 // @retail 0x2bdc00
 bool c_hill_game_engine::apply_mode_update(dword flags, long state_size, long update_address)
 {
@@ -410,6 +412,7 @@ void hill_spline_get_positions(s_hill_polygon *spline, point3f *points)
 	}
 }
 
+// Write the four control points for one cubic segment of the hill outline.
 // Each pair of markers supplies the two inner control points. The endpoints are the midpoints
 // between this pair and its neighbors, wrapping around to close the spline.
 // @retail 0x2bdd70
@@ -631,6 +634,7 @@ void s_hill_polygon::hill_set(long hill_index)
 	}
 }
 
+// Return the player record without checking the index. The caller must supply a valid player index.
 // Player lookups here and above use the record size as a signed byte stride to match the original's code.
 static inline s_player_datum *player_get_unchecked(long player_index)
 {
@@ -638,6 +642,7 @@ static inline s_player_datum *player_get_unchecked(long player_index)
 		(player_index & k_record_pool_index_mask) * (long)sizeof(s_player_datum));
 }
 
+// Return true if the match has an engine and the variant enables teams.
 // hill_color and hill_update_scores inline this test, while the statistics calls use game_engine_is_team_game.
 static inline bool hill_is_team_game()
 {
@@ -675,8 +680,9 @@ static __forceinline void local_marker_color_inline(s_color_bits *color)
 	*color = *marker;
 }
 
-/* A player sees gray if the hill is empty or both allies and enemies occupy it.
-   Otherwise team games use the last occupant's team color. Other games use the local marker color. */
+/* Choose the hill color for the viewing player. A player sees gray if the hill is empty
+   or both allies and enemies occupy it. Otherwise team games use the last occupant's team color.
+   Other games and views without a player use the local marker color. */
 // @retail 0x2be3b0
 void hill_color(long player_index, s_color_bits *color)
 {
@@ -742,7 +748,8 @@ void hill_color(long player_index, s_color_bits *color)
 	}
 }
 
-/* The center marker fades in with horizontal distance, from invisible at one hill radius to
+/* Draw the hill's center marker on the HUD if the outline is valid.
+   The marker fades in with horizontal distance, from invisible at one hill radius to
    fully visible at two. A view without a unit gets full opacity. */
 // @retail 0x2be6d0
 void hill_marker(long local_player, s_hill_polygon *hill)
@@ -822,6 +829,7 @@ void hill_marker(long local_player, s_hill_polygon *hill)
 	}
 }
 
+// Return true if the player's unit is inside the hill's scoring boundary.
 // After the height and radius checks, a horizontal segment extends 100 units from the player.
 // An odd number of edge crossings puts the player inside. Each edge includes just one endpoint
 // so the test counts a shared vertex only once.
@@ -884,7 +892,8 @@ bool hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon)
 	return result;
 }
 
-// Clears the territory markers and holders, then converts both time limits from seconds to ticks.
+// Initialize the territory state for the map and always return true.
+// Clear the markers and holders, then convert both time limits from seconds to ticks.
 // Neutralization and capture each take at least one second.
 // @retail 0x2bf310
 bool c_territories_game_engine::initialize_for_map()
@@ -921,6 +930,7 @@ static inline void territory_mark_globals_changed(dword mask)
 	}
 }
 
+// Mark the territory holders for a simulation update.
 // The simulation sends all holders together, even when only one flag changes.
 static inline void territory_mark_holders_changed()
 {
@@ -949,7 +959,7 @@ static inline void territory_drop_flag(long territory)
 	}
 }
 
-/* Releases all held territories and removes their flags when preparing a round. */
+/* Release all held territories and remove their flags for the new round. Always return true. */
 // @retail 0x2bf3d0
 bool c_territories_game_engine::prepare_round()
 {
@@ -1039,7 +1049,8 @@ static __forceinline void territory_spawn_influence_add(s_territory_spawn_influe
 	}
 }
 
-// Each friendly territory affects the scores of spawn points near its marker.
+// Add a spawn influence at each territory held by the player or a teammate.
+// Each influence affects the scores of spawn points near its marker.
 // @retail 0x2bf740
 void c_territories_game_engine::add_spawn_influences(long player_index, long list_pointer)
 {
@@ -1087,8 +1098,9 @@ PRIVATE __forceinline void territory_marker_position_copy(point3f *destination, 
 	*destination = *source;
 }
 
-// The first type 10 marker for a territory centers its capture cylinder. Up to seven more
-// markers extend the radius and height limits. A territory count of zero searches all eight groups.
+// Build the territory capture cylinders from the map markers.
+// The first type 10 marker for a territory centers its cylinder. Up to seven more markers
+// extend the radius and height limits. A territory count of zero searches all eight groups.
 // @retail 0x2bf5b0
 void c_territories_game_engine::on_game_started()
 {
@@ -1250,7 +1262,8 @@ void territories_update_players()
 	}
 }
 
-// Territory flags are weapons with objective type 1. Players cannot pick them up.
+// Return true unless the object is a weapon with objective type 1.
+// Territory flags have this type, so players cannot pick them up.
 // @retail 0x2bfbe0
 bool c_territories_game_engine::can_pick_up_objective(long player_index, long object_index)
 {
@@ -1270,7 +1283,8 @@ bool c_territories_game_engine::can_pick_up_objective(long player_index, long ob
 	return result;
 }
 
-// Territories uses the usual player bonus rules regardless of who holds the flags.
+// Return true if the usual player bonus rules grant the requested bonus.
+// Who holds the territory flags makes no difference.
 // @retail 0x2c02e0
 bool c_territories_game_engine::player_has_bonus(long player_index, long bonus_type)
 {
@@ -1447,7 +1461,8 @@ long territory_create_item(long player_index, long territory)
 	return result;
 }
 
-// A flag keeps its current colors until its territory has a holder with a valid player record.
+// Apply the territory holder's colors to the flag.
+// Keep the current colors until the territory has a holder with a valid player record.
 // @retail 0x2c0b70
 void territory_update_item_colors(long object_index)
 {
@@ -1543,7 +1558,8 @@ void territory_set_holder(long holder, long territory, bool silent)
 	}
 }
 
-// At each whole second on the game clock during an active round, a player scores one point per territory held.
+// Award each player one point per territory held at each whole second on the game clock.
+// Scoring requires an active round.
 // @retail 0x2c0a90
 void territories_update_scores()
 {
@@ -1583,6 +1599,7 @@ PRIVATE inline void advance_territory_counter(short *inactive_timer, short *acti
 // Read through the global each time to match the original's reloads across calls.
 #define TERRITORY_PROGRESS(slot) (g_territories_game_state->player_progress[(slot)])
 
+// Advance each occupant's progress and change the territory holder when a timer finishes.
 // An enemy can neutralize a territory only while its holder is away. A neutral territory
 // uses a separate capture timer for each player. A change of control clears the progress
 // of everyone still inside that territory.
@@ -1693,8 +1710,9 @@ void territories_update_holders()
 
 #undef TERRITORY_PROGRESS
 
-// Each tick the host releases territories whose holders have left the game before deciding captures
-// and scores. The finish countdown stops these updates.
+// Update territory occupancy, control and scores on the host each tick.
+// Check player positions first. Release territories whose holders have left the game
+// before deciding captures and scores. The finish countdown stops these updates.
 // @retail 0x2c0230
 void c_territories_game_engine::update()
 {
@@ -1724,7 +1742,8 @@ void c_territories_game_engine::update()
 	}
 }
 
-// Both hill influences use the center, each with its own radii and weight for scoring spawn points.
+// Add two spawn influences at the center of a valid hill.
+// Each has its own radii and weight for scoring spawn points.
 // @retail 0x2bdb00
 void c_hill_game_engine::add_spawn_influences(long player_index, long list_pointer)
 {
@@ -1746,8 +1765,9 @@ void c_territories_game_engine::on_objective_registered(long object_index)
 	territory_update_item_colors(object_index);
 }
 
-// Unclaimed territories and views without a player use gray. Claimed territories use the holder's
-// team color in team games and the local marker color otherwise.
+// Choose the territory marker color for this view.
+// Use gray without a viewing player or a valid holder record. Otherwise use the holder's
+// team color in team games and the local marker color in individual games.
 // @retail 0x2bf8d0
 void territory_marker_color(long player_index, long territory, s_color_bits *color)
 {
@@ -1866,8 +1886,9 @@ static inline byte *territory_player_from_slot(s_record_pool *players, long slot
 	return result;
 }
 
-// Applies a client update. Holder slots become full player indices before the flags take
-// their colors, and each selected player gets a new territory and progress value.
+// Apply a client update and return true if the shared settings succeed or none are requested.
+// Convert holder slots to full player indices before coloring the flags. A missing player record
+// leaves the territory unclaimed. Each selected player gets a new territory and progress value.
 // @retail 0x2c05f0
 bool c_territories_game_engine::apply_mode_update(dword mask, long unused, long update_address)
 {
@@ -1918,14 +1939,16 @@ bool c_territories_game_engine::apply_mode_update(dword mask, long unused, long 
 	return result;
 }
 
-// The transparent layers use the same drawing callback as the other passes of the hill material.
+// Draw the transparent layers of the hill ring.
+// These layers use the same drawing callback as the other passes of the hill material.
 // @retail 0x2be650
 void __stdcall hill_on_ring_draw(void *submission)
 {
 	material_draw_transparent_layers(submission, render_queue_fill_surface_record, hill_on_ring_pass);
 }
 
-// The render queue sorts the transparent ring by the depth of the hill center.
+// Submit the transparent hill ring to the render queue.
+// The queue sorts the ring by the depth of the hill center.
 // @retail 0x2be670
 void hill_queue_ring(s_hill_polygon *hill)
 {
@@ -1940,7 +1963,8 @@ void hill_queue_ring(s_hill_polygon *hill)
 		hill_on_ring_draw, (void *)NONE, &hill->center);
 }
 
-// Each team scores at whole seconds on its shared timer. Individuals use their own time inside.
+// Award points to qualifying hill occupants at whole seconds on their scoring timers.
+// Teammates share a timer. Individuals use their own time inside.
 // With uncontested scoring, an empty or contested hill leaves team timers untouched.
 // @retail 0x2beee0
 void hill_update_scores()

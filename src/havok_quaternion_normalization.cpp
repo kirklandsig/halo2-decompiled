@@ -5,7 +5,8 @@
 #include "havok_quaternions.h"
 #include <xmmintrin.h>
 
-// One Newton step refines the reciprocal length estimate before it scales all four components.
+// Scales the quaternion in place to give it unit length. One Newton step refines the estimate
+// of the reciprocal length before it scales all four components.
 // @retail 0x1d8d60
 void s_havok_rotation_quaternion::havok_quaternion_normalize()
 {

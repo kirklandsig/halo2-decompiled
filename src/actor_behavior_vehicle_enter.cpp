@@ -243,8 +243,9 @@ long vehicle_get_steering_unit(long object_index)
 	return result;
 }
 
-// Checks blocked seats and the actor's own reentry delay. Only actors with a team that is not hostile to
-// the player team honor a player's temporary reservation. ignore_reserved skips only the actor reservation mask.
+// Returns true if the seat is blocked, reserved or still subject to the actor's reentry delay.
+// Only actors with a team that is not hostile to the player team honor a player's temporary reservation.
+// ignore_reserved skips only the actor reservation mask.
 // @retail 0x1b8d80
 bool actor_vehicle_seat_is_reserved(long actor_index, long object_index, short seat_index, bool ignore_reserved)
 {
@@ -283,7 +284,7 @@ bool actor_vehicle_seat_is_reserved(long actor_index, long object_index, short s
 	return false;
 }
 
-// An empty seat must also fit the actor's unit and pass the reservation checks.
+// Returns true if the seat is empty, fits the actor's unit and passes the reservation checks.
 // Checking the fit can request animation resources.
 // @retail 0x1b8eb0
 bool actor_can_take_seat(long actor_index, long object_index, short seat_index, bool ignore_reserved)
@@ -352,7 +353,8 @@ bool actor_vehicle_has_free_seat(long actor_index, long object_index)
 	return result;
 }
 
-/* False when an enemy biped sits directly in the vehicle. */
+/* Returns true if no enemy biped sits directly in the vehicle.
+   The search visits only the vehicle's immediate children. */
 // @retail 0x1b90b0
 bool vehicle_is_free_of_enemies(long actor_index, long object_index)
 {
@@ -406,7 +408,7 @@ long vehicle_find_player_rider(long object_index, long *rider_index)
 	return result;
 }
 
-/* The object's forward vector in world space. */
+/* Writes the object's forward vector in world space to world_forward. */
 PRIVATE __forceinline void object_get_world_forward(long object_index, vector3f *world_forward)
 {
 	s_slot_object_view *object = object_get(object_index);
@@ -418,7 +420,8 @@ PRIVATE __forceinline void object_get_world_forward(long object_index, vector3f 
 			&object->forward, world_forward);
 }
 
-// Only an unattached fixed gun can qualify. Bit 0 of unit_flags bypasses the yaw test. Otherwise the last
+// Returns true if the vehicle is an unattached fixed gun that can face the specified target.
+// A missing target fails the test. Bit 0 of unit_flags bypasses the yaw test. Otherwise the last
 // weapon seat sets the limits (minimum excluded, maximum included). A missing seat or zero horizontal
 // vector leaves the gun unrestricted.
 // @retail 0x1b9200
@@ -523,9 +526,10 @@ short __stdcall actor_behavior_vehicle_area_trigger(long actor_index, s_slot *sl
 	return result;
 }
 
-/* Recent body damage above the character's threshold makes the driver crouch while it has a target.
-   After the minimum time it can rise if the target is beyond the weapon's minimum range. It rises past
-   the maximum time or on losing the target. Times are in seconds. This trigger starts no behavior. */
+/* Sets the driver's crouch requests for movement and rest. This trigger starts no behavior.
+   The driver crouches while it has a target if recent damage to the vehicle's body exceeds the
+   character's threshold. After the minimum time it can rise if the target is beyond the weapon's
+   minimum range. It rises past the maximum time or on losing the target. Times are in seconds. */
 // @retail 0x1b9540
 short __stdcall actor_behavior_vehicle_crouch_trigger(long actor_index, s_slot *slot)
 {
@@ -571,7 +575,8 @@ short __stdcall actor_behavior_vehicle_crouch_trigger(long actor_index, s_slot *
 	return g_actor_behavior_result_none;
 }
 
-// An unexpired, unscripted invitation gives priority three if the actor drives the invited vehicle or is
+// Gives vehicle entry priority three for an eligible invitation and zero otherwise.
+// The invitation must be unexpired and unscripted. The actor must drive the invited vehicle or be
 // on foot with threat below the level for aimed fire. An actor with a command script gets no priority here.
 // @retail 0x1b9fc0
 short __stdcall actor_behavior_vehicle_enter_priority(long actor_index)
@@ -642,8 +647,9 @@ void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot
 	}
 }
 
-// On foot the actor faces the entry direction near the seat. Farther away it requests fire at alert state
-// 7 or higher, otherwise it aims along a valid path. The slot_state_get call and the order of the locals
+// Sets the actor's aim and fire requests on foot and selects the default animation mode for all participants.
+// Near the seat the actor faces the entry direction. Farther away it requests fire at alert state
+// 7 or higher. Otherwise it aims along a valid path. The slot_state_get call and the order of the locals
 // match the original's code.
 // @retail 0x1ba8c0
 void __stdcall actor_behavior_vehicle_enter_control(long actor_index, s_slot *slot, s_slot_target_list *joint_data)
@@ -1125,9 +1131,11 @@ static inline real distance2d(point2f const *start, point2f const *end)
 	return magnitude2d((vector2f const *)&offset);
 }
 
-/* Scores a usable seat with an entry animation at 10 / (distance + 1). A weapon always adds 200.
-   Unless disabled, steering an AI-drivable vehicle adds 50. Distance is horizontal to the nearer of the
-   seat marker and entry point, or the full distance to the entry point when vertical is set. */
+/* Returns true if the actor can take the seat and has an entry animation for it.
+   On success, out receives the approach and score if supplied. The score starts at 10 / (distance + 1).
+   A weapon always adds 200. Unless disabled, steering an AI-drivable vehicle adds 50.
+   Distance is horizontal to the nearer of the seat marker and entry point, or the full distance
+   to the entry point when vertical is set. */
 // @retail 0x1baae0
 bool actor_score_seat_approach(long actor_index, long object_index, short seat_index, bool ignore_steering_bonus,
 	bool ignore_reserved, bool vertical, s_seat_approach_result *out)
@@ -1261,8 +1269,10 @@ short actor_choose_vehicle_seat(long actor_index, long object_index, s_object_se
 	return result;
 }
 
-// Checks that the chosen seat can still be taken. If not, gives it back and chooses another, if switching is allowed.
-// While approaching, ignore actor reservations on the chosen seat. Failure can clear another actor's reservation.
+// Returns true if the actor keeps its seat choice or finds a usable seat.
+// An actor without a seat searches for one. If its chosen seat fails the check, it gives the seat back
+// and searches again if switching is allowed. While approaching, it ignores actor reservations on the
+// chosen seat. Failure can clear another actor's reservation.
 // @retail 0x1b9e70
 bool actor_update_seat_selection(long actor_index, s_seat_selection *selection, bool check_reservations,
 	s_vehicle_entry_joint const *joint, s_seat_approach_result *out)
@@ -1302,9 +1312,9 @@ bool actor_update_seat_selection(long actor_index, s_seat_selection *selection, 
 	return result;
 }
 
-// An unattached unit can join an invited group or start one. Scripted invitations require a matching
-// vehicle and a scripted selection. A member able to fire a powerful weapon defers its choice and keeps the last
-// eligible seat available. Returns the joint index or NONE if entry cannot start.
+// Joins or starts a vehicle entry group and returns its joint index, or NONE if entry cannot start.
+// The unit must be unattached. Scripted invitations require a matching vehicle and a scripted selection.
+// A member able to fire a powerful weapon defers its choice and keeps the last eligible seat available.
 // @retail 0x1ba090
 long __stdcall actor_behavior_vehicle_enter_join(long actor_index, s_slot *slot)
 {
@@ -1553,9 +1563,12 @@ done:
 	}
 }
 
-// Waits for outstanding invitations before walking to the seat. Requests entry when close and
-// facing the right way or after a second nearby facing generally the right way. Being stuck, an enemy
-// seated directly on the vehicle, a failed reach check or no usable seat stops the attempt.
+// Guides the actor to its seat and returns true while the entry attempt can continue.
+// The actor waits for outstanding invitations before walking. It requests entry when close and
+// facing the right way or after a second nearby facing generally the right way.
+// A missing vehicle, a stuck actor, an enemy seated directly on the vehicle, a failed reach check
+// or no usable seat stops the attempt. A rejected entry request or too many failed movement
+// goals also stops it.
 // @retail 0x1ba5c0
 bool __stdcall actor_behavior_vehicle_enter_move(long actor_index, s_slot *slot, long joint_address)
 {

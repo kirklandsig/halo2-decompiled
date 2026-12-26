@@ -1,5 +1,7 @@
 /* A connection uses the acknowledgement stream to track packet delivery and the message stream
-   to carry message fragments. Both keep recent sequence numbers in ring buffers. */
+   to carry message fragments. Both keep recent sequence numbers in ring buffers.
+   Start with c_network_stream for the shared packet interface. Its two implementations are
+   c_network_message_stream and c_network_acknowledgement_stream. */
 
 #ifndef NETWORK_STREAMS_H
 #define NETWORK_STREAMS_H
@@ -43,9 +45,10 @@ enum e_sent_packet_flags
 	_sent_packet_processed_flag = 0x10
 };
 
-/* What happened to a packet. get_next_event returns one of the first five to the connection. An acknowledgement
-   after a loss only updates the round trip time. acknowledgement_stream_retire_oldest gives the last value for a
-   packet that it removes. */
+/* What happened to a packet. get_next_event returns one of the first five to the connection.
+   An acknowledgement after a loss updates the round trip estimates and lets the packet retire
+   without waiting for the retention deadline. The connection gets no second delivery report.
+   acknowledgement_stream_retire_oldest gives the last value for a packet that it removes. */
 enum e_packet_event
 {
 	_packet_event_none,
@@ -121,7 +124,8 @@ class c_network_stream
 public:
 	virtual long unused_slot() { return 0; }
 
-	/* An active stream with an error requests closure and supplies a reason if asked. */
+	/* Both derived streams return true to request closure when active and in error.
+	   They supply a reason if asked. The base implementation always returns false. */
 	virtual bool should_close(long *reason) { return false; }
 	virtual bool has_data(bool *pending) { return false; }
 	virtual long reserve_bits(long capacity, long available) { return 0; }
@@ -130,7 +134,8 @@ public:
 		return false;
 	}
 	virtual long read_packet(long *identifier, s_bitstream *stream) { return 0; }
-	/* Neither stream registers for early delivery, so this trap never takes a packet sequence. */
+	/* Trap an unexpected early delivery notification.
+	   Neither stream registers for early delivery, so this trap never takes a packet sequence. */
 	virtual void message_delivered() { __asm { int 3 } __assume(0); }
 	virtual void message_retired(long identifier, bool delivered) {}
 };
@@ -141,7 +146,8 @@ class c_network_message_stream : public c_network_stream
 public:
 	virtual bool should_close(long *reason);
 
-	/* Queued fragments need a numbered packet. Only then set pending and return true. */
+	/* Return true and set pending only when a fragment waits to be sent.
+	   Queued fragments need a numbered packet. */
 	virtual bool has_data(bool *pending);
 
 	/* Reserve the two bits that end the fragment list. */
@@ -153,9 +159,10 @@ public:
 	/* Read fragments only for a numbered packet. Return an e_packet_read_result. */
 	virtual long read_packet(long *identifier, s_bitstream *stream);
 
-	/* Write queued fragments only for a numbered packet. The writer rolls back a fragment if it would
-	   leave too little room for the end marker and reserved_bits for the other streams.
-	   Return true if a fragment does not fit. Set has_error if even the first one fails to fit. */
+	/* Write queued fragments to a numbered packet and return true if a fragment does not fit.
+	   The writer rolls back a fragment if it would leave too little room for the end marker
+	   and reserved_bits for the other streams. Set has_error if even the first one fails to fit.
+	   An unnumbered packet carries no fragments and returns false. */
 	virtual bool write_packet(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits);
 
 	bool m_active;
@@ -192,7 +199,8 @@ public:
 	/* Advance the receive window up to its first gap. */
 	void advance_acknowledgements();
 
-	/* Report the next delivery or loss in send order, with size in bytes and elapsed time in milliseconds.
+	/* Return true when the next packet in send order has a delivery or loss to report.
+	   Give its size in bytes and elapsed time in milliseconds.
 	   Return false if the next packet is absent or still waiting. */
 	bool get_next_send(long *event_type, long *sequence, long *size, long *elapsed_time);
 
@@ -200,7 +208,8 @@ public:
 	   the packets before the newest. Return _packet_event_none if none qualify. */
 	long get_next_event(long *sequence, long *size, long *elapsed_time);
 
-	/* Record the send time in milliseconds. Return NONE on error or if the window cannot advance. */
+	/* Open a send slot and return the new packet's sequence number. Record the send time in milliseconds.
+	   Return NONE on error or if the window cannot advance. */
 	long allocate_sequence(long send_time);
 
 	/* Expand the peer's eight-bit sequence into message_sequence, or store NONE for an unnumbered packet.
@@ -232,7 +241,7 @@ public:
 	word m_acknowledgements[k_sent_packet_window_size];     /* one if the packet has come in */
 	s_sent_packet m_messages[k_sent_packet_window_size];
 	long m_last_sequence;  /* highest sequence acknowledged by the peer */
-	long last_ack_sent;  /* newest received sequence in our last report */
+	long last_ack_sent;  /* upper bound of the receive window in our last report */
 	long peer_window_base;  /* highest lower bound advertised by the peer */
 	bool is_peer_window_empty;
 	bool is_send_window_clear;
@@ -260,8 +269,9 @@ CHECK_LAYOUT(offsetof(c_network_acknowledgement_stream, m_message_window) == 0x2
 /* Reset releases both the outgoing queue and any fragments waiting for the rest of a message. */
 void __fastcall message_stream_reset(s_network_stream_header *header);
 
-/* Wait for every fragment through the first end marker before removing any from the window. An incomplete
-   message returns false. A bad checksum, header or payload also sets the stream error. */
+/* Reassemble and decode the next message and return true on success.
+   If any fragment through the first end marker is missing, return false and leave the message queued.
+   A bad checksum, header or payload consumes the message, sets the stream error and returns false. */
 bool __stdcall message_stream_read_message(
 	s_network_stream_header *header, long *message_type, long *message_size, void *message_data);
 

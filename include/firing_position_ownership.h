@@ -74,8 +74,9 @@ s_firing_position_definition_view *firing_position_resolve_reference(s_reference
    transform of the facing or a direction with no usable horizontal component. */
 bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *facing);
 
-/* Returns false only for a missing position. Writes the world point, falling back to the stored
-   coordinates if the supporting node is unavailable. The optional alignment direction is world up. */
+/* Writes the landing point and returns true if the firing position exists.
+   The point is in world coordinates unless the supporting node is unavailable, in which case
+   the stored coordinates are used. The optional alignment direction is world up. */
 bool firing_position_get_landing_target(s_reference reference, point3f *point, vector3f *alignment_direction);
 
 /* Claims a position for the actor, sets it as the movement goal if requested and returns the resulting claim.
@@ -86,7 +87,9 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 	byte *scratch, bool has_valid_search_path, bool set_movement_goal);
 
 /* Adds a position to the four that the actor remembers. A new one replaces the oldest.
-   For one that is there already, an existing mark can only be cleared. Ignores g_firing_position_none. */
+   actor_adopt_firing_position marks the old position when the actor changes claims.
+   A repeat can clear the mark but cannot set it. The history test counts either kind of entry.
+   Ignores g_firing_position_none. */
 void actor_remember_firing_position(long actor_index, s_reference reference, bool is_marked);
 
 /* Tests whether the actor remembers the position, whether its entry is marked or not.

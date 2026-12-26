@@ -186,8 +186,8 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 	return result;
 }
 
-// Tries a move toward the nearest tracked prop the actor sees clearly.
-// Returns true if it finds such a prop, even if the move fails.
+// Returns true if the actor finds a clearly visible tracked prop to move toward.
+// It tries the nearest one and still returns true if the move fails.
 // @retail 0x1c1d50
 bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_state *path)
 {
@@ -314,9 +314,10 @@ bool __stdcall actor_behavior_path_recovery_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Tests for isolation again. While isolated, the actor tries the nearest clearly visible tracked prop,
-// then scans eight headings on the next attempt or immediately if no prop qualifies. After both attempts,
-// one more unsuccessful recovery check resets the flags for another cycle. Always returns true.
+// Checks whether the actor is still isolated and always returns true, even if it is.
+// While isolated, the actor tries the nearest clearly visible tracked prop, then scans eight headings
+// on the next attempt or immediately if no prop qualifies. After both attempts, one more unsuccessful
+// recovery check resets the flags for another cycle.
 // @retail 0x1c2130
 bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 {

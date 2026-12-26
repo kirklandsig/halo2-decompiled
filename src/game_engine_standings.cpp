@@ -75,7 +75,8 @@ PRIVATE inline bool score_has_teams(void)
 long game_engine_compare_team_criterion(long first, long second, char criterion, bool break_ties_by_team_index)
 {
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
-	// The team and player comparisons use the byte offset of statborg to match the original's code.
+	// Both comparisons read the player and team scores at &g_multiplayer_match_state->statborg.
+	// They use the byte offset of statborg to match the original's code.
 	s_statborg *table = 0;
 	if (engine)
 		table = (s_statborg *)((byte *)g_multiplayer_match_state + offsetof(s_game_engine_globals, statborg));
@@ -269,6 +270,7 @@ PRIVATE const byte g_game_engine_empty_ranking_criteria[] =
 	_rank_end
 };
 
+// Returns the list of criteria for the requested standings mode, or an empty list for an unknown mode.
 // Only the whole-game standings use the variant option to settle ties by kills, deaths and assists.
 PRIVATE inline const byte *score_criteria(long mode)
 {
@@ -291,7 +293,8 @@ PRIVATE inline const byte *score_criteria(long mode)
 	return criteria;
 }
 
-// A rank is (zero_based_place << 1) | is_tied, so 0 is first, 1 tied first, 2 second and 3 tied second.
+// Returns the team's rank among all eight teams. The rank is (zero_based_place << 1) | is_tied.
+// Thus 0 is first, 1 tied first, 2 second and 3 tied second.
 // @retail 0x23f360
 long game_engine_get_team_rank(long team, long mode)
 {
@@ -470,7 +473,8 @@ void game_engine_build_standings(s_score_display *display, long mode, bool break
 	}
 }
 
-/* Searches all eight slots, even past team_count. Returns NONE if no slot matches. */
+/* Returns the team's rank in the display, or NONE if no slot matches.
+   Searches all eight slots, even past team_count. */
 PRIVATE inline char score_team_rank(const s_score_display *display, short identifier)
 {
 	long rank = NONE;
@@ -485,7 +489,8 @@ PRIVATE inline char score_team_rank(const s_score_display *display, short identi
 	return (char)rank;
 }
 
-/* Searches all sixteen slots, even past player_count. Returns NONE if no slot matches. */
+/* Returns the player's rank in the display, or NONE if no slot matches.
+   Searches all sixteen slots, even past player_count. */
 PRIVATE inline char score_player_rank(const s_score_display *display, long identifier)
 {
 	long rank = NONE;

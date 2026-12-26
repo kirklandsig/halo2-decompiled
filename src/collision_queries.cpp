@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* The game's collision queries find what a line hits, whether a point is in solid space and which shapes
-   a sphere touches. Query flags select the level, fog, geometry instances and objects.
-   Start at collision_trace_line, collision_point_is_inside_solid or collision_gather_shapes_in_sphere. */
+   a sphere touches. They also fit a sphere into free space. Query flags select the level, fog,
+   geometry instances and objects.
+   Start at collision_trace_line, collision_point_is_inside_solid, collision_gather_shapes_in_sphere
+   or collision_fit_sphere_in_free_space. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -465,9 +467,10 @@ void collision_result_set_surface(s_collision_result_surface_view *result, s_col
 	result->material_index = surface->material_index;
 }
 
-// Tests a line against an object, its children and the objects that follow it in the list, and changes the
-// result for each nearer hit. The material comes from the object's model. When skip_test is true, the whole list
-// skips the object filters and bounding sphere tests. Recursive calls for children still run both tests.
+// Returns true if the line hits an object in this list or its children nearer than the hit in result.
+// Each nearer hit replaces the previous one. The material comes from the object's model.
+// When skip_test is true, the whole list skips the object filters and bounding sphere tests.
+// Recursive calls for children still run both tests.
 // @retail 0x169510
 bool __stdcall collision_trace_object_chain(long object_index, bool skip_test, dword flags, dword test_flags, point3f const *point,
 	vector3f const *vector, long ignore_object_index, long other_ignored_object_index, s_collision_test_result *result)
@@ -537,9 +540,10 @@ PRIVATE inline void point_at_line_fraction(point3f const *point, vector3f const 
 	result->z = vector->k * fraction + point->z;
 }
 
-// Tests a line against one object, its children and those that follow it in the list, unless the object or
-// any ancestor is hidden or pending deletion. The result gets the point and the location of the hit, or
-// those of the line's end.
+// Returns true if the line hits the starting object, a following sibling or one of their children.
+// The search skips children when requested. It skips the whole list if the starting object or any
+// ancestor is hidden or pending deletion. The result gets the point and location of the hit or,
+// on a miss, those of the line's end.
 // @retail 0x1696d0
 bool collision_trace_object_list(long flags, s_biped_ground_collision *output, long object_index,
 	point3f const *point, vector3f const *vector, long ignore_object_index, long other_ignored_object_index)
@@ -671,9 +675,10 @@ inline bool __stdcall collision_point_is_inside_solid(long flags, s_vehicle_ray 
 	return result;
 }
 
-// Traces the full displacement vector and returns the nearest hit, or any hit with k_collision_any_hit_flag.
-// The result point is the possibly adjusted hit point or the segment end. If neither bit in k_collision_both_directions_mask is
-// set, both apply. Object queries default to all types when the type mask is empty.
+// Traces the full displacement vector and returns true on a hit. Writes the nearest hit to collision,
+// or any hit with k_collision_any_hit_flag. The result point is the possibly adjusted hit point
+// or the segment end. If neither bit in k_collision_both_directions_mask is set, both apply.
+// Object queries default to all types when the type mask is empty.
 // @retail 0x1697c0
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
 	long ignore_object_index, long other_ignored_object_index, s_collision_test_result *collision)
@@ -970,11 +975,13 @@ done:
 	return result;
 }
 
-/* Keep the point-to-point trace out of line as in the original build. */
+/* Traces the segment between two points and returns true on a hit.
+   Keep the point-to-point trace out of line as in the original build. */
 __declspec(noinline) bool collision_trace_between_points(long flags, point3f const *point0, point3f const *point1, long ignore_object_index,
 	long other_ignored_object_index, s_collision_test_result *result);
 
-/* The same as collision_trace_line, for the line from point0 to point1. */
+/* Traces the segment from point0 to point1 and returns true on a hit.
+   The flags and result follow the rules of collision_trace_line. */
 // @retail 0x16a040
 bool collision_trace_between_points(long flags, point3f const *point0, point3f const *point1, long ignore_object_index,
 	long other_ignored_object_index, s_collision_test_result *result)
@@ -987,12 +994,13 @@ bool collision_trace_between_points(long flags, point3f const *point0, point3f c
 	return collision_trace_line(flags, point0, &vector, ignore_object_index, other_ignored_object_index, result);
 }
 
-/* Keep the single-instance trace out of line as in the original build. */
+/* Tests a line against one geometry instance and returns true on a hit.
+   Keep the single-instance trace out of line as in the original build. */
 __declspec(noinline) bool collision_trace_single_instance(dword flags, s_collision_test_result *collision,
 	long instance_index, point3f const *point, vector3f const *vector);
 
-/* Tests a line against one instance of the level's geometry. The result gets the
-   point and the location of the hit, or those of the line's end.
+/* Returns true if the line hits the specified instance of the level's geometry.
+   The result gets the point and location of the hit or, on a miss, those of the line's end.
    Unlike collision_trace_line, this supplies no default crossing directions. */
 // @retail 0x169430
 bool collision_trace_single_instance(dword flags, s_collision_test_result *collision, long instance_index,
@@ -1074,7 +1082,8 @@ PRIVATE __forceinline void sweep_transform_point(transform4x3f const *matrix, po
 	out->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
-/* Translation affects the start of the sweep but leaves its displacement unchanged. */
+/* Scales and rotates the displacement of the sweep.
+   Translation affects only the starting point. */
 PRIVATE __forceinline void sweep_transform_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
 {
 	real x = vector->i;
@@ -1152,8 +1161,8 @@ void collision_gather_instance_shapes(long instance_index, dword flags, point3f 
 	}
 }
 
-// Tests a line against one instance of the level's geometry and changes the result only for a hit nearer than
-// the one it holds. The BSP checks the instance's intact mask on crossings between two two-sided leaves.
+// Returns true and updates the result if the line hits this geometry instance nearer than the current hit.
+// The BSP checks the instance's intact mask on crossings between two two-sided leaves.
 // @retail 0x1691a0
 bool collision_trace_instance(long instance_index, dword flags, dword test_flags, point3f const *point,
 	vector3f const *vector, s_collision_test_result *collision)
@@ -1295,7 +1304,7 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *position, real extent, real height,
 	real radius, long ignore_object_index, long other_ignored_object_index, s_collision_shape_collection *shapes)
 {
-	// This view clears the three adjacent counts with one record assignment.
+	// This view clears the three entries of shapes->counts with one record assignment.
 	s_shape_counts *counts = (s_shape_counts *)shapes;
 	*counts = s_shape_counts();
 	dword test_world = flags & k_collision_level_flag;
@@ -1377,10 +1386,12 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
 	return counts->count[_collision_shape_sphere] != 0 || counts->count[_collision_shape_cylinder] != 0 || counts->count[_collision_shape_prism] != 0;
 }
 
-// Fits a sphere by tracing from its center against nearby shapes. Each qualifying prism supplies
-// the center's projection onto its face or a point derived from its edges. The trace runs
-// up to one radius toward that point and one radius away, stopping at obstacles.
-// Within 0.01 units of the point it runs only along the outward face normal. If any such traces
+// Fits a sphere against nearby shapes and returns true if at least one prism supplies a trace.
+// Project the center onto each prism's base plane. A projection inside the polygon qualifies.
+// An outside projection qualifies if the nearest candidate derived from the edges is less than
+// one radius from the projection in that plane.
+// Trace up to one radius toward the chosen point and one radius away, stopping at obstacles.
+// Within 0.01 units of the point, trace only along the outward face normal. If any such traces
 // exist, they alone determine the fit.
 // The new center is the average of the free segments' midpoints and the radius is half the shortest segment.
 // A nonpositive radius or no qualifying prism leaves the sphere unchanged and returns false.
@@ -1572,7 +1583,8 @@ bool __stdcall collision_model_gather_sphere_hits(s_collision_model_lookup *look
 {
 	bool result = false;
 	s_collision_model_walk iterator;
-	// The initializer sees the region choices as a single record in s_mix_output.
+	// The initializer treats the region choices as one s_collision_permutation_choices record
+	// in s_collision_walk_start.
 	collision_model_bsp_iterator_initialize((dword)lookup->collision_model_definition, (s_collision_walk_start *)&iterator,
 		(s_model_collision_mappings *)lookup->model_tag_data, (signed char *)lookup->region_permutations);
 	while (iterator.advance())

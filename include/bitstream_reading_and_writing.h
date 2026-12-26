@@ -1,4 +1,5 @@
-/* Packs network messages into a bit stream and reads them back. */
+/* Packs network messages into a bit stream and reads them back. Also tests whether two orientations
+   are close enough for the simulation to treat them as the same. */
 
 #ifndef BITSTREAM_READING_AND_WRITING_H
 #define BITSTREAM_READING_AND_WRITING_H

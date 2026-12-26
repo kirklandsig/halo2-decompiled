@@ -1,6 +1,8 @@
 // @flags /O2 /GL- /GX
 // The three-axis sweep tracks overlaps as boxes enter and leave the scene.
-// It reports pairs of owners for ordinary boxes and keeps a separate list of boxes in each grid cell.
+// Start with havok_sweep_add_box or havok_sweep_remove_box. Both call
+// havok_sweep_mark_x_overlaps to find candidates before testing y and z.
+// The sweep reports pairs of owners for ordinary boxes and keeps a separate list of boxes in each grid cell.
 #include "havok_sweep_search.h"
 
 #include "sweep_index_updater.h"

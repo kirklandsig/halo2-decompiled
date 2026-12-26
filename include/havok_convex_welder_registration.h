@@ -1,4 +1,5 @@
-/* Register contact welding between a convex shape and a wrapped tree in both body orders. */
+/* Register contact welding between a convex shape and a wrapped tree in both body orders.
+   Welding discards edge and vertex contacts hidden by other contacts on the tree's child shapes. */
 
 #ifndef HAVOK_CONVEX_WELDER_REGISTRATION_H
 #define HAVOK_CONVEX_WELDER_REGISTRATION_H

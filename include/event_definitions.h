@@ -26,8 +26,11 @@ enum
 struct s_replication_event_node;
 struct s_bitstream;
 
-/* What the network game needs to know about one type of event. The dispatcher calls these methods
-   through c_simulation_event_definition. data_size counts decoded bytes. */
+/* Defines how the network game sends and applies one type of event. The dispatcher calls these
+   methods through c_simulation_event_definition. data_size counts decoded bytes.
+   queued_event points to the queue entry whose first fields form an s_simulation_event_header.
+   context and recipient point to the receiving machine's s_replication_observer_set.
+   Some declarations here carry those addresses in longs. */
 class c_event_definition
 {
 public:
@@ -51,7 +54,8 @@ public:
 	virtual void describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer) {}
 	virtual void encode(long data_size, void const *payload, s_bitstream *stream) {}
 
-	/* Returns false if it rejects the payload. */
+	/* Reads the event payload from the bitstream and returns true if it accepts the payload.
+	   Returns false if it rejects it. */
 	virtual bool decode(long data_size, void *payload, s_bitstream *stream) { return true; }
 
 	/* Applies the event to the local objects of the entities. The dispatcher ignores the result. */
@@ -131,7 +135,8 @@ public:
 	virtual bool apply(long entity_count, long const *entities, long data_size, void const *payload);
 };
 
-/* A biped begins a throw with grenade type 0 or 1. */
+/* A biped begins a grenade throw. One bit selects grenade definition 0 or 1.
+   The release event follows separately. */
 class c_unit_grenade_initiate_event_definition : public c_event_definition
 {
 public:
@@ -155,7 +160,8 @@ public:
 	virtual bool decode(long data_size, void *payload, s_bitstream *stream);
 };
 
-/* Moves the unit into the boarding seat before it can board. Estimates 32 bits for the five-bit seat. */
+/* Requests boarding once the unit occupies the specified seat. If necessary, first requests that
+   the current occupant leave and the unit enter. Estimates 32 bits for the five-bit seat. */
 class c_unit_board_vehicle_event_definition : public c_unit_vehicle_event_definition
 {
 public:

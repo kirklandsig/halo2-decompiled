@@ -11,7 +11,7 @@ script_value __stdcall hs_cast_dword_is_zero(script_value bits);
 
 script_value __stdcall hs_cast_short_is_zero(script_value integer);
 
-/* The slot holds a pointer to a terminated string. Only the empty string gives true. */
+/* Returns true only for an empty string. The slot must hold a pointer to a terminated string. */
 script_value __stdcall hs_cast_string_is_empty(script_value string_value);
 
 script_value __stdcall hs_cast_float_from_int16(script_value integer);
@@ -19,7 +19,7 @@ script_value __stdcall hs_cast_float_from_int16(script_value integer);
 /* The cast treats all 32 bits as a signed integer before converting to a real. */
 script_value __stdcall hs_cast_float_from_int32(script_value integer);
 
-/* The first enum entry has index zero but converts to 1.0 in a numeric expression. */
+/* Converts an enum index to a real by adding one. The first entry has index zero and gives 1.0. */
 script_value __stdcall hs_cast_one_based_enum_value(script_value enum_value);
 
 /* Both conversions from real to integer truncate toward zero. */

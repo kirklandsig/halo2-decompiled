@@ -57,7 +57,8 @@ __forceinline void havok_sweep_quantize_corner(__m128 const &corner, __m128 cons
 	out.words[3] = (short)(quantized.lanes[3] >> k_havok_sweep_fraction_bits);
 }
 
-/* The sweep offsets the upper corner by one extra step before clamping both corners to 0 through 65532.
+/* Converts a box's world bounds to six 16-bit sweep endpoints.
+   The sweep offsets the upper corner by one extra step before clamping both corners to 0 through 65532.
    Clearing the low bit of lower endpoints and setting it on upper endpoints puts the lower end first
    when both quantize to the same coordinate. */
 __forceinline void havok_sweep_quantize_box(c_havok_axis_sweep const *sweep,

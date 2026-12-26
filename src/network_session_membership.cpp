@@ -174,7 +174,7 @@ void network_session_reset_refusals_and_clock(c_network_game_session *session)
 	session->last_sync_request_time = NONE;
 }
 
-// A member's record begins with the identity of its machine.
+// Returns a pointer to the machine identity at the start of the member's record.
 static inline s_session_member_identity *session_get_member_header(c_network_game_session *session, long member_index)
 {
 	return &session->members[member_index].identity;
@@ -372,7 +372,7 @@ long __stdcall session_summary_find_party(s_session_summary *summary, const s_se
 	return result;
 }
 
-// Checks the party and player counts, each player's party index and the ranges of levels and ratings.
+// Returns true if the party and player counts, party indices, levels and ratings are in range.
 // Every player must belong to a listed party. A level or rating may be NONE.
 // @retail 0x63340
 bool session_summary_valid(const s_session_summary *summary)
@@ -543,8 +543,9 @@ static inline bool session_peer_map_is_reachable(s_session_peer_map *map, const 
 	return result;
 }
 
-// Records an exchange between two machines, which shows that each can reach the other. It matters only
-// if one of them is the proposed host. Returns true when the other one gains a bit in the map.
+// Returns true if the exchange adds a machine to the set the proposed host can reach.
+// The exchange shows that the two machines can reach each other. It changes the map only
+// if one of them is the proposed host.
 // @retail 0x62c20
 bool session_peer_map_update_reachable(s_session_member_identity *first, s_session_peer_map *map, s_session_member_identity *second)
 {
@@ -605,7 +606,8 @@ bool session_peer_map_set_agreement(s_session_peer_map *map, const s_session_mem
 	return false;
 }
 
-// Copies at most count characters and always ends the copy with a zero.
+// Copies at most count - 1 wide characters and always ends the copy with a zero.
+// The caller supplies room for count wide characters, including the zero.
 static inline void wide_string_copy_bounded(wchar_t *dest, const wchar_t *source, long count)
 {
 	wcsncpy(dest, source, count - 1);
@@ -686,7 +688,7 @@ void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *s
 	}
 }
 
-// Reads the matchmaking summary from the stream and checks its membership and value ranges.
+// Reads the matchmaking summary and returns true if its counts, party indices, levels and ratings are valid.
 // A missing clan ID becomes zero. Missing player levels and ratings become NONE.
 // @retail 0x63980
 byte session_summary_decode(s_bitstream *stream, s_session_summary *summary)
@@ -749,9 +751,10 @@ long session_summary_get_adjusted_level(s_session_summary *summary, long player_
 	return result;
 }
 
-/* These find a member or player in a roster (s_network_session_membership) and a change in the outgoing
-   update (s_membership_update). All of them arrive as byte buffers. The macros count from the start of the
-   buffer to match the original's code. */
+/* These macros find a member or player in a roster (s_network_session_membership) and a change in the
+   outgoing update (s_membership_update). All of them arrive as byte buffers. The macros count from the
+   start of the buffer to match the original's code. The identity copies below also count bytes from
+   the start of each change to its machine_identity or user_identity field. */
 #define MEMBERSHIP_MEMBER(block, index) \
 	((block) + offsetof(s_network_session_membership, members) + (index) * (long)sizeof(s_session_member))
 #define MEMBERSHIP_PLAYER(block, index) ((const s_network_session_player *)((block) + \

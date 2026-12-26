@@ -731,7 +731,8 @@ static inline real distance_sq3f(point3f const *a, point3f const *b)
 	return length_sq3f(&v);
 }
 
-/* These copies of game_engine_is_team_game and game_engine_team_has_players match the original's code. */
+/* Tests whether the current game has teams enabled. The next function tests whether a team has players.
+   These copies of game_engine_is_team_game and game_engine_team_has_players match the original's code. */
 static inline bool ctf_game_has_teams()
 {
 	bool result = false;
@@ -778,7 +779,9 @@ long c_game_engine_markers::get_type()
 	return ctf_options()->engine_index == _match_engine_assault ? _match_engine_assault : _match_engine_capture_the_flag;
 }
 
-// Sets up the state for a map: finds the places and goals of all bases, and clears the rest.
+// Initializes the map's objective table and always returns true.
+// Finds the spawn and goal markers for each base and the neutral spawn.
+// Clears the timers, top scorers and bomb planters.
 // @retail 0x240160
 bool c_game_engine_markers::initialize_for_map()
 {
@@ -948,9 +951,9 @@ void c_game_engine_markers::on_objective_registered(long object_index)
 	ctf_apply_team_color(object_index);
 }
 
-// When a unit takes a flag or bomb, marks it as away from home, stops its timer and sends the message.
-// The player gets the statistic, and for a flag the medal, only if the item was at home.
-// Does nothing on a distributed client.
+// Marks a picked-up flag or bomb as away from home, clears its planted flag and stops its timer.
+// Announces the pickup if the unit has a player. The player earns grab credit only for an item
+// taken from home. A flag grab also earns a medal. Does nothing on a distributed client.
 // @retail 0x240ff0
 void c_game_engine_markers::on_objective_picked_up(long object_index, long unit_index)
 {
@@ -1023,9 +1026,11 @@ PRIVATE __forceinline short ctf_drop_event_team(short slot)
 	return team;
 }
 
-// When a unit drops a flag or bomb away from home, starts its return timer and sends the message. The message
-// is suppressed during returns and planting. A dropped bomb loses its charge ticks unless the game's settings let it
-// keep them. An armed bomb stays armed until it returns home. Does nothing on a distributed client.
+// Updates the return timer and bomb charge when a unit drops a flag or bomb.
+// Starts the timer away from home and clears it at home. Announces the drop if the unit has a player,
+// except during returns and planting. A bomb keeps its charge ticks only when it is away from home
+// and the settings allow it. An armed bomb stays armed until it returns home.
+// Does nothing on a distributed client.
 // @retail 0x2411b0
 void c_game_engine_markers::on_objective_dropped(long object_index, long unit_index)
 {
@@ -1341,8 +1346,8 @@ void ctf_slot_spawn_objective(long slot)
 	}
 }
 
-// Deletes items whose slot is not in play or taken already, and creates missing ones. True if all was in
-// order.
+// Checks the objective slots and returns true if none needs repair.
+// Deletes duplicate items and items in inactive slots. Creates missing items in active slots.
 // @retail 0x2423f0
 bool ctf_reconcile_objective_slots()
 {
@@ -1605,9 +1610,9 @@ void ctf_return_objective_home(long object_index, bool skips_detonation)
 	}
 }
 
-/* Returns the marker of a goal within one unit of the carrier where the team can capture its flag or plant its
-   bomb, or NONE. Flags go to a friendly goal and bombs to an enemy goal, restricted to the defender's goals in
-   single-defender mode. The separate function and the volatile read match the original's code. */
+/* Returns a goal marker less than one unit from the carrier where the team can capture a flag or plant
+   a bomb, or NONE. Flags go to a friendly goal and bombs to an enemy goal. In single-defender Assault
+   only the defender's goals count. The separate function and the volatile read match the original's code. */
 PRIVATE __forceinline long ctf_search_team_goals(s_slot_table *table, s_ctf_goal_query const &query, long team)
 {
 	long result = NONE;
@@ -1840,7 +1845,8 @@ PRIVATE __forceinline short ctf_get_objective_team(short slot)
 	return slot == _objective_slot_neutral ? NONE : slot;
 }
 
-// Finds the first player inside the pickup radius whose team qualifies to carry the item.
+// Returns true if a player whose team qualifies to carry the item is inside the pickup radius.
+// On a match, writes the first such player's index to player_index if supplied.
 // This proximity test also runs for planted bombs, which cannot be picked up.
 // @retail 0x244300
 bool ctf_has_eligible_player_nearby(long object_index, long *player_index)
@@ -1959,8 +1965,9 @@ PRIVATE __forceinline void ctf_get_home_position(long marker_index, s_loaded_sce
 	((long *)result)[2] = z_bits;
 }
 
-// Deletes duplicate and inactive items, creates missing ones and marks an item as away from home if it is
-// carried or lies more than 0.2 units from its place. True if nothing needed fixing.
+// Checks the objective state and returns true if nothing needs fixing.
+// Deletes duplicate and inactive items and creates missing ones. Marks an item as away from home
+// if it is carried or lies more than 0.2 units from its spawn marker.
 // @retail 0x2447f0
 bool ctf_validate_objective_state()
 {
@@ -2341,7 +2348,8 @@ void ctf_award_objective_point(long player_index, long team)
 }
 #pragma inline_depth(255)
 
-// Builds the HUD marker over a flag or bomb, with its icon, in the given color.
+// Builds the HUD marker over a flag or bomb in the given color and always returns true.
+// Adds the item icon if the item has an objective slot.
 // @retail 0x244240
 bool ctf_build_objective_marker(s_marker_list *list, long object_index, s_color_bits const *color)
 {
@@ -2411,8 +2419,8 @@ static inline long ctf_player_index_from_absolute(long absolute_index)
 	return result;
 }
 
-// Applies the fields selected by flags on the client except the flag swap timer and converts planter slots
-// to player indices. The general rules always return true.
+// Applies the selected fields on the client and returns true if the shared settings succeed or none are selected.
+// The shared settings always succeed here. Skips the flag swap timer and converts planter slots to player indices.
 // @retail 0x2437a0
 bool c_game_engine_markers::apply_mode_update(dword flags, long state_size, long update_address)
 {

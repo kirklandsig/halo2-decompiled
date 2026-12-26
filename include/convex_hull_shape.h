@@ -107,7 +107,7 @@ struct c_shape_array_members : c_model_shape
 	virtual void gather(unsigned short const *indices, int count, __m128 *out) const;
 	/* Writes vertex zero with a zero fourth component. */
 	virtual void get_first_vertex(s_havok_first_shape_vertex *out) const;
-	/* The convex search treats -1 as no fixed vertex limit. */
+	/* Returns NONE (-1) to let the convex search add vertices without a fixed limit. */
 	virtual long vertex_limit() const { return NONE; }
 };
 

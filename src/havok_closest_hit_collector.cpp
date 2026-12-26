@@ -2,7 +2,8 @@
 // Havok (third-party physics library): keeping the nearest hit of a query.
 #include "havok_closest_hit_collector.h"
 
-// The first hit sets early_out. Only a smaller signed separation replaces it, so the deepest overlap wins.
+// Keeps the hit with the smallest signed separation, so the deepest overlap wins.
+// The first hit sets early_out. Each closer hit replaces the stored hit and lowers early_out.
 // @retail 0x301a00
 void c_havok_closest_hit_collector::add_hit(const s_havok_closest_hit *candidate)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // A Havok world builds its collision system and solver from the supplied settings.
-// It starts with a fixed body that other bodies can use to anchor constraints to the world.
+// Start with c_havok_world::c_havok_world below the settings and allocation definitions.
+// The world starts with a fixed body that other bodies can use to anchor constraints to the world.
 #include "havok_world_factory.h"
 #include "havok_default_filter_construction.cpp"
 #include "havok_world.h"

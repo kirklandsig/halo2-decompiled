@@ -2,7 +2,8 @@
    its single animations. Start with s_graph_tag, whose methods look clips up, and
    c_animation_in_graph, the ID that a lookup returns. A graph can inherit clips from other graphs
    and map their bones to its own. Lookups request streamed data for playback, aiming, transitions
-   and vehicle suspension. */
+   and vehicle suspension. The last two functions build skeleton matrices, including a mirrored
+   pose for a second first-person weapon. */
 
 #ifndef ANIMATION_GRAPH_LOOKUPS_H
 #define ANIMATION_GRAPH_LOOKUPS_H
@@ -243,7 +244,8 @@ struct s_animation_data
 
 	s_animation_data() : data(NULL), sizes(NULL), node_count(0), frame_info_type(0) {}
 
-	/* The animated translation mask follows the rotation mask, one bit per source node. */
+	/* Get the animated translation mask or test whether a source node has animated positions.
+	   The mask follows the rotation mask. A set bit means the clip stores positions for that node. */
 	byte *get_animated_position_flags();
 	bool has_animated_position(short node_index);
 };
@@ -497,7 +499,8 @@ struct s_graph_weapon_type_iterator
 
 extern real_quaternion_transform *g_real_math_identity_transform;
 
-/* Supply a valid graph tag handle. Only the low word selects the tag instance. */
+/* Returns the animation graph for a valid graph tag handle.
+   The caller must supply a valid handle. Only the low word selects the tag instance. */
 inline s_graph_tag *graph_tag_get(long tag_index)
 {
 	return (s_graph_tag *)g_tag_instances[tag_index & k_animation_graph_index_mask].bytes;
@@ -588,16 +591,19 @@ inline void *graph_weapon_type_get(s_graph_tag *graph, long mode, long weapon_cl
 /* Return the local or inherited clip and request its variants. An empty ID returns NULL. */
 s_animation *animation_graph_resolve_and_request(s_graph_tag *graph, c_animation_in_graph animation_id);
 
-/* Request inherited variants. Return NULL for local clips or a missing node map or flag array. */
+/* Returns the inheritance entry that maps the clip's nodes to this graph.
+   Requests the inherited clip's variants. Returns NULL for a local clip or a missing
+   node map or flag array. */
 s_graph_inheritance *animation_graph_resolve_node_mapping(s_graph_tag *graph, c_animation_in_graph animation_id);
 
-/* Supply a nonnegative inheritance index. Return NULL past the list or for a missing tag. */
+/* Returns the graph at the given inheritance index, or NULL past the list or for a missing tag.
+   The caller must supply a nonnegative index. */
 s_graph_tag *animation_graph_lookup_parent(s_graph_tag *graph, long graph_index);
 
 /* Queue a streamed local clip urgently. animation_index must name a clip. */
 void animation_graph_request_clip_resource(s_graph_tag *graph, long animation_index);
 
-/* With an active cache, request the selected clip and every variant after the root.
+/* Requests the selected clip and every variant after the root when the cache is active.
    Selecting a later variant requests it twice and skips the root. */
 void animation_graph_request_variants(s_graph_tag *graph, c_animation_in_graph animation_id);
 
@@ -618,7 +624,7 @@ long animation_first_sound_index(s_animation const *animation);
 /* Return the aiming grid just past the name in s_blend_screen, or NULL when absent. */
 real *animation_graph_get_aiming_screen(s_graph_tag *graph, c_animation_in_graph animation_id);
 
-/* Require all three names exactly. Return the weapon type entry or NULL. */
+/* Returns the weapon type entry or NULL. The mode, weapon class and weapon type must all match exactly. */
 void *animation_graph_find_weapon_type(s_graph_tag *graph, long mode, long weapon_class, long weapon_type);
 
 /* Return the first node with all requested flags, or NONE. */
@@ -666,11 +672,14 @@ void animation_graph_request_weapon_resources(
 bool animation_graph_get_initial_transform(
 	s_graph_tag *graph, c_animation_in_graph animation_id, real_quaternion_transform *transform);
 
-/* Try the mode then any mode. A missing entry resets the pair index. An exhausted list carries
-   the index into the fallback. Return false when no pairs remain. */
+/* Returns true if the iterator finds another marker pair for the mode or for "any".
+   A missing entry resets the pair index. An exhausted list carries the index into the
+   fallback. Returns false when no pairs remain. */
 bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator);
 
-/* As for modes, trying any class before any mode, then both. */
+/* Returns true if the iterator finds another marker pair for the mode and weapon class.
+   Tries the exact names, then "any" for the class, the mode and finally both.
+   As in the mode search, only a missing entry resets the pair index. */
 bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator *iterator);
 
 /* Sets an s_graph_pair_iterator, passed as longs, before its first pair. The caller fills in the mode and
@@ -682,8 +691,9 @@ void __fastcall animation_marker_pair_iterator_reset(long *iterator);
 void __fastcall animation_measure_travel_distances(
 	s_graph_tag *graph, c_animation_in_graph animation_id, real *event_distance, real *distance);
 
-/* Advances to the graph's next suspension animation, copies its marker and travel settings and requests
-   it. Returns false after the last one. */
+/* Returns true if the iterator advances to another suspension entry. Copies its animation ID,
+   marker and travel settings. Requests the clip and its variants if the ID names a clip.
+   Returns false after the last entry. */
 bool __fastcall animation_graph_next_suspension(s_graph_suspension_iterator *iterator, s_graph_tag *graph);
 
 /* Combine each bone's local orientation with its parent's completed matrix, starting with root
@@ -692,8 +702,9 @@ void __fastcall animation_graph_build_node_matrices(
 	s_graph_tag *graph, transform4x3f *matrices, rigid_transform_scaled const *orientations,
 	transform4x3f const *root);
 
-/* For a second first-person weapon, mirror the node's position, forward and up across the parent's XZ
-   plane, rebuild the left axis and set the local scale to 1. The new parent must be built first. */
+/* Builds the skeleton's node matrices for a second first-person weapon and attaches one mirrored
+   node to a new parent. Mirrors its position, forward and up across the new parent's XZ plane,
+   rebuilds the left axis and sets the local scale to 1. The new parent's matrix must be built first. */
 void __fastcall animation_graph_build_mirrored_pose(
 	s_graph_tag *graph, transform4x3f *matrices, rigid_transform_scaled const *orientations,
 	transform4x3f const *root, short mirrored_node_index, short mirror_parent_index);

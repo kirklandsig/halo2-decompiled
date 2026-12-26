@@ -6,6 +6,7 @@
 #include <new>
 #include "havok_shared_deactivator_lifetime.h"
 
+// Leaves cleanup to c_reference_object, which removes any registered name.
 // Type descriptors and deactivators share this reference base.
 // @retail 0x3192b0
 c_havok_typed_reference_base::~c_havok_typed_reference_base()
@@ -19,7 +20,8 @@ __forceinline c_havok_shared_deactivator::c_havok_shared_deactivator()
 
 // @retail 0x3192d0 deleting c_havok_shared_deactivator
 
-// The factory records the allocation size so deletion can return the block under tag 0x26.
+// Creates and returns a separate deactivator that votes against sleep in both tests.
+// It saves the allocation size so deletion can return the block under tag 0x26.
 // @retail 0x31c4f0
 c_havok_shared_deactivator *__cdecl havok_deactivator_create_no_sleep()
 {

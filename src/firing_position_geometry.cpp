@@ -24,7 +24,8 @@ enum
 	_cover_side_end = 2
 };
 
-// The corner flags are in the high byte of edge->flags. Both tests use a byte offset to match the original's code.
+// The corner flags are in edge->flag_bytes[1], the high byte of edge->flags.
+// Both tests use a byte offset to match the original's code.
 enum
 {
 	k_edge_corner_flags_offset = (long)offsetof(s_pathfinding_edge, flag_bytes) + 1
@@ -34,8 +35,9 @@ enum
 #define k_edge_corner_end_flag 0x20
 #define k_cover_corner_distance_limit 0.4f
 
-// Turns the firing position's yaw and pitch into a world direction. The angles are relative to the
-// supporting object, if any. The faces-up flag always gives world up.
+// Writes the firing position's world direction and returns true if it can obtain that direction.
+// The caller must supply a valid reference. Yaw and pitch are relative to the supporting object,
+// if any. The faces-up flag always gives world up and succeeds.
 // @retail 0x29d6c0
 bool firing_position_get_world_facing(vector3f *facing, s_reference reference)
 {

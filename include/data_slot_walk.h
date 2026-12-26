@@ -6,8 +6,8 @@
 #include "data_array.h"
 #include "record_pool_slot.h"
 
-/* Sets the pool and slot even on failure. Returns whether index is below high_water_index and nonnegative.
-   The slot may be free. Leaves datum_index alone. */
+/* Sets the starting pool and slot and returns true if index is nonnegative and below high_water_index.
+   The slot may be free. Sets the pool and slot even on failure. Leaves datum_index alone. */
 static inline bool data_iterator_start_at(s_record_pool_iterator *iterator, s_record_pool *data, long index)
 {
 	iterator->data = data;

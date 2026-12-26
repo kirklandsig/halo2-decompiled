@@ -1,5 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-// An actor's timers, requests to its unit, alert state, activation in the loaded part of the level and squad orders.
+// Manage an actor's timers, requests to its unit, alert state, activation and squad orders.
+// Start at actor_update_timers for the tick counters, actor_can_activate for the placement
+// checks in the loaded part of the level and actor_apply_squad_orders for changes of orders.
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -147,7 +149,7 @@ static __forceinline bool unit_request_simple(long type, long unit_index)
 	return unit_request_dispatch(unit_index, &request);
 }
 
-// Requests a grenade throw and saves the time of it if the unit accepts.
+// Request a grenade throw and return true if the unit accepts. Save the time only on acceptance.
 // @retail 0x1e4310
 bool actor_request_grenade_throw(long actor_index)
 {
@@ -184,7 +186,7 @@ CHECK_OFFSET(s_handler_object_view, unit_flags, 0x134);
 CHECK_OFFSET(s_handler_object_view, ai_offset, 0x13a);
 CHECK_OFFSET(s_object_ai_data, next_creature_index, 0xc);
 
-// The common object fields supply parent links, placement flags and the cluster index.
+// Return the common object record with its parent link, placement flags and cluster index.
 PRIVATE inline s_object_common_datum *actor_query_object(long index)
 {
 	return (s_object_common_datum *)ai_object_get(index);
@@ -202,7 +204,7 @@ PRIVATE inline long actor_query_root(long index)
 	return result;
 }
 
-// Only a visible placement inside the structure can activate an actor.
+// Return true if the object is inside the structure and its placement is not hidden.
 PRIVATE inline bool actor_query_enabled(long index)
 {
 	s_object_common_datum *object = actor_query_object(index);
@@ -242,8 +244,10 @@ bool actor_can_activate(long actor_index)
 	return result;
 }
 
-// Changes the active actor count when the actor wakes or sleeps. Waking the actor also wakes
-// its clump (nearby teammates). Putting it to sleep records the time. Only activation can fail.
+// Set whether the actor is awake and return true if it is in the requested state.
+// An unchanged state succeeds without changing the active actor count.
+// Waking the actor increases the count and wakes its clump (nearby teammates) if asleep.
+// Putting it to sleep decreases the count and records the time. Only activation can fail.
 // @retail 0x1e11b0
 bool actor_change_activation(long actor_index, bool active)
 {

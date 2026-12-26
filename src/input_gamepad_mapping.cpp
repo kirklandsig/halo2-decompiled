@@ -1,6 +1,7 @@
 // @flags /O2 /Oi /arch:SSE /Gr
 /* Maps each gamepad's button hold times, trigger pressures and stick positions to player actions.
-   Each local player can choose a layout and invert vertical aim for all play or just for flight. */
+   Start with input_apply_layouts. Each local player can choose a layout and invert vertical aim
+   for all play or just for flight. */
 
 #include "angles.h"
 #include "base_definitions.h"

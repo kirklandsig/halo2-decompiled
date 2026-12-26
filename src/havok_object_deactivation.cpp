@@ -12,10 +12,10 @@
 
 #define k_havok_component_was_active_at_build_bit 17
 
-// Runs when an object becomes inactive and rebuilds a physics component last built while the object was active.
-// A fallen biped in an active ragdoll first leaves ragdoll mode without a placement request. That rebuild
-// refreshes the active-at-build bit in the same component slot, so the game rebuilds the bodies again only
-// if the bit is still set.
+// End ragdoll mode when needed and rebuild any physics component last built while the object was active.
+// A biped with an active ragdoll that uses ragdoll physics first leaves ragdoll mode without a placement
+// request. That rebuild refreshes the active-at-build bit in the same component slot.
+// The game rebuilds the bodies again only if the bit is still set.
 // @retail 0x1c38a0
 void __stdcall havok_object_on_deactivation(long object_index)
 {

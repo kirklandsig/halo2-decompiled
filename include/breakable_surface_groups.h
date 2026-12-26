@@ -50,9 +50,10 @@ long __fastcall breakable_surface_is_intact(long instance_index, long bit);
    breakable_index NONE selects group 7 because the unsigned slot byte is 0xff. */
 long __fastcall breakable_surface_get_group_entity(long breakable_index, long instance_index);
 
-/* Gives the breakable surfaces of the loaded structure bsp their network slots and creates one entity for each 32.
+/* Assigns network slots to the breakable surfaces of the loaded structure BSP.
    Numbers the surfaces of the structure first, then those of its instances by cluster.
-   A client waits for the host to supply entity identifiers. */
+   The host requests one entity for each group of up to 32 surfaces. A group can have slots even if
+   creation fails. A client waits for the host to supply entity identifiers. */
 void __fastcall breakable_surface_build_groups();
 
 #endif

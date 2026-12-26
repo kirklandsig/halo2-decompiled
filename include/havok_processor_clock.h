@@ -16,7 +16,8 @@ public:
 
 	virtual unsigned __int64 havok_clock_get_ticks();
 
-	/* Use the lowest ratio of processor ticks to performance counter ticks in ten trials to cache the rate. */
+	/* Returns the number of processor ticks per second. The first call measures and caches the rate
+	   using the lowest ratio of processor ticks to performance counter ticks in ten trials. */
 	virtual unsigned __int64 havok_clock_get_ticks_per_second();
 };
 

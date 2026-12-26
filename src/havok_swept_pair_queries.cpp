@@ -83,7 +83,7 @@ inline __m128 havok_vector_repeat_number(float value)
 	return _mm_shuffle_ps(single, single, k_pair_shuffle_splat_x);
 }
 
-// Only the three spatial components contribute to the squared speed.
+// Returns the squared speed using only the three spatial components of the velocity.
 __forceinline float havok_sweep_length_squared(__m128 const &v)
 {
 	__m128 const squares = _mm_mul_ps(v, v);
@@ -122,7 +122,8 @@ struct s_havok_local_sweep_vector
 	}
 };
 
-// The sweep offset is the displacement over one step in the child frame.
+// This view of c_havok_swept_shape gives its sweep_offset the rotation and scaling methods above.
+// The offset is the displacement over one step in the child's local frame.
 struct s_havok_swept_shape_motion
 {
 	char unknown0[0x10];
@@ -130,7 +131,8 @@ struct s_havok_swept_shape_motion
 	float speed_threshold_squared;
 };
 
-// Searches for contact between the shapes after applying each body's permitted sweep.
+// Writes the contact to out and returns true if the surface gap is below the input tolerance.
+// The search uses each body's permitted sweep.
 // Restarts the search without reusing the cached separation while either side sweeps and when the last sweep stops.
 // The fourth lane of separation holds the cached gap. Only a positive gap lets the convex agent skip the
 // search, so -1 forces one.

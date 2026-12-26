@@ -131,7 +131,7 @@ inline __m128 havok_capsule_triangle_normalized(__m128 const &vector)
 	return _mm_mul_ps(_mm_shuffle_ps(scale, scale, 0), vector);
 }
 
-// a vector of three terms and a zero
+// Writes x, y and z into the vector and sets its fourth component to zero.
 inline void havok_capsule_triangle_set_vector(__m128 &vector, float x, float y, float z)
 {
 	float *terms = (float *)&vector;
@@ -572,7 +572,8 @@ public:
 	virtual void add_contact(s_havok_capsule_triangle_contact const *contact) {}
 };
 
-// Gives the contact with the smaller separation. Returns false when it is not within the tolerance.
+// Returns true and writes the closer contact's point and normal if its separation is below tolerance.
+// Otherwise returns false and leaves out unchanged.
 __forceinline bool havok_capsule_triangle_get_closest(void const *capsule_body, void const *triangle_body, void const *input, s_havok_triangle_measures const *measures, s_havok_capsule_triangle_contact *out)
 {
 	s_havok_capsule_triangle_candidate contacts[k_capsule_triangle_contact_count];
@@ -648,7 +649,8 @@ void __cdecl havok_capsule_triangle_closest_points(void const *capsule_body, voi
 	havok_timer_try_append("Et");
 }
 
-// The overlap query uses the supplied triangle measures.
+// Reports the pair to the collector if either contact has negative separation.
+// The search uses the supplied triangle measures.
 __forceinline void havok_capsule_triangle_report_overlap(void const *capsule_body, void const *triangle_body, void const *input, s_havok_triangle_measures const *measures, void *collector)
 {
 	s_havok_capsule_triangle_candidate contacts[k_capsule_triangle_contact_count];

@@ -58,7 +58,8 @@ struct s_frame_timing
 
 s_frame_timing g_frame_timing;
 
-// The display calls this on every vertical blank. Only a new buffer swap adds a sample.
+// Advances the display's vertical blank count and records the interval between buffer swaps.
+// The display calls this on every vertical blank. Only a new swap adds a sample to the history.
 // @retail 0x12b2a0
 void __cdecl main_vblank_callback(D3DVBLANKDATA *vblank_data)
 {

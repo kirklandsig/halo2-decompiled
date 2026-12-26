@@ -1,4 +1,8 @@
-/* How hits, blasts and falls affect shields, body vitality, riders and breakable parts of an object. */
+/* Defines the damage rules and the calls that apply hits, blasts and falls to objects.
+   Start with damage_apply_to_object for a hit or damage_apply_in_radius for a blast.
+   s_damage_definition holds the tag settings. damage_event.h describes the incoming hit.
+   damage_report.h describes the result for each object. The calls below also handle shields,
+   body vitality, riders and breakable parts. */
 
 #ifndef DAMAGE_H
 #define DAMAGE_H
@@ -292,20 +296,22 @@ real __fastcall damage_get_armor_multiplier(long group_a, long group_b, long arm
    its maximum. A positive maximum starts full, otherwise empty. */
 void __fastcall object_set_vitality_limits(long object_index, real *body_vitality, real *shield_vitality);
 
-/* Starts an unowned hit in the loaded BSP with no material and all damage and feedback scales at one. */
+/* Initializes an unowned hit in the loaded BSP with no material.
+   Sets scale, feedback_scale and damage_multiplier to one. distance_scale starts at zero. */
 void __fastcall damage_event_initialize(s_damage_event *event, long definition_index);
 
 /* Heals a damaged body completely, unless it is depleted, and returns whether it did. */
 bool __fastcall object_heal(long object_index);
 
-/* Returns false above normal shield strength. Otherwise clears stun and starts charging toward triple strength. */
+/* Starts charging the shield toward triple strength and returns true if the charge starts.
+   Clears stun on success. Returns false if the shield is already above normal strength. */
 bool __fastcall object_start_shield_overcharge(long object_index);
 
 /* Follows the driver first, then credits a controlled unit or copies the stored owner. NONE gives an empty owner. */
 void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner);
 
-/* On first depletion, clears recent shield damage, marks the regions and plays the effect if the
-   object has a shield and damage settings. */
+/* Marks the shield depleted once, clears recent shield damage and marks the object's regions.
+   Plays the effect if the object has a shield and damage settings. */
 void __fastcall object_mark_shield_depleted(long object_index);
 
 /* Marks body and shield depleted once. Except on distributed clients, destroys flagged regions with the given
@@ -328,8 +334,8 @@ long __stdcall damage_apply_in_radius(s_damage_event *event, long ignore_object_
    gives g_surface_material_none. The caller supplies an in-range slot. */
 short *__fastcall object_lookup_model_material(long object_index, long model_material_index, short *material);
 
-/* Kills the object outright with the default kill tag. Does nothing if the body is already depleted or
-   the tag is missing. The owner can be null.
+/* Requests an outright kill with the default kill tag. Protection against death can prevent the kill.
+   Does nothing if the body is already depleted or the tag is missing. The owner can be null.
    The game sets bit 11 on some unscored kills but does not test it here. */
 void __fastcall damage_apply_default_kill(
 	long object_index, s_damage_owner const *owner, bool suppress_reaction, bool unscored, bool kill_option_11);
@@ -337,9 +343,11 @@ void __fastcall damage_apply_default_kill(
 /* Records recent damage, applies impulses, scores deaths, triggers unit reactions and sends the report. */
 void __fastcall damage_apply_aftermath(s_damage_report const *report, long object_index);
 
-/* Direct hits visit carriers from the root down, passing on the remaining damage. Blasts, explicit kills
-   and hits passed to riders skip carriers. Node, region and material refer to the target and can be NONE.
-   The impact normal is optional. */
+/* Applies a hit to an object and delivers a damage report for each object it visits.
+   Direct hits start at the outermost carrier and pass the remaining damage down to the target.
+   Blasts, explicit kills and hits passed to riders skip carriers.
+   Node, region and material refer to the target and can be NONE. The impact normal is optional.
+   The hit updates the event and can consume its shot identifier. */
 void __stdcall damage_apply_to_object(
 	s_damage_event *event, long object_index, short node_index, short hit_region_index,
 	short model_material_index, vector3f const *impact_normal);
@@ -367,8 +375,9 @@ bool __fastcall damage_constraint_is_loosened(long object_index, long constraint
    Does nothing on a distributed client. */
 void __fastcall object_restore_damage_state(long object_index);
 
-/* When a living unit leaves and no biped remains, cancel the vehicle's deferred death and raise its body
-   vitality to at least 0.25. Only the departing unit's region damage levels are cleared. */
+/* Cancels the vehicle's deferred death if a living unit leaves and no biped remains.
+   Raises the vehicle's body vitality to at least 0.25. Clears the damage levels and their timers
+   only in damaged regions of the departing unit. */
 void __fastcall damage_on_vehicle_exit(long object_index, long vehicle_index);
 
 /* Replays a region stage reported by the host. The mode _damage_section_delay_effect (simulation_unit_events.h)
@@ -376,11 +385,12 @@ void __fastcall damage_on_vehicle_exit(long object_index, long vehicle_index);
 void __fastcall damage_apply_remote_permutation(
 	long region_index, long object_index, long permutation_index, long mode);
 
-/* Advances delayed stages, kill requests, recharge and damage decay by one tick. Returns whether to keep updating. */
+/* Advances damage by one tick and returns true if the object should stay awake for more updates.
+   Processes delayed stages, kill requests, recharge and damage decay. */
 bool __fastcall object_advance_timers(long object_index);
 
-/* Each mask uses one bit per damage constraint. Breaking can detach regions from the root.
-   Rebuilds physics when both a model and a physics component exist. */
+/* Records which constraints break or loosen and rebuilds physics if the object has a model and a physics component.
+   Each mask uses one bit per damage constraint. Breaking a constraint can detach regions from the root. */
 void __stdcall damage_apply_constraint_changes(long object_index, short break_mask, short loosen_mask);
 
 /* Returns the address of the model's damage information, or zero for NONE or a missing model or block. */

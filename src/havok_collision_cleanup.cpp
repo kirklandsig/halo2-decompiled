@@ -21,7 +21,8 @@ struct s_havok_allocation_header
 	word allocation_size;
 };
 
-// Frees the three-axis sweep (c_havok_axis_sweep) with the size it keeps.
+// Returns the allocation for c_havok_axis_sweep if construction fails.
+// The allocator stores the block size in the object.
 // @retail 0x1c24d0
 void __cdecl havok_axis_sweep_free(void *block)
 {
@@ -29,7 +30,8 @@ void __cdecl havok_axis_sweep_free(void *block)
 		((s_havok_allocation_header *)block)->allocation_size, c_havok_axis_sweep::_havok_memory_tag_sweep);
 }
 
-// Frees a collision shape with the size it keeps.
+// Returns a collision shape's allocation if construction fails.
+// The allocator stores the block size in the object.
 // @retail 0x1c2560
 void __cdecl havok_shape_block_free(void *block)
 {

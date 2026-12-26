@@ -99,7 +99,7 @@ long transport_endpoint_get_option(s_transport_endpoint *endpoint, short option)
 	return option_value;
 }
 
-// Sets an option on the endpoint's socket.
+// Set an option on the endpoint's socket and return true if the socket library accepts it.
 // The connect option takes the address of its data. All others take the value itself.
 // @retail 0xb4e70
 bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option, long setting)
@@ -122,7 +122,7 @@ bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option,
 	return result;
 }
 
-// Opens the endpoint's socket and binds it to a local address.
+// Open the endpoint's socket and return true if it binds to the local address.
 // The packet link uses this to bind each socket to a local port before sending or receiving packets.
 // A failed bind leaves the socket open.
 // @retail 0xb4ed0
@@ -164,8 +164,8 @@ void transport_endpoint_close(s_transport_endpoint *endpoint)
 	endpoint->flags = 0;
 }
 
-// Converts a transport address and port to a socket address in network byte order.
-// An unsupported address length leaves the socket address untouched and sets its length to zero.
+// Convert a transport address and port to network byte order and return true for an IPv4 or IPv6 address length.
+// An unsupported length returns false, leaves the socket address untouched and sets its length to zero.
 // IPv6 leaves the scope and the ipv4_address field untouched.
 // @retail 0xb5470
 bool transport_address_to_socket_address(
@@ -247,8 +247,8 @@ short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer
 	return result;
 }
 
-// Converts a socket address and port from network byte order to a transport address.
-// The address length selects the format. An unknown length clears the destination and returns false.
+// Convert a socket address and port from network byte order and return true for an IPv4 or IPv6 socket address length.
+// The length selects the transport address format. An unknown length clears the destination and returns false.
 // @retail 0xb5560
 bool socket_address_to_transport_address(
 	s_socket_address const *socket_address, long sockaddr_length, s_network_address_and_port *address)
@@ -344,7 +344,7 @@ short transport_endpoint_send_to(
 /* What an endpoint with the connect option flag sets before a connection starts. */
 long g_transport_connect_option_value;
 
-// Starts a nonblocking connection to the remote address. A true result can mean the connection is still pending.
+// Start a nonblocking connection to the remote address and return true if it opens or is still pending.
 // The caller polls transport_endpoint_test_connection to check for completion.
 // A failed connection attempt can leave the socket open.
 // @retail 0xb51b0
@@ -376,9 +376,9 @@ done:
 	return result;
 }
 
-// Checks without waiting whether the connection from transport_endpoint_begin_connection is open yet.
-// Returns false if the attempt or the check itself failed. After a true result, connected tells whether
-// the connection is open or still in progress.
+// Poll the connection without waiting and return true if it is open or still in progress.
+// After a true result, connected tells whether the connection is open.
+// Return false if the attempt from transport_endpoint_begin_connection or the check itself fails.
 // @retail 0xb52b0
 bool transport_endpoint_test_connection(s_transport_endpoint *endpoint, bool *connected)
 {
@@ -409,7 +409,8 @@ bool transport_endpoint_test_connection(s_transport_endpoint *endpoint, bool *co
 	return result;
 }
 
-// Opens a socket for the endpoint's protocol and the family of the address. An endpoint that has a socket keeps it.
+// Return true if the endpoint already has a socket or can open one for its protocol and the address family.
+// An endpoint that has a socket keeps it.
 // A nonzero receive buffer size sets the endpoint's blocking flag, even when reusing an open socket.
 // @retail 0xb53e0
 bool transport_endpoint_open_for_type(s_transport_endpoint *endpoint, s_network_address_and_port const *address)

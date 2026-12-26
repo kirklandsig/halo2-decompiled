@@ -8,7 +8,8 @@ struct s_havok_capsule_query_triangle;
 class c_havok_transform_type_view;
 struct s_havok_transform_factory_table;
 
-/* The new agent measures the triangle once and can track three contact IDs.
+/* Returns a new collision agent for a triangle followed by a capsule.
+   The agent measures the triangle once and can track three contact IDs.
    The factory ignores capsule_body and dispatcher. */
 c_havok_triangle_capsule_agent *__cdecl havok_triangle_capsule_agent_create(
 	s_havok_capsule_query_triangle const **triangle_body, c_havok_transform_type_view **capsule_body,

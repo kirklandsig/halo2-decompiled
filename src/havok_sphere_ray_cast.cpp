@@ -12,6 +12,8 @@
 
 static __declspec(align(16)) const float g_havok_vector_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
+// Returns true and writes the entry fraction and outward normal if the segment enters
+// the sphere before its far endpoint. A miss leaves the hit record unchanged.
 // When the closest point on the line is more than ten radii ahead, the quadratic uses that
 // point as its origin to reduce rounding error. The hit fraction still refers to the original segment.
 // @retail 0x2deda0

@@ -9,7 +9,8 @@ class c_network_game_session;
 /* Return true if the manager is running, the party is live and this machine leads it, even during a match. */
 bool __fastcall network_session_manager_is_leader(void);
 
-/* The returned block belongs to the session. The optional outputs give the local and host indices. */
+/* Return the session's membership block. The block belongs to the session.
+   The optional outputs give the member indices of this machine and the host. */
 s_network_session_membership *__fastcall network_session_get_membership_block(
 	c_network_game_session *session, long *local_member_index, long *host_member_index);
 

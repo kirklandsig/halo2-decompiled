@@ -11,7 +11,8 @@ struct s_havok_transform_factory_table;
 class c_havok_triangle_multisphere_agent;
 class c_havok_transform_type_view;
 
-/* Both factories use only the triangle and contact owner. The new agent starts without contacts. */
+/* Create the collision agent for a multisphere and a triangle in either body order.
+   Both factories use only the triangle and contact owner. The new agent starts without contacts. */
 c_havok_multisphere_triangle_agent *__cdecl havok_multisphere_triangle_agent_create(
 	s_havok_transform_agent_side const *multisphere_body,
 	s_havok_multisphere_triangle_corners const **triangle_body,

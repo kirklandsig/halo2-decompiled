@@ -1,9 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-// Steers an actor on foot toward its next path point by choosing a facing, walking axis and throttle.
+// Steers a biped along a path or in a requested direction by choosing a facing, walking axis and throttle.
 // The biped can walk in a different direction from the one it faces.
-// Start at actor_update_biped_movement below the record layouts. It checks arrival and decides
-// whether the actor can walk. After it writes the walking controls, a perch approach, special
-// path step or obstacle can change them before the actor attempts a pending jump.
+// Start at actor_update_biped_movement below the record layouts. It checks arrival, handles poses
+// and animations and decides whether the actor can walk. A retreat animation can require a new weapon.
+// After it writes the walking controls, a perch approach, special path step or obstacle can change
+// them before the actor attempts a pending jump.
 
 #include "unit_request_dispatch.h"
 #include "string_handles.h"
@@ -424,8 +425,9 @@ static __inline real normalize_travel_direction(vector3f *direction)
 	return length;
 }
 
-// Steers toward the path point given by path_offset. The walking axis in axis_out is 0 forward,
-// 1 backward, 2 right or 3 left. The throttle in movement_out uses forward and left as positive axes.
+// Steers the biped using the offset to the next waypoint or a direct movement vector in path_offset.
+// The walking axis in axis_out is 0 forward, 1 backward, 2 right or 3 left.
+// The throttle in movement_out uses forward and left as positive axes.
 // When steering, turning tells whether the actor must turn in place before walking.
 // Retreat can replace the unit's primary weapon.
 // @retail 0x1f6090

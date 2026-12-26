@@ -11,6 +11,7 @@
 #include "havok_shape_type_names.h"
 
 // Only the end notification is called through this view of the shape.
+// Slots 5 and 10 are shape_kind and pair_added in c_havok_phantom_shape_view.
 class c_havok_phantom_overlap_listener
 {
 public:
@@ -84,7 +85,9 @@ void __cdecl havok_phantom_query_penetrations(long first_body, long second_body,
 	listener->add_pair(first_body, second_body);
 }
 
-// Closest point queries and collision steps produce no contacts.
+// Ignores the query or collision step and leaves the output untouched.
+// Phantoms use this for closest point queries and collision steps.
+// Empty and multiray agents also use it for penetration queries.
 // @retail 0x2ed7f0
 void c_havok_pair_query_defaults::havok_phantom_agent_ignore_query(long first_body, long second_body,
 	long collision_input, long collector)
@@ -205,6 +208,7 @@ c_havok_phantom_agent::c_havok_phantom_agent(
 	type_b = second_body->shape->shape_kind();
 }
 
+// Creates and returns the agent that tracks this overlap.
 // Each phantom receives the new pair and becomes the listener for its side.
 // @retail 0x2ed8b0
 c_havok_phantom_agent *__cdecl havok_phantom_agent_create(

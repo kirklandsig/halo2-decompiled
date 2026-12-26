@@ -56,8 +56,9 @@ struct s_havok_world_option_byte_view
 };
 #undef s_havok_world_option_byte_view
 
-// The world uses the first matching type and ignores objects with no match. Installing a filter
-// here also triggers a check of existing collision pairs and volume overlaps.
+// Adds an object to the world according to its type. The first matching type wins.
+// The world ignores objects with no match. Installing a filter here also triggers
+// a check of existing collision pairs and volume overlaps.
 // @retail 0x3109b0
 void c_havok_world::add_referenced_object(dword object)
 {

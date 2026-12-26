@@ -2,8 +2,9 @@
 // The box overlap test uses this comparison to exclude nearly parallel edges from contact selection.
 #include <xmmintrin.h>
 
-// All four comparisons use the first component of limit. Wherever compare exceeds that threshold,
-// the corresponding component of vector takes the first value in replacement.
+// Replaces each component of vector whose corresponding component of compare exceeds the threshold.
+// All four comparisons use the first component of limit as the threshold.
+// All replacements use the first component of replacement.
 // @retail 0x305990
 void __cdecl havok_vector_replace_above_limit(__m128 *vector, const __m128 *replacement, const __m128 *compare, const __m128 *limit)
 {

@@ -18,7 +18,8 @@ static __forceinline bool cluster_is_in_sky(long cluster_index, long sky_index)
 	return false;
 }
 
-/* Kept out of line to match the original's code. */
+/* Returns true if the cluster belongs to the current view's sky and the sky has a render model.
+   Kept out of line to match the original's code. */
 __declspec(noinline) bool cluster_is_in_current_sky(long cluster_index);
 
 // Tells whether the cluster belongs to the current view's sky. The sky must have a render model.

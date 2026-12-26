@@ -295,7 +295,7 @@ public:
 	c_matchmaking_list list;
 };
 
-/* The lobby offers the last game's results only if the statistics include at least one player. */
+/* Open the last game's results screen for this controller if the statistics include at least one player. */
 // @retail 0x2510aa
 void postgame_lobby_show_last_game_results(long controller_index)
 {
@@ -457,7 +457,8 @@ c_squad_browser_list::c_squad_browser_list(word user_flags, bool is_online) :
 	delegate_register(&item_handlers, &handler);
 }
 
-// The first row opens a new lobby. The others try to join a listed squad with fewer than 16 players.
+// Act on the selected squad browser row. The first row tries to host a new game.
+// Other rows try to join a listed squad with fewer than 16 players.
 // @retail 0x2530ec
 void c_squad_browser_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -829,7 +830,7 @@ c_ui_screen *__stdcall network_squad_browser_screen_load_online(s_screen_paramet
 	return screen;
 }
 
-// The search on Xbox Live and that over a system link have the same layout.
+// Build the squad browser and its list for Xbox Live or System Link. Both searches use the same layout.
 // @retail 0x253221
 c_network_squad_browser_screen::c_network_squad_browser_screen(long channel, long window_slot, word user_flags,
 	bool is_online) :
@@ -850,7 +851,7 @@ screen_load_proc c_network_squad_browser_screen::get_load_proc()
 	return is_online ? network_squad_browser_screen_load_online : network_squad_browser_screen_load_system_link;
 }
 
-// The player list occupies the first pane when the matchmaking screen opens.
+// Build and initialize the matchmaking screen with the player list in its first pane.
 // @retail 0x251aa6
 void c_matchmaking_screen::load(void *parameters)
 {
@@ -908,8 +909,8 @@ bool session_lobby_has_valid_game(void)
 	return result;
 }
 
-// Custom games reuse the saved map and variant, falling back to the first map and default rules. The result is always
-// true, by which the lobby forgets that its settings were invalid.
+// Try to restore the settings of a custom game and always return true so the lobby clears its invalid settings flag.
+// Use the saved map and variant, falling back to the first map and default rules. Other modes need no repair here.
 // @retail 0x251121
 bool session_lobby_repair_custom_game(void)
 {
@@ -1017,7 +1018,8 @@ bool __stdcall session_lobby_leave_confirmed(long controller)
 	return true;
 }
 
-// With one other machine in the party, the leader tries to hand over to the first remote player.
+// Start leaving the party as its leader and return true to close the confirmation dialog.
+// With one other machine in the party, try to pass leadership to the first remote player.
 // The local machine leaves even if the transfer fails.
 // @retail 0x251345
 bool __stdcall session_lobby_leader_leave_confirmed(long controller)
@@ -1028,8 +1030,8 @@ bool __stdcall session_lobby_leader_leave_confirmed(long controller)
 	return true;
 }
 
-// Removing the last local player who is not a guest leaves the session for the whole machine.
-// Otherwise only the selected profile signs out.
+// Sign out the selected profile. If this is the last local player who is not a guest,
+// the whole machine leaves the session instead.
 // @retail 0x251242
 void session_lobby_remove_controller(long controller)
 {
@@ -1046,7 +1048,8 @@ void session_lobby_remove_controller(long controller)
 	}
 }
 
-// A lone player confirms leaving the session. With other local players, the prompt is for sign-out.
+// Ask the player to confirm leaving the session if playing alone on this machine.
+// With other local players, ask the player to confirm signing out.
 // @retail 0x251284
 void session_lobby_ask_to_leave(long controller)
 {
@@ -1233,8 +1236,8 @@ void matchmaking_screen_update_gathering(c_matchmaking_screen *screen)
 	}
 }
 
-// The panes follow the progress of the search. As a match starts, the screen waits for its countdown before it shows
-// the game.
+// Return the pane for the current stage of matchmaking. While the match starts, show the waiting pane
+// until a countdown is available, then show the game.
 // @retail 0x25142f
 long matchmaking_screen_get_pane(void)
 {
@@ -1657,7 +1660,7 @@ enum
 	_text_matchmaking_title_match_found = 0x16000441
 };
 
-// Returns the text of the screen's title for the stage of matchmaking.
+// Return the string ID for the title of the current matchmaking stage, or _string_id_none for an unknown stage.
 // @retail 0x251bff
 long c_matchmaking_screen::get_title()
 {
@@ -1697,8 +1700,8 @@ void matchmaking_screen_update_title(c_matchmaking_screen *screen)
 	}
 }
 
-/* Confirming the first choice requests a stop and suppresses the cancellation notice.
-   Only the leader requests a return to the lobby. */
+/* Request a stop to matchmaking and return true to close the confirmation dialog.
+   The first choice suppresses the cancellation notice. Only the leader requests a return to the lobby. */
 // @retail 0x252150
 bool __stdcall matchmaking_leave_confirmed(long controller)
 {
@@ -1744,7 +1747,9 @@ void matchmaking_screen_ask_to_leave(c_matchmaking_screen *screen, s_widget_even
 	}
 }
 
-// B and Back ask whether to leave. Once a match has been found, the Y button does nothing.
+// Handle matchmaking controls and return true when the screen consumes the event.
+// B and Back request a leave prompt. The waiting and game panes consume Y without acting on it.
+// The base screen handles other events.
 // @retail 0x251afa
 bool c_matchmaking_screen::handle_event(s_widget_event *event)
 {
@@ -1807,8 +1812,8 @@ void game_variant_show_type_icon(byte *variant, c_ui_widget *bitmap)
 	}
 }
 
-/* As the game starts, the lobby closes the screens on which a player chooses a profile or an account or enters a
-   passcode. The sound plays only once while a screen is closing. */
+/* Close the profile, account selection and passcode screens when the game starts.
+   The sound plays only once while a screen is closing. */
 // @retail 0x250eb7
 void c_session_lobby_screen::close_settings_screens()
 {
@@ -1901,8 +1906,8 @@ void c_session_lobby_screen::change_team(long controller, long delta)
 	}
 }
 
-// When team play changes, the lobby closes the selectors and fits saved choices to the new team count.
-// A team game has the most teams there can be unless the variant sets a limit.
+// Close the local team selectors and fit saved choices to the new team count when team play turns on or off.
+// A team game uses the maximum number of teams unless the variant sets a limit.
 // @retail 0x250f3a
 void c_session_lobby_screen::reset_teams_on_game_change(byte *variant)
 {
@@ -2094,8 +2099,10 @@ void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **contro
 	}
 }
 
-// Handles the lobby controls for choosing teams, changing the countdown, leaving, viewing results and signing in.
+// Handle lobby controls and return true when this screen or its base screen consumes the event.
+// The lobby consumes input while it has no active party or a dialog is open.
 // B or Back cancels a pending team choice before it can stop the countdown or leave the lobby.
+// Shortening the countdown and opening results can still pass the event to the base screen.
 // In the lobby, A or Start on a free controller requests sign-in if fewer than 16 players are in the party
 // and the game is not starting.
 // @retail 0x250b1e
@@ -2321,7 +2328,8 @@ enum
 	_lobby_hint_open_matchmaking
 };
 
-/* An online party on one machine sees a hint chosen by its privacy setting and lobby mode. */
+/* Show a hint for an online party on one machine and hide it otherwise.
+   The party's privacy setting and lobby mode determine the hint. */
 // @retail 0x2508a8
 void c_session_lobby_screen::update_alone_hint_text()
 {
@@ -2698,7 +2706,9 @@ void c_network_squad_browser_screen::dispose()
 	c_ui_widget::dispose();
 }
 
-// B or Back returns to the four-player sign-in screen, reopening it in system link mode if necessary.
+// Handle browser controls and return true when the screen consumes the event.
+// B or Back returns to the four-player sign-in screen, reopening it in System Link mode if necessary.
+// The base screen handles other events.
 // @retail 0x2536a6
 bool c_network_squad_browser_screen::handle_event(s_widget_event *event)
 {

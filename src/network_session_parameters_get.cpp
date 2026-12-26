@@ -5,7 +5,7 @@
 #include "base_definitions.h"
 #include "network_session_records.h"
 
-// The game checks this flag for an end request from the party leader.
+// Returns true if the session is live and the party leader has asked to end the game.
 // @retail 0x5b040
 byte c_network_game_session::has_end_request()
 {
@@ -19,7 +19,8 @@ byte c_network_game_session::has_end_request()
 	return result;
 }
 
-// The matchmaking list index selects the playlist for the game. NONE means no selection.
+// Returns the index of the selected matchmaking playlist, called a hopper.
+// Returns NONE if the session is not live or no playlist is selected.
 // @retail 0x5b060
 long c_network_game_session::get_hopper_index()
 {
@@ -33,7 +34,8 @@ long c_network_game_session::get_hopper_index()
 	return result;
 }
 
-// The voice relay is a member index, or NONE when the host has selected no relay.
+// Returns the index of the member that relays voice for the others.
+// Returns NONE if the session is not live or the host has selected no relay.
 // @retail 0x5b0b0
 long c_network_game_session::get_voice_relay_index()
 {
@@ -47,8 +49,9 @@ long c_network_game_session::get_voice_relay_index()
 	return result;
 }
 
-// On success the caller gets the campaign ID, map ID and a pointer to the session's scenario path.
-// A missing map ID or empty path leaves all three outputs untouched.
+// Returns true if the session is live and has a map ID and a nonempty scenario path.
+// On success, supplies the campaign ID, map ID and a pointer to the session's scenario path.
+// Otherwise leaves all three outputs untouched.
 // @retail 0x5b0d0
 bool c_network_game_session::get_map_selection(long *campaign_id_out, long *map_id_out, byte **scenario_path_out)
 {
@@ -68,7 +71,8 @@ bool c_network_game_session::get_map_selection(long *campaign_id_out, long *map_
 	return result;
 }
 
-/* The two halves of the game ID travel as one 64-bit result to match the original's code. */
+/* Returns the game ID for a live session or NONE otherwise.
+   The two halves of the game ID travel as one 64-bit result to match the original's code. */
 // @retail 0x5b120
 __int64 c_network_game_session::get_game_id()
 {

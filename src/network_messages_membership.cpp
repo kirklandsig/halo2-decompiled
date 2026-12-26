@@ -38,9 +38,9 @@ struct s_message_peer_properties
 };
 CHECK_SIZE(s_message_peer_properties, 0xd0);
 
-/* The host sends a full roster when base_version is NONE. Otherwise it sends only changes
-   since that version. A member can move to a new index without a change to its properties.
-   A count of 32 changes goes out as zero. */
+/* Write the host's roster as a full list or as changes since a previous version.
+   A base_version of NONE selects the full list. A member can move to a new index
+   without a change to its properties. A count of 32 changes goes out as zero. */
 // @retail 0xadef0
 void __stdcall message_membership_update_encode(s_bitstream *stream, long size, s_membership_update *message)
 {
@@ -161,10 +161,10 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 		stream_write_checked(stream, message->leader_index, k_session_index_bits);
 }
 
-/* Reads a full roster or the changes since a base version, the version that the peer needs before it can apply
-   them. Returns false if the stream ends early or a value is out of range. Each member change needs an old or
-   new index, and a base version must precede the new version. Whether the peer's own roster has that base
-   version is checked later, in network_session_handle_membership_update. */
+/* Read a full roster or its changes and return true if the stream and the update pass the checks.
+   An early end or an out-of-range value fails the read. Each member change needs an old or new
+   index. A base version must precede the new version. The peer needs that base version to apply
+   the changes. network_session_handle_membership_update checks that later. */
 // @retail 0xae7f0
 bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, s_membership_update *message)
 {
@@ -377,7 +377,8 @@ void __stdcall message_peer_properties_encode(s_bitstream *stream, long size, s_
 	stream_write_checked(stream, message->online_round_status, k_online_round_status_bits);
 }
 
-/* Reads a peer's machine properties and checks its map, playlist and round statuses.
+/* Read a peer's machine properties and return true if the stream has enough data and the map
+   status, load percentage, playlist statuses and round status are in range.
    The peer report accepts the full range of each latency field. The membership update decoder
    limits the same values to k_member_latency_maximum. */
 // @retail 0xaf050

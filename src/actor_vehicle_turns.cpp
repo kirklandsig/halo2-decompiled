@@ -59,8 +59,9 @@ enum
 #define k_turn_exit_cosine 0.93f
 #define k_turn_search_radii 3.0f
 
-// Scores start at 10 and fall as the absolute turn angle grows. Reverse turns and turns away from
-// the waypoint lose more as forward speed and the distance from the circle center to the waypoint grow.
+// Scores one candidate turn and writes the result to turn->score.
+// The score starts at 10 and falls as the absolute turn angle grows. Reverse turns and turns away
+// from the waypoint lose more as forward speed and the distance from the circle center to the waypoint grow.
 // Facing along the next path segment preserves the score. Facing against it halves the score.
 // @retail 0x298c30
 void actor_vehicle_score_turn(long object_index, s_character_vehicle_entry const *settings, real center_distance,
@@ -109,10 +110,12 @@ __forceinline real vector2f_normalize_in_place(point2f *vector)
 	return length;
 }
 
+// Finds the point reached by moving the given distance along direction.
 // The original compiler needs the force-inline declaration before the first call.
 __forceinline void point2f_offset_along_vector(point2f const *point, real distance, point2f const *direction, point2f *result);
 
-/* The distance calculation mixes precisions to match the original's code. */
+/* Returns the straight-line distance between two points in the plane.
+   The distance calculation mixes precisions to match the original's code. */
 static __forceinline real point2d_distance(point2f const *start, point2f const *end)
 {
 	double dx = (double)start->x - end->x;
@@ -568,6 +571,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 	return true;
 }
 
+// Sets the vertical component to zero and normalizes the horizontal vector.
 // The horizontal component stays unscaled when it is too short to normalize.
 __forceinline void vector3f_normalize_horizontal(vector3f *vector)
 {

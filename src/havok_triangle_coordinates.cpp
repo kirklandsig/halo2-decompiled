@@ -4,12 +4,14 @@
 #include <xmmintrin.h>
 #include "havok_triangle_coordinates.h"
 
-// Only the first lane holds the sum of the three spatial components.
+// Sums x, y and z in the first lane only. The shuffle masks 0xaa and 0x55
+// put z and y, respectively, in that lane.
 __forceinline __m128 havok_barycentric_sum_xyz(__m128 const &v)
 {
 	return _mm_add_ss(_mm_shuffle_ps(v, v, 0xaa), _mm_add_ss(_mm_shuffle_ps(v, v, 0x55), v));
 }
 
+// Stores the dot product of the first three components of a and b in result.
 // The two forms of the dot product match the original's code.
 __forceinline void havok_barycentric_store_dot3(float *result, __m128 const &a, __m128 const &b)
 {
@@ -23,9 +25,10 @@ __forceinline float havok_barycentric_dot3(__m128 const &a, __m128 const &b)
 	return result;
 }
 
-// The weights correspond to a, b and c in order. They can be negative when the projection
-// falls outside the triangle. A triangle with no area uses its longest edge. If all three
-// vertices coincide, all three weights are zero.
+// Writes the barycentric weights of the point's projection onto the triangle's plane.
+// The weights correspond to corners a, b and c in order. They can be negative when the
+// projection falls outside the triangle. A triangle with no area uses its longest edge.
+// If all three vertices coincide, all three weights are zero.
 // @retail 0x308260
 void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 const *corner_a, __m128 const *corner_b, __m128 const *corner_c, float *weights)
 {

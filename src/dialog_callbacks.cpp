@@ -34,7 +34,8 @@ bool __stdcall dialog_callback_dashboard_network_configuration(long controller)
 	return true;
 }
 
-/* Yields to other ready threads before leaving the sessions for the main menu. */
+/* Leaves both sessions, requests the main menu and returns true to close the dialog.
+   Yields to other ready threads first. */
 // @retail 0x236926
 bool __stdcall dialog_callback_leave_sessions(long controller)
 {

@@ -102,7 +102,8 @@ dword g_network_heap_bucket_scale_table[] =
 	1, 4, 16, 64
 };
 
-/* Each stream tracks a range of sequence numbers. The window is empty until the stream opens. */
+/* Initialize an empty window with room for the given number of sequence numbers.
+   The window stays inactive until the stream opens. */
 static __forceinline void stream_window_construct(s_sequence_window *window, long capacity)
 {
 	window->head = 0;

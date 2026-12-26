@@ -19,7 +19,7 @@ public:
 	void **listeners;
 	long listener_count;
 
-	/* Returns -1 if the listener is absent. */
+	/* Returns the listener's index or -1 if the listener is absent. */
 	long index_of(void *listener) const
 	{
 		for (long i = 0; i < listener_count; i++)
@@ -28,7 +28,8 @@ public:
 		return -1;
 	}
 
-	/* Requires a registered listener. An absent listener would select the slot before the array. */
+	/* Clears the listener's slot and queues the body for list compaction if it belongs to a world.
+	   The listener must be registered. An absent listener selects the slot before the array. */
 	void havok_entity_remove_constraint_listener(void *listener);
 };
 

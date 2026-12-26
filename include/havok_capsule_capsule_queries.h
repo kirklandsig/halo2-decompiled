@@ -1,4 +1,5 @@
-/* Havok compares the distance between the two finite segments with the sum of their radii. */
+/* Havok finds the closest contact and tests for overlap between two capsules.
+   Both queries compare the distance between their finite segments with the sum of their radii. */
 
 #ifndef HAVOK_CAPSULE_CAPSULE_QUERIES_H
 #define HAVOK_CAPSULE_CAPSULE_QUERIES_H

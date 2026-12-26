@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 // The level's physics shape uses keys to identify surfaces, geometry instances and scenery.
 // These routines enumerate children, check which are active and walk an object's collision BSPs.
+// An inactive key gives the empty shape defined below.
 // Start at havok_surface_key_is_active for the activity test.
 #include "object_kinds.h"
 #include "havok_shape_type_names.h"
@@ -96,8 +97,10 @@ void c_havok_empty_shape::cast_ray(byte *answer, long, long)
 	*answer = 0;
 }
 
-// Finds the object's model, collision model, selected region permutations and node transforms. Leaves the lookup
-// untouched if either model is missing. The volatile read is there to match the original's code.
+// Fills the lookup and returns true if the object has both a model and a collision model.
+// The lookup holds both models, the selected region permutations and the node transforms.
+// If either model is missing, the lookup stays untouched and the function returns false.
+// The volatile read is there to match the original's code.
 // @retail 0x1efb40
 bool s_collision_model_lookup::initialize(long object_handle)
 {
@@ -142,8 +145,10 @@ void *collision_model_object_resolve_bsp_key(s_collision_model_lookup *lookup, d
 	return permutation->bsps[(bsp_key >> k_collision_bsp_key_bsp_shift) & k_collision_bsp_key_field_mask].data;
 }
 
-// Goes to the next BSP of the permutation, or to the first one of the next region whose chosen permutation
-// has any. Returns false after the last BSP; bsp_key is NONE then, as it is before the first.
+// Advances to the next collision BSP and returns true if current_bsp points to one.
+// The walk finishes the current permutation before trying the next region whose chosen
+// permutation has any BSPs. After the last BSP it returns false and sets bsp_key to NONE.
+// The key is also NONE before the first BSP.
 // @retail 0x1efca0
 bool s_collision_model_walk::advance()
 {
@@ -670,7 +675,8 @@ c_havok_object_base *surface_empty_shape(void *storage)
 	return new (storage) c_havok_empty_shape;
 }
 
-// No ray hits this shape. It uses the code of c_havok_empty_shape::cast_ray to match the original's code.
+// Clears the answer byte to report no ray hit. The hit record stays untouched.
+// It uses the code of c_havok_empty_shape::cast_ray to match the original's code.
 void c_shape_contact_listener::clear_hit(byte *answer, long ray, long hit)
 {
 	((c_havok_empty_shape *)this)->c_havok_empty_shape::cast_ray(answer, ray, hit);

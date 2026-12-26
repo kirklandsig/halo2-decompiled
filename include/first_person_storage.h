@@ -37,6 +37,7 @@ enum
 };
 
 /* Each weapon slot keeps graph and animation indices for aiming, sway and the ammunition display.
+   A graph index of NONE selects the weapon's own graph. Other graph indices select inherited graphs.
    An animation index of NONE skips that overlay. Movement and charge have their own channels.
    Primary fire adds to recoil velocity. The weight returns toward zero between shots. */
 struct s_first_person_indices

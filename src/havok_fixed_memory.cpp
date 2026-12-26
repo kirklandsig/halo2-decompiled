@@ -66,7 +66,8 @@ void *c_havok_fixed_memory::allocate(long size, long memory_class)
 	return allocate_aligned(1, size, memory_class);
 }
 
-/* Every kind of release ends in deallocate_aligned, which needs only the address. */
+/* Releases the block at the given address. All release methods call deallocate_aligned,
+   which needs only the address. */
 // @retail 0x22c0c0
 void c_havok_fixed_memory::deallocate(void *address)
 {

@@ -220,14 +220,15 @@ public:
 	/* Apply forces, gravity and damping over the supplied interval in seconds. */
 	virtual void apply_accumulated(float const *step, __m128 const *gravity) = 0;
 
-	/* Dynamic motions apply forces, torque, gravity and damping before writing the solver record.
-	   Return the next free record. */
+	/* Write the body's solver record and return the next free record.
+	   Dynamic motions first apply forces, torque, gravity and damping. */
 	virtual void *write_state(
 		s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out) = 0;
 
-	/* Advances the pose after the solver has run and returns the next result. Dynamic motions multiply the
-	   accumulated velocities by scale to get the mean velocities for the step. Keyframed and fixed motions
-	   ignore the solver's velocities. */
+	/* Read the solver result and return the next result. Dynamic motions multiply the accumulated
+	   velocities by scale to get the mean velocities for the step and advance the pose.
+	   Keyframed motions advance with their prescribed velocities. Fixed motions stay in place.
+	   Both ignore the solver's velocities. */
 	virtual void const *read_state(
 		s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result) = 0;
 

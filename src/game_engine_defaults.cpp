@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* Default multiplayer rules and updates to match and player state (c_game_engine).
-   Slayer scores kills here (c_kill_scoring_engine). Oddball handles carriers and HUD markers here
-   (c_ball_possession_engine) and scores possession in team_ball_scoring.cpp. */
+/* Implements the default multiplayer rules and updates to match and player state.
+   Start with c_game_engine::build_shared_settings and apply_shared_settings for match updates.
+   For Slayer scoring, start with c_kill_scoring_engine::on_player_kill.
+   For Oddball, start with c_ball_possession_engine::update. This file handles carriers and HUD
+   markers. team_ball_scoring.cpp scores possession. */
 
 #include "simulation_types.h"
 #include "saved_game_variant_types.h"
@@ -133,6 +135,7 @@ static inline s_player_datum *player_try_get(long slot)
 	return player;
 }
 
+// Returns true if the active game mode considers the teams hostile. Without an engine it returns false.
 // The ball HUD checks hostility inline instead of calling game_engine_is_opposing_team to match the original's code.
 static inline bool game_engine_teams_are_hostile(short team, short other_team)
 {
@@ -317,7 +320,7 @@ void c_game_engine::add_spawn_influences(long player_index, long list_pointer)
 {
 }
 
-// A mode can extend the round here. The default keeps the original clock.
+// Returns the number of ticks left in the round unchanged. A game mode can override this to extend the round.
 // @retail 0x24dd40
 long c_game_engine::get_round_ticks_remaining(long ticks_remaining, bool updates_overtime, bool allows_overtime)
 {
@@ -440,8 +443,9 @@ void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_se
 	}
 }
 
-// Applies the shared match settings received from the host. Receiving the finish flag starts the countdown
-// if it has not already started, regardless of the value sent with the flag.
+// Applies the selected match settings from the host and always returns true.
+// Receiving the finish flag starts the countdown if it has not already started,
+// regardless of the value sent with the flag.
 // @retail 0x24e490
 bool c_game_engine::apply_shared_settings(byte mask, s_engine_settings *settings)
 {
@@ -564,7 +568,7 @@ bool c_game_engine::apply_player_update(short player_slot, dword mask, long stat
 	return result;
 }
 
-// Slayer accepts only selector 1. Capture the Flag and Assault accept 0 in the same
+// Returns true only for selector 1 in Slayer. Capture the Flag and Assault accept 0 in the same
 // virtual function slot (34). What the selector represents is unknown.
 // @retail 0x2bc1a0
 bool c_kill_scoring_engine::accepts_selector(long selector)
@@ -620,7 +624,8 @@ void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool kill_u
 	}
 }
 
-// Sets up the ball game for a map: clears its state and finds the home markers of up to three balls.
+// Clears the Oddball state, looks for up to three home markers and always returns true.
+// The search can find fewer markers than the number of balls in the variant.
 // @retail 0x2bc2e0
 bool c_ball_possession_engine::initialize_for_map()
 {

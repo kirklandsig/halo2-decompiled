@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Havok registers welding queries between a convex shape and a wrapped tree in both orders.
+// Havok registers contact welding between a convex shape and a wrapped tree in both body orders.
+// Welding discards edge and vertex contacts hidden by other contacts on the tree's child shapes.
 
 #include "havok_shape_type_names.h"
 #include "havok_agent_table.h"

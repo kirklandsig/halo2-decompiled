@@ -680,7 +680,8 @@ CHECK_OFFSET(s_multiplayer_match_state, netgame_entries, 0x7dc);
 CHECK_OFFSET(s_multiplayer_match_state, teleporters, 0xafc);
 CHECK_OFFSET(s_multiplayer_match_state, engine_index, 0xc14);
 
-/* The multiplayer notice shown to one local user. A change clears value04 and looks up a new definition. */
+/* The multiplayer notice shown to one local user. A change clears the word after
+   notice_type and looks up a new definition. */
 struct s_local_engine_player
 {
 	long notice_type;  /* NONE without a notice. */
@@ -2084,7 +2085,8 @@ struct s_ai_player_records
 {
 	s_ai_player *first_two;
 
-	/* Slots zero and one are in the saved block. The two extra slots follow the saved blocks. */
+		/* Returns the AI record for the campaign player at this index. Slots zero and one
+		   are in the saved block. The two extra slots follow the saved blocks. */
 	s_ai_player &operator[](long index) const
 	{
 		return index < k_default_campaign_players ? first_two[index] :
@@ -2127,7 +2129,8 @@ public:
 	virtual void allocate_aligned() = 0;
 	virtual void release_aligned() = 0;
 	virtual void allocate_block() = 0;
-	/* Returns the block at this address with its byte size and allocation tag. Callers ignore the result. */
+	/* Gives the block back to the allocator with its address, byte size and allocation tag.
+	   Callers ignore the result. */
 	virtual void *release_block(long block, long size, long tag) = 0;
 };
 
@@ -2135,7 +2138,8 @@ public:
 class c_allocator
 {
 public:
-	/* The game passes NONE for size so the allocator uses the recorded block size. */
+	/* Releases a network heap block. The game passes NONE for size so the allocator
+	   uses the recorded block size. */
 	virtual void release(void *block, long size) {}
 	/* True for a live block. Writes its requested byte count when size_out is supplied. */
 	virtual bool get_info(void *block, void *size_out) { return false; }
@@ -2148,11 +2152,11 @@ public:
 	virtual void slot7() {}
 	virtual void slot8() {}
 	virtual void slot9() {}
-	/* Called with zero before retrying an allocation that failed. */
+	/* Compacts the network heap. The game passes zero before retrying a failed allocation. */
 	virtual void compact(long size) {}
 	virtual void slot11() {}
 	virtual void slot12() {}
-	/* Bit zero also frees the allocator itself. */
+	/* Disposes of the allocator. Bit zero also frees the allocator itself. */
 	virtual void dispose(long flags) {}
 };
 

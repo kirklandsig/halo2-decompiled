@@ -31,8 +31,9 @@ void c_game_engine_shared_updates::build_mode_update(dword *flags, long state_si
 	*flags = decoded_peer_bits;
 }
 
-// Applies the selected shared match settings on the client. This function returns true without calling
-// apply_shared_settings if no shared fields are selected. Even a false finish flag starts the finish countdown.
+// Applies the selected shared match settings on the client and returns true if the update succeeds.
+// With no shared fields selected, it returns true without calling apply_shared_settings.
+// Even a false finish flag starts the finish countdown.
 // @retail 0x2bce40
 bool c_game_engine_shared_updates::apply_mode_update(dword flags, long state_size, long update)
 {

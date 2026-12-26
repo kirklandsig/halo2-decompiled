@@ -3,7 +3,8 @@
 // listeners when objects start or stop overlapping.
 #include "havok_broadphase_pairs.h"
 
-// The filter takes collidables. Each endpoint follows its collidable's 0x10-byte shape header.
+// Returns true if the filter accepts the new pair. The filter takes the two collidables.
+// Each endpoint follows its collidable's 0x10-byte shape header.
 inline bool havok_broadphase_can_add_pair(c_havok_broadphase_pair_filter *filter, s_havok_overlap_pair const *pair)
 {
 	void const *first = pair->first ? (char const *)pair->first - (long)sizeof(s_havok_collidable_shape_header) : 0;

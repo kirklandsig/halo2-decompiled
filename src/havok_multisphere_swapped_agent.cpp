@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // The factories here create a collision agent for a multisphere (a shape made of up to eight spheres)
-// and another body, in either order. The agent keeps a child agent for each sphere and releases them all.
+// and another body, in either order. The agent keeps each child agent the dispatcher creates for a sphere
+// and releases them all.
 // When the multisphere comes second, the swapped agent exchanges the bodies for the sphere tests
 // and returns contacts in the caller's order.
 
@@ -47,7 +48,7 @@ void c_havok_multisphere_agent_swapped::havok_multisphere_agent_closest_points(s
 	c_havok_multisphere_agent::havok_multisphere_agent_closest_points(multisphere_body, other_body, input, &flipped);
 }
 
-// Updates the contacts of every sphere and reverses their normals for the caller's order.
+// Updates the contacts of the stored spheres and reverses their normals for the caller's order.
 // Only contacts added by this pair need their normals reversed.
 // @retail 0x2e8da0
 void c_havok_multisphere_agent_swapped::havok_multisphere_agent_collect_contacts(s_havok_transform_agent_side const *other_body,

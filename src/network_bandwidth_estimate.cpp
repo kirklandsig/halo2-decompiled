@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The game estimates how many players this machine can host from connection probes and
-   traffic measured while hosting. Saved preferences hold the last eight samples of each kind.
-   The observer uses the estimate to set its traffic budget and voice limits. */
+   traffic measured while hosting. Start at bandwidth_estimate_recalculate to see how the
+   samples determine the upload rate and player limit. Saved preferences hold the last eight
+   samples of each kind. The observer uses the estimate to set its traffic budget and voice limits. */
 
 #include "transport_and_bandwidth.h"
 #include "base_definitions.h"
@@ -65,7 +66,8 @@ long samples_trimmed_mean(const long *samples, long count)
 	return total / used;
 }
 
-// Sets up the bandwidth estimator with the observer and its configuration. Online logon enables estimation.
+// Set up the bandwidth estimator with the observer and its configuration and return true.
+// Online logon enables estimation.
 // @retail 0x7f020
 bool bandwidth_estimate_initialize(s_network_observer *observer, s_estimate_configuration *configuration)
 {
@@ -82,7 +84,8 @@ bool bandwidth_estimate_initialize(s_network_observer *observer, s_estimate_conf
 	return true;
 }
 
-// Each measurement starts with fresh observer counters and a network timestamp in milliseconds.
+// Start measuring traffic while this machine hosts a game.
+// If the estimator is initialized, reset the observer counters and record the network time in milliseconds.
 // @retail 0x7f260
 void bandwidth_estimate_begin_measurement(void)
 {
@@ -131,9 +134,12 @@ void __stdcall bandwidth_estimate_add_probe_result(const s_qos_result *result)
 	global_preferences_globals.dirty = true;
 }
 
-// Ends the hosting measurement and saves the observer's peak and smoothed rates if the sample qualifies.
+// End the hosting measurement and save the observer's peak and smoothed rates if the sample qualifies.
 // After the minimum time, both rates must meet the estimate or the fraction of unconstrained periods
 // must be below the configured limit.
+// A period is unconstrained when more than the configured share of active channels meet their packet
+// rate targets without the budget holding them back, or meet those targets at the configured delivery
+// rate while the budget limits them.
 // @retail 0x7f2a0
 void bandwidth_estimate_end_measurement(void)
 {

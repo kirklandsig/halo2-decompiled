@@ -514,9 +514,10 @@ void *__fastcall character_grenade_settings_get(long character_index, short gren
 /* Returns the first nonempty looking block in the inheritance chain, or NULL. */
 s_actor_looking_properties *__fastcall character_looking_settings_get(long character_index);
 
-/* In the first nonempty perception block, try the vehicle entry (second), then high alert
-   (third, state 4 or higher) or low alert (fourth, state 1 or lower). Fall back to the first
-   entry in that block. Returns NULL only if the whole chain lacks settings. */
+/* Returns the perception settings for the actor's vehicle and alert state.
+   Uses the first nonempty perception block in the parent chain. Tries the vehicle entry
+   (second), then high alert (third, state 4 or higher) or low alert (fourth, state 1 or lower).
+   Falls back to the first entry in that block. Returns NULL only if the whole chain lacks settings. */
 void *__fastcall actor_get_character_perception_settings(long actor_index);
 
 #endif

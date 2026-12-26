@@ -24,8 +24,10 @@ struct s_havok_shape_local_ray
 	void const *filter;
 };
 
-// A collision shape. Only cast_ray, its tenth virtual method, is called here. The nine slots keep its place in
-// the table.
+// A collision shape reports ray hits through its tenth virtual method, called cast_ray here.
+// The nine slots keep its place in the table. In order they stand for the destructor, copy_name,
+// set_name, get_type_descriptor, add_referenced_object, shape_kind, get_bounds, reach and the
+// single-hit cast_ray. See c_shape_query_base in shape_query_base.h.
 class c_havok_bounded_ray_target
 {
 public:

@@ -38,7 +38,8 @@ extern s_biped_type_definition_view g_object_type_biped;
 /* Applies the unit settings in the scenario placement. */
 void __stdcall biped_place(long biped_object_index, byte const *placement);
 
-/* Resets the new biped as on physics detachment. Ignores the other two arguments and always returns true. */
+/* Resets the new biped as on physics detachment and always returns true.
+   Ignores the other two arguments. */
 bool __stdcall biped_on_create(long biped_object_index, long placement, long out_of_memory_address);
 
 /* Clears flags, landing, stun, crouch, melee target and ground. Restores the default physics mode
@@ -54,9 +55,11 @@ void __fastcall biped_set_melee_target(long biped_object_index, long target_inde
    without a physics component. */
 bool __stdcall biped_tick_movement_and_animation(long biped_object_index);
 
-/* After physics, updates crouch, takeoff and ground contact, and starts landing recovery. Requests the
-   dialogue of a long fall and kills a biped inside a kill volume. The movement tick, not this function,
-   checks for a fatal speed of descent. Always clears the external force flag. */
+/* Updates crouch, takeoff and ground contact after physics and starts landing recovery.
+   With a physics component, it also checks for long fall dialogue and kill volumes.
+   A kill volume deals fatal damage when the root is awake, except on a distributed client.
+   The movement tick checks for a fatal speed of descent. This function always clears the external
+   force flag. */
 void __stdcall biped_late_update(long biped_object_index);
 
 /* Marks an external force for this tick and returns the address of the biped's state flags. */
@@ -91,8 +94,9 @@ void __fastcall biped_get_ground_location(
    drops that restriction. */
 void __fastcall biped_place_after_vehicle_exit(long biped_object_index, long vehicle_index);
 
-/* Writes the signed height to add to the physics body's z coordinate to get the biped's, in world
-   units. With no steps, leaves the output alone and returns false.
+/* Writes the signed height offset in world units and returns true when there are steps left.
+   Add the offset to the physics body's z coordinate to get the biped's z coordinate.
+   With no steps, it leaves the output alone and returns false.
    A step is the distance traveled at 0.15 units per second for one tick. */
 bool __stdcall biped_get_lunge_height_offset(long biped_object_index, real *height_offset);
 
@@ -114,9 +118,10 @@ void __fastcall biped_clear_landing(long biped_object_index);
 /* Lets a fallen body go when the platform that carries it is removed, and ends its ragdoll. */
 void __fastcall biped_on_platform_removed(long biped_object_index);
 
-/* Raises the biped's speed along its up vector to its jump speed, measured against the platform it stands
-   on. Airborne bipeds and hard landings block takeoff. Stun weakens a player's jump. An actor on foot
-   can substitute a saved launch velocity. Returns true on takeoff. */
+/* Applies the jump velocity and returns true on takeoff.
+   Raises the speed along the biped's up vector if it falls short of the jump speed relative to the
+   platform. Airborne bipeds and hard landings block takeoff. Stun weakens a player's jump.
+   An actor on foot can substitute a saved launch velocity. */
 bool __stdcall biped_apply_takeoff_velocity(long biped_object_index);
 
 /* Puts a dying biped into fallen physics and, on entering it, saves the hit if given both a node and a

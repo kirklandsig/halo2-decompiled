@@ -127,7 +127,8 @@ __forceinline void havok_sweep_collect_overlaps(c_havok_axis_sweep *sweep, long 
 	}
 }
 
-/* In pair mode, appends each matching owner with first_owner (null for a bounds query).
+/* Finds ordinary boxes that overlap the bounds and appends owner pairs or box addresses.
+   In pair mode, each matching owner is paired with first_owner (null for a bounds query).
    In box mode, found must already have space for every match. */
 __forceinline void havok_sweep_find_overlap_pairs(c_havok_axis_sweep *sweep, s_havok_bounds const &bounds,
 	long *first_owner, s_havok_sweep_pair_array *pairs, s_havok_long_array *found, int mode)

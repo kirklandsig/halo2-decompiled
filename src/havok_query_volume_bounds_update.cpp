@@ -9,7 +9,8 @@
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
 #define havok_vector_absolute_mask g_havok_vector_absolute_value_mask
 
-// Test each coordinate independently and ignore the fourth lane.
+// Returns true if no x, y or z coordinate differs by more than the tolerance.
+// The comparison ignores the fourth lane.
 inline bool havok_volume_corner_is_close(__m128 const &a, __m128 const &b, float tolerance)
 {
 	return (_mm_movemask_ps(_mm_cmplt_ps(_mm_set1_ps(tolerance),
@@ -31,7 +32,9 @@ public:
 	void havok_bounds_volume_set_corners(__m128 const *replacement_bounds);
 };
 
-// The filter and properties take effect even when both corners stay within tolerance.
+// Applies the description's filter and properties to the box. If either corner differs by
+// more than the tolerance on any axis, it replaces both corners and updates overlaps
+// if the volume belongs to a world.
 // @retail 0x30aff0
 void c_havok_box_volume_writer::havok_bounds_volume_apply_description(void const *info)
 {

@@ -1,5 +1,6 @@
 /* Looping sounds combine repeating tracks with occasional detail sounds. A controller lets tracks start
-   together and follow the same moving source. */
+   together and follow the same moving source. One-shot sounds and looping tracks share the channel
+   settings built by sound_voice_build_channel_properties. */
 
 #ifndef LOOPING_SOUNDS_H
 #define LOOPING_SOUNDS_H
@@ -158,7 +159,7 @@ CHECK_OFFSET(s_looping_channel_spatialization, speaker_gains, 0x28);
 
 struct s_looping_channel_properties;
 
-/* Sounds without a controller index use the shared fallback. */
+/* Returns the indexed controller or the shared fallback for NONE. */
 c_synchronized_sound_group *__fastcall looping_sound_controller_from_index(long index);
 
 /* Takes a reference to the existing controller for this owner. Returns its index, or NONE for no owner, no
@@ -174,7 +175,7 @@ void __fastcall looping_sound_controllers_update(void);
 /* Returns true if the shared pool of up to 128 playing loops was allocated. */
 bool __fastcall looping_sounds_initialize(void);
 
-/* Allocates the controller pool and a separate fallback in game state. Returns true when both are available. */
+/* Allocates the controller pool and a separate fallback in game state and returns true when both are available. */
 bool __fastcall looping_sound_controllers_initialize(void);
 
 /* Updates the Doppler shift for loops with this owner. Does nothing without sound or a matching controller. */
@@ -185,7 +186,7 @@ void __fastcall looping_sound_controller_update_source(
    only newly ready groups start. */
 void __fastcall looping_sound_controllers_synchronize(bool resuming_playback);
 
-/* When the loaded structure changes, look up the new leaf and cluster for each spatial loop. */
+/* Finds the new leaf and cluster for each loop positioned in the world after a structure change. */
 void __fastcall looping_sound_update_locations(void);
 
 /* Updates every loop's gain, pitch ranges and detail sounds. Gain and detail sounds follow the sound clock.
@@ -205,17 +206,21 @@ void __fastcall sound_voice_build_channel_properties(
 void __fastcall looping_sound_feed_voice(
 	short voice_index, real gain, s_looping_channel_spatialization const *spatialization);
 
-/* Starts, continues or ends the loop for this definition and source identifier. controller_owner_key groups
-   tracks for synchronization. state is an e_looping_sound_request, flags are e_looping_sound_request_flag
-   bits and sound_flags are e_sound_flag bits. A nonzero fade_duration in seconds replaces the normal ending.
-   True tells the source it can stop updating the loop. A definition index of NONE always returns true. */
+/* Starts, continues or ends a loop and returns true when the source can stop updating it.
+   A definition index of NONE always returns true. The definition and source identifier select the loop.
+   controller_owner_key groups tracks for synchronization. state is an e_looping_sound_request,
+   flags are e_looping_sound_request_flag bits and sound_flags are e_sound_flag bits.
+   A nonzero fade_duration in seconds replaces the normal ending. */
 bool __fastcall looping_sound_start_or_continue(
 	long definition_index, dword sound_flags, long identifier, long controller_owner_key,
 	s_sound_source_location *source, long state, dword flags, real fade_duration);
 
 struct s_sound_source_location;
 
-/* Loops with the same owner share a controller, which lets their sounds start together. */
+/* Loops with the same owner share a controller, which lets their sounds start together.
+   last_source_update_phase holds the low bit of the source update count from the last Doppler update.
+   synch_count counts sounds still waiting to queue their first chunk or stop. When the count reaches
+   zero, synch_playback distinguishes a group already started from one ready for a new start. */
 class c_synchronized_sound_group
 {
 public:

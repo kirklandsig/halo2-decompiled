@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Blends the fogs of the clusters (regions of the level) around a viewer into one, so that the fog changes
-   smoothly from cluster to cluster. A cluster has the fog of its fog entry in the scenario, or else that of
-   its sky. Also adds the settings of a fog sheet to the weighted sum that several sheets give together. */
+/* Blends fog from nearby clusters (regions of the level) so the fog changes smoothly as the viewer moves.
+   Start at fog_state_blend_clusters. Each cluster uses its scenario fog entry or, if it has none, its sky.
+   fog_accumulate_layer_settings adds one fog sheet's settings to the weighted sum for all sheets. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -90,7 +90,7 @@ static __forceinline void screen_gamma_accumulator_add(s_screen_gamma_accumulato
 	sum->remaining_weight *= 1.0f - blend_weight;
 }
 
-// Returns NULL if the scenario is missing or the fog index is out of range.
+// Returns the scenario's fog entry at this index, or NULL if the scenario is missing or the index is out of range.
 static inline s_fog_entry *entry_at_index(s_loaded_scenario *scenario, long index)
 {
 	s_fog_entry *entry = NULL;
@@ -157,8 +157,9 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 				fog_entry = entry_at_index(g_scenario, fog_entry_index);
 			if (fog_entry)
 			{
-				// The colors of the layers are read through one pointer: the original keeps their order of products
-				// only so. The color offsets below are in units of real.
+				// Read first_layer_color, second_layer_color and plane_blend_color through one pointer.
+				// Only this form keeps the order of products in the original's code.
+				// Each offset below counts real values from the start of the fog entry.
 				real const *fog_values = (real const *)fog_entry;
 				real fog_blend_distance = fog_entry->blend_distance > 0.0f ?
 					(fog_entry->blend_distance < k_fog_blend_distance_limit ?

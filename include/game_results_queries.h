@@ -89,7 +89,8 @@ enum e_game_medal
 	k_last_kill_streak_medal = _medal_streak_25
 };
 
-/* The three counts return NONE until the results are valid and final. They do not check indices.
+/* Return a player's count for a damage category, a medal or an opponent.
+   All three functions return NONE until the results are valid and final. They do not check indices.
    Use e_game_category_statistic and a damage category from 0 through 44. The damage code conversion
    produces categories 0 through 40. Medal indices run from 0 through k_game_medal_count - 1. */
 long __fastcall game_results_get_player_category_statistic(long player, long statistic, long category);
@@ -101,12 +102,14 @@ long __fastcall game_results_get_player_versus_statistic(long player, long oppon
 /* Returns the match engine, or the inactive engine until results are final. */
 long __fastcall game_results_get_game_type();
 
-/* Both setters require an active slot and recording still in progress. First place is 0.
-   Player scores keep the low 16 bits. Team scores are clamped to the signed 16-bit range. */
+/* Store a player's or team's score and standing. Both setters require an active slot and recording
+   still in progress. First place is 0. Player scores keep the low 16 bits. Team scores are clamped
+   to the signed 16-bit range. */
 void __fastcall game_results_set_player_score(long player, long score, short standing);
 void __fastcall game_results_set_team_score(long team, long score, char standing);
 
-/* Scores default to zero for missing or inactive entries and before the results are final. */
+/* Return the recorded score of a player or team. Missing or inactive entries and unfinished
+   results give zero. */
 long __fastcall game_results_get_player_score(long player);
 long __fastcall game_results_get_team_score(long team);
 
@@ -114,8 +117,9 @@ long __fastcall game_results_get_team_score(long team);
    any of the 16 slots, although game_results_get_team_standing accepts only teams 0 through 7. */
 long __fastcall game_results_get_player_standing(long player);
 
-/* Reads teams 0 through 7. Returns 0 before final results or for an invalid or inactive team.
-   An active team's stored standing can be NONE until ranked. First place is 0. */
+/* Returns the standing of a team from 0 through 7. Returns 0 before final results or for an
+   invalid or inactive team. An active team's stored standing can be NONE until ranked.
+   First place is 0. */
 long __fastcall game_results_get_team_standing(long team);
 
 /* The name points to wide characters and the identifier to an s_id_triplet in the final results.

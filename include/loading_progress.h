@@ -3,11 +3,13 @@
 #ifndef LOADING_PROGRESS_H
 #define LOADING_PROGRESS_H
 
-/* The previous stage ends before its text changes. The new stage starts with up to 255 characters of
-   status text and uses the override callback when one is set. */
+/* Starts a loading stage and passes its status text to the begin callback if enabled and set.
+   The previous stage ends before its text changes. The new stage keeps up to 255 characters
+   of text. The override callback takes precedence. */
 void __stdcall loading_progress_begin(const char *text);
 
-/* The override callback takes precedence. Disabling callbacks still ends the pending stage. */
+/* Ends the pending loading stage and calls its end callback if enabled and set.
+   The override callback takes precedence. The stage ends even when callbacks are disabled. */
 void __fastcall loading_progress_end();
 
 #endif

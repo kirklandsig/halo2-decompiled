@@ -5,8 +5,8 @@
 
 #include <xmmintrin.h>
 
-/* The rows of s_havok_placement_vectors: the previous position, the current position, three rotation columns
-   and the translation, as in s_havok_query_placement. */
+/* The first two rows hold a moving body's previous and current positions or a placed query shape's
+   bounds. The last four hold three rotation columns and the translation, as in s_havok_query_placement. */
 enum
 {
 	_havok_placement_row_translation = 5,

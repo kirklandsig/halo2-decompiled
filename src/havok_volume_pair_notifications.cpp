@@ -5,6 +5,7 @@
 #include "havok_shape_owner.h"
 #include "havok_volume_notifications.h"
 
+// Tells each volume in the pair that the other body has entered its bounds.
 // The broad phase reports a new pair, so the volume skips the duplicate check used during refiltering.
 // @retail 0x315e70
 void c_havok_volume_pair_notifier::pair_added(void const *overlap)
@@ -26,6 +27,7 @@ void c_havok_volume_pair_notifier::pair_added(void const *overlap)
 	}
 }
 
+// Tells each volume in the pair that the other body has left its bounds.
 // The volume receives the removal even if a listener rejected the body when the overlap began.
 // @retail 0x315ef0
 void c_havok_volume_pair_notifier::pair_removed(void const *overlap)

@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* A looping sound plays tracks and occasional detail sounds. Loops with the same owner can
-   share a controller to coordinate their start times, sound choices and Doppler shifts.
-   Start at looping_sound_start_or_continue, near the end. */
+/* This file plays looping tracks and occasional detail sounds. Start at looping_sound_start_or_continue
+   near the end to see how a source requests playback. looping_sounds_update adjusts the tracks and
+   schedules detail sounds. looping_sound_feed_voice streams each track to the driver.
+   Loops with the same owner can share a controller to coordinate their start times, sound choices
+   and Doppler shifts. sound_voice_build_channel_properties also serves one-shot sounds. */
 
 #include "static_memory_pool_state.h"
 #include "base_definitions.h"
@@ -177,14 +179,15 @@ static inline long next_sound_datum(s_record_pool *pool, long index)
 	return data_datum_index(pool, record_pool_get_next_used_index(pool, start));
 }
 
-// Sounds without a controller index use the shared fallback.
+// Returns the indexed controller or the shared fallback for NONE.
 // @retail 0x2198f0
 c_synchronized_sound_group *looping_sound_controller_from_index(long index)
 {
 	return controller_get(index);
 }
 
-// Validate a pooled handle before using it. NONE still selects the fallback.
+// Returns the controller for a valid pooled handle or NULL for an invalid one.
+// NONE selects the shared fallback.
 // @retail 0x219910
 c_synchronized_sound_group *looping_sound_controller_try_and_get(long index)
 {
@@ -315,7 +318,8 @@ void looping_sounds_delete_all(void)
 	}
 }
 
-// Returns the owner's controller with one more reference, or a new one. NONE means no owner or no room.
+// Returns the index of the owner's existing or new controller and takes a reference to it.
+// Returns NONE if sound is unavailable, the owner is NONE or the pool has no room for a new controller.
 // Only the first user seeds its random sequence.
 // @retail 0x219a90
 long looping_sound_controller_find_or_new(long owner_handle)
@@ -340,7 +344,8 @@ long looping_sound_controller_find_or_new(long owner_handle)
 	return result;
 }
 
-// Creates the pool of controllers. A separate fallback in game state lets loops play without a pooled one.
+// Allocates the controller pool and a separate fallback in game state and returns true if both are available.
+// The fallback lets loops play without a pooled controller.
 // The size added to the game state checksum includes the fallback's alignment padding.
 // @retail 0x219b40
 bool looping_sound_controllers_initialize(void)
@@ -370,7 +375,9 @@ bool looping_sound_controllers_initialize(void)
 	return g_looping_sound_controllers && g_sound_playback_fallback_controller;
 }
 
-// The first source update in each phase sets the Doppler shift for every active local listener.
+// Updates the controller's Doppler shifts once per change in the low bit of the source update count.
+// The first world source in a new phase sets the shift for each active local listener.
+// If the first source is outside the world, it clears all shifts. The fallback skips this update.
 // @retail 0x219ed0
 void c_synchronized_sound_group::update_listener_doppler(s_sound_source_location const *source, bool source_update_phase)
 {
@@ -389,7 +396,8 @@ void c_synchronized_sound_group::update_listener_doppler(s_sound_source_location
 	}
 }
 
-// A moving source updates the Doppler shift for all loops with this owner.
+// Updates the Doppler shift for all loops that share this owner's controller.
+// Does nothing if sound is unavailable or the owner has no controller.
 // @retail 0x219c30
 void looping_sound_controller_update_source(long owner_handle, s_sound_source_location const *source)
 {
@@ -428,7 +436,7 @@ void looping_sound_controllers_synchronize(bool resuming_playback)
 	}
 }
 
-// When the loaded structure changes, look up the new leaf and cluster for each spatial loop.
+// Finds the new leaf and cluster for each loop positioned in the world after a structure change.
 // @retail 0x21a100
 void looping_sound_update_locations(void)
 {
@@ -667,8 +675,8 @@ long looping_sound_index_of_owner(long definition_index, long identifier)
 	return index;
 }
 
-// Supplies the track's sound source unless its controller is still waiting for the group.
-// Shared loops use speaker gains in place of a source position.
+// Copies the loop's source to the track and returns true if the loop exists and its controller allows playback.
+// Returns false while the controller waits for the group. Shared loops use speaker gains in place of a position.
 // @retail 0x21bf00
 bool __stdcall looping_sound_track_get_source(long looping_sound_index, long definition_index,
 	s_sound_marker const *marker, s_sound_source_location *source)
@@ -762,7 +770,8 @@ bool looping_sound_track_can_transition_early(s_looping_track_state const *track
 	return !looping_sound_track_must_finish_permutation(track);
 }
 
-// Detail sounds can share a voice when their offsets agree on all three axes.
+// Returns true if the two detail offsets differ by less than k_real_epsilon on each axis.
+// The voice sharing test uses this comparison.
 // @retail 0x21c140
 bool __stdcall looping_sound_positions_equal(point3f const *first_offset, point3f const *second_offset)
 {
@@ -804,8 +813,9 @@ void __stdcall looping_sound_track_notify(long looping_sound_index, long definit
 	}
 }
 
-// Supplies the four speaker gains of a shared loop, accumulated from its sources and adjusted for the sound
-// definition, scale and source gain. Returns false for other loops.
+// Sets the four speaker gains for a shared loop and returns true to keep the changes to the mix.
+// The gains combine the loop's sources and account for the sound definition, scale and source gain.
+// Returns false for a missing loop or a loop that is not shared.
 // @retail 0x21acc0
 bool __stdcall looping_sound_track_spatialize(long looping_sound_index, long definition_index,
 	s_sound_source_view const *source, s_sound_spatialization_view *spatialization)
@@ -863,7 +873,9 @@ void __stdcall looping_sound_track_stopped(long looping_sound_index, long sound_
 	}
 }
 
-// A spatial detail sound follows its loop at the offset stored in source_marker.
+// Updates the detail sound's source and returns true if its loop still exists.
+// A sound positioned in the world follows the loop at the offset stored in source_marker.
+// Other sounds use the offset itself as their position.
 // @retail 0x21bfb0
 bool __stdcall looping_sound_detail_get_source(long looping_sound_index, long definition_index,
 	s_sound_marker const *source_marker, s_sound_source_location *source)
@@ -924,7 +936,8 @@ bool __stdcall looping_sound_detail_get_source(long looping_sound_index, long de
 	return result;
 }
 
-/* Track sounds ignore differences in tracking data. Detail sounds compare their offsets. */
+/* Always returns true because track sounds ignore differences in tracking data when sharing voices.
+   Detail sounds use looping_sound_positions_equal to compare their offsets. */
 static bool __stdcall looping_sound_tracking_data_equal(void const *, void const *)
 {
 	return true;
@@ -1208,8 +1221,9 @@ struct s_looping_detail_request
 	byte unknown8e[0xa0 - 0x8e];
 };
 
-// Fills in the request that starts a detail sound. Returns false if there is no place to play it from.
-// A detail follows its spatial source or plays at a random offset from a local player's camera.
+// Builds a detail sound request and returns true if it finds a place to play the sound.
+// The detail follows a loop positioned in the world or plays at a random offset from a local player's
+// camera. Without a world position or a local player, the function returns false.
 // @retail 0x21cc60
 bool looping_sound_prepare_detail(s_looping_detail_definition const *detail, long looping_sound_index,
 	s_looping_detail_request *request)
@@ -1270,9 +1284,9 @@ bool looping_sound_prepare_detail(s_looping_detail_definition const *detail, lon
 
 bool g_looping_sound_range_debug_enabled;
 
-/* A check of the loop's distance limits for debugging. Nothing uses its result.
-   It always examines the first track and discards the maximum distance.
-   The repeated test and separate distance calls match the original's code. */
+/* Examines the distance limits of a loop positioned in the world when range debugging is enabled.
+   The track search always examines the first track and discards the maximum distance.
+   Nothing uses the result. The repeated test and separate distance calls match the original's code. */
 // @retail 0x21d060
 void looping_sound_inspect_ranges(long definition_index, s_sound_source_location const *source)
 {
@@ -1328,7 +1342,8 @@ inline long looping_sound_get_previous_permutation(s_looping_sound_tag *definiti
 	s_sound_definition *playback, long permutation_set);
 #endif
 
-// Switch the playing sound to the next phase. Return true if a voice limit stops this sound.
+// Advances the track to its next phase and returns true only if a voice limit stops this sound.
+// If another voice gives way or no voice needs to stop, the caller can keep feeding this voice.
 // @retail 0x21c190
 bool looping_sound_track_advance_state(s_looping_sound_instance *sound, s_looping_track_state *track, long sound_index,
 	dword *seed)
@@ -1954,8 +1969,9 @@ static inline bool looping_track_phase_is_alternate(long phase)
 	return ((1 << phase) & k_looping_track_alternate_mask) != 0;
 }
 
-// Starts a loop, keeps it going or lets it end (e_looping_sound_request). A stop can take several updates while
-// the tracks play their endings or fade out. A true result tells the source it can stop updating this loop.
+// Handles a request to start, continue or end a loop and returns true when the source can stop updating it.
+// The request is an e_looping_sound_request. A stop can take several updates while the tracks play their
+// endings or fade out.
 // @retail 0x21a250
 bool looping_sound_start_or_continue(long definition_index, dword sound_flags, long identifier, long controller_owner_key,
 	s_sound_source_location *source, long state, dword flags, real fade_duration)

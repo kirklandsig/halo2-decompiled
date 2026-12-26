@@ -52,7 +52,7 @@ script_value __stdcall hs_cast_float_from_int32(script_value integer)
 	return integer;
 }
 
-// The first enum entry has index zero but converts to 1.0 in a numeric expression.
+// Converts an enum index to a real by adding one. The first entry has index zero and gives 1.0.
 // @retail 0x20a0b0
 script_value __stdcall hs_cast_one_based_enum_value(script_value enum_value)
 {

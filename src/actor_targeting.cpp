@@ -66,10 +66,10 @@ CHECK_OFFSET(s_swarm, creature_count, 0x14);
 CHECK_OFFSET(s_actor_object_observation, has_depleted_body, 0x5e);
 CHECK_OFFSET(s_object_region_state, damage_level, 2);
 
-// Finds the direction to aim a weapon barrel at the target. Falling shots use a time scale that varies
-// with distance. Other shots on foot start at the actor's horizontal position and the supplied origin's height.
-// With character weapon settings, a barrel with a projectile reports success even if the solver falls back
-// to the minimum-speed arc.
+// Aim the barrel at the target and return true if the actor has weapon settings and the barrel index is valid.
+// A barrel with a projectile reports success even if the solver falls back to the minimum-speed arc.
+// Falling shots use a time scale that varies with distance. Other shots on foot start at the actor's
+// horizontal position and the supplied origin's height.
 // @retail 0x1ffbd0
 bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_index,
 	point3f const *origin, point3f const *target, bool high_arc, vector3f *direction,
@@ -174,8 +174,9 @@ bool actor_solve_grenade_trajectory(short grenade_type, point3f const *origin, r
 	return result;
 }
 
-// Checks whether the point is within the actor's grenade throwing range. A prop must also be a live
-// enemy the actor perceives, has just lost or still needs to check. Only a valid prop writes the vehicle index.
+// Return true if the point is strictly inside grenade range and any supplied prop is a valid enemy.
+// With NONE, only the range test applies. A prop must be a live enemy the actor perceives,
+// has just lost or still needs to check. Only a valid prop writes the vehicle index.
 // @retail 0x1ff6c0
 bool actor_is_grenade_target_valid(long actor_index, long prop_ref_index, point3f const *point, long *target_vehicle_index)
 {
@@ -415,8 +416,9 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 	return result;
 }
 
-// Recomputes the throw from the release point. Replaces the prepared direction and speed only if
-// the horizontal direction is within 30 degrees of the actor's facing and the first 90% of flight is clear.
+// Recompute the throw from the release point and return true if it replaces the prepared direction and speed.
+// The new horizontal direction must be within 30 degrees of the actor's facing.
+// The first 90% of flight must be clear. On failure the prepared throw stays unchanged.
 // @retail 0x1ff010
 bool __stdcall actor_adjust_throw_at_release(long actor_index, point3f const *origin)
 {

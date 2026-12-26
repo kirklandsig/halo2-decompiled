@@ -15,7 +15,8 @@ typedef void (__stdcall *t_subsystem_cluster_callback)(
 
 /* Subsystems start in table order and stop in reverse order. initialize and dispose are always
    called and use callback_empty when there is nothing to do. The other callbacks may be null.
-   A change to BSP index NONE leaves the current structure. */
+   A structure BSP is a section of the level. A change to BSP index NONE leaves the current section.
+   The cluster callbacks receive the old and new masks of visible or active areas in that section. */
 struct s_subsystem_callbacks
 {
 	t_subsystem_callback initialize;

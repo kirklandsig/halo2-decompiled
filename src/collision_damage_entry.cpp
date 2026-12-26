@@ -3,7 +3,7 @@
 
 #include "collision_damage_entry.h"
 
-// Leaves the entry as it is, except for the hit material, which becomes NONE.
+// Sets the hit material to NONE and returns the entry. All other fields stay unchanged.
 // @retail 0x1da540
 void *__fastcall collision_damage_entry_initialize(void *entry)
 {

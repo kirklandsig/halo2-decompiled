@@ -99,8 +99,9 @@ void object_set_in_all_clusters(long object_index, bool in_all_clusters)
 	}
 }
 
-// Tries the sphere center, then the first leaf touched by the sphere. Only if no leaf is touched
-// does it try the object's position. Returns true if the location has a cluster.
+// Finds the object's map location and returns true if it has a cluster.
+// Tries the bounding sphere's center, then the first leaf the sphere touches.
+// Only if the sphere touches no leaf does it try the object's position.
 // @retail 0xbf510
 bool object_find_location(long object_index, s_location *location)
 {
@@ -394,8 +395,9 @@ void object_adjust_node_matrices(long object_index)
 	}
 }
 
-/* Requests resources for the entire attachment tree. Each definition contributes its readiness
-   result from object_definition_request_resources, even if an earlier request failed. */
+/* Requests resources for the entire attachment tree and returns true if every definition
+   reports that its resources are ready. Calls object_definition_request_resources for each
+   definition even if an earlier request failed. An object index of NONE gives true. */
 // @retail 0xbbec0 standard
 bool __stdcall object_request_resources(long object_index, bool skip_bitmaps)
 {
@@ -415,7 +417,9 @@ bool __stdcall object_request_resources(long object_index, bool skip_bitmaps)
 	return result;
 }
 
-// Includes lightmap bitmaps in the readiness check. Ordinary textures are predicted without waiting.
+// Requests the definition's resources and returns true if the required resources, including
+// lightmap bitmaps, are ready. Requests ordinary textures without waiting for them.
+// A definition of NONE counts as ready.
 // @retail 0xbbe60
 bool object_definition_request_with_bitmaps(long definition_index)
 {
@@ -623,8 +627,8 @@ CHECK_SIZE(s_object_allocation_header, 0xc);
 CHECK_OFFSET(s_object_allocation_header, size, 6);
 CHECK_OFFSET(s_object_allocation_header, object, 8);
 
+// Returns the current address of the object's common data. A reallocation can move the object.
 // Keep this lookup inline. Expanding it at the two block writes and at release changes the generated code.
-// A reallocation can move the object.
 inline s_object_common_datum *object_get_common_datum(long object_index)
 {
 	return OBJECT_DATUM_AT(object_index);
@@ -687,8 +691,9 @@ void __stdcall object_free(long object_index)
 	record_pool_release(g_object_headers, object_index);
 }
 
-// Adds a cleared block to the end of an object's memory and stores its size and offset in the object, at
-// block_offset. The object may move in memory. A block of size 0 takes no memory and gets the offset -1.
+// Adds a cleared block to the end of an object's memory and returns true on success.
+// Stores the block's size and offset at block_offset bytes into the object.
+// The object may move in memory. A size of 0 succeeds without taking memory and gives offset -1.
 // @retail 0xbc380
 bool object_memory_append(long object_index, long block_offset, short size, long alignment_bits)
 {
@@ -748,7 +753,8 @@ struct s_item_player_flags
 	word : 12;
 };
 
-// Children get the full recursive check. Walking up the parent chain only tests for a player unit.
+// Returns true if a child is tied to a player or an ancestor is a player-controlled unit.
+// Each child gets the full recursive check in object_is_tied_to_player.
 static __forceinline bool object_relative_has_player(s_object_common_datum *object)
 {
 	long index = object->first_child_index;
@@ -897,9 +903,9 @@ void __stdcall object_update_after_physics(long object_index)
 	object_adjust_node_matrices(object_index);
 }
 
-// Ticks awake objects and their children before physics. An awake object attached this tick returns true
-// without ticking again. A true result keeps the object and its ancestors awake. A pending late update
-// can keep the object awake even when it returns false.
+// Ticks awake objects and their children before physics and returns true to keep the object and
+// its ancestors awake. An awake object attached this tick returns true without ticking again.
+// A pending late update can keep the object awake even when the function returns false.
 // @retail 0xbc470
 bool __stdcall object_tick_before_physics(long object_index)
 {

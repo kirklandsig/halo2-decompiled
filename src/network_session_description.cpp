@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /Gr
 /* The host packs the session description into a bit stream for the browser.
-   A search unpacks the reply and checks the session settings, slot counts and roster size. */
+   Start at session_description_encode for the host, session_description_decode for a search reply
+   or session_description_decode_buffer for a probe reply. The reader checks the session settings,
+   slot counts and roster size. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -121,9 +123,10 @@ bool session_description_valid(const s_session_description *description)
 	return true;
 }
 
-/* Reads and checks the session description in a search reply. The second player count and team mask
-   say what to read, the first pair what to keep. The second count must cover the first, but the masks
-   can differ. Scores missing from the second mask stay untouched. The decoder ignores the appearance check. */
+/* Reads a search reply and returns true if the counts and session description pass their checks
+   and the stream does not overflow. The second player count and team mask say what to read.
+   The first pair says what to keep. The second count must cover the first, but the masks can differ.
+   Scores missing from the second mask stay untouched. The decoder ignores the appearance check. */
 // @retail 0x7c110
 bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 {
@@ -314,8 +317,8 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 		bitstream_write_buffer(stream, description->optional_data, k_optional_data_bits);
 }
 
-/* Reads a session description from the bytes of a probe reply. Returns true if the description passes
-   its checks and ends within the reply. It can end partway through the last byte or earlier. */
+/* Reads a session description from a probe reply and returns true if it passes its checks and ends
+   within the reply. It can end partway through the last byte or earlier. */
 // @retail 0x7c530
 bool session_description_decode_buffer(long size, const byte *data, void *description)
 {

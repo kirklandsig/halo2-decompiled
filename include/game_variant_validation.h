@@ -273,10 +273,12 @@ CHECK_OFFSET(s_game_variant, king.mode_parameter, k_game_variant_mode_parameter_
 /* Fills and returns variant using an e_variant_defaults index, including the localized default name. */
 s_game_variant *__stdcall game_variant_initialize_defaults(s_game_variant *variant, long defaults_index);
 
-/* Checks a copy and leaves the supplied variant unchanged. */
+/* Returns true if the variant passes validation without any correction.
+   Checks a copy and leaves the supplied variant unchanged. */
 bool game_variant_is_valid(s_game_variant *variant);
 
-/* Fills and returns variant. Defaults, saved files and engines each number game types differently. */
+/* Fills and returns variant with the default rules and name selected by an e_variant_defaults index.
+   Defaults, saved files and engines each number game types differently. */
 __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *variant, long defaults_index)
 {
 	s_game_variant result;
@@ -461,7 +463,8 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 	return variant;
 }
 
-/* Checks the name terminator, engine, flags and setting ranges. Capture the Flag and Assault require
+/* Returns true if the variant passes every check without changing a byte.
+   Checks the name terminator, engine, flags and setting ranges. Capture the Flag and Assault require
    teams and Juggernaut forbids them. If any byte needs correction, restores Slayer defaults and returns false. */
 bool __fastcall game_variant_validate_or_reset(s_game_variant *variant);
 

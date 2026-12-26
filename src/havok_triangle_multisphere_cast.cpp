@@ -8,8 +8,9 @@
 #include "havok_pair_linear_cast.h"
 #include "havok_multisphere_triangle_query.h"
 
-// For each sphere within tolerance, the collector moves the contact from the triangle to the
-// sphere along the normal by the signed separation, then reverses the normal.
+// Reports a closest point on each sphere whose signed separation from the triangle is below tolerance.
+// The collector moves the contact from the triangle to the sphere along the normal by that
+// separation, then reverses the normal.
 // @retail 0x2f8740
 void __cdecl havok_triangle_multisphere_closest_points(void const *triangle_body, void const *multisphere_body, void const *input, void *collector)
 {

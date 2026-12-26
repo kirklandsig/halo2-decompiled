@@ -1,8 +1,8 @@
 // @flags /O2 /Gr
 /* These messages let players join and leave a session, agree on a new host and synchronize clocks.
-   The message table pairs each message type with the functions that pack and unpack it: an ..._encode function
-   writes the message to a bit stream, and a ..._decode function reads it back and returns false if it finds the
-   message cut short or invalid.
+   The message table pairs each message type with two functions. An ..._encode function writes
+   the message to a bit stream. An ..._decode function reads it back and returns true if the
+   message passes its checks. The clock decoder checks for overflow only through the message type.
    Start at network_message_join_and_host_messages, at the end. */
 
 #include "base_definitions.h"
@@ -353,9 +353,10 @@ void __stdcall time_synchronize_encode(s_bitstream *stream, long size, s_network
 	}
 }
 
-// Unpacks one half of a clock exchange and adds the receiver's own arrival time. With all four timestamps the peer
-// can estimate the clock offset from both directions of the exchange. The decoder checks for overflow after reading
-// the message type and does not check again after reading the timestamps.
+// Unpacks one half of a clock exchange and returns true if the session ID and a valid message
+// type fit in the stream. Adds the receiver's arrival time. The decoder does not check again
+// for overflow after reading the timestamps. With all four timestamps the peer can estimate
+// the clock offset from both directions of the exchange.
 // @retail 0xad9e0
 bool __stdcall time_synchronize_decode(s_bitstream *stream, long size, s_network_message_time_synchronize *message)
 {

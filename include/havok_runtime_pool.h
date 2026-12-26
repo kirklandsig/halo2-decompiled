@@ -17,9 +17,10 @@ struct s_physics_pool_statistics
 	long metadata_size, entry_count;
 };
 
-/* Pass the runtime page pool. Report its page count, free bytes on the current small-block page
-   and the fraction of all 118 pages occupied by live blocks. The free count includes the end address,
-   so it starts at one before the first page is taken. The per-class entries are cleared. */
+/* Report the page count, free bytes on the current small-block page and the fraction of all
+   118 pages occupied by live blocks. The caller must pass the runtime page pool.
+   The free count includes the end address, so it starts at one before the first page is taken.
+   The per-class entries are cleared. */
 void __fastcall havok_runtime_pool_get_statistics(
 	c_havok_abstract_allocator *memory, s_physics_pool_statistics *statistics);
 

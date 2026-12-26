@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Draws the sprites of particles and beams: the constants of their vertex shader, the inputs of their vertices, the
-   shader passes, and the quad of a single sprite. */
+/* Draws the sprites of particles and beams. Start at particle_sprite_bind_shader_pass to see how a pass
+   sets up the vertex shader, its constants and its inputs. Then follow effect_sprite_draw_quad to see
+   how one sprite's attributes and four corners reach the graphics device. */
 
 #include "tag_groups.h"
 #include "shader_cache.h"
@@ -35,8 +36,9 @@ byte g_effect_sprite_draw_enabled = 1;
 
 #define k_two_pi_radians 6.2831855f
 
-/* The vertex shader of the sprites takes its constants from this register on: how to find an angle in the table,
-   then the table of angles, the rotation of the view in three rows, and two rows of numbers for the program. */
+/* The sprite vertex shader reads the angle lookup settings from register 52, the angle table from
+   registers 53 through 68 and the view rotation from registers 69 through 71. Registers 72 and 73
+   hold two more rows of constants. The uses of 0.99 and 42 in those rows are unknown here. */
 enum
 {
 	k_sprite_constants_register = 52,
@@ -133,8 +135,9 @@ enum
 /* The scale on the screen at which a material has all of its detail */
 #define k_shader_scale_for_full_detail 10000.0f
 
-/* Sets up one shader pass of a particle tag for drawing its sprites, with the matrix that places them.
-   Returns false when the variant lacks a vertex shader, leaving the sprite pass marked active. */
+/* Sets up a sprite pass for a particle, particle model or shader tag and returns true if it loads
+   the requested vertex shader variant. The matrix places the sprites. A missing entry or one without
+   a complete instruction returns false and leaves the sprite pass marked active. */
 // @retail 0x23ea80
 bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, long variant, long stage, long pass)
 {
@@ -148,7 +151,7 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	s_shader_pass_tables *tables = ((s_material_shader_template *)g_tag_instances[*reference & 0xffff].bytes)->tables;
 	long first_stage = SHADER_RANGE_FIRST(tables->groups->stage_range);
 	long first_pass = SHADER_RANGE_FIRST(tables->stage_ranges[first_stage + stage]);
-	// The entry of the pass is found by its byte offset, to match the original's code.
+	// Read tables->passes[first_pass + pass].pass_tag by byte offset to match the original's code.
 	long shader_tag = ((s_shader_pass_entry const *)((byte *)tables->passes +
 		(first_pass + pass) * (long)sizeof(s_shader_pass_entry)))->pass_tag;
 	/* the first variant of the pass */

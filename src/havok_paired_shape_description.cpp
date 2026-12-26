@@ -23,7 +23,8 @@ void __cdecl havok_paired_shape_init_description(void *memory)
 	new (memory) s_havok_empty_paired_shape();
 }
 
-// Export copies the child references without increasing their reference counts.
+// Copy the user value and both child pointers into the description.
+// The copy leaves both reference counts unchanged.
 // @retail 0x2fe170
 void c_havok_paired_shape_source::havok_paired_shape_export_description(s_havok_paired_shape_description *out) const
 {

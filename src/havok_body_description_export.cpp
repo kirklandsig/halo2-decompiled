@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Exports a rigid body's settings and pose. The description must start with an empty property list
 // because export appends the body's properties. havok_body_set_description skips the pose.
+// This file also identifies the destructor that returns the body's storage to the allocator.
 // Havok is a third-party physics library.
 #include "havok_body_motion_entity.h"
 #include "havok_motion_description.h"

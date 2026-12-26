@@ -61,7 +61,7 @@ short __stdcall actor_behavior_release_creature_priority(long actor_index)
 	return result;
 }
 
-// Starts a random delay of two to four seconds.
+// Starts a random delay of two to four seconds and always returns true.
 // @retail 0x256b60
 bool __stdcall actor_behavior_release_creature_start(long actor_index, s_slot *slot)
 {

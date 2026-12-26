@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
 // Pathfinding stores a ground point and sector for each actor and each observation of a prop.
-// A point bound to a node moves with the object beneath it.
+// Start at actor_update_path_location for an actor or prop_update_path_location for
+// an observation. Both can use path_find_root_ground_point to find the ground under
+// an object or its outermost parent. A point bound to a node moves with the object beneath it.
 
 #include <stddef.h>
 #include "object_kinds.h"

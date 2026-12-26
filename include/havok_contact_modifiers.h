@@ -49,7 +49,8 @@ struct s_havok_accumulator_prefix
 };
 
 /* The builder writes two records. The callback before the contact reads the scales. The callback
-   after it reads saved, with A's four original terms followed by B's. Both use the body pointers. */
+   after it reads saved, with A's four original terms followed by B's. Both callbacks use pointers
+   to the two bodies' solver accumulators. */
 struct s_havok_mass_restore
 {
 	float saved[2 * k_havok_contact_vector_lanes];

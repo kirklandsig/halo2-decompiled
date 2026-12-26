@@ -120,8 +120,8 @@ struct s_bsp_sphere_hits
    The original console code can write a ninth vertex past the caller's eight slots. */
 short __fastcall collision_bsp_get_surface_vertices(s_bsp3d const *bsp, long surface_index, point3f *points);
 
-/* Visits the near child first over the given interval of segment fractions. Stops at the first
-   accepted crossing or the current hit fraction. Returns true only for a new hit. */
+/* Traces the given interval of segment fractions and returns true if it records a new hit.
+   Visits the near child first. Stops at the first accepted crossing or the current hit fraction. */
 bool __stdcall collision_bsp_trace_node(
 	s_bsp_trace_context *context, long node_index, real start_fraction, real end_fraction);
 
@@ -138,9 +138,10 @@ bool __fastcall collision_bsp_trace_segment(
 	real maximum_fraction, long breakable_count, byte const *intact_surface_mask,
 	point3f const *segment_start, vector3f const *segment_offset);
 
-/* Collects touched faces, edges, vertices and leaves. Returns true only for a face, edge or vertex.
+/* Returns true if the sphere touches a face, edge or vertex.
+   Lists the faces, edges, vertices and leaves it reaches. Each full list drops further indices.
    The mask has one bit per breakable surface, set while intact. Pass zero for breakable_count
-   with a NULL mask. Each full list drops further indices. */
+   with a NULL mask. */
 bool __fastcall collision_bsp_sphere_gather_hits(
 	s_bsp3d const *bsp, short breakable_count, dword const *intact_surface_mask,
 	point3f const *sphere_center, real sphere_radius, s_bsp_sphere_hits *sphere_hits);

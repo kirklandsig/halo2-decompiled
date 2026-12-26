@@ -1,7 +1,8 @@
 /* The physics solver takes the bodies of one island, the rows that describe their joints and contacts, and a stream of
    operations that tell how to use the rows. It changes the velocities of the bodies so that they fit the rows.
-   havok_solver_execute_constraints is the solver itself, in havok_iterative_constraint_solver.cpp. The island's step,
-   havok_island_solve_constraints in havok_island_constraint_solver.cpp, gathers all that it needs. */
+   Start with havok_solver_execute_constraints below for the solver's inputs and results.
+   In havok_island_integration.cpp, havok_island_integrate calls havok_island_solve_constraints
+   when the island has constraints. */
 
 #ifndef HAVOK_SOLVER_DISPATCH_H
 #define HAVOK_SOLVER_DISPATCH_H
@@ -75,8 +76,9 @@ struct s_havok_angular_row_cursor : s_havok_angular_jacobian_row
 	s_havok_angular_row_cursor *offset(long index);
 };
 
-/* Changes the velocities of the bodies and writes the result of each row. A record of a kind of its own ends the list
-   of bodies. impulses has a zero for each row and takes the sum of the row's impulses. Returns 1 when it is done. */
+/* Changes the velocities of the bodies and writes the result of each row. Returns 1 when done.
+   A record with kind set to k_havok_solver_body_end_kind ends the body list.
+   The caller supplies one zero in impulses for each row. Each entry receives the sum of that row's impulses. */
 long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigned char *operations,
 	s_havok_solver_velocity_accumulator *bodies, float *impulses);
 

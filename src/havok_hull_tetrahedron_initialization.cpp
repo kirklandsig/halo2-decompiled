@@ -79,6 +79,8 @@ public:
 // Builds the initial penetration hull from four corners.
 // Each corner is the difference between a pair of support points, one from each shape.
 // A support point is a point farthest along a chosen direction.
+// When the hull grows, the horizon is the loop of edges between faces that stay and
+// faces that the new point replaces. No corner has an outgoing horizon edge yet.
 // @retail 0x309a50
 c_havok_penetration_hull::c_havok_penetration_hull(__m128 const *corner_0, __m128 const *corner_1, __m128 const *corner_2, __m128 const *corner_3)
 {

@@ -5,8 +5,8 @@
 
 #include "base_definitions.h"
 
-/* Writes the current value and table index. A missing entry returns false, sets the index to NONE
-   and leaves the value untouched. */
+/* Returns true if the table contains this object's named blend and writes its current value and index.
+   A missing entry returns false, sets the index to NONE and leaves the value untouched. */
 bool __fastcall object_interpolated_value_get(long object_index, long name, real *value, long *blend_index);
 
 /* Blends an existing entry from its current value to target. The duration in frames at 30 frames per

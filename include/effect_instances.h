@@ -57,8 +57,9 @@ void __fastcall effect_parameters_set_markers(
    begins to finish if finishes_on_resume is set. Ignores missing effects. */
 void __fastcall effect_pause_or_finish(long effect_index, bool finishes_on_resume);
 
-/* Ends an effect. Returns true if it is missing or this call deleted it, since it had no particle
-   systems. Otherwise stops emission and returns false, and the effect stays until they have run out. */
+/* Ends an effect and returns true if it is missing or this call deletes it because it has no particle
+   systems. Otherwise stops emission and returns false. The effect stays until its particle systems
+   have run out. */
 bool __fastcall effect_finish(long effect_index);
 
 /* Tells whether the effect's table of particle systems has a free entry. */
@@ -125,8 +126,9 @@ void __fastcall effects_advance_frame(real dt);
    that user's first person weapon locations. */
 void __fastcall effects_set_first_person_weapon(long user_index, long object_index, bool attach);
 
-/* Renews the effect for one update. Velocity, spawn half-width and half-height, and matrix are optional.
-   The matrix replaces every marker transform with its scale reset to 1. Returns false if the effect is gone. */
+/* Renews the effect for one update and returns true if it still exists. Returns false if it is gone.
+   Velocity, spawn half-width and half-height, and matrix are optional.
+   The matrix replaces every marker transform with its scale reset to 1. */
 bool __fastcall effect_sustain_with_motion(
 	long effect_index, vector3f const *velocity, real scale_a, real scale_b, transform4x3f const *matrix,
 	real const *spawn_extents);
@@ -135,8 +137,8 @@ bool __fastcall effect_sustain_with_motion(
    search even if later slots have effects. */
 void __fastcall object_update_effect_locations(long object_index);
 
-/* Returns the first sound location's world position and direction, along with the effect's scale_a.
-   Returns false if the location is missing. */
+/* Returns true if it finds the first sound location and writes its world position, direction and
+   the effect's scale_a. Returns false if the location is missing. */
 bool __fastcall effect_get_looping_sound_position(
 	long effect_index, point3f *point, vector3f *forward, real *scale);
 
@@ -146,8 +148,8 @@ void __stdcall effects_on_object_deleted(long object_index);
 /* Restarts the effect and returns true if it still exists and has the given tag. */
 bool __fastcall effect_restart_if_same_tag(long effect_index, long tag_index);
 
-/* While the title or top menu has the focus, queues the visible parts of the running effects and the
-   particle systems of every effect, hidden ones too. */
+/* Queues visible parts of running effects and the particle systems of every effect, including hidden
+   effects. Does this only while the title screen or top menu has the focus. */
 void __fastcall effects_submit_for_menu(void);
 
 #endif

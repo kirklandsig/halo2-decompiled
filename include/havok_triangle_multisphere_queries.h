@@ -3,8 +3,9 @@
 #ifndef HAVOK_TRIANGLE_MULTISPHERE_QUERIES_H
 #define HAVOK_TRIANGLE_MULTISPHERE_QUERIES_H
 
-/* Compute the triangle terms once for up to eight spheres. Report the pair once, at the first
-   centre closer to the triangle than the sum of the two radii. The test ignores input. */
+/* Reports the pair once, at the first sphere whose center is closer to the triangle than the sum
+   of the two radii. The test computes the triangle's edge and area measures once for up to eight
+   spheres. It ignores input. */
 void __cdecl havok_triangle_multisphere_penetrations(
 	void const *triangle_body, void const *multisphere_body, void const *input, void *collector);
 

@@ -1,5 +1,6 @@
-/* The multiplayer scoreboard, and two tests that hide a player's HUD (the display over the view): whether the
-   scoreboard is fully open and whether the view is still black. Also looks up the texts of multiplayer games. */
+/* Draws the multiplayer scoreboard and looks up multiplayer text. One test tells whether the scoreboard
+   lets the game draw the player's HUD (the display over the view). Another tells whether the view is held
+   black while geometry loads. */
 
 #ifndef GAME_ENGINE_SCOREBOARD_H
 #define GAME_ENGINE_SCOREBOARD_H
@@ -32,8 +33,9 @@ void __fastcall game_engine_get_localized_text(long string_handle, word *buffer)
    than there are ticks in three seconds. */
 bool __fastcall game_engine_is_blackout_held(long user_index);
 
-/* Builds the board at the requested opacity, draws icons and row backgrounds, then connection bars and text.
-   The local player's row gets a border. */
+/* Builds and draws the scoreboard. As alpha rises from 0 to 1, the rows fade in from top to bottom.
+   Icons come first, followed by row backgrounds and connection bars, then text. The local player's row
+   gets a border. */
 void __fastcall game_engine_scoreboard_draw(long player_index, real alpha);
 
 #endif

@@ -364,8 +364,8 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
 	}
 }
 
-// Queues the active liquids for drawing. A hidden object or parent normally hides the liquid too. An item held in
-// hand still shows it.
+// Queues the active liquids for drawing. A liquid normally stays hidden if its object or any parent is hidden or
+// marked for deletion. An item held in hand still shows it.
 // @retail 0xc3e90
 void liquids_submit_visible()
 {

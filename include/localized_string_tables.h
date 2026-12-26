@@ -33,8 +33,8 @@ bool __fastcall unicode_string_list_has_string(long tag_index, long string_handl
    A missing handle gives an empty string. A tag index of NONE or an unloaded table leaves the buffer untouched. */
 void __fastcall localized_text_copy(long tag_index, long string_handle, word *buffer);
 
-/* Reads references and text in whole cache sectors into fixed physical memory. Marks the table loaded and
-   returns true without checking either read result. */
+/* Reads references and text into fixed physical memory and always returns true.
+   Reads whole cache sectors and marks the table loaded without checking either read result. */
 bool __fastcall string_table_load(s_string_table *table);
 
 #endif

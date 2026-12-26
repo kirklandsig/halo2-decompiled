@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Creating the rigid bodies of a physics component: one body for a group of shapes of a physics model, and
-// the single body that a character walks or lies with.
+// Creates rigid bodies for a physics component. Start with havok_component_build_model_body for a group
+// of shapes in a physics model. Use havok_component_add_character_body for the single body of a living
+// or fallen character.
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "havok_components.h"
@@ -39,9 +40,9 @@ struct s_physics_body_groups;
 struct s_havok_shape_wrapper;
 class c_havok_rigid_body;
 
-// Builds one rigid body from the model bodies of a node and of eligible linked nodes, and marks the nodes
-// visited. NONE selects bodies without a node. An empty group returns false. For crates the group's highest
-// body level helps select the collision layer.
+// Returns true when it builds one rigid body for a node and its eligible linked nodes and fills result.
+// Marks the nodes visited. NONE selects bodies without a node. An empty group returns false.
+// For crates the group's highest body level helps select the collision layer.
 // @retail 0x1d5bf0
 bool havok_component_build_model_body(s_havok_component *component, s_physics_model_owner *owner, char const *motion_kinds,
  bool uses_sweep, long node_index, long *highest_level, dword *visited_nodes, s_physics_body_groups *body_groups, s_havok_model_body_result *result)
@@ -141,8 +142,9 @@ struct s_character_shape_reference
  c_havok_character_shape *living_collider;
 };
 
-// Entry 0 is the standing shape and entry 1 the crouched shape. Capsules take precedence
-// over the corresponding transformed spheres.
+// Returns the collision shape for a standing or crouched living character.
+// Entry 0 is the standing shape and entry 1 the crouched shape.
+// Capsules take precedence over the corresponding transformed spheres.
 PRIVATE __forceinline s_character_shape_reference character_physics_get_living_shape(
  s_biped_movement *character_physics, long is_crouched)
 {

@@ -1,4 +1,5 @@
-/* The sphere welder keeps one candidate for each triangle contact. */
+/* The sphere contact welder uses this temporary array to discard redundant triangle contacts.
+   It records a candidate for each triangle it tests, even when the sphere misses. */
 
 #ifndef HAVOK_TRIANGLE_CONTACT_STACK_H
 #define HAVOK_TRIANGLE_CONTACT_STACK_H

@@ -1,5 +1,6 @@
 /* Actors evade, jump, climb, vault and take cover along a path. Vehicles use the waypoints to
-   choose a speed and turn, and flying actors can approach a perch. */
+   choose a speed and turn, and flying actors can approach a perch.
+   Actors also choose an animation mode and request individual animations. */
 
 #ifndef ACTOR_PATH_MANEUVERS_H
 #define ACTOR_PATH_MANEUVERS_H
@@ -166,8 +167,9 @@ real __fastcall actor_get_turn_adjustment(
 	long actor_index, long object_index, short turn_type, point2f const *target, point2f const *origin,
 	point2f const *facing, s_obstacle_list const *obstacles);
 
-/* A direct approach requires the actor to be within 3.5 units of the perch and more than
-   1.2 units in front of it. A hit within about 0.3 units of the perch still allows the approach. */
+/* Return true if the actor has a clear approach from within 3.5 units of the perch
+   and more than 1.2 units in front of it.
+   A hit within about 0.3 units of the perch still allows the approach. */
 bool __fastcall actor_can_approach_perch_directly(long actor_index, s_reference reference);
 
 #endif

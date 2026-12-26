@@ -114,8 +114,9 @@ public:
 	static void *operator new(unsigned int size) REFERENCED_ALLOCATION_BODY(tag) \
 	REFERENCED_SIZED_DELETE(tag)
 
-/* If construction fails, the shared release function for this tag returns the block.
-   Ordinary deletion uses the size stored in the object. */
+/* Defines allocation and deletion operators for objects with this allocation tag.
+   Ordinary deletion uses the size stored in the object.
+   If construction fails, the shared release function for this tag returns the block. */
 #define REFERENCED_NEW_WITH_RELEASE(tag, block_type, release_function) \
 	enum allocation_category { block_category = tag }; \
 	static void *operator new(unsigned int size, allocation_category category = block_category) \

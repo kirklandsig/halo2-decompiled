@@ -5,6 +5,7 @@
    frame for blending toward the next key. Whole-frame rotation samples need a key at or beyond the
    requested frame. The other samplers hold the last key when there is no next key.
    The rotation weights are distances in frames. Normalizing the quaternion removes their common scale.
+   Start with animation_codec_byte_keyframe_translation_sample to follow the search and the blend.
    The byte decoders for positions between frames are in src/animation_channel_decoders.cpp. */
 
 #include "base_definitions.h"
@@ -28,8 +29,9 @@ char __stdcall animation_codec_noop(
 typedef char (__stdcall *t_animation_codec_callback)(long, long, long, long);
 t_animation_codec_callback g_codec_noop = animation_codec_noop;
 
-/* Byte keyframe codecs: the rotation of the node at a whole frame, blended between the keys around it. Past
-   the last key it would read on without a check, so the run must have a key at or after the frame. */
+/* Samples the node's rotation at a whole frame using byte frame numbers.
+   Blends the keys on either side unless the frame matches a key. The run must have a key
+   at or after the requested frame because the decoder reads the next key without an end check. */
 // @retail 0x28cdb0
 void animation_codec_byte_keyframe_rotation_sample()
 {
@@ -75,8 +77,8 @@ void animation_codec_byte_keyframe_rotation_sample()
 	}
 }
 
-/* Byte keyframe codecs: the translation of the node at a whole frame, blended between the keys around it. The
-   last key holds for all frames after it. */
+/* Samples the node's translation at a whole frame using byte frame numbers.
+   Blends the keys on either side. The last key holds for all frames after it. */
 // @retail 0x28cf40
 void animation_codec_byte_keyframe_translation_sample()
 {
@@ -176,8 +178,8 @@ void animation_codec_byte_keyframe_scale_sample()
 }
 #pragma optimize("", on)
 
-/* Word keyframe codecs: the rotation of the node at a position between two frames, blended between the keys
-   around it. The last key holds for all frames after it. */
+/* Interpolates the node's rotation at a fractional frame using word frame numbers.
+   Blends the keys on either side. The last key holds for all frames after it. */
 // @retail 0x28d180
 void animation_codec_word_keyframe_rotation_interpolate()
 {
@@ -221,8 +223,8 @@ void animation_codec_word_keyframe_rotation_interpolate()
 	}
 }
 
-/* Word keyframe codecs: the translation of the node at a position between two frames, blended between the
-   keys around it. */
+/* Interpolates the node's translation at a fractional frame using word frame numbers.
+   Blends the keys on either side. */
 // @retail 0x28d320
 void animation_codec_word_keyframe_translation_interpolate()
 {
@@ -269,8 +271,8 @@ void animation_codec_word_keyframe_translation_interpolate()
 	}
 }
 
-/* Word keyframe codecs: the scale of the node at a position between two frames, blended between the keys
-   around it. */
+/* Interpolates the node's scale at a fractional frame using word frame numbers.
+   Blends the keys on either side. */
 // @retail 0x28d470
 void animation_codec_word_keyframe_scale_interpolate()
 {
@@ -314,8 +316,8 @@ void animation_codec_word_keyframe_scale_interpolate()
 	}
 }
 
-/* Word keyframe codecs: the rotation of the node at a whole frame. Like the byte form it needs a key at or
-   after the frame. */
+/* Samples the node's rotation at a whole frame using word frame numbers.
+   Like the byte decoder, it needs a key at or after the requested frame. */
 // @retail 0x28d560
 void animation_codec_word_keyframe_rotation_sample()
 {
@@ -360,7 +362,8 @@ void animation_codec_word_keyframe_rotation_sample()
 	}
 }
 
-/* Word keyframe codecs: the translation of the node at a whole frame, blended between the keys around it. */
+/* Samples the node's translation at a whole frame using word frame numbers.
+   Blends the keys on either side. */
 // @retail 0x28d6f0
 void animation_codec_word_keyframe_translation_sample()
 {

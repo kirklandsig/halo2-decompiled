@@ -15,7 +15,8 @@ void c_havok_default_collision_filter::accept_collection_ray(bool *result, long 
 	*result = true;
 }
 
-// Ray tests against whole objects use the same answer as body pairs.
+// Accept every body pair by writing true to result.
+// Ray tests against whole objects call this method for the same answer.
 // @retail 0x30d220
 void c_havok_default_collision_filter::accept_body_pair(bool *result, long first_body, long second_body)
 {

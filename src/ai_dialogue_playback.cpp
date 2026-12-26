@@ -41,15 +41,16 @@ struct s_ai_dialogue_globals
 CHECK_SIZE(s_vocalization_variant, 0x10);
 CHECK_SIZE(s_vocalization, 0x10);
 
-// Zero and NONE leave the previous choice in effect.
+// Replaces the playback label with the supplied label. Zero and NONE keep the previous choice.
 inline void override_playback_label(long *playback_label, long override_label)
 {
 	if (override_label != _string_id_none && override_label != NONE)
 		*playback_label = override_label;
 }
 
-// Requests playback of the named line in the voice of the actor's unit if the first matching variant has a sound.
-// Sets the script's wait or extends the actor's fire inhibition as needed to cover the duration rounded to ticks.
+// Returns true if it submits the named line for playback in the voice of the actor's unit.
+// The first matching voice must have a sound. The duration rounded to ticks sets the
+// script's wait or extends the actor's fire delay as needed.
 // A variant label takes precedence over the unit, line and global labels, in that order.
 // @retail 0x291ea0
 bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_index, real *duration_seconds)
@@ -139,8 +140,8 @@ bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_i
 	return result;
 }
 
-// Plays the first variant of the named line on an object regardless of voice.
-// Returns true if a variant was submitted. Playback can still fail and return zero seconds,
+// Returns true if it submits the first variant of the named line for playback on the object.
+// The voice does not matter. Playback can still fail and return zero seconds,
 // including when the sound index is NONE.
 // @retail 0x292080
 bool ai_dialogue_play_object_line(long object_index, long line_name, real *duration_seconds)

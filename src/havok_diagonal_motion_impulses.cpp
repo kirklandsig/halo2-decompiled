@@ -73,10 +73,11 @@ public:
 	s_havok_diagonal_solver_state *havok_diagonal_motion_write_solver_record(s_havok_motion_step const *step, __m128 const *gravity, s_havok_diagonal_solver_state *out);
 };
 
-// A point impulse changes linear velocity by the impulse times inverse mass.
-// The shuffles compute the angular impulse as arm cross impulse. The arm runs from the centre
-// of mass to the world point. Inverse inertia acts in body coordinates. The resulting change
-// in angular velocity returns to world coordinates.
+// Apply an impulse at a world point to change both linear and angular velocity.
+// The linear change is the impulse times inverse mass. The arm runs from the center of mass
+// to the point. The shuffles take the cross product of the arm and the impulse to get the
+// angular impulse. Inverse inertia acts in body coordinates. The resulting change in angular
+// velocity returns to world coordinates.
 // @retail 0x31ae70
 void c_havok_diagonal_body_dynamics::havok_diagonal_motion_apply_point_impulse(__m128 const *impulse, __m128 const *point)
 {
@@ -129,7 +130,8 @@ void c_havok_diagonal_body_dynamics::havok_diagonal_motion_apply_angular_impulse
 	angular_velocity.add(turn);
 }
 
-// Gravity and force change linear velocity. A nonzero fourth component marks pending torque.
+// Update linear and angular velocity for one step using force, gravity, torque and damping.
+// Clear the force and any torque applied. A nonzero fourth component marks pending torque.
 // Both damping factors stop at zero so damping cannot reverse the motion.
 // @retail 0x31b1c0
 void c_havok_diagonal_body_dynamics::havok_diagonal_motion_integrate_forces(s_havok_motion_step const *step, __m128 const *gravity)

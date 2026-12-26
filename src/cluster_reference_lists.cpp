@@ -70,7 +70,8 @@ void cluster_partition_update_payload(s_cluster_partition *partition, long refer
 	}
 }
 
-// Give each direction its own pool name for the game state allocator.
+// Creates and returns a pool of links for one direction of the partition.
+// The label format gives each direction its own pool name for the game state allocator.
 PRIVATE __forceinline s_record_pool *cluster_reference_pool_create(long payload_size, long maximum_count, char *label,
 	char const *label_format, char const *partition_name)
 {

@@ -7,7 +7,7 @@ struct s_game_options;
 
 /* Copies the options and seeds the shared random sequence. Validates or resets the variant in multiplayer
    and in any other game with a nonzero engine index.
-   Clears pending reverts, the finish countdown, focus and the ragdoll count. */
+   Cancels the revert and finish countdowns. Clears the focus and resets the ragdoll count. */
 void __fastcall game_options_apply(s_game_options const *options);
 
 /* Starts with a local campaign on Normal, no map or campaign selected, a fresh random ID and a fixed seed.

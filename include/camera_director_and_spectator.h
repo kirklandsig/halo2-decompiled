@@ -44,8 +44,9 @@ void __stdcall camera_director_on_update(void *state, void *input, s_observer_co
 
 /* Starts the spectator at the local camera and chooses its first target and its viewing angles. Requires a
    local index other than NONE and a loaded structure. The camera aims 27 to 63 degrees down from a distance
-   of 2 to 6 units. If suppress_auto_advance differs from NONE, neither the timeout nor a press of A leaves the
-   first target. Losing the target still starts a new search. */
+   of 2 to 6 units. If suppress_auto_advance differs from NONE, neither the timeout nor a press of A changes
+   the target until the next search. Losing the target starts a search. So does initialization if the watcher
+   has neither a current nor a previous unit. */
 void __fastcall camera_spectator_initialize(s_camera_spectator_state *spectator, long local_index,
 	long suppress_auto_advance);
 

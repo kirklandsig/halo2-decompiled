@@ -13,6 +13,7 @@ struct s_havok_transform
 	__m128 translation;
 };
 
+// Sets all four components of a Havok vector.
 // The separate stores match the original's code.
 static __forceinline void havok_vector4_set(__m128 *vector, real x, real y, real z, real w)
 {

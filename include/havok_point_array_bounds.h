@@ -6,7 +6,8 @@
 #include <xmmintrin.h>
 #include "havok_query_transform.h"
 
-/* Each point supplies three floats. Even at count zero the first point supplies both initial corners.
+/* Writes the lower and upper corners of the axis-aligned bounds.
+   Each point supplies three floats. Even at count zero the first point supplies both initial corners.
    Both corners have zero in w. */
 void __cdecl havok_compute_strided_point_bounds(
 	const void *points, long count, long stride, s_havok_bounds *output);

@@ -101,9 +101,10 @@ s_lighting_record *object_lighting_for_drawing(long object_index, real screen_si
 	return &g_object_lighting_uncached_record;
 }
 
-// Reuses the object's render state or takes a free one. If the cache is full, it takes the state whose object
-// was drawn the longest ago, counting negative ages as 1000 frames. A new state has default lighting and the
-// object's present permutations for each of the four views.
+// Returns the index of the object's render state or NONE if no slot is available.
+// Reuses the object's slot if it still owns it. Otherwise takes a free slot or, if the cache is full,
+// the slot whose object was drawn the longest ago. Negative ages count as 1000 frames.
+// A new state has default lighting and the object's present permutations for each of the four views.
 // @retail 0x3ddd0
 long __stdcall object_cached_state_acquire(long object_index)
 {

@@ -1,4 +1,7 @@
-/* What a biped or creature remembers about its footing and what physics reads and writes each tick. */
+/* Defines the physics state and the requests and results for each tick of a biped or creature.
+   Start with s_character_motion_header for the state kept between ticks.
+   Follow s_biped_physics_input to s_biped_physics_result for ground contact.
+   Follow s_biped_movement_input to s_biped_physics_move for motion. */
 
 #ifndef CHARACTER_PHYSICS_RECORDS_H
 #define CHARACTER_PHYSICS_RECORDS_H
@@ -90,8 +93,8 @@ CHECK_OFFSET(s_character_physics_contact_input, is_valid, 0x14);
 CHECK_OFFSET(s_character_physics_contact_input, facing_point, 0x28);
 CHECK_OFFSET(s_character_physics_contact_input, control_point, 0x34);
 
-/* Walkers add the previous support component or NONE. For ragdolls, dead records whether
-   the ragdoll is active or frozen. Animation tracking adds the main body's world position. */
+/* Walkers add the previous support component or NONE. The ragdoll flag is true for both
+   active and frozen ragdolls. Animation tracking adds the main body's world position. */
 struct s_biped_physics_input : s_character_physics_contact_input
 {
 	long support_component_index;

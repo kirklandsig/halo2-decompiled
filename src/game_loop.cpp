@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // Runs the simulation ticks of a frame and updates the world in each running tick. Start at game_loop_run_ticks.
-// Also checks game options, counts down to a revert or the end of the game, limits ragdolls and keeps track
-// of the map's visible and active clusters.
+// game_loop_frame_update handles effects, looping sounds and graphics changes after the ticks.
+// This file also checks game options, counts down to a revert or the end of the game, limits ragdolls,
+// tracks visible and active parts of the map and wakes the script named in the launch file.
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -162,6 +163,7 @@ void game_finish_countdown_update();
 
 static __forceinline void game_loop_tick_update(s_simulation_block_data *block)
 {
+	// Run the game subsystems for one running tick. The caller handles the simulation update and the clock.
 	// Apply player input before AI and scripts decide what to do.
 	players_update_spawns_and_actions((byte const *)block);
 	game_random_seed_stir((s_game_input_view const *)block);
@@ -269,7 +271,9 @@ bool game_decides_own_outcomes()
 	return !game_is_distributed_client();
 }
 
-// A surviving teammate can allow a dead player to return instead of reverting the game.
+// Returns true if the rules allow a dead player to return to a surviving teammate.
+// Legendary difficulty and the modifier that disables cooperative respawns prevent this in the campaign.
+// Outside the campaign the result is true.
 // @retail 0x1388a0
 bool game_allows_cooperative_respawn()
 {
@@ -335,7 +339,8 @@ void game_finish_countdown_update()
 	}
 }
 
-// The campaign reverts when everyone dies. Without cooperative respawns, one death is enough.
+// Updates the campaign's revert countdown and requests a revert when it reaches zero.
+// The countdown runs while everyone is dead. In co-op without respawns, one death is enough.
 // Distributed clients leave the countdown to the host.
 // @retail 0x138e40
 void game_revert_countdown_update()
@@ -368,7 +373,9 @@ void game_revert_countdown_update()
 	}
 }
 
-// A script can keep the area around a scenario camera point active even without players nearby.
+// Sets the scripted focus to the cluster containing the scenario camera point.
+// This keeps the area visible from that cluster active even without players nearby.
+// NONE or a point outside all clusters clears the focus.
 // @retail 0x138a40
 void game_focus_point_set(short point_index)
 {
@@ -418,8 +425,9 @@ short game_focus_cluster_get()
 	return result;
 }
 
-// Each player with input advances the campaign seed by four to ten draws.
-// Pitch contributes zero, one or two draws. Yaw adds four or eight.
+// Advances the running campaign's random seed using each player's facing angles.
+// Each player with input accounts for four to ten calls to the random number generator.
+// Pitch contributes zero, one or two calls. Yaw adds four or eight.
 // @retail 0x138db0
 void game_random_seed_stir(s_game_input_view const *input)
 {

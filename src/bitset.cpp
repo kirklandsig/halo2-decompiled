@@ -65,7 +65,9 @@ static dword bit_mask_for_count(long bit_count)
 	return mask;
 }
 
-/* Counts the set bits in a 32-bit word by summing bit pairs, nibbles, bytes and halfwords. */
+/* Counts the set bits in a 32-bit word by summing bit pairs, groups of four bits, bytes and halfwords.
+   Each mask keeps the low half of every group. The shift brings the high half down beside its
+   partner in the sum. Each group has room for its own count without carrying into the next group. */
 static dword popcount32(dword value)
 {
 	value = ((value >> 1) & 0x55555555) + (value & 0x55555555);

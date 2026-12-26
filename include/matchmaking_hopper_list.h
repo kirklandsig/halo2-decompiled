@@ -105,9 +105,11 @@ long __fastcall matchmaking_hopper_get_required_level(long index);
 /* True when the menu lists the hopper even below the required access level. An invalid hopper returns false. */
 bool __fastcall matchmaking_hopper_is_always_listed(long index);
 
-/* Reads the maps and variants of one hopper from disk, because only the hopper rules and text stay in memory.
-   The slot must be from 0 to 15. Returns false if the list is unavailable, the hopper is invalid or the file
-   cannot be opened, positioned or read. */
+/* Reads one hopper's maps and variants from disk and returns true if the read succeeds and the build
+   accepts the map count. Only the hopper rules and text stay in memory. The slot must be from 0 to 15.
+   Returns false if the list is unavailable, the hopper is invalid or the file cannot be opened,
+   positioned or read. The whole-game build also rejects counts above k_hopper_map_limit.
+   The original accepts any count. */
 bool __fastcall matchmaking_hopper_read_map_block(long index, s_matchmaking_hopper_map_block *block);
 
 /* Copy the name or the description of a hopper in the current language. The UTF-16 buffers hold 16 and 128 code

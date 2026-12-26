@@ -63,7 +63,7 @@ void __fastcall character_physics_set_lunge_target(
 
 /* Fills in the request for character_physics_update_contacts: support history, movement settings and controls.
    Clears valid for the caller to set.
-   settings_address points to the movement settings. facing_point and control_point carry vectors. */
+   settings_address points to the movement settings. The facing and control vectors use point3f storage. */
 void __fastcall character_physics_initialize_contact_input(
 	s_character_physics_contact_input *contact_input, s_character_motion_header *physics_state,
 	long settings_address, long component_index, long platform_index, bool at_rest, bool is_airborne,

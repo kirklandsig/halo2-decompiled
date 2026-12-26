@@ -6,7 +6,7 @@
 struct box2f;
 struct point2f;
 
-/* The result includes the original box as well as the supplied points. */
+/* Expands bounds in place to include all the supplied points while keeping the original box inside. */
 void __fastcall box2f_include_points(box2f *bounds, point2f const *points, long count);
 
 #endif

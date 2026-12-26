@@ -1,9 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* The rules by which an actor chooses among firing positions. Start at firing_position_score_candidates
+/* Scores the firing positions an actor can choose. Start at firing_position_score_candidates
    and firing_position_finalize_candidate near the end. Each table selects rules by search type.
    The first scores or flags candidates before sorting. The second uses the visibility rating and tests
    flight access one candidate at a time in rank order. With no candidate, its rules tell the search whether
-   it can stop early and how many points a candidate can still earn. */
+   it can stop early and how many points a candidate can still earn.
+   firing_position_hash_owner_key and firing_position_is_same_key serve the separate table
+   that records which actor owns each position. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -786,6 +788,7 @@ void __stdcall firing_position_score_search_area(
 	}
 }
 
+// Returns the dot product of two vectors.
 // Written this way to match the original's code: in double precision and in this order.
 PRIVATE __forceinline double vector3d_dot_product_double(vector3f const *first, vector3f const *second)
 {
@@ -1010,9 +1013,11 @@ void __stdcall firing_position_score_threat_clearance(
 	}
 }
 
-/* Uses the actor's weapon settings or, in a vehicle without those settings, the rider weapon with the
+/* Rewards positions within weapon range, on the target's path node and clear of lines to avoid.
+   Uses the actor's weapon settings or, in a vehicle without those settings, the rider weapon with the
    shortest maximum firing range. Awards 10 through 80 percent of that range and less beyond it, plus
-   up to 10 for being at least 2 units inside the preferred range. */
+   up to 10 for being at least 2 units inside the preferred range.
+   Matching path nodes earn 20, even when both are NONE. Clearance can earn another 6. */
 // @retail 0x25eea0
 void __stdcall firing_position_score_weapon_range(
 	long actor_index,
@@ -1404,14 +1409,17 @@ void __stdcall firing_position_score_squad_spacing(
 }
 #pragma inline_depth(255)
 
-// Unlike actor_get, this lookup is forced inline for the flight access test.
+// Gets the actor record for the flight access test.
+// Unlike actor_get, this lookup is forced inline.
 PRIVATE __forceinline s_actor_view *firing_position_get_actor(long actor_index)
 {
 	return (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 }
 
-// For actors that fly there, gives 15 when they can fly straight to the position or to a cached flight point
-// in a group linked to its area, else flags it.
+// Scores flight access and returns true if the candidate remains valid.
+// When the actor must fly there, a clear flight to the position or to a cached flight point
+// in a group linked to its area earns 15 points. Otherwise the rule flags the position.
+// With no candidate, adds 15 to the remaining possible bonus if flight may apply and returns true.
 // @retail 0x25fb60
 bool __stdcall firing_position_score_access(
 	long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position)
@@ -1451,9 +1459,11 @@ bool __stdcall firing_position_score_access(
 	return result;
 }
 
-// Unless following a leader, the search favors points outside clear view or at least 6 units away by
-// path. They earn 30 points plus 15 if visible points are allowed. If visible points are forbidden,
-// clear points closer than 6 units are flagged. Even followers cannot stop the search early.
+// Scores how well a search point is hidden from the actor and returns true if it remains valid.
+// Followers skip the scoring. Otherwise points outside clear view or at least 6 units away by
+// path earn 30 points plus 15 if visible points are allowed. If visible points are forbidden,
+// clear points closer than 6 units are flagged.
+// With no candidate, returns false to prevent an early stop, even for followers.
 // @retail 0x25fc30
 bool __stdcall firing_position_score_search_visibility(
 	long unused,
@@ -1542,9 +1552,11 @@ use_full:
 	return result;
 }
 
-// Scores how well the position is hidden from the threat, most for a line that is blocked close to the
-// position. Off a perch, clear views are flagged. Partial views are flagged unless the position
-// has the cover flag, even if the earlier corner test found no usable corner.
+// Scores concealment from the threat and returns true if the position remains valid.
+// A line blocked close to the position earns the most. Off a perch, clear views are flagged.
+// Partial views off a perch are flagged unless the position has the cover flag, even if the
+// earlier corner test found no usable corner.
+// With no candidate, allows an early stop and counts up to 15 more points if there is a target point.
 // @retail 0x25fd50
 bool __stdcall firing_position_score_concealment(
 	long unused,
@@ -1623,7 +1635,9 @@ bool __stdcall firing_position_score_concealment(
 	return position->is_valid;
 }
 
+// Scores the view when repositioning and returns true if the position remains valid.
 // Gives 10 for a clear view and 2 for a partial or general blocked view, including invisible clusters.
+// With no candidate, allows an early stop and counts up to 10 more points if there is a target point.
 // @retail 0x25fe50
 bool __stdcall firing_position_score_reposition_visibility(
 	long unused,
@@ -1667,8 +1681,10 @@ bool __stdcall firing_position_score_reposition_visibility(
 	return position->is_valid;
 }
 
-// Gives 20 for a clear view of the place to inspect and 10 for a partial one. A position without a view is
-// flagged unless it is at least 7.5 units nearer to the place than the actor is now.
+// Scores the view of the place to inspect and returns true if the position remains valid.
+// Gives 20 for a clear view and 10 for a partial one. A position without a view is flagged
+// unless it is at least 7.5 units nearer to the place than the actor is now.
+// With no candidate, allows an early stop and counts up to 20 more points if there is a target point.
 // @retail 0x25fee0
 bool __stdcall firing_position_score_inspection_visibility(
 	long unused,
@@ -1722,8 +1738,10 @@ bool __stdcall firing_position_score_inspection_visibility(
 	return position->is_valid;
 }
 
-// Gives 15 for a clear view of the target and 5 for a partial one, and flags positions without a view. When
-// the search allows blocked views it gives only 6 and 2.5 and flags none.
+// Scores the view of the target and returns true if the position remains valid.
+// Gives 15 for a clear view and 5 for a partial one, and flags positions without a view.
+// When the search allows blocked views it gives only 6 and 2.5 and flags none.
+// With no candidate, allows an early stop and counts the clear-view bonus if there is a target point.
 // @retail 0x25ff90
 bool __stdcall firing_position_score_combat_visibility(
 	long unused,
@@ -1789,7 +1807,8 @@ void firing_position_score_candidates(
 	}
 }
 
-// Applies the second table to one candidate until a rule rejects it.
+// Applies the second table to one candidate and returns true if every applicable rule accepts it.
+// Stops at the first rejection.
 // @retail 0x2600a0
 bool firing_position_finalize_candidate(
 	long actor_index,

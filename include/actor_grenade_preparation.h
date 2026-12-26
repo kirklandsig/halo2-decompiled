@@ -7,18 +7,21 @@
 struct s_path_node_position;
 union point3f;
 
-/* Find a clear low arc from the actor's head. Test the first 90 percent of flight time.
+/* Return true if the actor finds a clear low arc from its head and saves the throw.
+   Test the first 90 percent of flight time.
    Obstacle traces ignore target_vehicle_index, or all vehicles if the thrower is riding.
    A separate test checks each segment for friendly bipeds.
-   On success save the throw and return true. With tracks_target the actor can aim again
-   at the tracked object before release. Failure leaves the plan unchanged. */
+   With tracks_target the actor can aim again at the tracked object before release.
+   Failure leaves the plan unchanged. */
 bool __stdcall actor_prepare_grenade_throw(
 	s_path_node_position const *target_point, long actor_index, long prop_ref_index, long target_vehicle_index,
 	bool tracks_target);
 
-/* Returns true for a nonhostile clump member, including the thrower, inside the larger radius. Any player
-   unit in that radius also counts if the actor is friendly to the player team. If supplied, enemy_count
-   receives the number of hostile clump members inside enemy_radius, even when a friend was found. */
+/* Return true if a member of a nonhostile clump, including the thrower, is inside the larger radius.
+   A clump is a group of nearby actors on the same team.
+   Any player unit in that radius also counts if the actor is friendly to the player team.
+   If supplied, enemy_count receives the number of hostile clump members inside enemy_radius,
+   even when a friend was found. */
 bool __fastcall actor_has_friend_near_point(
 	long actor_index, point3f const *point, real enemy_radius, real friend_radius, short *enemy_count);
 
@@ -30,8 +33,9 @@ bool __fastcall actor_has_friend_near_point(
 bool __fastcall actor_plan_grenade_throw(
 	long actor_index, s_path_node_position const *target_point, long prop_ref_index, bool tracks_target);
 
-/* Tries the saved throw again. Returns false without trying if an animation blocks a new action or the unit
-   has recent body damage. */
+/* Return true if the actor can plan the saved throw again and renew its one-second attempt timer.
+   Return false without replanning if an animation blocks a new action or the unit's recorded
+   recent body damage is nonzero. */
 bool __fastcall actor_refresh_grenade_throw(long actor_index);
 
 #endif

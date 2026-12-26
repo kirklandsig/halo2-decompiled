@@ -32,7 +32,8 @@ enum
 
 s_collision_surface_list *g_structure_collision_bsp;
 
-/* the bits of the structure (NONE) or of an instance, in the loaded structure bsp */
+/* Returns a pointer to the intact bits in the loaded structure BSP. NONE selects the structure's own bits.
+   An instance index selects that instance's byte. */
 static inline byte *bsp_bit_vector(long instance_index)
 {
 	if (instance_index == NONE)
@@ -216,6 +217,8 @@ long breakable_surface_get_group_entity(long breakable_index, long instance_inde
 
 s_breakable_surface_slot_tables g_breakable_surface_slot_tables;
 
+// Returns the identifier of the group that holds this surface, or NONE if the group has no identifier.
+// As in breakable_surface_get_group_entity, an unmapped surface selects group 7.
 // With /Ob1 the group builder needs its own inline version of the entity lookup.
 PRIVATE inline long slot_identifier(long breakable_index, long instance_index)
 {

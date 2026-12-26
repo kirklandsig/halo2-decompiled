@@ -4,7 +4,7 @@
 #ifndef COLLISION_DAMAGE_ELIGIBILITY_H
 #define COLLISION_DAMAGE_ELIGIBILITY_H
 
-/* Tests the object receiving the damage. Returns false only for a lunging biped. */
+/* Returns true if the object can receive collision damage. Only a lunging biped returns false. */
 long __fastcall collision_damage_object_is_eligible(long object_index);
 
 /* Allows damage between two objects unless one of them is a biped in a melee lunge. */

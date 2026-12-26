@@ -337,9 +337,9 @@ quaternionf *quaternion_from_matrix3x3(
 	return out;
 }
 
-// Places a frame with unit scale at a position. Forward and up are perpendicular unit vectors, and their cross
-// product gives left. The position is cleared before the copy to match the original's code, here and in the next
-// function.
+// Places a frame with unit scale at a position. The caller supplies perpendicular unit vectors.
+// Up crossed with forward gives left. The position is cleared before the copy to match the original's
+// code, here and in the next function.
 // @retail 0x1420f0
 void matrix4x3_from_position_and_axes(
 	transform4x3f *out,
@@ -396,7 +396,9 @@ void __stdcall matrix4x3_from_orientation(
 	{
 		mov eax, orientation
 		mov ecx, out
-		/* Load the quaternion and compute its squared length. */
+		/* Load the quaternion in i, j, k, w order and compute its squared length.
+		   A shuffle control of 0 copies the lowest component into all four slots.
+		   A control of 0x55 copies the second component into all four slots. */
 		movlps xmm0, qword ptr [eax]
 		movhps xmm0, qword ptr [eax + 8]
 		movaps xmm7, xmm0
@@ -443,7 +445,9 @@ void __stdcall matrix4x3_from_orientation(
 		mulps xmm6, xmm7
 		movhlps xmm7, xmm7
 		mulss xmm7, dword ptr [eax + 8]
-		/* Combine off-diagonal products with the sign mask and store them. */
+		/* Combine the off-diagonal products. From low to high, 0x99 selects xy, xz, xy, xz
+		   and 0x66 selects wz, wy, wz, wy. The mask negates the first and last slots
+		   of the second group. The sums are xy - wz, xz + wy, xy + wz and xz - wy. */
 		movaps xmm0, xmm4
 		shufps xmm0, xmm0, 0x99
 		movaps xmm1, xmm5
@@ -473,7 +477,8 @@ void __stdcall matrix4x3_from_orientation(
 		addss xmm2, xmm5
 		movss dword ptr [ecx + 0x18], xmm2
 	done:
-		/* Copy scale and position from the orientation into the transform. */
+		/* Copy the scale from offset 0x1c in the orientation to offset 0 in the transform.
+		   The three position coordinates start at 0x10 in the orientation and 0x28 in the transform. */
 		movss xmm0, dword ptr [eax + 0x1c]
 		movss dword ptr [ecx], xmm0
 		movlps xmm0, qword ptr [eax + 0x10]
@@ -661,7 +666,8 @@ vector3f *matrix4x3_unapply_vector(
 inline bool vector3f_is_unit_length(vector3f const *vector);
 __declspec(noinline) bool real_is_nearly_equal(real first, real second);
 
-// The dot products use temporary variables and sum in x, z, y or x, y, z order to match the original's code.
+// Compute the dot product of two axes for the perpendicularity test.
+// These helpers use temporary variables and sum in x, z, y or x, y, z order to match the original's code.
 static __forceinline real basis_dot_xzy_vertical(vector3f const *first, vector3f const *second)
 {
 	real result = first->i * second->i;

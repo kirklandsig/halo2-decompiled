@@ -6,7 +6,8 @@
 #include "actor_unit_availability.h"
 #include "unit_animation_control.h"
 
-/* An actor without a unit has no animation blocking new actions. */
+/* Return true if the unit's current animation blocks a new action.
+   Return false if the actor has no unit. */
 // @retail 0x1f50e0
 bool actor_has_uninterruptible_animation(long actor_index)
 {

@@ -3,7 +3,8 @@
 // The callback table precedes the parent in the record and follows it in the descriptor.
 #include "havok_type_descriptor.h"
 
-// The descriptor shares the lists from the record and looks up inherited entries through the parent.
+// Builds a type descriptor from the settings record. The descriptor shares the record's lists
+// and looks up inherited entries through the parent.
 // @retail 0x2d96c0
 c_havok_type_descriptor::c_havok_type_descriptor(s_havok_type_descriptor_settings const &values)
 {

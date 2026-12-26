@@ -56,7 +56,8 @@ CHECK_OFFSET(s_object_definition, widgets, 0x9c);
 
 #define WIDGET_GET(index) TABLE_ENTRY(s_widget, g_object_widgets->data, ((index) & 0xffff))
 
-// Cloth needs neither a catch-up step nor a direct draw call.
+// Does nothing when the widget system asks cloth to catch up or draw directly.
+// Cloth needs neither operation.
 static void __stdcall widget_null_callback(long, long)
 {
 }
@@ -311,9 +312,9 @@ void object_widget_delete(long object_index, long handle)
 	}
 }
 
-// Fills a surface's sort record with the shader variant and shader data for one material pass and stage.
+// Fills the surface's sort record and returns true if the material pass has a shader variant for this stage.
 // Uses the object lightmap variant and, for an object shadow in the small shadow map, the single-object
-// shadow-caster variant. Other stages keep the material's choice, with NONE skipping the stage.
+// shadow-caster variant. Other stages keep the material's choice. NONE skips the stage and returns false.
 // @retail 0xd4bc0
 bool __stdcall render_queue_fill_surface_record(long tag, long context, long detail_pass, long stage,
 	long stage_entry_index, long handle, void *record)

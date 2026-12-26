@@ -7,6 +7,7 @@
 
 #define k_contact_removed_payload_pointers_offset 4
 
+// Initializes the factory for managers that only report contacts.
 // The factory starts with one reference and saves the world for the managers it creates.
 // @retail 0x318b90
 c_havok_simple_contact_factory::c_havok_simple_contact_factory(void *owner)

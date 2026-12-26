@@ -86,7 +86,8 @@ s_reference actor_adopt_firing_position(long actor_index, s_reference reference,
 }
 
 // Records a firing position in the actor's history of four. A new position replaces the oldest entry.
-// A repeat keeps its place and can only lose its mark.
+// actor_adopt_firing_position marks the old position when the actor changes claims.
+// A repeat keeps its place and can only lose its mark. The history test counts both kinds of entry.
 // @retail 0x262800
 void actor_remember_firing_position(long actor_index, s_reference reference, bool is_marked)
 {
@@ -239,8 +240,9 @@ PRIVATE inline void reference_table_replace(hash_table *table, void *key, void c
 		memcpy(node->data, owner_index, table->data_size);
 }
 
-// The barrier keeps the order of a store and a load in actor_claim_firing_position. Written this way to match
-// the original's code.
+// Keeps the previous owner's claim clear before actor_claim_firing_position looks up the table
+// entry to replace its owner. The barrier preserves the order of a store and a load.
+// Written this way to match the original's code.
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 

@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Choosing the best of the firing positions that a search has listed for an actor, by the paths to them, the
-   scoring rules of firing_position_scoring.cpp and the view from them. */
+/* Chooses a firing position from the candidates listed for an actor.
+   Start with firing_position_select_best_candidate. It measures routes, ranks candidates
+   with the rules in firing_position_scoring.cpp and tests visibility in rank order.
+   With nothing in range it can try one random candidate instead. */
 
 #include "base_definitions.h"
 #include "globals.h"

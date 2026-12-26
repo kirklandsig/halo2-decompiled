@@ -25,6 +25,7 @@ struct hash_node
 CHECK_OFFSET(hash_node, data, 0xc);
 
 typedef dword (__stdcall *hash_table_hash_proc)(const void *key);
+/* Returns true when the two keys are equal. */
 typedef bool (__stdcall *hash_table_compare_proc)(const void *key_a, const void *key_b);
 
 /* The allocator reserves maximum_count nodes. Each bucket heads a chain of entries.

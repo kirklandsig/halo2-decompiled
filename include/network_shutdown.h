@@ -9,7 +9,8 @@ class c_session_message_dispatcher;
 extern c_network_message_type_table *g_network_message_registry;
 extern c_session_message_dispatcher *g_session_message_dispatcher;
 
-/* Do nothing unless the network is running. Disconnect the dispatcher and gateway before closing the link. */
+/* Stop the network subsystems. Disconnect the dispatcher and gateway before closing the link.
+   Do nothing unless the network is running. */
 void network_shut_down_subsystems(void);
 
 #endif

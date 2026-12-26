@@ -137,18 +137,20 @@ CHECK_OFFSET(s_session_description, optional_data_present, 0x704);
 CHECK_OFFSET(s_session_description, optional_data, 0x705);
 CHECK_OFFSET(s_session_description, teams_byte, 0xb0);
 
-/* Check settings and roster size. Each slot count has its own limit, with no check on their sum. */
+/* Return true if the settings, slot counts, roster size and team mask are in range.
+   Each slot count has its own limit, with no check on their sum. */
 bool session_description_valid(const s_session_description *description);
 
 /* Pack the browser listing for a search or probe reply. */
 void __stdcall session_description_encode(s_bitstream *stream, void *session);
 
-/* Unpack a listing. The second player count must cover the first. Only scores in both team masks
-   are stored. Reject bad counts, stream overflow or invalid settings, but ignore appearance errors. */
+/* Unpack a listing and return true if the counts and settings are valid and the stream does not overflow.
+   The second player count must cover the first. Only scores in both team masks are stored.
+   Ignore appearance errors. */
 bool __stdcall session_description_decode(s_bitstream *stream, void *session);
 
-/* Unpacks a listing from a probe reply of at most size bytes. The listing can end before the buffer does.
-   A missing or empty buffer returns false. */
+/* Unpack a probe reply and return true if a valid listing fits in size bytes.
+   The listing can end before the buffer does. A missing or empty buffer returns false. */
 bool session_description_decode_buffer(long size, const byte *data, void *description);
 
 #endif

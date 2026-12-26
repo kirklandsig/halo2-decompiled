@@ -1,4 +1,5 @@
-/* MOPP overlap queries can search the first body's tree by reversing the pair. */
+/* MOPP overlap queries can search the first body's tree by reversing the pair.
+   A MOPP stores a collision tree as a sequence of commands. */
 
 #ifndef HAVOK_MOPP_SWAPPED_OVERLAP_H
 #define HAVOK_MOPP_SWAPPED_OVERLAP_H

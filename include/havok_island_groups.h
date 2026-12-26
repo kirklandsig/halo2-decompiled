@@ -58,13 +58,16 @@ public:
 	/* Point each nonroot body and each pair directly at its final root. Roots keep their negative sizes. */
 	void compress_paths();
 
-	/* Start with body_count separate bodies. Each pair contains two long indices in the range [0, body_count). */
+	/* Group the body_count bodies by their direct and indirect links.
+	   Start with each body in its own group.
+	   Each pair contains two long indices in the range [0, body_count). */
 	void havok_island_group_linked_bodies(s_havok_growable_array const *pairs, long body_count);
 
 	/* Append groups in root order, then clear both work arrays without releasing their storage. */
 	void havok_island_export_groups(s_havok_island_split_groups *groups);
 
-	/* For a nonempty island, test whether the group rooted at body zero contains every body. */
+	/* Return true if the group rooted at body zero contains every body.
+	   The island must contain at least one body. */
 	bool single_group() const
 	{
 		return ((long *)parents->data)[0] == -parents->size;

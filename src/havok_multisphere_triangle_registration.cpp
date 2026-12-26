@@ -25,7 +25,9 @@ enum
 	_agent_callback_linear_cast = 3
 };
 
-// The triangle-first order needs a reversed cast. The multisphere-first order uses the generic cast.
+// Register collision handlers for both orders of a multisphere and a triangle.
+// With the triangle first, the cast moves the spheres in the opposite direction.
+// With the multisphere first, the generic cast handles the pair.
 // @retail 0x2f8900
 void __cdecl havok_multisphere_triangle_agent_register(s_havok_collision_dispatcher *table)
 {

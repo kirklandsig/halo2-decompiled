@@ -16,17 +16,17 @@ extern char const *g_loading_awaited_map_name;  /* NULL outside a wait. */
 void __fastcall map_load_request_update(void);
 
 #if GAME_BUILD
-/* Advances the copy once per frame. In the main menu or before a scenario loads, finishing a piece of
-   map data can start the next piece in the same frame. */
+/* Advances the map copy for this frame. In the main menu or before a scenario loads, a second step can
+   start the next piece of map data in the same frame that the last one finishes. */
 void map_copy_advance_for_picture(void);
 #endif
 
 /* Returns true if no map is being copied or queued. A queued map keeps the copier busy even between transfers. */
 bool __fastcall map_copy_is_idle(void);
 
-/* Requests a copy of the map with the urgency of an e_map_request_mode. Background and soon requests return true
-   immediately, even if the copier refuses them. Other modes wait for the copy. Only _map_request_wait_required
-   returns false on failure. */
+/* Requests a map copy with the urgency of an e_map_request_mode and returns true unless a required copy
+   fails. Background and soon requests return true immediately, even if the copier refuses them. Other
+   modes wait for the copy. Only _map_request_wait_required returns false on failure. */
 bool __stdcall map_request_and_wait(char const *map_name, long mode);
 
 /* Returns an e_map_copy_state. Queued maps and copies in progress both count as pending. */

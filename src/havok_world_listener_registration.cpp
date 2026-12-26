@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The physics world registers listeners for island, contact and destruction events.
-// Its lock also determines when listeners hear about constraint removals.
+// It also enables the contact threshold, which can reject new contacts below a separation limit.
+// The world lock determines when listeners hear about constraint removals.
 #include "havok_boolean.h"
 #include "contact_threshold_listener.h"
 #include "havok_growable_array.h"
@@ -50,9 +51,10 @@ public:
 };
 #undef c_havok_constraint_removal_lock_view
 
-// Removes the constraint from its island or queues the removal and returns false if the world is locked.
-// Listeners run before the owning island removes the constraint and possibly destroys it.
-// The second body's island owns the constraint when the first body belongs to the fixed island.
+// Removes the constraint from its island and returns true. If the world is locked, it queues
+// the removal and returns false. Listeners run before the owning island removes the constraint
+// and possibly destroys it. The second body's island owns the constraint when the first body
+// belongs to the fixed island.
 // @retail 0x30ca30
 hkBool c_havok_world_constraint_removal_view::havok_world_remove_constraint(void *constraint)
 {

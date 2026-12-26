@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-// The physics shapes of individual surfaces, collision BSPs and the whole level, including geometry instances
-// and scenery. Box and sphere queries find nearby children by the keys explained in havok_bsp_surface_keys.cpp.
-// Start at c_havok_level_surface_collection::make_shape near the end.
+// Builds physics shapes for individual surfaces, collision BSPs and the whole level, including
+// geometry instances and scenery. Start at c_havok_level_surface_collection::make_shape near the end.
+// Box and sphere queries find nearby children by the keys explained in havok_bsp_surface_keys.cpp.
+// havok_surface_get_material_index finds the material of a surface.
+// The last section shares methods between shapes that store the needed fields in the same places.
 #include "structure_geometry.h"
 #include "collision_bsp_queries.h"
 #include "collision_model_shapes.h"
@@ -277,7 +279,7 @@ s_ray_test_hit c_vertex_shape::ray_test(const s_shape_ray *ray, s_shape_ray_resu
 	return found;
 }
 
-// Returns the bounds of the polygon after the transform. The expansion is not used.
+// Writes the bounds of the transformed polygon to output. The expansion is not used.
 // @retail 0x1eded0
 void c_vertex_shape::get_bounds(const void *matrix, real expansion, void *output)
 {
@@ -302,7 +304,7 @@ void c_vertex_shape::get_first_vertex(__m128 *out)
 	*out = vertices()[0];
 }
 
-// Returns the vertex that lies farthest along the direction.
+// Writes the vertex that lies farthest along the direction to out.
 // @retail 0x1ee350
 void c_vertex_shape::get_supporting_vertex(const __m128 *direction, __m128 *out)
 {
@@ -387,7 +389,7 @@ inline void havok_box_compute_bounds(__m128 const *matrix, __m128 const *extent,
 	havok_box_compute_bounds(matrix, extent, center, expansion, &output->lower);
 }
 
-// Returns the bounds of the collection's fixed box after the transform, grown by the expansion.
+// Writes the bounds of the collection's transformed box to output. The expansion grows the box.
 // @retail 0x1ef040
 void bounded_shape_collection::get_bounds(const __m128 *matrix, real expansion, s_havok_shape_collection_bounds *output) const
 {
@@ -807,7 +809,7 @@ void const *c_havok_level_surface_collection::make_shape(dword key, void *storag
 // From here on, functions use the code of another class, to match the original's code. The objects of both
 // classes have the same layout as far as that code reads them.
 
-// For a capsule this is its second end, which lies where a surface's shape has its first vertex.
+// Writes the capsule's second endpoint to out. It lies where a surface shape has its first vertex.
 void c_physics_capsule_shape::get_first_vertex(__m128 *out) const
 {
 	((c_vertex_shape *)this)->c_vertex_shape::get_first_vertex(out);

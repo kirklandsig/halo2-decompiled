@@ -12,9 +12,10 @@ struct s_object_link_iterator
 	long index;
 };
 
-/* Requires a live object index. Returns the first cluster of the topmost parent, or NONE if it has none.
-   Only that parent is registered, in the colliding or noncolliding partition. Continue with
-   object_cluster_walk_advance in object_transforms.h. */
+/* Starts a walk over the clusters of the object's topmost parent and returns the first cluster,
+   or NONE if there are none. The caller must supply a live object index. Only the topmost parent
+   is registered, in the colliding or noncolliding partition. Continue with object_cluster_walk_advance
+   in object_transforms.h. */
 short __fastcall object_cluster_walk_begin(long object_index, s_object_link_iterator *iterator);
 
 #endif

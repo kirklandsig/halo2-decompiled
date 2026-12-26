@@ -90,7 +90,9 @@ public:
 	long pending_live_controller_index;
 };
 
-/* With no players signed in, the window manager shows this notice once before Press Start if online play is required. */
+/* Queues the legal notice in the requested window and returns its screen.
+   The window manager shows it once before Press Start if online play is required
+   and no player is signed in. */
 // @retail 0x14741b
 c_ui_screen *__stdcall legalese_open(s_screen_parameters *parameters)
 {
@@ -169,7 +171,7 @@ c_main_menu_list::c_main_menu_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-/* The list shows Decline first and Accept second. */
+/* Sets the row's label to Decline for the first row or Accept for the second. */
 // @retail 0x230591
 void c_legalese_acceptance_list::bind_item_row(c_ui_widget *widget, long unused)
 {
@@ -210,7 +212,9 @@ void c_legalese_acceptance_list::handle_item(s_controller_reference **controller
 	}
 }
 
-/* The continue event also accepts the notice, without going through the list. */
+/* Handles a legal notice event and returns true if the screen consumes it.
+   Continue accepts the notice without going through the list. The base screen
+   handles other events. */
 // @retail 0x2305f5
 bool c_legalese_screen::handle_event(s_widget_event *event)
 {
@@ -228,7 +232,7 @@ bool c_legalese_screen::handle_event(s_widget_event *event)
 	return event_consumed_flag;
 }
 
-/* The row's place in the list selects its text. */
+/* Sets the menu row's label according to its place in the list. */
 // @retail 0x2307c8
 void c_main_menu_list::bind_item_row(c_ui_widget *widget, long unused)
 {
@@ -476,7 +480,8 @@ void c_main_menu_screen::on_loaded()
 	g_window_manager.was_campaign_chosen = false;
 }
 
-/* Once a user signs in, the menu repeats the Xbox Live choice for the original controller.
+/* Updates the menu widgets, checks for a pending Xbox Live choice and reports content errors.
+   Once a user signs in, the menu repeats the choice for the original controller.
    A lost connection cancels the choice. Each pending content error appears only once. */
 // @retail 0x230ba6
 void c_main_menu_screen::update_tree()
@@ -511,13 +516,16 @@ void c_main_menu_screen::update_tree()
 	}
 }
 
-/* Pressing B or Back asks a signed-in player whether to sign out. */
+/* Handles a main menu event and returns true if the screen consumes it.
+   B or Back asks a signed-in player whether to sign out. The base screen
+   handles other events. */
 // @retail 0x230c2b
 bool c_main_menu_screen::handle_event(s_widget_event *event)
 {
 	long controller_index = event->controller_index;
 
-	// Both casts select the view of a controller's slot that has the sign-in choice (player_slot_sign_in.h).
+	// The slot already has a signed_in bit. The view in player_slot_sign_in.h also
+	// names the pending sign-in profile that opens the confirmation dialog.
 	if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[controller_index].signed_in) &&
 		event->type == _widget_event_button)
 	{

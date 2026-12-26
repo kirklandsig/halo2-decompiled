@@ -12,7 +12,8 @@ struct s_havok_world_vector
 	float z;
 	float w;
 
-	// The references to the second and fourth components match the original's store order.
+	// Sets x, y and z and clears w. The references to the second and fourth components
+	// match the original's store order.
 	void set(float x_value, float y_value, float z_value)
 	{
 		x = x_value;
@@ -45,7 +46,8 @@ struct s_havok_world_settings
 	char unknown18[8];
 	s_havok_world_vector bounds_minimum;
 	s_havok_world_vector bounds_maximum;
-	// The sweep reads an integer count. The float store of zero below matches the original's code.
+	// The sweep reads an integer count. The constructor in havok_world_defaults.cpp
+	// stores a floating-point zero here to match the original's code.
 	float grid_subdivision_count;
 	float solver_error_scale;
 	float solver_velocity_scale;

@@ -12,8 +12,9 @@
 
 #define k_pickup_clearance_radii 2.0f
 
-// Ends the pickup if the ally is missing or the driver loses pickup priority. Once the approach
-// starts, missing vehicle settings also end it. Within twice the clearance radius the driver
+// Decides whether to keep approaching the ally, abandon the pickup or switch to vehicle entry.
+// A missing ally or lost pickup priority ends the pickup. Once the approach starts,
+// missing vehicle settings also end it. Within twice the clearance radius the driver
 // requests a halt and passes its own vehicle to the next behavior without choosing a seat.
 // @retail 0x1bc850
 short __stdcall actor_behavior_vehicle_collect_evaluate(long actor_index, s_slot *slot, s_slot *next)

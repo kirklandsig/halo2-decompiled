@@ -8,7 +8,8 @@
 union point3f;
 struct s_actor_perception_origin;
 
-/* Try the gunner's weapon holder first, then the actor's own unit. Return NONE if neither has a weapon. */
+/* Return the object index of the actor's active weapon.
+   Try the gunner's weapon holder first, then the actor's own unit. Return NONE if neither has a weapon. */
 long __fastcall actor_find_active_weapon(long actor_index);
 
 /* Returns the offhand weapon or NONE if the actor has none. */
@@ -18,7 +19,8 @@ long __fastcall actor_unit_offhand_weapon(long actor_index);
    A gunner can use a weapon holder even without a unit of its own. */
 bool __fastcall actor_can_fire(long actor_index);
 
-/* For a living biped on foot, mode 0 uses its current eye position, 1 standing eyes at reference,
+/* Write the predicted point from which the object aims.
+   For a living biped on foot, mode 0 uses its current eye position, 1 standing eyes at reference,
    2 crouching eyes there and 3 three offsets from reference along forward, left and up.
    Mode 3 takes a vector3f and three reals. Other units shift their eyes, head or barrel to the
    predicted position. Other objects use their bounds center. */
@@ -53,9 +55,9 @@ void __fastcall actor_release_position_claims(long actor_index, bool dynamic_onl
    and gaze, then notifies the swarm and active behaviors. */
 void __fastcall actor_on_prop_removed(long actor_index, long prop_ref_index);
 
-/* When leaving a section of the level (structure BSP), clear the actor's location and path
-   and its props' locations. Mark searches for investigation points to restart and notify
-   running behaviors. */
+/* Clear the actor's location and path and its props' locations when leaving a section
+   of the level (structure BSP). Mark searches for investigation points to restart
+   and notify running behaviors. */
 void __fastcall actor_clear_bsp_locations(long actor_index);
 
 /* Move the actor to another squad, or to the unassigned list for NONE. An actor that cannot
@@ -77,8 +79,9 @@ void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty);
 long __stdcall actor_initialize_unit_controller(
 	long character_index, long squad_index, long unit_index, bool start_inactive);
 
-/* Create a controller as above, using swarm_index when unit_index is NONE.
-   Return the actor index or NONE. */
+/* Create a controller for the unit or, when unit_index is NONE, a leader for the swarm.
+   The unit follows the creation and placement rules above. A previous swarm leader
+   detaches and stays alive. Return the new actor index or NONE on failure. */
 long __stdcall actor_create_with_swarm_support(
 	long character_index, long squad_index, long unit_index, long swarm_index, bool start_inactive);
 

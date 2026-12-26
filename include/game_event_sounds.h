@@ -18,8 +18,9 @@ void __fastcall game_event_sounds_initialize(void);
 /* Lets the queue advance next tick if playback_index matches its first sound. */
 void __stdcall game_event_sound_on_stop(long object_index, long playback_index, long reason);
 
-/* Only the first entry counts down. Playback starts when the delay drops from zero to NONE. A later tick
-   removes the entry once playback stops or if the sound could not start. */
+/* Advances the first entry in the sound queue by one tick. Only that entry counts down.
+   The game tries to play its sound when the delay drops from zero to NONE.
+   A later tick removes the entry once playback stops or if the sound could not start. */
 void __fastcall game_event_sound_queue_update(void);
 
 #endif

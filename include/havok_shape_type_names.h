@@ -5,7 +5,8 @@
 #define HAVOK_SHAPE_TYPE_NAMES_H
 
 /* The dispatcher selects handlers by the two shape types. The dimension and ray queries visit the children
-   of collections, lists and triangle collections. */
+   of collections, lists and triangle collections. A MOPP stores a collision tree as a sequence of commands.
+   The dispatcher can use the general tree handlers for a MOPP. */
 enum e_havok_shape_type
 {
 	_havok_shape_type_all = -1,

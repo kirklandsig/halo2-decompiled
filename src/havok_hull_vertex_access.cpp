@@ -24,7 +24,8 @@ struct s_havok_first_shape_vertex
 	long w;
 };
 
-// Fetching vertex zero by index would put the bits of 0.5 in the fourth component.
+// Write the first hull vertex with zero in the fourth component.
+// Fetching vertex zero by index would put the bits of 0.5 in that component.
 // @retail 0x2fd230
 void c_havok_hull_first_vertex::get(s_havok_first_shape_vertex *out) const
 {

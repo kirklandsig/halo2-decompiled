@@ -16,7 +16,7 @@ public:
 	long tolerance; /* Float bits. */
 	long config; /* Address of the pair cast's tolerance and iteration settings. */
 	__m128 direction; /* Full displacement of the moving body. */
-	long minimum_approach; /* Float bits. */
+	long minimum_approach; /* Float bits. The cast rejects motion that closes the gap by this amount or less. */
 	float extra_tolerance; /* Length of the displacement. */
 
 	void set(__m128 const *displacement, long tolerance_bits);

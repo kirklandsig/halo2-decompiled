@@ -15,8 +15,9 @@ static inline void data_datum_iterator_set_current(s_data_datum_iterator *iterat
 	iterator->datum_index = (((s_record_pool_slot *)iterator->datum)->salt << k_record_pool_salt_shift) | index;
 }
 
-/* Searches the bitmap inline. Both steps return false at the end, set index to maximum_count,
-   set datum_index to NONE and clear the record pointer. */
+/* Advances to the next occupied record and returns true if it finds one. Searches the bitmap inline.
+   Both steps return false at the end, set index to maximum_count, set datum_index to NONE
+   and clear the record pointer. */
 static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -39,7 +40,8 @@ static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *itera
 	return datum != 0;
 }
 
-/* This version calls record_pool_get_next_used_index to search the bitmap. */
+/* Advances to the next occupied record and returns true if it finds one.
+   Calls record_pool_get_next_used_index to search the bitmap. */
 static inline bool data_datum_iterator_next_called(s_data_datum_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;

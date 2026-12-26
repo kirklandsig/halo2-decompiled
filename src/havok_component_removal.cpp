@@ -31,7 +31,7 @@ void __fastcall impact_delete(long impact_index);
 void havok_recover_pending_islands();
 void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 
-// The object that an index stands for, null when the index is NONE or no longer valid.
+// Returns the object for this index, or NULL if the index is NONE or no longer valid.
 PRIVATE __forceinline byte *havok_object_get_if_valid(long object_index)
 {
 	byte *object = NULL;

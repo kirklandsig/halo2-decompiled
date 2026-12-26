@@ -34,8 +34,8 @@ public:
 	virtual void flush_stream();
 	virtual void seek_supported(bool *result) { *result = true; }
 
-	/* Seek and tell require an attached file. Seek by a byte offset from the start, current position
-	   or end. Return zero on success and one on failure. */
+	/* Seek by a byte offset from the start, current position or end.
+	   Return zero on success and one on failure. Seek and tell require an attached file. */
 	virtual long seek(long offset, long origin);
 
 	/* Return the byte position or -1 on failure. */

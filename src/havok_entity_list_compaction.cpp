@@ -3,6 +3,7 @@
 // Compaction closes these gaps without changing the order of later callbacks.
 #include "havok_constraint_entities.h"
 
+// Removes null entries and keeps the remaining references in their original order.
 // Only entries after the first gap need to move.
 static __forceinline void havok_entity_compact_references(s_havok_entity_reference_list *list)
 {

@@ -106,9 +106,10 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 	return pixel;
 }
 
-// Fills in the vertices of a ribbon when it is drawn: two per point, newest first. Ignores vertex_buffer_bytes.
-// Returns false for an unknown ribbon mode, but the draw ignores the return value. The order of operations and
-// the vector for the two texture values match the original's code.
+// Builds a ribbon's vertices and returns true when it finishes the ribbon.
+// Writes two vertices per point, newest first. Ignores vertex_buffer_bytes.
+// Returns false for an unknown ribbon mode, but the draw ignores the return value.
+// The order of operations and the vector for the two texture values match the original's code.
 // @retail 0x42cf0
 bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buffer_bytes, s_ribbon_input *input)
 {
@@ -390,8 +391,8 @@ void contrail_queue_ribbon(s_contrail_datum *source, s_contrail_definition *defi
 	}
 }
 
-// Queues the ribbons of all contrails that have two or more points and a loaded texture. The mask has a bit for each
-// mode (e_contrail_mode) that is to be drawn.
+// Queues each ribbon that has at least two points and a loaded texture.
+// Bit n of mask selects ribbons whose e_contrail_mode is n.
 // @retail 0x42b20
 void __stdcall contrails_queue_all_ribbons(dword mask)
 {

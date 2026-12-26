@@ -1,5 +1,6 @@
-/* Object headers stay in place while their data can move. Objects request resources, join the map,
-   update before and after physics and release their attachments on deletion. */
+/* Allocates and frees objects, collects garbage and updates objects before and after physics.
+   Object headers stay in place while their data can move. Also handles resource requests,
+   map locations, object flags, names, owners and attachments. */
 
 #ifndef OBJECT_MEMORY_AND_UPDATE_H
 #define OBJECT_MEMORY_AND_UPDATE_H
@@ -24,10 +25,12 @@ enum
 struct s_location;
 struct s_damage_owner;
 
-/* A definition that disables shadows overrides a request to turn them back on. */
+/* Turns an object's shadow off or on. A definition that disables shadows overrides a request
+   to turn them back on. */
 void object_set_shadow_disabled(long object_index, bool disabled);
 
-/* Disables distance fading. This and the next two setters ignore an index of NONE. */
+/* Sets whether the object stays opaque at any distance and uses a fixed detail level.
+   This and the next two setters ignore an index of NONE. */
 void object_set_never_fades(long object_index, bool never_fades);
 
 /* Selects the shared scripted lights when true and the object's usual lighting when false. */
@@ -36,15 +39,16 @@ void object_set_uses_scripted_lighting(long object_index, bool use_scripted_ligh
 /* Sets whether the object asks for every cluster of the map the next time it connects to the map. */
 void object_set_in_all_clusters(long object_index, bool in_all_clusters);
 
-/* Tries the sphere center, then the first leaf touched by the sphere. Only if no leaf is touched does it
-   try the object's position. Returns true if the location has a cluster. */
+/* Finds the object's map location and returns true if it has a cluster.
+   Tries the bounding sphere's center, then the first leaf the sphere touches.
+   Only if the sphere touches no leaf does it try the object's position. */
 bool __fastcall object_find_location(long object_index, s_location *location);
 
 /* Sets the exclusion flag and refreshes the collision record. Ignores an index of NONE. */
 void __fastcall object_set_collision_exclusion(long object_index, bool excluded);
 
-/* A script request, low memory or too many active garbage objects can start collection.
-   Even forced collection waits for the cleanup tick, but it can remove visible objects. */
+/* Collects garbage on a script request, when memory runs low or when too many garbage objects
+   are active. Even forced collection waits for the cleanup tick, but it can remove visible objects. */
 void __fastcall objects_collect_garbage();
 
 /* Lets an object's type change its finished node matrices, when it has an animated model. */
@@ -97,9 +101,10 @@ long __stdcall object_allocate(short size);
 /* Releases the memory and the header of an object. */
 void __stdcall object_free(long object_index);
 
-/* Adds a cleared block aligned to 1 << alignment_bits bytes. Writes its byte size and offset at
-   block_offset bytes into the object. A zero size writes offset NONE and succeeds without allocating.
-   Returns false if growth fails. After growth read the object pointer again from the header. */
+/* Adds a cleared block and returns true on success. Aligns the block to 1 << alignment_bits bytes.
+   Writes its byte size and offset at block_offset bytes into the object.
+   A zero size writes offset NONE and succeeds without allocating. Returns false if growth fails.
+   After growth read the object pointer again from the header. */
 bool __fastcall object_memory_append(long object_index, long block_offset, short size, long alignment_bits);
 
 /* Requests a post-physics update and wakes the root if it is active. The walk to wake attached units runs
@@ -121,13 +126,13 @@ void __stdcall object_relink_attached_lights(
    movable body can take its node matrices directly from physics. */
 void __stdcall object_update_after_physics(long object_index);
 
-/* Returns false without work for a sleeping object. An awake object attached this tick skips the work
-   and returns true. Otherwise ticks the object and its children. A true result keeps the parent awake.
-   A pending post-physics update can keep the object awake even when it returns false. */
+/* Ticks awake objects and their children before physics and returns true to keep the parent awake.
+   A sleeping object returns false without work. An awake object attached this tick skips the work
+   and returns true. A pending post-physics update can keep the object awake even when it returns false. */
 bool __stdcall object_tick_before_physics(long object_index);
 
-/* Releases an object's attached lights, looping sounds and effects, and cuts loose its contrails. Returns
-   the object's flags. */
+/* Releases an object's attached lights and looping sounds, finishes its effects and cuts loose
+   its contrails. Returns the object's flags. */
 dword __fastcall object_attachments_release(long object_index);
 
 #endif

@@ -1,5 +1,8 @@
-/* Players, actors and object headers live in fixed-size pools. A datum index combines a slot number
-   in the low 16 bits with the slot's salt in the high 16. A changed salt makes an old index fail lookup. */
+/* Defines the fixed-size record pools used for players, actors and object headers.
+   Start with s_record_pool for the layout and s_record_pool_iterator for a walk over occupied slots.
+   A datum index holds the slot number in the low 16 bits and a value called the salt in the high 16.
+   A changed salt makes an old index fail lookup after the slot is reused.
+   The second half of this file gives inline versions of operations from record_pool.cpp. */
 
 #ifndef DATA_ARRAY_H
 #define DATA_ARRAY_H
@@ -104,15 +107,16 @@ long index_to_datum_index(s_record_pool *pool, long index);
    datum_index to NONE. */
 byte *record_pool_iterator_step(s_record_pool_iterator *iterator);
 
-/* Takes the same step and saves the record pointer in datum. Returns false with datum null at the end. */
+/* Advances to the next occupied record, saves its pointer in datum and returns true if it finds one.
+   Returns false with datum null at the end. */
 inline __declspec(noinline) bool data_datum_iterator_next(s_data_datum_iterator *iterator);
 
 /* Returns the next occupied datum index, or NONE at the end. Pass NONE to start at the first record. */
 long record_pool_next_used(s_record_pool *pool, long datum_index);
 
-/* The functions from here on repeat functions of record_pool.cpp, for callers in which the original's code
-   has them written out in place of a call.
-   Like data_new, this returns an inactive pool or null on allocation failure. */
+/* Allocates an inactive pool like data_new and returns null on allocation failure.
+   This and the following functions repeat functions from record_pool.cpp for callers in which
+   the original's code has them written out in place of a call. */
 static inline s_record_pool *data_new_inlined(const char *name, long maximum_count, long size,
 	long alignment_bits, c_data_allocator *allocator)
 {
@@ -148,7 +152,8 @@ static inline long data_next_absolute_index_inlined(s_record_pool *data, long in
 	return result;
 }
 
-/* Takes one record_pool_iterator_step with the bitmap search written out. */
+/* Returns the next occupied record or null at the end, as record_pool_iterator_step does.
+   At the end, sets index to maximum_count and datum_index to NONE. The bitmap search is written out. */
 static inline byte *data_iterator_next_inlined(s_record_pool_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -170,7 +175,9 @@ static inline byte *data_iterator_next_inlined(s_record_pool_iterator *iterator)
 	return result;
 }
 
-/* Takes one record_pool_iterator_step with a call to search the bitmap. */
+/* Returns the next occupied record or null at the end, as record_pool_iterator_step does.
+   At the end, sets index to maximum_count and datum_index to NONE. Calls record_pool_get_next_used_index
+   to search the bitmap. */
 static inline byte *data_iterator_next_calling(s_record_pool_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -216,7 +223,8 @@ static inline byte *datum_get_inlined(s_record_pool *data, long datum_index)
 	return result;
 }
 
-/* Like datum_get_absolute, returns null for free or out-of-range slots. */
+/* Returns the record at a slot number without comparing salts, as datum_get_absolute does.
+   Returns null for a free or out-of-range slot. */
 static inline byte *datum_get_absolute_inlined(s_record_pool *data, long index)
 {
 	byte *result = 0;
@@ -234,7 +242,8 @@ static inline byte *datum_get_absolute_inlined(s_record_pool *data, long index)
 	return result;
 }
 
-/* Like index_to_datum_index, reads the salt without checking occupancy. NONE passes through. */
+/* Combines an in-range slot number with its current salt to form a datum index.
+   Like index_to_datum_index, it does not check occupancy. NONE passes through. */
 static inline long data_datum_index(s_record_pool *array, long index)
 {
 	long datum = NONE;

@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Create an object from its placement and add it to the map and the physics world.
+// Creates an object from its placement and adds it to the map and the physics world.
+// Start at object_new_from_placement. It allocates the object and its extra blocks, then calls the
+// object's types to finish setting it up. The failure paths at the end undo creation and free the object.
 
 #include "object_kinds.h"
 #include "object_placement_data.h"

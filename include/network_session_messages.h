@@ -25,7 +25,7 @@ enum
 	k_member_identity_bits = 288,          /* s_session_member_identity */
 
 	k_session_index_bits = 4,              /* one of the 16 members or players, or a limit minus one */
-	k_session_count_bits = 5,              /* up to 16 of them, or an index plus one */
+	k_session_count_bits = 5,              /* a count up to 16, a party index or the voice relay index plus one */
 	k_session_mask_bits = 16,
 	k_machine_player_slot_bits = 2,        /* one of a machine's four players */
 	k_controller_index_bits = 2,
@@ -275,7 +275,8 @@ struct s_network_message_join_request
 CHECK_SIZE(s_network_message_join_request, 0x1b8);
 CHECK_OFFSET(s_network_message_join_request, request, 0xc);
 
-/* A machine repeats the join nonce to cancel. The host uses only the address to find the member. */
+/* A machine cancels a join by repeating its nonce, the number it generates for that join attempt.
+   The host uses only the address to find the member. */
 struct s_network_message_join_abort
 {
 	s_session_id session_id;

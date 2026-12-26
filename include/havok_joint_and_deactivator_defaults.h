@@ -8,7 +8,8 @@ void __cdecl havok_ball_socket_description_initialize(void *storage);
 /* Set the strict and relaxed sleep limits. A squared shape radius of -1.0f means unset. */
 void __cdecl havok_deactivator_settings_initialize(void *storage);
 
-/* The spring starts at zero length. It needs a positive length to pass validation. */
+/* Initialize a spring description with a rest length of zero.
+   The rest length must be positive to pass validation. */
 void __cdecl havok_spring_description_initialize(void *storage);
 
 #endif

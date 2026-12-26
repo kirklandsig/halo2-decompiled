@@ -5,7 +5,8 @@
 
 union vector3f;
 
-/* Hover when the turn is too tight or an obstacle stops forward flight. At rest or on arrival, turn in place.
+/* Compute facing and throttle for a flying unit or a vehicle that can strafe.
+   Hover when the turn is too tight or an obstacle stops forward flight. At rest or on arrival, turn in place.
    Pass zero saves the previous turn and throttle. Each throttle component stays in [-1, 1].
    Arrival sets reached_waypoint and leaves throttle at zero. Hovering leaves is_blocked_out unchanged. */
 void __stdcall actor_update_flight_movement(

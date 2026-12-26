@@ -23,7 +23,8 @@ PRIVATE __forceinline void animation_get_average_motion(s_animation_motion_data 
 	animation_compute_average_movement(data, movement, turn);
 }
 
-// Blends the fast and slow movement animations according to control strength and sets the fast clip's playback rate.
+// Returns true if animation_blend_by_speed sets the slow clip's weight and the fast clip's playback rate
+// from the control strength. The slow clip's weight can still be zero.
 // While awake_ticks is positive or a transition waits for its event, the blend stays and the result is false.
 // Otherwise, zero input or a failed blend sets the slow animation's weight to zero and returns false.
 // @retail 0x1cdb00

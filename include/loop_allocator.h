@@ -28,7 +28,8 @@ class c_physical_memory_source : public c_memory_source
 public:
 	c_physical_memory_source() : unknown04(2) {}
 
-	/* Round size bytes up to whole pages. Return NULL if the stage has no room or the address is zero. */
+	/* Allocates size bytes from the current physical memory stage, rounded up to whole pages.
+	   Returns NULL if the stage has no room or the address is zero. */
 	virtual void *allocate(long size);
 	virtual void release(void *block) {}
 

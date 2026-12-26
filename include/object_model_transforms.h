@@ -33,7 +33,8 @@ CHECK_OFFSET(s_physics_node_matrices, region_permutations, 0x4c);
 CHECK_OFFSET(s_physics_node_matrices, bone_transforms, 0x50);
 CHECK_SIZE(s_physics_node_matrices, 0x54);
 
-/* Stores the world transform and references to the model, physics model, node matrices and permutations.
+/* Fills the physics transforms and returns true if the object has both a model and a physics model.
+   Stores the world transform and references to both models, the node matrices and the permutations.
    The node matrices and permutations point into the live object and can move when it grows.
    Returns false without touching the output if either model is missing. */
 bool __fastcall object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);

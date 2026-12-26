@@ -407,9 +407,10 @@ long __fastcall hs_thread_start_command_script(short script_index);
    returns. The thread is marked so hs_thread_run initializes the new frame on its first visit. */
 void __fastcall hs_thread_evaluate_expression(long thread_index, long *result, long expression_index);
 
-/* Runs a thread until it sleeps, finishes or the scheduler stops. It clears the old sleep state first,
-   so the caller checks whether the thread is due. Outside a running game only negative sleep states
-   stop the thread. */
+/* Runs a thread until it sleeps, finishes or the scheduler stops. Only a script or command
+   thread can start with an empty stack. Other threads must already have a call to evaluate.
+   The caller checks whether the thread is due because this function clears the old sleep
+   state first. Outside a running game only negative sleep states stop the thread. */
 void __fastcall hs_thread_run(long thread_index);
 
 /* Evaluates an expression on a temporary thread and returns its value. Returns NONE if the scheduler is

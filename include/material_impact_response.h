@@ -6,7 +6,9 @@
 #include "base_definitions.h"
 #include "tag_links.h"
 
-/* Impact speed and slip select these events. Sliding and rolling share the rolling sound. */
+/* A hit uses the object's impact sound size to select one of the three hit events.
+   When two objects meet, the smaller sound size wins. Sliding and rolling have separate
+   effect events and share the rolling sound. */
 enum
 {
 	_material_effect_impact_size_0 = 10,

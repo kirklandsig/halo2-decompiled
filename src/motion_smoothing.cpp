@@ -125,7 +125,8 @@ bool real_approach_with_acceleration(
 	return reached;
 }
 
-/* This helper keeps the step length in double precision to match the original's code. */
+/* Adds direction times distance to position. The step length stays in double precision
+   to match the original's code. */
 static __forceinline void vector3f_add_scaled_by_double(vector3f *position, vector3f const *direction, double distance)
 {
 	position->i = direction->i * distance + position->i;

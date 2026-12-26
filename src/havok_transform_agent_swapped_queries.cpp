@@ -14,6 +14,7 @@ void c_havok_transform_overlap_view::havok_transform_agent_penetrations_swapped(
 	havok_transform_agent_penetrations(transform_body, other_body, input, &swapped);
 }
 
+// Queries closest points with the transformed child first and reports them in the caller's body order.
 // The collector moves each hit to the other body, reverses the normal and copies the caller's
 // distance limit after forwarding the hit.
 // @retail 0x2ed400

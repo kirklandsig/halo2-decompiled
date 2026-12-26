@@ -3,7 +3,8 @@
 #ifndef GAME_ENGINE_STATISTICS_ACCESS_H
 #define GAME_ENGINE_STATISTICS_ACCESS_H
 
-/* Returns false without teams or for a team outside slots 0 through 7. */
+/* Returns true if the team has had a player in this match, even if all its players have left.
+   Returns false without teams or for a team outside slots 0 through 7. */
 bool __fastcall game_engine_team_is_active(long team);
 
 #endif

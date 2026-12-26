@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// The search for the penetration of two shapes keeps up to four vertices in its simplex. For each it stores
-// a support point of either shape, the farthest one in some direction, in that shape's own frame.
+// The search for the penetration of two shapes keeps up to four vertices in its simplex. For each vertex
+// it stores one support point from each shape in that shape's own frame. A support point is the farthest
+// point in a chosen direction.
 // The differences of the pairs, in the first shape's frame, guide the next step of the search.
 #include "havok_simplex_support_vertex.h"
 #include "havok_shape_penetration_test.h"

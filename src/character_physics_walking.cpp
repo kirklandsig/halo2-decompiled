@@ -165,9 +165,10 @@ void character_physics_set_ground_surface(s_walker_state *state, long component_
 		state->material = (short)contact_material.ground_material_index;
 }
 
-// Samples platform velocity at the character's position and its change since the previous sample.
-// Saves the new velocity and platform transform on success.
-// havok_component_sample_point_motion returns the identity rotation on success.
+// Returns true if the settled carrier supplies a velocity sample at the character's position.
+// Reports the velocity and its change since the previous sample. Saves the new velocity
+// and platform transform on success. havok_component_sample_point_motion returns the
+// identity rotation on success.
 // @retail 0x1f1e50
 bool character_physics_sample_platform_motion(s_walker_state *state, s_biped_movement_input const *input,
 	vector3f *velocity, vector3f *delta_velocity, matrix3x3 *rotation)
@@ -191,8 +192,9 @@ bool character_physics_sample_platform_motion(s_walker_state *state, s_biped_mov
 	return result;
 }
 
-// Tests whether a contact lies within the reachability band of the bottom sphere, advancing a moving
-// contact by one tick. Negligible radii test the contact's separation instead.
+// Returns true if the contact is close enough to the surface of the character's bottom sphere.
+// The test limits both penetration and distance outside the sphere. It advances a moving contact
+// by one tick. For a negligible radius, it tests the contact's separation instead.
 // @retail 0x1f2e60
 bool character_physics_is_contact_reachable(s_havok_component_contact const *contact, bool moving,
 	vector3f const *velocity, point3f const *base, bool is_airborne, real bottom_sphere_radius)
@@ -231,9 +233,10 @@ bool character_physics_is_contact_reachable(s_havok_component_contact const *con
 	return false;
 }
 
-// Below the bottom sphere's center, pick the reachable contact whose normal best matches the ground
-// within 30 degrees. Record its support body if present. Return motion only if the support component
-// matches the previous one and the vehicle parking brake, if any, is not fully on.
+// Track the supporting body and return true if it supplies velocity and rotation for this step.
+// Among reachable contacts below the bottom sphere's center, pick the closest match to the ground
+// normal within 30 degrees. Record its support body if present. Use its motion only if the support
+// component matches the previous one and the vehicle parking brake, if any, is not fully on.
 // @retail 0x1f1ee0
 bool character_physics_track_support_body(s_biped_movement_input const *input, s_walker_state *state,
 	vector3f *velocity, matrix3x3 *rotation)
@@ -414,7 +417,8 @@ PRIVATE __forceinline bool contact_prepare_turn(vector3f const *old_up, vector3f
 	return true;
 }
 
-/* Projects forward onto the surface. If that fails, projects the negative up vector instead.
+/* Finds a forward direction along the surface and returns true if either projection succeeds.
+   Projects forward first, then the negative up vector if needed.
    Returns false if neither projection gives a direction. */
 PRIVATE __forceinline bool contact_project_forward(s_biped_movement_input const *input,
 	vector3f const *normal, vector3f *forward)
@@ -768,7 +772,8 @@ void __stdcall character_physics_step_walker(s_walker_state *history, byte *out,
 	history->walk_ticks = (byte)(count > k_max_walk_ticks ? k_max_walk_ticks : count);
 }
 
-/* The order of the sum is written this way to match the original's code. */
+/* Adds the three products that make up a dot product.
+   The order of the sum is written this way to match the original's code. */
 PRIVATE __forceinline real projection_sum(real i, real j, real k)
 {
 	return (j + i) + k;
@@ -817,10 +822,13 @@ PRIVATE inline real contact_normalize(vector3f *vector)
 	return length;
 }
 
-/* Finds up to three contacts that support the walker, those that oppose the search direction most: first along that
-   direction, then along the first contact's plane and then along the crease between two planes. Stores their combined
-   normal in out and the last contact found in contact_index. Returns true if there is support and the slope is
-   walkable. walking_state points to an s_walker_state, which starts with the platform's velocity.
+/* Returns true if the walker has support and the slope is walkable.
+   Finds up to three contacts that most oppose the search direction. Searches first along that direction,
+   then along the first contact's plane and then along the crease between two planes.
+   Stores their combined normal in out and the last contact found in contact_index.
+   A separate search reports a touching object, preferring bipeds, and the greatest approach speed
+   at a reachable contact below the sphere center while airborne.
+   walking_state points to an s_walker_state, which starts with the platform's velocity.
    request is cast at each use: with a typed local the original compiler makes other code. */
 // @retail 0x1f2250
 bool character_physics_find_walkable_support(byte const *request, vector3f const *walking_state, vector3f const *body_velocity,
@@ -998,7 +1006,10 @@ void character_physics_update_ground_contact(byte const *request, s_walker_state
     s_havok_component *component = (s_havok_component *)(g_havok_components->data + (test->havok_component_index & k_record_pool_index_mask) * (long)sizeof(s_havok_component));
     dword flags = test->flags;
     /* Skip the search for preserve_ground, a resting body on the ground, or a jump or its brief
-       contact delay. Airborne and jumping characters still clear the stored surface. */
+       contact delay. In the skipped search below, airborne and jumping characters still clear
+       the stored surface. A jump or its delay also sets the airborne flag.
+       The final tests count an inactive body as grounded and confirm a new carrier only when
+       the reported ground contact belongs to it and no carrier is settled yet. */
     bool preserve = (flags & k_contact_input_preserve_ground_flag) ||
         ((flags & k_contact_input_at_rest_flag) && !(flags & k_contact_input_airborne_flag)) ||
         (flags & (k_contact_input_recently_jumped_flag | k_contact_input_jumped_flag));
@@ -1045,9 +1056,10 @@ void character_physics_update_ground_contact(byte const *request, s_walker_state
             /* Select one contact. For a surface follower, or on a surface with the direct support flag, it can
                support the walker by itself if the forward control does not pull away. Such a contact later gives the
                ground its normal and its material. Prefer faster approaches among those that pass the impulse and
-               motion tests. A contact with the priority bit can override that choice. If the selected contact gives
-               no direct support, several contacts together give the normal, the most upward-facing one gives the
-               material, and the caller gets the index of the selected one. */
+               motion tests. A contact with the priority bit can override that choice. Without direct support,
+               a separate search tries to find a walkable normal from one to three contacts. If it succeeds,
+               the most upward-facing contact supplies the material and the caller gets the index selected
+               here, if any. */
             bool has_surface_priority = ((contact->surface_flags >> k_contact_surface_priority_bit) & 1) != 0;
             bool supported = (can_follow_surfaces || (contact->surface_flags & k_contact_surface_direct_support_flag)) ?
                 approach >= -0.001f : false;

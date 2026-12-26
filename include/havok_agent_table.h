@@ -160,8 +160,9 @@ struct s_havok_collision_dispatcher : c_havok_dispatcher_base
 	/* Enable or suppress warnings for subsequent registrations. */
 	void havok_agent_table_check_overrides(s_havok_agent_override_check override_check);
 
-	/* Install dependent types first. Each pair records the registered types for override warnings.
-	   The level counts substitutions so the dispatcher can detect a less specific override. */
+	/* Install the handlers for this pair and for types that use either member of the pair as an alternate.
+	   Install those other types first. Each pair records the registered types for override warnings.
+	   The level counts substitutions and wildcards so the dispatcher can detect a less specific override. */
 	void havok_agent_table_install_pair(
 		s_havok_agent_callbacks const *handlers, long first_type, long second_type, long registered_first_type,
 		long registered_second_type, long level);
@@ -170,8 +171,9 @@ struct s_havok_collision_dispatcher : c_havok_dispatcher_base
 	void havok_agent_table_register_pair(
 		s_havok_agent_callbacks const *handlers, long first_type, long second_type);
 
-	/* If agents are installed, reset their tables and revisit the registrations before adding the
-	   new alternative. Merge the alternate mask into this type and all types that use it. */
+	/* Register an alternate type and merge its mask into this type and all types that use it.
+	   If agents are installed, reset their tables and revisit the registrations before adding
+	   the new alternative. */
 	void havok_dispatcher_add_alternate_type(long type, long alternate);
 };
 

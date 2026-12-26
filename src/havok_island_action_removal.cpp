@@ -9,6 +9,7 @@ struct s_havok_detachable_island_action
 	void *owner;
 };
 
+// Remove the action, clear its owner and mark the island for a split check.
 // The action must belong to this island because the search result goes straight to erase_slot.
 // @retail 0x3169c0
 void c_havok_island_action_remover::havok_island_remove_action(s_havok_detachable_island_action *entry)

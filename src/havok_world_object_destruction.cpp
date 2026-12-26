@@ -42,7 +42,8 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-// Shapes in the map's tag data keep one reference even when the last owner releases them.
+// Releases the owner's reference to its collision shape. Shapes in the map's tag data
+// keep one reference even when the last owner releases them.
 // @retail 0x30b3a0
 c_havok_world_shape_owner::~c_havok_world_shape_owner()
 {
@@ -65,7 +66,8 @@ c_havok_world_shape_owner::~c_havok_world_shape_owner()
 	}
 }
 
-// The volume notifies its remaining listeners before it releases the shape.
+// Destroys the query volume. The destructor in havok_query_volume_destruction.cpp
+// notifies the remaining destruction listeners before the base releases the shape.
 // @retail 0x30b450 deleting c_havok_observed_query_volume
 
 // These two views of a world object place the shape pointer at offset 0xc and the

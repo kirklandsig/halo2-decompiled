@@ -242,7 +242,7 @@ void async_work_loop(void)
 	}
 }
 
-// The start of the worker thread. The loop never returns.
+// Runs the task queue's worker loop on the new thread. The loop never returns.
 // @retail 0x120c30
 unsigned long __stdcall async_thread_proc(void *unused)
 {

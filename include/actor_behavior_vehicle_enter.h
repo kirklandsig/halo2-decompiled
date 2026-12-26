@@ -64,22 +64,24 @@ bool __fastcall actor_can_take_seat(
    the biped to rider_index if supplied. Both indices are NONE if no player rides there. */
 long __fastcall vehicle_find_player_rider(long object_index, long *rider_index);
 
-/* Returns false unless the vehicle is an unattached fixed gun and prop_ref_index is not NONE.
-   Unless the gun ignores yaw, checks the last weapon seat's yaw limits, excluding the minimum and
-   including the maximum. A missing weapon seat or undefined horizontal bearing passes. */
+/* Returns true if the vehicle is an unattached fixed gun that can face the specified target.
+   prop_ref_index must not be NONE. Unless the gun ignores yaw, the last weapon seat sets the
+   yaw limits, excluding the minimum and including the maximum. A missing weapon seat or
+   undefined horizontal bearing passes. */
 bool __fastcall vehicle_gun_can_face_prop(long object_index, long prop_ref_index);
 
-/* Returns false if the seat is unavailable or lacks an entry animation. On success the optional result
-   gives the approach and score. Uses horizontal distance to the nearer of the entry point and marker,
-   or 3D distance to the entry point if vertical. The score is 10 / (distance + 1), plus 200 for a weapon
-   and 50 for AI steering unless that bonus is disabled. */
+/* Returns true if the actor can take the seat and has an entry animation for it.
+   On success the optional result gives the approach and score. The distance is horizontal to the
+   nearer of the entry point and marker, or 3D to the entry point if vertical. The score is
+   10 / (distance + 1), plus 200 for a weapon and 50 for AI steering unless that bonus is disabled. */
 bool __fastcall actor_score_seat_approach(
 	long actor_index, long object_index, short seat_index, bool ignore_steering_bonus, bool ignore_reserved,
 	bool vertical, s_seat_approach_result *out);
 
-/* Does nothing while AI is inactive. Otherwise updates squad membership, clears the last seat and crouch
-   request and sets the exit timer to ten seconds. A passenger without a driver skips squad changes.
-   A passenger ordered out of a hostile squad's vehicle skips the ordinary seat entry callout. */
+/* Updates squad membership, clears the last seat and crouch request and sets the exit timer
+   to ten seconds on entry. Does nothing while AI is inactive.
+   A passenger without a driver skips squad changes. A passenger ordered out of a hostile squad's
+   vehicle skips the ordinary seat entry callout. */
 void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index);
 
 #endif

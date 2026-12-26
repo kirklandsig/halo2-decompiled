@@ -10,8 +10,9 @@ struct s_havok_transform_query_side;
 class c_havok_typed_shape_view;
 struct s_havok_transform_cast_table;
 
-// Swapping shapes reverses the cast direction. Each collector shifts hits along the original
-// direction, reverses the normal and restores the caller's shape order. The second collector is optional.
+// Casts with the transformed child first and reports hits in the caller's shape order.
+// Swapping the shapes reverses the cast direction. Each collector shifts hits along the original
+// direction and reverses the normal. The second collector is optional.
 // Neither collector inherits the caller's initial limit.
 // @retail 0x2ed2a0
 void __cdecl havok_transform_query_linear_cast_swapped(c_havok_typed_shape_view **other_body, s_havok_transform_query_side const *wrapped_body, s_havok_swapped_cast_query const *query, void *collector, void *start_collector)

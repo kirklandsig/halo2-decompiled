@@ -16,7 +16,9 @@ CHECK_OFFSET(s_havok_ragdoll_defaults, cone_limit, 0x70);
 #define k_default_ragdoll_twist_radians 0.5236f
 #define k_pi 3.1415927f
 
-// Default cone limit is 1 (cosine of 0, no swing), plane limits are +/-0.025 (sines) and twist allows about 30 degrees in either direction.
+// Initialize a ragdoll description with zero pivots, zero axes and no friction.
+// The cone allows no swing. Its limit is 1, the cosine of zero.
+// The plane limits have sines of -0.025 and +0.025. Twist allows about 30 degrees in either direction.
 // @retail 0x312920
 s_havok_ragdoll_defaults::s_havok_ragdoll_defaults()
 {
@@ -65,7 +67,8 @@ void __cdecl havok_ragdoll_description_initialize(void *storage)
 	new (storage) s_havok_ragdoll_defaults;
 }
 
-// A new limited hinge allows a full turn, from minus pi to pi radians, with no friction.
+// Construct a limited hinge description in the supplied storage.
+// It allows a full turn, from minus pi to pi radians, with no friction.
 // @retail 0x3133d0
 void __cdecl havok_limited_hinge_description_initialize(void *storage)
 {

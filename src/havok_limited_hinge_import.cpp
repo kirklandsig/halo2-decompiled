@@ -12,7 +12,9 @@ enum
 	k_hinge_term_bytes = 0xd0
 };
 
-// Import resets the previous angle to zero. The solver uses it to detect crossings of plus or minus pi.
+// Copy the priority, pivots, axes, angle limits and friction from the description.
+// Keep both bodies and reset the previous angle to zero.
+// The solver uses the previous angle to detect crossings of plus or minus pi.
 // @retail 0x3137f0
 void c_havok_limited_hinge::import_description(s_havok_limited_hinge_description const *description)
 {

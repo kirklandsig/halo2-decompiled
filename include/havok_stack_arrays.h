@@ -44,7 +44,8 @@ inline void *havok_stack_array_allocate(long size)
 		} \
 	};
 
-/* Both capacities count elements. Allocation and release round the block size up to a multiple of 16 bytes.
+/* Declares an array that keeps track of its original stack block as it grows.
+   Both capacities count elements. Allocation and release round the block size up to a multiple of 16 bytes.
    The derived destructor returns that block even if data now points elsewhere. */
 #define HAVOK_STACK_ARRAY(name, base, T) \
 	struct name : base \

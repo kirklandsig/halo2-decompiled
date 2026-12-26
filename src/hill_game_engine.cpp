@@ -82,8 +82,8 @@ long hill_choose_next(long excluded_hill)
 	return result;
 }
 
-// Clears the hill state and builds the list of available hills from the map markers.
-// Each hill appears once, in the order its first marker appears on the map.
+// Initialize the hill state and return true even if the map has no hill markers.
+// Clear the state and list each available hill once, in the order its first marker appears on the map.
 // @retail 0x2bd140
 bool c_hill_game_engine::initialize_for_map()
 {
@@ -121,7 +121,7 @@ bool c_hill_game_engine::initialize_for_map()
 	return true;
 }
 
-// Selects the initial hill for the round and sets the timer for the first move.
+// Select the initial hill and set the first move timer. Always return true, even without a valid outline.
 // The variant gives the move interval in seconds. Zero keeps the hill in place.
 // @retail 0x2bd200
 bool c_hill_game_engine::prepare_round()
@@ -218,7 +218,8 @@ void c_hill_game_engine::update_player(long player_index)
 	}
 }
 
-// Each bit of the input selects a player slot. Occupants on the same team share one output bit.
+// Return a mask of the teams represented by the selected players.
+// Each input bit selects a player slot. Occupants on the same team share one output bit.
 // @retail 0x2bd330
 long hill_get_team_mask(word player_mask)
 {

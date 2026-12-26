@@ -8,8 +8,8 @@
 HAVOK_GROWABLE_ARRAY(s_havok_entity_property_array, s_havok_entity_property);
 CHECK_SIZE(s_havok_entity_property_array, sizeof(s_havok_array));
 
-// The copy appends property pairs to the description's list. It expects the empty list
-// that a new description provides.
+// Copies the shape, broad phase type, collision filter and properties into the description.
+// The caller must supply an empty property list because the copy appends to it.
 // @retail 0x312430
 void c_havok_object_property_view::havok_world_object_get_description(s_havok_world_object_description *description) const
 {
@@ -43,7 +43,8 @@ void c_havok_object_property_view::havok_world_object_apply_properties(s_havok_w
 	}
 }
 
-// An existing key keeps its value. Callers erase the key first when they need to replace it.
+// Adds the property if its key is absent. An existing key keeps its value.
+// Callers erase the key first when they need to replace it.
 // @retail 0x312530
 void hkEntity::entity_property_put(dword key, s_havok_property_word value)
 {

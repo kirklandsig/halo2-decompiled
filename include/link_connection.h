@@ -1,6 +1,8 @@
-/* A link routes packets to connections by address. Each connection can use an acknowledgement stream
-   to track packet delivery and a message stream to carry message fragments.
-   The simulation can attach more clients to share the same packets. */
+/* Describes a connection, its packet clients and the session observer that schedules its sends.
+   Start with s_link_connection for the state of one connection and link_connection_update for
+   what happens on each update. The link routes packets to connections by address.
+   Each connection can use an acknowledgement stream to track packet delivery and a message
+   stream to carry message fragments. The simulation can attach more clients to share the same packets. */
 
 #ifndef LINK_CONNECTION_H
 #define LINK_CONNECTION_H
@@ -114,19 +116,20 @@ public:
 	   the observer marks that channel as limited by its budget. */
 	virtual void packet_sent(long connection_index, long size, bool client_deferred_data) {}
 
-	/* Even a rejected in-band packet reaches the observer. */
+	/* Reports the arrival of an in-band packet to the observer, even if the clients reject it. */
 	virtual void packet_arrived(long connection_index, long size) {}
 
-	/* The other machine has received a packet of this size. The delay is the round trip in milliseconds. */
+	/* Reports that the other machine has acknowledged a packet of this size.
+	   The delay is the round trip in milliseconds. */
 	virtual void packet_acknowledged(long connection_index, long size, long delay) {}
 
 	/* Count losses and late replies in send order. A lost packet always counts as late. */
 	virtual void packet_retired(long connection_index, bool delivered, bool late) {}
 	virtual void unused_slot(long connection_index) {}
 
-	/* Given the clients' requests, return false to defer transmission. On success choose reliability
-	   and padding, write up to voice_capacity bytes of voice and report the voice size and space
-	   left for the stream. */
+	/* Decides whether to send a packet for the clients and returns true to send it now.
+	   False defers transmission. On success, choose reliability and padding, write up to
+	   voice_capacity bytes of voice and report the voice size and space left for the stream. */
 	virtual bool build_packet(long connection_index, bool ordinary, bool priority, bool reliable,
 		bool *send_reliable, bool *pad, long *capacity, long *voice_size, long voice_capacity, void *voice_data)
 	{
@@ -249,7 +252,8 @@ extern long g_link_connection_capacity;
 extern bool g_network_subsystems_running;
 extern s_connection_counter g_main_time_last_frame_vblank_count;
 
-/* Remove the first route for connection_index. Return false if there is none. */
+/* Removes the first route for connection_index and returns true if it finds one.
+   Returns false if there is none. */
 bool link_remove_entry(c_packet_link *link, long connection_index);
 
 /* Encode message_size bytes and queue the checksum, header and body in fragments.
@@ -283,7 +287,8 @@ void link_connection_reset_timer(s_link_connection *connection, long index);
 /* Return free bytes in the outgoing fragment window, or zero without an established message stream. */
 long link_connection_send_capacity(s_link_connection *connection);
 
-/* Close on timeout. Otherwise queue a request if the retry time has arrived and the count allows it. */
+/* Updates the initiator's handshake by queuing a request when the retry time and count allow it.
+   A timeout closes the connection before another request can be queued. */
 void link_connection_update_handshake(s_link_connection *connection);
 
 /* Sends both sequence numbers to the peer in reply to its handshake. With a message stream, the reply is queued only
@@ -328,7 +333,7 @@ long __fastcall link_connection_get_reliable_window(s_link_connection *connectio
    is established at once. A repeat can still trigger an out-of-band reply. */
 void __fastcall link_connection_establish(s_link_connection *connection, long remote_sequence);
 
-/* Passes a received packet to the clients. Returns true for an accepted one, even if a client discards its tail.
+/* Passes a received packet to the clients and returns true if they accept it, even if a client discards its tail.
    In-band reads start at bit zero and report packet_size in wire bytes. Only accepted ones reset the receive timer
    and dispatch messages. Out-of-band reads start at the current bit position. */
 bool __fastcall link_connection_read_packet(

@@ -13,10 +13,12 @@ struct s_havok_collision_dispatcher;
    Breaking a surface also disables reuse because the children can change while the bounds stay put. */
 extern bool g_havok_tree_agent_reuse_enabled;
 
-/* Both factories save only the contact manager for the child agents. The ordinary order puts the tree second. */
+/* Returns a new collision agent for the ordinary order, with the tree second.
+   Both factories save only the contact manager for the child agents. */
 c_havok_bounded_pair_agent *__cdecl havok_tree_agent_create(long other, long tree, long input, long contact_manager);
 
-/* The reversed agent swaps the bodies for each query and turns the results back into the caller's order. */
+/* Returns a new collision agent for a pair with the tree first.
+   The agent swaps the bodies for each query and turns the results back into the caller's order. */
 c_havok_reversed_bounded_agent *__cdecl havok_tree_agent_create_swapped(
 	long tree, long other, long input, long contact_manager);
 

@@ -7,7 +7,8 @@
 
 #define k_destroy_release_storage_flag 1
 
-// The two collection interfaces each have a separate entry for destroying just that base object.
+// Destroy just the collection interface base and return its original address.
+// Each of the two interfaces has its own entry. Bit zero of flags requests storage release.
 c_havok_default_collision_filter *c_havok_collection_collision_filter::havok_default_filter_destroy(unsigned int flags)
 {
 	pair_collection_filter *part = (pair_collection_filter *)this;

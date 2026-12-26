@@ -27,7 +27,9 @@ enum e_contact_search_result
 	_contact_search_result_no_contacts = 2
 };
 
-// Motion times are fractions of a step. The second argument to move_to_time is the step length in seconds.
+// Moves a body to a fraction of the current step. The second argument to move_to_time is the step length
+// in seconds. The numbered methods occupy the positions before interpolate in c_motion_dispatch
+// in havok_motion_base.h.
 class c_havok_contact_search_motion
 {
 public:
@@ -72,8 +74,9 @@ struct s_havok_contact_search_body
 	c_havok_contact_search_motion *motion;
 };
 
-// The collector takes a pointer 16 bytes before the pair member.
-// The body pointer lies 16 bytes past the start of the member.
+// A pair member starts at the broadphase link inside s_havok_pair_collidable in havok_pair_recorder.h.
+// The collector takes the collision body 16 bytes before the link. The pointer to the body that owns
+// the motion lies 16 bytes after the start of the link.
 struct s_havok_contact_pair_member
 {
 	char unknown00[0x10];
@@ -321,11 +324,13 @@ public:
 CHECK_OFFSET(c_havok_island_contact_search_view, pairs, 0x68);
 #undef c_havok_island_contact_search_view
 
-// Collects contacts for each active pair in the island and searches for a contact time if separation falls
-// below tolerance. A pair's tolerance is the world's base tolerance plus search_step increments.
-// A rejected contact or a separation below tolerance raises the step by one before the search. Otherwise a positive
-// step drops by one if the smallest separation exceeds the tolerance of the step below. Negative steps bypass
-// the time search. The handler receives the last sample, even when it is empty.
+// Collects contacts for each active pair in the island and searches for a contact time when needed.
+// For a nonnegative search_step, the tolerance is the world's base tolerance plus that many increments.
+// A rejected contact or a separation below tolerance raises the step by one before the search. Otherwise
+// a positive step drops by one if the smallest separation exceeds the tolerance of the step below.
+// Negative steps bypass the search and use the fallback threshold. A pair marked for retry returns to
+// step zero if no contact is rejected and none has a negative separation.
+// The handler receives the last sample, even when it is empty.
 // @retail 0x317950
 void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void const *input)
 {

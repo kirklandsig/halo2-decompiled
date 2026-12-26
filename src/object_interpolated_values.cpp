@@ -10,8 +10,9 @@
 /* Later than any start of a blend. The search for the oldest blend begins with it. */
 enum { k_latest_blend_start_tick = 0x7fffffff };
 
-// Gets an object's named value at this moment and its place in the table.
-// A missing entry returns false and leaves the value untouched.
+// Returns true if the table contains this object's named blend and writes its current value and index.
+// A finished blend still supplies its final value. A missing entry returns false, sets the index
+// to NONE and leaves the value untouched.
 // @retail 0x10aac0
 bool object_interpolated_value_get(long object_index, long name, real *value, long *blend_index)
 {
@@ -45,8 +46,10 @@ bool object_interpolated_value_get(long object_index, long name, real *value, lo
 	return result;
 }
 
-// A view of s_object_common_datum for the flag that a blend sets on its object. It reaches the flag through the
-// high byte of rigid_body_flags. s_scripted_object clears the same bit through the word.
+// A view of s_object_common_datum for the flag that a blend sets on its object.
+// Offset 0xc1 is motion_state_flags, the high byte of rigid_body_flags.
+// s_scripted_object clears the same bit through the word.
+// The header view below puts the object pointer at offset 8, as in s_object_header_datum.
 struct s_interpolating_object_view
 {
 	byte unknown000[0xc1];

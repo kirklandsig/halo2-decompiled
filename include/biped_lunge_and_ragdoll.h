@@ -22,7 +22,8 @@ struct s_biped_ragdoll_state
 	byte contact_ticks; /* Contact can continue across a change of support. */
 	byte slow_ticks;
 	byte fast_ticks;
-	byte settled_ticks; /* Excess speed pauses this count. Losing support resets it. */
+	byte settled_ticks; /* Excess speed pauses this count. It resets if there are no contacts, a contact with
+	                       another moving body besides the carrier, or no main body. */
 	bool is_on_static_ground;
 	bool has_surface_velocity;
 	byte sphere_shape_index; /* Zero for the small shape. Expansion selects the last clear sphere. */

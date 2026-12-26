@@ -330,9 +330,9 @@ done:
 	return result;
 }
 
-/* Tries the new behavior's start callback before stopping anything on the stack. On success it stops
-   the old behaviors from the deepest level up through the requested one and installs the new state there.
-   Failure can still change the supplied state. */
+/* Returns true if it starts the new behavior at the requested level. It tries the start callback before
+   stopping anything on the stack. On success it stops the old behaviors from the deepest level up
+   through the requested one and installs the new state there. Failure can still change the supplied state. */
 // @retail 0x1a80e0
 bool actor_behavior_start_at_level(long actor_index, short type, s_slot *state, short level)
 {
@@ -385,8 +385,9 @@ bool actor_behavior_start_at_level(long actor_index, short type, s_slot *state, 
 	return started;
 }
 
-/* Offers an extra child to a group for a limited time. Priority decides which requests survive
-   a full queue. The child's handler supplies its priority unless it is a trigger, which gets high priority
+/* Returns true if it queues a temporary request to try an extra child of the group.
+   A full queue admits the request only if its priority exceeds the lowest priority already there.
+   When the group chooses, the child's handler supplies its priority. A trigger gets high priority
    when it selects an eligible behavior. */
 // @retail 0x1a8220
 bool actor_behavior_queue_request(long actor_index, short type, short duration_ticks, long queue_priority,
@@ -785,7 +786,8 @@ PRIVATE __forceinline void actor_fly_toward_point(long actor_index, s_path_node_
 	}
 }
 
-// Visit the candidate firing positions in order, wrapping around after the last point.
+// Directs the actor around the candidate firing positions and always returns true, even if there are none.
+// The circuit starts over after the last point.
 // @retail 0x1bcfd0
 bool __stdcall actor_behavior_point_circuit_move(long actor_index, s_slot *slot)
 {
@@ -862,7 +864,8 @@ short __stdcall actor_behavior_keep_distance_priority(long actor_index)
 	return result;
 }
 
-// Remember the initial target and reduce the targeting bonus for the duration of the approach.
+// Starts the close approach and always returns true. Clears the movement goal and path,
+// remembers the initial target and reduces the targeting bonus for the duration of the approach.
 // @retail 0x1c15c0
 bool __stdcall actor_behavior_keep_distance_start(long actor_index, s_slot *slot)
 {
@@ -943,8 +946,8 @@ static inline s_prop_node_view *actor_behavior_prop_next(long *prop_ref_index)
 	return prop;
 }
 
-// Approach a distant target directly. At close range favor firing positions
-// farther from nearby enemies.
+// Chooses where to move during a close approach and always returns true, even without a new goal.
+// Approach a distant target directly. At close range favor firing positions farther from nearby enemies.
 // @retail 0x1c1730
 bool __stdcall actor_behavior_keep_distance_move(long actor_index, s_slot *slot)
 {

@@ -1,5 +1,8 @@
 /* Each actor has a queue of command scripts. The script thread issues one order at a time,
-   while settings for movement, gaze and weapons stay in effect across orders. */
+   while settings for movement, gaze and weapons stay in effect across orders.
+   Start with s_command_script for the order and its settings. Follow command_script_update_queue,
+   command_script_step_behavior and command_script_apply_controls to see how the actor carries them out.
+   actor_behavior_tick_requests also maintains the actor's separate requests for behaviors. */
 
 #ifndef COMMAND_SCRIPTS_H
 #define COMMAND_SCRIPTS_H
@@ -215,21 +218,23 @@ long __fastcall command_script_push(long actor_index, short script_index, long t
 /* Adds a script to the end of the queue and makes it current if the queue was empty. */
 long __fastcall command_script_enqueue(long actor_index, short script_index, long thread_index);
 
-/* Shares one thread among up to ten actors. The first successful push chooses the leader.
-   Failed pushes replace the corresponding actor indices with NONE. Returns false only if the
-   joint record or thread could not be created, even if every individual push fails. */
+/* Starts a shared script and returns true if it creates the joint record and thread.
+   Up to ten actors share the thread. The first successful push chooses the leader.
+   Failed pushes replace the corresponding actor indices with NONE.
+   The call succeeds even if every individual push fails. */
 bool __fastcall joint_command_script_start(
 	short scene_index, short script_index, long *actor_indices, short count);
 
-/* Transfers the thread to another actor and gives the old script the order to end.
-   For a joint script, updates the participant list and copies the follower flag, but leaves
-   the new script's joint_index at NONE.
+/* Transfers the thread to another actor and returns true if the transfer succeeds.
+   The old script gets the order to end. For a joint script, the transfer updates the participant
+   list and copies the follower flag but leaves the new script's joint_index at NONE.
    Returns false for an unknown transfer mode or if the new script cannot be allocated. */
 bool __fastcall command_script_transfer(long cs_index, short mode, long actor_index, long new_actor_index);
 
-/* Lets another participant run the shared thread. If its script is gone, the joint script ends and the
-   result is false. participant_index must be nonnegative. An index at or above the participant
-   count changes nothing and returns true. */
+/* Selects the participant to run the shared thread and returns true if the joint script survives.
+   If the participant's script is gone, the joint script ends and the result is false.
+   participant_index must be nonnegative. An index at or above the participant count changes
+   nothing and returns true. */
 bool __fastcall joint_command_script_set_leader(short participant_index, long joint_index);
 
 /* Removes every command script queued for the actor. */
@@ -238,10 +243,12 @@ void __fastcall command_script_clear_queue(long actor_index);
 /* Removes finished scripts and runs the first queued script until it starts an order or waits. */
 void __fastcall command_script_update_queue(long actor_index);
 
-/* Carries out the script's orders until one needs more time, the script ends or it has no thread, and returns
-   the _script_step outcome. A waiting thread selects the at-rest behavior. An order that starts a behavior writes
-   the behavior's type to behavior_type_out and any parameters to the slot whose address is behavior_parameters.
-   An order that goes on leaves both alone, so the caller sets a type beforehand. */
+/* Carries out orders until one needs more time, the script ends or it has no thread.
+   Returns the _script_step outcome. A waiting thread selects the at-rest behavior.
+   An order that starts a behavior writes its type to behavior_type_out and any parameters
+   to the slot whose address is behavior_parameters. The order stays active while that behavior runs.
+   An order that continues without selecting a behavior leaves both outputs alone, so the caller
+   sets a type beforehand. */
 short __fastcall command_script_step_behavior(
 	long actor_index, long behavior_parameters, long cs_index, short *behavior_type_out);
 
@@ -251,8 +258,9 @@ void __fastcall command_script_suspend(long cs_index, long actor_index);
 /* Cancels a pending or active follow order and clears its object, look and aim settings. */
 void __fastcall command_script_clear_follow_target(long cs_index);
 
-/* Removes references to the deleted object from every queued script. Losing a follow target also disables
-   looking and aiming even if those targets refer to something else. */
+/* Clears active look and aim targets and the follow target when they name the deleted object.
+   Checks every queued script. Losing a follow target also disables looking and aiming even if
+   those targets refer to something else. */
 void __fastcall command_script_forget_object(long actor_index, long object_index);
 
 /* Returns true and writes a positive speed only for a non-swarm actor whose first script is running

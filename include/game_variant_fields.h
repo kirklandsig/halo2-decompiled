@@ -1,4 +1,5 @@
-/* The variant menus, presets and game type defaults use the same setting indices, 0 through 111. */
+/* Reads and writes fields of a game variant by setting index.
+   The variant menus, presets and game type defaults share indices 0 through 111. */
 
 #ifndef GAME_VARIANT_FIELDS_H
 #define GAME_VARIANT_FIELDS_H

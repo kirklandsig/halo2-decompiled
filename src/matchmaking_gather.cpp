@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-/* While a match fills up, the host checks the roster against the selected hopper (a matchmaking playlist)
+/* The host decides whether to keep gathering players, start the match or choose between hosting and searching again.
+   Start at matchmaking_update_gathering. It checks the roster against the selected hopper (a matchmaking playlist)
    and publishes the time left to join or start. The other members of the party follow their leader. */
 
 #include "session_property_value.h"
@@ -30,10 +31,10 @@ static inline long network_session_time_since(long time)
 	return time_now() - time;
 }
 
-/* The host of a new match waits until its roster is complete, every machine has the map and all have
-   registered for the online round. Then it assigns the teams and the match can start. A timeout or
-   failed team assignment sends the party back to the choice between hosting and searching.
-   True asks the manager for another update, even on failure. */
+/* Advances matchmaking while players gather and returns true to request another update, even on failure.
+   The host waits for a complete roster, the start delay and every machine's map. It then waits for
+   every machine to register for the online round before assigning teams and starting the match.
+   A timeout or failed team assignment sends the party back to the choice between hosting and searching. */
 // @retail 0x71730
 bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 {
@@ -111,9 +112,9 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 					client->request_count > g_network_configuration.pending_request_count))
 					client->mode = _session_client_mode_admit;
 
-				/* From here on, ready tells whether the match can start. The whole party must be in the match.
-				   The roster summary can list players who have yet to join, so the host checks both the player
-				   count and the identity of every listed player. */
+				/* Start by checking the roster. Later checks can still rule out a start.
+				   The whole party must be in the match. The roster summary can list players who have yet
+				   to join, so the host checks both the player count and the identity of every listed player. */
 				ready = true;
 				if (!network_session_players_match(party, match))
 					ready = false;

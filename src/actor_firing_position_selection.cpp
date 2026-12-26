@@ -27,9 +27,10 @@ enum
 
 #define k_position_change_seconds 5.0f
 
-// Tries a cover pose when available, otherwise adopts the position directly. If a pose fits but has
-// no path, the candidate is discarded. Only an empty search after the actor has reached a firing
-// position returns false. An earlier miss sets has_failed_search for the behavior to act on.
+// Searches for a firing position and returns true unless the search comes up empty after an earlier arrival.
+// The actor tries a cover pose when available and otherwise adopts the position directly.
+// A pose that fits but has no path rules out the candidate and still returns true.
+// An empty search before the first arrival sets has_failed_search for the behavior to act on.
 // @retail 0x1af160
 bool actor_choose_firing_position(long actor_index, s_actor_firing_position_state *state)
 {

@@ -48,7 +48,8 @@ public:
 	c_havok_pair_dispatch_table();
 	~c_havok_pair_dispatch_table();
 
-	/* Index 0 through 63 packs the first kind in bits 3 to 5 and the second in bits 0 to 2. */
+	/* Set the listener for an ordered pair of collidable kinds.
+	   The index ranges from 0 to 63. Bits 3 to 5 hold the first kind and bits 0 to 2 hold the second. */
 	void havok_broadphase_set_pair_listener(int index, void *listener)
 	{
 		slots[index >> k_havok_broadphase_kind_bits][index & k_havok_broadphase_kind_mask] = listener;

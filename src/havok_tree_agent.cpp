@@ -2,6 +2,7 @@
 // A tree collision agent keeps one entry per candidate child returned by the tree search.
 // Children that remain in the search results keep their agents across queries.
 // Start at havok_tree_agent_update_overlaps near the end, or havok_tree_agent_update_swept_overlaps for casts.
+// See havok_tree_agent_register for how the dispatcher selects handlers for either body order.
 #include "havok_shape_type_names.h"
 #include "bounded_pair_queries.h"
 #include "havok_tree_agent_filter.h"
@@ -25,21 +26,23 @@ c_havok_bounded_pair_agent::~c_havok_bounded_pair_agent()
 
 // @retail 0x2e95a0 deleting c_havok_bounded_pair_agent
 
-// Both corners start at the largest finite float so the first query fills the cache.
+// Initializes the tree agent so its first overlap query must search the tree.
+// Both corners of the cached box start at the largest finite float.
 // @retail 0x2e95d0
 c_havok_bounded_pair_agent::c_havok_bounded_pair_agent(long manager) : c_havok_tree_agent_base(manager)
 {
 	minimum = maximum = _mm_set1_ps(k_real_max);
 }
 
-// The dispatcher passes the tree second. The agent saves only the fourth argument, the pair's
-// contact manager, for use when it creates child agents.
+// Returns a new collision agent for a pair with the tree second.
+// The agent saves only the fourth argument, the pair's contact manager, for use when it creates child agents.
 // @retail 0x2e9620
 c_havok_bounded_pair_agent *__cdecl havok_tree_agent_create(long other, long tree, long input, long contact_manager)
 {
 	return new c_havok_bounded_pair_agent(contact_manager);
 }
 
+// Updates the child agents when the collision filter changes.
 // The reversed agent receives the tree first. The common filter update expects it second.
 // @retail 0x2e9680
 void c_havok_reversed_bounded_agent::update_filter(
@@ -150,7 +153,8 @@ __forceinline void havok_child_agents_remove(s_havok_child_agent_array *elements
 	}
 }
 
-// Reserving more space at least doubles the array's capacity.
+// Ensures the array has room for at least the requested number of entries.
+// If the array grows, its capacity at least doubles.
 __forceinline void havok_child_agents_reserve(s_havok_child_agent_array *elements, int request)
 {
 	int const capacity = elements->capacity_and_flags & k_havok_array_capacity_mask;
@@ -178,7 +182,8 @@ __forceinline void havok_child_agents_copy_forward(s_havok_child_agent_entry *to
 	}
 }
 
-// Insertion can move the array. The result points to the first new slot in the updated array.
+// Opens count slots at index and returns a pointer to the first new slot.
+// Insertion can move the array. The pointer refers to the updated array.
 __forceinline s_havok_child_agent_entry *havok_child_agents_open_gap(s_havok_child_agent_array *elements, int index, int count)
 {
 	int const new_size = count + elements->size;
@@ -198,6 +203,7 @@ __forceinline void havok_child_agents_resize(s_havok_child_agent_array *elements
 	elements->size = count;
 }
 
+// Releases the array's storage only if the array owns it.
 // The high bit marks storage owned by the caller, including temporary arrays on the allocator stack.
 __forceinline void havok_child_agents_free_storage(s_havok_child_agent_array *elements)
 {
@@ -209,6 +215,7 @@ __forceinline void havok_child_agents_free_storage(s_havok_child_agent_array *el
 	}
 }
 
+// Copies the temporary array's entries into the tree agent's array, growing it if needed.
 // The agent pointers remain valid after the temporary array releases its storage.
 __forceinline void havok_child_agents_assign(s_havok_child_agent_array *to, s_havok_child_agent_array const *from)
 {
@@ -389,7 +396,8 @@ struct s_havok_closeness_result
 	bool value;
 };
 
-// Only the three spatial coordinates count. A difference equal to the limit still passes.
+// Returns true if the two corners differ by at most the limit on each of the x, y and z axes.
+// A difference equal to the limit still passes.
 __forceinline s_havok_closeness_result havok_corner_is_within_limit(__m128 const &kept, __m128 fresh, float limit)
 {
 	__m128 difference = _mm_sub_ps(kept, fresh);
@@ -459,9 +467,10 @@ void c_havok_tree_overlap_updater::havok_tree_agent_update_overlaps(
 	}
 }
 
-// A linear cast searches the tree with the first shape's bounds extended along the entire path.
-// Here the second body supplies the child shapes. New child bodies use the first body as their
-// parent and take its placement.
+// Updates the child agents for a linear cast along the first shape's entire path.
+// The search extends that shape's bounds along the path. The second body supplies the child shapes.
+// When creating agents, new child bodies use the first body as their parent and take its placement.
+// During the cast itself, the child bodies use the tree as their parent and take its placement.
 // @retail 0x2e9d90
 void c_havok_tree_swept_updater::havok_tree_agent_update_swept_overlaps(
 	void const *other_body, void const *tree_body, void const *input, s_havok_pair_agent_factory factory)
@@ -497,7 +506,8 @@ void c_havok_tree_swept_updater::havok_tree_agent_update_swept_overlaps(
 	}
 }
 
-// The reversed agent swaps the bodies for each query and turns the results back into the caller's order.
+// Returns a new collision agent for a pair with the tree first.
+// The agent swaps the bodies for each query and turns the results back into the caller's order.
 // @retail 0x2eb4e0
 c_havok_reversed_bounded_agent *__cdecl havok_tree_agent_create_swapped(long tree, long other, long input, long contact_manager)
 {
@@ -559,13 +569,16 @@ void c_havok_bounded_pair_agent::cleanup()
 	havok_tree_agent_cleanup();
 }
 
-// The body order check shares the code of c_havok_stream_writer::seek_supported, which reports false.
+// Writes false to indicate that this agent receives the tree second and does not swap the bodies.
+// This method shares the code of c_havok_stream_writer::seek_supported, which also reports false.
 void c_havok_bounded_pair_agent::is_swapped(bool *result)
 {
 	*result = false;
 }
 
-// The virtual signature follows the reversed agent. Here the tree comes second.
+// Updates the child agents when the collision filter changes.
+// The virtual signature follows the reversed agent. Here the tree comes second,
+// so both arguments need casts for the common filter update.
 void c_havok_bounded_pair_agent::update_filter(
 	s_havok_tree_body_view const *other_body, s_havok_tree_type_view **tree_body,
 	s_havok_tree_filter_context const *context)

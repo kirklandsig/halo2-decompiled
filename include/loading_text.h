@@ -8,7 +8,7 @@
 /* Maximum line length in wide characters, excluding the terminator. */
 enum { k_loading_line_length = 62 };
 
-/* Unlisted languages use the English label. */
+/* Returns the loading screen label in the current game language. Unlisted languages use the English label. */
 wchar_t const *__fastcall loading_text_get(void);
 
 /* Appends formatted text and returns buffer. The existing and appended text share k_loading_line_length

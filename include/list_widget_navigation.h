@@ -24,7 +24,8 @@ void __fastcall list_layout_items(c_ui_item_list *list, bool remove_extra);
 /* Unlinks every row and clears its widget ID. The row widgets survive. */
 void __fastcall list_detach_children(c_ui_item_list *list);
 
-/* With no focused row, every child counts as preceding the focus. */
+/* Returns true if the item comes before the focused row. With no focused row, every child counts as
+   preceding the focus. */
 bool __fastcall list_item_is_before_focus(c_ui_item_list *list, c_ui_widget *item);
 
 #endif

@@ -33,8 +33,8 @@ void machine_door_set_automatic_opening(long device_index, bool enabled)
 	}
 }
 
-// Enabling automatic closing lets a fully open door close after the delay in its definition,
-// except on distributed clients.
+// Enables or disables automatic closing after the door opens fully.
+// The door uses the delay in its definition. Distributed clients leave the close timer to the host.
 // @retail 0x1075e0
 void machine_door_set_automatic_closing(long device_index, bool enabled)
 {

@@ -7,7 +7,8 @@
 #include "geometry_cache_blocks.h"
 #include "value_limits.h"
 
-// Scripts can request a cluster's baked vertex colors ahead of time. The loaded BSP must have a lightmap.
+// Requests a cluster's baked vertex colors ahead of time for a script.
+// The request applies only to the loaded section of the level, which must have a lightmap.
 // If the block is already linked in the geometry cache, the request marks it as recently used.
 // @retail 0x16e5a0
 void lightmap_request_vertex_colors(short bsp_index, long cluster_index)

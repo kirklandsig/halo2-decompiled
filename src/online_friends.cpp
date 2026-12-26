@@ -364,9 +364,10 @@ void online_friend_from_user(XONLINE_FRIEND *friend_record, const XONLINE_USER *
 	gamertag[XONLINE_GAMERTAG_SIZE - 1] = 0;
 }
 
-// Reads what an online friend in this title is doing, and for how long, from the friend's s_online_presence. Returns
-// false and leaves status clear if there is no such record or no connection. A longer record with the same signature
-// still tells the time and the state, but no lobby privacy and multiplayer mode.
+// Reads the friend's activity and the time in that activity or session. Returns true if connected and the
+// friend is online in this title with a record at least as large as s_online_presence and the right signature.
+// Otherwise returns false and leaves status clear. A longer record supplies the time and activity but leaves
+// lobby privacy and multiplayer mode clear.
 // @retail 0x8d230
 bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_record, s_friend_presence_status *status)
 {

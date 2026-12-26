@@ -9,7 +9,7 @@ enum
 	_havok_list_remove_missing = 1
 };
 
-// Takes a report ID out of the list, so that its reports get through again.
+// Stops silencing reports by this ID. A silenced source location can still suppress them.
 // Both removal routines search backwards and return zero on success or one if the entry is missing.
 // @retail 0x2d8410
 int s_havok_silenced_report_ids::remove(long const &id)

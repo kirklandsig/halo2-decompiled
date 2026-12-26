@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The command scripts, which give actors their orders. Each actor runs the first script in its queue
+/* Command scripts give actors their orders. Each actor runs the first script in its queue
    (g_command_scripts). A joint command script (g_joint_command_scripts) shares one thread among several actors.
-   Start at command_script_update_queue, then command_script_step_behavior and command_script_apply_controls. */
+   Start at command_script_update_queue, then command_script_step_behavior and command_script_apply_controls.
+   Separately, actor_behavior_tick_requests expires the actor's requests for behaviors. */
 
 #include "angles.h"
 #include "string_handles.h"
@@ -562,9 +563,10 @@ long command_script_enqueue(long actor_index, short script_index, long thread_in
 	return cs_index;
 }
 
-// Pushes a shared script onto up to ten actors' queues. The first successful push chooses the leader.
-// Failed pushes set the corresponding actor_indices entries to NONE. Even if all pushes fail, leader
-// stays zero and the call succeeds. It returns false if the joint record or thread is unavailable.
+// Starts a shared script and returns true if it creates the joint record and thread.
+// It pushes the script onto up to ten actors' queues. The first successful push chooses the leader.
+// Failed pushes set the corresponding actor_indices entries to NONE. Even if all pushes fail,
+// leader stays zero and the call succeeds.
 // @retail 0x2580c0
 bool joint_command_script_start(short scene_index, short script_index, long *actor_indices, short count)
 {
@@ -637,9 +639,11 @@ bool joint_command_script_start(short scene_index, short script_index, long *act
 	return result;
 }
 
-// Moves the script to another actor by replacing its queue, pushing to the front or appending to the end.
-// A joint script takes the new actor in place of the old one, though the new script does not get
-// its joint_index. The old script gets the order to end.
+// Transfers the thread to a new script on another actor and returns true if the transfer succeeds.
+// The mode replaces the destination queue, pushes to the front or appends to the end.
+// An unknown mode or a failed allocation returns false. The new script starts with default settings.
+// A joint script replaces the old actor in its participant list. The new script copies the follower
+// flag but does not get the joint_index. The old script gets the order to end.
 // @retail 0x258230
 bool command_script_transfer(long cs_index, short mode, long actor_index, long new_actor_index)
 {
@@ -692,14 +696,16 @@ bool command_script_transfer(long cs_index, short mode, long actor_index, long n
 	return false;
 }
 
-// As joint_cs_get. Written this way to match the original's code.
+// Returns the joint script at the given pool index, as joint_cs_get does.
+// Written this way to match the original's code.
 PRIVATE __forceinline s_joint_cs_datum *joint_command_script_get(long joint_index)
 {
 	return (s_joint_cs_datum *)(g_joint_command_scripts->data + (joint_index & 0xffff) * sizeof(s_joint_cs_datum));
 }
 
-// Lets another participant run the shared thread. If its script is gone, the joint script ends and the
-// result is false. participant_index must be nonnegative. An index too high changes nothing and returns true.
+// Selects the participant to run the shared thread and returns true if the joint script survives.
+// If the participant's script is gone, the joint script ends and the result is false.
+// participant_index must be nonnegative. An index too high changes nothing and returns true.
 // @retail 0x258340
 bool joint_command_script_set_leader(short participant_index, long joint_index)
 {
@@ -1207,7 +1213,8 @@ PRIVATE __forceinline void command_script_negate_vector(vector3f const *source, 
 	negated->k = 0.f - source->k;
 }
 
-/* As cs_cross_product3d. Written this way to match the original's code. */
+/* Computes the cross product of left and right, as cs_cross_product3d does.
+   Written this way to match the original's code. */
 PRIVATE __forceinline void command_script_cross_product(vector3f const *left, vector3f const *right, vector3f *product)
 {
 	vector3f const &first = *left;
@@ -1320,9 +1327,10 @@ void command_script_clear_follow_target(long cs_index)
 #define cs_point_set_get(set_index) \
 	(&((s_scenario_scripting_view *)g_scenario)->scripting_data->point_sets[(set_index)])
 
-// Gives the actor the point of its order as its movement goal, and the second point as the arrival facing
-// or pass-through direction. Ground orders require a path sector. Without a unit this returns true without setting a
-// goal. The volatile result and the pools read first match the original's code.
+// Sets the movement goal for a point order and returns true if it succeeds or the actor has no unit.
+// Without a unit it sets no goal. Ground orders require a path sector. The second point supplies
+// the arrival facing or pass-through direction for orders that need it.
+// The volatile result and the pools read first match the original's code.
 // @retail 0x259ec0
 bool command_script_set_move_goal(long actor_index, long cs_index)
 {
@@ -1437,7 +1445,8 @@ void command_script_forget_object(long actor_index, long object_index)
 	}
 }
 
-// Reads a positive crouch speed from the first active or thread-ready script for a non-swarm actor.
+// Returns true and writes the crouch speed if the actor is outside a swarm and its first queued
+// script supplies a positive speed while running an order or ready to run its thread.
 // Otherwise returns false and leaves the output unchanged.
 // @retail 0x25aad0
 bool command_script_get_crouch_speed(long actor_index, real *crouch_speed_out)

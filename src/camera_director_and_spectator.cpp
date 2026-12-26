@@ -53,7 +53,8 @@ void __stdcall camera_orbit_on_enter(s_camera_director_state *state);
 
 s_camera_saved_views g_camera_orbit_saved_views;
 
-/* the last director state and view angles, or the observer's view during scripting */
+/* The director's last position, forward and up vectors and field of view, or the observer's view
+   during scripting. */
 s_view_setup g_camera_director_last_view;
 /* Free camera updates left before blending resumes. g_camera_director_snap_frames supplies the initial count. */
 byte g_camera_free_snap_frames_remaining;
@@ -375,9 +376,10 @@ PRIVATE inline real camera_spectator_random_range(real minimum, real maximum)
 	return minimum + (maximum - minimum) * random;
 }
 
-// Starts the spectator at the local camera, with the watcher's own unit as its first target, and picks at random
-// the distance, yaw and pitch from which it looks. If suppress_auto_advance differs from NONE, neither the
-// timeout nor a press of A changes the target until the next search.
+// Starts the spectator at the local camera and picks its distance, yaw and pitch at random.
+// It tries the watcher's current unit, then the previous unit. If the watcher has neither, it starts
+// a target search. If suppress_auto_advance differs from NONE, neither the timeout nor a press of A
+// changes the target until the next search. That search can happen during initialization.
 // @retail 0x23da00
 void camera_spectator_initialize(s_camera_spectator_state *spectator, long local_index, long suppress_auto_advance)
 {

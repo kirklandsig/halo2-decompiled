@@ -1,5 +1,6 @@
-/* When an island sleeps, each body with a motion deactivator takes a reference to the shared one.
-   On waking, the body gets a new motion deactivator. */
+/* The shared deactivator votes against sleep in both tests. An island is a group of bodies that
+   sleep and wake together. When the island sleeps, each body with a motion deactivator takes a
+   reference to the shared one. On waking, the body gets a new motion deactivator. */
 
 #ifndef HAVOK_SHARED_DEACTIVATOR_H
 #define HAVOK_SHARED_DEACTIVATOR_H

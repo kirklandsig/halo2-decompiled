@@ -70,8 +70,8 @@ long __fastcall network_session_build_peer_map(c_network_game_session *session, 
 /* Return the last map slot with this machine address, or NONE. */
 long __fastcall session_peer_map_find_machine(s_session_peer_map *map, const s_session_member_identity *member);
 
-/* Records an exchange between two machines. It shows what the proposed host can reach only if one of them is
-   that host. Returns true when the other one gains a bit in the map. */
+/* Return true if the exchange adds a machine to the set the proposed host can reach.
+   One of the two machines must be the proposed host for the exchange to change the map. */
 bool __fastcall session_peer_map_update_reachable(
 	s_session_member_identity *first, s_session_peer_map *map, s_session_member_identity *second);
 
@@ -104,8 +104,9 @@ long __fastcall session_summary_get_adjusted_level(
    represents with a clear presence bit. */
 bool __fastcall session_summary_valid(const s_session_summary *summary);
 
-/* Append a party and timestamp its arrival. The summary stays unchanged if it lacks room or already lists
-   the party or any of these players. */
+/* Return true if the summary adds the party and all its players and records the time of arrival.
+   Return false and leave the summary unchanged if it lacks room or already lists the party or
+   any of these players. */
 bool __fastcall session_summary_add_party(
 	s_session_summary *summary, s_session_id *id, const XUID *group_id, long player_count,
 	XUID *players, const long *hopper_ratings, const long *hopper_levels);

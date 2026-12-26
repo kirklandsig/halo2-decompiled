@@ -2,6 +2,7 @@
 
 #include "havok_contact_factories.h"
 
+// Initializes the factory for managers that keep touching bodies apart.
 // The factory starts with one reference and saves the world for the managers it creates.
 // @retail 0x319080
 c_havok_contact_constraint_factory::c_havok_contact_constraint_factory(void *owner)

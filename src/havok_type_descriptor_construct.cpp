@@ -3,7 +3,8 @@
 // and members declared by this type. Lookups follow the parent link for inherited entries.
 #include "havok_type_descriptor.h"
 
-// The parent comes before the callback table here. The settings record puts the callbacks first.
+// Builds a type descriptor from eight individual values. The parent comes before the callback table
+// in the argument list. The settings record puts the callbacks first.
 // @retail 0x2d9750
 c_havok_type_descriptor::c_havok_type_descriptor(long name_address, long parent_address, descriptor_callback const *operations,
 	long size_in_bytes, long item_list, long number_of_items, long member_list, long number_of_members)

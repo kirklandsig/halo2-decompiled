@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* On patrol (type 0x6d), an actor moves between squad areas on foot or in a vehicle. Each circuit
-   covers up to 32 areas. */
+/* On patrol (type 0x6d), an actor moves between squad areas on foot or in a vehicle.
+   Each circuit covers up to 32 areas. Start at actor_patrol_select_destination for the choice
+   of area and actor_behavior_patrol_move for the trip there. */
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
@@ -73,7 +74,7 @@ struct s_patrol_slot
 
 bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_choice *choice);
 
-// Clears the visited areas and tries to choose the first patrol destination.
+// Clears the record of areas already chosen and returns true if the actor chooses a first destination.
 // @retail 0x1b3360
 bool __stdcall actor_behavior_patrol_start(long actor_index, s_slot *slot)
 {
@@ -120,9 +121,9 @@ static __forceinline real actor_patrol_score_area(real distance, vector3f const 
 #endif
 }
 
-// Pick the highest-scoring area not yet tried on this circuit. Once all have been tried,
-// keep only the last choice, clear the firing position history and pick again.
-// The search must return at least two areas.
+// Chooses the highest-scoring untried area and returns true if the patrol can proceed.
+// The search must return at least two areas. Once all have been tried, keep only the last
+// choice, clear the firing position history and pick again.
 // @retail 0x1b3070
 bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_choice *choice)
 {
@@ -206,8 +207,9 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_c
 	return true;
 }
 
-// Selects a firing position in the chosen patrol area and tries to move there. Advances to the next area
-// when the actor reaches or nears its claimed position, or has no route left to follow to it.
+// Updates the patrol destination and returns true unless the actor fails to choose an area
+// or find a firing position in it. The actor advances to the next area when it reaches
+// or nears its claimed position, or has no route left to follow to it.
 // Returns true even if adopting the selected position fails.
 // @retail 0x1b3380
 bool __stdcall actor_behavior_patrol_move(long actor_index, s_slot *slot)

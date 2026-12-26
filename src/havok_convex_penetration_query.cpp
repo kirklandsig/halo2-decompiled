@@ -107,7 +107,7 @@ struct s_havok_hull_support_points
 	}
 };
 
-// Only the first lane holds the sum of x, y and z.
+// Returns the sum of x, y and z in the first lane. Only that lane holds the sum.
 __forceinline __m128 havok_penetration_sum_xyz(__m128 const &vector)
 {
 	return _mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_splat_z),
@@ -151,7 +151,8 @@ __forceinline __m128 havok_penetration_cross3(__m128 const &first, __m128 const 
 	return _mm_sub_ps(_mm_mul_ps(first_yzx, second_zxy), subtrahend);
 }
 
-// The face weights interpolate the corresponding support points on the first shape.
+// Returns the contact point on the first shape by blending its three support points
+// with the weights of the chosen hull face.
 __forceinline __m128 havok_penetration_blend_hull_face(__m128 const *points, float const *weights)
 {
 	__m128 const weight_0 = _mm_set_ps1(weights[0]);
@@ -159,8 +160,8 @@ __forceinline __m128 havok_penetration_blend_hull_face(__m128 const *points, flo
 	return _mm_add_ps(_mm_add_ps(_mm_mul_ps(weight_0, points[0]), term_1), _mm_mul_ps(_mm_set_ps1(weights[2]), points[2]));
 }
 
-// For a flat simplex, blend the first shape's three support points directly. This version reads all three weights
-// before broadcasting them to match the original code.
+// Computes the contact point for a flat simplex by blending the first shape's three support points directly.
+// This version reads all three weights before broadcasting them to match the original code.
 __forceinline __m128 havok_penetration_blend_triangle(__m128 const *points, float const *weights)
 {
 	__m128 const weight_0 = _mm_set_ss(weights[0]);

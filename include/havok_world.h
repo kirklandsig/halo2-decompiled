@@ -1,6 +1,7 @@
 /* The Havok world groups bodies into simulation islands that wake and sleep together.
-   It holds the collision and solver settings for each step. While the world is locked, it queues
-   requests to remove bodies and constraints. */
+   Start with c_havok_world for the islands, listeners, collision system and pending operations.
+   The records above it describe the arrays and the collision and solver settings for each step.
+   While the world is locked, it queues requests to remove bodies and constraints. */
 
 #ifndef HAVOK_WORLD_H
 #define HAVOK_WORLD_H
@@ -138,7 +139,7 @@ struct s_havok_solver_iteration_factors
 	float inverse_iteration_count;
 };
 
-/* If construction fails, return the block using the size in its allocation header. */
+/* Releases the world's storage if construction fails. The allocation header supplies the block size. */
 void __cdecl havok_world_free_storage(s_havok_block_header *object);
 
 /* The world owns the collision system, the fixed island and the lists of active and sleeping islands. */
@@ -304,8 +305,9 @@ public:
 	   Ignore other types. */
 	virtual void add_referenced_object(dword object);
 
-	/* A null filter restores the default that accepts all pairs and rays. Request a refresh to recheck
-	   existing pairs and volume overlaps. */
+	/* Replaces the collision filter used by queries and simulation steps.
+	   A null filter restores the default that accepts all pairs and rays.
+	   Request a refresh to recheck existing pairs and volume overlaps. */
 	void havok_world_set_collision_filter(c_havok_collision_group_filter *filter, s_havok_world_option refresh);
 
 	/* Create the listener that flags new contacts below the separation threshold for rejection.

@@ -24,7 +24,7 @@ public:
 	virtual void gather_vertices(__m128 const *vertex_indices, int count, __m128 *out) const {}
 };
 
-// The fourth component identifies the vertex and must survive translation.
+// Moves the vertex by offset and preserves its ID in the fourth component.
 static inline void havok_vertex_move_keep_id(__m128 *vertex, __m128 const &offset)
 {
 	float w = vertex->m128_f32[3];
@@ -32,8 +32,9 @@ static inline void havok_vertex_move_keep_id(__m128 *vertex, __m128 const &offse
 	vertex->m128_f32[3] = w;
 }
 
-// Returns the support vertex, the one farthest along the query direction. It is the child's own, moved to
-// the end of the sweep if the sweep offset points along the direction.
+// Writes the support vertex, the one farthest along the query direction, to out.
+// Moves the child's support vertex to the end of the sweep only if the sweep offset
+// has a positive dot product with the query direction.
 // @retail 0x2dbd40
 void c_havok_swept_shape::get_support(__m128 const *direction, __m128 *out) const
 {

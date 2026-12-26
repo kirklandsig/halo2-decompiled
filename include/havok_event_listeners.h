@@ -1,4 +1,5 @@
-/* The physics world reports changes in membership and contacts. Each body also has its own contact listeners. */
+/* The physics world reports changes in membership and contacts and notifies listeners when it is destroyed.
+   Each body also has its own contact listeners. */
 
 #ifndef HAVOK_EVENT_LISTENERS_H
 #define HAVOK_EVENT_LISTENERS_H

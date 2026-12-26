@@ -1142,7 +1142,8 @@ bool unit_has_seat_occupant(long unit_index)
 	return seat != seat_count;
 }
 
-/* How far the scoreboard of a local player is open, from 0 to 1. It opens within a quarter of a second. */
+/* Returns the fraction of the local player's scoreboard that is open, from 0 to 1.
+   It opens within a quarter of a second. */
 static inline real local_player_fraction(long local_index)
 {
 	real fraction = (real)g_game_engine_local_state.timers[local_index] * g_game_time_globals->seconds_per_tick * k_scoreboard_open_rate;
@@ -2182,7 +2183,8 @@ void __stdcall game_engine_on_object_deleted(long object_index)
 	}
 }
 
-/* The functions that are told about every object that is being deleted. */
+/* Tells every object which object is being deleted. This is the first callback in the table below.
+   Each callback receives the index of the object being deleted. */
 void __stdcall objects_notify_object_removed(long object_index);
 
 void (__stdcall *g_object_deletion_callback_table[])(long object_index) =
@@ -2494,7 +2496,8 @@ static __forceinline void add_clamped_score(short *score, short delta)
 	*score = (short)PIN(*score + delta, -k_statistic_limit, k_statistic_limit);
 }
 
-/* The same question as game_engine_is_team_variant, written this way to match the original's code. */
+/* Returns true when the current multiplayer game uses teams.
+   This is the same test as game_engine_is_team_variant, written this way to match the original's code. */
 static __forceinline bool score_teams_enabled()
 {
 	bool result = false;
@@ -2506,8 +2509,9 @@ static __forceinline bool score_teams_enabled()
 	return result;
 }
 
-// Adds points to a player and the team, and ends the round when the score to win is reached. A score stays
-// between -30000 and 30000. Returns false when no round is running or there is no player.
+// Applies the player's score change and returns true if the round accepts it.
+// Returns false without an active round or a player. The player's score stays between -30000 and 30000.
+// The team uses its own scoring rule. Reaching the score to win can end the round.
 // @retail 0x15b7c0
 bool game_engine_add_player_score(long delta, long player_index)
 {
@@ -2560,7 +2564,8 @@ struct s_engine_unit_effect
 	real camouflage_fade_rate;
 };
 
-/* The same lookup as engine_object_get, with the index in a local to match the original's code. */
+/* Returns the object at the given index.
+   This is the same lookup as engine_object_get, with the index in a local to match the original's code. */
 static __forceinline s_engine_object *effect_object_get(long object_index)
 {
 	s_engine_object_header *headers = (s_engine_object_header *)g_object_headers->data;
@@ -3112,9 +3117,9 @@ struct s_engine_winner_view
 	long team;
 };
 
-// Tells whether the round is down to its last side, a team or without teams a player, and writes that side to winner.
-// True means fewer than two sides still in play, or none if the game has at most one side. The same test on sides
-// that still have players sets few_teams. With no survivors, winner stays unchanged.
+// Returns true when fewer than two sides remain in play, or none if the game has at most one side.
+// A side is a team or, without teams, a player. Writes the sole survivor to winner if the round ends.
+// With no survivors, winner stays unchanged. The same test on sides that still have players sets few_teams.
 // In single-defender flag and bomb games the last defender gets no win while another team has players.
 // @retail 0x158d20
 bool game_engine_find_last_side_in_play(long *winner, bool *few_teams)
@@ -3209,7 +3214,8 @@ bool game_engine_update_player_respawn(long player_index)
 	return result;
 }
 
-/* Tells whether a round is being played and nobody has asked for its end. */
+/* Returns true while the round is active. A request to leave active play ends it for this test.
+   A distributed client checks only the current round state. */
 static inline bool engine_running_inline()
 {
 	s_game_engine_globals *globals = game_engine_multiplayer_state();
@@ -3636,8 +3642,9 @@ enum
 	k_waiting_text = 0x1900010a
 };
 
-// Writes a local player's status message during play, or the game-over, round-over or waiting text outside play.
-// suppress_score hides lead, tie and trailing notices. Returns false when there is nothing to show.
+// Writes the local player's status message and returns true when there is a message to show.
+// Outside play the message says the game is over, the round is over or the player is waiting.
+// During play suppress_score hides lead, tie and trailing notices. Returns false when there is nothing to show.
 // @retail 0x15f120
 bool game_engine_get_status_text(long player_index, word *buffer, long size, long suppress_score)
 {
@@ -4670,8 +4677,8 @@ struct s_score_zone_view
 	short count;
 };
 
-// Fills in the local player's score bar, including the best rival and any objective progress. Returns false if there is
-// no bar to draw, without a player, a score table or a team.
+// Fills in the local player's score bar and returns true if the HUD can draw it.
+// Includes the best rival and any objective progress. Returns false without a player, a score table or a team.
 // @retail 0x15f3a0
 bool game_engine_build_score_display(long local_index, s_player_score_display *display)
 {
@@ -5379,7 +5386,8 @@ void player_name_draw_above_unit(long player_index, real alpha)
 	}
 }
 
-/* The pragmas keep the call of angles_get_forward_and_up from being inlined, to match the original's code. */
+/* Converts a map placement's yaw, pitch and roll in radians to forward and up vectors.
+   The pragmas keep the call of angles_get_forward_and_up from being inlined, to match the original's code. */
 #pragma inline_depth(0)
 PRIVATE __forceinline void placement_angles_get_vectors(vector3f const *rotation, vector3f *forward, vector3f *up)
 {

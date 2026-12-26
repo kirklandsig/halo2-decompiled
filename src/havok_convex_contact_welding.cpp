@@ -43,7 +43,8 @@ __forceinline void havok_welder_mark_time(char const *label)
 	}
 }
 
-// A wrapper stores its child in the fourth word.
+// Provides the shape type and access to a container's parts. A wrapper stores its child in the fourth word.
+// The numbered methods hold the other virtual positions of the shape. Only kind and part are called here.
 class c_havok_weld_shape
 {
 public:
@@ -60,7 +61,7 @@ public:
 	virtual void slot_10() {}
 	virtual void slot_11() {}
 	virtual void slot_12() {}
-	// The container can build a temporary part in the supplied buffer.
+	// Returns the part selected by key. The container can build a temporary part in the supplied buffer.
 	virtual c_havok_weld_shape const *part(long key, char *buffer) const { return 0; }
 
 	char unknown4[8];
@@ -103,6 +104,8 @@ struct s_havok_contact_found_flag
 	s_havok_contact_found_flag(bool value_) : value((char)value_) {}
 };
 
+// Provides the pair agent's contact queries and the counts needed to update its manifold.
+// The numbered methods hold the other virtual positions of c_havok_convex_pair_agent in havok_convex_pair.h.
 // The fields before the manifold have a class of their own. In one class the alignment of the points would move them.
 class c_havok_weld_part_agent_base
 {

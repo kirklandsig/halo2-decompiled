@@ -53,7 +53,7 @@ enum
 	k_bitmap_is_power_of_two_flag = 1,  /* both sides are */
 	k_bitmap_is_compressed_flag = 2,
 	k_bitmap_has_palette_flag = 4,
-	k_bitmap_is_swizzled_flag = 8,
+	k_bitmap_is_swizzled_flag = 8,  /* Column and row bits interleave to form the pixel index. */
 	k_bitmap_linear_flag = 0x10,  /* texture coordinates in pixels */
 	k_bitmap_has_own_color_format_flag = 0x20,  /* its 32-bit colors have a device format of their own */
 	k_bitmap_waits_despite_shared_texture_flag = 0x80,  /* in texture_cache_bitmap_fetch_texture */

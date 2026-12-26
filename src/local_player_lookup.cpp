@@ -15,6 +15,7 @@ bool local_player_is_active(long local_player_index)
 	return result;
 }
 
+// Returns the index of the player assigned to the local user slot.
 // A missing slot and an unassigned slot both give NONE.
 // @retail 0x14de70
 long player_get_index(long local_player_index)

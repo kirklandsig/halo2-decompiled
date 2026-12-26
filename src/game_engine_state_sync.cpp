@@ -54,9 +54,9 @@ void game_engine_globals_describe_update(c_game_engine_entity_definition const *
 		string_append_bounded(buffer, "round-timer:", size);
 }
 
-// Writes the requested match settings that fit in the packet and adds their flags to *written.
-// Returns false if the presence bits and reserve_bits do not fit. Each field must leave one extra bit free
-// beyond the remaining presence bits and reserve_bits.
+// Writes the requested settings that fit and returns true if the presence bits and reserve_bits fit.
+// A true result can leave out requested settings. The function adds the flags of the settings it writes
+// to *written. Each field must leave one extra bit free beyond the remaining presence bits and reserve_bits.
 // @retail 0xa4ab0
 bool game_engine_globals_write_update(c_game_engine_entity_definition const *definition, long reserve_bits,
 	dword requested, dword *written, s_game_engine_globals_update const *update, s_bitstream *stream)
@@ -99,9 +99,9 @@ bool game_engine_globals_write_update(c_game_engine_entity_definition const *def
 	return update_space_available;
 }
 
-// Reads the match settings from the packet and adds the flags of the fields present to *read.
-// An invalid team mapping stops the team index loop. Reading continues without skipping
-// any unread team indices, and the update fails.
+// Reads the match settings and returns true if the team mapping is absent or passes its checks.
+// Adds the flags of the fields present to *read. An invalid mapping stops the team index loop.
+// Reading continues without skipping any unread team indices, and the function returns false.
 // @retail 0xa4e20
 bool game_engine_globals_read_update(c_game_engine_entity_definition const *definition,
 	s_game_engine_globals_update *update, s_bitstream *stream, dword *read)

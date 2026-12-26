@@ -163,8 +163,9 @@ static __forceinline bool object_cluster_mask_test(dword const *clusters, long i
 	return result;
 }
 
-// Tests the object's own cluster against the given clusters. An object marked as always active counts as
-// inside, and a machine may decide for itself.
+// Returns true if the object counts as inside the given set of clusters.
+// An always-active object passes. A machine can supply its own answer.
+// Otherwise the object's own cluster must be in the set.
 // @retail 0xb6d60
 bool object_is_in_clusters(long object_index, dword const *clusters)
 {
@@ -210,7 +211,8 @@ void objects_system_begin_map(void)
 	data_make_valid_inlined((s_record_pool *)g_partition_noncolliding_storage.cluster_references);
 	data_make_valid_inlined((s_record_pool *)g_partition_noncolliding_storage.data_references);
 
-	// Reset per-map counters and script settings.
+	// Reset per-map counters and script settings. The game clears unknown0c and unknown10
+	// at the start of each map and never reads either field.
 	s_object_globals *state = g_object_globals;
 	state->updating = 0;
 	state->active_garbage_count = 0;

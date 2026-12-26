@@ -62,9 +62,10 @@ dword g_input_gamepad_change_grace_start_time;
 #endif
 dword g_input_gamepad_first_insertion_time;
 
-/* A gamepad change can end a movie once two seconds have passed since either the latest
-   grace timer reset or the first recorded gamepad insertion. Movies allowed during map
-   copying and movies that ignore gamepad changes are exempt. */
+/* Records the first gamepad insertion and ends eligible movies on a gamepad change.
+   It ignores changes until gamepad preferences are initialized. Either the latest grace
+   timer reset or the first recorded insertion must be at least two seconds ago.
+   Movies allowed during map copying and movies that ignore gamepad changes keep playing. */
 // @retail 0x2184a0
 void input_on_gamepad_change(dword device_changes)
 {

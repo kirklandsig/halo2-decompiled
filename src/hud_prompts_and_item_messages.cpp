@@ -135,7 +135,8 @@ void __stdcall hud_message_show_item_pickup(long definition_index, long local_pl
 }
 
 /* An object prompt adds an action key to the low 16 bits of the object index. The fallback
-   pickup prompt uses the low bits alone. Respawn keys stand alone. A change of key restarts the flash. */
+   pickup prompt uses the low bits alone. Respawn keys stand alone. A change of key restarts the flash.
+   The HUD has a key and text for respawn reason 7, but nothing sets that reason. */
 enum e_hud_prompt_key
 {
 	k_prompt_key_respawn_blocked_by_unit = 0x1,
@@ -171,6 +172,7 @@ enum
 		offsetof(s_player_control_action_state, interaction_targets)
 };
 
+// Returns the object record for a prompt target or a weapon.
 // Inlining the pool expression by hand changes the code of the prompt switch.
 static __forceinline s_object_common_datum *hud_prompt_get_object(long index)
 {
@@ -507,7 +509,8 @@ void hud_draw_for_current_player(void)
 	new_hud_render_current_view();
 }
 
-// Campaign teammates with a unit get markers outside cutscenes. The viewer has no marker.
+// Draws markers over the other members of the viewer's team who have units.
+// Markers appear only in the campaign and outside cutscenes. The viewer has no marker.
 // @retail 0x192129
 void hud_draw_teammate_markers(long local_player_index)
 {

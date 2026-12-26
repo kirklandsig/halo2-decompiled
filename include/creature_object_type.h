@@ -16,7 +16,8 @@ extern s_creature_type_definition_view g_object_type_creature;
 /* Returns 1 while a request is active, otherwise 0. A request can outlast its animation. */
 byte __fastcall creature_is_playing_request(long object_index);
 
-/* Walking physics treats a push as an external force until creature_update clears the flag. */
+/* Marks the creature as pushed. Walking physics treats the push as an external force
+   until creature_update clears the flag. */
 void __fastcall creature_mark_pushed(long object_index);
 
 /* Enables or disables control requests. Always disables them on a dead creature. */

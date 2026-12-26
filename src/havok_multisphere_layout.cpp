@@ -15,7 +15,8 @@ s_havok_shape_vertex_layout c_sphere_set_shape::get_descriptor() const
 	return s_havok_multisphere_vertex_layout(sphere_count, sizeof(spheres[0]), false);
 }
 
-// The shared reach query uses only the shape's bounds to find the farthest corner along direction.
+// Returns the largest dot product of direction with a corner of the shape's local bounding box.
+// The shared query uses only the shape's bounds. The direction need not have unit length.
 float c_sphere_set_shape::reach(__m128 const &direction) const
 {
 	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);

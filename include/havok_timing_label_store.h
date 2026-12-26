@@ -30,7 +30,9 @@ public:
 	void havok_timing_keep_label(char const *text, unsigned int length);
 };
 
-/* The recorder saves the labels and timing marks for one simulation step. */
+/* The recorder saves the labels and timing marks for one simulation step.
+   It copies first_recorder_word and second_recorder_word unchanged into each block header.
+   The save routine does not interpret either word. */
 class c_havok_timing_recorder : public c_havok_timing_label_store
 {
 public:

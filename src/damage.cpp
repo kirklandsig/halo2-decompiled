@@ -898,9 +898,10 @@ long damage_get_target_player(long object_index)
 	return result;
 }
 
-/* For creature-only damage, narrow the original target test to susceptible creatures.
-   A previous hit on this event or the survival roll can spare the creature.
-   Other damage returns false and leaves eligible unchanged. */
+/* Returns true if a creature-only hit passes the target and survival tests.
+   For creature-only damage, clears *eligible if the target fails any test.
+   A previous hit on this event can also spare the creature under the single-creature rule.
+   Other damage returns false and leaves *eligible unchanged. */
 // @retail 0xd73c0
 bool damage_check_creature_hit(long object_index, s_damage_event const *event, bool *eligible)
 {
@@ -929,8 +930,8 @@ bool damage_check_creature_hit(long object_index, s_damage_event const *event, b
 	return result;
 }
 
-/* The topmost parent of an object, as object_get_root returns it. Written out here to match the original's
-   code. */
+/* Returns the outermost parent, or the object itself if it has no parent. NONE gives NONE.
+   This is object_get_root written out here to match the original's code. */
 PRIVATE inline long damage_object_root(long object_index)
 {
 	long root = NONE;
@@ -1236,7 +1237,8 @@ void __stdcall damage_apply_area_to_object(s_damage_event *event, long object_in
 		damage_apply_area_to_object(event, object->next_object_index, true);
 }
 
-// Map a model material slot to its global surface material. A missing model gives NONE.
+// Writes the global surface material for a model slot and returns the material pointer.
+// A missing object or model gives NONE. The caller supplies an in-range slot.
 // @retail 0xd8ae0
 short *object_lookup_model_material(long object_index, long model_material_index, short *material)
 {
@@ -1280,9 +1282,9 @@ void damage_select_constraint_group(byte const *info, byte const *stage, word ex
 	}
 }
 
-/* Advances the timer and fades recent and lingering damage, each on its own schedule. Returns whether the timer
-   was running, also on the tick that stops it. The timer saturates at 127 ticks and returns to NONE when both
-   amounts are gone. A reset clears only recent damage. */
+/* Advances the damage timer and returns true if it was running, including on the tick that stops it.
+   Recent and lingering damage fade on separate schedules. The timer stops counting up at 127 ticks
+   and returns to NONE when both amounts are gone. A reset clears only recent damage. */
 // @retail 0xd8b50
 bool damage_decay_recent_amounts(bool reset, real *recent_damage, real *lingering_damage, char *timer, byte const *settings)
 {
@@ -1365,7 +1367,8 @@ bool damage_decay_recent_amounts(bool reset, real *recent_damage, real *lingerin
 	return result;
 }
 
-/* The same as damage_select_constraint_group for one constraint of the group, picked at random by weight. */
+/* Adds one unmasked constraint from the named group to the selection.
+   The choice is random, with each constraint's weight determining its share of the chance. */
 // @retail 0xda860
 void damage_choose_weighted_constraint(byte const *info, byte const *stage, word excluded, word *selected)
 {
@@ -1481,9 +1484,10 @@ void damage_apply_default_kill(long object_index, s_damage_owner const *owner, b
 	damage_apply_to_object(&event, object_index, NONE, NONE, NONE, NULL);
 }
 
-/* Whether a vehicle in the attachment tree has a seated unit, or with players_only a player's unit.
-   A variant vehicle also checks riders of its parent unit and its variant units.
-   walk_siblings is set in the recursion, to go on to the other objects attached to the same parent. */
+/* Returns true if a vehicle in the attachment tree has a seated unit that passes the players_only test.
+   With players_only set, only a player's unit counts. For a vehicle supplied by a model variant,
+   the rider search also covers its parent unit and the units supplied by that parent's variant.
+   Recursive calls set walk_siblings to visit the other objects attached to the same parent. */
 // @retail 0xdb110
 bool __stdcall damage_object_has_riders(long object_index, bool players_only, bool walk_siblings)
 {
@@ -1614,8 +1618,8 @@ void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_d
 	state->damage_level = k_full_damage_level;
 }
 
-/* A stage can proceed unless its model region is already in its damage state or a later one.
-   A stage without a valid model region passes. */
+/* Returns true if the stage would advance its model region to a later damage state.
+   A stage without a valid model region also returns true. */
 // @retail 0xd9f70
 bool damage_permutation_can_advance_state(long region_index, long permutation_index, s_damage_info *info, long object_index)
 {
@@ -2508,7 +2512,8 @@ PRIVATE inline real damage_random_range(real lower, real upper)
 	return (upper - lower) * random + lower;
 }
 
-/* Whether two teams are enemies in a campaign, as game_is_team_hostile tests it there. */
+/* Returns true if the two teams are enemies under the campaign rules used by game_is_team_hostile.
+   A team number outside the allegiance table counts as hostile. */
 PRIVATE inline bool damage_teams_hostile(short team_a, short team_b)
 {
 	bool result = true;
@@ -2591,8 +2596,9 @@ void creature_controller_on_death(long object_index, word damage_type, long atta
 
 /* The pragma is there to match the original's code. */
 #pragma inline_depth(0)
-/* When the damage has depleted a creature's body, starts the countdown to its destruction, a random time between
-   the two bounds of its tag in seconds, and tells its swarm or flock. */
+/* Handles a creature's death when the hit depletes its body.
+   If either death time in the tag is positive, starts a destruction countdown at a random time
+   between the two bounds in seconds. Tells the creature's swarm or flock if it has one. */
 // @retail 0x119280
 void creature_on_lethal_damage(long object_index, dword flags, s_damage_report const *report)
 {
@@ -3015,10 +3021,11 @@ enum
 	k_maximum_damage_parents = 16
 };
 
-/* Direct hits visit carriers from the root down, passing on the remaining damage. Blasts, explicit kill
-   requests and hits passed to riders skip carriers. Each object gets its own damage report.
-   The hit node and model entry indices refer to the original target and may be NONE.
-   Updates the event and can consume its shot identifier. */
+/* Applies a hit to an object and delivers a damage report for each object it visits.
+   Direct hits start at the outermost carrier and pass the remaining damage down to the target.
+   Blasts, explicit kill requests and hits passed to riders skip carriers.
+   The node, region and material indices refer to the original target and may be NONE.
+   The impact normal is optional. The hit updates the event and can consume its shot identifier. */
 // @retail 0xd7b80
 void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, short node_index, short hit_region_index,
 	short model_material_index,
@@ -3501,9 +3508,10 @@ void damage_force_object_death(long object_index)
 }
 
 vector3f *vector3f_get_any_perpendicular(vector3f const *vector, vector3f *perpendicular);
-/* Tests cover between the blast origin and the target point. For units with ray_spread above 0.0001,
-   all four rays must be blocked. Each starts up to ray_spread units to one side of the origin, stopping
-   at intervening geometry. Other cases use one ray from the origin. */
+/* Returns true if cover blocks every ray tested between the blast and the target point.
+   For units with ray_spread above 0.0001, all four rays must be blocked. Each starts up to
+   ray_spread units to one side of the origin, stopping at intervening geometry.
+   Other cases use one ray from the origin. */
 // @retail 0xd6f90
 bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_event const *event)
 {
@@ -3610,7 +3618,8 @@ bool damage_constraint_is_broken(long object_index, long constraint_type, long c
 	return result;
 }
 
-// The same for a constraint that is loosened: it no longer makes one rigid body of the parts that it joins.
+// Returns true if damage has loosened the physics constraint of the given type and index.
+// The parts it joins no longer act as a single rigid body.
 // @retail 0xdb540
 bool damage_constraint_is_loosened(long object_index, long constraint_type, long constraint_index)
 {
@@ -3664,8 +3673,9 @@ void object_restore_damage_state(long object_index)
 	}
 }
 
-/* When a living unit leaves and no biped remains, cancel the vehicle's deferred death and raise its
-   body vitality to at least 0.25. Only the departing unit's region damage levels are cleared. */
+/* Cancels the vehicle's deferred death if a living unit leaves and no biped remains.
+   Raises the vehicle's body vitality to at least 0.25. Clears the damage levels and their timers
+   only in damaged regions of the departing unit. */
 // @retail 0xdb670
 void damage_on_vehicle_exit(long object_index, long vehicle_index)
 {
@@ -3738,9 +3748,10 @@ real game_engine_get_maximum_shield(long player_index, long mode);
 void new_hud_lower_shown_shield(long player_index, real amount);
 bool game_is_distributed_client();
 
-/* Advances delayed stages, kill requests, recharge and damage decay by one tick. A delayed stage can
-   mark the object for deletion. Returns whether updates should continue. Actor settings can override
-   the model's recharge rates and the default delays and fade times for recent and lingering damage. */
+/* Advances damage by one tick and returns true if the object should stay awake for more updates.
+   Processes delayed stages, kill requests, recharge and damage decay. A delayed stage can mark
+   the object for deletion. Actor settings can override the model's recharge rates and the default
+   delays and fade times for recent and lingering damage. */
 // @retail 0xd5de0
 bool object_advance_timers(long object_index)
 {

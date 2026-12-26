@@ -1,7 +1,8 @@
 // @flags /O2 /Gr
-/* Records what happens in a multiplayer game into its results: medals, statistics by kind of damage and
-   between two players, and a list of events with their places and times. Also reads the team, appearance
-   and level of a player from the final results. Counter updates take player slots, not full player indices. */
+/* Records medals, damage statistics, counts between players and events with their places and times.
+   Start at game_results_record_kill to follow an event from the damage code and player positions
+   to game_results_append_event. Counter updates take player slots, not full player indices.
+   The first three functions read a player's team, appearance and level from the final results. */
 
 #include "base_definitions.h"
 #include "layout_checks.h"
@@ -285,7 +286,8 @@ void game_results_record_kill(long killer_index, long victim_index, byte damage_
 	}
 }
 
-// A flag score records the carrier's position and the flag slot, including the neutral slot.
+// Records a flag score with the carrier's position and the flag slot, including the neutral slot.
+// Skips the event if the carrier's position is unavailable.
 // @retail 0x197210
 void game_results_record_flag_score(long player_index, long objective_type, long objective_index)
 {

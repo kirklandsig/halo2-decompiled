@@ -58,8 +58,9 @@ public:
 	virtual void slot4() = 0;
 	virtual long type() = 0;
 
-	/* Returns a record and not a plain word to match the original's code, which reads the word again at each
-	   use. */
+	/* Returns the shape's user data, which can hold a surface key, a small number or a material pointer.
+	   Returning a record instead of a plain word matches the original's code, which reads the word
+	   again at each use. */
 	u_shape_user_data user_data() const { return m_user_data; }
 	long size_flags_and_reference_count; /* two words from c_havok_counted_object_base */
 	u_shape_user_data m_user_data;
@@ -92,7 +93,8 @@ static inline short contact_index_of_material(c_contact_shape_view const *shape)
 	return *havok_surface_get_material_index((s_lookup_source const *)shape, &index);
 }
 
-/* The same word as user_data. Some places use this form to match the original's code. */
+/* Returns the shape's user data as the same word that user_data returns.
+   Some places use this form to match the original's code. */
 static __forceinline u_shape_user_data contact_shape_word_get(c_contact_shape_view const *shape)
 {
 	return shape->m_user_data;

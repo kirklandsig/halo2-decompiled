@@ -57,7 +57,9 @@ CHECK_LAYOUT(offsetof(c_havok_shape_list_agent_swapped, children) ==
 CHECK_LAYOUT(offsetof(c_havok_shape_list_agent_swapped, children) +
 	offsetof(s_havok_list_child_agents, size) == offsetof(c_havok_shape_list_cleanup_view, child_count));
 
-// The swapped agent adds no data, so both destructors do the same work as those of the base agent.
+// Both destructors release the storage the agent owns for its array of child pointers.
+// The deleting destructor can also free the agent itself. The swapped agent adds no data,
+// so both destructors do the same work as those of the base agent.
 // @retail 0x2ee1c0 destructor c_havok_shape_list_agent_swapped
 // @retail 0x2ee190 deleting c_havok_shape_list_agent_swapped
 

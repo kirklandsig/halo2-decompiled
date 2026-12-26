@@ -18,7 +18,7 @@ struct point2f;
 /* Normal vectors packed as colors. Only the last entry is transparent. */
 extern dword g_bitmap_normal_palette_table[k_bitmap_normal_palette_count];
 
-/* Ignores null. Releases the texture and also frees the pixels and bitmap for a runtime allocation. */
+/* Releases the texture and also frees the pixels and bitmap for a runtime allocation. Ignores null. */
 void __fastcall bitmap_release_texture_and_memory(s_bitmap_element *bitmap);
 
 /* Gets the number of bits per pixel of a bitmap format, or 0 for NONE. */
@@ -38,8 +38,9 @@ long __fastcall bitmap_get_row_size(s_bitmap_element const *bitmap, short mipmap
 s_bitmap_element *__fastcall bitmap_allocate_at_run_time(
 	short width, short height, short mipmap_count, short format, word flags);
 
-/* Computes a byte address assuming consecutive rows, with level 0 first. For swizzled or compressed
-   pixels use column and row zero to find the level's start. The pixel layout is decoded separately. */
+/* Computes a byte address assuming consecutive rows, with level 0 first. Swizzled images interleave
+   the bits of the column and row to form the pixel index. For swizzled or compressed pixels use
+   column and row zero to find the level's start. The pixel layout is decoded separately. */
 void *__fastcall bitmap_locate_pixel(s_bitmap_element const *bitmap, short mipmap_index, short column, short row);
 
 /* Samples the nearest pixel at wrapping coordinates on the first slice or face. Detail runs from

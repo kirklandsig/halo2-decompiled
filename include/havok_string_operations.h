@@ -21,7 +21,7 @@ unsigned int __cdecl havok_string_get_length(char const *string);
 /* Searches through the terminating zero and returns the last match or null. */
 char *__cdecl havok_string_find_last_character(char const *string, int character);
 
-/* The source and destination may overlap. */
+/* Copies count bytes from source to destination. The two regions may overlap. */
 void __cdecl havok_memory_move_bytes(void *destination, void const *source, unsigned int count);
 
 #endif

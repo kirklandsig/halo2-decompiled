@@ -1,5 +1,7 @@
-/* The physics hash table uses linear probing. Its first mask + 1 words hold keys,
-   followed by the corresponding values in the same order. A zero key marks an empty slot. */
+/* The physics hash table stores keys and their corresponding values in the same order.
+   The first mask + 1 words hold the keys. The values follow them.
+   A lookup checks consecutive slots and wraps around at the end. This is linear probing.
+   The search stops at the requested key or an empty slot, marked by a zero key. */
 
 #ifndef HAVOK_HASH_TABLE_H
 #define HAVOK_HASH_TABLE_H
@@ -26,25 +28,29 @@ public:
 
 	~c_havok_hash_table();
 
-	/* A missing key returns mask + 1, one past the last key slot. */
+	/* Return the index of the key's slot, or mask + 1 if the key is absent.
+	   This index for a missing key is one past the last key slot. */
 	unsigned long find(unsigned long key) const;
 
-	/* Supply the index of an occupied key slot. Removal decrements the count without checking the slot
-	   and can move later entries in the same run to keep them reachable. */
+	/* Remove the entry at the supplied index. The caller must supply an occupied key slot.
+	   Removal decrements the count without checking the slot and can move later entries
+	   in the same run to keep them reachable. */
 	void havok_hash_table_remove_slot(unsigned long hole);
 
 	/* First and next skip empty slots and return mask + 1 at the end. */
 	int first() const;
 	int next(int index) const;
 
-	/* Tests only index <= mask. The caller supplies a nonnegative lookup or iteration result. */
+	/* Return true if the lookup or iteration found an entry.
+	   The caller supplies a nonnegative result. The only test is index <= mask. */
 	s_havok_hash_index_validity is_valid(int index) const;
 
 	/* Read or replace the value at an occupied key slot. */
 	unsigned long word_at(int index) const;
 	void store_word_at(int index, unsigned long value);
 
-	/* Insert or replace a nonzero key. A half-full table doubles before the lookup, even for a replacement. */
+	/* Insert a nonzero key and its value, or replace the value of an existing key.
+	   A half-full table doubles before the lookup, even for a replacement. */
 	void havok_hash_table_insert(unsigned long key, unsigned long value);
 
 	/* Reinsert the entries in a new block. Capacity counts slots and must be a power of two. */

@@ -12,7 +12,10 @@
    damage_multiplier also sets the strength of the screen flash. feedback_scale sets that of the controller's
    rumble and of the kick and shake of the view. Inside the bypass radius the body can take the full hit
    through a shield.
-   remaining_vitality records the shield or body fraction left after a hit.
+   remaining_vitality normally records the shield or body fraction left on the first object that
+   takes damage. A carrier can supply this value. If no damage reaches the target, its active
+   shield can replace the value for a shielded region. Otherwise a hit that damages nothing
+   leaves the value unchanged.
    Effects supply this event in a larger s_effect_damage_data buffer and set the location as one s_location.
    s_surface_shatter_event stops at scale. s_collision_damage_entry appends the surface to shatter.
    s_collision_damage_entry and s_collision_damage_event store the material as a short and the category
