@@ -32,7 +32,8 @@ and that image can be run again without a build:
 `--graphics quiet` draws the Vulkan path on a device that answers every call
 at once and draws nothing (`host/quiet_card.c`), so what is left is the main
 thread's own work: subtract `main_time_wait_for_vblank`, the wait for the blank,
-which is no work. `--game-opt` is how far the game's own files are optimised, 2 unless
+which is no work. The device has no ordered attachment reads, as most players' cards;
+`QUIET_ORDER=1` gives it some. `--game-opt` is how far the game's own files are optimised, 2 unless
 told otherwise, as in a player's build; without it the main thread takes half
 as long again.
 

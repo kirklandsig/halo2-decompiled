@@ -372,8 +372,8 @@ def quiet_card():
         return
     log = os.path.join(folder, "calls.tsv")
     said = [subprocess.run([program, os.path.join(folder, "libvulkan.so.1")], env=dict(os.environ, QUIET_LOG=log, **more),
-                           capture_output=True, text=True).stdout.strip() for more in ({"QUIET_NOORDER": "1"}, {})]
-    check("the quiet card: ordered reads the way the Vulkan path asks for them, and none with QUIET_NOORDER",
+                           capture_output=True, text=True).stdout.strip() for more in ({}, {"QUIET_ORDER": "1"})]
+    check("the quiet card: no ordered reads, and with QUIET_ORDER the way the Vulkan path asks for them",
           said == ["ordered 0 0", "ordered 1 1"], said)
     # a texel of the texture has 16 bytes, a depth 4 and a stencil 1
     given = re.search(r"^bytes copied to images\t(\d+)$", read(log), re.M)

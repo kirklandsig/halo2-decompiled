@@ -9,15 +9,15 @@
    What is left on the game's thread is the port's own work.
 
    The card says that it is a discrete one with memory of its own, some of which
-   the processor can write, beside the computer's; that every format can do
-   everything; and that a pass can read its own colours and depths in the order
-   the pixels are drawn. The memory the program maps is plain memory: what a
+   the processor can write, beside the computer's; and that every format can do
+   everything. As on most players' cards a pass cannot read its own colors in the
+   order the pixels are drawn, so the port has the card blend. The memory the program maps is plain memory: what a
    real card's bus adds to a write is not in the measure.
 
    The settings:
      QUIET_PIXELS   the pixels every visibility test has seen (1000), so that
                     what the game draws only when a test saw something is drawn
-     QUIET_NOORDER  set to anything: a card without those ordered reads
+     QUIET_ORDER    set to anything: a card with those ordered reads, of depths too
      QUIET_LOG      a file for how often each call was made, and the bytes given
                     to images and buffers. It is written anew every 256
                     submissions. A program that ends as programs do writes it
@@ -100,7 +100,7 @@ static unsigned long long image_bytes, buffer_bytes;     /* what the copies woul
 #define COUNT(name) (made[AT_##name]++)
 
 static uint64_t pixels_seen = 1000;
-static int no_order;
+static int ordered;
 
 #ifndef _WIN32
 __attribute__((constructor))
@@ -110,7 +110,7 @@ static void start(void)
 	char const *v = getenv("QUIET_PIXELS");
 	if (v && *v)
 		pixels_seen = strtoull(v, NULL, 10);
-	no_order = getenv("QUIET_NOORDER") != NULL;
+	ordered = getenv("QUIET_ORDER") != NULL;
 }
 
 #ifndef _WIN32
@@ -199,7 +199,7 @@ VkResult vkEnumerateDeviceExtensionProperties(VkPhysicalDevice p, const char *la
 {
 	(void)p; (void)layer;
 	COUNT(vkEnumerateDeviceExtensionProperties);
-	if (no_order)
+	if (!ordered)
 	{
 		*count = 0;
 		return VK_SUCCESS;
@@ -291,7 +291,7 @@ void vkGetPhysicalDeviceFeatures2(VkPhysicalDevice p, port_vk_physical_device_fe
 	/* (all that the backend chains to it) */
 	if (reads && reads->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_FEATURES_EXT)
 		reads->rasterizationOrderColorAttachmentAccess = reads->rasterizationOrderDepthAttachmentAccess =
-			reads->rasterizationOrderStencilAttachmentAccess = !no_order;
+			reads->rasterizationOrderStencilAttachmentAccess = ordered;
 }
 
 VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *info, const void *a, VkDevice *out)

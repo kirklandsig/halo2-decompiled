@@ -51,7 +51,8 @@ corners took 7.6% off this thread in the first level's steady scene (22.3 to
 **The main thread on the Vulkan path.** [`--graphics quiet`](measuring.md#one-run) puts a
 [stand-in](../host/quiet_card.c) in place of the Vulkan driver. It
 accepts the commands and draws nothing. These times leave out the work
-of a real driver and card.
+of a real driver and card. They were measured with ordered attachment
+reads (`QUIET_ORDER=1` today).
 
 In a player's build the main thread took 12 to 13 ms a frame in the
 first level's steady scene (570 draws) and 15 to 21 ms in the opening
