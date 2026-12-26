@@ -9,6 +9,13 @@
 #include "interface_rectangle.h"
 #include <string.h>
 #include "render_device.h"
+#include "interface_bitmap_quad.h"
+#include "render_pass_states.h"
+
+enum
+{
+	k_interface_fill_bitmap = 1
+};
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
@@ -28,36 +35,39 @@ void interface_rectangle_fill(short_rectangle2d const *bounds, dword color)
 		/* The barrier keeps these reads in the original order. */
 		_ReadWriteBarrier();
 		s_bitmap_element *bitmaps = bitmap_tag->bitmaps;
-		point2f corners[4];
-		corners[0].x = left;
-		corners[0].y = top;
-		corners[1].x = bounds->right;
-		corners[1].y = top;
-		corners[2].x = bounds->right;
-		corners[2].y = bounds->bottom;
-		corners[3].x = left;
-		corners[3].y = bounds->bottom;
-		s_interface_quad_vertex vertices[4];
-		vertices[0].position = corners[0];
-		vertices[1].position = corners[1];
-		vertices[0].texture.x = 0.0f;
-		vertices[0].texture.y = 0.0f;
-		vertices[1].texture.x = 0.0f;
-		vertices[1].texture.y = 0.0f;
-		vertices[2].texture.x = 0.0f;
-		vertices[2].texture.y = 0.0f;
-		vertices[3].texture.x = 0.0f;
-		vertices[3].texture.y = 0.0f;
-		vertices[0].color = color;
-		vertices[1].color = color;
-		vertices[2].color = color;
-		vertices[2].position = corners[2];
-		vertices[3].color = color;
-		vertices[3].position = corners[3];
+
+		point2f corners[k_quad_corner_count];
+		corners[_quad_top_left].x = left;
+		corners[_quad_top_left].y = top;
+		corners[_quad_top_right].x = bounds->right;
+		corners[_quad_top_right].y = top;
+		corners[_quad_bottom_right].x = bounds->right;
+		corners[_quad_bottom_right].y = bounds->bottom;
+		corners[_quad_bottom_left].x = left;
+		corners[_quad_bottom_left].y = bounds->bottom;
+
+		s_interface_quad_vertex vertices[k_quad_corner_count];
+		vertices[_quad_top_left].position = corners[_quad_top_left];
+		vertices[_quad_top_right].position = corners[_quad_top_right];
+		vertices[_quad_top_left].texture.x = 0.0f;
+		vertices[_quad_top_left].texture.y = 0.0f;
+		vertices[_quad_top_right].texture.x = 0.0f;
+		vertices[_quad_top_right].texture.y = 0.0f;
+		vertices[_quad_bottom_right].texture.x = 0.0f;
+		vertices[_quad_bottom_right].texture.y = 0.0f;
+		vertices[_quad_bottom_left].texture.x = 0.0f;
+		vertices[_quad_bottom_left].texture.y = 0.0f;
+		vertices[_quad_top_left].color = color;
+		vertices[_quad_top_right].color = color;
+		vertices[_quad_bottom_right].color = color;
+		vertices[_quad_bottom_right].position = corners[_quad_bottom_right];
+		vertices[_quad_bottom_left].color = color;
+		vertices[_quad_bottom_left].position = corners[_quad_bottom_left];
+
 		s_interface_quad_request request;
 		memset(&request, 0, sizeof(request));
-		request.bitmaps[0] = &bitmaps[1];
-		request.blend_mode = 0;
+		request.bitmaps[0] = &bitmaps[k_interface_fill_bitmap];
+		request.blend_mode = _blend_mode_alpha;
 		request.flags = 0;
 		request.point_sampled = false;
 		request.transform_scale_y = 1.0f;

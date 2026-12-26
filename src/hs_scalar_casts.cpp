@@ -2,95 +2,89 @@
 // These conversions give a script expression the scalar type its caller expects.
 // The boolean casts return true for zero or an empty string.
 
-#include "base_definitions.h"
 #include "hs.h"
 #include "hs_scalar_casts.h"
 
 // A real or long integer converts to true only if all 32 bits are zero. Negative zero converts to false.
 // @retail 0x20a000
-script_value __stdcall hs_cast_dword_is_zero(script_value v)
+script_value __stdcall hs_cast_dword_is_zero(script_value bits)
 {
-	v.b = (v.d == 0);
-	return v;
+	bits.b = (bits.d == 0);
+	return bits;
 }
 
 // @retail 0x20a020
-script_value __stdcall hs_cast_short_is_zero(script_value v)
+script_value __stdcall hs_cast_short_is_zero(script_value integer)
 {
-	v.b = (v.s == 0);
-	return v;
+	integer.b = (integer.s == 0);
+	return integer;
 }
 
 // @retail 0x20a040
-script_value __stdcall hs_cast_string_is_empty(script_value v)
+script_value __stdcall hs_cast_string_is_empty(script_value string_value)
 {
-	const char *s = (const char *)v.d;
-	const char *t = s + 1;
-	char c;
+	const char *cursor = (const char *)string_value.d;
+	const char *after_first = cursor + 1;
+	char character;
 	do
 	{
-		c = *s++;
-	}
-	while (c);
-	v.d = (dword)(s - t);
-	v.b = (v.d == 0);
-	return v;
+		character = *cursor++;
+	} while (character);
+
+	// The cursor has passed the terminator. Store the length before replacing its low byte.
+	string_value.d = (dword)(cursor - after_first);
+	string_value.b = (string_value.d == 0);
+	return string_value;
 }
 
 // @retail 0x20a070
-script_value __stdcall hs_cast_float_from_int16(script_value v)
+script_value __stdcall hs_cast_float_from_int16(script_value integer)
 {
-	v.r = (real)v.s;
-	return v;
+	integer.r = (real)integer.s;
+	return integer;
 }
 
 // The cast treats all 32 bits as a signed integer before converting to a real.
 // @retail 0x20a090
-script_value __stdcall hs_cast_float_from_int32(script_value v)
+script_value __stdcall hs_cast_float_from_int32(script_value integer)
 {
-	v.r = (real)(int)v.d;
-	return v;
+	integer.r = (real)(int)integer.d;
+	return integer;
 }
 
 // The first enum entry has index zero but converts to 1.0 in a numeric expression.
 // @retail 0x20a0b0
-script_value __stdcall hs_cast_one_based_enum_value(script_value v)
+script_value __stdcall hs_cast_one_based_enum_value(script_value enum_value)
 {
-	v.r = (real)(v.s + 1);
-	return v;
+	enum_value.r = (real)(enum_value.s + 1);
+	return enum_value;
 }
 
 // Both conversions from real to integer truncate toward zero.
 // @retail 0x20a0d0
-script_value __stdcall hs_cast_truncate_float_to_int16(script_value v)
+script_value __stdcall hs_cast_truncate_float_to_int16(script_value number)
 {
-	v.s = (short)(int)v.r;
-	return v;
+	number.s = (short)(int)number.r;
+	return number;
 }
 
 // @retail 0x20a0f0
-int __stdcall hs_cast_truncate_float_to_int32(script_value v)
+int __stdcall hs_cast_truncate_float_to_int32(script_value number)
 {
-	return (int)v.r;
+	return (int)number.r;
 }
 
 // @retail 0x20a100
-int __stdcall hs_cast_sign_extend_integer(script_value v)
+int __stdcall hs_cast_sign_extend_integer(script_value integer)
 {
-	return v.s;
+	return integer.s;
 }
 
 // The volatile store to the low 16 bits matches the original's code.
 // @retail 0x20a110
-script_value __stdcall hs_cast_narrow_integer(script_value v)
+script_value __stdcall hs_cast_narrow_integer(script_value integer)
 {
-	volatile short *low_half = &v.s;
-	*low_half = (short)v.w;
-	return v;
+	volatile short *low_half = &integer.s;
+	*low_half = (short)integer.w;
+	return integer;
 }
-
-// hs_cast_table_initialize installs these functions in the initially empty table in hs_evaluation.cpp.
-// The requested type selects a row of 62 entries and the source type selects the column.
-typedef script_value (__stdcall *script_cast_proc)(script_value);
-typedef long (__stdcall *t_runtime_cast)(long);
-extern t_runtime_cast g_hs_type_cast_table[0x3e * 0x3e];

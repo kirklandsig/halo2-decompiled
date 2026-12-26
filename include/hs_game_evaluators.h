@@ -19,10 +19,10 @@ long *__stdcall hs_evaluate_frame_collect_parameters(long thread_index, short pa
 /* Omitted sound gains default to zero decibels. */
 extern long const g_sound_source_default_gain;
 
-/* The index is a type mask. Both zero and NONE select all types. If the vehicle bit (0x2) is set,
+/* Both zero and NONE select all types. If the vehicle bit is set,
    the game first asks each player unit with a parent to exit. Deletion skips child objects and
    objects tied to players. */
-void __stdcall hs_objects_delete_by_type(long index);
+void __stdcall hs_objects_delete_by_type(long type_mask);
 long game_engine_get_objective_list(void);
 void command_script_stop_animation(void);
 void cutscene_begin(void);
