@@ -153,13 +153,14 @@ class c_havok_island_solver_usage : public c_havok_referenced_object
 {
 public:
 	c_havok_island_solver_usage()
-		: c_havok_referenced_object(preserve_reference()), peak(0), term_bytes(0), operation_bytes(0),
+		: c_havok_referenced_object(preserve_reference()), maximum_term_bytes(0), term_bytes(0), operation_bytes(0),
 		  motion_state_bytes(0), result_count(0)
 	{
 	}
 	virtual ~c_havok_island_solver_usage() {}
 
-	long peak; /* Largest term size in bytes seen so far. Removing a constraint leaves it unchanged. */
+	/* The most that one constraint has needed so far. Removing a constraint leaves it unchanged. */
+	long maximum_term_bytes;
 	long term_bytes;
 	long operation_bytes;
 	long motion_state_bytes;
@@ -225,7 +226,7 @@ public:
 	char needs_overflow_recovery; /* Set when overflow use changes during collision detection or a merge. */
 };
 
-CHECK_OFFSET(c_havok_simulation_island, peak, 0x8);
+CHECK_OFFSET(c_havok_simulation_island, maximum_term_bytes, 0x8);
 CHECK_OFFSET(c_havok_simulation_island, result_count, 0x18);
 CHECK_OFFSET(c_havok_simulation_island, world, 0x20);
 CHECK_OFFSET(c_havok_simulation_island, dirty, 0x28);

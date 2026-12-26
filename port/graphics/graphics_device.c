@@ -638,7 +638,7 @@ void WINAPI port_D3DDevice_SetFlickerFilter(DWORD filter)
 PORT_GFX_CALL(D3DDevice_SetSoftDisplayFilter);
 void WINAPI port_D3DDevice_SetSoftDisplayFilter(BOOL enable)
 {
-	port_graphics.soft_display_filter = enable;
+	port_graphics.soft_picture_filter = enable;
 }
 
 /* D3DDevice_SetBackBufferScale(x, y): back_buffer_swap sets 1.0, 1.0 around

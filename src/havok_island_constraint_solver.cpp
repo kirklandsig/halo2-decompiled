@@ -1,8 +1,13 @@
 // @flags /O2 /GL-
-// One simulation step for an island with joints or contacts. It lays out room for the physics solver and lets each body
-// write its velocities and its mass there, then each joint and contact its rows and operations. The solver
-// (havok_iterative_constraint_solver.cpp) changes the velocities, and the bodies move by them. An island whose needs go
-// beyond the solver's own workspace takes a block of the allocator's stack for the time of the step.
+// One simulation step of an island that has joints or contacts. An island is a group of bodies that touch or are joined
+// and are solved together. Begin at havok_island_solve_constraints, at the end of the file. It does the step:
+// 1. it finds room for all that the solver reads and writes;
+// 2. each body writes a record there, with its velocities and its mass;
+// 3. each joint and contact writes its rows and operations, which havok_solver_rows.h explains;
+// 4. the solver (havok_iterative_constraint_solver.cpp) changes the velocities in the records;
+// 5. each body takes its new velocities and moves.
+// The room is the solver's own workspace. An island that needs more also gets a block of the allocator's stack for the
+// time of the step.
 #include "havok_motion_accessors.h"
 #include "havok_constraint_types.h"
 #include "havok_solver_dispatch.h"

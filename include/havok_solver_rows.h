@@ -38,7 +38,8 @@ struct s_havok_constraint_row_input
 	float error_scale; /* One divided by substep_time. It turns a distance into the velocity that covers it. */
 };
 
-/* Where the next row and the next operation go. */
+/* Where the next row and the next operation go. A term is one of the vectors that rows are made of. The source counts
+   the room for rows in the bytes of their terms. */
 struct s_havok_solver_output_cursors
 {
 	__m128 *terms;
@@ -48,6 +49,11 @@ struct s_havok_solver_output_cursors
 /* The sizes of the two kinds of rows, in vectors. */
 #define k_havok_angular_row_vectors 2
 #define k_havok_linear_row_vectors 3
+
+/* The numbers of a row lie in the fourth components of its vectors. The records below tell what they mean. */
+#define k_havok_row_error_lane 3 /* of b in an angular row, of linear in a linear one */
+#define k_havok_row_mass_lane 3 /* of a in both */
+#define k_havok_row_own_factor_lane 3 /* of b in a linear row that is solved together with another */
 
 /* A row that only turns the bodies. a and b are its axis in the coordinates of body A and, reversed, of body B.
    Their fourth components hold two numbers of the row. In a: its mass, the impulse that changes the velocity along
@@ -71,8 +77,8 @@ struct s_havok_linear_jacobian_row
 	__m128 b;
 };
 
-/* The stream of operations. The low byte of an operation's first word is its kind, the next its size in bytes, and the
-   third tells which rows it uses. */
+/* The stream of operations. The first word of an operation is its opcode. The low byte of that is the kind, the next the
+   size in bytes, and the third tells which rows the operation uses. */
 #define k_havok_operation_size_byte 1
 #define k_havok_operation_rows_byte 2
 
@@ -139,7 +145,8 @@ struct s_havok_friction_limit_operation
 	float value;
 };
 
-/* The errors at the two ends of the range. softness stands in for the step's error_scale. */
+/* minimum and maximum are the errors that the row has at the two ends of the range. An error falls as the angle grows,
+   so minimum is the greater number. softness stands in for the step's error_scale. */
 struct s_havok_angular_limit_operation
 {
 	unsigned long opcode;
@@ -148,6 +155,7 @@ struct s_havok_angular_limit_operation
 	float softness;
 };
 
+/* The same for the range of a distance, with the step's error_scale. */
 struct s_havok_linear_limit_operation
 {
 	unsigned long opcode;
@@ -183,6 +191,7 @@ struct s_havok_bounded_impulse_operation
 	unsigned long unknown0c;
 };
 
+/* Other scales in the place of the step's own, for the operations that follow. */
 struct s_havok_scales_operation
 {
 	unsigned long opcode;
