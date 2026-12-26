@@ -153,7 +153,6 @@ enum
 {
 	_depth_mode_off = 0,
 	_cull_mode_none = 0,
-	_depth_clip_control_default = 0,
 };
 
 // Resets the context a model is drawn with: no object, no function source, a default light from above.

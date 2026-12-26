@@ -18,6 +18,7 @@
 #include "render_device.h"
 #include "effects.h"
 #include "particle_tag_interface.h"
+#include "device_push_words.h"
 
 /* set by a new frame: the constants of the sprites' vertex shader must be sent again */
 byte g_effect_sprite_constants_stale;
@@ -200,14 +201,6 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	}
 	return result;
 }
-
-/* The device's commands that set a vertex input, for input 0. Those of the others follow. */
-enum
-{
-	k_push_two_reals = 0x1880,
-	k_push_four_bytes = 0x1940,
-	k_push_four_reals = 0x1a00
-};
 
 /* These functions write to the push buffer of the graphics device: values for a vertex input (the reals x, y, z
    and w), and the start and the end of a list of vertices. */

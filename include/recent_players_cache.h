@@ -49,10 +49,11 @@ void __fastcall player_configuration_cache_build_write_requests(
 	s_cache_property *properties, byte *buffers, long *record_count, long *property_count,
 	long *buffer_count);
 
-/* Skips other statistics boards, records without exactly four properties and players absent from the cache.
-   Expects the name first, then the three numbers. A missing value (type 0) preserves the
-   old data but still counts as a refresh. An unexpected type or a null string pointer for type 4
-   prevents the refresh. */
+/* Updates cached names, appearances and highest levels from complete statistics replies.
+   Skips other statistics boards, records without exactly four properties and players absent
+   from the cache. Expects the name first, then the three numbers.
+   A missing value (type 0) preserves the old data but still counts as a refresh.
+   An unexpected type or a null string pointer for type 4 prevents the refresh. */
 void __fastcall player_configuration_cache_store_read_results(s_cache_property_record *records, long count);
 
 /* Adds or updates the player from a view of s_player_properties. An unknown highest level
@@ -71,7 +72,8 @@ void __fastcall player_configuration_cache_record_session_player(s_network_sessi
 void __fastcall player_configuration_cache_get_player(
 	const s_cached_player_identity *identity, s_recent_player *player);
 
-/* When saving is enabled, retries a dirty cache only after more than ten seconds since the last attempt.
+/* Saves the cache if it has changed and marks the players whose details are to be read again.
+   A save needs saving enabled and more than ten seconds since the last attempt.
    Players are due for refresh when the six-minute counter advances by more than 72 (7.2 hours). */
 void __fastcall player_configuration_cache_update(void);
 

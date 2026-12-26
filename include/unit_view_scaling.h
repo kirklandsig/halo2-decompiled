@@ -1,4 +1,4 @@
-/* A unit can use its own zoom when its weapon has no sight. Player settings also govern melee,
+/* A unit can use its own zoom when its weapon has no sight. Player settings also govern crouching, melee,
    grenade release, stun and the sounds of camouflage and the flashlight. */
 
 #ifndef UNIT_VIEW_SCALING_H
@@ -14,7 +14,9 @@ struct s_unit_player_settings
 	byte unknown00[0x2c];
 	real melee_reference_speed; /* Forward speed in world units per second. Above 90% of a positive
 	                              reference speed, a melee attack starts at half damage scale. */
-	byte unknown30[0x60 - 0x30];
+	byte unknown30[0x3c - 0x30];
+	real crouched_forward; /* Speed of a player who crouches forward, in world units per second. */
+	byte unknown40[0x60 - 0x40];
 	/* Distances from the throw origin along the three aiming axes, in world units. */
 	real grenade_forward_offset;
 	real grenade_left_offset;
@@ -36,6 +38,7 @@ struct s_unit_player_settings
 	s_tag_reference toggle_sounds[k_unit_toggle_sound_count];
 };
 CHECK_OFFSET(s_unit_player_settings, melee_reference_speed, 0x2c);
+CHECK_OFFSET(s_unit_player_settings, crouched_forward, 0x3c);
 CHECK_OFFSET(s_unit_player_settings, grenade_forward_offset, 0x60);
 CHECK_OFFSET(s_unit_player_settings, grenade_left_offset, 0x64);
 CHECK_OFFSET(s_unit_player_settings, grenade_up_offset, 0x68);

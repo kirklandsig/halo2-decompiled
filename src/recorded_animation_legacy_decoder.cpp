@@ -15,9 +15,9 @@ enum
 };
 
 struct s_recorded_animation_directions;
-struct playback_unit_control_view;
+struct s_playback_unit_control_view;
 
-typedef void (__stdcall *legacy_event_handler)(playback_unit_control_view *,
+typedef void (__stdcall *legacy_event_handler)(s_playback_unit_control_view *,
 	s_recorded_animation_legacy_header const *, byte const **);
 
 // Types 0, 7 and 8 consume only the header. Type 1 is the end marker.
@@ -51,10 +51,10 @@ legacy_event_handler const g_recorded_animation_legacy_handlers_table[k_recorded
 };
 
 // Reads the initial controls using the separate control layout version. Legacy turns specify
-// absolute directions, so the decoder needs no running angles in controller.
+// absolute directions, so the decoder needs no running angles in directions.
 // @retail 0x29f3e0
-void __stdcall recorded_animation_read_legacy_state(s_recorded_animation_directions *controller,
-	playback_unit_control_view *control, byte const **cursor, byte control_version)
+void __stdcall recorded_animation_read_legacy_state(s_recorded_animation_directions *directions,
+	s_playback_unit_control_view *control, byte const **cursor, byte control_version)
 {
 	recorded_animation_read_unit_control(control, cursor, control_version);
 }
@@ -63,8 +63,8 @@ void __stdcall recorded_animation_read_legacy_state(s_recorded_animation_directi
 // the cursor from the header past the whole event. The cursor stays on the end marker.
 // Returns false only when the remaining ticks equal the marker's delay. A larger value returns true.
 // @retail 0x29f400
-bool __stdcall recorded_animation_apply_legacy_events(s_recorded_animation_directions *controller,
-	playback_unit_control_view *control, long *unconsumed_ticks, byte const **cursor)
+bool __stdcall recorded_animation_apply_legacy_events(s_recorded_animation_directions *directions,
+	s_playback_unit_control_view *control, long *unconsumed_ticks, byte const **cursor)
 {
 	s_recorded_animation_legacy_header const *event = (s_recorded_animation_legacy_header const *)*cursor;
 	while (*unconsumed_ticks >= event->ticks)

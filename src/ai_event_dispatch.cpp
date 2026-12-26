@@ -148,7 +148,7 @@ void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 		actor_update_object_knowledge(actor_index, object_index, _knowledge_contact, prop_ref_index, NONE, NONE);
 		s_prop_tracking_view *tracking = prop_view_get_from_node(node);
 		if (tracking)
-			tracking->extra_priority = k_prop_high_priority;
+			tracking->event_detection_level = _detection_high;
 		actor_look_at_contact(actor_index, prop_ref_index);
 		node->detection_level = _detection_high;
 		node->visual_detection_level = _detection_high;
@@ -194,7 +194,7 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 				observation->has_fired_recently = true;
 				observation->has_perception_update = true;
 				if (tracking)
-					tracking->object_priority = k_prop_high_priority;
+					tracking->auditory_detection_level = _detection_high;
 				// A stronger event keeps its own timer.
 				short *recent_event_type = &node->recent_event_type;
 				if (*recent_event_type == NONE || *recent_event_type <= _prop_event_fired)

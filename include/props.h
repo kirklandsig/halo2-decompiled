@@ -51,7 +51,8 @@ enum
 	_prop_distance_distant
 };
 
-/* Only a report of sound makes the listener announce what it heard. */
+/* How word of an object reaches an actor (actor_update_object_knowledge). Only a report of sound
+   makes the listener announce what it heard. */
 enum
 {
 	_knowledge_silent = 0,
@@ -59,6 +60,7 @@ enum
 	_knowledge_contact = 4
 };
 
+/* The recent event that drew attention to a prop (s_prop_datum::recent_event_type) */
 enum
 {
 	_prop_event_contact = 0,
@@ -76,12 +78,14 @@ enum
 	_unit_target_priority_bonus_bit = 8
 };
 
+/* Values of s_prop_tracking_view::search_mode */
 enum
 {
 	_search_last_known_position = 0,
 	_search_investigation_point = 1
 };
 
+/* The line of sight to an object, as ai_rate_line_of_sight returns it. Values 2 to 4 all block the view. */
 enum
 {
 	_perception_full = 0,
@@ -91,8 +95,8 @@ enum
 
 enum
 {
-	_posture_full_sight_range = 2,
-	k_fast_notice_tier = 2,
+	_posture_full_sight_range = 2, /* The target's posture does not shorten the observer's sight. */
+	k_fast_notice_tier = 2, /* The quickest of the actor's three tiers of alertness for noticing props */
 	k_clump_prop_limit = 50,
 	k_actor_tracked_prop_limit = 8
 };
@@ -104,12 +108,14 @@ enum
 	_prop_share_on_notice = 1
 };
 
+/* Values of s_prop_type_entry::observation_mode. actor_props.cpp has the third, a private observation. */
 enum
 {
 	_prop_shared_observation = 0,
 	_prop_observation_each_tick = 1
 };
 
+/* A value of s_prop_type_entry::tracking_mode and the priorities a clump gives its props */
 enum
 {
 	_prop_track_by_priority = 2,
@@ -118,7 +124,8 @@ enum
 	k_prop_high_priority = 3
 };
 
-/* Indices in g_ai_prop_types_table. */
+/* Indices in g_ai_prop_types_table. No object gets type 5 or 8. They stand only in the table and in
+   actor_get_prop_notice_increment, and their names say how that function times the notice. */
 enum
 {
 	_prop_enemy = 1,
@@ -131,6 +138,7 @@ enum
 	_prop_kind_immediate_notice = 8
 };
 
+/* What an actor knows of a prop (s_prop_datum::state) */
 enum
 {
 	_prop_unnoticed = 0,
@@ -214,8 +222,8 @@ CHECK_OFFSET(s_actor_object_observation, has_combat_behavior, 0x62);
 struct s_prop_tracking_view
 {
 	short threat_level;
-	short object_priority; /* Detection from sound. */
-	short extra_priority; /* Detection from the recent event. */
+	short auditory_detection_level; /* Detection from sound. */
+	short event_detection_level; /* Detection from the recent event. */
 	short visibility;
 	short visible_ticks; /* Consecutive ticks with at least faint visual detection. */
 	byte unknown0a[2];
@@ -272,8 +280,8 @@ struct s_prop_tracking_view
 };
 CHECK_SIZE(s_prop_tracking_view, 0xb4);
 CHECK_OFFSET(s_prop_tracking_view, threat_level, 0x0);
-CHECK_OFFSET(s_prop_tracking_view, object_priority, 0x2);
-CHECK_OFFSET(s_prop_tracking_view, extra_priority, 0x4);
+CHECK_OFFSET(s_prop_tracking_view, auditory_detection_level, 0x2);
+CHECK_OFFSET(s_prop_tracking_view, event_detection_level, 0x4);
 CHECK_OFFSET(s_prop_tracking_view, visible_ticks, 0x8);
 CHECK_OFFSET(s_prop_tracking_view, last_detection_time, 0xc);
 CHECK_OFFSET(s_prop_tracking_view, attacker_age_ticks, 0x28);
@@ -382,8 +390,7 @@ CHECK_OFFSET(s_ai_prop, state.sample_ticks, 0x58);
 
 /* One of 1024 references in g_prop_references. Each belongs to two lists, one for the actor
    and one for the shared prop. NONE ends each list or marks a detached reference.
-   Behaviors use s_prop_node_view in slot_handler.h to follow just the actor's next link. Behaviors use
-   s_prop_node_view for the actor's list and the detection levels. */
+   Behaviors read the actor's list and the detection levels through s_prop_node_view in slot_handler.h. */
 struct s_prop_datum
 {
 	short salt;
@@ -446,7 +453,7 @@ struct s_prop_type_entry
 	short id;
 	short sight_priority_increment;
 	short awareness_sharing_mode; /* Immediate, on notice or individual (2). */
-	short kind; /* Shared, refreshed each tick or private (2). */
+	short observation_mode; /* Shared, refreshed each tick or private (2). */
 	short tracking_mode;
 	short unknowna[3];
 };

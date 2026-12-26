@@ -13,14 +13,16 @@ enum
 	k_sensor_sample_count = 10
 };
 
+/* One listed object in the sensor image, which is 64 pixels wide and high. */
 struct s_motion_sensor_blip
 {
 	char x;
 	char y;
-	char type;
-	char size_class;
+	char type; /* A _sensor_blip_ value of new_hud_frame.h, which chooses the color. */
+	char size_class; /* Normal, small or large, from the object's tag. */
 };
 
+/* The blips seen on one tick */
 struct s_motion_sensor_sample
 {
 	s_motion_sensor_blip blips[k_sensor_object_count];
@@ -62,9 +64,10 @@ extern bool g_motion_sensor_shows_all_objects;
 /* Reserves game state for all local sensors. */
 void __fastcall motion_sensor_initialize(void);
 
-/* Tests the root object's speed in world units per second, scaling vertical velocity by 0.33.
-   An object marked at rest counts as stationary. A player's unit must reach 1.05 times the
-   reference speed in the globals tag, any other object the minimum speed in the HUD tag. */
+/* Tests whether the root object moves fast enough for the sensor. Speed is in world units
+   per second. Vertical velocity counts at 0.33 of its value. An object marked at rest
+   counts as stationary. A player's unit must reach 1.05 times the forward crouching speed
+   in the globals tag. Other objects must reach the minimum speed in the HUD tag. */
 bool __fastcall motion_sensor_object_moving(long object_index);
 
 /* Clears one player's list and samples. Resets the shared timer so the next tick searches

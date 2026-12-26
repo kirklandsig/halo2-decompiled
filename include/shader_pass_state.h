@@ -43,13 +43,15 @@ struct s_shader_pass_program_view;
 struct s_shader_pass_tables;
 struct s_shader_stage_group;
 
+enum { k_shader_texture_skips_detail_bias_flag = 1 }; /* s_shader_texture_slot::flags */
+
 /* A texture of a material or of a stage. The material supplies the initial frame. Animation curves
    can change the frame and the transform (see s_shader_curve_reference in geometry_materials.h).
    A lightmap takes its frame from the current lightmap bitmap index. */
 struct s_shader_texture_slot
 {
 	long bitmap_tag; /* NONE skips binding by tag. The engine may already have bound a texture here. */
-	byte flags; /* bit 0 skips detail bias */
+	byte flags;
 	byte unknown05[3];
 	long width; /* bitmap dimensions in pixels */
 	long height;

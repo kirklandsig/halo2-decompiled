@@ -1,4 +1,5 @@
-/* A view with depth blur draws the far layer first and the near layer second.
+/* A depth layer is the part of a view that one pass draws, bounded by distance from the camera.
+   A view with depth blur draws the far layer first and the near layer second.
    Each layer starts its own queue of transparent items. */
 
 #ifndef RENDER_DEPTH_LAYER_H
@@ -15,7 +16,9 @@ struct s_transparent_queue_state
 	long count;
 	dword first_draw_index; /* First-person draws leave earlier items in the queue. */
 	s_transparent_queue_item *records;
-	void *buffer; /* Word indices into records, sorted back to front. */
+	void *buffer; /* Word indices into records, sorted by type first. Within a type, a plane determines the draw
+	                 order if either item has one. Otherwise the farthest item draws first. Flags break
+	                 depth ties. */
 	byte is_depth_layer_active; /* Set even for an unsplit view, cleared by scene_restore_main_target. */
 	bool has_not_overflowed; /* Set at the start of a layer, cleared on the first request when the queue is full. */
 	byte unknown12[2];

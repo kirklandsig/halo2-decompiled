@@ -3178,8 +3178,8 @@ bool render_device_configure(s_render_device_settings const *settings)
 	else
 	{
 		memcpy(g_render_device_capabilities, g_render_device_default_capabilities, sizeof(g_render_device_capabilities));
-		if (g_runtime_device_configuration.quality < 0 || g_runtime_device_configuration.quality > 5)
-			g_runtime_device_configuration.quality = 3;
+		if (g_runtime_device_configuration.flicker_filter_level < 0 || g_runtime_device_configuration.flicker_filter_level > 5)
+			g_runtime_device_configuration.flicker_filter_level = 3;
 		// The next odd frame gets new frame buffers.
 		g_render_flicker_filter_level = NONE;
 		g_render_soft_display_filter_state = NONE;
@@ -3851,12 +3851,12 @@ void back_buffer_swap(long bitmap_address, long read_depth_buffer)
 	D3DDevice_SetBackBufferScale(1.0f, 1.0f);
 	D3DDevice_Swap(0);
 	D3DDevice_SetBackBufferScale(1.0f, 1.0f);
-	if (g_render_flicker_filter_level != g_runtime_device_configuration.quality || g_render_soft_display_filter_state != (byte)g_runtime_device_configuration.extra)
+	if (g_render_flicker_filter_level != g_runtime_device_configuration.flicker_filter_level || g_render_soft_display_filter_state != (byte)g_runtime_device_configuration.soft_picture_filter)
 	{
-		D3DDevice_SetFlickerFilter(g_runtime_device_configuration.quality);
-		D3DDevice_SetSoftDisplayFilter((byte)g_runtime_device_configuration.extra);
-		g_render_flicker_filter_level = g_runtime_device_configuration.quality;
-		g_render_soft_display_filter_state = (byte)g_runtime_device_configuration.extra;
+		D3DDevice_SetFlickerFilter(g_runtime_device_configuration.flicker_filter_level);
+		D3DDevice_SetSoftDisplayFilter((byte)g_runtime_device_configuration.soft_picture_filter);
+		g_render_flicker_filter_level = g_runtime_device_configuration.flicker_filter_level;
+		g_render_soft_display_filter_state = (byte)g_runtime_device_configuration.soft_picture_filter;
 	}
 	++g_render_frame_count;
 }

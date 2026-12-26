@@ -43,9 +43,13 @@ enum
 /* The value of D3DTSS_ALPHAKILL that leaves out pixels whose texture has an alpha of 0 */
 enum { k_alpha_kill_on = 4 };
 
+/* The value of D3DRS_SAMPLEALPHA for _stipple_mode_sample_alpha. The game sets no other but 0, for off. */
+enum { k_sample_alpha_on = 0x110 };
+
 /* What _render_state_depth_clip_control does with pixels outside the depth range */
 enum
 {
+	_depth_clip_control_default = 0,
 	k_depth_clip_control_cut = 1,
 	k_depth_clip_control_clamp = 16,  /* moves them to the ends of the range */
 };

@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* The cache holds names, appearances and highest levels of local players, players met recently and players
    requested by a screen. It is saved in a file and supplies requests to read and write online statistics.
-   Start at player_configuration_cache_update_player and player_configuration_cache_get_player near the end. */
+   Start at player_configuration_cache_update_player and player_configuration_cache_get_player near the end.
+   The last lines also define the globals of the network transport (transport_and_bandwidth.h), which lie
+   right before the cache in the original's memory. */
 
 #include "transport_and_bandwidth.h"
 #include "base_definitions.h"
@@ -49,6 +51,7 @@ struct s_cache_chain_ends
 	long last;
 };
 
+// Tells whether an account exists only on this console.
 static inline bool xuid_is_offline(unsigned __int64 xuid)
 {
 	return (xuid >> k_offline_account_mark_shift) == k_offline_account_mark;
@@ -66,7 +69,7 @@ static inline bool player_configuration_cache_iterate(long *iterator, s_player_c
 	return true;
 }
 
-// The low two flag bits give the guest number.
+// Tells whether the player is a guest of another account. The low two flag bits give the guest number.
 static inline bool cached_player_is_guest(s_recent_player const *player)
 {
 	return (player->xuid_flags & k_user_guest_number_mask) != 0;
@@ -221,15 +224,17 @@ struct s_cached_player_source
 	byte emblem_foreground;
 	byte emblem_background;
 	byte emblem_flags;
-	unsigned __int64 unknown48; // This 64-bit field aligns the appearance view to match the original's code.
-	byte unknown50[0x7f - 0x50];
+	// The rest of s_player_appearance. As a 64-bit field it aligns the record to match the original's code.
+	unsigned __int64 unused_appearance_bytes;
+	byte unused_properties_before_level[0x7f - 0x50];
 	byte highest_level;
-	byte unknown80[0x10];
+	byte unused_properties_after_level[0x10];
 };
 CHECK_SIZE(s_cached_player_source, sizeof(s_player_properties));
 CHECK_OFFSET(s_cached_player_source, colors, offsetof(s_player_properties, appearance));
 CHECK_OFFSET(s_cached_player_source, highest_level, offsetof(s_player_properties, highest_level));
 
+// A player as player_configuration_cache_reset builds it for the empty slots.
 struct s_cached_player_record
 {
 	s_cached_player_identity identity;
@@ -289,9 +294,9 @@ void player_configuration_cache_mark_met(long index)
 	}
 }
 
-// Checks the version, the entry count, strict identifier order, appearances and identifier flags.
-// Each chain must visit every entry once unless both ends are -1, which skips that chain even
-// when the cache contains players.
+// Tells whether the cache is sound: its version, the entry count, strict identifier order, appearances
+// and identifier flags. Each chain must visit every entry once unless both ends are -1, which skips that
+// chain even when the cache contains players.
 // @retail 0x80660
 bool player_configuration_cache_is_valid(void)
 {
@@ -311,15 +316,15 @@ bool player_configuration_cache_is_valid(void)
 		if (valid)
 		{
 			// The cache supplies the colors as one dword and the model as an unsigned byte.
-			byte appearance[sizeof(s_player_appearance)];
-			memset(appearance, 0, sizeof(appearance));
+			s_player_appearance appearance;
+			memset(&appearance, 0, sizeof(appearance));
 			s_recent_player *player = &entry->player;
-			*(dword *)(appearance + (long)offsetof(s_player_appearance, colors)) = player->colors;
-			appearance[offsetof(s_player_appearance, model)] = player->model;
-			appearance[offsetof(s_player_appearance, emblem_foreground)] = player->emblem_foreground;
-			appearance[offsetof(s_player_appearance, emblem_background)] = player->emblem_background;
-			appearance[offsetof(s_player_appearance, emblem_flags)] = player->emblem_flags;
-			valid = player_appearance_is_valid((s_player_appearance *)appearance);
+			*(dword *)appearance.colors = player->colors;
+			appearance.model = player->model;
+			appearance.emblem_foreground = player->emblem_foreground;
+			appearance.emblem_background = player->emblem_background;
+			appearance.emblem_flags = player->emblem_flags;
+			valid = player_appearance_is_valid(&appearance);
 			if (valid)
 				valid = !(player->xuid_flags & k_user_guest_number_mask) &&
 					player->xuid_flags != k_local_user_signature;
@@ -593,8 +598,9 @@ void player_configuration_cache_build_write_requests(long record_capacity, s_cac
 #define CACHE_PROPERTY_RECORD_OF(field) \
 	((s_cache_property_record const *)((byte const *)(field) - (long)offsetof(s_cache_property_record, properties)))
 
-// Stores the name and numbers only if all four values are present. A missing value preserves the old data but still
-// counts as a refresh. An unexpected type or a name without an address prevents the refresh. The walk goes from
+// Updates cached players from the statistics that the online service returned. Stores the name and numbers
+// only if all four values are present. A missing value preserves the old data but still counts as a
+// refresh. An unexpected type or a name without an address prevents the refresh. The walk goes from
 // one properties pointer to the next to match the original's code.
 // @retail 0x80aa0
 void player_configuration_cache_store_read_results(s_cache_property_record *records, long count)
@@ -675,6 +681,8 @@ static __forceinline void player_configuration_cache_mark_updated_met(long index
 // Adds or updates the player and queues changed local properties for a statistics write.
 // Every update moves the player to the front of the meeting list. A true recent flag marks
 // the player as recently met, and false leaves that mark unchanged.
+// A new player, changed player data, a new meeting mark or a changed refresh time marks the cache for
+// saving. Changing only the local flag or the order of the list does not.
 // @retail 0x80490
 void player_configuration_cache_update_player(const s_cached_player_identity *identity,
 	const s_cached_player_source *source,
@@ -725,7 +733,8 @@ void player_configuration_cache_update_player(const s_cached_player_identity *id
 }
 
 #pragma inline_depth(0)
-// Adds a player of whom only the identifier is known, with a default appearance. The flags make
+// Inserts a player known only by identifier and returns the new entry's index. position is the insertion
+// point from player_configuration_cache_find. The player gets a default appearance, and the flags make
 // player_configuration_cache_build_read_requests ask for the rest.
 // @retail 0x80330
 long __stdcall player_configuration_cache_insert_unknown(const s_cached_player_identity *identity, long position)
@@ -897,7 +906,8 @@ void player_configuration_cache_get_player(const s_cached_player_identity *ident
 bool g_player_configuration_cache_save_enabled;
 dword g_player_configuration_cache_save_time;
 
-// When saving is enabled, retries a dirty cache only after more than ten seconds since the last attempt.
+// Saves the cache if it has changed and marks the players whose details are to be read again.
+// A save needs saving enabled and more than ten seconds since the last attempt.
 // Players are due for refresh when the six-minute counter advances by more than 72 (7.2 hours).
 // @retail 0x80390
 void player_configuration_cache_update(void)
@@ -932,5 +942,6 @@ void player_configuration_cache_update(void)
 	}
 }
 
+// The transport's globals, not part of the cache. They lie right before it in the original's memory.
 s_transport_and_bandwidth_globals g_transport_and_bandwidth_globals;
 s_recent_players_file g_recent_players_file;

@@ -2137,7 +2137,7 @@ void clump_refresh_prop_states(long clump_index)
 			if (prop->is_hostile)
 				prop->state.has_target_priority_bonus = (bool)((((s_unit_record *)object)->state_flags >> _unit_target_priority_bonus_bit) & 1);
 		}
-		if (g_ai_prop_types_table[prop->type].kind == _prop_shared_observation && prop->awareness_state == _prop_perceived)
+		if (g_ai_prop_types_table[prop->type].observation_mode == _prop_shared_observation && prop->awareness_state == _prop_perceived)
 			prop_state_update_from_object(&prop->state, object_index, NONE, NULL);
 	}
 }

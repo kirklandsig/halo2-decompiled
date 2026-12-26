@@ -131,7 +131,7 @@ enum
 #define k_contact_look_seconds 1.5f
 #define k_event_look_seconds 4.f
 
-// Each row gives the sight priority increment, sharing policy, observation kind and tracking mode.
+// Each row gives the sight priority increment, sharing policy, observation mode and tracking mode.
 // Only enemies compete for private tracking records by priority.
 // With perception settings, actor_get_prop_notice_increment uses the body timing table
 // for type 5 and gives type 8 a full notice increment in one tick.
@@ -746,12 +746,12 @@ s_actor_object_observation *prop_state_get_by_index(long prop_ref_index)
 	return prop_state_get_from_ref(prop_ref_get(prop_ref_index));
 }
 
-// Returns a prop's state as the actor knows it: the shared one for prop types of kind 1 (allies and
+// Returns a prop's state as the actor knows it: the shared one for prop types observed each tick (allies and
 // projectiles), otherwise the private one of its tracking, or the shared one if it is not tracked.
 // @retail 0x25d690
 s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *datum)
 {
-	if (g_ai_prop_types_table[datum->type].kind == _prop_observation_each_tick)
+	if (g_ai_prop_types_table[datum->type].observation_mode == _prop_observation_each_tick)
 	{
 		return &prop_get(datum->prop_index)->state;
 	}
@@ -1110,7 +1110,7 @@ bool prop_ref_can_test_perception(s_prop_datum *datum)
 	short awareness = prop->awareness_state;
 
 	if (awareness != _prop_perceived ||
-		(entry->kind && (awareness != prop->awareness_state ||
+		(entry->observation_mode && (awareness != prop->awareness_state ||
 			entry->tracking_mode >= _prop_track_by_priority || prop->is_player_controlled)))
 	{
 		result = true;
