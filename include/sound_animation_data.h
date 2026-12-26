@@ -1,6 +1,6 @@
-/* The animation data that goes with a sound's permutations: byte samples and curves that move the unit
-   a sound plays on. The sound source callbacks (sound_source_updates.cpp) and
-   sound_permutation_sample_weight read them from the sound globals. */
+/* A unit can move in time with a sound. A permutation can supply a sampled animation weight
+   and a set of curves for the unit's animation frames. */
+
 #ifndef SOUND_ANIMATION_DATA_H
 #define SOUND_ANIMATION_DATA_H
 
@@ -9,16 +9,16 @@
 #include "layout_checks.h"
 #include "sound_definition_records.h"
 
-/* The two runs of one permutation, both in bytes from the start of the samples: its animation weights,
-   and the curves for unit_animation_apply_sound_curves. */
+/* One permutation's two runs of bytes in the sound's sample buffer. Both offsets start at samples. */
 struct s_sound_animation_entry
 {
 	long sample_offset;
-	long sample_count;
+	long sample_count;  /* One byte per weight at 30 samples per second. */
 	long data_offset;
-	long data_count;
+	long data_count;    /* Size of the curves in bytes. */
 };
 
+/* The sound's buffer and the entries selected by each permutation's animation_entry_index. */
 struct s_sound_animation_data
 {
 	byte unknown00[4];
@@ -27,22 +27,24 @@ struct s_sound_animation_data
 	s_sound_animation_entry *entries;
 };
 
-/* The data is loaded as a block of the geometry cache. */
+/* The sound globals keep a block per animation_data_index. The geometry cache loads it on demand. */
 struct s_sound_animation_block
 {
-	long count;
+	long count;  /* A positive count lets playback use data even if the cache returns false. */
 	s_sound_animation_data *data;
 	s_geometry_block_info block;
 };
 
-/* What sound_permutation_apply_unit_curves passes to unit_animation_apply_sound_curves: the curve bytes
-   of one permutation and their number. */
+/* Playback passes these bytes to the unit as an s_sound_animation_curve_set. */
 struct s_sound_animation_state
 {
-	long count;
+	long count;  /* Bytes in data. */
 	byte const *data;
 };
 
-real sound_permutation_sample_weight(long tag_index, short set_index, short permutation_index, long sample_index);
+/* Returns a weight from 0 to 1 for a permutation within the sound's pitch range. An invalid permutation
+   or empty curve gives zero. The sample index is narrowed to a signed short, then clamped to the curve. */
+real sound_permutation_sample_weight(
+	long tag_index, short pitch_range_index, short permutation_index, long sample_index);
 
 #endif

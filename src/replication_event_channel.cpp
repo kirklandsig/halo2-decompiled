@@ -430,7 +430,7 @@ void c_replication_event_channel::packet_retired(long key, bool is_delivered)
 // @retail 0x97830
 s_replication_observer_set *c_replication_relevance_source::collect_observers()
 {
-	s_replication_relevance_view *view = world;
+	s_replication_relevance_view *view = remote_view;
 	s_machine_address address = view->address;
 	void *world_data = view->world;
 	observers.owner = this;
@@ -454,13 +454,14 @@ s_replication_observer_set *c_replication_relevance_source::collect_observers()
 					long object_index = player->unit_index;
 					if (object_index == NONE)
 					{
-						object_index = player->fallback_object_index;
+						object_index = player->previous_unit_index;
 						if (object_index == NONE)
 							continue;
 					}
 					s_relevance_object_view *object =
 						((s_relevance_object_header *)headers->data)[object_index & k_datum_index_mask].object;
-					observers.entries[observers.count].replicated_object_index = object->replicated_object_index;
+					observers.entries[observers.count].replication_entity_index =
+						object->replication_entity_index;
 					observers.entries[observers.count].position = object->position;
 					observers.entries[observers.count].aim_goal = object->aim_goal;
 					observers.entries[observers.count].desired_zoom_level = object->desired_zoom_level;
@@ -484,7 +485,7 @@ void c_replication_relevance_source::get_update_interval(long control_index, lon
 {
 	*relevance = 0.0f;
 	*update_interval = 0;
-	long unit_index = simulation_world_get_controlled_unit(world->world, control_index);
+	long unit_index = simulation_world_get_controlled_unit(remote_view->world, control_index);
 	if (unit_index != NONE)
 		simulation_object_get_update_interval(unit_index, (s_relevance_observers const *)observer_set, relevance, update_interval);
 }
@@ -494,7 +495,7 @@ void c_replication_relevance_source::get_update_interval(long control_index, lon
 bool replication_entity_is_being_deleted(c_replication_relevance_source *source, long handle)
 {
 	// Follow the recipient view to the entity channel for this machine.
-	c_replication_entity_channel *channel = &VIEW_STORAGE(source->world)->entity_channel;
+	c_replication_entity_channel *channel = &VIEW_STORAGE(source->remote_view)->entity_channel;
 	long index = handle & k_entity_index_mask;
 	bool result = false;
 	if ((handle & k_entity_index_mask) >= 0 &&

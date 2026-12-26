@@ -7,13 +7,16 @@
 
 struct s_sound_definition;
 
-/* Used as milliseconds in cooperative play. */
+/* Returns the duration in milliseconds used in cooperative play. The pitch range is relative to the
+   sound tag and the permutation is relative to that range. */
 real __fastcall sound_permutation_get_duration(
 	long definition_index, long pitch_range_index, long permutation_index);
 
-/* The definition can select the class distance limit in place of its playback maximum. */
+/* Returns the maximum distance in world units, from the playback bounds unless the tag selects
+   the sound class maximum. */
 real __fastcall sound_definition_get_audible_radius(long definition_index);
 
+/* Each limit adds the class and playback gains in decibels and returns the bits of the resulting real. */
 long __fastcall sound_definition_gain_lower(s_sound_definition const *definition);
 long __fastcall sound_definition_gain_upper(s_sound_definition const *definition);
 
