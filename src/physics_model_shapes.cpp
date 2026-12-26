@@ -23,7 +23,6 @@ enum
 {
 	k_tag_shape_reference_count = 0x80,
 	k_shape_collection_child_buffer_vectors = 16,
-	k_convex_hull_inline_vertex_block_count = 3,
 	_contact_body_rigid_body = 1,
 	_shape_kind_collection = 2,
 	k_shape_kind_collection_last = 11,
@@ -435,13 +434,13 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 		}
 		else
 		{
-			bool inline_vertices = (shape->vertices.capacity & k_havok_array_capacity_mask) <=
-				k_convex_hull_inline_vertex_block_count;
+			bool inline_vertices = (shape->blocks.capacity & k_havok_array_capacity_mask) <=
+				k_havok_hull_inline_blocks;
 			void *vertices = inline_vertices ? shape->inline_vertices :
 				definition->hull_vertices.address + vertex_block_offset * k_convex_hull_vertex_block_size;
 			void *planes = definition->hull_planes.address + plane_offset * k_convex_hull_plane_size;
 			new (shape) c_physics_model_convex_hull(entry, vertices, planes);
-			vertex_block_offset += inline_vertices ? 0 : shape->vertices.count;
+			vertex_block_offset += inline_vertices ? 0 : shape->blocks.count;
 			plane_offset += shape->planes.count;
 		}
 	}

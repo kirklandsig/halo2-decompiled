@@ -120,8 +120,8 @@ struct s_bit_vector_pool
 	};
 	/* One byte per level cluster gives its position in context, or -1 if absent.
 	   Skipping geometry leaves all indices at -1 and all cluster bits clear. */
-	long indices[k_structure_cluster_limit / sizeof(long)];
-	dword flags[k_structure_cluster_limit / 32];  /* one bit per level cluster found */
+	long indices[k_maximum_clusters / sizeof(long)];
+	dword flags[k_maximum_clusters / 32];  /* one bit per level cluster found */
 	/* memory for the bit vectors that mark the visible parts of the drawn geometry */
 	dword pool[k_visibility_query_pool_words];
 	word pool_used;  /* dwords allocated */

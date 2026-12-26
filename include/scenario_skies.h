@@ -32,18 +32,39 @@ struct s_sky_light_power
 };
 CHECK_OFFSET(s_sky_light_power, power, 0x10);
 
-/* A directional light in the sky tag. Its angles point toward the light. */
+/* Fog blends the samples toward a light with those on the opposite side of the horizon. */
+enum e_fog_direction_side
+{
+	_fog_direction_side_primary = 0,
+	_fog_direction_side_opposite,
+	k_fog_direction_side_count
+};
+
+struct s_fog_direction_sample;
+struct s_fog_base_layer;
+
+struct s_fog_sample_set
+{
+	long count;
+	s_fog_direction_sample *entries;
+};
+
+CHECK_SIZE(s_fog_sample_set, 8);
+
+/* A directional light in the sky tag. Its angles point toward the light. The two sets of fog
+   samples face the light and the opposite side of the horizon. */
 struct s_sky_light
 {
 	vector3f direction; /* Fog sampling uses the angles if this vector is zero. */
 	s_angle_pair angles;
 	byte unknown14[4];
 	long lens_flare_index; /* NONE skips the flare. */
-	byte fog_samples[0x2c - 0x1c]; /* First sample of each set, toward the light and opposite it on the horizon. */
+	s_fog_sample_set samples[k_fog_direction_side_count]; /* Fog sampling reads the first entry of each set. */
 	long power_count;
 	s_sky_light_power *powers;
 };
 CHECK_SIZE(s_sky_light, 0x34);
+CHECK_OFFSET(s_sky_light, samples, 0x1c);
 CHECK_OFFSET(s_sky_light, angles, 0xc);
 CHECK_OFFSET(s_sky_light, lens_flare_index, 0x18);
 
@@ -61,7 +82,12 @@ struct s_sky_tag
 	color3f ambient_color; /* Used if there are no lights or the ray along their combined direction misses the sky. */
 	byte unknown40[4];
 	real fog_blend_distance;  /* World units, capped at ten. Nonpositive values use the default. */
-	byte fog_layers[0x60 - 0x48]; /* Three blocks in s_fog_direction_tag. */
+	long first_count;
+	s_fog_base_layer *first;
+	long second_count;
+	s_fog_base_layer *second;
+	long third_count;
+	s_fog_base_layer *third;
 	long fog_sheet_count;
 	struct s_fog_sheet_settings *fog_sheets;
 	real gamma_weight; /* A nonpositive weight leaves this sky out of the gamma and bloom blend. */
@@ -74,6 +100,8 @@ struct s_sky_tag
 	byte unknown84[0xa0 - 0x84];
 	vector3f clear_color; /* Used with k_sky_has_clear_color_flag. */
 };
+CHECK_OFFSET(s_sky_tag, first_count, 0x48);
+CHECK_OFFSET(s_sky_tag, lights, 0x7c);
 CHECK_OFFSET(s_sky_tag, flags, 0x10);
 CHECK_OFFSET(s_sky_tag, scale, 0x14);
 CHECK_OFFSET(s_sky_tag, camera_position_scale, 0x18);

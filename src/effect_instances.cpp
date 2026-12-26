@@ -1404,7 +1404,7 @@ bool effect_source_is_in_range(s_effect_parameters *parameters)
 					if (nearest_distance_squared > upper_distance * upper_distance)
 						result = false;
 					else
-						result = ((*(dword (*)[64])g_cluster_mask_storage.bits)[parameters->source->cluster_index >> 5] &
+						result = (g_cluster_mask_storage.bits[parameters->source->cluster_index >> 5] &
 							(1 << (parameters->source->cluster_index & 31))) != 0;
 				}
 			}

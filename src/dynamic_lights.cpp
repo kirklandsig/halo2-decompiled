@@ -1192,7 +1192,7 @@ void __stdcall light_connect_to_map(long light_index)
 	}
 	bool overflow;
 	cluster_partition_add(NULL, &g_light_visibility_clusters, light_index, &light->first_cluster_reference, &light->centre,
-		light->radius, (s_partition_location *)location, 0, NULL, &overflow);
+		light->radius, location, 0, NULL, &overflow);
 	flags |= k_light_datum_connected_flag;
 }
 

@@ -3,6 +3,7 @@
 // query includes gaps up to the tolerance. The overlap query excludes even exact tangency.
 // Each query records start and end times when the timing buffer has room.
 
+#include "havok_segment_closest_points.h"
 #include "havok_timer_marks.h"
 #include <math.h>
 #include <xmmintrin.h>
@@ -65,20 +66,6 @@ public:
 	virtual void slot_0() {}
 	virtual void add_pair(void const *first_body, void const *second_body) {}
 };
-
-// The offset runs from the closest point on the second segment to the closest point on the first.
-// The result stores the first point and the squared length of the offset.
-struct s_havok_segment_closest_points
-{
-	__m128 first_point;
-	__m128 offset;
-	float distance_squared;
-};
-
-// Returns 0 when both closest points lie inside their segments, else bits for the ends they were held to.
-int __cdecl havok_segments_find_closest_points(
-	__m128 const *first_start, __m128 const *first_direction,
-	__m128 const *second_start, __m128 const *second_direction, s_havok_segment_closest_points *result);
 
 // The fourth component of the contact point holds the separation, negative for overlap.
 struct s_havok_capsule_capsule_contact

@@ -3,11 +3,6 @@
 
 #include "contact_threshold_listener.h"
 
-enum e_contact_threshold_state
-{
-	_contact_threshold_state_rejected = 0
-};
-
 enum e_contact_event_status
 {
 	_contact_event_status_rejected = 1

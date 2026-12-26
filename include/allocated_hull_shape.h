@@ -16,7 +16,6 @@
 
 enum
 {
-	k_hull_inline_block_count = 3,
 	_havok_allocation_tag_array = 0x12,
 	_havok_memory_tag_shape = 0x22,
 	_havok_shape_kind_convex = 1,
@@ -68,10 +67,10 @@ struct s_havok_hull_vertex_array
 		unsigned long capacity;
 	};
 	HAVOK_GROWABLE_ARRAY_OPERATIONS(s_havok_hull_point_block)
-	s_havok_hull_point_block storage[k_hull_inline_block_count];
+	s_havok_hull_point_block storage[k_havok_hull_inline_blocks];
 
 	s_havok_hull_vertex_array() : data(storage), size(0),
-		capacity_and_flags(k_hull_inline_block_count | k_havok_array_unowned_flag) {}
+		capacity_and_flags(k_havok_hull_inline_blocks | k_havok_array_unowned_flag) {}
 	~s_havok_hull_vertex_array();
 
 	void set_point(unsigned int vertex_index, float const *point)

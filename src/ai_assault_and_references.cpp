@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // Assault timers and speakers, pathfinding owners, animation fallbacks and pooled reference lists.
 
-#include "ai_assault_and_references.h"
 #include "cluster_reference_lists.h"
+#include "ai_assault_and_references.h"
 #include "character_tag_accessors.h"
 #include "object_datum.h"
 #include "props.h"

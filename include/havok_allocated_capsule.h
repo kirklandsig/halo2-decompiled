@@ -82,7 +82,7 @@ public:
 
 	/* The initial support vertex is the second endpoint. */
 	virtual void get_first_vertex(__m128 *out) const;
-	virtual long vertex_count() const { return k_capsule_vertex_count; }
+	virtual long vertex_limit() const { return k_capsule_vertex_count; }
 };
 
 #endif

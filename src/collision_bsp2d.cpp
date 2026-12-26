@@ -4,30 +4,6 @@
 #include "real_math_types.h"
 #include "collision_bsp2d.h"
 
-#define k_bsp2d_leaf_flag 0x8000
-#define k_bsp2d_index_mask 0x7fff
-
-enum e_bsp2d_child
-{
-	_bsp2d_child_negative = 0,
-	_bsp2d_child_positive,
-	k_bsp2d_child_count
-};
-
-/* A node splits the plane by a line. A child with k_bsp2d_leaf_flag set is a surface index, or NONE. */
-struct s_collision_bsp2d_node
-{
-	point2f normal;
-	real distance;
-	short children[k_bsp2d_child_count];
-};
-
-struct s_collision_bsp2d_tree
-{
-	long count;
-	s_collision_bsp2d_node *nodes;
-};
-
 // Find the candidate surface for a projected point, taking the positive child on the dividing line.
 // collision_bsp_find_leaf_surface checks the surface outline separately when requested.
 // @retail 0x296520

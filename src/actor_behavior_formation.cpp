@@ -58,33 +58,6 @@ enum
 #define k_formation_heading_error_limit 0.05f
 #define k_formation_advance_distance 50.0f
 
-/* joint_index selects the shared formation. The joint's participant index identifies the actor,
-   while position_index is its place in the line or wedge and can change when another actor claims it. */
-struct s_formation_slot
-{
-	s_slot_header header;
-	bool is_initiator;
-	byte unknown0d[3];
-	long joint_index;
-	short state;
-	short timer;
-	short participant_index;
-	byte unknown1a[2];
-	short position_index;
-	short mode;
-	long invite_ai_index;
-	bool is_scripted;
-	byte unknown25[3];
-	long start_point_index;
-	long end_point_index;
-	byte unknown30[0x40 - 0x30];
-};
-
-CHECK_SIZE(s_formation_slot, sizeof(s_slot));
-CHECK_OFFSET(s_formation_slot, participant_index, offsetof(s_joint_behavior_state, participant_index));
-CHECK_OFFSET(s_formation_slot, position_index, 0x1c);
-CHECK_OFFSET(s_formation_slot, start_point_index, 0x28);
-
 // The high word selects the set and the low word selects the point. Keep the point set in a local and force the
 // lookup inline for the original compiler.
 __forceinline s_scenario_script_point *formation_script_point(long reference)

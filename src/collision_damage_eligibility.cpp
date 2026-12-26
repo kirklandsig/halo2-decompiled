@@ -10,7 +10,7 @@
 
 static inline s_object_header_datum *collision_damage_object_header_get(long object_index)
 {
-	return &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+	return &((s_object_header_datum *)g_object_headers->data)[object_index & k_record_pool_index_mask];
 }
 
 static inline bool object_is_lunging_biped(long object_index)

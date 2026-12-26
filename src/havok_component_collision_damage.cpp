@@ -27,14 +27,6 @@
 #define k_minimum_collision_impulse 0.001f
 #define k_datum_index_mask 0xffff
 
-struct s_damage_owner
-{
-	long player_index;
-	long object_index;
-	short team;
-	short unknown0a;
-};
-
 struct s_collision_object
 {
 	long definition_index;

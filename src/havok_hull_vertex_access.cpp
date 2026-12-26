@@ -77,7 +77,7 @@ public:
 	}
 };
 
-CHECK_LAYOUT(offsetof(c_havok_hull_vertex_queries, blocks) == offsetof(c_shape_array_members, vertices));
+CHECK_LAYOUT(offsetof(c_havok_hull_vertex_queries, blocks) == offsetof(c_shape_array_members, blocks));
 
 void c_shape_array_members::get_support(__m128 const *direction, __m128 *out) const
 {

@@ -140,7 +140,7 @@ void c_contact_presence::hit(void const *query, s_contact_body_view const *body)
 	s_contact_body_view const *root = body;
 	while (root->parent)
 		root = root->parent;
-	if (root->type == 1 && root->entity && !contact_shape_has_material(body))
+	if (root->type == 1 && root->entity && !contact_shape_has_contact_exclusion(body))
 		found = true;
 }
 
@@ -154,7 +154,7 @@ void c_contact_exclusion::hit(void const *query, s_contact_body_view const *body
 	if (root->type == 1 && root->entity)
 	{
 		long component_index = havok_entity_property_get(root->entity, HAVOK_PROPERTY_COMPONENT_INDEX);
-		if (!contact_shape_has_material(body) && (excluded_component == NONE || excluded_component != component_index))
+		if (!contact_shape_has_contact_exclusion(body) && (excluded_component == NONE || excluded_component != component_index))
 		{
 			found = true;
 			found_other = true;

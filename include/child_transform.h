@@ -3,6 +3,7 @@
 #ifndef CHILD_TRANSFORM_H
 #define CHILD_TRANSFORM_H
 
+#include "child_transform_sizes.h"
 #include "physics_part_tables.h"
 #include "counted_reference_objects.h"
 #include "havok_reference.h"
@@ -16,9 +17,6 @@ enum
 	_child_transform_position,
 	k_child_transform_column_count
 };
-
-#define k_child_transform_block_size 0x50
-#define k_child_transform_allocation_tag 0x22
 
 /* The parent shape keeps three axes and a position, each in a four-float column. */
 struct s_havok_child_transform
@@ -44,7 +42,9 @@ struct s_havok_child_transform
 };
 
 /* Starts with the child at the parent's origin and aligned with its axes.
-   Holds a reference to the child until the transform shape is destroyed. */
+   Holds a reference to the child until the transform shape is destroyed.
+   Body assembly and sweeps use hkTransform in child_transform_placement.h. Scenery uses
+   c_query_transform to copy the axes. The factory builds c_havok_transform_shape from a description. */
 class c_child_transform : public c_valued_reference
 {
 public:

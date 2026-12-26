@@ -4,10 +4,19 @@
 #ifndef COLLISION_MODEL_SEGMENT_TRACE_H
 #define COLLISION_MODEL_SEGMENT_TRACE_H
 
+#include "collision_bsp_queries.h"
 struct s_collision_model_lookup;
 union point3f;
 union vector3f;
-struct s_lookup_ray_result;
+
+/* The hit keeps the node and region separately as well as in the packed BSP key. */
+struct s_lookup_ray_result
+{
+	dword bsp_key;
+	short node_index;
+	short region_index;
+	s_bsp_trace_result hit;
+};
 
 /* Tests the full world-space displacement using BSP test flags. A hit gives the nearest fraction,
    the BSP key, node and region, and a plane in node space. A miss returns false with fraction FLT_MAX.

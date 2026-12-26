@@ -15,8 +15,8 @@
 // Keep the calls in the face prism builder out of line as in the original build.
 #pragma inline_depth(0)
 
-// Builds a prism from up to 8 vertices. A non-null matrix places the face in world space. The prism
-// extends along the face normal by thickness. Downward-facing faces move down by any positive height.
+// The edge walk must close within k_prism_vertex_limit vertices. A matrix places the face in world space.
+// The prism extends along the face normal by thickness. Downward-facing faces move down by any positive height.
 // The packed BSP key identifies the node, BSP, permutation and region of an object.
 // @retail 0x245850
 void collision_bsp_build_face_prism(long surface_index, s_collision_bsp_geometry const *source,
@@ -79,7 +79,7 @@ void collision_bsp_expand_sphere_hits(s_bsp_sphere_hits const *hits, s_collision
 {
 	for (long vertex_hit_index = 0; vertex_hit_index < hits->vertices.count; ++vertex_hit_index)
 		collision_bsp_build_vertex_capsule(source, hits->vertices.indices[vertex_hit_index], matrix, height, thickness,
-			object_index, bsp_key, (s_line_list *)collection);
+			object_index, bsp_key, collection);
 	for (long edge_hit_index = 0; edge_hit_index < hits->edges.count; ++edge_hit_index)
 		collision_bsp_add_edge(source, hits->edges.indices[edge_hit_index], matrix, height, thickness,
 			object_index, bsp_key, collection);

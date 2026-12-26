@@ -1385,7 +1385,7 @@ void __stdcall biped_late_update(long biped_object_index)
 
 								if (lookup_pointer->initialize(object_index))
 								{
-									byte *bsp = (byte *)collision_model_object_resolve_bsp_key((s_table_holder *)lookup_pointer, bsp_key);
+									byte *bsp = (byte *)collision_model_object_resolve_bsp_key(lookup_pointer, bsp_key);
 
 									if (!BIPED_SURFACE_UNCACHEABLE(bsp, entry->surface_index))
 									{

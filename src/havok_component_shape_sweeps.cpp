@@ -4,6 +4,7 @@
 #include "havok_shape_extents.h"
 #include "havok_components.h"
 #include "havok_reference.h"
+#include "child_transform_placement.h"
 #include <new>
 #include "havok_component_shape_sweeps.h"
 #include "havok_convex_shape_test.h"
@@ -69,13 +70,6 @@ public:
 	virtual void *allocate_block(long size, long category) = 0;
 };
 
-struct c_child_transform : c_havok_reference_counted
-{
-	dword user;
-	long field_c;
-	hkTransform transform;
-	c_child_transform(c_havok_reference_counted *child);
-};
 class c_physics_shape_list
 {
 public:
@@ -83,10 +77,11 @@ public:
 };
 class hkShape;
 
+// Sweeps query the child as an extent shape before wrapping it in another c_child_transform.
 struct s_havok_transformed_child
 {
 	byte field_0[0xc];
-	c_extent_shape *wrapped_shape;
+	c_extent_shape *child;
 	hkTransform transform;
 };
 
@@ -122,15 +117,16 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
 				// Test the shape inside the transform. The shape test is not inlined here, to match the original's
 				// code.
 #pragma inline_depth(0)
-				bool is_wrapped_convex = havok_shape_is_convex((hkShape *)((s_havok_transformed_child *)child_shape)->wrapped_shape);
+				bool is_wrapped_convex = havok_shape_is_convex((hkShape *)((s_havok_transformed_child *)child_shape)->child);
 #pragma inline_depth()
 				if (is_wrapped_convex)
 				{
 					c_havok_reference_counted *swept_convex_child =
 						(c_havok_reference_counted *)havok_shape_create_swept_child(
-							(long)((s_havok_transformed_child *)child_shape)->wrapped_shape, owner_body, speed_threshold);
+							(long)((s_havok_transformed_child *)child_shape)->child, owner_body, speed_threshold);
 					void *convex_wrapper_block =
-						((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(sizeof(c_child_transform), 0x22);
+						((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(
+							sizeof(c_child_transform), k_child_transform_allocation_tag);
 					c_child_transform *convex_wrapper = convex_wrapper_block ?
 						new (convex_wrapper_block) c_child_transform(swept_convex_child) : NULL;
 					convex_wrapper->transform = ((s_havok_transformed_child *)child_shape)->transform;
@@ -139,12 +135,13 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
 				}
 				else
 				{
-					c_extent_shape *nested_shape = ((s_havok_transformed_child *)child_shape)->wrapped_shape;
+					c_extent_shape *nested_shape = ((s_havok_transformed_child *)child_shape)->child;
 					// Recursion computes a new speed threshold from the nested shape's width.
 					c_havok_reference_counted *swept_nested_child =
 						(c_havok_reference_counted *)havok_shape_build_swept_tree(nested_shape, owner_body, width_fraction);
 					void *nested_wrapper_block =
-						((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(sizeof(c_child_transform), 0x22);
+						((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(
+							sizeof(c_child_transform), k_child_transform_allocation_tag);
 					c_child_transform *nested_wrapper = nested_wrapper_block ?
 						new (nested_wrapper_block) c_child_transform(swept_nested_child) : NULL;
 					nested_wrapper->transform = ((s_havok_transformed_child *)child_shape)->transform;
@@ -179,9 +176,10 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
 	{
 		// Outside a list, a transform wraps its child directly, without the list's convexity test.
 		c_havok_reference_counted *swept_child = (c_havok_reference_counted *)havok_shape_create_swept_child(
-			(long)((s_havok_transformed_child *)shape)->wrapped_shape, owner_body, speed_threshold);
+			(long)((s_havok_transformed_child *)shape)->child, owner_body, speed_threshold);
 		void *wrapper_block =
-			((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(sizeof(c_child_transform), 0x22);
+			((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(
+				sizeof(c_child_transform), k_child_transform_allocation_tag);
 		c_child_transform *wrapper = wrapper_block ? new (wrapper_block) c_child_transform(swept_child) : NULL;
 		wrapper->transform = ((s_havok_transformed_child *)shape)->transform;
 		havok_reference_remove(swept_child);

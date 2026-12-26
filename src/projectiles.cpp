@@ -1082,7 +1082,7 @@ bool projectile_solve_launch_trajectory(long definition_index, real const *speed
 }
 
 // The hit lies a fraction t along the trace. A hit on an object also identifies the node and region.
-// Unlike collision_result.h, this view uses s_location and exposes the plane normal on its own.
+// This view of collision_result.h overlays the normal and the full plane for impact calculations.
 struct s_collision_test_result
 {
 	long type;
@@ -1110,7 +1110,7 @@ struct s_collision_test_result
 	long surface_index;
 	byte unknown54[0x58 - 0x54];
 	byte surface_flags;
-	byte breakable_surface_index;
+	byte breakable_index;
 	short bsp_material_index;
 };
 
@@ -2514,7 +2514,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		damage.location = collision->end_location;
 		damage.scale = damage_scale;
 		damage.shot_identifier = projectile->projectile.shot_id;
-		breakable_surface_try_shatter(collision->geometry_instance_index, collision->breakable_surface_index, &damage,
+		breakable_surface_try_shatter(collision->geometry_instance_index, collision->breakable_index, &damage,
 			collision->surface_index);
 	}
 

@@ -4,21 +4,8 @@
 
 #include <math.h>
 #include <xmmintrin.h>
-#include "havok_plane_priority.h"
+#include "havok_convex_feature_reduction.h"
 #include "havok_segment_closest_points.h"
-
-enum
-{
-	k_segment_endpoint_count = 2,
-	k_triangle_corner_count = 3
-};
-
-enum e_segment_triangle_result
-{
-	_segment_triangle_result_dropped_endpoint = 0,
-	_segment_triangle_result_crossing = 1,
-	_segment_triangle_result_dropped_corner = 2
-};
 
 // Bits of the edge inside-mask, one per edge opposite corners 0, 1 and 2.
 #define k_triangle_edge_opposite_0_flag 1
@@ -28,14 +15,6 @@ enum e_segment_triangle_result
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 static __declspec(align(16)) const float g_havok_vector_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-
-// The offset runs from the closest point on the second segment to the closest point on the first.
-struct s_havok_segment_closest_points
-{
-	__m128 first_point;
-	__m128 offset;
-	float distance_squared;
-};
 
 inline __m128 havok_convex_triangle_cross3(__m128 const &a, __m128 const &b)
 {
@@ -61,14 +40,6 @@ inline void havok_triangle_swap_edge_dots(float &first, float &second)
 	second = saved;
 }
 
-struct s_havok_oriented_triangle
-{
-	__m128 vertices[k_triangle_corner_count];
-	__m128 field_30;
-	__m128 first_source;
-	__m128 second_source;
-};
-
 // Each endpoint keeps its source so the search can swap or discard them together.
 struct s_havok_search_segment
 {
@@ -80,9 +51,9 @@ struct s_havok_search_segment
 // The source points follow their corners when the triangle changes orientation.
 struct s_havok_triangle_with_sources
 {
-	__m128 corners[k_triangle_corner_count];
+	__m128 corners[k_havok_triangle_corner_count];
 	__m128 field_30;
-	__m128 sources[k_triangle_corner_count];
+	__m128 sources[k_havok_triangle_corner_count];
 };
 
 inline __m128 havok_segment_triangle_sum_xyz(__m128 const &v)
@@ -95,31 +66,9 @@ inline __m128 havok_convex_segment_lerp(__m128 const &from, __m128 const &to, __
 	return _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_vector_ones, fraction), from), _mm_mul_ps(fraction, to));
 }
 
-class c_havok_convex_feature_reducer
-{
-public:
-	char unknown0[0x10];
-	long restricted_side;
-	char unknown14[0x20 - 0x14];
-	__m128 first_vertex_a;
-	char unknown30[0xa0 - 0x30];
-	__m128 first_vertex_b;
-	char unknownb0[0x120 - 0xb0];
-	__m128 normal;
-	char unknown130[0x160 - 0x130];
-	union
-	{
-		__m128 edge_dots;
-		float edge_dot[4];
-	};
-
-	int havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient);
-	int havok_convex_reduce_segment_triangle(s_havok_search_segment *segment, s_havok_triangle_with_sources *triangle, int *endpoint_count, int *triangle_corner_count, s_havok_triangle_plane_priority own_plane, long segment_side);
-};
-
 // Bits 0, 1 and 2 test the edges opposite corners 0, 1 and 2. A mask of 7 means the point projects
 // inside the triangle. If requested, save the normal and reverse an enclosing triangle whose normal
-// points against the vector from first_vertex_a to first_vertex_b.
+// points against the vector from a[0] to b[0].
 // @retail 0x303360
 int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient)
 {
@@ -154,7 +103,7 @@ int c_havok_convex_feature_reducer::havok_convex_test_triangle_edges(__m128 cons
 		normal = face_normal;
 		if (inside_mask == k_triangle_all_edges_mask)
 		{
-			__m128 normal_dot_terms = _mm_mul_ps(face_normal, _mm_sub_ps(first_vertex_b, first_vertex_a));
+			__m128 normal_dot_terms = _mm_mul_ps(face_normal, _mm_sub_ps(b[0], a[0]));
 			__m128 alignment_dot = _mm_add_ss(_mm_shuffle_ps(normal_dot_terms, normal_dot_terms, 0xaa),
 				_mm_add_ss(_mm_shuffle_ps(normal_dot_terms, normal_dot_terms, 0x55), normal_dot_terms));
 			if (_mm_movemask_ps(alignment_dot) & 1)

@@ -5,7 +5,13 @@
 
 #include <xmmintrin.h>
 
-struct s_havok_segment_closest_points;
+// The offset points from the second closest point to the first. Its squared length uses only x, y and z.
+struct s_havok_segment_closest_points
+{
+	__m128 first_point;
+	__m128 offset;
+	float distance_squared;
+};
 
 /* Write the first point, the offset from the second to the first and the squared length of that offset in 3D.
    The return bits mark clamped endpoints. Values 1 and 2 mark the first end and start, 4 and 8 the second

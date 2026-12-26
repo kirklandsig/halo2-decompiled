@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 /* Link an object or light to each cluster touched by its bounding sphere or named by the mask. */
 
+#include "object_queries.h"
 #include "cluster_reference_lists.h"
 #include "cluster_marks_storage.h"
 #include "real_math_types.h"
@@ -14,18 +15,12 @@ enum
 	k_maximum_clusters_per_item = 0x100
 };
 
-struct s_partition_location
-{
-	byte unknown00[4];
-	short cluster_index;
-};
-
 // Use the cluster mask if supplied. Otherwise follow portals touched by the sphere from the
 // location's cluster, using only that cluster for a nonpositive radius. A missing start gives no links.
 // Only the first 256 clusters are used. overflow reports truncation, regardless of pool space.
 // @retail 0x1cac60
 void cluster_partition_add(dword const *cluster_mask, s_cluster_partition *partition, long data_index,
-	long *first_cluster_reference, point3f const *point, real radius, s_partition_location const *location,
+	long *first_cluster_reference, point3f const *point, real radius, s_location const *location,
 	long payload_size, void const *payload, bool *overflow)
 {
 	/* The addresses are taken to match the original's code. */

@@ -102,10 +102,10 @@ struct __declspec(novtable) c_convex_shape : c_model_shape
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
 	virtual void get_first_vertex(__m128 *out) const;
 	/* Limits how many vertices the closest-point search can add. NONE means no limit, as for a box. */
-	virtual long vertex_count() const = 0;
+	virtual long vertex_limit() const = 0;
 };
 
 CHECK_OFFSET(c_convex_shape, radius, 0xc);
-CHECK_SIZE(c_convex_shape, 0x10);
+CHECK_SIZE(c_convex_shape, k_convex_shape_header_size);
 
 #endif

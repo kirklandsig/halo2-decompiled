@@ -9,9 +9,10 @@
 #include "projection_axis.h"
 #include <xmmintrin.h>
 #include "collision_bsp_queries.h"
+#include "bit_vector.h"
+#include "collision_flags.h"
 #include "collision_bsp2d.h"
 
-#define k_bsp_surface_breakable_flag 8
 #define k_bsp_leaf_two_sided_flag 1
 
 #define k_bsp_trace_entering_solid_flag 1
@@ -24,13 +25,8 @@
 #define k_bsp_plane_flipped_signed_flag 0xffff8000
 #define k_bsp_plane_index_mask 0x7fff
 
-#define k_bsp2d_leaf_flag 0x8000
-#define k_bsp2d_index_mask 0x7fff
-
 #define k_bsp3d_leaf_flag 0x800000
 #define k_bsp3d_index_mask 0x7fffff
-
-#define k_bsp_trace_leaf_limit 256
 
 enum e_bsp_trace_leaf_state
 {
@@ -49,46 +45,19 @@ enum e_projection_axis
 
 enum
 {
-	k_bsp_sphere_hit_limit = 256,
 	k_bsp_sphere_plane_stack_limit = 128
 };
 
 struct s_bsp3d;
 
-// s_bsp_part in breakable_surface_effects.cpp uses a signed plane index, an array of sides
-// and a long for the first edge of a vertex. Here that edge occupies a word followed by padding.
-struct s_bsp_surface_boundary
-{
-	word plane_index;
-	word first_edge_index;
-	long flags_and_material;
-};
-
-/* An edge between two surfaces. Seen from the first it runs from endpoints[0] to endpoints[1], and from
-   reverse_surface_index the other way; next_edge_indices has the edge that follows it on each of the two. */
-struct s_bsp_surface_edge
-{
-	word endpoints[2];
-	word next_edge_indices[2];
-	short forward_surface_index;
-	short reverse_surface_index;
-};
-
-struct s_bsp_surface_vertex
-{
-	point3f position;
-	word first_edge_index;
-	word pad_0e;
-};
-
 struct s_bsp_surface_geometry
 {
 	byte field_0[0x2c];
-	s_bsp_surface_boundary *surfaces;
+	s_bsp_collision_surface *surfaces;
 	long edge_count;
-	s_bsp_surface_edge *edges;
+	s_collision_bsp_edge *edges;
 	long vertex_count;
-	s_bsp_surface_vertex *vertices;
+	s_collision_bsp_vertex *vertices;
 };
 
 // Copies the positions of a surface's vertices, in order around it, and returns their number.
@@ -104,23 +73,13 @@ short collision_bsp_get_surface_vertices(s_bsp3d const *bsp, long surface_index,
 	long edge_index = start_edge_index;
 	do
 	{
-		s_bsp_surface_edge const *edge = &geometry->edges[edge_index];
+		s_collision_bsp_edge const *edge = &geometry->edges[edge_index];
 		bool is_reversed = edge->reverse_surface_index == surface_index;
 		points[point_count++] = geometry->vertices[edge->endpoints[is_reversed]].position;
 		edge_index = edge->next_edge_indices[is_reversed];
 	} while (edge_index != start_edge_index);
 	return point_count;
 }
-
-/* a surface; flag bit 3 marks a breakable one, whose bit in a mask is breakable_index */
-struct s_bsp_collision_surface
-{
-	word plane_index;
-	word first_edge_index;
-	byte flags;
-	byte breakable_index;
-	short material_index;
-};
 
 // Tests whether a projected point lies inside a surface. projection_axis and is_positive_side tell how it was
 // projected (g_projection_axis_order_table). With a mask of the intact surfaces, a broken one contains no
@@ -130,17 +89,18 @@ bool collision_bsp_is_inside_surface(dword const *intact_surface_mask, s_bsp3d c
 	short projection_axis, bool is_positive_side, point2f const *projected_point)
 {
 	s_bsp_surface_geometry const *geometry = (s_bsp_surface_geometry const *)bsp;
-	s_bsp_collision_surface const *surface = &((s_bsp_collision_surface const *)geometry->surfaces)[surface_index];
-	if (intact_surface_mask && (surface->flags & k_bsp_surface_breakable_flag) &&
+	s_bsp_collision_surface const *surface = &geometry->surfaces[surface_index];
+	if (intact_surface_mask && (surface->flags & (int)k_surface_breakable_flag) &&
 		(short)surface->breakable_index < breakable_surface_count &&
-		!(intact_surface_mask[surface->breakable_index >> 5] & (1 << (surface->breakable_index & 31))))
+		!(intact_surface_mask[surface->breakable_index >> k_bit_vector_dword_shift] &
+			(1 << (surface->breakable_index & k_bit_vector_dword_mask))))
 		return false;
 
 	long start_edge_index = surface->first_edge_index;
 	long edge_index = start_edge_index;
 	do
 	{
-		s_bsp_surface_edge const *edge = &geometry->edges[edge_index];
+		s_collision_bsp_edge const *edge = &geometry->edges[edge_index];
 		bool is_reversed = edge->reverse_surface_index == surface_index;
 		point3f const *edge_start = &geometry->vertices[edge->endpoints[is_reversed]].position;
 		point3f const *edge_end = &geometry->vertices[edge->endpoints[!is_reversed]].position;
@@ -334,8 +294,8 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_
 		if (hit_surface_index != NONE)
 		{
 			s_bsp_collision_surface const *surface = &context->geometry->surfaces[hit_surface_index];
-			if (!((surface->flags & 2) && (test_flags & k_bsp_trace_skip_surface_mask_2_flag)) &&
-				!((surface->flags & k_bsp_surface_breakable_flag) && (test_flags & k_bsp_trace_skip_breakable_flag)))
+			if (!((surface->flags & (int)k_surface_mask_2_flag) && (test_flags & k_bsp_trace_skip_surface_mask_2_flag)) &&
+				!((surface->flags & (int)k_surface_breakable_flag) && (test_flags & k_bsp_trace_skip_breakable_flag)))
 			{
 				context->hit_output->fraction = start_fraction;
 				context->hit_output->plane = &context->geometry->planes[context->crossing_plane_index];
@@ -354,10 +314,10 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_
 	// After 256 leaves, each new leaf replaces the last one in the list.
 	if (current_leaf_index != NONE)
 	{
-		if (context->hit_output->leaf_count < k_bsp_trace_leaf_limit)
+		if (context->hit_output->leaf_count < k_collision_bsp_index_capacity)
 			context->hit_output->leaf_indices[context->hit_output->leaf_count++] = current_leaf_index;
 		else
-			context->hit_output->leaf_indices[k_bsp_trace_leaf_limit - 1] = current_leaf_index;
+			context->hit_output->leaf_indices[k_collision_bsp_index_capacity - 1] = current_leaf_index;
 	}
 	context->previous_leaf_index = current_leaf_index;
 	context->previous_leaf_state = current_leaf_state;
@@ -388,7 +348,7 @@ PRIVATE inline void collision_bsp_record_vertex(s_bsp_sphere_hits *hits, long ve
 	for (short i = 0; i < hits->vertices.count; ++i)
 		if (hits->vertices.indices[i] == vertex_index)
 			return;
-	if (hits->vertices.count < k_bsp_sphere_hit_limit)
+	if (hits->vertices.count < k_collision_bsp_index_capacity)
 		hits->vertices.indices[hits->vertices.count++] = vertex_index;
 }
 
@@ -397,7 +357,7 @@ PRIVATE inline void collision_bsp_record_edge(s_bsp_sphere_hits *hits, long edge
 	for (short i = 0; i < hits->edges.count; ++i)
 		if (hits->edges.indices[i] == edge_index)
 			return;
-	if (hits->edges.count < k_bsp_sphere_hit_limit)
+	if (hits->edges.count < k_collision_bsp_index_capacity)
 		hits->edges.indices[hits->edges.count++] = edge_index;
 }
 
@@ -406,7 +366,7 @@ PRIVATE inline void collision_bsp_record_surface(s_bsp_sphere_hits *hits, long s
 	for (short i = 0; i < hits->surfaces.count; ++i)
 		if (hits->surfaces.indices[i] == surface_index)
 			return;
-	if (hits->surfaces.count < k_bsp_sphere_hit_limit)
+	if (hits->surfaces.count < k_collision_bsp_index_capacity)
 		hits->surfaces.indices[hits->surfaces.count++] = surface_index;
 }
 
@@ -444,9 +404,10 @@ real *point3f_project_along_axis(real const *point, short axis, byte side, real 
 // @retail 0x1de2c0
 void collision_bsp_collect_surface_hits(s_bsp_sphere_query *query, long surface_index)
 {
-	s_bsp_collision_surface const *surface = &((s_bsp_collision_surface const *)query->geometry->surfaces)[surface_index];
-	if ((surface->flags & k_bsp_surface_breakable_flag) && (short)surface->breakable_index < query->breakable_surface_count &&
-		!(query->breakable_surface_mask[surface->breakable_index >> 5] & (1 << (surface->breakable_index & 31))))
+	s_bsp_collision_surface const *surface = &query->geometry->surfaces[surface_index];
+	if ((surface->flags & (int)k_surface_breakable_flag) && (short)surface->breakable_index < query->breakable_surface_count &&
+		!(query->breakable_surface_mask[surface->breakable_index >> k_bit_vector_dword_shift] &
+			(1 << (surface->breakable_index & k_bit_vector_dword_mask))))
 		return;
 
 	// Record vertices that lie within the sphere.
@@ -455,7 +416,7 @@ void collision_bsp_collect_surface_hits(s_bsp_sphere_query *query, long surface_
 	long edge_index = surface->first_edge_index;
 	do
 	{
-		s_bsp_surface_edge const *vertex_edge = &query->geometry->edges[edge_index];
+		s_collision_bsp_edge const *vertex_edge = &query->geometry->edges[edge_index];
 		bool vertex_edge_reversed = vertex_edge->reverse_surface_index == surface_index;
 		long vertex_index = vertex_edge->endpoints[vertex_edge_reversed];
 		point3f const *vertex_position = &query->geometry->vertices[vertex_index].position;
@@ -471,7 +432,7 @@ void collision_bsp_collect_surface_hits(s_bsp_sphere_query *query, long surface_
 	edge_index = surface->first_edge_index;
 	do
 	{
-		s_bsp_surface_edge const *segment_edge = &query->geometry->edges[edge_index];
+		s_collision_bsp_edge const *segment_edge = &query->geometry->edges[edge_index];
 		bool segment_edge_reversed = segment_edge->reverse_surface_index == surface_index;
 		point3f const *segment_start = &query->geometry->vertices[segment_edge->endpoints[segment_edge_reversed]].position;
 		point3f const *segment_end = &query->geometry->vertices[segment_edge->endpoints[!segment_edge_reversed]].position;
@@ -491,12 +452,12 @@ void collision_bsp_collect_surface_hits(s_bsp_sphere_query *query, long surface_
 	if (!touches_outline)
 	{
 		long start_edge_index = surface->first_edge_index;
-		s_bsp_surface_edge const *all_edges = query->geometry->edges;
-		s_bsp_surface_vertex const *all_vertices = query->geometry->vertices;
+		s_collision_bsp_edge const *all_edges = query->geometry->edges;
+		s_collision_bsp_vertex const *all_vertices = query->geometry->vertices;
 		long outline_edge_index = start_edge_index;
 		do
 		{
-			s_bsp_surface_edge const *outline_edge = &all_edges[outline_edge_index];
+			s_collision_bsp_edge const *outline_edge = &all_edges[outline_edge_index];
 			bool outline_edge_reversed = outline_edge->reverse_surface_index == surface_index;
 			// Volatile keeps the side index in a stack slot as in the original build.
 			volatile long edge_side_index = outline_edge_reversed;
@@ -519,34 +480,24 @@ void collision_bsp_collect_surface_hits(s_bsp_sphere_query *query, long surface_
 	collision_bsp_record_surface(query->hits, surface_index);
 }
 
-/* A node of the two-dimensional tree of a plane's surfaces. Bit 15 marks a leaf.
-   The sphere walk assumes every leaf it reaches names a surface. */
-struct s_bsp_planar_node
-{
-	real normal_x;
-	real normal_y;
-	real distance;
-	short negative_child_index;
-	short positive_child_index;
-};
-
+// Every leaf reached here must name a surface.
 // Walks the two-dimensional tree of a plane and tests each surface that may lie within the sphere's radius.
 // @retail 0x1de220
 void __stdcall collision_bsp_walk_projected_sphere(s_bsp_sphere_query *query, long node_index)
 {
 	while (!(node_index & k_bsp2d_leaf_flag))
 	{
-		s_bsp_planar_node const *node =
-			&(*(s_bsp_planar_node const **)((byte const *)query->geometry + 0x24))[node_index & k_bsp2d_index_mask];
+		s_collision_bsp2d_node const *node =
+			&(*(s_collision_bsp2d_node const **)((byte const *)query->geometry + 0x24))[node_index & k_bsp2d_index_mask];
 		real center_distance = node->normal_y * query->projected_center.y +
 			node->normal_x * *(real const volatile *)&query->projected_center.x - node->distance;
 		bool reaches_negative_side = center_distance <= query->radius;
 		bool reaches_positive_side = center_distance >= 0.0f - query->radius;
 		if (reaches_negative_side)
-			collision_bsp_walk_projected_sphere(query, node->negative_child_index);
+			collision_bsp_walk_projected_sphere(query, node->children[_bsp2d_child_negative]);
 		if (!reaches_positive_side)
 			return;
-		node_index = node->positive_child_index;
+		node_index = node->children[_bsp2d_child_positive];
 	}
 	collision_bsp_collect_surface_hits(query, node_index & k_bsp2d_index_mask);
 }
@@ -645,7 +596,7 @@ void __stdcall collision_bsp_walk_sphere(s_bsp_sphere_query *query, long node_in
 		// Record the leaf and test its surfaces on planes that the sphere straddled on the way down.
 		long leaf_index = node_index & k_bsp3d_index_mask;
 		s_bsp_collision_leaf const *leaf = &tree->leaf_cells[leaf_index];
-		if (query->hits->touched_leaves.count < k_bsp_sphere_hit_limit)
+		if (query->hits->touched_leaves.count < k_collision_bsp_index_capacity)
 			query->hits->touched_leaves.indices[query->hits->touched_leaves.count++] = leaf_index;
 		if (query->stop_at_first_leaf)
 			return;

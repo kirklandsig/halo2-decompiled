@@ -43,7 +43,7 @@ struct c_box_shape : c_convex_shape
 	virtual void gather(const unsigned short *tags, int count, __m128 *out) const;
 
 	/* Returns NONE here. The vertex layout supplies the corner count. */
-	virtual long vertex_count() const { return NONE; }
+	virtual long vertex_limit() const { return NONE; }
 };
 
 CHECK_OFFSET(c_box_shape, half_extents, 0x10);

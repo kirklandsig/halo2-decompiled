@@ -186,7 +186,7 @@ short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *
 short structure_flood_from_cone(short cluster_index, real cosine, point3f const *point, vector3f const *direction,
 	real maximum_distance, real sine, short maximum_count, short *clusters, short *count)
 {
-	short stack[k_structure_cluster_limit];
+	short stack[k_maximum_clusters];
 	short stack_count = 0;
 	short cluster_count = 0;
 

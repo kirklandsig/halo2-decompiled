@@ -397,18 +397,6 @@ struct s_contact_surface_owner
 	byte unknown14[8];
 };
 
-/* the pathfinding data, as read here: mapping starts with the owner of each structure instance */
-struct s_contact_surface_table
-{
-	long count;
-	byte unknown04[0x30 - 4];
-	long owner_count;
-	s_contact_surface_owner *owners;
-	byte unknown38[8];
-	long mapping_count;
-	short (*mapping)[2];
-};
-
 struct s_bsp3d;
 
 // Finds the sector at a collision hit, or NONE. The full BSP key selects an object's sector range.

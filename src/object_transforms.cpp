@@ -275,21 +275,6 @@ struct s_cluster_object_link
 	s_object_cluster_record record;
 };
 
-/* the record of an object in a cluster (s_object_cluster_record) as the walks return it */
-struct s_object_cluster_reference
-{
-	byte type;
-	byte unknown01;
-	word flags;
-	point3f center;
-	real radius;
-};
-
-struct s_object_cluster_iterator
-{
-	long next;
-};
-
 // Returns the object a walk over the objects of a cluster is at, with its record, and moves the walk on.
 static __forceinline long object_cluster_walk_next(s_record_pool *array, s_object_cluster_iterator *iterator, s_object_cluster_reference **record)
 {
@@ -530,7 +515,6 @@ void object_build_root_matrix(point3f const *position, vector3f const *forward, 
 
 #include "cluster_marks_storage.h"
 
-enum { k_search_cluster_limit = k_structure_cluster_limit };
 
 // Lists the objects whose bounding spheres touch the search sphere, each once, and returns their number. The mask tells
 // which objects to look at (k_search_), and type_mask has a bit for each type; zero selects all for either. A match beyond
@@ -545,7 +529,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 		mask = NONE;
 	short cluster = ((s_location const *)location)->cluster_index;
 	short cluster_count = 0;
-	short clusters[k_search_cluster_limit];
+	short clusters[k_maximum_clusters];
 	// The clusters that the sphere reaches from the starting one
 	if (cluster != NONE)
 	{
@@ -553,7 +537,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 		{
 			++g_cluster_marks_storage.current_cluster_stamp;
 			g_cluster_marks_storage.is_cluster_walk_active = true;
-			cluster_count = structure_flood_from_sphere(cluster, position, radius, k_search_cluster_limit, clusters);
+			cluster_count = structure_flood_from_sphere(cluster, position, radius, k_maximum_clusters, clusters);
 			g_cluster_marks_storage.is_cluster_walk_active = false;
 		}
 		else
@@ -562,8 +546,8 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 			clusters[0] = cluster;
 		}
 	}
-	if (cluster_count > k_search_cluster_limit)
-		cluster_count = k_search_cluster_limit;
+	if (cluster_count > k_maximum_clusters)
+		cluster_count = k_maximum_clusters;
 	// The objects of each cluster. A mark with the stamp of this search keeps one from being looked at twice.
 	++g_object_masks_storage.stamp;
 	g_object_masks_storage.active = true;

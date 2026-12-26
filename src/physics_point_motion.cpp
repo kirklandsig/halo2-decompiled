@@ -193,7 +193,7 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 				{
 					if (collision.end_location.leaf_index != NONE)
 					{
-						*location = *(s_location *)&collision.end_location;
+						*location = collision.end_location;
 					}
 					*position = collision.point;
 					break;
@@ -230,7 +230,7 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 				velocity->k = (1.0f - physics->tangential_loss) * tangent_velocity.k - physics->restitution * normal_velocity.k;
 				if (collision.end_location.leaf_index != NONE)
 				{
-					*location = *(s_location *)&collision.end_location;
+					*location = collision.end_location;
 				}
 
 				// Start the next trace just off the plane with the unused fraction of the time step.

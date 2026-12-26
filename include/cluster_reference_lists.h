@@ -7,25 +7,28 @@
 #include "layout_checks.h"
 #include "object_lifecycle.h"
 
-#define k_cluster_reference_slot_mask 0xffff
-
 /* A partition keeps two lists. The cluster's links store item indices and an optional payload
    after the header. The item's links store cluster indices in data_index. */
 struct s_data_reference
 {
 	short identifier;
 	byte unknown02[2];
-	long data_index;
+	union
+	{
+		long data_index;
+		short cluster_index; /* Insertion writes a long. The item's list reads its low short. */
+	};
 	long next_reference_index; /* NONE ends either list */
 };
 CHECK_SIZE(s_data_reference, 0xc);
 CHECK_OFFSET(s_data_reference, data_index, 4);
+CHECK_OFFSET(s_data_reference, cluster_index, 4);
 CHECK_OFFSET(s_data_reference, next_reference_index, 8);
 
 /* Returns a link by its pool slot without checking the identifier. */
 inline byte *cluster_partition_datum(s_record_pool *pool, long index)
 {
-	return pool->data + (index & k_cluster_reference_slot_mask) * pool->size;
+	return pool->data + (index & k_record_pool_index_mask) * pool->size;
 }
 
 /* Frees each link in the item's list and its counterpart in the cluster if present.

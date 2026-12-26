@@ -55,12 +55,12 @@ void c_collision_instance_query::query(s_node *node, s_query_hit const *hit)
 	}
 }
 
-/* the ray, as the physics engine takes it: its two ends, and a filter that is not used here */
+// The tree walk reads these game vectors and filter words as s_havok_filtered_ray.
 struct s_havok_shape_ray
 {
-	hkVector4 first;
-	hkVector4 second;
-	dword field_20;
+	hkVector4 from;
+	hkVector4 to;
+	dword filter_key;
 	dword filter;
 };
 
@@ -101,6 +101,7 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
 		s_havok_body_placement placement;
 		s_havok_shape_ray ray;
 		s_havok_ray_body body;
+		// The tree copies the uninitialized filter key even with no filter, as in the original.
 		ray.filter = 0;
 		body.parent = 0;
 		body.key = NONE;
@@ -136,14 +137,14 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
 		end.z = point->z + vector->k;
 		cluster_instances.size_and_flags = 0;
 		tree_shape.size_and_flags = 0;
-		ray.first.m_quad.m128_f32[0] = point->x;
-		ray.first.m_quad.m128_f32[1] = point->y;
-		ray.first.m_quad.m128_f32[2] = point->z;
-		ray.first.m_quad.m128_f32[3] = 0.0f;
-		ray.second.m_quad.m128_f32[0] = end.x;
-		ray.second.m_quad.m128_f32[1] = end.y;
-		ray.second.m_quad.m128_f32[2] = end.z;
-		ray.second.m_quad.m128_f32[3] = 0.0f;
+		ray.from.m_quad.m128_f32[0] = point->x;
+		ray.from.m_quad.m128_f32[1] = point->y;
+		ray.from.m_quad.m128_f32[2] = point->z;
+		ray.from.m_quad.m128_f32[3] = 0.0f;
+		ray.to.m_quad.m128_f32[0] = end.x;
+		ray.to.m_quad.m128_f32[1] = end.y;
+		ray.to.m_quad.m128_f32[2] = end.z;
+		ray.to.m_quad.m128_f32[3] = 0.0f;
 		placement.transform.m_rotation.m_col0.m_quad.m128_f32[0] = 1.0f;
 		placement.transform.m_rotation.m_col1.m_quad.m128_f32[1] = 1.0f;
 		placement.transform.m_rotation.m_col2.m_quad.m128_f32[2] = 1.0f;

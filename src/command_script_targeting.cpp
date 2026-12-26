@@ -143,7 +143,7 @@ inline void command_script_set_aim_at_object(bool enable, long object_index)
    code. */
 inline s_command_script *command_script_pool_get(s_record_pool *scripts, long index)
 {
-	return &((s_command_script *)scripts->data)[index & 0xffff];
+	return &((s_command_script *)scripts->data)[index & k_command_script_index_mask];
 }
 
 /* Look and aim at the nearest player the actor has noticed, falling back to the nearest by head

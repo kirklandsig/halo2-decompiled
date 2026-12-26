@@ -104,7 +104,7 @@ public:
 		part()->c_physics_sphere_shape::gather(indices, count, out);
 	}
 	virtual void get_first_vertex(__m128 *out) const { part()->c_physics_sphere_shape::get_first_vertex(out); }
-	virtual long vertex_count() const { return part()->c_physics_sphere_shape::vertex_count(); }
+	virtual long vertex_limit() const { return part()->c_physics_sphere_shape::vertex_limit(); }
 
 private:
 	c_physics_sphere_shape *part() const

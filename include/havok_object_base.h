@@ -14,7 +14,8 @@ class c_havok_type_descriptor;
 extern c_havok_type_descriptor g_havok_base_type_descriptor;
 
 /* An object with a reference count. The allocator stores the block size in bytes in the low 15 bits.
-   The name registry uses the top bit. */
+   The name registry uses the top bit. The matching c_sized_reference in counted_reference_objects.h
+   starts with one reference. */
 struct c_havok_counted_object_base
 {
 	virtual ~c_havok_counted_object_base() {}
@@ -28,7 +29,8 @@ struct c_havok_counted_object_base
 	}
 };
 
-/* Shapes and world objects remove their registered name on destruction. */
+/* Shapes and world objects remove their registered name on destruction.
+   c_reference_object uses these name methods with an out-of-line destructor. */
 struct c_havok_object_base : c_havok_counted_object_base
 {
 	/* The default constructor leaves the reference count untouched. */

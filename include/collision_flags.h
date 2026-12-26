@@ -30,8 +30,8 @@ enum e_collision_query_bits
 	k_collision_require_pathfinding_bit = 18,
 	k_collision_skip_excluded_bit = 19,
 	k_collision_skip_depleted_bipeds_bit = 20,
-	k_collision_skip_marked_crates_bit = 21,
-	k_collision_skip_marked_bipeds_bit = 22,
+	k_collision_skip_crates_excluded_from_damage_bit = 21,
+	k_collision_skip_bipeds_with_definition_state_bit = 22,
 	k_collision_entering_solid_bit = 23,
 	k_collision_leaving_solid_bit = 24,
 	k_collision_skip_two_sided_bit = 25,
@@ -65,8 +65,8 @@ enum e_collision_query_flags
 	k_collision_require_pathfinding_flag = 1 << k_collision_require_pathfinding_bit,
 	k_collision_skip_excluded_flag = 1 << k_collision_skip_excluded_bit,
 	k_collision_skip_depleted_bipeds_flag = 1 << k_collision_skip_depleted_bipeds_bit,
-	k_collision_skip_marked_crates_flag = 1 << k_collision_skip_marked_crates_bit,
-	k_collision_skip_marked_bipeds_flag = 1 << k_collision_skip_marked_bipeds_bit,
+	k_collision_skip_crates_excluded_from_damage_flag = 1 << k_collision_skip_crates_excluded_from_damage_bit,
+	k_collision_skip_bipeds_with_definition_state_flag = 1 << k_collision_skip_bipeds_with_definition_state_bit,
 	k_collision_entering_solid_flag = 1 << k_collision_entering_solid_bit,
 	k_collision_leaving_solid_flag = 1 << k_collision_leaving_solid_bit,
 	k_collision_skip_two_sided_flag = 1 << k_collision_skip_two_sided_bit,
@@ -112,7 +112,7 @@ enum e_collision_query_flags
 	k_collision_light_sphere_mask =
 		k_collision_level_flag | k_collision_entering_solid_flag |
 		k_collision_leaving_solid_flag | k_collision_skip_surface_mask_2_flag | k_collision_skip_breakable_flag,
-	k_collision_damage_mask = k_collision_eye_position_mask | k_collision_skip_marked_crates_flag,
+	k_collision_damage_mask = k_collision_eye_position_mask | k_collision_skip_crates_excluded_from_damage_flag,
 	k_collision_level_geometry_skip_surface_mask_2_mask =
 		k_collision_level_geometry_mask | k_collision_skip_surface_mask_2_flag,
 	k_collision_geometry_any_hit_mask =
@@ -122,7 +122,7 @@ enum e_collision_query_flags
 		k_collision_machine_flag | k_collision_skip_surface_mask_2_flag,
 	k_collision_teleporter_exit_mask =
 		k_collision_with_objects_flag | k_collision_biped_flag |
-		k_collision_vehicle_flag | k_collision_skip_depleted_bipeds_flag | k_collision_skip_marked_bipeds_flag,
+		k_collision_vehicle_flag | k_collision_skip_depleted_bipeds_flag | k_collision_skip_bipeds_with_definition_state_flag,
 	k_collision_suspension_mask =
 		k_collision_scenery_machines_crates_mask | k_collision_instances_and_objects_mask |
 		k_collision_level_flag | k_collision_vehicle_flag,

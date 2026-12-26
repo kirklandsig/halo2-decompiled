@@ -16,7 +16,7 @@ enum
 	_placement_source_created_in_game = 2
 };
 
-/* Each cluster link stores the object kind, collision flags and world bounding sphere. */
+/* Each cluster link stores the object kind as a short. Walks use s_object_cluster_reference below. */
 struct s_object_cluster_record
 {
 	short type;
@@ -25,6 +25,23 @@ struct s_object_cluster_record
 	real radius;
 };
 CHECK_SIZE(s_object_cluster_record, 0x14);
+
+// Walks read only the low byte of the type stored in s_object_cluster_record.
+struct s_object_cluster_reference
+{
+	byte type;
+	byte unknown01;
+	word flags;
+	point3f center;
+	real radius;
+};
+
+struct s_object_cluster_iterator
+{
+	long next;
+};
+
+CHECK_SIZE(s_object_cluster_reference, sizeof(s_object_cluster_record));
 
 /* The object system keeps these counters and script controls in game state.
    The garbage count includes only active list members. */

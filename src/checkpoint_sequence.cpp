@@ -151,7 +151,7 @@ bool checkpoint_can_save(void)
 		if (actor_index != NONE)
 		{
 			g_checkpoint_sequence_globals.blocking_object_index =
-				((s_actor_view *)g_actors->data)[actor_index & 0xffff].unit_index;
+				((s_actor_view *)g_actors->data)[actor_index & k_record_pool_index_mask].unit_index;
 			result = false;
 		}
 		else if (projectile_find_first(&g_checkpoint_sequence_globals.blocking_object_index))

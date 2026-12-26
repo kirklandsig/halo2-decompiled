@@ -6,15 +6,17 @@
 
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "damage_report.h"
 #include "layout_checks.h"
 
 /* Physics saves a damage event (s_damage_event in damage.cpp) and the surface to shatter.
+   The contact copies cluster and BSP together and stores the material without a constructor.
    An uninstanced level surface uses NONE for the instance. */
 struct s_collision_damage_entry
 {
 	long definition_index;
 	dword flags; /* k_damage_collision makes shattering depend on a fixed resistance limit */
-	byte owner[0x14 - 0x8]; /* s_damage_owner holds the player, object and team credited with the hit */
+	s_damage_owner owner;
 	long owner_object_index;
 	long ignored_object_index; /* NONE to exclude no object */
 	long leaf_index; /* the colliding object's leaf */
@@ -32,10 +34,10 @@ struct s_collision_damage_entry
 	byte unknown69[3];
 	vector3f cone_direction;
 	real remaining_vitality; /* fraction of shield or body left */
-	short material; /* contact material, initially NONE */
+	short material_index; /* contact material, initially NONE */
 	short shot_identifier; /* NONE when initialized */
 	void const *material_response;
-	byte kind; /* _damage_collision */
+	byte attack_category; /* _damage_collision */
 	byte unknown85[3];
 	long instance_index;
 	long breakable_index; /* bit in the structure's or instance's mask of intact surfaces */
@@ -43,7 +45,7 @@ struct s_collision_damage_entry
 };
 CHECK_OFFSET(s_collision_damage_entry, owner, 8);
 CHECK_OFFSET(s_collision_damage_entry, node_direction, 0x48);
-CHECK_OFFSET(s_collision_damage_entry, material, 0x7c);
+CHECK_OFFSET(s_collision_damage_entry, material_index, 0x7c);
 CHECK_OFFSET(s_collision_damage_entry, material_response, 0x80);
 CHECK_OFFSET(s_collision_damage_entry, breakable_index, 0x8c);
 

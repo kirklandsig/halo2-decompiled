@@ -120,7 +120,7 @@ public:
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 	virtual void gather(unsigned short const *indices, int count, __m128 *out) const;
 	virtual void get_first_vertex(__m128 *out) const;
-	virtual long vertex_count() const { return 1; }
+	virtual long vertex_limit() const { return 1; }
 };
 
 /* The transform keeps a pointer to the child shape it places. */
@@ -191,7 +191,7 @@ public:
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
 	/* The initial vertex for a capsule is endpoint_b. */
 	virtual void get_first_vertex(__m128 *out) const;
-	virtual long vertex_count() const { return k_physics_capsule_endpoint_count; }
+	virtual long vertex_limit() const { return k_physics_capsule_endpoint_count; }
 };
 
 /* The first and third blocks in biped and creature physics tables pair each sphere with its transform. */

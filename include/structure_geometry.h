@@ -201,7 +201,8 @@ struct s_bsp3d_plane
 	real distance;
 };
 
-/* The instance filter tests surface flags in a full dword. Prism construction reads the fields separately. */
+/* The instance filter tests surface flags in a full dword. Prism construction reads the fields separately.
+   s_bsp_collision_surface in collision_bsp_queries.h reads the plane and edge indices unsigned. */
 struct s_collision_bsp_surface_view
 {
 	short plane_index;

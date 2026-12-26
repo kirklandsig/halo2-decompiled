@@ -5,6 +5,8 @@
 #define COLLISION_BSP_QUERIES_H
 
 #include "base_definitions.h"
+#include "real_math_types.h"
+#include "layout_checks.h"
 
 /* Each list has its own room for this many indices. */
 enum { k_collision_bsp_index_capacity = 256 };
@@ -15,6 +17,41 @@ struct s_collision_surface_list;
 struct plane3f;
 union vector3f;
 struct s_bsp_collision_tree;
+
+// Surface walks read both indices unsigned. The signed view is s_collision_bsp_surface_view in structure_geometry.h.
+// s_bsp_part in breakable_surface_effects.cpp uses a signed plane index, an array of sides
+// and a long for the first edge of a vertex. Here that edge occupies a word followed by padding.
+struct s_bsp_collision_surface
+{
+	word plane_index;
+	word first_edge_index;
+	byte flags;
+	byte breakable_index;
+	short material_index;
+};
+
+CHECK_SIZE(s_bsp_collision_surface, 8);
+
+/* An edge between two surfaces. Seen from the first it runs from endpoints[0] to endpoints[1], and from
+   reverse_surface_index the other way; next_edge_indices has the edge that follows it on each of the two. */
+struct s_collision_bsp_edge
+{
+	word endpoints[2];
+	word next_edge_indices[2];
+	short forward_surface_index;
+	short reverse_surface_index;
+};
+
+struct s_collision_bsp_vertex
+{
+	point3f position;
+	word first_edge_index;
+	word pad_0e;
+};
+
+CHECK_SIZE(s_collision_bsp_edge, 0xc);
+CHECK_OFFSET(s_collision_bsp_edge, forward_surface_index, 8);
+CHECK_SIZE(s_collision_bsp_vertex, 0x10);
 
 /* A segment trace lists the leaves passed before the accepted crossing, even on a miss.
    Once full, the list replaces only its last entry. On a hit, leaf_index names the leaf
@@ -37,7 +74,8 @@ struct s_bsp_trace_result
    2 in a leaf marked for two-sided surfaces and 3 outside all leaves. */
 struct s_bsp_trace_context
 {
-	dword flags; /* BSP test flags, bits 23 through 28 of the query shifted down */
+	/* Normally bits 23 through 28 of the query shifted down. Evasion passes the query directly. */
+	dword flags;
 	s_bsp_collision_tree const *geometry;
 	short breakable_surface_count;
 	dword const *breakable_surface_mask;

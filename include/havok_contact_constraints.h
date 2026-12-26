@@ -35,8 +35,8 @@ struct name { \
 	} \
 }
 #if GAME_BUILD
-/* The whole game uses these named types, because the original's unwind table refers to their destructors. The
-   PC version works with either form. */
+/* These arrays share storage with the update view in havok_contact_constraint_sizes.h.
+   The original's unwind table refers to the array destructors. Keep the two forms for matching. */
 #include "contact_array_storage.h"
 typedef c_contact_id_storage s_havok_contact_id_slots;
 typedef c_contact_point_storage s_havok_contact_point_array;

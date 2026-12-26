@@ -104,7 +104,7 @@ struct s_contrail_datum
 	};
 	long tag_index;
 	long object_index; /* NONE after detachment */
-	short marker_index; /* index into the object definition's attachments */
+	short attachment_index; /* index into the object definition's attachments */
 	byte unknown0e[2];
 	long scale_function_name;
 	real scale;
@@ -144,20 +144,20 @@ struct s_contrail_point_datum
 CHECK_SIZE(s_contrail_point_datum, 0x38);
 
 /* The object supplies one s_attachment_definition per attachment. Contrails read the tint as a signed index. */
-struct s_contrail_object_marker
+struct s_contrail_attachment
 {
 	dword group;
 	long tag_index;
 	long marker_name;
-	short tint_color_index; /* selects the object's current tint, NONE or an invalid index leaves RGB unchanged */
+	short tint_index; /* selects the object's current tint, NONE or an invalid index leaves RGB unchanged */
 	byte unknown0e[2];
-	long scale_function_name;
+	long function_name;
 	long second_function_name; /* only effects use the second function */
 };
-CHECK_SIZE(s_contrail_object_marker, 0x18);
-CHECK_OFFSET(s_contrail_object_marker, marker_name, 8);
-CHECK_OFFSET(s_contrail_object_marker, tint_color_index, 0xc);
-CHECK_OFFSET(s_contrail_object_marker, scale_function_name, 0x10);
+CHECK_SIZE(s_contrail_attachment, 0x18);
+CHECK_OFFSET(s_contrail_attachment, marker_name, 8);
+CHECK_OFFSET(s_contrail_attachment, tint_index, 0xc);
+CHECK_OFFSET(s_contrail_attachment, function_name, 0x10);
 
 /* The contrail tag supplies the sampler, blending and angle fade for all its ribbons. */
 struct s_contrail_shader

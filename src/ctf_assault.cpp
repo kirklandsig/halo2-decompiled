@@ -66,7 +66,6 @@ enum
 	_objective_slot_neutral = 8,
 	k_marker_search_capacity = 8,
 	k_marker_icon_limit = 2,
-	k_collision_shape_capacity = 0x100,
 	k_bomb_effect_marker_count = 5,
 	k_site_ring_vertex_count = 32,
 	k_marker_default_fuse_seconds = 5,
@@ -751,6 +750,7 @@ bool ctf_marker_add_item_icon(s_marker_list *list, long object_index, point3f co
 	return true;
 }
 
+#include "collision_shape_tests.h"
 #include "collision_instance_markers.h"
 
 // @retail 0x244930 deleting c_marker_collection
@@ -761,45 +761,6 @@ c_marker_collection::c_marker_object *c_marker_collection::create(dword instance
 {
 	return new (memory) c_marker_object(instance_index, level_section);
 }
-
-/* Each sphere stores its center and radius. */
-struct s_line_a
-{
-	long a;
-	long b;
-	long c;
-	byte d;
-	byte e;
-	short f;
-	point3f position;
-	real radius;
-};
-
-/* The cylinder axis starts at position and extends to the opposite end. */
-struct s_line_b
-{
-	long a;
-	long b;
-	long c;
-	byte d;
-	byte e;
-	short f;
-	point3f position;
-	real axis_x;
-	real axis_y;
-	real axis_z;
-	real radius;
-};
-
-/* Collision tests can use up to 256 spheres and 256 cylinders. */
-struct s_line_list
-{
-	short sphere_count;
-	short cylinder_count;
-	byte unknown04[4];
-	s_line_a lines_a[k_collision_shape_capacity];
-	s_line_b lines_b[k_collision_shape_capacity];
-};
 
 PRIVATE inline void collision_set_capsule_point(point3f *point, real position_x, real position_y, real position_z)
 {
@@ -812,19 +773,19 @@ PRIVATE inline void collision_set_capsule_point(point3f *point, real position_x,
 // height below it. Without a height the capsule is a single sphere. What does not fit in the list is left
 // out.
 // @retail 0x244ca0
-void collision_add_vertical_capsule(real height, real radius, s_line_list *list, long object_index, long bsp_key, long surface_index, byte surface_flags, byte breakable_index, point3f const *position, short material_index)
+void collision_add_vertical_capsule(real height, real radius, s_collision_shape_collection *list, long object_index, long bsp_key, long surface_index, byte surface_flags, byte breakable_index, point3f const *position, short material_index)
 {
-	if (list->sphere_count < k_collision_shape_capacity)
+	if (list->sphere_count < k_maximum_collision_shapes)
 	{
-		s_line_a *upper_sphere = &list->lines_a[list->sphere_count++];
+		s_sphere_shape *upper_sphere = &list->spheres[list->sphere_count++];
 
-		upper_sphere->a = object_index;
-		upper_sphere->b = bsp_key;
-		upper_sphere->d = surface_flags;
-		upper_sphere->e = breakable_index;
-		upper_sphere->c = surface_index;
-		upper_sphere->f = material_index;
-		upper_sphere->position = *position;
+		upper_sphere->header.object_index = object_index;
+		upper_sphere->header.bsp_key = bsp_key;
+		upper_sphere->header.surface_flags = surface_flags;
+		upper_sphere->header.breakable_index = breakable_index;
+		upper_sphere->header.surface_index = surface_index;
+		upper_sphere->header.material_index = material_index;
+		upper_sphere->center = *position;
 		upper_sphere->radius = radius;
 	}
 
@@ -832,31 +793,31 @@ void collision_add_vertical_capsule(real height, real radius, s_line_list *list,
 	{
 		real lower_z = position->z - height;
 
-		if (list->sphere_count < k_collision_shape_capacity)
+		if (list->sphere_count < k_maximum_collision_shapes)
 		{
-			s_line_a *lower_sphere = &list->lines_a[list->sphere_count++];
+			s_sphere_shape *lower_sphere = &list->spheres[list->sphere_count++];
 
-			lower_sphere->a = object_index;
-			lower_sphere->b = bsp_key;
-			lower_sphere->c = surface_index;
-			lower_sphere->d = surface_flags;
-			lower_sphere->e = breakable_index;
-			lower_sphere->f = material_index;
-			collision_set_capsule_point(&lower_sphere->position, position->x, position->y, lower_z);
+			lower_sphere->header.object_index = object_index;
+			lower_sphere->header.bsp_key = bsp_key;
+			lower_sphere->header.surface_index = surface_index;
+			lower_sphere->header.surface_flags = surface_flags;
+			lower_sphere->header.breakable_index = breakable_index;
+			lower_sphere->header.material_index = material_index;
+			collision_set_capsule_point(&lower_sphere->center, position->x, position->y, lower_z);
 			lower_sphere->radius = radius;
 		}
 
-		if (list->cylinder_count < k_collision_shape_capacity)
+		if (list->cylinder_count < k_maximum_collision_shapes)
 		{
-			s_line_b *cylinder = &list->lines_b[list->cylinder_count++];
+			s_cylinder_shape *cylinder = &list->cylinders[list->cylinder_count++];
 
-			cylinder->a = object_index;
-			cylinder->b = bsp_key;
-			cylinder->c = surface_index;
-			cylinder->d = surface_flags;
-			cylinder->e = breakable_index;
-			cylinder->f = material_index;
-			collision_set_capsule_point(&cylinder->position, position->x, position->y, lower_z);
+			cylinder->header.object_index = object_index;
+			cylinder->header.bsp_key = bsp_key;
+			cylinder->header.surface_index = surface_index;
+			cylinder->header.surface_flags = surface_flags;
+			cylinder->header.breakable_index = breakable_index;
+			cylinder->header.material_index = material_index;
+			collision_set_capsule_point(&cylinder->origin, position->x, position->y, lower_z);
 			cylinder->axis_x = 0.0f;
 			cylinder->axis_y = 0.0f;
 			cylinder->axis_z = height;

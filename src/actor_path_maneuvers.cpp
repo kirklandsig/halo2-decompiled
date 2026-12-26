@@ -60,6 +60,8 @@
 
 enum
 {
+	// Evasion passes the query mask straight to the BSP, as in the original.
+	// Its low bits select entry into solid and skip two-sided crossings and surfaces with flag 2.
 	k_evasion_bsp_mask = k_collision_path_clearance_mask,
 	k_transition_memory_seconds = 5,
 	k_first_unrestricted_jump_class = 7,

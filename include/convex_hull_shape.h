@@ -48,15 +48,16 @@ struct s_shape_plane_storage
 };
 
 /* Each block has one row for x, one for y and one for z. Three blocks fit in the shape itself.
-   The descriptor reads the point count through the data member of the union. */
+   The descriptor reads the point count through the data member of the union.
+   The heap shape c_shape_arrays in allocated_hull_shape.h owns its arrays and uses these queries. */
 struct c_shape_array_members : c_model_shape
 {
 	enum { _havok_shape_kind_convex_hull = 8 };
 
 	float radius;
-	__m128 extent; /* half the local bounding box size */
-	__m128 center;
-	s_shape_vertex_storage vertices;
+	__m128 half_extents; /* half the local bounding box size */
+	__m128 centre;
+	s_shape_vertex_storage blocks;
 	byte unknown3c[4];
 	byte inline_vertices[k_havok_hull_inline_blocks * k_havok_hull_rows_per_block * sizeof(__m128)];
 	union
@@ -68,7 +69,7 @@ struct c_shape_array_members : c_model_shape
 
 	c_shape_array_members() {}
 	c_shape_array_members(void *owner, void *vertex_blocks, void *face_planes)
-		: c_model_shape(owner), vertices(vertex_blocks), planes(face_planes) {}
+		: c_model_shape(owner), blocks(vertex_blocks), planes(face_planes) {}
 
 	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return _havok_shape_kind_convex_hull; }
@@ -98,11 +99,11 @@ struct c_shape_array_members : c_model_shape
 	/* Writes vertex zero with a zero fourth component. */
 	virtual void get_first_vertex(s_havok_first_shape_vertex *out) const;
 	/* The convex search treats -1 as no fixed vertex limit. */
-	virtual long vertex_count() const { return -1; }
+	virtual long vertex_limit() const { return NONE; }
 };
 
-CHECK_OFFSET(c_shape_array_members, extent, 0x10);
-CHECK_OFFSET(c_shape_array_members, vertices, 0x30);
+CHECK_OFFSET(c_shape_array_members, half_extents, 0x10);
+CHECK_OFFSET(c_shape_array_members, blocks, 0x30);
 CHECK_OFFSET(c_shape_array_members, inline_vertices, 0x40);
 CHECK_OFFSET(c_shape_array_members, point_count, 0xd0);
 CHECK_OFFSET(c_shape_array_members, planes, 0xd4);

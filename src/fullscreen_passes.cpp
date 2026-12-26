@@ -499,7 +499,7 @@ void draw_all_views(long mode, long count, long players, long layout, s_render_f
 	g_render_memory_arena.workspace.size = 0;
 	g_render_memory_arena.count = 0;
 	g_render_memory_arena.field_27018 = 0;
-	memset((*(dword (*)[64])g_cluster_mask_storage.bits), 0, sizeof(g_cluster_mask_storage.bits));
+	memset(g_cluster_mask_storage.bits, 0, sizeof(g_cluster_mask_storage.bits));
 	g_render_active_frame_mode = mode;
 	*(real *)&g_render_memory_arena.field_27020[0x1c] = 98304.0f;
 	memset(&parameters, 0, sizeof(parameters));

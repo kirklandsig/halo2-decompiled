@@ -75,7 +75,8 @@ enum
 };
 
 /* One entry in g_command_scripts. Script commands write the order from type through second_reference.
-   The queue runs it through s_command_script_runtime_view in command_scripts.cpp. */
+   The queue reads retries_failed_paths as a byte and the order as a unit through
+   s_command_script_runtime_view in command_scripts.cpp. */
 struct s_command_script
 {
 	short salt;
@@ -83,7 +84,7 @@ struct s_command_script
 
 	short type;
 	short selector;
-	real primary_argument;
+	real primary_argument; /* Formation stores the bits of the invited AI index here. */
 	real secondary_argument;
 	byte unknown10[0x28 - 0x10];
 	long reference;
@@ -176,6 +177,7 @@ CHECK_OFFSET(s_command_script, is_joint_follower, 0x44);
 CHECK_OFFSET(s_command_script, has_move_goal, 0x77);
 CHECK_OFFSET(s_command_script, is_pending_removal, 0x7e);
 CHECK_OFFSET(s_command_script, alertness_override, 0x84);
+CHECK_OFFSET(s_command_script, style_tag_index, 0x88);
 CHECK_OFFSET(s_command_script, has_pending_animation, 0x8c);
 CHECK_OFFSET(s_command_script, animation_name, 0x90);
 CHECK_OFFSET(s_command_script, is_throw_prepared, 0x99);

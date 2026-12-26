@@ -4,6 +4,7 @@
    make room. Permanent and cache-protected decals keep their blocks. */
 
 #include "handles_storage.h"
+#include "bitmap_pixels.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "object_queries.h"
@@ -23,7 +24,6 @@
 #define k_datum_index_mask 0xffff
 #define k_datum_salt_shift 16
 #define k_pixel32_alpha_shift 24
-#define k_pixel32_rgb_mask 0xffffff
 #define k_pixel32_alpha_opaque 0xff
 #define k_pixel32_channel_max 255.0f
 #define k_decal_alpha_steps 256.0f

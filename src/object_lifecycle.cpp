@@ -201,11 +201,11 @@ void objects_system_begin_map(void)
 	record_pool_release_all(pool);
 	memset(g_object_indices_by_name, k_empty_index_byte, k_scenario_object_name_count * sizeof(long));
 	memset(g_partition_colliding_storage.cluster_first_data_references, k_empty_index_byte,
-		k_structure_cluster_limit * sizeof(long));
+		k_maximum_clusters * sizeof(long));
 	data_make_valid_inlined((s_record_pool *)g_partition_colliding_storage.cluster_references);
 	data_make_valid_inlined((s_record_pool *)g_partition_colliding_storage.data_references);
 	memset(g_partition_noncolliding_storage.cluster_first_data_references, k_empty_index_byte,
-		k_structure_cluster_limit * sizeof(long));
+		k_maximum_clusters * sizeof(long));
 	data_make_valid_inlined((s_record_pool *)g_partition_noncolliding_storage.cluster_references);
 	data_make_valid_inlined((s_record_pool *)g_partition_noncolliding_storage.data_references);
 

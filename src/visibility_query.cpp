@@ -106,7 +106,7 @@ bool __stdcall visibility_cluster_sort_compare(long first, long second, void con
 void visibility_find_clusters_in_sphere(s_bit_vector_pool *query)
 {
 	real radius = query->radius;
-	short clusters[k_structure_cluster_limit];
+	short clusters[k_maximum_clusters];
 	short count = 0;
 
 	if (query->location.cluster_index != NONE)
@@ -116,7 +116,7 @@ void visibility_find_clusters_in_sphere(s_bit_vector_pool *query)
 			g_cluster_marks_storage.current_cluster_stamp++;
 			g_cluster_marks_storage.is_cluster_walk_active = true;
 			count = structure_flood_from_sphere(query->location.cluster_index, &query->center, radius,
-				k_structure_cluster_limit, clusters);
+				k_maximum_clusters, clusters);
 			g_cluster_marks_storage.is_cluster_walk_active = false;
 		}
 		else
@@ -125,9 +125,9 @@ void visibility_find_clusters_in_sphere(s_bit_vector_pool *query)
 			clusters[0] = query->location.cluster_index;
 		}
 		// The flood reports every cluster reached, even when the array filled up.
-		if (count > k_structure_cluster_limit)
+		if (count > k_maximum_clusters)
 		{
-			count = k_structure_cluster_limit;
+			count = k_maximum_clusters;
 		}
 	}
 

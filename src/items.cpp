@@ -354,7 +354,7 @@ void item_update_spin(long item_index)
 	}
 }
 
-/* This view reads only the low halves of the instance and surface indices in collision_result.h. */
+/* This view of collision_result.h reads only the low halves of the instance and surface indices. */
 struct s_collision_test_result
 {
 	long type;
@@ -366,13 +366,13 @@ struct s_collision_test_result
 	short surface_index;
 	byte unknown52[0x58 - 0x52];
 	byte surface_flags;
-	byte breakable_surface_index;
+	byte breakable_index;
 	byte unknown5a[2];
 };
 CHECK_SIZE(s_collision_test_result, 0x5c);
 CHECK_OFFSET(s_collision_test_result, geometry_instance_index, 0x3c);
 CHECK_OFFSET(s_collision_test_result, surface_index, 0x50);
-CHECK_OFFSET(s_collision_test_result, breakable_surface_index, 0x59);
+CHECK_OFFSET(s_collision_test_result, breakable_index, 0x59);
 
 // After a change of level geometry, trace 0.1 world units down from a resting item.
 // Wake it if neither the level nor a geometry instance supports it there.
@@ -399,7 +399,7 @@ void __stdcall item_on_structure_loaded(long item_index)
 			item->item.rest.surface.instance_index = collision.geometry_instance_index;
 			item->item.rest.surface.surface_index = collision.surface_index;
 			item->item.rest.surface.surface_flags = collision.surface_flags;
-			item->item.rest.surface.breakable_surface_index = collision.breakable_surface_index;
+			item->item.rest.surface.breakable_surface_index = collision.breakable_index;
 		}
 		else
 		{

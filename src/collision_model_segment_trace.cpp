@@ -18,17 +18,6 @@ enum
 	_bsp_trace_leaf_none = 0
 };
 
-struct s_mix_output;
-
-/* The hit keeps the node and region separately as well as in the packed BSP key. */
-struct s_lookup_ray_result
-{
-	dword bsp_key;
-	short node_index;
-	short region_index;
-	s_bsp_trace_result hit;
-};
-
 /* Transforms a point by the matrix. The x coordinate is summed term by term to match the original's code. */
 static inline void transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *result)
 {

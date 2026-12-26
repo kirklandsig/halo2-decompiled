@@ -7183,8 +7183,8 @@ struct s_unit_melee_collision
 	long type;
 	real t;
 	point3f point;
-	s_collision_location start_location;
-	s_collision_location end_location;
+	s_location start_location;
+	s_location end_location;
 	c_surface_material_index material_type;
 	byte unknown26[2];
 	vector3f normal;

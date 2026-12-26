@@ -930,7 +930,7 @@ bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, 
 	s_attachment_object_view *object = OBJECT_GET(object_index);
 	vector3f displacement;
 	byte collision_storage[sizeof(s_collision_test_result)];
-	s_location *collision_location = (s_location *)&((s_collision_test_result *)collision_storage)->end_location;
+	s_location *collision_location = &((s_collision_test_result *)collision_storage)->end_location;
 	((s_collision_test_result *)collision_storage)->material_type = NONE;
 	displacement.i = *(real *)((byte *)object + (long)offsetof(s_object_common_datum, position.x)) - point->x;
 	displacement.j = ((s_object_common_datum *)object)->position.y - point->y;
@@ -1069,8 +1069,6 @@ void objects_leave_structure_bsp()
 	g_object_globals->structure_loaded = 0;
 }
 
-struct s_partition_location;
-
 // The partition tracks the clusters reached by the sphere unless the object spans the entire map.
 // The first valid cluster triggers physics attachment for the object and its children.
 // @retail 0xb8600
@@ -1121,7 +1119,7 @@ void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 		(s_cluster_partition *)&g_partition_noncolliding_storage;
 	bool overflow;
 	cluster_partition_add(bits, partition, object_index, &object->cluster_partition_index,
-		&object->world_bounding_sphere_center, object->world_bounding_sphere_radius, (s_partition_location *)&object->location,
+		&object->world_bounding_sphere_center, object->world_bounding_sphere_radius, &object->location,
 		sizeof(record), &record, &overflow);
 	object->object_flags |= k_object_in_clusters_flag;
 	header->flags |= k_object_header_in_clusters;

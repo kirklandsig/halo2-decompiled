@@ -65,7 +65,7 @@ public:
 	{
 		((c_physics_sphere_shape const *)this)->c_physics_sphere_shape::get_first_vertex(out);
 	}
-	virtual long vertex_count() const { return ((c_physics_sphere_shape const *)this)->c_physics_sphere_shape::vertex_count(); }
+	virtual long vertex_limit() const { return ((c_physics_sphere_shape const *)this)->c_physics_sphere_shape::vertex_limit(); }
 };
 
 CHECK_LAYOUT(offsetof(c_havok_sphere_shape, radius) == offsetof(c_physics_sphere_shape, radius));

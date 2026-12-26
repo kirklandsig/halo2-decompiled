@@ -422,7 +422,7 @@ struct s_particle_system_datum
 			word recycles_particles : 1;
 			word flag7 : 1;
 			word has_current_emission : 1;
-			word has_previous_emission : 1;
+			word has_previous_emission : 1; /* Read separately by s_particle_system_flags_view in collision_shape_tests.cpp. */
 			word is_in_sky : 1;
 			word : 5;
 		};

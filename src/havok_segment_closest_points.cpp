@@ -5,14 +5,6 @@
 #include <xmmintrin.h>
 #include "havok_segment_closest_points.h"
 
-// The offset points from the second closest point to the first. Its squared length uses only x, y and z.
-struct s_havok_segment_closest_points
-{
-	__m128 first_point;
-	__m128 offset;
-	float distance_squared;
-};
-
 // The return bits mark clamped endpoints. Values 1 and 2 mark the first segment's end and start,
 // and 4 and 8 mark the second segment's end and start. Zero means neither fraction was clamped.
 // @retail 0x308590
