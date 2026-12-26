@@ -1795,7 +1795,7 @@ void voice_player_settings_initialize(s_voice_player_settings *settings)
 	memset(settings->last_radio_time, 0, sizeof(settings->last_radio_time));
 	settings->directional_volume = k_voice_directional_volume;
 	settings->distance_volume = k_voice_distance_volume;
-	settings->uses_linear_gain = true;
+	settings->uses_squared_distance_gain = true;
 	settings->initialized = true;
 }
 

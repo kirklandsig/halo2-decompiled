@@ -25,7 +25,7 @@ enum e_sound_chunk_access_flag
 enum e_sound_cache_result
 {
 	_sound_cache_loading_flag = 0x1,
-	_sound_cache_in_memory_flag = 0x2,
+	_sound_cache_read_finished_flag = 0x2,
 	_sound_cache_locked_flag = 0x4
 };
 
@@ -51,7 +51,7 @@ struct s_sound_chunk
 struct s_sound_cache_entry
 {
 	short salt;
-	byte volatile loaded;  /* The read queue sets this on completion. */
+	byte volatile read_finished;  /* The read queue sets this on completion. */
 	byte used;             /* Set on the first acquisition after loading. */
 	byte lock_count;
 	byte reference_count;

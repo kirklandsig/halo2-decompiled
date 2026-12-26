@@ -44,7 +44,7 @@ PLACES = [
     ("c_havok_body_motion_state", "m_angular_velocity", vehicles.TUMBLES)]
 SCENE_FIELDS = (("s_ai_globals", "vocalizations_enabled", "g_ai_shared_state"),
                 ("s_current_game", "includes_camera_visibility", "g_current_game"),
-                ("s_looping_sound_globals", "allows_cutscene_loops", "g_object_looping_sound_globals"))
+                ("s_looping_sound_globals", "allows_cutscene_loop_details", "g_object_looping_sound_globals"))
 SIZES = [("s_input_controller_sample", reading.INPUT_STATE_SIZE), ("s_player_slot_view", reading.SLOT_SIZE),
          ("s_havok_component", vehicles.BODY_SIZE)]
 

@@ -298,8 +298,8 @@ void __fastcall sound_voice_mark_last_chunk(short voice_index);
 void __fastcall sound_source_get_position(
 	s_sound_location_source const *source, long listener_index, point3f *position);
 
-/* Release a driver voice buffer allocated by sound_channel_allocate. NONE does nothing. */
-void __fastcall sound_channel_clear(short buffer_index);
+/* Release a driver voice buffer allocated by sound_voice_buffer_allocate. NONE does nothing. */
+void __fastcall sound_voice_buffer_free(short buffer_index);
 
 /* Repeat fill_byte across every 32-bit word covering bit_count bits, including the unused final bits. */
 void __fastcall bit_vector_fill(dword *vector, long bit_count, byte fill_byte);
@@ -311,7 +311,7 @@ void sound_system_initialize(void);
 void __fastcall sound_playback_release_reference(s_sound_playback *sound);
 
 /* Reserve the first available unused driver voice buffer. Return its index or NONE. */
-short __fastcall sound_channel_allocate(void);
+short __fastcall sound_voice_buffer_allocate(void);
 
 /* Request the first chunk of the first permutation without waiting. Ignore NONE, a sound with
    no ranges or an empty first range. */

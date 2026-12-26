@@ -607,7 +607,7 @@ bool sound_first_chunks_are_loaded(long sound_index)
 				&tables->chunks[tables->permutations[range->first_permutation + permutation_index].first_chunk];
 			dword flags = sound_cache_chunk_acquire_page(sound_index, chunk, k_sound_chunk_touch_only);
 
-			result = result && (flags & _sound_cache_in_memory_flag);
+			result = result && (flags & _sound_cache_read_finished_flag);
 		}
 	}
 	return result;

@@ -67,7 +67,7 @@ static void cache_setup()
     g_sound_cache_allocator = &cache;
     for (long i = 0; i < 3; ++i) {
         pages[i].offset = i;
-        entries[i].loaded = 1;
+        entries[i].read_finished = 1;
     }
 }
 

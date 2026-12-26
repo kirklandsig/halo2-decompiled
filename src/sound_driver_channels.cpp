@@ -197,7 +197,7 @@ void sound_driver_get_stream_format(long type, XBOXADPCMWAVEFORMAT *format, c_so
 		format->wSamplesPerBlock = k_packed_samples_per_block;
 		format->wfx.nBlockAlign = channels * k_packed_bytes_per_channel;
 		format->wfx.nAvgBytesPerSec = format->wfx.nBlockAlign * k_packed_blocks_per_second;
-		*codec = (c_sound_stream_codec *)&g_sound_stream_pcm_codec;
+		*codec = (c_sound_stream_codec *)&g_sound_stream_adpcm_codec;
 	}
 	else
 	{

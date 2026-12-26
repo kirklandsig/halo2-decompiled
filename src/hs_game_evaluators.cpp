@@ -12816,7 +12816,7 @@ void __stdcall hs_sound_allow_cutscene_loops(short function_index, long thread_i
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_object_looping_sound_globals->allows_cutscene_loops = arguments[0].boolean;
+		g_object_looping_sound_globals->allows_cutscene_loop_details = arguments[0].boolean;
 		hs_thread_return_value(thread_index, 0);
 	}
 }

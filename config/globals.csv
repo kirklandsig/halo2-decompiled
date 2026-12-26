@@ -1989,7 +1989,7 @@ address,name,description
 0047f080,g_saved_game_hdmu_map_path_ref,Points to the saved game map path string pointer for the hdmu map file.
 0047f088,g_sound_driver_effects,Holds the sound driver effects instance managing effect sends and I3DL2 parameters.
 0047f0d0,g_sound_stream_wma_codec,Holds the singleton WMA stream codec used to decode streamed music and audio.
-0047f0f0,g_sound_stream_pcm_codec,Holds the singleton PCM stream codec used for uncompressed cached audio streams.
+0047f0f0,g_sound_stream_adpcm_codec,Holds the only instance of the codec that passes cached ADPCM audio to the device as it is.
 0047f0f8,g_render_interface_only_view,Holds the full-screen render view used when drawing the interface without player views.
 0047f210,g_render_game_frame_views,Holds the up to four player render views and final interface view for each game frame.
 0047f788,g_ctf_assault_engine,Holds the singleton CTF and Assault multiplayer game engine instance.

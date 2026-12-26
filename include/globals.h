@@ -1516,7 +1516,7 @@ struct s_looping_sound_globals
 	real gains[k_sound_driver_gain_count];  /* First four values of s_sound_driver_volumes. */
 	long filter_frequency;  /* Cutoff in hertz. */
 	real filter_gain;
-	bool allows_cutscene_loops;
+	bool allows_cutscene_loop_details;
 	bool skip_environment_refresh;  /* Cleared after loading a saved game. */
 	byte unknown242[2];
 };
@@ -2157,7 +2157,7 @@ struct s_voice_player_settings
 	long last_radio_time[k_variant_player_limit];  /* Game tick of the last radio transmission. */
 	long distance_volume;  /* Distance and direction losses in hundredths of a decibel. */
 	long directional_volume;
-	bool uses_linear_gain;
+	bool uses_squared_distance_gain;
 	byte unknown191[3];
 	long talk_start_time[k_variant_player_limit];  /* Game ticks for both talk timers, zero when idle. */
 	long last_talk_time[k_variant_player_limit];
