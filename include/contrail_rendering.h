@@ -1,4 +1,4 @@
-/* Queuing contrail ribbons for transparent drawing. */
+/* Queuing contrail ribbons for transparent drawing. A contrail is the trail that a moving object leaves behind. */
 
 #ifndef CONTRAIL_RENDERING_H
 #define CONTRAIL_RENDERING_H

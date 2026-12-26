@@ -75,7 +75,8 @@ CHECK_OFFSET(s_animation_state, graph_tag_index, 0x68);
 CHECK_OFFSET(s_animation_state, stored_names.mode, 0x70);
 CHECK_OFFSET(s_animation_state, stored_names.weapon_type, 0x78);
 
-/* Forced inline to match the original's code. It returns NULL at the end or while AI is inactive. */
+/* Advances to the next clump, a group of nearby actors on the same team. Returns NULL at the end
+   or while AI is inactive. Forced inline to match the original's code. */
 PRIVATE __forceinline s_clump *clump_datum_walk_next(s_clump_datum_walk *iterator)
 {
 	s_clump *clump = NULL;

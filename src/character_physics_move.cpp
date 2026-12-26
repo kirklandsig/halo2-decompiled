@@ -31,9 +31,6 @@
 enum
 {
 	k_character_root_rigid_body_index = 0,
-	_movement_direction_none = 0,
-	_move_can_stand_bit = 1,
-	k_move_can_stand = 1 << _move_can_stand_bit,
 	_character_apply_velocity_bit = 5
 };
 
@@ -113,7 +110,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	default:
 		__assume(0);
 	}
-	character_physics_select_animation_direction((byte *)state, (s_contact_dispatch_output *)output, input);
+	character_physics_select_animation_direction((byte *)state, (s_biped_physics_move *)output, input);
 
 	// A crouching biped requests its standing shape when crouch is released.
 	// If the body or its swept shape's child already has that shape, no clearance test is needed.

@@ -355,7 +355,7 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 			s_clump_member_iterator iterator;
 			s_actor_view *ally;
 
-			// Only allies following the same last sighting can help.
+			// Only an ally that also searches for this target by its last known position can help.
 			iterator.next_index = clump_get_by_index(actor->clump_index)->first_actor_index;
 			while ((ally = clump_next_member(&iterator)) != NULL)
 			{
@@ -394,7 +394,7 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 				}
 			}
 
-			// Offer ally support for one second after inspection in target search, even for a joint searcher.
+			// The request lasts one second. It adds ally support as a child of the target search group.
 			if (nearest_ally_index != NONE)
 			{
 				s_actor_view *supporter = actor_get(nearest_ally_index);
@@ -402,7 +402,7 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 				supporter->support_ally_index = actor_index;
 				supporter->support_behavior_type = _behavior_track_target;
 				supporter->support_dialogue_type = _dialogue_support_tracking;
-				// Even joint searchers get the request after inspection in target search.
+				// The new child comes right after inspection in that group, even if the ally searches in a joint.
 				actor_behavior_queue_request(nearest_ally_index, _behavior_support_ally,
 					g_game_time_globals->ticks_per_second, k_actor_priority_high,
 					_behavior_target_search, _behavior_inspect, _insertion_after);

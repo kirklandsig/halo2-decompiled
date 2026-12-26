@@ -1,4 +1,5 @@
-/* The history of which permutations of each sound have played. sound_permutations.cpp reads and writes it. */
+/* The history of which permutations (variations) of each sound were tried, so that a choice does not come back too
+   soon. A permutation that is passed over at random counts as tried. sound_permutations.cpp reads and writes it. */
 
 #ifndef SOUND_PERMUTATION_HISTORY_H
 #define SOUND_PERMUTATION_HISTORY_H
@@ -14,7 +15,7 @@ void sound_permutation_history_initialize(void);
 /* Frees the sound permutation buffer and clears its pointers and game state location. */
 void sound_permutation_history_dispose(void);
 
-/* Forgets the permutations that were played, the last choices and the sound timers, for a new map. */
+/* Clears the history for a new map: the permutations that were tried, the last choices and the sound timers. */
 void sound_permutation_history_reset(void);
 
 #endif

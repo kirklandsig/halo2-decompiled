@@ -186,19 +186,6 @@ enum
 
 enum
 {
-	// s_biped_physics_move::direction
-	_move_idle = 1,
-	_move_right = 2,
-	_move_left = 3,
-	_move_forward = 4,
-	_move_back = 5,
-	// The walking and flight selectors produce the four horizontal directions above. Flight also selects idle.
-	_move_direction_6 = 6,
-	_move_direction_7 = 7,
-	_move_direction_8 = 8,
-	_move_direction_9 = 9,
-	_move_up = 10,
-	_move_down = 11,
 	// Spoken lines
 	_dialogue_stunned = 0x14,
 	_dialogue_long_fall = 0xe,
@@ -266,10 +253,6 @@ enum
 	k_control_tight_turn = 1 << _control_tight_turn_bit,
 	k_control_lean_negative = 0x80,
 	k_control_lean_positive = 0x100,
-	// s_biped_physics_move::flags
-	k_move_slipping = 1,
-	_move_can_stand_bit = 1,
-	k_move_end_mode = 4,
 
 	k_death_animation_flags = k_animation_set_clears_first_flag | k_animation_set_without_transition_flag,
 	k_biped_orientation_changed = 4 // the field to mark in simulation_entity_mark_changed
@@ -3495,37 +3478,37 @@ void __stdcall biped_choose_movement_animation(long biped_object_index, long *mo
 		{
 			switch (direction)
 			{
-			case _move_idle:
+			case _movement_direction_idle:
 				*state_name = _animation_idle;
 				break;
-			case _move_right:
+			case _movement_direction_right:
 				*state_name = _animation_move_right;
 				break;
-			case _move_left:
+			case _movement_direction_left:
 				*state_name = _animation_move_left;
 				break;
-			case _move_forward:
+			case _movement_direction_forward:
 				*state_name = _animation_move_forward;
 				break;
-			case _move_back:
+			case _movement_direction_back:
 				*state_name = _animation_move_back;
 				break;
-			case _move_direction_6:
+			case _movement_direction_6:
 				*state_name = _animation_move_direction_6;
 				break;
-			case _move_direction_7:
+			case _movement_direction_7:
 				*state_name = _animation_move_direction_7;
 				break;
-			case _move_direction_8:
+			case _movement_direction_8:
 				*state_name = _animation_move_direction_8;
 				break;
-			case _move_direction_9:
+			case _movement_direction_9:
 				*state_name = _animation_move_direction_9;
 				break;
-			case _move_up:
+			case _movement_direction_up:
 				*state_name = _animation_move_up;
 				break;
-			case _move_down:
+			case _movement_direction_down:
 				*state_name = _animation_move_down;
 				break;
 			}

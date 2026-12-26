@@ -1322,8 +1322,6 @@ struct s_shader_program
 	real unknown10;
 };
 
-enum { k_vertex_instruction_size_shift = 4 };
-
 extern s_shader_program g_render_builtin_vertex_shader_table[1];
 
 // Gets the code of a vertex program from a tag or from the built in list, and its length in instructions of

@@ -22,8 +22,9 @@ bool __stdcall actor_prepare_grenade_throw(
 bool __fastcall actor_has_friend_near_point(
 	long actor_index, point3f const *point, real enemy_radius, real friend_radius, short *enemy_count);
 
-/* Returns true after saving a throw with a clear trajectory and starting a one-second attempt timer.
-   The actor needs a clump, a throw animation and a safe blast area. The point must be in range and
+/* Plans a throw at the point. Returns true after saving it and starting a one-second attempt timer.
+   The first 90 percent of the flight time must be clear of obstacles and friendly bipeds. The actor
+   needs a clump, a throw animation and a safe blast area. The point must be in range and
    horizontally ahead or to either side. Use NONE for a throw without a prop. With tracks_target the
    actor tries to update its aim from the prop's position at release. */
 bool __fastcall actor_plan_grenade_throw(

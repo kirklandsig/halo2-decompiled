@@ -33,7 +33,7 @@
 #include "camera_observer_motion.h"
 #include "character_physics_walking.h"
 
-/* the yaw and pitch that face along a direction */
+/* Gives a view the yaw and pitch that face along a direction. */
 static __forceinline void view_face_direction(s_camera_view_point *view, vector3f const *direction)
 {
 	view->yaw = (real)atan2(direction->j, direction->i);
@@ -65,7 +65,8 @@ byte g_camera_director_snap_frames = 2;
 
 void __stdcall camera_orbit_on_exit(s_camera_director_state *state);
 
-/* What the director's camera does (g_camera_director_mode), which stays at the first in this file. */
+/* What the director's camera does (g_camera_director_mode). Nothing in the game's code sets another mode than the
+   first, so the camera flies freely. */
 enum
 {
 	_camera_director_mode_free = 0,
@@ -136,7 +137,8 @@ void camera_director_initialize(s_camera_director_state *state, long local_user_
 /* the object the camera keeps its point relative to (camera_free_and_orbit.cpp) */
 extern long g_camera_free_reference_object;
 
-// Gets the director's next command from the free, orbit or scripted camera. With scripting enabled and no active
+// Builds the director's next command from the free, orbit or scripted camera. The observer
+// (camera_observer_motion.cpp) turns such commands into the view on the screen. With scripting enabled and no active
 // input, the director remembers the observer's last view for user zero. This requires a loaded level part.
 // Active input during scripting copies that view's position and facing to user zero's director and requests a cut.
 // @retail 0x23d090
@@ -186,10 +188,10 @@ PRIVATE __forceinline bool camera_spectator_is_multiplayer(void)
 
 PRIVATE __forceinline s_player_datum *camera_spectator_get_player(long player_index)
 {
-	return PLAYER(g_player_records, player_index & 0xffff);
+	return PLAYER(g_player_records, player_index & k_record_pool_index_mask);
 }
 
-/* Keeps the orbit view for the next time and copies the director's saved position and facing to the free camera. */
+// Keeps the orbit view for the next time and copies the director's saved position and facing to the free camera.
 // @retail 0x23d8e0
 void __stdcall camera_orbit_on_exit(s_camera_director_state *state)
 {
@@ -230,7 +232,7 @@ PRIVATE __forceinline bool camera_spectator_has_next_slot(s_record_pool *players
 		dword *bits = players->bitmap;
 		do
 		{
-			if (bits[*index >> 5] & (1 << (*index & 31)))
+			if (bits[*index >> k_record_pool_word_shift] & (1 << (*index & k_record_pool_bit_mask)))
 				return true;
 			++*index;
 		} while (*index < limit);
@@ -238,23 +240,24 @@ PRIVATE __forceinline bool camera_spectator_has_next_slot(s_record_pool *players
 	return false;
 }
 
-/* The next player of the pool, with the index in the pool and the datum index, or NULL at the end. */
+/* Returns the next player of the pool, or NULL at the end. index receives the slot in the pool. datum receives the
+   full player index: the slot with the player's identifier above it. */
 PRIVATE __forceinline s_player_datum *camera_spectator_next_player_record(
 	s_record_pool *players, long *index, long *datum)
 {
 	if (!camera_spectator_has_next_slot(players, index) || *index == NONE)
 		return NULL;
 	s_player_datum *player = (s_player_datum *)(g_player_records->data + players->size * *index);
-	*datum = (player->identifier << 16) | *index;
+	*datum = (player->identifier << k_record_pool_salt_shift) | *index;
 	return player;
 }
 
-// A teammate counts even if that player has no unit to watch.
+// Tells whether the player has a teammate in the game. A teammate counts even without a unit to watch.
 // @retail 0x23dba0
 bool camera_spectator_has_teammate(long player_index)
 {
 	s_record_pool *players = g_player_records;
-	long team = PLAYER(players, player_index & 0xffff)->team;
+	long team = PLAYER(players, player_index & k_record_pool_index_mask)->team;
 	long index = NONE;
 	bool result = false;
 
@@ -271,9 +274,10 @@ bool camera_spectator_has_teammate(long player_index)
 	return result;
 }
 
-// Skips player_index, players without units and, if same_team is set, opponents. The first eligible
-// player is the fallback. Only later candidates are tested for a slot above the low 16 bits of last_index.
-// If nobody qualifies, the spectator keeps last_index.
+// Returns the full index of the next player to watch, or last_index if nobody qualifies. Skips player_index,
+// who is the watcher, players without units and, if same_team is set, opponents. The first eligible player is the
+// fallback. The first later one whose pool slot, the low 16 bits of the index, lies above that of last_index is
+// taken instead. The fallback's own slot is not compared.
 // @retail 0x23dc40
 long camera_spectator_find_next_player(long player_index, long last_index, bool same_team)
 {
@@ -281,7 +285,7 @@ long camera_spectator_find_next_player(long player_index, long last_index, bool 
 	long team;
 
 	if (same_team)
-		team = PLAYER(players, player_index & 0xffff)->team;
+		team = PLAYER(players, player_index & k_record_pool_index_mask)->team;
 	else
 		team = NONE;
 	long result = NONE;
@@ -294,12 +298,12 @@ long camera_spectator_find_next_player(long player_index, long last_index, bool 
 		if (index == NONE)
 			break;
 		s_player_datum *player = (s_player_datum *)(players->data + players->size * index);
-		long datum = (player->identifier << 16) | index;
+		long datum = (player->identifier << k_record_pool_salt_shift) | index;
 		if (datum != player_index && player->unit_index != NONE && (!same_team || player->team == team))
 		{
 			if (result == NONE)
 				result = datum;
-			else if ((datum & 0xffff) > (last_index & 0xffff))
+			else if ((datum & k_record_pool_index_mask) > (last_index & k_record_pool_index_mask))
 			{
 				result = datum;
 				break;
@@ -371,8 +375,9 @@ PRIVATE inline real camera_spectator_random_range(real minimum, real maximum)
 	return minimum + (maximum - minimum) * random;
 }
 
-// Starts the spectator where the local camera is, and picks at random from where it looks at its target. A value
-// other than NONE disables both the timeout and a skip with A until the next search.
+// Starts the spectator at the local camera, with the watcher's own unit as its first target, and picks at random
+// the distance, yaw and pitch from which it looks. If suppress_auto_advance differs from NONE, neither the
+// timeout nor a press of A changes the target until the next search.
 // @retail 0x23da00
 void camera_spectator_initialize(s_camera_spectator_state *spectator, long local_index, long suppress_auto_advance)
 {
@@ -413,23 +418,16 @@ void camera_spectator_initialize(s_camera_spectator_state *spectator, long local
 	}
 }
 
-/* The rules of the game as the spectator reads them */
-struct s_game_options_flags_view
-{
-	byte unknown00[0x184];
-	byte teams_enabled : 1;
-};
-
 PRIVATE inline bool camera_spectator_is_team_game(s_current_game *options)
 {
 	bool result = false;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = TEST_FIELD_BIT(((s_game_options_flags_view *)options)->teams_enabled);
+		result = TEST_FIELD_BIT(options->variant_flags.teams_enabled);
 	return result;
 }
 
-// Goes on to the next player. Only teammates are watched in a team game and, outside multiplayer, when the
-// player has any. The move to a new target takes some time.
+// Goes on to the next player and restarts the time for this target. Only teammates are watched in a team game and,
+// outside multiplayer, when the player has any. The camera blends to a new target.
 // @retail 0x23dda0
 void camera_spectator_advance_target(s_camera_spectator_state *spectator)
 {
@@ -574,9 +572,9 @@ PRIVATE __forceinline s_object *camera_spectator_get_target_object(long object_i
 	return object_try_get(object_index, NONE);
 }
 
-// Shows a target from a distance and moves on to the next one after a while. Once a falling target has fallen
-// for long enough, the camera stays where it is and looks after it. The delay expires even while the game is
-// paused, but only the A button can skip a target that is still there.
+// Builds the spectator's view of its target from a distance, and moves on to the next target after a while. Once a
+// falling target has fallen for long enough, the camera stays where it is and looks after it. The delay expires even
+// while the game is paused, but then only the A button can skip a target that is still there.
 // @retail 0x23de50
 void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_command *output)
 {

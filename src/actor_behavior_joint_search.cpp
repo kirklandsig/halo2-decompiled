@@ -393,7 +393,7 @@ s_slot_joint_group_handler g_actor_behavior_joint_search =
 	{
 		{
 			_behavior_joint_search, _slot_group, 0, k_initial_decision_stamp, 0,
-			actor_behavior_joint_search_priority, actor_behavior_joint_search_evaluate, joint_initiate_b, joint_leave, NONE, {0},
+			actor_behavior_joint_search_priority, actor_behavior_joint_search_evaluate, joint_group_initiate, joint_leave, NONE, {0},
 			0, actor_behavior_joint_search_release, 0, 0, 0, 0, k_behavior_is_joint
 		},
 		joint_choose_behavior, (long)NUMBEROF(g_actor_behavior_joint_search_child_table), g_actor_behavior_joint_search_child_table

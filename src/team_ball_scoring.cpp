@@ -44,7 +44,6 @@ enum
 	_oddball_event_spawned = 1,
 	_oddball_event_returned = 4,
 	_oddball_event_five_points = 5,
-	_result_objective_ball = 3,
 	_statistic_ball_time = 0x17
 };
 

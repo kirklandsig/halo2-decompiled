@@ -31,12 +31,21 @@ long __fastcall game_results_category_from_damage_type(byte damage_code);
 /* Adds delta to the player's count of this medal (e_game_medal), clamping the count to its range. */
 void __fastcall game_results_add_medal(long player_index, long medal_index, long delta);
 
+/* The objective_type of the two functions below */
+enum e_result_objective_type
+{
+	_result_objective_flag = 1,
+	_result_objective_bomb = 2,
+	_result_objective_ball = 3,
+	_result_objective_hill = 4
+};
+
 /* Records the scoring position if the current or previous unit can be found.
-   A flag has objective_type 1 and objective_index equal to its team slot or 8 for neutral. */
+   A flag has the type _result_objective_flag and objective_index equal to its team slot or 8 for neutral. */
 void __fastcall game_results_record_flag_score(long player_index, long objective_type, long objective_index);
 
 /* Records a holder position at most once per second across all players, even if the lookup fails.
-   objective_type is 1 for a flag, 2 for a bomb, 3 for a ball or 4 for a hill.
+   objective_type is an e_result_objective_type.
    objective_index is the team slot (8 for neutral), the ball slot or NONE for a hill. */
 void __fastcall game_results_record_objective_holder(long player_index, long objective_type, long objective_index);
 

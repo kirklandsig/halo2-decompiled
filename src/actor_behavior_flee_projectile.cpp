@@ -22,20 +22,22 @@ enum
 {
 	k_flee_seconds = 10,
 	k_flee_direction_count = 8,
-	k_unit_wander_flag = 0x200000,
+	k_unit_wander_flag = 0x200000, /* in unit_flags, set by unit_begin_wandering */
 	_animation_mode_retreat = 0x4000089
 };
 
+/* World units for each of the traces that look for open ground. */
 #define k_flee_trace_distance 5.f
 #define k_flee_inverse_trace_distance 0.2f
 #define k_flee_after_detachment_seconds 0.5f
 
+/* What the behavior remembers while the actor flees. */
 struct s_flee_projectile_slot
 {
 	s_slot_header header;
 	short remaining_ticks;
 	byte unknown0e[2];
-	vector3f run_direction;
+	vector3f run_direction; /* The actor runs along it until it stops fleeing. */
 	real unknown1c;
 };
 
@@ -73,7 +75,7 @@ short __stdcall actor_behavior_flee_projectile_priority(long actor_index)
 	return priority;
 }
 
-// Weight the fraction of the trace completed by how closely the turn follows the original heading.
+// Scores a direction from 0 to 2 by how far its trace got and how closely it follows the actor's heading.
 static inline real direction_score(vector3f const *forward_direction, vector3f const *turned_direction, real distance)
 {
 	// Keep both pointer copies for the original compiler.
@@ -116,7 +118,8 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 				vector3f forward;
 				vector3f best_direction;
 
-				// Test one full turn in eighths in the path node frame.
+				// Test one full turn in eighths. An actor on a moving object, such as a lift, stands on one of that
+				// object's nodes. The traces run in the node's frame.
 				path_node_vector_from_world(actor->path_location.point.output_index, &actor->forward, &forward);
 				for (short turn = 0; turn < k_flee_direction_count; turn++)
 				{
@@ -139,7 +142,8 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 
 				if (found)
 				{
-					// The winning direction goes through the same world-to-node conversion a second time.
+					// The winning direction goes through the same world-to-node conversion a second time, as in the
+					// original. On a turned object the actor can therefore run the wrong way.
 					path_node_vector_from_world(actor->path_location.point.output_index, &best_direction, &state->run_direction);
 				}
 			}
@@ -166,8 +170,8 @@ void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slo
 	*flags &= ~k_unit_wander_flag;
 }
 
-// Ends the flight when the timer runs out. Once the last projectile comes loose, the actor runs for
-// at most another half second.
+// Decides whether the actor goes on fleeing. The flight ends when the timer runs out. Once the last projectile
+// comes loose, the actor runs for at most another half second.
 // @retail 0x255570
 short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -205,7 +209,7 @@ short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot
 	return result;
 }
 
-// Run directly along the chosen heading without planning a route.
+// Runs directly along the chosen direction without planning a route.
 // @retail 0x255660
 void __stdcall actor_behavior_flee_projectile_update_movement(long actor_index, s_slot *slot)
 {

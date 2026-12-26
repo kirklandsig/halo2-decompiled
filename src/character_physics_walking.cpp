@@ -36,14 +36,6 @@
 #include "moving_platform_velocity.h"
 #include "value_limits.h"
 
-enum e_movement_direction
-{
-	_movement_direction_right = 2,
-	_movement_direction_left = 3,
-	_movement_direction_forward = 4,
-	_movement_direction_back = 5
-};
-
 enum
 {
 	k_max_walk_ticks = 0xfe,

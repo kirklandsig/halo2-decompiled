@@ -1,5 +1,5 @@
 // @flags /O2 /Gr /arch:SSE
-/* The memory in which the sound system notes which permutations of each sound have played. The game state
+/* The memory in which the sound system notes which permutations of each sound were tried. The game state
    counts its size and reserves room for it, but the notes are in an allocation of their own. */
 
 #include "base_definitions.h"

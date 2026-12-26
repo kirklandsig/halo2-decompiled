@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Draws the contrails: turns the points of each contrail into a ribbon of two vertices per point and queues
-// it with the transparent geometry.
+// Draws the contrails, the trails that moving objects leave behind. Start at contrails_queue_all_ribbons at the end,
+// which queues each ribbon with the transparent geometry. contrail_fill_vertices later turns the points of
+// the contrail into a ribbon with two vertices per point.
 
 #include "projection_storage.h"
 #include "object_datum.h"
@@ -60,6 +61,7 @@ struct s_ribbon_input
 	long vertex_count;
 };
 
+/* Its layout is _vertex_layout_textured_shape. */
 struct s_ribbon_vertex
 {
 	point3f position;
@@ -104,8 +106,8 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 	return pixel;
 }
 
-// Makes two vertices per point, newest first. Ignores vertex_buffer_bytes. Returns false for an unknown ribbon mode,
-// but the draw ignores the return value. The order of operations and
+// Fills in the vertices of a ribbon when it is drawn: two per point, newest first. Ignores vertex_buffer_bytes.
+// Returns false for an unknown ribbon mode, but the draw ignores the return value. The order of operations and
 // the vector for the two texture values match the original's code.
 // @retail 0x42cf0
 bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buffer_bytes, s_ribbon_input *input)
@@ -124,13 +126,13 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 	texture_scale.j = definition->v_width;
 	if (definition->flags & k_contrail_scales_v_width_flag)
 		texture_scale.j *= source->scale;
-	texture_scale.j += v;
+	texture_scale.j += v; // From here on the v coordinate of the far edge.
 	long index = source->point_indices[input->slot];
 	s_contrail_point_datum *previous = NULL;
 	while (index != NONE)
 	{
 		s_contrail_point_datum *point = (s_contrail_point_datum *)(g_contrail_points->data +
-			(index & 0xffff) * sizeof(s_contrail_point_datum));
+			(index & k_record_pool_index_mask) * sizeof(s_contrail_point_datum));
 
 		// A point outside the state list has zero width and color. New points start at state NONE.
 		long state_index;
@@ -189,7 +191,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 		{
 			point3f tint = *g_color_rgb_white;
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-			s_object_definition *object_tag = (s_object_definition *)g_tag_instances[(object->definition_index) & 0xffff].bytes;
+			s_object_definition *object_tag = (s_object_definition *)g_tag_instances[(object->definition_index) & k_tag_index_mask].bytes;
 			s_contrail_attachment *attachments = (s_contrail_attachment *)object_tag->attachments.address;
 			object_get_tint_color(object_index, attachments[source->attachment_index].tint_index, &tint);
 			for (long channel = 0; channel < 3; ++channel)
@@ -224,7 +226,8 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 				}
 				else
 				{
-					s_contrail_point_datum *neighbor = (s_contrail_point_datum *)(g_contrail_points->data + (point->next_index & 0xffff) * sizeof(s_contrail_point_datum));
+					s_contrail_point_datum *neighbor = (s_contrail_point_datum *)(g_contrail_points->data +
+						(point->next_index & k_record_pool_index_mask) * sizeof(s_contrail_point_datum));
 					normal.i = point->position.y - neighbor->position.y;
 					normal.j = neighbor->position.x - point->position.x;
 				}
@@ -244,7 +247,8 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 				}
 				else
 				{
-					s_contrail_point_datum *neighbor = (s_contrail_point_datum *)(g_contrail_points->data + (point->next_index & 0xffff) * sizeof(s_contrail_point_datum));
+					s_contrail_point_datum *neighbor = (s_contrail_point_datum *)(g_contrail_points->data +
+						(point->next_index & k_record_pool_index_mask) * sizeof(s_contrail_point_datum));
 					side.i = point->position.y - neighbor->position.y;
 					side.j = neighbor->position.x - point->position.x;
 				}
@@ -276,7 +280,8 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 				}
 				else
 				{
-					s_contrail_point_datum *neighbor = (s_contrail_point_datum *)(g_contrail_points->data + (point->next_index & 0xffff) * sizeof(s_contrail_point_datum));
+					s_contrail_point_datum *neighbor = (s_contrail_point_datum *)(g_contrail_points->data +
+						(point->next_index & k_record_pool_index_mask) * sizeof(s_contrail_point_datum));
 					view.i = g_render_view_storage.camera.position.x - point->position.x;
 					view.j = g_render_view_storage.camera.position.y - point->position.y;
 					view.k = g_render_view_storage.camera.position.z - point->position.z;
@@ -308,7 +313,8 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 		outer->position.x = second.x;
 		outer->position.y = second.y;
 		outer->position.z = second.z;
-		// Both edges fade together as the viewing angle changes.
+		// Both edges fade together as the viewing angle changes. The flags passed are the low byte of render_flags,
+		// the first field of the definition.
 		color.alpha *= contrail_point_get_angle_fade(&point->position, &normal, (byte *)definition,
 			input->shader->angle_fade_mode);
 		color.alpha = PIN(color.alpha, 0.0f, 1.0f);
@@ -344,15 +350,17 @@ struct s_contrail_draw_input
 	long bitmap;
 };
 
-// Sets the texture and render states for a queued ribbon in shader mode 1, right before it is drawn.
+// Sets the texture and render states for a queued ribbon right before it is drawn. contrail_set_shader does nothing
+// unless the shader's mode is 1.
 // @retail 0x43720
 void __stdcall contrail_set_draw_state(s_contrail_draw_input *input)
 {
 	contrail_set_shader(input->bitmap, (byte *)input->vertices.shader, input->tag, false);
 }
 
-/* Queues the ribbon of one of the four markers of a contrail for sorted drawing. It is left out while its
-   texture is not loaded yet. A fade by angle needs a normal for each point. */
+// Queues one ribbon of a contrail for sorted drawing. Each of the object's markers that the contrail follows has a
+// ribbon of its own, up to four. The ribbon is left out while its texture is not loaded yet. A fade by angle needs
+// a normal for each point.
 // @retail 0x43740
 void contrail_queue_ribbon(s_contrail_datum *source, s_contrail_definition *definition, short slot)
 {
@@ -360,7 +368,7 @@ void contrail_queue_ribbon(s_contrail_datum *source, s_contrail_definition *defi
 	{
 		long tag = definition->bitmap_index;
 		long bitmap = bitmap_tag_get_sequence_bitmap_index(definition->bitmap_index, source->frame_index, source->sequence_index);
-		s_bitmap_tag *group = (s_bitmap_tag *)g_tag_instances[tag & 0xffff].bytes;
+		s_bitmap_tag *group = (s_bitmap_tag *)g_tag_instances[tag & k_tag_index_mask].bytes;
 		s_bitmap_view *image = (s_bitmap_view *)TABLE_ENTRY(s_bitmap_element, group->bitmaps, bitmap);
 		if (bitmap_request_texture(image, 0.0f))
 		{
@@ -376,29 +384,30 @@ void contrail_queue_ribbon(s_contrail_datum *source, s_contrail_definition *defi
 			input.bitmap = bitmap;
 			transparent_queue_add_geometry(sizeof(input), (long)contrail_set_draw_state, (long)contrail_fill_vertices, 0,
 				_push_buffer_triangle_strip, _vertex_layout_textured_shape, sizeof(s_ribbon_vertex), count, &input,
-				(point3f *)(g_contrail_points->data + (source->point_indices[slot] & 0xffff) * sizeof(s_contrail_point_datum) +
-					offsetof(s_contrail_point_datum, position)));
+				&((s_contrail_point_datum *)(g_contrail_points->data +
+					(source->point_indices[slot] & k_record_pool_index_mask) * sizeof(s_contrail_point_datum)))->position);
 		}
 	}
 }
 
-// Queues ribbons of two or more points with a loaded texture. The mask has a bit for each mode (e_contrail_mode)
-// that is to be drawn.
+// Queues the ribbons of all contrails that have two or more points and a loaded texture. The mask has a bit for each
+// mode (e_contrail_mode) that is to be drawn.
 // @retail 0x42b20
 void __stdcall contrails_queue_all_ribbons(dword mask)
 {
 	long index = data_datum_index(g_contrails, record_pool_get_next_used_index(g_contrails, 0));
 	while (index != NONE)
 	{
-		s_contrail_datum *source = (s_contrail_datum *)(g_contrails->data + (index & 0xffff) * sizeof(s_contrail_datum));
+		s_contrail_datum *source = (s_contrail_datum *)(g_contrails->data +
+			(index & k_record_pool_index_mask) * sizeof(s_contrail_datum));
 		long tag = source->tag_index;
-		s_contrail_definition *definition = (s_contrail_definition *)g_tag_instances[tag & 0xffff].bytes;
+		s_contrail_definition *definition = (s_contrail_definition *)g_tag_instances[tag & k_tag_index_mask].bytes;
 		for (short slot = 0; slot < k_contrail_ribbon_limit; slot++)
 		{
 			if ((mask & (1 << (byte)definition->mode)) && source->point_count[slot] >= 2)
 				contrail_queue_ribbon(source, definition, slot);
 		}
 		index = data_datum_index(g_contrails,
-			data_find_index(g_contrails, index == NONE ? 0 : (index & 0xffff) + 1));
+			data_find_index(g_contrails, index == NONE ? 0 : (index & k_record_pool_index_mask) + 1));
 	}
 }

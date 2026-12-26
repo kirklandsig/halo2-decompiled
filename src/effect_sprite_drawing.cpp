@@ -139,7 +139,7 @@ enum
 bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, long variant, long stage, long pass)
 {
 	bool result = false;
-	dword kind = ((dword *)g_tag_instances)[(short)tag * 4];
+	dword kind = g_tag_instances[(short)tag].group_tag;
 	long const *reference;
 	if (kind == _tag_code_particle_model || kind == _tag_code_particle)
 		reference = particle_get_tag_interface(tag)->shader_reference();
@@ -148,6 +148,7 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	s_shader_pass_tables *tables = ((s_material_shader_template *)g_tag_instances[*reference & 0xffff].bytes)->tables;
 	long first_stage = SHADER_RANGE_FIRST(tables->groups->stage_range);
 	long first_pass = SHADER_RANGE_FIRST(tables->stage_ranges[first_stage + stage]);
+	// The entry of the pass is found by its byte offset, to match the original's code.
 	long shader_tag = ((s_shader_pass_entry const *)((byte *)tables->passes +
 		(first_pass + pass) * (long)sizeof(s_shader_pass_entry)))->pass_tag;
 	/* the first variant of the pass */
@@ -175,12 +176,12 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 	shader_pass_set(tag, 0, stage, pass, 0, k_shader_scale_for_full_detail);
 	texture_stages_apply();
 
-	/* the vertex shader, if it has a program for the variant */
+	/* The variant needs a vertex shader with at least one complete instruction. */
 	long entry = variant + _vertex_shader_variant_quad;
 	long vertex_shader_tag = shader->program;
 	result = vertex_shader_tag != NONE &&
 		(dword)entry < ((s_shader_tag *)g_tag_instances[vertex_shader_tag & 0xffff].bytes)->entry_count &&
-		(dword)(((s_shader_tag *)g_tag_instances[vertex_shader_tag & 0xffff].bytes)->entries[entry].byte_count >> 4) > 0;
+		(dword)(((s_shader_tag *)g_tag_instances[vertex_shader_tag & 0xffff].bytes)->entries[entry].byte_count >> k_vertex_instruction_size_shift) > 0;
 	if (result)
 	{
 		vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, vertex_shader_tag, entry);

@@ -168,6 +168,9 @@ enum
 	k_shader_pixel_program_prefix_size = 0xde - 6
 };
 
+/* An instruction of a vertex program has 16 bytes. */
+enum { k_vertex_instruction_size_shift = 4 };
+
 /* One vertex program in a shader tag. The inputs array lists its vertex attributes in order. */
 struct s_shader_entry
 {

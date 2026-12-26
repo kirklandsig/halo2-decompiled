@@ -85,11 +85,6 @@ enum e_results_statistic
 	_statistic_territories_lost = 0x2c
 };
 
-enum e_result_objective_type
-{
-	_result_objective_hill = 4
-};
-
 enum e_hill_marker_role
 {
 	_hill_marker_outline = 0,

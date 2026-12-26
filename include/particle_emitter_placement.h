@@ -26,7 +26,8 @@ real *__fastcall particle_emitter_get_angles(s_particle_emitter_definition *defi
 /* Tells whether the definition allows new particles to be spread along the way that the emitter moved. */
 long __fastcall particle_definition_can_interpolate(s_effect_particle_system_definition const *definition);
 
-/* Tells whether the system was emitting at the last update, so that its last position can be used. */
+/* Tells whether the system was asked to emit at the last update, even if that update produced no particles. The
+   emitter's position at that update can then be used to spread new particles along its way. */
 long __fastcall particle_system_has_previous_emission(s_particle_system_datum const *system);
 
 /* Places the emitter by the transform of its source and the offset and angles of its definition. The scale

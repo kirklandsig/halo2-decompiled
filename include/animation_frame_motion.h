@@ -1,4 +1,5 @@
-/* Read an animation's movement, turn, position keys and affected nodes. */
+/* Reading an animation's movement, turn, position keys and affected nodes. The movement is how far the whole
+   object goes and turns in each frame. A position key gives a position for one frame. */
 
 #ifndef ANIMATION_FRAME_MOTION_H
 #define ANIMATION_FRAME_MOTION_H
@@ -8,7 +9,7 @@
 union vector3f;
 struct s_animation_data_sizes;
 
-/* The motion readers view the clip's s_animation_data with an unsigned frame_info_type. */
+/* One animation, or clip, as these functions read it: an s_animation_data with an unsigned frame_info_type. */
 struct s_animation_motion_data
 {
 	byte *data;
@@ -17,8 +18,8 @@ struct s_animation_motion_data
 	byte frame_info_type; /* e_animation_movement */
 	short frame_count;
 
-	/* Read the displacement and turn in radians for one frame. Supply a frame from 0 through
-	   frame_count - 1. Missing translation components and turn are zero. */
+	/* Reads the displacement and the turn in radians of one frame, from 0 through frame_count - 1.
+	   Components that the clip does not store are zero. */
 	void movement_get(vector3f *out, long frame, real *turn);
 };
 
@@ -32,8 +33,8 @@ void __fastcall animation_compute_average_movement(
 void __fastcall animation_sample_position_key(
 	s_animation_motion_data *clip, vector3f *position_out, vector3f *delta_out, long index);
 
-/* Combine the rotation, translation and scale masks into one bit per node in dest, preserving
-   existing bits. Static masks contribute only when the animation also contains static data. */
+/* Adds the nodes that the animation moves to dest, a mask with one bit per node. A node counts if it is rotated,
+   moved or scaled. Bits already set stay. Nodes with a fixed pose count only if the animation contains static data. */
 void __fastcall animation_merge_node_flags(s_animation_motion_data *clip, byte *dest);
 
 #endif

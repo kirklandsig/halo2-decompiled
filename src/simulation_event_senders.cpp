@@ -42,8 +42,7 @@ enum
 {
 	k_event_object_pair_count = 2,
 	k_single_event_object = 1,
-	k_breakable_word_changed = 1,
-	_weapon_objective_flag_or_bomb = 1 /* a value of weapon_get_special_kind */
+	k_breakable_word_changed = 1
 };
 
 #define k_minimum_damage_impulse 0.0001f

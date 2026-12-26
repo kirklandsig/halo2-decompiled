@@ -93,11 +93,6 @@ enum
 
 enum
 {
-	_movement_direction_idle = 1,
-	_movement_direction_right = 2,
-	_movement_direction_left = 3,
-	_movement_direction_forward = 4,
-	_movement_direction_back = 5,
 	k_orientation_size_shift = 5,
 	k_creature_strike_candidate_count = 16
 };
