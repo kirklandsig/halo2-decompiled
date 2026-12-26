@@ -12,6 +12,9 @@
 #include "havok_component_body_creation.h"
 #include "havok_growable_array.h"
 #include "havok_component_constraints.h"
+#if GAME_BUILD
+#include "game_notes.h"
+#endif
 
 enum
 {
@@ -79,6 +82,16 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
   all_fixed = true;
  if (object_model_bind_transforms((s_physics_node_matrices *)&context, component->object_index))
  {
+#if GAME_BUILD
+  /* The tables here end at 64 bodies and 256 nodes, and the console writes past them. An object with more than that is
+     treated like one without a physics model. */
+  s_havok_model_body_tables const *model = (s_havok_model_body_tables const *)context.physics_model_data;
+  if (model->rigid_body_count > k_maximum_model_rigid_bodies || model->node_count > k_maximum_physics_model_nodes)
+  {
+   port_game_note("this level has an object with more than 64 solid parts or 256 bones: all of its solid parts are left out");
+   return highest_level;
+  }
+#endif
   havok_component_list_active_model_bodies((s_physics_node_body_lists *)&body_groups, component->object_index);
   s_havok_model_body_tables *tables = (s_havok_model_body_tables *)context.physics_model_data;
   memset(visited_nodes, 0, sizeof(visited_nodes));
@@ -119,6 +132,15 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
   {
    if (!bit_vector_test(visited_nodes, current_node))
    {
+#if GAME_BUILD /* The console writes the 33rd body past the end of built_bodies. */
+    if (built_count == NUMBEROF(built_bodies))
+    {
+     if (body_groups.lists[current_node].count == 0)
+      continue;
+     port_game_note("this level has an object with more than 32 solid parts that move alone: the rest of them are left out");
+     break;
+    }
+#endif
     body_level = 0;
     if (havok_component_build_model_body(component, (s_physics_model_owner *)&context, motion_kinds, uses_sweep,
          current_node, &body_level, visited_nodes, &body_groups, &built_bodies[built_count]))

@@ -14,6 +14,9 @@
 #include "havok_swept_shape_creation.h"
 #include "impacts.h"
 #include "havok_collision_dispatch.h"
+#if GAME_BUILD
+#include "game_notes.h"
+#endif
 
 #define k_component_swept_shapes_flag 0x10
 
@@ -62,6 +65,13 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
 		long child_count = 0;
 		for (long child_key = shape->first_key(); child_key != NONE; child_key = shape->next_key(child_key))
 		{
+#if GAME_BUILD /* The console writes the 33rd shape past the end of children. */
+			if (child_count == NUMBEROF(children))
+			{
+				port_game_note("this level has a moving part made of more than 32 shapes: the rest of them are left out");
+				break;
+			}
+#endif
 			__m128 child_buffer[k_child_shape_buffer_quads];
 			c_extent_shape *child_shape = shape->child(child_key, child_buffer);
 			if (child_shape->shape_kind() == _havok_shape_type_bounding_volume)

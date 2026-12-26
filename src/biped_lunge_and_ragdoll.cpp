@@ -866,6 +866,10 @@ static __forceinline long biped_ragdoll_find_clear_sphere(byte const *input, s_b
 	// As in the original, the search assumes three spheres without checking the tag count.
 	for (long index = state->sphere_shape_index + 1; index < k_fallen_sphere_count; index++)
 	{
+#if GAME_BUILD /* The console reads on past the last one, and the body can take what stands there for its shape. */
+		if (index >= movement->definition->dead_sphere_shapes.count)
+			break;
+#endif
 		s_physics_transformed_sphere const *shape =
 			&((s_physics_transformed_sphere const *)movement->definition->dead_sphere_shapes.address)[index];
 		real radius = MAX(g_havok_contact_margin, shape->sphere.radius - clearance);

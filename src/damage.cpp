@@ -57,6 +57,9 @@
 #include "object_script_values.h"
 #include "bitstream_vectors.h"
 #include "string_handles.h"
+#if GAME_BUILD
+#include "game_notes.h"
+#endif
 
 #define DAMAGE_OBJECT(index) ((s_damage_object *)OBJECT_DATUM_AT(index))
 
@@ -3049,6 +3052,13 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 		long index = object_index;
 		while (index != NONE)
 		{
+#if GAME_BUILD /* The console writes the 17th past the end of objects. */
+			if (object_count == NUMBEROF(objects))
+			{
+				port_game_note("this level has a chain of more than 16 attached objects: a hit does not reach the outer ones");
+				break;
+			}
+#endif
 			objects[object_count++] = index;
 			index = DAMAGE_OBJECT(index)->parent_object_index;
 		}

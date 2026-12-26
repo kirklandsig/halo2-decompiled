@@ -65,7 +65,11 @@ struct s_havok_grid_sweep_state
 	long precision_bits; /* Each subdivision adds the number of bits in its shift. */
 	float scale;
 	long key_base;
+#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
+	long values[4];
+#else
 	long values[1];
+#endif
 };
 
 struct s_havok_sweep_grid_basis;

@@ -37,7 +37,11 @@ void __cdecl havok_tree_collect_in_sphere(
 struct s_havok_tree_position
 {
 	long offset;
+#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
+	long values[4];
+#else
 	long values[1];
+#endif
 };
 
 HAVOK_GROWABLE_ARRAY(s_havok_tree_leaf_offsets, long);
