@@ -456,7 +456,7 @@ long sound_impulse_tag_time_left(long tag_index)
 	return real_to_long((real)ticks * g_game_time_globals->seconds_per_tick * k_object_script_frames_per_second);
 }
 
-// Replace the active loop for this tag. A detached track makes the entire loop independent
+// Replace the active loop for this tag. A music track makes the entire loop independent
 // of the object. The tag can also ask other detached loops to fade out.
 // @retail 0x18a430
 void __stdcall looping_sound_start_by_tag(long tag_index, long object_index, real scale)
@@ -477,7 +477,7 @@ void __stdcall looping_sound_start_by_tag(long tag_index, long object_index, rea
 		{
 			looping_sound_fade_detached_sources();
 		}
-		detached = looping_sound_has_detached_track(tag_index);
+		detached = looping_sound_has_music_track(tag_index);
 		if (detached)
 		{
 			datum_index = looping_sound_create_timed_source(*tag_index_pointer, *scale_reference);

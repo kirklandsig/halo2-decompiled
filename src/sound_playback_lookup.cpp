@@ -92,7 +92,7 @@ static __forceinline s_sound_platform_playback_settings *sound_lookup_default_pl
 // If so, looping_sound_start_by_tag detaches the whole loop from its object.
 // sounds_after_load can preserve these classes.
 // @retail 0x18d360
-bool looping_sound_has_detached_track(long tag_index)
+bool looping_sound_has_music_track(long tag_index)
 {
 	bool result = false;
 	s_looping_sound_tag *definition = (s_looping_sound_tag *)tag_get_data(tag_index);

@@ -1,6 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
-/* The focused screen controls the main menu's looping music. The menu allows time
-   for silence before the attract movie or a campaign map starts. */
+/* The focused screen controls the main menu's looping music. The menu allows time for silence
+   before a campaign map starts or the attract movie plays, which follows when the menu is left idle. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -28,7 +28,7 @@ extern bool g_attract_mode_music_allowed;
 extern dword g_window_manager_time_ms;
 #endif
 
-/* Without the interface globals, the menu has no music tag and the silence interval is zero. */
+/* Returns the tag index of the menu's looping sound, or NONE without the interface globals. */
 // @retail 0x235b46
 long main_menu_music_tag_index()
 {
@@ -42,6 +42,7 @@ long main_menu_music_tag_index()
 	return result;
 }
 
+/* Returns the silence interval in milliseconds, or zero without the interface globals. */
 // @retail 0x235ca9
 dword main_menu_music_silence_time()
 {
@@ -55,6 +56,7 @@ dword main_menu_music_silence_time()
 	return result;
 }
 
+/* Creates the menu's looping sound if the interface globals name one. */
 // @retail 0x235b5d
 void main_menu_music_start(s_main_menu_music *music)
 {
@@ -66,7 +68,7 @@ void main_menu_music_start(s_main_menu_music *music)
 	}
 }
 
-/* The silence timer starts when the stop is requested. A second stop leaves that time intact. */
+/* Asks the menu's looping sound to stop and starts the silence timer. A second stop leaves that time intact. */
 // @retail 0x235b82
 void main_menu_music_stop(s_main_menu_music *music)
 {
@@ -87,7 +89,8 @@ void main_menu_music_update_playing(s_main_menu_music *music)
 	{
 		dword change_time = g_window_manager_time_ms;
 
-		if (!music->time || (long)(g_window_manager_time_ms - music->time) > k_music_change_milliseconds)
+		if (!music->last_change_time_ms ||
+			(long)(g_window_manager_time_ms - music->last_change_time_ms) > k_music_change_milliseconds)
 		{
 			if (music->wanted == _menu_music_on)
 			{
@@ -98,7 +101,7 @@ void main_menu_music_update_playing(s_main_menu_music *music)
 				main_menu_music_stop(music);
 			}
 			music->applied_request = music->wanted;
-			music->time = change_time;
+			music->last_change_time_ms = change_time;
 		}
 	}
 }
@@ -179,7 +182,8 @@ void main_menu_music_check_screen(s_main_menu_music *music)
 	music->enabled = _menu_music_off;
 }
 
-/* Each frame the attract timer can override the screen's request without changing it. */
+/* Starts or stops the menu music each frame as the focused screen asks. Before the attract movie
+   the idle timer asks for silence instead, which leaves the screen's preference unchanged. */
 // @retail 0x235bdb
 void main_menu_music_update(s_main_menu_music *music)
 {
@@ -194,7 +198,7 @@ void main_menu_music_update(s_main_menu_music *music)
 	main_menu_music_update_playing(music);
 }
 
-/* The campaign waits until the screen disables music and the silence interval expires.
+/* Returns true once the screen has disabled music and the silence interval has passed. The campaign waits for it.
    Stopping the loop for the attract movie alone leaves the screen's music enabled. */
 // @retail 0x235cbf
 bool main_menu_music_silence_done(s_main_menu_music *music)

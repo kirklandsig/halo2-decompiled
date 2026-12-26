@@ -3,8 +3,9 @@
 #ifndef MAIN_RUN_AND_SHUT_DOWN_H
 #define MAIN_RUN_AND_SHUT_DOWN_H
 
-/* Offers the intro to the first loading screen or the menu. Checks for a quit request between frames, then
-   unloads the map and shuts down the subsystems in reverse order. */
+/* Starts the game subsystems and runs frames until a quit request, which is checked between frames. Then unloads
+   the map and shuts down the subsystems in reverse startup order. The first loading screen or the menu can play
+   the opening movie. */
 void __fastcall main_loop_run_until_exit(void);
 
 #endif

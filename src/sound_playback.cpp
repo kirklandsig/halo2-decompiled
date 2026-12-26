@@ -1387,16 +1387,17 @@ struct s_sound_controller_view
 void sound_playback_delete(long sound_index)
 {
 	s_sound_playback *sound = SOUND_PLAYBACK_GET(sound_index);
-	if (sound->controller_index != NONE)
+	if (sound->one_shot_controller_index != NONE)
 	{
 		s_sound_controller_view *controller =
-			(s_sound_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data + (sound->controller_index & 0xffff);
+			(s_sound_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data +
+			(sound->one_shot_controller_index & 0xffff);
 		if (sound->synch_count == NONE && controller->owner_handle != NONE)
 		{
 			controller->synch_count--;
 			controller->synch_playback = false;
 		}
-		looping_sound_controller_release(sound->controller_index);
+		looping_sound_controller_release(sound->one_shot_controller_index);
 	}
 	record_pool_release(g_sound_sources, sound_index);
 }
@@ -2242,13 +2243,14 @@ long sound_playback_new(long tag_index, long listener_index, s_sound_play_state 
 			// A controller waits until all of its sounds are ready to start.
 			if (state->flags & _sound_play_state_has_controller_flag)
 			{
-				sound->controller_index = looping_sound_controller_find_and_reference(state->controller_owner_key);
-				if (sound->controller_index != NONE)
-					looping_sound_controller_from_index(sound->controller_index)->add_unstarted_sounds(1);
+				sound->one_shot_controller_index =
+					looping_sound_controller_find_and_reference(state->controller_owner_key);
+				if (sound->one_shot_controller_index != NONE)
+					looping_sound_controller_from_index(sound->one_shot_controller_index)->add_unstarted_sounds(1);
 			}
 			else
 			{
-				sound->controller_index = NONE;
+				sound->one_shot_controller_index = NONE;
 			}
 			sound->synch_count = NONE;
 			if (state->flags & _sound_play_state_has_source_flag)
@@ -3278,7 +3280,7 @@ void sound_voice_update_one_shot(short voice_index, s_decibels output_gain, s_lo
 	s_sound_permutation const *current_permutation = &g_sound_globals_definition->permutations[pitch_range->first_permutation +
 		sound->permutation_index];
 	settings.speaker_mode = _sound_speakers_from_sends;
-	settings.controller_index = sound->controller_index;
+	settings.controller_index = sound->one_shot_controller_index;
 	settings.pitch = sound_pitch - (real)g_sound_globals_definition->pitch_bounds[pitch_range->bounds_index].natural_pitch;
 
 	// A synchronized group shares the Doppler shift for this listener.
@@ -3286,11 +3288,11 @@ void sound_voice_update_one_shot(short voice_index, s_decibels output_gain, s_lo
 	{
 		s_sound_class_settings *sound_class = sound_class_by_index(definition->sound_class_index);
 		real doppler_pitch;
-		if (sound->controller_index != NONE)
+		if (sound->one_shot_controller_index != NONE)
 		{
 			s_sound_controller_view *controller =
 				(s_sound_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data +
-				(sound->controller_index & 0xffff);
+				(sound->one_shot_controller_index & 0xffff);
 			doppler_pitch = controller->owner_handle != NONE ? ((real *)((byte *)controller +
 				offsetof(s_sound_controller_view, doppler_pitches)))[sound->listener_index] : 0.0f;
 		}
@@ -3311,12 +3313,12 @@ void sound_voice_update_one_shot(short voice_index, s_decibels output_gain, s_lo
 		sound_driver_trigger_impulse(&settings.impulse_parameters);
 		sound_voice_queue_chunk(voice_index, current_permutation, sound->chunk_index);
 		char unstarted_count = NONE;
-		if (sound->controller_index != NONE)
+		if (sound->one_shot_controller_index != NONE)
 		{
 			// Record how many members were waiting when this sound became ready.
 			s_sound_controller_view *synch_controller =
 				(s_sound_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data +
-				(sound->controller_index & 0xffff);
+				(sound->one_shot_controller_index & 0xffff);
 			if (synch_controller->owner_handle != NONE)
 			{
 				unstarted_count = synch_controller->synch_count;

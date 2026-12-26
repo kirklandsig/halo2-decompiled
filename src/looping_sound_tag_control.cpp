@@ -96,7 +96,7 @@ void looping_sound_fade_detached_sources(void)
 			looping_sound->type == _object_looping_sound_detached)
 		{
 			long tag_index = looping_sound->tag_index;
-			if (looping_sound_has_detached_track(tag_index))
+			if (looping_sound_has_music_track(tag_index))
 			{
 				looping_sound_stop_with_mode(tag_index, _looping_sound_stop_timed_fade);
 			}
@@ -131,7 +131,7 @@ real looping_sound_get_fade_duration(void)
 
 	if (tag_index != NONE)
 	{
-		result = ((s_loop_fade_settings *)g_tag_instances[tag_index & 0xffff].bytes)->loop_fade_time;
+		result = ((s_loop_fade_settings *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->loop_fade_time;
 	}
 	return result;
 }

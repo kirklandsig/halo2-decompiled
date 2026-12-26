@@ -602,7 +602,7 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 			{
 				long tag_index = loop->tag_index;
 				// A music or cinematic music track exempts the whole loop from both checks when keeping cinematic music.
-				if (!(looping_sound_has_detached_track(tag_index) && keep_cinematic_music))
+				if (!(looping_sound_has_music_track(tag_index) && keep_cinematic_music))
 				{
 					if ((bool)((loop_flags >> (long)_object_looping_sound_detached_in_cutscene_bit) & 1) ||
 						(((s_looping_sound_tag const *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->flags & _looping_sound_plays_once_flag))

@@ -20,8 +20,8 @@ struct s_main_menu_music
 	long wanted;  /* The attract timer can override the screen request here. */
 	/* The focused screen sets this preference. */
 	long enabled;
-	/* Playback changes use the window manager's clock in milliseconds. */
-	dword time;
+	/* Time of the last change of playback on the window manager's clock. Zero allows an immediate change. */
+	dword last_change_time_ms;
 	/* Index in g_object_looping_sounds, or NONE. A stop request clears it immediately. */
 	long sound_index;
 	/* Silence starts at the system tick count when the menu requests a stop. */
@@ -30,7 +30,7 @@ struct s_main_menu_music
 CHECK_SIZE(s_main_menu_music, 0x18);
 CHECK_OFFSET(s_main_menu_music, sound_index, 0x10);
 
-/* Returns NONE when the interface globals are missing. */
+/* Returns the tag index of the menu's looping sound, or NONE without the interface globals. */
 long main_menu_music_tag_index();
 
 /* Returns the silence interval in milliseconds, or zero without interface globals. */
@@ -42,8 +42,8 @@ void main_menu_music_start(s_main_menu_music *music);
 /* Requests a stop and starts the silence timer. Does nothing if sound_index is NONE. */
 void main_menu_music_stop(s_main_menu_music *music);
 
-/* Applies a change immediately if the last timestamp is zero. Otherwise waits until more than six seconds have
-   passed since the last change. */
+/* Starts or stops the menu loop if the request has changed. Applies a change immediately if the last timestamp
+   is zero. Otherwise waits until more than six seconds have passed since the last change. */
 void main_menu_music_update_playing(s_main_menu_music *music);
 
 /* Disables music when the map is ready or the estimated copy time fits within the silence interval. A longer
@@ -54,7 +54,7 @@ void main_menu_music_check_campaign(s_main_menu_music *music);
    loading checks the map. Other menu screens keep the previous choice. Leaving the menu map turns music off. */
 void main_menu_music_check_screen(s_main_menu_music *music);
 
-/* Applies the attract timer to the current screen request before updating playback. */
+/* Updates the menu music each frame from the focused screen's request, which the attract timer can override. */
 void main_menu_music_update(s_main_menu_music *music);
 
 /* True when the screen has disabled music, sound_index is NONE and more than the required interval

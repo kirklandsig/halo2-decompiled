@@ -1,7 +1,9 @@
 // @flags /O2 /Gr
-/* Requests made during play can stop the current frame's game ticks.
-   The main loop handles them before the next update and tells campaign
-   players when a save or a change of structure BSP starts and finishes. */
+/* Scripts, menus and the game ask the main loop to change or restart the map, switch to another section of
+   it (a structure BSP), go back to a checkpoint or save. A request only sets a flag. main_loop_run_frame in
+   main_loop_frame.cpp carries it out before the next update. Start at main_has_pending_request to see which
+   requests end a frame's game ticks early. Campaign players are told when a save or a switch starts and finishes.
+   The file also plays the opening movie and ends background work before another program is launched. */
 
 #include "base_definitions.h"
 #include "main_globals.h"
@@ -37,7 +39,7 @@ long g_texture_cache_wait_frame_count;
 
 // Tells the tick loop whether to skip the remaining ticks for this frame.
 // Pending game requests and frames reserved for loading textures or geometry stop ticks.
-// A pending core load alone does not stop ticks.
+// A pending core load, which restores the game's memory from a file, does not stop ticks by itself.
 // @retail 0x12be90
 bool main_has_pending_request(void)
 {
@@ -59,7 +61,8 @@ bool main_has_pending_request(void)
 
 __declspec(noinline) void main_perform_level_restart(void);
 
-// A restart stays pending while the game is paused or no game is running.
+// Restarts the current map if a game is running and its clock is inactive or not paused.
+// Otherwise the restart stays pending.
 // @retail 0x12ba90
 void main_perform_level_restart(void)
 {
@@ -132,6 +135,7 @@ void main_finish_background_work(void)
 	async_wait_until_done(&g_saved_game_storage_globals.is_idle, true);
 }
 
+/* The sound of a checkpoint save, which s_hud_globals_definition does not name. */
 struct s_hud_globals_save_view
 {
 	byte unknown00[0x394];

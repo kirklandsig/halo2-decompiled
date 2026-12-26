@@ -16,7 +16,9 @@
 #include "cache_file_slots.h"
 #include "globals.h"
 
-/* Each preference is checked separately, so changing both causes two passes over the six files. */
+/* If the value differs from the saved preference, deletes the cached maps, records the new value and marks the
+   preferences for saving. Each preference is checked separately, so changing both causes two passes over the
+   six files. */
 static inline void preference_update(long *field, long value)
 {
 	if (*field != value)

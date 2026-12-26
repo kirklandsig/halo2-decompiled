@@ -1,10 +1,14 @@
-/* zlib_block_compress and zlib_block_decompress borrow a temporary pool from the texture cache. */
+/* zlib allocates and frees its working memory through these two callbacks. zlib_block_compress and
+   zlib_block_decompress borrow a temporary pool from the texture cache for each run. */
 
 #ifndef LOOP_ALLOCATOR_ZLIB_H
 #define LOOP_ALLOCATOR_ZLIB_H
 
 #include "loop_allocator.h"
 
+/* How long the two functions try to borrow the pool. Each of the first k_zlib_cache_updates failures
+   updates the texture cache, which can free pages, and tries again. Later failures try again only until
+   the timeout, which counts from the first attempt. */
 enum { k_zlib_cache_updates = 90 };
 
 #define k_zlib_borrow_timeout_seconds 1.0f

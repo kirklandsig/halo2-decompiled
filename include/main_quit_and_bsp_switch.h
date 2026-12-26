@@ -3,8 +3,9 @@
 #ifndef MAIN_QUIT_AND_BSP_SWITCH_H
 #define MAIN_QUIT_AND_BSP_SWITCH_H
 
-/* The first local campaign player gets the same message when a BSP switch finishes or is cancelled. Even a
-   failed switch queues the message before recovery tries the main menu. */
+/* Switches to the section of the map (BSP) that was asked for and clears the request. The first local
+   campaign player gets the same message as for a cancelled switch. Even a failed switch queues the message
+   before recovery tries the main menu. */
 void __fastcall main_perform_change_bsp(void);
 
 /* Saves changed profiles. In solo campaign, first tries to restore the last checkpoint and saves the

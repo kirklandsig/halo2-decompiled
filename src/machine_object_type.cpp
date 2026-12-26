@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Machine callbacks turn device power and position into motion for doors and gears.
-   They bind pathfinding sectors, move rigid bodies and update portals for visibility and sound.
+   They bind pathfinding sectors, move rigid bodies and update portals (the openings between parts
+   of the map) for visibility and sound.
    Start at machine_tick. object_play_animation_event handles animation events for objects. */
 
 #include "object_kinds.h"
@@ -339,6 +340,7 @@ PRIVATE inline void machine_set_dynamic_lighting(dword *object_flags)
 	*object_flags |= k_object_dynamic_lighting_flag;
 }
 
+// Sets up a new machine's lighting flags and gives it an empty range of portals. Always succeeds.
 // Every machine uses dynamic lighting. One tag bit enables both static lighting flags.
 // The repeated test matches the original's code.
 // @retail 0x115190
@@ -397,7 +399,8 @@ bool __stdcall machine_tick(long machine_index)
 	bool animated = false;
 	bool keep_awake = false;
 
-	// A phantom can require full force even when the machine has no power.
+	// A phantom is a volume that tracks the objects overlapping it and can push them. The machine's power
+	// scales the force, but a phantom can require full force even when the machine has no power.
 	if (TEST_FIELD_BIT((machine->physical_state_flags >> k_physical_state_phantom_or_replacement_bit) & 1))
 	{
 		// Keep the negated comparison so an unordered power value passes this test.
@@ -642,7 +645,8 @@ bool __stdcall machine_test_cluster_visibility(long machine_index, dword const *
 	return result;
 }
 
-/* Each keyframed body follows the node of its first model body, or the root if that node is NONE.
+/* Moves the machine's keyframed bodies, those that its animation drives instead of forces.
+   Each follows the node of its first model body, or the root if that node is NONE.
    The body reaches the node immediately or in one tick. */
 // @retail 0x115b10
 PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immediately)
@@ -712,8 +716,9 @@ PRIVATE void machine_release_rigid_bodies(long machine_index)
 	}
 }
 
-// A named machine function can report a phantom flag, speed ratio or activity level.
-// The last two arguments are addresses for the result and whether it exceeds zero.
+// Returns true if key names one of the phantom functions and the machine has a physics component.
+// Writes the active flag, speed ratio or activity level as a real from 0 to 1 at value_address and
+// whether it exceeds zero at positive_address. Otherwise returns false and leaves both untouched.
 // @retail 0x11bd60
 bool __stdcall machine_query_function_value(long object_index, long key, long value_address, long positive_address)
 {
@@ -730,8 +735,8 @@ bool __stdcall machine_query_function_value(long object_index, long key, long va
 	return result;
 }
 
-/* The dispatcher visits the base object, device and machine in that order.
-   The callback at offset 0x80 does nothing. */
+/* The machine callbacks occupy the same slots as in s_object_type_definition. The dispatcher visits
+   the base object, device and machine in that order. The last callback does nothing. */
 struct s_machine_type_definition
 {
 	char const *name;
@@ -751,7 +756,7 @@ struct s_machine_type_definition
 	bool (__stdcall *test_cluster_visibility)(long, dword const *, bool *);
 	bool (__stdcall *query_function_value)(long, long, long, long);
 	void *unknown50[12];
-	void (__stdcall *handler80)(dword);
+	void (__stdcall *ignore_argument)(dword);
 	void *type_hierarchy[k_object_type_hierarchy_size];
 	void *next;
 };

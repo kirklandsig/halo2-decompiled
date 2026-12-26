@@ -11,7 +11,8 @@
 #define k_machine_disable_automatic_closing_flag 2
 #define k_machine_one_sided_flag 4
 #define k_machine_one_sided_for_player_flag 8
-// In device_export_function this clears _device_function_locked just as a fully open door does.
+// For a machine with a position group, device_export_function reports _device_function_locked as zero,
+// just as it does for a fully open door.
 #define k_machine_lock_override_flag 0x10
 
 struct s_animation_frame_event;
@@ -19,7 +20,8 @@ struct s_machine_type_definition;
 
 extern s_machine_type_definition g_object_type_machine;
 
-/* Each keyframed body follows the node of its first model body, or the root transform if that node is NONE.
+/* Moves the machine's keyframed bodies, those that its animation drives instead of forces. Each follows the
+   node of its first model body, or the root transform if that node is NONE.
    Snapping clears velocity and sets the pose immediately. Otherwise the body moves into place in one tick.
    Does nothing without a physics component or bound transforms. */
 void __fastcall machine_keyframe_rigid_bodies(long machine_index, bool snap_immediately);
