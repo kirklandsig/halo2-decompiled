@@ -1,17 +1,21 @@
 /* port/longrun/host/stand_in_card.c: the sound test's stand-in for the
-   host's sound library (port/sound/outputs_test_host.h), whose card is
-   taken away when somebody asks for it: a file named by STAND_IN_CARD_ASK
-   with the milliseconds it is gone and, after a space, the speakers it has
-   when it is back (the test library's SOUND_STAND_IN_SPEAKERS). The file is
-   looked for at each write and removed once it is read.
+   host's sound library (port/sound/outputs_test_host.h) with a card that goes
+   when it is asked to. trouble.py builds it as the Linux sound server's
+   library and, with STAND_IN_WAVE, as the wave library of the Windows program.
 
-   "end MS FOLDER" asks for something else: a thread watches the folder of a
-   save, and MS milliseconds after a file that is being written lies in it
-   (port/runtime's name for one) the process is gone at once, with nothing
-   told to anyone, as when the list of tasks ends it. It does so itself, since
-   a program under Wine is not to be ended from outside. Built as the Linux
-   sound server's library, or with STAND_IN_WAVE as the wave library of the
-   Windows program (trouble.py builds both). */
+   The asking is done by a file, whose name is in STAND_IN_CARD_ASK. It is
+   looked for at each write of sound and removed once it is read. It says
+   either of these:
+
+   MS SPEAKERS     the card is gone for so many milliseconds. SPEAKERS, which
+                   may be left out, is what it has when it is back
+                   (SOUND_STAND_IN_SPEAKERS has the form)
+   end MS FOLDER   the program is gone in the middle of a save: so many
+                   milliseconds after a file that is being written lies in
+                   FOLDER the process ends at once, with nothing told to
+                   anyone, as when the list of tasks ends it. It does so
+                   itself, since a program under Wine is not to be ended
+                   from outside */
 #ifdef STAND_IN_WAVE
 #define stand_in_write card_write
 #include "../../sound/outputs_test_wave.c"
@@ -35,7 +39,10 @@ CALL(int) TerminateProcess(void *process, unsigned status);
 #include <signal.h>
 #include <unistd.h>
 #endif
-#define BEING_WRITTEN ".port-new-"
+
+/* ---- the end in the middle of a save ---- */
+
+#define BEING_WRITTEN ".port-new-" /* in the name of a save's file until it is whole (port/runtime/save_files.h) */
 
 static unsigned long end_after_ms;
 static char end_folder[600];
@@ -46,6 +53,8 @@ static char end_folder[600];
 static char left_there[LEFT_MOST][300];
 static int left_count;
 
+/* whether a name is a file being written that was not left there; keep: from
+   now on it counts as left */
 static int is_new(const char *name, int keep)
 {
 	int i;
@@ -65,15 +74,16 @@ static int being_written(int keep)
 {
 	int found = 0;
 #ifdef STAND_IN_WAVE
+	enum { NAME_AT = 44 };  /* in the system's record of a file, which has 320 bytes */
 	char pattern[640];
-	unsigned long data[96]; /* (the system's record of a file: 320 bytes, the name at 44) */
+	unsigned long data[96];
 	void *search;
 	snprintf(pattern, sizeof(pattern), "%s\\*", end_folder);
 	search = FindFirstFileA(pattern, data);
 	if (search == (void *)-1)
 		return 0;
 	do
-		found |= is_new((const char *)data + 44, keep);
+		found |= is_new((const char *)data + NAME_AT, keep);
 	while (FindNextFileA(search, data));
 	FindClose(search);
 #else
@@ -104,6 +114,8 @@ static void *end_in_a_save(void *unused)
 	return NULL;
 }
 
+/* ---- the file that asks ---- */
+
 static void look_for_the_ask(void)
 {
 	const char *ask = getenv("STAND_IN_CARD_ASK");
@@ -118,6 +130,7 @@ static void look_for_the_ask(void)
 	while (length && (text[length - 1] == '\n' || text[length - 1] == '\r' || text[length - 1] == ' '))
 		length--;
 	text[length] = 0;
+
 	if (strncmp(text, "end ", 4) == 0)
 	{
 		pthread_t thread;
@@ -129,6 +142,9 @@ static void look_for_the_ask(void)
 			pthread_detach(thread);
 		return;
 	}
+
+	/* the card is gone from this write on, as with the test library's
+	   SOUND_STAND_IN_LOSE; one that went before is back */
 	lose_ms = strtoul(text, &speakers, 10);
 	if (speakers == text)
 		return;
@@ -148,6 +164,8 @@ static void look_for_the_ask(void)
 #endif
 	}
 }
+
+/* ---- the library's write, which looks for it first ---- */
 
 #ifdef STAND_IN_WAVE
 unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, unsigned size)

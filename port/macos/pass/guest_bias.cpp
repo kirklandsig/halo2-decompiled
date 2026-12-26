@@ -1,4 +1,4 @@
-/* port/macos/guest_bias.cpp: the game's 4-byte addresses on a system that keeps the low 4 GB closed.
+/* port/macos/pass/guest_bias.cpp: the game's 4-byte addresses on a system that keeps the low 4 GB closed.
  *
  * An LLVM pass plugin for the arm64-32 build (port/compat/not_x86/arm64.py), run after the optimiser. The game keeps
  * computing and storing addresses in 4 bytes. Only where memory is reached, a load, a store, an atomic or a call
@@ -24,6 +24,7 @@ struct GuestBiasPass : PassInfoMixin<GuestBiasPass> {
         report_fatal_error("guest-bias: an access that cannot be moved into the window");
     }
 
+    /* the address in the window that a pointer of the game's stands for */
     static Value *move(IRBuilder<NoFolder> &b, Value *pointer) {
         /* In assembly, so that the code writer learns nothing about the result. It takes a game address's upper half
            to be zero; but an address made by code that runs inside the window (adrp, the stack) has the base in it
@@ -35,6 +36,7 @@ struct GuestBiasPass : PassInfoMixin<GuestBiasPass> {
         return b.CreateIntToPtr(moved, b.getPtrTy(272));
     }
 
+    /* moves the address that an access reaches memory by */
     static void operand(Instruction &at, unsigned index) {
         Value *pointer = at.getOperand(index);
         if (pointer->getType()->getPointerAddressSpace() != 0)

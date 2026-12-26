@@ -7,5 +7,7 @@
 void *window_pages(size_t size, uint32_t fixed);
 /* gives back what window_pages returned at this address; 0 when nothing starts there */
 int window_release(void *address);
+/* a block of the heap, on a 16-byte boundary, cleared with zero set; NULL when there is no room */
 void *window_alloc(size_t size, int zero);
+/* block: as a host pointer or as the game has it, in 4 bytes; NULL is nothing */
 void window_free(void *block);

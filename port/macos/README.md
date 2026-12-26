@@ -14,7 +14,7 @@ at the base and runs ten checks. It needs Homebrew's `llvm@22` and `lld@22`, and
 | --- | --- |
 | `pass/guest_bias.cpp`, `pass/guest_bias.h` | the LLVM pass, and the base (a folder down, so that the PC link does not take them as its own) |
 | `memory.s` | the image's `memcpy`, `memmove`, `memset` and `memcmp` |
-| `test/` | the small image, its loader and the script that runs them |
+| `test/` | the small image, its loader and the script that runs them; the gamepads' test (below); and `on_linux_test.py`, which tests the plain C of `app/` and `host/` on Linux |
 
 ## Gamepads
 

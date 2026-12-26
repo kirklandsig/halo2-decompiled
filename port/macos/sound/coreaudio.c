@@ -1,8 +1,9 @@
-/* The macOS output: an Audio Queue on the default output device. The queue
-   and its writer thread are host_output.c's. Both frameworks are loaded at
-   run time, as the other outputs' libraries are;
-   HALO2_PORT_SOUND_COREAUDIO_LIBRARY names one library with the same calls
-   (coreaudio_stand_in.c). */
+/* port/macos/sound/coreaudio.c: the macOS output, an Audio Queue on the
+   default output device. What waits to be played, and the thread that hands
+   it on and makes every call here but done(), are port/sound/host_output.c's.
+   Both frameworks are loaded at run time, as the other outputs' libraries
+   are; HALO2_PORT_SOUND_COREAUDIO_LIBRARY names one library with the same
+   calls (coreaudio_stand_in.c). */
 #include "coreaudio.h"
 #include <AudioToolbox/AudioToolbox.h>
 #include <CoreAudio/CoreAudio.h>
@@ -32,6 +33,7 @@ static struct {
     __typeof__(&AudioObjectGetPropertyDataSize) size;
 } calls;
 
+/* 1 when every call is there; tried once */
 static int load(void)
 {
     static const struct { void *call; const char *name; int core; } names[] = {
@@ -42,7 +44,7 @@ static int load(void)
         {&calls.dispose, "AudioQueueDispose", 0}, {&calls.get, "AudioObjectGetPropertyData", 1},
         {&calls.size, "AudioObjectGetPropertyDataSize", 1},
     };
-    static int loaded; /* all calls are made on the queue's thread */
+    static int loaded; /* -1: it failed */
     if (loaded)
         return loaded > 0;
     const char *path = getenv("HALO2_PORT_SOUND_COREAUDIO_LIBRARY");
@@ -156,7 +158,9 @@ static AudioQueueBufferRef blocks[block_count];
 static unsigned frames_in[block_count]; /* 0: ours; else handed over, not played */
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t returned = PTHREAD_COND_INITIALIZER;
-static unsigned next, width, latency;
+static unsigned next; /* the block that is filled next */
+static unsigned width; /* channels */
+static unsigned latency; /* the device's own, in frames */
 static int running; /* playing, not paused */
 
 /* On the Audio Queue's own thread. */
@@ -198,6 +202,7 @@ static int take_back(unsigned index)
     return ours;
 }
 
+/* Ends the queue at once, with what it has not played. */
 static void let_go(void)
 {
     if (!queue)
@@ -254,6 +259,7 @@ int sound_coreaudio_open(void)
     return 1;
 }
 
+/* The calls that host_output.h describes. */
 static int play(const int16_t *samples, unsigned frames)
 {
     if (!queue || !take_back(next))

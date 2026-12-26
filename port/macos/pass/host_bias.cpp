@@ -12,14 +12,18 @@
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Plugins/PassPlugin.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/Transforms/Utils/ModuleUtils.h"
+#include <algorithm>
 #include <fstream>
 #include <map>
-#include "llvm/Transforms/Utils/ModuleUtils.h"
 #include "guest_bias.h"
 
 using namespace llvm;
 
 namespace {
+/* an argument below this is no address: a small number that stands for something, such as a signal's action */
+const uint64_t least_address = 0x10000;
+
 struct HostBiasPass : PassInfoMixin<HostBiasPass> {
     /* The address a memory access is to use in place of pointer. The test is made once, on the pointer the access's
        address is counted from, right where that comes to be, and the counting is done again from the result: a
@@ -29,6 +33,7 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
         Function &f;
         DenseMap<Value *, Value *> done{};
 
+        /* pointer, with the base added when it is the game's: from least up to 4 GB */
         Value *test(IRBuilder<NoFolder> &b, Value *pointer, uint64_t least) {
             Value *value = b.CreatePtrToInt(pointer, b.getInt64Ty());
             Value *low = b.CreateICmpULT(b.CreateSub(value, b.getInt64(least)), b.getInt64(0x100000000ULL - least));
@@ -78,6 +83,7 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
         }
     };
 
+    /* moves the address that an access reaches memory by */
     static void access(Moved &moved, Use &use) {
         Value *pointer = use.get();
         if (!pointer->getType()->isPointerTy() || pointer->getType()->getPointerAddressSpace() != 0)
@@ -85,7 +91,7 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
         use.set(moved.of(pointer));
     }
 
-    /* least: below it a value is no address (null, and for arguments small handles) */
+    /* moves an address that is handed to code this pass does not see, or called; what is below least stays */
     static void operand(Instruction &at, Use &use, uint64_t least) {
         Value *pointer = use.get();
         if (!pointer->getType()->isPointerTy() || pointer->getType()->getPointerAddressSpace() != 0)
@@ -249,14 +255,14 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
                     if (!direct) {
                         call->removeRetAttr(Attribute::ZExt);
                         call->removeRetAttr(Attribute::SExt);
-                        operand(at, call->getCalledOperandUse(), 0x10000);
+                        operand(at, call->getCalledOperandUse(), least_address);
                     }
                     /* a system function, or one reached through a pointer, does not pass through this pass. A library's
                        handle is no address: the system mixes two into it, and its upper half may well be zero */
                     bool handle = direct && (direct->getName() == "dlsym" || direct->getName() == "dlclose");
                     if (!direct || (direct->isDeclaration() && !direct->getName().starts_with("port_")))
                         for (unsigned i = handle ? 1 : 0; i < call->arg_size(); ++i)
-                            operand(at, call->getArgOperandUse(i), 0x10000);
+                            operand(at, call->getArgOperandUse(i), least_address);
                 }
             }
         }

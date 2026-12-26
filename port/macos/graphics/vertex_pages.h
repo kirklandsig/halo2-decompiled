@@ -1,4 +1,5 @@
-/* Apple's pages for the ARM64 vertex programs. Included by graphics_program_code.c. */
+/* port/macos/graphics/vertex_pages.h: the pages for the ARM64 vertex programs on a Mac. Included by
+   port/graphics/graphics_program_code.c, which has port/runtime/host_memory.h's calls elsewhere. */
 #include <libkern/OSCacheControl.h>
 #include <sys/mman.h>
 #include <unistd.h>

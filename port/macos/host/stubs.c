@@ -1,5 +1,6 @@
-/* port/macos/host/stubs.c: what the port's C files ask of files that do not build for the Mac yet (player.c's messages
-   to a player, the fault reports' stacks). Messages go to the terminal. */
+/* port/macos/host/stubs.c: what the port's C files ask of the runtime's files that do not build for the Mac yet
+   (player.c, memory.c, sse_fixup.c), as little as the game needs. What is for the player goes to the terminal, or to the
+   application's log. */
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,35 +8,17 @@
 #include <time.h>
 #include <unistd.h>
 
-int port_host_fault_stack(void) { return 0; }
+/* ---- words to the player, and the log (player.c) ---- */
+
 void port_host_player_say(const char *prefix, const char *text) { fprintf(stderr, "%s%s\n", prefix, text); }
 void port_host_player_note(const char *prefix, const char *text) { fprintf(stderr, "%s%s\n", prefix, text); }
 void port_player_say_end(const char *prefix, const char *text) { fprintf(stderr, "%s%s\n", prefix, text); }
 void port_player_settings(void) {}
 void port_player_keep(void) {}
 const char *port_settings_place(void) { return 0; }
-/* msvc_runtime.c writes through glibc's other name */
-long port_mac_write(int file, const void *bytes, unsigned long size) __asm__("__write");
-long port_mac_write(int file, const void *bytes, unsigned long size) { return write(file, bytes, size); }
+/* whether the log is the port's own file, which log_limit.c may then cut: here it is the shell's, and stays whole */
+int port_log_own(void) { return 0; }
 
-/* port/runtime/memory.c's part for the drawing code. The second view is there from the start (window.c), and nothing
-   watches writes to memory yet. */
-int port_host_map_twin(void *first, void *second, unsigned long length)
-{
-    (void)first, (void)second, (void)length;
-    return 0;
-}
-int port_host_unmap_twin(void *first, void *second, unsigned long length)
-{
-    (void)first, (void)second, (void)length;
-    return 0;
-}
-/* the window's close button (and whatever else ends the game from outside) */
-void port_host_interrupt(void)
-{
-    fflush(NULL);
-    _exit(0);
-}
 /* HALO2_PORT_WINDOW_NEEDED=1 (the application bundle): a game that nobody can see ends here, with status 4 */
 void port_host_player_no_window(const char *why)
 {
@@ -46,11 +29,49 @@ void port_host_player_no_window(const char *why)
         _exit(4);
     }
 }
+
+/* ---- the end, and faults (sse_fixup.c) ---- */
+
+void port_files_finish(void); /* port/runtime/files.c: waits until a save being written is whole, three seconds at most */
+
+/* the window's close button (and whatever else ends the game from outside) */
+void port_host_interrupt(void)
+{
+    port_files_finish(); /* _exit runs no exit-time function */
+    fflush(NULL);
+    _exit(0);
+}
+
+/* a thread's own stack for the report of a fault: 0, it has none */
+int port_host_fault_stack(void) { return 0; }
+
+/* ---- memory (memory.c) ---- */
+
+/* the drawing code's second view of the console's memory is there from the start (window.c) */
+int port_host_map_twin(void *first, void *second, unsigned long length)
+{
+    (void)first, (void)second, (void)length;
+    return 0;
+}
+int port_host_unmap_twin(void *first, void *second, unsigned long length)
+{
+    (void)first, (void)second, (void)length;
+    return 0;
+}
+
 /* the image's page allocator needs one lock */
 static pthread_mutex_t pages = PTHREAD_MUTEX_INITIALIZER;
 void port_pages_lock(void) { pthread_mutex_lock(&pages); }
 void port_pages_unlock(void) { pthread_mutex_unlock(&pages); }
+
+/* ---- the rest ---- */
+
+/* online_host.h's clock */
 unsigned port_net_milliseconds(void) { return (unsigned)(clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1000000); }
+
+/* msvc_runtime.c writes through glibc's other name */
+long port_mac_write(int file, const void *bytes, unsigned long size) __asm__("__write");
+long port_mac_write(int file, const void *bytes, unsigned long size) { return write(file, bytes, size); }
 
 /* The game's compressor is not written yet (src/stubs/compression.cpp): the same answer as there, an error, which its
    callers take (a co-op player joining, an upload). Without these a call stops the run. */
@@ -58,7 +79,3 @@ long port_no_deflate_initialize(void) __asm__("?zlib_deflate_stream_initialize@@
 long port_no_deflate_initialize(void) { return -2; }
 long port_no_deflate_compress(void) __asm__("?zlib_deflate_stream_compress@@YAJPAUs_deflate_stream@@J@Z");
 long port_no_deflate_compress(void) { return -2; }
-
-/* player.c (not built here) says whether the log is the port's own file, which log_limit.c may then cut: on the Mac
-   it is the shell's redirection, left whole */
-int port_log_own(void) { return 0; }

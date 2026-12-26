@@ -1,18 +1,19 @@
-/* A stand-in for the AudioToolbox and CoreAudio calls coreaudio.c makes, for
-   build.py: a thread plays the queued buffers at their own pace and writes
-   them to CA_STAND_IN_RECORD. Nothing is heard.
+/* port/macos/sound/coreaudio_stand_in.c: a stand-in for the AudioToolbox and
+   CoreAudio calls that coreaudio.c makes, for build.py. A thread plays the
+   queued buffers at the pace of a device, by the clock; nothing is heard. It
+   says when it is paused, which coreaudio.c does when the device ran dry.
+     CA_STAND_IN_RECORD=FILE  what was played is added to that file
      CA_STAND_IN_DIE_AFTER=N  the first queue returns no buffer after N
      CA_STAND_IN_ABSENT=N     no default device for the first N questions
      CA_STAND_IN_SPEAKERS=6   the default device is a 5.1 one
-     CA_STAND_IN_NEED_LAYOUT  a six-channel queue must have its layout set
-   It keeps the device's pace by the clock, and says when it is paused (coreaudio.c does that when it ran dry). */
+     CA_STAND_IN_NEED_LAYOUT  a six-channel queue must have its layout set */
 #include <AudioToolbox/AudioToolbox.h>
 #include <CoreAudio/CoreAudio.h>
 #include <pthread.h>
 #include <stdio.h>
-#include <time.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 enum { most = 16 };

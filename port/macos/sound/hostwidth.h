@@ -1,6 +1,6 @@
-/* TEST ONLY (build.py): the game's stored pointers at the host's own width, so
-   the port's C fixtures, which have no game image, run on a Mac. The shipping
-   build never includes this. */
+/* port/macos/sound/hostwidth.h: FOR TESTS ONLY (build.py). The game's stored
+   pointers at the host's own width, so that the sound's test programs, which
+   have no game image, run on a Mac. The game's build never includes this. */
 #define PORT_MACOS_HOSTWIDTH
 #define PORT_ADDRESS(type) type
 #define PORT_STORE(pointer) (pointer)

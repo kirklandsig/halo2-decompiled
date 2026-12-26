@@ -1,4 +1,4 @@
-/* The macOS output's calls, as host_output.h has the other outputs'. */
+/* port/macos/sound/coreaudio.h: the macOS output's calls, as host_output.h has the other outputs'. */
 #ifndef PORT_MACOS_SOUND_COREAUDIO_H
 #define PORT_MACOS_SOUND_COREAUDIO_H
 #include "../../sound/host_output.h"

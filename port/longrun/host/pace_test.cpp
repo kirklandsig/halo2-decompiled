@@ -3,7 +3,8 @@
    that take 0 to 60 ms at the game's pace of two blanks a frame, a late one
    shown at once. A hand-over that never comes back ends the program by its
    alarm. With an argument the program stops itself instead, as a PC's sleep
-   stops the game, and says how many blanks come at once when it goes on. */
+   stops the game, and says how many blanks come at once when it goes on.
+   LONGRUN_SEED, for a run by hand, gives the frames other lengths. */
 #include "test.h"
 
 extern "C" int __cdecl usleep(unsigned);
@@ -21,7 +22,8 @@ static void __cdecl blank(D3DVBLANKDATA *)
 
 int main(int count, char **)
 {
-	enum { STOP = 19 };
+	enum { STOP = 19 };                /* the signal that stops a program (SIGSTOP) */
+	enum { LONGEST = 4 };              /* blanks: twice the pace */
 	D3DPRESENT_PARAMETERS parameters;
 	void *device = NULL;
 	memset(&parameters, 0, sizeof(parameters));
@@ -36,6 +38,7 @@ int main(int count, char **)
 	if (!device)
 		return 1;
 	D3DDevice_SetVerticalBlankCallback(blank);
+	/* stopped after 0.3 s; test.py lets it go on */
 	if (count > 1)
 	{
 		usleep(300000);
@@ -45,6 +48,7 @@ int main(int count, char **)
 		printf("blanks in the 0.2 s after the stop: %ld\n", blanks - before);
 		return 0;
 	}
+	/* sixty frames, the longest hand-over in blanks */
 	char const *text = getenv("LONGRUN_SEED");
 	unsigned seed = text ? (unsigned)atoi(text) : 1;
 	long longest = 0;
@@ -59,5 +63,5 @@ int main(int count, char **)
 			longest = blanks - before;
 	}
 	printf("60 frames, longest hand-over %ld blanks\n", longest);
-	return longest > 4;
+	return longest > LONGEST;
 }

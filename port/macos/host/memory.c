@@ -1,6 +1,6 @@
-/* port/macos/host/memory.c: the console's memory calls on the window, in port/runtime/memory.c's place (which is tied to
-   Linux). The rules are that file's: VirtualAlloc's memory lies below 0x80000000, XPhysicalAlloc's block for physical
-   address a lies at 0x80000000 | a. */
+/* port/macos/host/memory.c: the console's memory calls on the window (window.c), in the place of port/runtime/memory.c,
+   which does not build here. The rules are that file's: VirtualAlloc's memory lies below 0x80000000, XPhysicalAlloc's
+   block for the physical address a lies at 0x80000000 | a. */
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9,6 +9,10 @@
 #include "window.h"
 
 typedef uint32_t DWORD;
+#define PHYSICAL 0x80000000u
+#define ZEROED_BIT 30 /* of XMemAlloc's attributes */
+
+/* ---- pages ---- */
 
 void *host_VirtualAlloc(void *address, DWORD size, DWORD type, DWORD protection)
 {
@@ -23,11 +27,12 @@ int host_VirtualFree(void *address, DWORD size, DWORD type)
 void *host_XPhysicalAlloc(DWORD size, DWORD lowest, DWORD alignment, DWORD protection)
 {
     (void)alignment, (void)protection;
-    void *block = window_pages(size, 0x80000000u | lowest);
+    void *block = window_pages(size, PHYSICAL | lowest);
     printf("XPhysicalAlloc(%#x at %#x) -> %p\n", size, lowest, block);
     return block;
 }
 void host_MmFreeContiguousMemory(void *address) { window_release(address); }
+
 /* The pages' protection stays as it is, but the graphics backend must still hear that the memory has a new user
    (port/runtime/host_memory.h): it keeps its own copies of textures, and the game's texture cache calls this when it
    puts another picture where one was. */
@@ -42,15 +47,19 @@ void host_XPhysicalProtect(void *address, DWORD size, DWORD protection)
     if (call && size)
         call((void *)(GUEST_BIAS | start), end - start, protection);
 }
-/* the game reads the free physical memory alone (+0xc): what a console of 64 MB has to spare */
+
+/* of the eight words the game reads the free physical memory alone: 32 MB, what a console of 64 MB has to spare */
 void host_GlobalMemoryStatus(DWORD *status)
 {
     DWORD *to = (DWORD *)(GUEST_BIAS | (uint32_t)(uintptr_t)status);
     for (int i = 0; i < 8; ++i)
         to[i] = 0;
-    to[0] = 32;
-    to[2] = 0x4000000;
-    to[3] = 0x2000000;
+    to[0] = 32;        /* the record's own size */
+    to[2] = 0x4000000; /* the physical memory */
+    to[3] = 0x2000000; /* what is free of it */
 }
-void *host_XMemAllocDefault(DWORD size, DWORD attributes) { return window_alloc(size, attributes >> 30 & 1); }
+
+/* ---- the default heap ---- */
+
+void *host_XMemAllocDefault(DWORD size, DWORD attributes) { return window_alloc(size, attributes >> ZEROED_BIT & 1); }
 void host_XMemFreeDefault(void *block, DWORD attributes) { (void)attributes, window_free(block); }

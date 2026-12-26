@@ -39,9 +39,13 @@ def clock(folder):
     first = p.stdout.readline().split()
     (folder / "clock.new").write_text("%d\n" % CLOCK_NIGHT)
     os.replace(folder / "clock.new", ask)
-    rest = p.communicate("\n", timeout=30)[0].split()
-    waits = [float(w) for w in first[:2] + rest[1:]]
-    return check(len(waits) == 4 and all(0.1 <= w < 2 for w in waits) and abs(float(rest[0]) - CLOCK_NIGHT) < 20,
+    try:
+        rest = p.communicate("\n", timeout=30)[0].split()
+    except subprocess.TimeoutExpired:       # a wait that ends in the night to come
+        p.kill()
+        rest = p.communicate()[0].split()
+    waits = [float(w) for w in first[:3] + rest[1:]]
+    return check(len(waits) == 6 and all(0.1 <= w < 2 for w in waits) and abs(float(rest[0]) - CLOCK_NIGHT) < 20,
                  "a night on the steady clock, and waits as long as before", "%s %s" % (first, rest))
 
 

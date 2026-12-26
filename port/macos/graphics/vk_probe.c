@@ -1,7 +1,9 @@
-/* port/macos/graphics/vk_probe.c: what graphics_vulkan.c asks of a Vulkan
-   device, asked of MoltenVK. Offscreen: no surface, no window.
-   argv[1]: the library to open; argv[2] "portability": ask the loader for
-   portability drivers. */
+/* port/macos/graphics/vk_probe.c: prints what a Vulkan library's first device
+   has of the things that graphics_vulkan.c needs (build.py asks MoltenVK). No
+   surface, no window.
+     vk_probe LIBRARY [portability]
+   portability: a loader in the place of MoltenVK itself is asked for its
+   portability drivers too, which it otherwise keeps back. */
 #include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,8 +11,9 @@
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>
 
-/* VK_KHR_portability_subset's feature structure, which the headers installed
-   (1.4.370) no longer declare: its members in the specification's order */
+/* VK_KHR_portability_subset's features, whose record and number the usual
+   headers leave out: its members in the specification's order */
+#define SUBSET_FEATURES 1000163000
 typedef struct
 {
 	int sType;
@@ -25,11 +28,23 @@ int main(int argc, char **argv)
 {
 	void *lib = dlopen(argv[1], RTLD_NOW);
 	int portability = argc > 2;
-	if (!lib) { printf("no library %s\n", argv[1]); return 1; }
+	if (!lib)
+	{
+		printf("no library %s\n", argv[1]);
+		return 1;
+	}
 #define F(n) PFN_##n n = (PFN_##n)dlsym(lib, #n)
-	F(vkCreateInstance); F(vkEnumerateInstanceVersion); F(vkEnumeratePhysicalDevices); F(vkGetPhysicalDeviceProperties2);
-	F(vkGetPhysicalDeviceFeatures2); F(vkEnumerateDeviceExtensionProperties); F(vkGetPhysicalDeviceFormatProperties);
-	F(vkGetPhysicalDeviceQueueFamilyProperties); F(vkGetPhysicalDeviceMemoryProperties);
+	F(vkCreateInstance);
+	F(vkEnumerateInstanceVersion);
+	F(vkEnumeratePhysicalDevices);
+	F(vkGetPhysicalDeviceProperties2);
+	F(vkGetPhysicalDeviceFeatures2);
+	F(vkEnumerateDeviceExtensionProperties);
+	F(vkGetPhysicalDeviceFormatProperties);
+	F(vkGetPhysicalDeviceQueueFamilyProperties);
+	F(vkGetPhysicalDeviceMemoryProperties);
+
+	/* the instance, asked for as the backend does */
 	uint32_t version = 0, count = 8, i;
 	vkEnumerateInstanceVersion(&version);
 	const char *want[] = { "VK_KHR_portability_enumeration", "VK_KHR_get_physical_device_properties2" };
@@ -43,10 +58,17 @@ int main(int argc, char **argv)
 	VkResult made = vkCreateInstance(&info, 0, &instance);
 	printf("instance version %u.%u; vkCreateInstance as main asks%s: %d\n", VK_API_VERSION_MAJOR(version),
 		VK_API_VERSION_MINOR(version), portability ? ", plus portability enumeration" : "", made);
-	if (made) return 0;
+	if (made)
+		return 0;
+
+	/* the first device: its properties, and its features with those of two extensions */
 	VkPhysicalDevice devices[8];
 	vkEnumeratePhysicalDevices(instance, &count, devices);
-	if (!count) { printf("no device\n"); return 0; }
+	if (!count)
+	{
+		printf("no device\n");
+		return 0;
+	}
 	VkPhysicalDevice d = devices[0];
 	VkPhysicalDeviceSubgroupProperties sub = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES };
 	VkPhysicalDeviceProperties2 p = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &sub };
@@ -54,13 +76,21 @@ int main(int argc, char **argv)
 	VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT order = {
 		VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_FEATURES_EXT };
 	VkPhysicalDeviceFeatures2 f = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &order };
-	PortSubset ps = { 1000163000 };
+	PortSubset ps = { SUBSET_FEATURES };
 	order.pNext = &ps;
 	vkGetPhysicalDeviceFeatures2(d, &f);
 #define P(n) printf("portability subset " #n " %u\n", ps.n)
-	P(constantAlphaColorBlendFactors); P(events); P(imageViewFormatReinterpretation); P(imageViewFormatSwizzle);
-	P(separateStencilMaskRef); P(shaderSampleRateInterpolationFunctions); P(mutableComparisonSamplers);
-	P(pointPolygons); P(samplerMipLodBias); P(triangleFans); P(vertexAttributeAccessBeyondStride);
+	P(constantAlphaColorBlendFactors);
+	P(events);
+	P(imageViewFormatReinterpretation);
+	P(imageViewFormatSwizzle);
+	P(separateStencilMaskRef);
+	P(shaderSampleRateInterpolationFunctions);
+	P(mutableComparisonSamplers);
+	P(pointPolygons);
+	P(samplerMipLodBias);
+	P(triangleFans);
+	P(vertexAttributeAccessBeyondStride);
 	printf("independentBlend %u depthClamp %u\n", f.features.independentBlend, f.features.depthClamp);
 	VkPhysicalDeviceLimits *l = &p.properties.limits;
 	printf("device %s, api %u.%u\n", p.properties.deviceName, VK_API_VERSION_MAJOR(p.properties.apiVersion),
@@ -75,6 +105,8 @@ int main(int argc, char **argv)
 	printf("nonCoherentAtomSize %llu  storage buffer range %u\n", (unsigned long long)l->nonCoherentAtomSize,
 		l->maxStorageBufferRange);
 	printf("subgroup size %u stages 0x%x operations 0x%x\n", sub.subgroupSize, sub.supportedStages, sub.supportedOperations);
+
+	/* its extensions: how many, and whether the two are among them */
 	uint32_t n = 0;
 	vkEnumerateDeviceExtensionProperties(d, 0, &n, 0);
 	VkExtensionProperties *e = calloc(n, sizeof(*e));
@@ -87,6 +119,8 @@ int main(int argc, char **argv)
 	}
 	printf("%u device extensions; VK_EXT_rasterization_order_attachment_access %d; VK_KHR_portability_subset %d\n", n,
 		has_order, has_subset);
+
+	/* what it does with the formats of the textures and the frame buffers */
 	const struct { const char *name; VkFormat format; } formats[] = {
 		{ "D24_UNORM_S8_UINT", VK_FORMAT_D24_UNORM_S8_UINT }, { "D32_SFLOAT_S8_UINT", VK_FORMAT_D32_SFLOAT_S8_UINT },
 		{ "B8G8R8A8_UNORM", VK_FORMAT_B8G8R8A8_UNORM }, { "R8G8B8A8_UNORM", VK_FORMAT_R8G8B8A8_UNORM },
@@ -102,10 +136,13 @@ int main(int argc, char **argv)
 			!!(o & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT), !!(o & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT),
 			!!(o & VK_FORMAT_FEATURE_TRANSFER_SRC_BIT), !!(o & VK_FORMAT_FEATURE_TRANSFER_DST_BIT));
 	}
+
+	/* its queues and its kinds of memory */
 	VkQueueFamilyProperties q[16];
 	n = 16;
 	vkGetPhysicalDeviceQueueFamilyProperties(d, &n, q);
-	printf("queue families %u; family 0 graphics %d compute %d\n", n, !!(q[0].queueFlags & 1), !!(q[0].queueFlags & 2));
+	printf("queue families %u; family 0 graphics %d compute %d\n", n, !!(q[0].queueFlags & VK_QUEUE_GRAPHICS_BIT),
+		!!(q[0].queueFlags & VK_QUEUE_COMPUTE_BIT));
 	VkPhysicalDeviceMemoryProperties m;
 	vkGetPhysicalDeviceMemoryProperties(d, &m);
 	for (i = 0; i < m.memoryTypeCount; i++)

@@ -1,5 +1,6 @@
-/* port/macos/host/window.c: the window's pages and its heap. The loader has reserved all 4 GB with no access; taking
-   pages gives them access, giving them back maps them with none again. */
+/* port/macos/host/window.c: the window, the 4 GB of a Mac process that the game's 4-byte addresses stand for
+   (pass/guest_bias.h). All of it is reserved with no access before the program's own start-up code runs. Pages get access
+   when they are taken and lose it when they are given back; the heap takes its blocks out of such pages. */
 #include <crt_externs.h>
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
@@ -18,8 +19,9 @@
 #include "window.h"
 
 #define PAGE 0x4000ULL
-/* from 0: the program's second mapping (mirror); at 0x1f000000 the shared variables; at 0x20000000 the image; then the
-   pages handed out, the stacks and the console's physical memory */
+/* What lies where: from 0 the program's second mapping (mirror); at 0x1f000000 the shared variables (pass/shared.h); at
+   0x20000000 the image (link_game.py); from FIRST to END the pages handed out; at 0x70000000 the stack of the first thread
+   (loader/loader.c); then the console's physical memory */
 #define FIRST 0x30000000u
 #define END 0x70000000u
 /* the console's physical memory, all there from the start, and the second view the video code writes through */
@@ -45,6 +47,7 @@ static void again(uint64_t to, uint64_t from, uint64_t size)
         stop("cannot map memory a second time");
 }
 
+/* starts the program again, for another place of the system's choice; after 16 such starts it gives up */
 static void another_place(void)
 {
     const char *tries = getenv("HALO2_MAC_TRIES");
@@ -71,17 +74,13 @@ static void mirror(void)
             continue;
         uint64_t from = segment->vmaddr + slide;
         uint32_t low = (uint32_t)from;
-        /* the system picks the program's place anew each time: once in a while it is too low or too high */
+        /* the system picks the program's place anew each time: once in a while it is too high, or in the first megabyte,
+           where a null pointer of the game's would no longer be caught */
         if (low < 0x100000u || low + segment->vmsize > SHARED_AT)
             another_place();
         again(GUEST_BIAS | low, from, segment->vmsize);
     }
 }
-
-struct run { uint32_t at, size; };
-static struct run runs[4096]; /* what is taken, unordered */
-static int run_count;
-static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
 /* before the port's own start-up code, which already takes blocks */
 static void reserve(void)
@@ -104,6 +103,15 @@ static pthread_once_t reserved = PTHREAD_ONCE_INIT;
 void port_mac_window_ready(void) { pthread_once(&reserved, reserve); }
 __attribute__((constructor)) static void reserve_at_start(void) { port_mac_window_ready(); }
 
+/* ---- pages ---- */
+
+#define RUNS_MOST 4096
+struct run { uint32_t at, size; };
+static struct run runs[RUNS_MOST]; /* what is taken, unordered */
+static int run_count;
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+
+/* one more than the number of a run that a range meets, 0 for none */
 static int taken(uint64_t at, uint64_t size)
 {
     for (int i = 0; i < run_count; ++i)
@@ -120,6 +128,7 @@ void *window_pages(size_t size, uint32_t fixed)
     void *result = NULL;
     pthread_once(&reserved, reserve);
     pthread_mutex_lock(&lock);
+    /* the first gap that is long enough */
     if (!fixed)
         for (at = FIRST; at + length <= END; ) {
             int hit = taken(at, length);
@@ -127,7 +136,8 @@ void *window_pages(size_t size, uint32_t fixed)
                 break;
             at = (uint64_t)runs[hit - 1].at + runs[hit - 1].size;
         }
-    if (length && run_count < 4096 && (fixed ? !taken(at, length) : at + length <= END) &&
+    /* (the console's physical memory has its access already, and is only cleared) */
+    if (length && run_count < RUNS_MOST && (fixed ? !taken(at, length) : at + length <= END) &&
         (physical(at) ? memset((void *)(GUEST_BIAS | at), 0, length) != NULL
                       : mmap((void *)(GUEST_BIAS | at), length, PROT_READ | PROT_WRITE,
                              MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0) != MAP_FAILED)) {
@@ -155,25 +165,26 @@ int window_release(void *address)
     return found;
 }
 
-/* a plain first-fit heap: a block's size in the 16 bytes ahead of it, free blocks in one list */
-struct block { uint64_t size; struct block *next; };
-static struct block *unused;
-static pthread_mutex_t heap = PTHREAD_MUTEX_INITIALIZER;
+/* ---- the heap ----
 
-/* The heap. A block knows the size of the one before it, a freed block joins its free neighbours, and free blocks lie
-   in lists by size: 16 bytes apart up to 1 KB, then four lists to each power of two. So an allocation's time does not
-   grow with the run. A block's first 8 bytes are its size, header included (port_mac_realloc reads it). Under `heap`.
-   HALO2_PORT_MACOS_HEAP=0: the one before it, further down, which looks along every free block and joins none: after
-   half an hour of play one frame's new textures could take it 30 ms. */
+   A block knows the size of the one before it, a freed block joins its free neighbours, and free blocks lie in lists by
+   size: 16 bytes apart up to 1 KB, then four lists to each power of two. So an allocation's time does not grow with the
+   run. What the caller gets begins behind the block's header of 16 bytes, whose first 8 are the block's size, header
+   included (port_mac_realloc reads it). */
+
+#define HEAP_GROWS 0x400000 /* the pages taken at a time, in bytes, where one block does not need more */
+#define SMALLEST_REST 64    /* what is left over of a block becomes one of its own from this size on */
 #define HEAP_USED 0x75736564u
 #define HEAP_FREE 0x66726565u
-#define HEAP_EXACT 64
-#define HEAP_BINS (HEAP_EXACT + 22 * 4)
+#define HEAP_EXACT 64                   /* the lists of one size each */
+#define HEAP_BINS (HEAP_EXACT + 22 * 4) /* and those for 1 KB to 4 GB */
 struct head { uint64_t size; uint32_t before, state; };
 struct loose { struct head head; struct loose *next, *back; };
+static pthread_mutex_t heap = PTHREAD_MUTEX_INITIALIZER; /* for all of this, and for the older heap */
 static struct loose *bins[HEAP_BINS];
-static uint64_t bin_bits[(HEAP_BINS + 63) / 64];
+static uint64_t bin_bits[(HEAP_BINS + 63) / 64]; /* a bit for each list that has a block */
 
+/* the list of a size below 4 GB */
 static unsigned bin_of(uint64_t size)
 {
     if (size < HEAP_EXACT * 16)
@@ -241,7 +252,7 @@ static void *heap_alloc(size_t size, int zero)
     struct head *b = bin_find(need);
     if (!b) {
         /* a new run of pages, closed by a head no block joins past */
-        uint64_t grow = need + 16 < 0x400000 ? 0x400000 : need + 16 + PAGE - 1 & ~(PAGE - 1);
+        uint64_t grow = need + 16 < HEAP_GROWS ? HEAP_GROWS : need + 16 + PAGE - 1 & ~(PAGE - 1);
         b = window_pages(grow, 0);
         if (b) {
             b->size = grow - 16;
@@ -250,7 +261,7 @@ static void *heap_alloc(size_t size, int zero)
         }
     }
     if (b) {
-        if (b->size - need >= 64) {
+        if (b->size - need >= SMALLEST_REST) {
             struct head *rest = (struct head *)((char *)b + need);
             rest->size = b->size - need;
             rest->before = (uint32_t)need;
@@ -292,23 +303,17 @@ static void heap_free(struct head *b)
     pthread_mutex_unlock(&heap);
 }
 
-/* which heap: the environment's word at the first allocation, for the whole run */
-static int binned(void)
-{
-    static int chosen = -1;
-    int now = __atomic_load_n(&chosen, __ATOMIC_RELAXED);
-    if (now < 0) {
-        const char *asked = getenv("HALO2_PORT_MACOS_HEAP");
-        now = !asked || strcmp(asked, "0");
-        __atomic_store_n(&chosen, now, __ATOMIC_RELAXED);
-    }
-    return now;
-}
+/* ---- the older heap (HALO2_PORT_MACOS_HEAP=0) ----
 
-void *window_alloc(size_t size, int zero)
+   All free blocks lie in one list, and none are joined. An allocation takes the first that is large enough, so it takes
+   the longer the longer the game runs: after half an hour of play one frame's new textures could take 30 ms. The header
+   has the same place and begins with the same size. */
+
+struct block { uint64_t size; struct block *next; };
+static struct block *unused;
+
+static void *older_alloc(size_t size, int zero)
 {
-    if (binned())
-        return heap_alloc(size, zero);
     uint64_t need = ((size ? size : 1) + 15 & ~15ULL) + 16;
     pthread_mutex_lock(&heap);
     struct block **link = &unused, *b = NULL;
@@ -318,7 +323,7 @@ void *window_alloc(size_t size, int zero)
             break;
         }
     if (!b) {
-        uint64_t grow = need < 0x400000 ? 0x400000 : need + PAGE - 1 & ~(PAGE - 1);
+        uint64_t grow = need < HEAP_GROWS ? HEAP_GROWS : need + PAGE - 1 & ~(PAGE - 1);
         b = window_pages(grow, 0);
         if (b) {
             b->size = grow;
@@ -327,7 +332,7 @@ void *window_alloc(size_t size, int zero)
         }
     }
     if (b) {
-        if (b->size - need >= 64) {
+        if (b->size - need >= SMALLEST_REST) {
             struct block *rest = (struct block *)((char *)b + need);
             rest->size = b->size - need;
             rest->next = b->next;
@@ -344,17 +349,43 @@ void *window_alloc(size_t size, int zero)
     return (char *)b + 16;
 }
 
+static void older_free(struct block *b)
+{
+    pthread_mutex_lock(&heap);
+    b->next = unused;
+    unused = b;
+    pthread_mutex_unlock(&heap);
+}
+
+/* ---- the heap's calls ---- */
+
+/* which heap: the environment's word at the first allocation, for the whole run */
+static int binned(void)
+{
+    static int chosen = -1;
+    int now = __atomic_load_n(&chosen, __ATOMIC_RELAXED);
+    if (now < 0) {
+        const char *asked = getenv("HALO2_PORT_MACOS_HEAP");
+        now = !asked || strcmp(asked, "0");
+        __atomic_store_n(&chosen, now, __ATOMIC_RELAXED);
+    }
+    return now;
+}
+
+void *window_alloc(size_t size, int zero)
+{
+    if (size > END - FIRST) /* more than there is; the heaps' own sums and lists end not far above it */
+        return NULL;
+    return binned() ? heap_alloc(size, zero) : older_alloc(size, zero);
+}
+
 void window_free(void *address)
 {
     if (!address)
         return;
-    struct block *b = (struct block *)((GUEST_BIAS | (uint32_t)(uintptr_t)address) - 16);
-    if (binned()) {
-        heap_free((struct head *)b);
-        return;
-    }
-    pthread_mutex_lock(&heap);
-    b->next = unused; /* neighbours are not joined yet */
-    unused = b;
-    pthread_mutex_unlock(&heap);
+    void *b = (void *)((GUEST_BIAS | (uint32_t)(uintptr_t)address) - 16);
+    if (binned())
+        heap_free(b);
+    else
+        older_free(b);
 }

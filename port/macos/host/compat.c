@@ -1,4 +1,5 @@
-/* port/macos/host/compat.c: see compat.h. Built without it. */
+/* port/macos/host/compat.c: the calls that compat.h puts in the place of Linux's and of the heap's, for the port's C files
+   on the Mac. This file is built without that header: here the names are the system's own. */
 #include <dlfcn.h>
 #include <errno.h>
 #include <limits.h>
@@ -14,15 +15,19 @@
 #include "../pass/guest_bias.h"
 #include "window.h"
 
-/* the Mac waits for a time from now, not until a time of a chosen clock */
+/* ---- waits until a time of a chosen clock ---- */
+
+/* how long it is until then, 0 once it has passed: the Mac's calls wait for a time from now */
 static struct timespec left(clockid_t clock, const struct timespec *until)
 {
     struct timespec now, rest;
     clock_gettime(clock, &now);
     rest.tv_sec = until->tv_sec - now.tv_sec;
     rest.tv_nsec = until->tv_nsec - now.tv_nsec;
-    if (rest.tv_nsec < 0)
-        rest.tv_nsec += 1000000000, rest.tv_sec -= 1;
+    if (rest.tv_nsec < 0) {
+        rest.tv_nsec += 1000000000;
+        rest.tv_sec -= 1;
+    }
     if (rest.tv_sec < 0)
         rest.tv_sec = rest.tv_nsec = 0;
     return rest;
@@ -34,6 +39,7 @@ int port_mac_cond_clockwait(pthread_cond_t *c, pthread_mutex_t *m, clockid_t clo
     return pthread_cond_timedwait_relative_np(c, m, &rest);
 }
 
+/* the Mac has no lock with a time limit: it is tried every half millisecond */
 int port_mac_mutex_clocklock(pthread_mutex_t *m, clockid_t clock, const struct timespec *until)
 {
     for (;;) {
@@ -76,19 +82,56 @@ int port_mac_clock_nanosleep(clockid_t clock, int flags, const struct timespec *
     return nanosleep(&rest, unslept) ? errno : 0;
 }
 
-/* a thread's own clock is not to be had from outside it: the caller does without */
+/* ---- what the Mac has not, and the callers do without ---- */
+
+/* a thread's own clock, from outside it */
 int port_mac_getcpuclockid(pthread_t thread, clockid_t *clock)
 {
     (void)thread, (void)clock;
     return ENOTSUP;
 }
 
-/* only a reservation of disk room: the file's own growth does without it */
+/* a reservation of disk room: the file grows as it is written */
 int port_mac_fallocate(int file, int mode, long long at, long long size)
 {
     (void)file, (void)mode, (void)at, (void)size;
     errno = EOPNOTSUPP;
     return -1;
+}
+
+/* ---- threads, whose stacks lie in the window ---- */
+
+/* The threads that somebody will wait for, with their stacks. Only when the wait is over has a thread surely left its
+   stack, so only then is one given back: each film has a thread for its sound (port/library/movie.c), and the main menu
+   plays its film again and again. Every other thread is started once and runs to the end. */
+#define JOINABLE_MOST 32
+static struct { pthread_t thread; void *stack; } joinable[JOINABLE_MOST]; /* stack NULL: a free place */
+static pthread_mutex_t joinable_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static void stack_note(pthread_t thread, void *stack)
+{
+    pthread_mutex_lock(&joinable_lock);
+    for (int i = 0; i < JOINABLE_MOST; ++i)
+        if (!joinable[i].stack) {
+            joinable[i].thread = thread;
+            joinable[i].stack = stack;
+            break;
+        }
+    pthread_mutex_unlock(&joinable_lock);
+}
+
+/* the thread's stack, out of the list; NULL when it is not there */
+static void *stack_take(pthread_t thread)
+{
+    void *stack = NULL;
+    pthread_mutex_lock(&joinable_lock);
+    for (int i = 0; i < JOINABLE_MOST && !stack; ++i)
+        if (joinable[i].stack && pthread_equal(joinable[i].thread, thread)) {
+            stack = joinable[i].stack;
+            joinable[i].stack = NULL;
+        }
+    pthread_mutex_unlock(&joinable_lock);
+    return stack;
 }
 
 int port_mac_thread_create(pthread_t *thread, const pthread_attr_t *asked, void *(*start)(void *), void *argument)
@@ -99,8 +142,7 @@ int port_mac_thread_create(pthread_t *thread, const pthread_attr_t *asked, void 
         pthread_attr_getstacksize(asked, &size);
         pthread_attr_getdetachstate(asked, &detached);
     }
-    size = (size < 0x100000 ? 0x100000 : size) + 0x3fff & ~(size_t)0x3fff;
-    /* a stack is not given back when its thread ends: the game starts its threads once */
+    size = (size < 0x100000 ? 0x100000 : size) + 0x3fff & ~(size_t)0x3fff; /* 1 MB at least, in whole pages */
     void *stack = window_pages(size, 0);
     if (!stack)
         return EAGAIN;
@@ -110,13 +152,39 @@ int port_mac_thread_create(pthread_t *thread, const pthread_attr_t *asked, void 
     pthread_attr_setdetachstate(&attributes, detached);
     int status = pthread_create(thread, &attributes, start, argument);
     pthread_attr_destroy(&attributes);
+    if (status)
+        window_release(stack);
+    else if (detached == PTHREAD_CREATE_JOINABLE)
+        stack_note(*thread, stack);
     return status;
 }
+
+int port_mac_thread_join(pthread_t thread, void **result)
+{
+    /* before the wait: after it the system may give the thread's number to a new one */
+    void *stack = stack_take(thread);
+    int status = pthread_join(thread, result);
+    if (!status && stack)
+        window_release(stack);
+    return status;
+}
+
+int port_mac_thread_detach(pthread_t thread)
+{
+    stack_take(thread); /* nobody will know when it has left its stack */
+    return pthread_detach(thread);
+}
+
+/* ---- the heap's calls (window.c) ---- */
+
+void *port_mac_malloc(size_t size) { return window_alloc(size, 0); }
+void *port_mac_calloc(size_t count, size_t size) { return window_alloc(count * size, 1); }
 
 void *port_mac_realloc(void *block, size_t size)
 {
     void *grown = window_alloc(size, 0);
     if (grown && block) {
+        /* a block's size, header included, lies in the 16 bytes ahead of it */
         size_t old = *(uint64_t *)((GUEST_BIAS | (uint32_t)(uintptr_t)block) - 16) - 16;
         memcpy(grown, (void *)(GUEST_BIAS | (uint32_t)(uintptr_t)block), old < size ? old : size);
         window_free(block);
@@ -133,10 +201,13 @@ char *port_mac_strdup(const char *text)
     return copy;
 }
 
-/* the drawing code asks for Linux's Vulkan loader; MoltenVK is opened itself (HALO2_PORT_MACOS_VULKAN for another).
+/* ---- libraries by the names Linux has for them ---- */
+
+void port_mac_metal_inline(void); /* metal_source.c */
+
+/* The drawing code asks for Linux's Vulkan loader; MoltenVK is opened itself (HALO2_PORT_MACOS_VULKAN for another).
    The films' and the music's decoder asks for FFmpeg by Linux's names: libavX.so.N is Homebrew's libavX.N.dylib, or
    the one in the folder HALO2_PORT_MACOS_LIBRARIES names (the application bundle's, port/macos/bundle.py). */
-void port_mac_metal_inline(void);  /* metal_source.c */
 void *port_mac_dlopen(const char *name, int how)
 {
     char library[1200];
@@ -150,13 +221,10 @@ void *port_mac_dlopen(const char *name, int how)
     if (name && !strcmp(name, "libvulkan.so.1")) {
         const char *other = getenv("HALO2_PORT_MACOS_VULKAN");
         name = other && *other ? other : "/opt/homebrew/lib/libMoltenVK.dylib";
-        /* MoltenVK reads this when it is opened; the player's own word counts first. The cache's Metal source
-           compressed (LZFSE): a fifth of the bytes to write and read */
+        /* MoltenVK reads this when it is opened. 1: the Metal source in its cache is compressed (LZFSE), a fifth of the
+           bytes to write and read. A value the player has set stays */
         setenv("MVK_CONFIG_SHADER_COMPRESSION_ALGORITHM", "1", 0);
         port_mac_metal_inline();
     }
     return dlopen(name, how);
 }
-
-void *port_mac_malloc(size_t size) { return window_alloc(size, 0); }
-void *port_mac_calloc(size_t count, size_t size) { return window_alloc(count * size, 1); }
