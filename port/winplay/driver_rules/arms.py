@@ -174,6 +174,24 @@ def since_when(s, key, handle, tick):
     return since[1]
 
 
+def no_nearer(walk, far, tick):
+    """Whether a straight walk has come no nearer for STUCK ticks. WALK keeps how near it came, and when."""
+    least = walk.get("least")
+    if least is None or far <= least[0] - NEARER or least[1] > tick:
+        walk["least"] = (far, tick)
+        return False
+    return tick - least[1] > STUCK
+
+
+def bomb_held_up(s, handle, far, tick):
+    """The same of the walk to a grenade. It starts anew for another grenade, and after a fight on the way."""
+    walk = s.get("bomb_walk")
+    if not walk or walk["to"] != handle or not 0 <= tick - walk["last"] <= EVERY:
+        walk = s["bomb_walk"] = {"to": handle}
+    walk["last"] = tick
+    return no_nearer(walk, far, tick)
+
+
 class Arms(Rule):
     """The driver's look round, its trigger, and its fights with armoured enemies."""
 
@@ -316,10 +334,8 @@ class Arms(Rule):
         if now and now is not before and w:
             s["loose_went"][w[0]], s["loose"] = tick, None
         if s.get("later") and now and now.get("held") is None and not now.get("via"):
-            far, least = math.dist(now["place"][:2], pos[:2]), now.get("least")
-            if least is None or far <= least[0] - NEARER or least[1] > tick:
-                now["least"] = (far, tick)
-            elif far > REACH and tick - least[1] > STUCK:
+            far = math.dist(now["place"][:2], pos[:2])
+            if no_nearer(now, far, tick) and far > REACH:
                 self.log("t%d no nearer than %.1f to the weapon at %s: it stays there" % (tick, far, self.where(now["place"])))
                 s.pop("take")
                 self.send(["+0 stick left 0 0"])
@@ -332,9 +348,10 @@ class Arms(Rule):
         s, step = self.s, step_of(self, goal)
         g, w = s.get("bomb"), s.get("loose")
         if g and step in WALKS:
-            if math.dist(g[1][:2], pos[:2]) < 0.4 or tick - since_when(s, "bomb_way", g[0], tick) > LONG:
+            far, plain = math.dist(g[1][:2], pos[:2]), straight(self, pos, g[1])
+            if far < 0.4 or tick - since_when(s, "bomb_way", g[0], tick) > LONG or plain and bomb_held_up(s, g[0], far, tick):
                 s["bombs_went"][g[0]], s["bomb"] = tick, None       # (come to, or out of reach)
-            elif straight(self, pos, g[1]):
+            elif plain:
                 self.push(pos, fw, g[1], 8, tick, "later")
                 s.pop("pending", None)
                 s["later_moves"] = True

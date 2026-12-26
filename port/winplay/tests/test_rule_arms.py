@@ -354,6 +354,21 @@ def arms_grenades():
         assert m.s["bomb"] is None, change          # (enough of them; none armoured; and the one gone to)
 
 
+@check
+def arms_grenade_given_up():
+    """A straight walk to a grenade behind a rim is given up once it comes no nearer, and the grenade is left there. One that
+    comes nearer goes on, and so does one that a fight on the way has held up."""
+    field = Field()
+    for name, steps, given_up in (
+            ("behind a rim", ((100, 0.0), (130, 0.5), (160, 0.6), (190, 0.6), (222, 0.6)), 222),
+            ("nearer and nearer", ((100, 0.0), (140, 0.5), (180, 1.0), (220, 1.5), (260, 2.0)), None),
+            ("a fight on the way", ((100, 0.0), (130, 0.5), (300, 0.5), (340, 0.5), (380, 0.5)), None)):
+        g = field.unit(bomb=(20, (3.0, 0.0, 0.0)), bombs_went={}, rounds=(90, 90))
+        for tick, x in steps:
+            g.later_walk(0.0, tick, field.reads, (x, 0.0, 0.0), HERE, 9001)
+        assert (g.s["bomb"] is None, g.s["bombs_went"]) == (bool(given_up), {20: given_up} if given_up else {}), (name, g.s)
+
+
 class Fight:
     """A unit at the goal "there" beside an armoured enemy (squad 62) and a soft one (squad 68), and what each of its fights
     was given: whom it was shown, how far it steps back, the driver's table, and how far it fires."""
