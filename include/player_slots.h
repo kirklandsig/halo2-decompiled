@@ -12,15 +12,10 @@
 #include "player_slot_online_status.h"
 #include "player_slot_sign_in.h"
 #include "layout_checks.h"
+#include "player_profile_storage.h"
+#include "local_clan_info.h"
 
 #define k_player_slot_count 4
-
-/* Iteration starts at slot 0 after NONE and returns NONE after the last slot. */
-long player_slot_iterate_next(long index);
-
-#include "player_profile_storage.h"
-
-#include "local_clan_info.h"
 
 /* The bits of s_player_slot_view::flags. player_slots_update sets the first four at each update. */
 enum e_player_slot_flags
@@ -37,6 +32,15 @@ enum e_player_slot_flags
 	_player_slot_flag_profile_unsaved = 0x40
 };
 
+/* Whom player_slot_find_signed_in looks for. */
+enum e_signed_in_player
+{
+	_signed_in_player_any = 0,
+	_signed_in_player_not_guest
+};
+
+/* One controller's slot in g_player_slots. The constructor initializes only sign_in_profile.
+   player_slots_initialize clears the slots and signs them out. */
 struct s_player_slot_view
 {
 	s_player_slot_view();
@@ -56,7 +60,7 @@ struct s_player_slot_view
 	long session_user_index;
 	/* The session user can switch from a local ID to an online ID. */
 	XUID xuid;
-	byte unknown14[4];
+	byte unknown14[4];  /* Sign-out stores NONE here. */
 	s_player_profile profile;
 	union
 	{
@@ -69,7 +73,7 @@ struct s_player_slot_view
 			dword profile_index_flag : 1;
 		};
 	};
-	long team;
+	long team;  /* NONE leaves the team unassigned in the session. */
 	long handicap;
 	long bungienet_user_level;
 	s_player_slot_profile sign_in_profile;
@@ -85,7 +89,7 @@ struct s_player_slot_view
 	long clan_task;
 	long clan_member_task;
 	/* the gamertag of an online user, else the name of the profile */
-	word name[32];
+	word name[k_profile_name_capacity];
 	/* What the friends of the online user get to see (player_slot_update_friends_status): the four bytes of an
 	   s_online_presence, the XONLINE_FRIENDSTATE flags and the session. friends_status_changed is set until they
 	   are sent. */
@@ -93,7 +97,7 @@ struct s_player_slot_view
 	dword friends_status_flags;
 	bool has_session;
 	bool friends_status_changed;
-	byte session_id[8];
+	byte session_id[sizeof(XNKID)];  /* Valid while has_session is set. */
 	byte unknownc6e[0xc70 - 0xc6e];
 };
 CHECK_SIZE(s_player_slot_view, 0xc70);
@@ -110,17 +114,13 @@ CHECK_OFFSET(s_player_slot_view, clan_task, 0xc14);
 CHECK_OFFSET(s_player_slot_view, name, 0xc1c);
 CHECK_OFFSET(s_player_slot_view, session_id, 0xc66);
 
+/* NONE starts the walk at slot zero. The last slot ends it with NONE. */
+long player_slot_iterate_next(long index);
+
 /* Counts every slot with a signed-in profile, including offline players and guests. */
 short __fastcall player_slot_count_active(void);
 
 short __fastcall player_slot_count_signed_in_non_guests(void);
-
-/* Whom player_slot_find_signed_in looks for. */
-enum e_signed_in_player
-{
-	_signed_in_player_any = 0,
-	_signed_in_player_not_guest
-};
 
 /* Returns the first signed-in slot (e_signed_in_player) or NONE. */
 long __fastcall player_slot_find_signed_in(long mode);
@@ -131,6 +131,7 @@ void __fastcall player_slot_get_profile(long index, s_player_profile *profile, l
 /* Only signed-in slots count. Built-in profiles held in memory never count as in use. */
 bool __fastcall player_slot_profile_in_use(long profile_index);
 
+/* Reads the stored team even when the slot is signed out. */
 long __fastcall player_slot_get_team(long index);
 
 /* Either a clan lookup or a member lookup keeps the slot busy. */

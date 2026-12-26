@@ -4,7 +4,7 @@
 #ifndef PLAYER_MODEL_NAMES_H
 #define PLAYER_MODEL_NAMES_H
 
-// The profile screen has a preview widget for each of these two models.
+/* The profile screen has a preview widget for each of these two models. */
 enum e_profile_model
 {
 	_profile_model_first = 0,

@@ -1,4 +1,5 @@
-/* A player profile as it is stored in its saved game file: name, controls, appearance and subtitles. */
+/* A saved profile holds the player's controls, appearance, voice settings, campaign progress and hints.
+   Guest profiles can use the same settings without a file. */
 
 #ifndef PLAYER_PROFILE_STORAGE_H
 #define PLAYER_PROFILE_STORAGE_H
@@ -7,10 +8,13 @@
 #include <stddef.h>
 #include "layout_checks.h"
 #include "player_team_colors.h"
+#include "game_loop.h"
 
 enum
 {
+	k_saved_profile_size = 0x1e0,
 	k_saved_profile_name_capacity = 32,
+	k_saved_gamertag_capacity = 16,
 	_profile_default_bit = 0,
 	k_profile_default_flag = 1 << _profile_default_bit,
 	k_profile_invert_look_flag = 1
@@ -18,39 +22,54 @@ enum
 
 enum { k_hint_progress_word_count = 8 };
 
-/* A player profile (0x1e0 bytes). */
+/* The slot keeps a copy of the file. The menus edit the same bytes as s_player_profile_settings
+   in screen_widgets.h. */
 struct s_player_profile
 {
 	union
 	{
-		dword data[0x78];
+		dword data[k_saved_profile_size / sizeof(dword)];
 		struct
 		{
 			byte unknown00[4];
 			union
 			{
 				dword flags;
-				struct { dword is_default : 1; dword has_saved_campaign : 1; };
+				struct
+				{
+					dword is_default : 1;
+					dword has_saved_campaign : 1;
+				};
 			};
-			union { wchar_t name[k_saved_profile_name_capacity]; word name_words[k_saved_profile_name_capacity]; };
-			char short_name[16];
+			union
+			{
+				wchar_t name[k_saved_profile_name_capacity];
+				word name_words[k_saved_profile_name_capacity];
+			};
+			char short_name[k_saved_gamertag_capacity];  /* Last gamertag, or an empty string. */
 			byte unknown058[0x5c - 0x58];
-			long last_campaign_level;
+			long last_campaign_level;  /* Map ID, or NONE to try the global preferences. */
 			byte unknown060[0xe4 - 0x60];
-			long last_playlist_index;
+			long last_playlist_index;  /* Last matchmaking choice, or NONE. */
 			byte unknown0e8[0xec - 0xe8];
-			long furthest_levels[4]; /* for each difficulty the campaign map reached, NONE without one */
-			dword type_flags;        /* bit 0 inverts the look; default type 1 sets it */
+			/* Furthest campaign map ID at each difficulty, NONE in a new saved profile. */
+			long furthest_levels[k_game_difficulty_count];
+			dword type_flags;        /* k_profile_invert_look_flag reverses vertical look. */
 			byte button_layout;
 			byte thumbstick_layout;
-			byte look_sensitivity;           /* 3 by default */
+			byte look_sensitivity;  /* 1 to 10, 3 by default. */
 			byte unknown103[0x118 - 0x103];
-			union { s_player_appearance appearance; dword appearance_words[sizeof(s_player_appearance) / sizeof(dword)]; };
+			union
+			{
+				s_player_appearance appearance;
+				dword appearance_words[sizeof(s_player_appearance) / sizeof(dword)];
+			};
+			/* The first two words hold the progress bits described in player_hint_state.h. */
 			dword hint_progress[k_hint_progress_word_count];
-			byte unknown148[0x150 - 0x148];
+			byte voice_settings[0x150 - 0x148];  /* Voice mask followed by voice_through_tv. */
 			bool appear_offline;
-			byte subtitles;           /* 0 to 2; a larger value read from a file becomes 0 */
-			byte unknown152[0x1e0 - 0x152];
+			byte subtitles;           /* 0 to 2. A larger value becomes 0 on load. */
+			byte unknown152[k_saved_profile_size - 0x152];
 		};
 	};
 };
@@ -70,16 +89,19 @@ struct s_saved_game_file_task;
    loaded. */
 color3f __fastcall player_color_from_index(long index);
 
+/* Resets the profile to default controls and colors with an empty name. */
 void __fastcall player_profile_clear_to_defaults(s_player_profile *profile);
 
-/* Gets the profile saved in a file, or the guest's profile for NONE. */
+/* Loads the file or supplies a guest profile for NONE. A failed read returns false but still
+   terminates the existing name and checks subtitles and appearance in settings. */
 bool __fastcall player_profile_load(long file_index, s_player_profile_settings *settings);
 
-/* Writes a profile to its saved game file, under the name in the profile, and waits until that is done. */
+/* Waits for the write under the profile's name. Returns false for NONE or a failed write. */
 bool __fastcall player_profile_store(long file_index, s_player_profile *profile);
 
 /* Finds the profile file with a name, ignoring case, and loads it if the caller wants the settings. An
-   empty name succeeds only when settings are requested and gives the guest's profile without a file. */
+   empty name succeeds only when settings are requested and gives the guest's profile without a file.
+   If supplied, file_index receives NONE unless a file was found and any requested load succeeded. */
 bool __fastcall player_profile_find_by_name(
 	wchar_t const *name, s_player_profile_settings *settings, long *file_index);
 
@@ -87,7 +109,7 @@ bool __fastcall player_profile_find_by_name(
    NONE on failure. The controller index is not used. */
 long __stdcall player_profile_make(long controller_index, word *name);
 
-/* Starts writing a profile to its saved game file. The task tells when the write is done. */
+/* Returns false for NONE or if the write cannot start. On success task tracks completion. */
 bool __fastcall player_profile_store_async(
 	s_player_profile *profile, long file_index, s_saved_game_file_task *task);
 

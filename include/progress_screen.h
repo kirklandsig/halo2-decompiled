@@ -6,34 +6,39 @@
 #include "layout_checks.h"
 #include "screen_widgets.h"
 
-/* Reports on the task: returns 1 when it is done, and may set the text to show and the fraction done. */
+/* Returns 1 when done. May supply a description string ID and the fraction complete.
+   The screen ignores the error code. */
 typedef long (__stdcall *progress_screen_poll)(void *context, long *description, real *fraction, long *error);
 typedef void (__stdcall *progress_screen_cleanup)(void *context);
 
-/* Asks poll in each frame how far the task is, and closes when it is done. cleanup runs at the end of the task, or when
-   the screen goes away before that. */
+/* Polls once per update until the task finishes. Runs the optional cleanup once, on completion
+   or when the screen is destroyed early. */
 class c_progress_screen : public c_ui_screen
 {
 public:
 	c_progress_screen(long channel, long window_slot, word user_flags);
 	virtual ~c_progress_screen();
+	/* Keeps the final report visible during the closing animation. */
 	virtual void update_tree();
+	/* Consumes button presses so the player cannot dismiss the screen. */
 	virtual bool handle_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
+	/* Both callbacks receive the same context. */
 	void configure(long string_handle, progress_screen_poll poll, progress_screen_cleanup cleanup, void *context);
 
 	void *context;
-	real fraction;
+	real fraction;  /* A negative value hides the progress bar. */
 	bool finished;
 	progress_screen_poll poll;
 	progress_screen_cleanup cleanup;
 	long string_handle;
-	long description;
+	long description;  /* Screen string ID from the last poll. */
 };
 CHECK_SIZE(c_progress_screen, 0x62c);
 
+/* Queues the screen in the requested window and returns it for the caller to configure. */
 c_ui_screen *__stdcall progress_screen_load(s_screen_parameters *parameters);
 
 #endif

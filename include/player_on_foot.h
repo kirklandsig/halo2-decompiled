@@ -1,11 +1,12 @@
-/* Tells whether a player is walking, for the code that turns the facing of the player to the movement. */
+/* The movement controls turn a player on foot toward the direction of travel. */
 
 #ifndef PLAYER_ON_FOOT_H
 #define PLAYER_ON_FOOT_H
 
 #include "base_definitions.h"
 
-// Standing still also counts. A rider or airborne biped never does.
+/* True for an unparented biped in walking mode with its feet on the ground, even when standing still.
+   Returns zero if the player has no unit. */
 byte __fastcall player_is_walking(long player_index);
 
 #endif

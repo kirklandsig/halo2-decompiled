@@ -1,9 +1,10 @@
-/* Builds the marker that multiplayer games show over a player: at the head of the player's unit, colored
-   by voice chat and activity, or for a while at the place where the player died. */
+/* Player markers on the multiplayer HUD. Voice chat and recent actions set their colors.
+   A marker can linger at the spot where a player died. */
 
 #ifndef PLAYER_HUD_MARKERS_H
 #define PLAYER_HUD_MARKERS_H
 
+/* Activity codes used by player_marker_set_activity. The HUD uses them to choose the secondary color. */
 enum
 {
 	k_marker_activity_firing = 1,
@@ -13,6 +14,7 @@ enum
 
 struct color3f;
 
+/* These point at the RGB components of the opaque colors. */
 extern color3f *g_color_rgb_gray;
 extern color3f *g_color_rgb_red;
 extern color3f *g_color_rgb_blue;

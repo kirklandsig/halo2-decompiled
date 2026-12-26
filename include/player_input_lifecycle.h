@@ -1,5 +1,4 @@
-/* Sets up the preferences and states of the four gamepads when the game starts, and clears them when it
-   ends. */
+/* Gamepad preferences and the actions each local player gets from the current button and stick layouts. */
 
 #ifndef PLAYER_INPUT_LIFECYCLE_H
 #define PLAYER_INPUT_LIFECYCLE_H
@@ -7,7 +6,8 @@
 #include "gamepad_preferences.h"
 #include "input_gamepads.h"
 
-// input_apply_layouts maps physical buttons to actions before the player reads them.
+/* input_apply_layouts fills one record per gamepad. Button counts and hold times are indexed
+   by action. The look values are stick deflections before the game applies the turn rate. */
 struct s_player_control_gamepad_state
 {
 	byte button_frame_count[k_gamepad_action_count];
@@ -19,7 +19,7 @@ struct s_player_control_gamepad_state
 	real look_yaw;
 	real look_pitch;
 	real uninverted_pitch;
-	byte dual_fire_button_index;
+	byte dual_fire_button_index;  /* Action used to fire the offhand weapon. */
 	byte b_button_action_index;
 	bool are_triggers_swapped;
 	byte unknown4f;
@@ -27,12 +27,13 @@ struct s_player_control_gamepad_state
 
 CHECK_SIZE(s_player_control_gamepad_state, 0x50);
 
-// The console keeps the grace timer separately. Only the port uses the word at 0x1b0.
+/* g_input_gamepad_globals holds the preferences and latest input for all four controllers.
+   The console keeps the grace timer separately. */
 struct s_player_gamepad_storage
 {
 	s_gamepad_preferences preferences[k_maximum_gamepads];
 	s_player_control_gamepad_state mapped[k_maximum_gamepads];
-	dword change_grace_start_time;
+	dword change_grace_start_time;  /* GetTickCount in milliseconds, used here only by the port. */
 	byte has_mapped_state[k_maximum_gamepads];
 	byte initialized;
 	byte unknown1b9[3];

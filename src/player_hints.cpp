@@ -153,24 +153,25 @@ s_player_hint_definition *player_hint_get_definition(long index)
 
 // Adds a unit request and its result to the history of the local player who controls the unit.
 // @retail 0x1e77c0
-void player_request_record_unit_action(long player_index, long type, byte result)
+void player_request_record_unit_action(long player_index, long request_type, byte result)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 
 	if (player->user_index != NONE)
-		player_request_history_record(g_player_hint_globals->signed_in_players[player->user_index].requests, (short)type, result);
+		player_request_history_record(g_player_hint_globals->signed_in_players[player->user_index].requests,
+			(short)request_type, result);
 }
 
 // Even a rejected request counts if it was made within the last age_limit ticks.
 // @retail 0x1e69d0
-bool player_request_is_recent(s_player_request_history_entry *entries, long type, long age_limit)
+bool player_request_is_recent(s_player_request_history_entry *entries, long request_type, long age_limit)
 {
 	long now = g_game_time_globals->game_time;
 	bool result = false;
 	long i = 0;
 	do
 	{
-		if ((word)entries[i].request_type == type && now - entries[i].time < age_limit)
+		if ((word)entries[i].request_type == request_type && now - entries[i].time < age_limit)
 		{
 			result = true;
 			break;
@@ -198,14 +199,16 @@ void player_hint_set_progress(long progress, s_hint_progress_bits *flags, long i
 // The two progress words hold the low and high bits for all 32 hints. Both bits set means complete.
 // Keep byte addressing in both queries.
 // @retail 0x1e7a10
-bool player_hint_is_complete(long player, long index)
+bool player_hint_is_complete(long local_index, long hint_index)
 {
 	bool result = false;
-	if (player != NONE)
+	if (local_index != NONE)
 	{
 		s_hint_progress_bits *flags = (s_hint_progress_bits *)((byte *)g_player_hint_globals +
-			player * (long)sizeof(s_player_hint_state) + (long)offsetof(s_player_hint_state, hint_progress));
-		long progress = ((flags->high & (1 << index)) ? 2 : 0) + ((flags->low & (1 << index)) ? 1 : 0);
+			local_index * (long)sizeof(s_player_hint_state) +
+			(long)offsetof(s_player_hint_state, hint_progress));
+		long progress = ((flags->high & (1 << hint_index)) ? 2 : 0) +
+			((flags->low & (1 << hint_index)) ? 1 : 0);
 		result = progress == k_hint_progress_complete;
 	}
 	return result;
@@ -213,14 +216,15 @@ bool player_hint_is_complete(long player, long index)
 
 // Returns the progress of a hint for a local player, from 0 to 3, or 0 for player -1.
 // @retail 0x1e7a60
-long player_hint_get_progress(long player, long index)
+long player_hint_get_progress(long local_index, long hint_index)
 {
 	long result = 0;
-	if (player != NONE)
+	if (local_index != NONE)
 	{
 		s_hint_progress_bits *flags = (s_hint_progress_bits *)((byte *)g_player_hint_globals +
-			player * (long)sizeof(s_player_hint_state) + (long)offsetof(s_player_hint_state, hint_progress));
-		result = ((flags->high & (1 << index)) ? 2 : 0) + ((flags->low & (1 << index)) ? 1 : 0);
+			local_index * (long)sizeof(s_player_hint_state) +
+			(long)offsetof(s_player_hint_state, hint_progress));
+		result = ((flags->high & (1 << hint_index)) ? 2 : 0) + ((flags->low & (1 << hint_index)) ? 1 : 0);
 	}
 	return result;
 }
@@ -345,13 +349,13 @@ void player_hint_on_enemy_kill(long player_index, long object_index, byte kind)
 
 // A driver can qualify for a specific group of hints or for any nonzero group.
 // @retail 0x1e8eb0
-bool player_drives_vehicle_for_hint(long object_index, long type, bool any_nonzero)
+bool player_drives_vehicle_for_hint(long unit_index, long hint_type, bool any_nonzero)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-	s_unit_record *object = (s_unit_record *)headers[object_index & 0xffff].object;
+	s_unit_record *object = (s_unit_record *)headers[unit_index & 0xffff].object;
 	bool result = false;
 	// Taking these addresses keeps both arguments on the stack.
-	const long *type_reference = &type;
+	const long *type_reference = &hint_type;
 	const bool *any_reference = &any_nonzero;
 	if (object->parent_index != NONE && object->parent_seat_index != NONE)
 	{

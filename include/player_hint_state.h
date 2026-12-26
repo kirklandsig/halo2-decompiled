@@ -1,4 +1,5 @@
-/* Saved and active hints for each local player. */
+/* Control hints for each local player. The game remembers recent actions, chooses a hint for the HUD
+   and carries completed goals from map to map in the player profile. */
 
 #ifndef PLAYER_HINT_STATE_H
 #define PLAYER_HINT_STATE_H
@@ -8,7 +9,7 @@
 #include "local_players.h"
 #include "layout_checks.h"
 
-// Indices into the HUD hint table. Lower indices normally take precedence.
+/* Indices into the HUD hint table. Lower indices normally take precedence. */
 enum e_player_hint
 {
 	_hint_toggle = 0,
@@ -58,15 +59,19 @@ enum
 	k_hint_request_priority_toggle = 1 << _hint_request_priority_toggle_bit
 };
 
+/* Screen edges in pixels used to draw the background behind a hint. */
 struct s_hint_screen_bounds
 {
-	short top, left, bottom, right;
+	short top;
+	short left;
+	short bottom;
+	short right;
 };
 
-/* A unit request recorded at the current tick. */
+/* The local player's history replaces the oldest request when another arrives. */
 struct s_player_request_history_entry
 {
-	long time;
+	long time;  /* Game tick when the unit received the request. */
 	short request_type;
 	short result;
 };
@@ -78,14 +83,15 @@ CHECK_OFFSET(s_player_request_history_entry, result, 0x6);
 /* A hint's state in player_hint_update and the ticks left in it. */
 struct s_player_hint_transition
 {
-	short state;
+	short state;  /* e_player_hint_state in player_hints.cpp. */
 	short ticks;
 };
 CHECK_SIZE(s_player_hint_transition, 0x4);
 CHECK_OFFSET(s_player_hint_transition, state, 0x0);
 CHECK_OFFSET(s_player_hint_transition, ticks, 0x2);
 
-// Bit i of each word holds one bit of the progress of hint i.
+/* The first two words of hint_progress in a profile. Bit i in each supplies one bit of hint i's
+   progress. A value of 3 means complete, even for a goal that took only one success. */
 struct s_hint_progress_bits
 {
 	dword low;
@@ -95,15 +101,16 @@ CHECK_SIZE(s_hint_progress_bits, 0x8);
 CHECK_OFFSET(s_hint_progress_bits, low, 0x0);
 CHECK_OFFSET(s_hint_progress_bits, high, 0x4);
 
-// Count use-button releases until the interaction kind or target object changes.
+/* The local player's use-button releases. Changing the interaction kind or object resets the count.
+   Changing seats or hands on the same target leaves both the count and target_value alone. */
 struct s_hint_interaction_state
 {
 	word type;
 	byte unknown02[0x2];
 	long object_index;
 	short release_count;
-	short unknown0a;
-	short target_value;  // Weapon flags or the low byte of the seat index.
+	short unknown0a;  /* Cleared with release_count. */
+	short target_value;  /* Weapon flags or the low byte of the seat index. */
 	byte unknown0e[0x2];
 };
 CHECK_SIZE(s_hint_interaction_state, 0x10);
@@ -113,12 +120,13 @@ CHECK_OFFSET(s_hint_interaction_state, release_count, 0x8);
 CHECK_OFFSET(s_hint_interaction_state, unknown0a, 0xa);
 CHECK_OFFSET(s_hint_interaction_state, target_value, 0xc);
 
-// The selected hint shares storage for its starting view, position or consecutive zoom ticks.
+/* One local player's hint history. The selected goal uses the last union to track movement,
+   changes in view angle (radians) or consecutive ticks spent zoomed in. */
 struct s_player_hint_state
 {
 	s_player_hint_transition transitions[k_player_hint_count];
-	long current_hint_index;
-	long elapsed_ticks;
+	long current_hint_index;  /* NONE when no hint is selected. */
+	long elapsed_ticks;  /* Time in the active and grace periods, excluding the display delay. */
 	s_player_action action;
 	s_player_action previous_action;
 	/* Hint conditions also read these bytes by offset. Keeping the two views in a union
@@ -130,8 +138,9 @@ struct s_player_hint_state
 	};
 	s_player_request_history_entry requests[k_player_request_history_count];
 	dword hint_progress[k_hint_progress_word_count];
-	long profile_index;
-	byte pending_hint_flags;
+	long profile_index;  /* File to receive this progress, or NONE. */
+	byte pending_hint_flags;  /* Toggle and crouch requests from scripts. */
+	/* Recent actions count down from one second. Weapon switches share a two-second window. */
 	byte device_use_ticks;
 	byte weapon_switch_reset_ticks;
 	byte weapon_switch_count;
@@ -140,9 +149,9 @@ struct s_player_hint_state
 	byte weapon_kill_ticks;
 	byte grenade_pickup_ticks;
 	byte unknown19c;
-	byte progress_unsaved;
+	byte progress_unsaved;  /* A change still needs to be written to the profile file. */
 	byte unknown19e[2];
-	byte goal_initialized;
+	byte goal_initialized;  /* The current goal has recorded its starting values. */
 	byte unknown1a1[0x3];
 	union
 	{
@@ -217,11 +226,11 @@ struct s_player_hint_definition
 {
 	long string_id;
 	word display_limit_seconds; /* Zero removes the time limit on display. */
-	word completion_limit; /* how often the player must follow it to complete it, 1 to 3 */
+	word completion_limit; /* 1 to 3 successes. Other values let the hint repeat indefinitely. */
 	word grace_period_time; /* how long it stays after its conditions end */
 	short pause_seconds; /* the pause after the player followed it */
 	real display_delay_time;
-	byte flags; /* Bit 0 excludes multiplayer. */
+	byte flags; /* k_hint_exclude_multiplayer in player_hint_conditions.cpp. */
 	byte unknown11[0x3];
 };
 CHECK_SIZE(s_player_hint_definition, 0x14);
@@ -233,6 +242,7 @@ CHECK_OFFSET(s_player_hint_definition, pause_seconds, 0xa);
 CHECK_OFFSET(s_player_hint_definition, display_delay_time, 0xc);
 CHECK_OFFSET(s_player_hint_definition, flags, 0x10);
 
+/* The hint list in g_hud_tag_settings, indexed by e_player_hint. */
 struct s_player_hint_table
 {
 	byte unknown00[0x420];
@@ -243,6 +253,8 @@ CHECK_SIZE(s_player_hint_table, 0x428);
 CHECK_OFFSET(s_player_hint_table, count, 0x420);
 CHECK_OFFSET(s_player_hint_table, entries, 0x424);
 
+extern s_player_hint_globals *g_player_hint_globals;
+
 /* Allocates the state in the game state, so that it is saved with the game. */
 void player_hint_state_initialize(void);
 
@@ -251,7 +263,5 @@ void player_hint_state_initialize_for_new_map(void);
 
 /* Saves the changed hint progress of the players to their profile files. */
 void player_hint_state_dispose_from_old_map(void);
-
-extern s_player_hint_globals *g_player_hint_globals;
 
 #endif

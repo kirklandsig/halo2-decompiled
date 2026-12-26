@@ -1,4 +1,4 @@
-/* Iteration, carried objectives and scoring announcements. */
+/* Finding players and the objectives they carry, and announcing how many points they still need to win. */
 
 #ifndef PLAYER_QUERIES_H
 #define PLAYER_QUERIES_H
@@ -7,14 +7,14 @@
 #include "player_datum.h"
 #include "data_array.h"
 
-/* An iterator over the players. From +4 it is an s_record_pool_iterator. The functions take it as a pointer
-   to longs. */
+/* The caller sets data to the player pool and index to NONE before the first step.
+   The three fields from data onward form an s_record_pool_iterator. */
 struct s_player_iterator
 {
-	s_player_datum *player;
+	s_player_datum *player;  /* Current player, null at the end of the walk. */
 	s_record_pool *data;
-	long datum_index;
-	long index;
+	long datum_index;  /* Player index including the pool identifier. */
+	long index;  /* Slot in the pool. */
 };
 
 CHECK_SIZE(s_player_iterator, 0x10);
@@ -27,7 +27,7 @@ bool __fastcall player_iterator_next(long *iterator_storage);
    are no more. */
 bool __fastcall player_iterator_next_with_unit(long *iterator_storage);
 
-/* Returns the first of the unit's weapons with this objective type, or NONE. */
+/* Returns the object index of the first weapon with this objective type, or NONE. */
 long __fastcall player_find_unit_item_of_type(long player_index, long objective_type);
 
 /* Announces that a player is exactly 10, 30 or 60 points away from the score to win. Team games have

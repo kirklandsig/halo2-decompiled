@@ -1,5 +1,5 @@
-/* Polygons in the plane: convex hulls, clipping against a line or a convex polygon, and tests whether a
-   point is inside. */
+/* Convex hulls, clipping and containment tests for portals, decals and breakable surfaces.
+   List the corners of a convex boundary counterclockwise so its interior lies to the left of each edge. */
 
 #ifndef POLYGON2D_GEOMETRY_H
 #define POLYGON2D_GEOMETRY_H
@@ -10,7 +10,8 @@ union point3f;
 struct point2f;
 struct plane2f;
 
-/* Builds the convex hull of the x and y coordinates of the points; points after the 48th are left out. */
+/* Writes the convex hull of the first 48 points in the xy plane. Returns the number of corners,
+   or zero if fewer than three form a hull. */
 long __fastcall polygon2d_build_xy_hull(long count, point3f const *points, point2f *hull);
 
 /* Whether the point is inside the convex polygon or outside it by no more than the radius. The distance is
@@ -23,13 +24,18 @@ bool __fastcall polygon2d_is_point_within_margin(
 bool __fastcall polygon2d_is_point_inside(
 	point2f const *points, short count, point2f const *point, real epsilon);
 
-/* Clips a nonempty polygon to the side the normal points to. */
+/* Keeps the side the normal points to. Returns the vertex count, zero if no vertex is beyond epsilon
+   on that side, or NONE on overflow. Allow room for the original points even on overflow. In place,
+   the input limit is 512. Optional point_mask carries old bits forward and marks new intersections.
+   Optional clipped records a crossing even if the intersection merges with a neighbor within epsilon.
+   Restoring the original vertices does not restore the mask. */
 short __fastcall polygon2d_clip_with_vertex_mask(
 	point2f *output, short count, point2f const *points, plane2f const *plane, short capacity,
 	dword *point_mask, bool *clipped, real epsilon);
 
-/* Clips against each edge of the convex polygon, skipping edges shorter than 0.0001. Each call to
-   polygon2d_clip_to_line takes at most 128 input points and never returns NONE. */
+/* Returns the count after clipping to each edge of clip, ignoring edges shorter than 0.0001.
+   Each cut takes up to 128 vertices and treats distances within epsilon as on the line. An uncut
+   polygon is copied in full regardless of capacity. With no clip edges, output is untouched. */
 short __fastcall polygon2d_clip_to_polygon(
 	short count, point2f const *points, short clip_count, point2f const *clip, short capacity,
 	point2f *output, real epsilon);

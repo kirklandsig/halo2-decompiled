@@ -1,6 +1,5 @@
-/* Lists and screens of the menus: the profile's settings (controls, appearance, voice, subtitles), the
-   settings of game variants, the choice of campaign level, difficulty and map, the ranks of clan
-   members and the messages received on Xbox Live. */
+/* Opening game variant settings and Xbox Live messages, and returning to the menus
+   when a campaign level fails to load. */
 
 #ifndef PROFILE_AND_VARIANT_SCREENS_H
 #define PROFILE_AND_VARIANT_SCREENS_H
@@ -10,13 +9,15 @@
 class c_ui_screen;
 struct s_screen_parameters;
 
-/* Opens the settings for one category. */
+/* Opens one category for the selected controllers. Lobby categories use the session variant.
+   Other categories use the variant being edited. */
 void __stdcall variant_category_screen_open(long category_id, long channel, long window_slot, word user_flags);
 
+/* Queues the message screen in the requested window and returns it, or null if allocation fails. */
 c_ui_screen *__stdcall message_display_screen_load(s_screen_parameters *parameters);
 
-/* Leaves both sessions after a load failure. If the menu cannot be reached through the window history,
-   signs out all players and requests the main menu. */
+/* Leaves both sessions after a load failure. If window history cannot return to level selection,
+   signs everyone out and requests the main menu. Always returns true. */
 bool __stdcall campaign_load_failed_acknowledged(long unused);
 
 #endif
