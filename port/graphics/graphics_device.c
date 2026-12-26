@@ -220,6 +220,19 @@ void port_vblank_stop(void)
 	port_vblank_running = 0;
 }
 
+/* around the game's own wait for a blank (blank_wait.cpp), once a turn of its
+   main loop: its time is the picture's pace, as D3DDevice_Swap's wait is */
+void port_blank_wait_begin(void)
+{
+	port_time_blank_wait();
+	port_time_enter(PORT_TIME_PACE);
+}
+
+void port_blank_wait_end(void)
+{
+	port_time_leave();
+}
+
 /* D3DDevice_SetVerticalBlankCallback(callback): main_frame_timing_reset, once at
    start-up, with main_vblank_callback (see above); the callback stays
    when the device is released and created again. */

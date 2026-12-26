@@ -10,6 +10,7 @@
 #include "test.h"
 #include "test_root.h"
 #include "host_paths.h"
+#include "host_waits.h"
 
 /* the host's own calls, to look at where the console paths landed
    (setenv is test.h's) */
@@ -685,6 +686,128 @@ static void flush_beside_a_failing_one(bool write_fails)
 	DeleteFileA("z:\\test\\copy.bin");
 }
 
+/* ---- the game waits for its file thread (game_waits.c) ---- */
+
+static volatile bool g_file_work_begun, g_file_work_done;
+
+static DWORD WINAPI write_a_copy_that_flushes(void *file)
+{
+	g_file_work_begun = true;
+	for (int i = 0; i < BEGINS; i++)
+		write_copy((HANDLE)file, sizeof(g_piece));
+	g_file_work_done = true;
+	return 0;
+}
+
+static DWORD WINAPI read_for_a_while(void *file)
+{
+	const DWORD begun = GetTickCount();
+	DWORD count;
+	g_file_work_begun = true;
+	while (GetTickCount() - begun < 100)
+	{
+		SetFilePointer((HANDLE)file, 0, NULL, FILE_BEGIN);
+		ReadFile((HANDLE)file, g_piece, sizeof(g_piece), &count, NULL);
+	}
+	g_file_work_done = true;
+	return 0;
+}
+
+static DWORD WINAPI read_after_a_while(void *file)
+{
+	g_file_work_begun = true;
+	Sleep(150);
+	return read_for_a_while(file);
+}
+
+static DWORD WINAPI no_file_work(void *)
+{
+	g_file_work_begun = true;
+	Sleep(60);
+	g_file_work_done = true;
+	return 0;
+}
+
+/* the game's loop round SwitchToThread until WORK is done; which kind of wait
+   the runtime counted most, and whether it counted the whole time and no more */
+static int waited_for(DWORD (WINAPI *work)(void *), HANDLE file, bool *whole)
+{
+	port_game_waits before, after;
+	int most = 0;
+	unsigned long long sum = 0;
+	port_host_game_waits(&before);
+	g_file_work_begun = g_file_work_done = false;
+	HANDLE thread = CreateThread(NULL, 0, work, file, 0, NULL);
+	/* (a busy PC may begin the thread late) */
+	while (!g_file_work_begun)
+		Sleep(1);
+	const DWORD begun = GetTickCount();
+	while (!g_file_work_done)
+		SwitchToThread();
+	const DWORD waited = GetTickCount() - begun;
+	WaitForSingleObject(thread, INFINITE);
+	CloseHandle(thread);
+	port_host_game_waits(&after);
+	for (int i = 0; i < PORT_WORKS; i++)
+	{
+		after.ns[i] -= before.ns[i];
+		sum += after.ns[i];
+		if (after.ns[i] > after.ns[most])
+			most = i;
+	}
+	/* (a tick more on each side; a busy PC stops the thread between two turns, too) */
+	*whole = sum <= (waited + 2) * 1000000ull && 2 * sum >= waited * 1000000ull;
+	return most;
+}
+
+/* whether the runtime counts it as KIND; a busy PC may stop either thread for long in the middle, so with some tries */
+static bool waited_for_kind(DWORD (WINAPI *work)(void *), HANDLE file, int kind, bool *whole)
+{
+	for (int i = 0; i < 5; i++)
+		if (waited_for(work, file, whole) == kind)
+			return true;
+	return false;
+}
+
+static void game_waits()
+{
+	bool whole[4];
+	port_game_waits before, after;
+	HANDLE checkpoint = create("n:\\savegame1.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, 0);
+	HANDLE copy = create("z:\\cache001.map", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
+	write_copy(checkpoint, sizeof(g_piece));
+	port_host_game_waits(&before);
+	TEST_CHECK("SwitchToThread", "a wait for the checkpoint is counted as one", waited_for_kind(read_for_a_while, checkpoint, PORT_WORK_CHECKPOINT, &whole[0]));
+	g_flush_ms = 100;
+	TEST_CHECK("SwitchToThread", "a wait behind a map's copy that goes to the disk", waited_for_kind(write_a_copy_that_flushes, copy, PORT_WORK_COPY, &whole[1]));
+	g_flush_ms = -1;
+	TEST_CHECK("SwitchToThread", "a wait for a map's data", waited_for_kind(read_for_a_while, copy, PORT_WORK_LEVEL, &whole[2]));
+	TEST_CHECK("SwitchToThread", "a wait with no file in anybody's hand", waited_for_kind(no_file_work, NULL, PORT_WORK_NONE, &whole[3]));
+	TEST_CHECK("SwitchToThread", "each wait is counted whole, and once", whole[0] && whole[1] && whole[2] && whole[3]);
+	TEST_CHECK("SwitchToThread", "a wait that begins before the file thread does has its file's name", waited_for_kind(read_after_a_while, copy, PORT_WORK_LEVEL, &whole[2]));
+	port_host_game_waits(&after);
+	/* (Windows counts a thread's time in steps of 16 ms: one too many for each of the five waits) */
+	TEST_CHECK("port_host_game_waits", "the processor time of the waits is no longer than they are",
+		after.own_ns - before.own_ns <= after.ns[0] + after.ns[1] + after.ns[2] + after.ns[3] + after.ns[4] + after.ns[5] + 80000000);
+	/* two calls with work between them are no wait */
+	before = after;
+	const DWORD begun = GetTickCount();
+	for (int i = 0; i < 4; i++)
+	{
+		SwitchToThread();
+		Sleep(20);
+	}
+	const DWORD all = GetTickCount() - begun;
+	port_host_game_waits(&after);
+	TEST_CHECK("SwitchToThread", "what lies between two waits is not counted",
+		after.ns[PORT_WORK_NONE] - before.ns[PORT_WORK_NONE] + 80000000 <= (all + 1) * 1000000ull);
+	FlushFileBuffers(copy);
+	CloseHandle(copy);
+	CloseHandle(checkpoint);
+	DeleteFileA("z:\\cache001.map");
+	DeleteFileA("n:\\savegame1.bin");
+}
+
 #ifdef __ELF__
 static void failed_listing()
 {
@@ -1055,6 +1178,7 @@ int main()
 	two_handles();
 	copies_on_each_disk();
 	copy_ahead_of_its_disk();
+	game_waits();
 	flush_beside_a_failing_one(false);
 	flush_beside_a_failing_one(true);
 	copy_lengths();

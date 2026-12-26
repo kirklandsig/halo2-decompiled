@@ -257,6 +257,8 @@ void port_record_frame(void);
 void port_record_close(void);
 /* the vertical blank (device.c) */
 void port_vblank_start(void);
+void port_blank_wait_begin(void);
+void port_blank_wait_end(void);
 void port_vblank_stop(void);
 /* the vertices of the primitive being given that are not run yet, run now
    (graphics_draw.c): before the vertex program or its constants change */

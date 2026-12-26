@@ -105,6 +105,92 @@ static void test_one(void)
 	port_slow_frame(&f);
 }
 
+/* a return to a checkpoint: three turns of the game's loop for one picture, a
+   read in the first. The loop that waits for it has the processor meanwhile */
+static struct port_slow_frame test_return(void)
+{
+	struct port_slow_frame f;
+	memset(&f, 0, sizeof(f));
+	f.frame_ns = 100 * MS;
+	f.ns[PORT_TIME_GAME] = 38 * MS;
+	f.ns[PORT_TIME_VERTEX] = 4 * MS;
+	f.ns[PORT_TIME_PACE] = 58 * MS;
+	f.worked_ns = 35 * MS;
+	f.waits.ns[PORT_WORK_CHECKPOINT] = 17 * MS;
+	f.waits.ns[PORT_WORK_LEVEL] = 5 * MS;
+	f.waits.ns[PORT_WORK_NONE] = MS / 2;
+	f.waits.own_ns = 21 * MS;
+	f.held = 2;
+	return f;
+}
+
+/* graphics_time.c's own measure, with the clocks as they are: a picture that
+   sleeps in its pace, works for 40 ms of the processor and sleeps outside
+   every part, all of it in two turns of the game's loop */
+static void test_sleep(unsigned ms)
+{
+	struct timespec rest = {0, (long)(ms * MS)};
+	while (nanosleep(&rest, &rest) != 0)
+	{
+	}
+}
+
+static void test_work(unsigned ms)
+{
+	struct timespec own, end;
+	clock_gettime(CLOCK_THREAD_CPUTIME_ID, &end);
+	end.tv_nsec += (long)(ms * MS);
+	if (end.tv_nsec >= 1000000000)
+	{
+		end.tv_nsec -= 1000000000;
+		end.tv_sec++;
+	}
+	do
+		clock_gettime(CLOCK_THREAD_CPUTIME_ID, &own);
+	while (own.tv_sec < end.tv_sec || (own.tv_sec == end.tv_sec && own.tv_nsec < end.tv_nsec));
+}
+
+static void test_measured(void)
+{
+	port_time_enter(PORT_TIME_VERTEX);
+	port_time_leave();
+	port_time_frame();
+	port_time_blank_wait();
+	port_time_enter(PORT_TIME_PACE);
+	test_sleep(70);
+	port_time_leave();
+	test_work(25);
+	port_time_enter(PORT_TIME_VERTEX);
+	test_work(15);
+	port_time_leave();
+	test_sleep(50);
+	port_time_blank_wait();
+	port_time_frame();
+}
+
+/* the same with every part timed, as in the app and with a times' file */
+static void test_measured_whole(void)
+{
+	setenv("HALO2_PORT_GRAPHICS_TIMES", "/dev/null", 1);
+	test_measured();
+}
+
+static unsigned long test_ms_before(char const *said, char const *words)
+{
+	char const *at = strstr(said, words);
+	while (at && at > said && at[-1] >= '0' && at[-1] <= '9')
+		at--;
+	return at ? strtoul(at, NULL, 10) : 0;
+}
+
+static void test_check_measured(char const *what, char const *said)
+{
+	unsigned long const worked = test_ms_before(said, " ms the game worked"), held = test_ms_before(said, " ms the game held 1 picture back"),
+		still = test_ms_before(said, " ms the game's thread stood still");
+	/* (a busy computer lets the thread stand still for longer, and works no more for it) */
+	test_check(what, worked >= 39 && worked <= 50 && held >= 69 && still >= 49);
+}
+
 static void test_flood(void)
 {
 	int i;
@@ -170,6 +256,37 @@ int main(void)
 	test_check("the line at the end sums them up", strstr(said,
 		"graphics: slow frames in this run: 1 of 202, the longest 200 ms, 200 ms together: 120 ms shaders, 30 ms the game's thread "
 		"standing still, 20 ms textures, 15 ms the game's own work and its drawing, 10 ms waiting for the card\n") != NULL);
+	{
+		struct port_slow_frame f = test_return();
+		struct port_slow_rest rest = port_slow_rest(&f);
+		char text[1200];
+		port_slow_text(text, sizeof(text), &f);
+		test_check("a wait that kept the processor busy is no work, and what is left stood still", rest.waited == 22 * MS + MS / 2 &&
+			rest.worked == 14 * MS && rest.still == 5 * MS + MS / 2);
+		test_check("the line of a return: the pictures held back, what the game waited for, its work", strstr(text,
+			". 58 ms the game held 2 pictures back, as the console does at a return to a checkpoint, a cut or a new place, until the "
+			"textures there are read; 23 ms the game waited for its checkpoint (17 ms), a level's data (5 ms); 14 ms the game worked "
+			"and drew (0 draws, 0 triangles); 6 ms the game's thread stood still") != NULL);
+		memset(&f.waits, 0, sizeof(f.waits));
+		f.waits.ns[PORT_WORK_COPY] = 30 * MS;
+		f.waits.own_ns = 2 * MS;
+		f.held = 0;
+		f.ns[PORT_TIME_VERTEX] = 0;
+		f.ns[PORT_TIME_PACE] = 50 * MS;
+		port_slow_text(text, sizeof(text), &f);
+		test_check("one wait has no time of its own, and the pace of one picture is no cause", strstr(text,
+			". 30 ms the game waited for a map's copy on its way to the disk; 8 ms the game worked and drew (0 draws, 0 triangles)") != NULL &&
+			!strstr(text, "display"));
+		f.ns[PORT_TIME_PACE] = 51 * MS;
+		port_slow_text(text, sizeof(text), &f);
+		test_check("a frame that did little but wait for the display says so", strstr(text, ". 51 ms waited for the display; 30 ms") != NULL);
+		f.waits.ns[PORT_WORK_COPY] = 300 * MS;
+		f.waits.own_ns = 300 * MS;
+		rest = port_slow_rest(&f);
+		test_check("no wait is longer than its frame", rest.waited == 38 * MS && !rest.worked && !rest.still);
+	}
+	test_check_measured("the thread's own time, beside the clock", test_said(test_measured));
+	test_check_measured("and with every part timed", test_said(test_measured_whole));
 	said = test_said(test_flood);
 	{
 		unsigned const lines = test_lines(said, "a slow frame,");

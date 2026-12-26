@@ -92,19 +92,59 @@ static unsigned long port_slow_ms(uint64_t ns)
 /* a frame's causes: each its time and its words */
 enum
 {
-	SLOW_SHADERS, SLOW_TEXTURES, SLOW_CARD, SLOW_MEMORY, SLOW_PICTURE, SLOW_OWN, SLOW_WORK, SLOW_STILL, SLOW_CAUSES
+	SLOW_SHADERS, SLOW_TEXTURES, SLOW_CARD, SLOW_MEMORY, SLOW_PICTURE, SLOW_OWN, SLOW_WORK, SLOW_WAITED, SLOW_PACE,
+	SLOW_STILL, SLOW_CAUSES
 };
 static char const *const port_slow_short[SLOW_CAUSES] = {
 	"shaders", "textures", "waiting for the card", "pictures moved between the card and the game's memory",
 	"the finished picture handed on", "the frame file or the check", "the game's own work and its drawing",
-	"the game's thread standing still"
+	"the game waiting for files or memory", "the display's pace and pictures held back", "the game's thread standing still"
 };
+
+/* what the thread that does the file work had in hand (enum port_file_work) */
+static char const *const port_slow_work[PORT_WORKS] = {
+	"memory or another thread", "its checkpoint", "a level's data", "a map's copy on its way to the disk", "a save", "a file"
+};
+
+static int port_slow_is_rest(int part)
+{
+	switch (part)
+	{
+	case PORT_TIME_PIPELINE: case PORT_TIME_TEXTURE: case PORT_TIME_WAIT: case PORT_TIME_MEMORY: case PORT_TIME_PRESENT:
+	case PORT_TIME_CHECK: case PORT_TIME_FILE: case PORT_TIME_PACE:
+		return 0;
+	default:
+		return 1;
+	}
+}
+
+/* The game's waits are loops that keep the thread busy: their time and the
+   processor's in them go off first. What is left it worked, as far as it had
+   a processor (where the host counts that), and else it stood still. The two
+   clocks are not read at one moment, so no part may take more than there is */
+struct port_slow_rest port_slow_rest(struct port_slow_frame const *f)
+{
+	struct port_slow_rest out = {0, 0, 0};
+	uint64_t rest = 0, own;
+	int i;
+	for (i = 0; i < PORT_TIME_PARTS; i++)
+		if (port_slow_is_rest(i))
+			rest += f->ns[i];
+	for (i = 0; i < PORT_WORKS; i++)
+		out.waited += f->waits.ns[i];
+	if (out.waited > rest)
+		out.waited = rest;
+	own = f->worked_ns > f->waits.own_ns ? f->worked_ns - f->waits.own_ns : 0;
+	out.worked = own < rest - out.waited ? own : rest - out.waited;
+	out.still = rest - out.waited - out.worked;
+	return out;
+}
 
 /* a frame's time by its causes. The parts timed for a times' file alone
    (the vertices, a draw's triangles) belong to the work */
 static void port_slow_split(struct port_slow_frame const *f, uint64_t out[SLOW_CAUSES])
 {
-	uint64_t rest = 0;
+	struct port_slow_rest const rest = port_slow_rest(f);
 	int part;
 	memset(out, 0, SLOW_CAUSES * sizeof(*out));
 	for (part = 0; part < PORT_TIME_PARTS; part++)
@@ -116,13 +156,36 @@ static void port_slow_split(struct port_slow_frame const *f, uint64_t out[SLOW_C
 		case PORT_TIME_MEMORY: out[SLOW_MEMORY] += f->ns[part]; break;
 		case PORT_TIME_PRESENT: out[SLOW_PICTURE] += f->ns[part]; break;
 		case PORT_TIME_CHECK: case PORT_TIME_FILE: out[SLOW_OWN] += f->ns[part]; break;
-		case PORT_TIME_PACE: break;
-		default: rest += f->ns[part]; break;
+		/* (every frame waits for the display. It is a cause where the
+		   frame stands for several, or did little else) */
+		case PORT_TIME_PACE: out[SLOW_PACE] += f->held || f->ns[part] > f->frame_ns / 2 ? f->ns[part] : 0; break;
+		default: break;
 		}
-	/* of the rest, what the thread had a processor for (where the host
-	   counts that), and what it had not */
-	out[SLOW_WORK] = f->worked_ns < rest ? f->worked_ns : rest;
-	out[SLOW_STILL] = rest - out[SLOW_WORK];
+	out[SLOW_WORK] = rest.worked;
+	out[SLOW_WAITED] = rest.waited;
+	out[SLOW_STILL] = rest.still;
+}
+
+/* what the game waited for, the longest first */
+static void port_slow_waits(char *out, size_t room, struct port_slow_frame const *f)
+{
+	unsigned long long left[PORT_WORKS];
+	int any = 0, i, k;
+	memcpy(left, f->waits.ns, sizeof(left));
+	port_slow_add(out, room, "the game waited for ");
+	for (i = 0; i < PORT_WORKS; i++)
+	{
+		int most = 0;
+		for (k = 1; k < PORT_WORKS; k++)
+			if (left[k] > left[most])
+				most = k;
+		if (any && left[most] < PORT_SLOW_LEAST)
+			break;
+		port_slow_add(out, room, "%s%s", any++ ? ", " : "", port_slow_work[most]);
+		if (f->waits.ns[most] < port_slow_rest(f).waited)
+			port_slow_add(out, room, " (%lu ms)", port_slow_ms(left[most]));
+		left[most] = 0;
+	}
 }
 
 static void port_slow_words(char *out, size_t room, struct port_slow_frame const *f, int cause)
@@ -161,6 +224,16 @@ static void port_slow_words(char *out, size_t room, struct port_slow_frame const
 	case SLOW_WORK:
 		port_slow_add(out, room, "the game worked and drew (%lu draw%s, %lu triangle%s)", f->draws, f->draws == 1 ? "" : "s",
 			f->triangles, f->triangles == 1 ? "" : "s");
+		break;
+	case SLOW_WAITED:
+		port_slow_waits(out, room, f);
+		break;
+	case SLOW_PACE:
+		if (!f->held)
+			port_slow_add(out, room, "waited for the display");
+		else
+			port_slow_add(out, room, "the game held %lu picture%s back, as the console does at a return to a checkpoint, a cut "
+				"or a new place, until the textures there are read", f->held, f->held == 1 ? "" : "s");
 		break;
 	case SLOW_STILL:
 		port_slow_add(out, room, "the game's thread stood still (it read the disk, or other programs had the processors)");

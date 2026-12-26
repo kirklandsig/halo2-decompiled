@@ -8,6 +8,7 @@
 #define PORT_GRAPHICS_TIME_H
 
 #include "graphics_core.h"
+#include "../runtime/host_waits.h"
 
 enum port_time_part
 {
@@ -26,7 +27,7 @@ enum port_time_part
 	PORT_TIME_PRESENT,  /* the present: the back buffer's image brought up to date */
 	PORT_TIME_CHECK,    /* the check's comparisons at a present */
 	PORT_TIME_FILE,     /* the frame file and its notes */
-	PORT_TIME_PACE,     /* D3DDevice_Swap's wait for the presentation interval */
+	PORT_TIME_PACE,     /* D3DDevice_Swap's wait for the presentation interval, and the game's own for a blank (blank_wait.cpp) */
 	PORT_TIME_PARTS
 };
 struct port_time_totals
@@ -58,6 +59,9 @@ void port_time_count(int what);
 void port_time_enter(int part);
 void port_time_leave(void);
 void port_time_frame(void);
+/* the game comes to its wait for a blank, once a turn of its main loop. A
+   frame with more than one held pictures back (graphics_slow.c) */
+void port_time_blank_wait(void);
 /* the steady clock in nanoseconds where the times are read (the frame
    times' file, the frame file's notes, the lines for slow frames), else 0 */
 uint64_t port_time_clock(void);
@@ -88,7 +92,9 @@ struct port_slow_frame
 {
 	uint64_t frame_ns, usual_ns;         /* the frame's time, and about what those before it took */
 	uint64_t ns[PORT_TIME_PARTS];        /* its parts' times */
-	uint64_t worked_ns;                  /* what the game's thread had a processor for outside the timed parts */
+	uint64_t worked_ns;                  /* what the game's thread had a processor for outside the rare parts */
+	struct port_game_waits waits;        /* and what of that time it waited for another thread */
+	unsigned long held;                  /* pictures the game made and did not show before this one */
 	unsigned long second;                /* since the first frame */
 	unsigned long draws, triangles;
 	int on_card;                         /* the card draws, not the software path */
@@ -96,6 +102,13 @@ struct port_slow_frame
 	unsigned long counts[PORT_SLOW_COUNTS];
 	struct port_slow_why whys[4];
 };
+/* what of a frame's time outside the rare parts the game's thread waited for another one, and what it had no
+   processor for; the rest is work */
+struct port_slow_rest
+{
+	uint64_t worked, waited, still;
+};
+struct port_slow_rest port_slow_rest(struct port_slow_frame const *frame);
 uint64_t port_slow_over(void);           /* the nanoseconds a frame may take, 0 never too many */
 void port_slow_count(int what, unsigned long number);
 void port_slow_waits_for(char const *words);

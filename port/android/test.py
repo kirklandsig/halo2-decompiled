@@ -71,7 +71,8 @@ def main():
         ("sound", [HOST + "sound_test.c", HOST + "audio_test.c", "port/sound/android/aaudio.c",
                    "port/sound/output.c", "port/sound/wave_file.c",
                    "port/sound/host_output.c", "port/sound/clock_follow.c"]),
-        ("preparation", [HOST + "preparation_test.c", "port/graphics/graphics_code.c", "port/graphics/graphics_files.c"]),
+        ("preparation", [HOST + "preparation_test.c", "port/graphics/graphics_slow.c", "port/graphics/graphics_code.c",
+                         "port/graphics/graphics_files.c"]),
         ("devices", [HOST + "devices_test.c", HOST + "screen.c", HOST + "window.c", HOST + "pads.c",
                      HERE + "/app.c", "port/runtime/input.c", "port/runtime/handles.c", "port/window/window.c", *WINDOW_PARTS,
                      "port/window/window_draw.c"])

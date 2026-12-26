@@ -83,6 +83,7 @@ paths, and the tests compare the two pixel for pixel.
 | **Frames left out, measurements, notes** | |
 | `graphics_frames.c` | which presented frames are drawn |
 | `graphics_time.c`, `graphics_slow.c` | where a frame's time goes; the log's line for a slow frame |
+| `blank_wait.cpp` | the game's own wait for the display, with its time counted as such |
 | `graphics_record.c`, `graphics_passed.c` | a record of the words the game writes into the push buffer itself; the device's own list of what the game sets and it does not carry out |
 | **Headers** | |
 | `graphics.h` | the headers by subject, all of them, for tests and other folders; a file here includes those it uses. `graphics_core.h` is what every file needs. Those with `_internal.h`, `graphics_present.h` and `graphics_stages.h` are for the few files their first lines name. `graphics_test_calls.h` and `pixel_counts.h` have what the tests ask the device besides the game's calls: its counts and switches |
@@ -627,6 +628,16 @@ in the log with its causes in words, the longest first, which a player who sees 
 game stutter can send (`HALO2_PORT_SLOW_FRAMES`):
 
     graphics: a slow frame, 1:05 into the run: 200 ms, those before it 33. 120 ms the card's driver made 2 shaders that nothing had drawn with before; 40 ms 30 textures were made ready for the card (12.4 MB); ...
+
+The words tell work from waiting:
+
+| Words | What it was |
+| --- | --- |
+| the game worked and drew | the processor time of the game's thread: its own code, vertices, triangles. A loop that waits is not in it |
+| the game waited for (its checkpoint, a level's data, a map's copy on its way to the disk, a save, a file) | a loop of the game that asks for the end of some file work, named by the file the file thread had in hand. "Memory or another thread": it had none |
+| the game held 2 pictures back | after a return to a checkpoint, a cut or a new part of a level the game makes three pictures and shows the last, once its textures and shapes are read. The console does the same: 100 ms on any processor |
+| waited for the display | the frame did little else: the one before it was late, or the PC was |
+| the game's thread stood still | it had no processor, or it read a file itself |
 
 After 24 lines one comes every four seconds at most, and a last one at the program's
 end sums them up (`graphics_slow.c`).

@@ -81,7 +81,8 @@ LIBRARY = "port/library"
 # measure() has the same lists (kind "game": a file under src/; "runtime": a file of port/runtime's
 # Windows list). The compiler layer's runtime and the host layer are in every Windows link here.
 SUPPORT = {"movie": (("runtime", "memory"), ("runtime", "errors")),
-           "compression": (("game", "loop_allocator"), ("game", "loop_allocator_zlib"), ("runtime", "clock_threads")),
+           "compression": (("game", "loop_allocator"), ("game", "loop_allocator_zlib"), ("runtime", "clock_threads"),
+                           ("runtime", "game_waits")),
            "pages": (),
            "startup": ()}
 # the page allocator's holder is made in its declaring file, through the factory, as on Linux

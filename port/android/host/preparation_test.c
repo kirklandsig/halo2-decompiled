@@ -24,7 +24,9 @@ static void pictures(void)
 {
 	struct port_pictures *p = &host.progress.pictures;
 	unsigned black = 0xff000000, lit = black + 1;
-	uint64_t times[PORT_TIME_PARTS] = {[PORT_TIME_VERTEX] = 5, [PORT_TIME_FILE] = 3};
+	/* one nanosecond of the vertex time had no processor, two waited for a read */
+	struct port_slow_frame times = {.frame_ns = 8, .worked_ns = 4, .held = 2, .ns = {[PORT_TIME_VERTEX] = 5, [PORT_TIME_FILE] = 3},
+		.waits = {.ns = {[PORT_WORK_LEVEL] = 2}, .own_ns = 2}};
 	port_android_begin_picture();
 	port_android_program_made();
 	port_android_shown(1, &lit, 1, 1, 4);
@@ -42,14 +44,14 @@ static void pictures(void)
 	assert(p->waiting_since && !p->first_ns);
 	port_android_program_made();
 	port_android_shown(4, &lit, 1, 1, 4);
-	measure_picture(8, times);
+	measure_picture(&times);
 	uint64_t first = p->first_ns;
 	assert(first && !p->waiting_since && p->menus.count == 1 && p->menus.ns == 8);
 	port_android_begin_picture();
 	assert(!p->waiting_since);
 	port_map_request = 1;
 	port_android_begin_picture();
-	measure_picture(8, times);
+	measure_picture(&times);
 	assert(!p->waiting_since && p->menus.count == 1);
 	port_map_request = 0;
 	menus = 0;
@@ -57,10 +59,12 @@ static void pictures(void)
 	assert(p->waiting_since);
 	port_android_program_made();
 	port_android_shown(5, &lit, 1, 1, 4);
-	measure_picture(9, times);
+	times.frame_ns = 9;
+	measure_picture(&times);
 	assert(!p->waiting_since && p->first_ns == first && p->programs == 2);
 	assert(p->levels.count == 1 && p->levels.ns == 9 && p->vertex == 15 && p->show == 9);
-	puts("PASS loading, film, delayed and black pictures, menu and level times, first picture and programs");
+	assert(p->files[PORT_WORK_LEVEL] == 6 && !p->files[PORT_WORK_NONE] && p->still == 3 && p->held == 6);
+	puts("PASS loading, film, delayed and black pictures, menu and level times, waits, first picture and programs");
 }
 
 static VkDevice port_vk_device;

@@ -2,7 +2,7 @@
 // (src/timing_counters_and_fixups.cpp, include/texture_cache_allocation_retry.h). The game counts seconds by the
 // processor's time stamp counter, with the console's rate as a plain number. A PC's counter goes several times as
 // fast; msvc.h gives the game one with the console's rate.
-// @with port/runtime/clock_threads.c port/compat/msvc_runtime.c
+// @with port/runtime/clock_threads.c port/runtime/game_waits.c port/compat/msvc_runtime.c
 
 #include "../../../src/timing_counters_and_fixups.cpp"
 #include "../../../include/texture_cache_allocation_retry.h"

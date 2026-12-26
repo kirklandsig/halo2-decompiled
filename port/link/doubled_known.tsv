@@ -18,3 +18,4 @@
 ?session_party_player_count@@YIJXZ	game	counts the players in the session (port/runtime/gamepad_script.c): the port's answers 0, for a program without the game
 ?g_session_lifecycle_state@@3Us_session_states@@A	game	the session's states: the port's (port/window/window_room.c) is the first 64 bytes of it, zero, for a program without the game
 ?main_globals@@3Us_main_globals@@A	game	the main loop's requests: the port's (port/window/window_room.c) is all zero, for a program without the game
+?main_time_wait_for_vblank@@YIXXZ	port	the game's wait for the display: the game's own stands in a loop that calls nothing, whose time nobody could tell from work; the port's (port/graphics/blank_wait.cpp) does the same steps and has the time counted
