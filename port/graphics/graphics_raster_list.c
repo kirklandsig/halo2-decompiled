@@ -51,7 +51,7 @@ static void port_corners_report(char const *when)
 		"graphics: raster band check: %s%llu triangles (%llu different), %llu bands' row tests (%llu different), "
 		"%llu pixels' depth and stencil tests (%llu different), %llu rows trimmed (%llu columns left out), "
 		"%llu columns inside trimmed rows (%llu not kept by the edges), %llu triangles' part planes (%llu different), "
-		"%llu bands' bits (%llu different)\n", when,
+		"%llu bits of bands (%llu triangles with others)\n", when,
 		port_corners_counts[PORT_BAND_TRIANGLES], port_corners_counts[PORT_BAND_TRIANGLES_DIFFERENT],
 		port_corners_counts[PORT_BAND_ROW_TESTS], port_corners_counts[PORT_BAND_ROW_TESTS_DIFFERENT],
 		port_corners_counts[PORT_BAND_PIXEL_TESTS], port_corners_counts[PORT_BAND_PIXEL_TESTS_DIFFERENT],

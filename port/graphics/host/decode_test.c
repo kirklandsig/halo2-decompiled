@@ -268,8 +268,8 @@ static void random_textures(void)
 		sums.images == sums.levels - sums.refused && !sums.different);
 }
 
-/* Check which textures each byte reader refuses. The column table
-   can still decode the last case, a swizzled level seven texels wide. */
+/* Which textures each byte reader refuses. The last case, a swizzled level seven
+   texels wide, is read by port_sampler_decode_bytes alone. */
 static void byte_reader_limits(void)
 {
 	struct port_sampler s;

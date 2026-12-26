@@ -137,9 +137,9 @@ static int port_vk_give(int present)
 	port_vk_commands = port_vk_command_buffers[port_vk_current];
 	if (port_vk_parts)
 	{
-		/* this buffer's part of every ring, from its start; its
-		   descriptor sets go once the host device has finished what the
-		   buffer last held (port_vk_begin) */
+		/* this buffer's part of every ring, from its start. The host
+		   device has finished what it last held before anything is written
+		   there (port_vk_begin) */
 		port_vk_corners_given();
 		port_vk_pixel_flushed();
 	}

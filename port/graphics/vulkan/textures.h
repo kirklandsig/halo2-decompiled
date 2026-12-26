@@ -485,7 +485,6 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 		/* A channel is no whole number over its divisor. The texture is made
 		   again of four floats, in the same place, and its format never of
 		   bytes again. (Nothing was recorded for it yet) */
-		port_vk_byte_counts[3]++;
 		if (s->format < 256)
 			port_vk_bytes_refused[s->format] = 1;
 		/* (the lighter way takes the nearest bytes then, as a small chip
@@ -496,6 +495,7 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 			texture->divisors[0] = texture->divisors[1] = texture->divisors[2] = texture->divisors[3] = 255.0f;
 			continue;
 		}
+		port_vk_byte_counts[3]++;
 		port_graphics_note("graphics: a texture's channel is not a whole number over its divisor: its image made "
 			"of four floats, and its format's since (counted)");
 		need = need / port_vk_texel_size(texture->texel_bytes) * 16;

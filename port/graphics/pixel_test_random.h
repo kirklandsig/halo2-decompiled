@@ -270,7 +270,8 @@ static bool texels_four_pixels_wide(int quad)
 	return differ;
 }
 
-/* Every device format the game's bitmaps are made in (g_texture_hardware_format_table), each as a 16 x 16 texture of
+/* Every device format the game's bitmaps are made in (g_texture_hardware_format_table) but the pairs of bytes, which
+   water_test.cpp has, each as a 16 x 16 texture of
    random bytes. Each is drawn twice, wrapped: through the point filter, four pixels a texel, so that each channel is
    read alone; and through the linear filter off the texel grid, so that it is weighed.
 
@@ -330,8 +331,8 @@ static void draw_texture_formats(void)
 	for (DWORD y = 0; y < g_height; y++)
 		for (DWORD x = 0; x < g_width; x++)
 			lit += (read_pixel(x, y) & 0xffffffu) != 0;
-	TEST_CHECK("pixel", "random texels in each of the game's texture formats (swizzled and linear, the blocks and "
-		"the palette among them) through the point and the linear filter: the quads are drawn, and the frame the "
+	TEST_CHECK("pixel", "random texels in each of the game's texture formats but the pairs of bytes (swizzled and linear, the "
+		"blocks and the palette among them) through the point and the linear filter: the quads are drawn, and the frame the "
 		"backend drew is the software path's pixel for pixel",
 		apart == 0 && lit > 44u * 64u * 60u);
 	bool wide = true;

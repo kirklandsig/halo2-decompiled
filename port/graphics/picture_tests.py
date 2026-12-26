@@ -89,6 +89,7 @@ MERGE_MODES = ("vulkan", "vulkan-check")
 # Two checks per scene for three scenes, four for releasing textures, one for texel reads,
 # one for small triangles and ten for clears, textures and render passes.
 MERGE_CHECKS = 22
+MERGE_FRAMES = 29       # presented, each compared in a run with the check
 # Repeat the checked run with packing four neighbouring texels into one disabled.
 MERGE_MODES += ("vulkan-check-floats",)
 
@@ -563,7 +564,7 @@ def run_merge_test(objs, log, report):
         counts = [(int(m.group(1)), int(m.group(2))) for m in counts if m]
         compared = next(([int(n) for n in re.findall(r"\d+", line)] for line in lines
                          if line.startswith("frames checked ")), [0, 0])
-        held = compared[1] == 0 and (compared[0] >= 6 if mode != "vulkan" else True)
+        held = compared == ([0, 0] if mode == "vulkan" else [MERGE_FRAMES, 0])
         fine = good == len(checks) == MERGE_CHECKS and held and result["status"] == 0 and result["done"]
         report.append("like draws made as one (%s, %s): %d draws in %d commands; %d checks pass, %d fail%s" % (
             MERGE_TEST, mode, sum(c[0] for c in counts), sum(c[1] for c in counts), good, len(checks) - good,

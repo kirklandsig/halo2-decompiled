@@ -1,7 +1,7 @@
 /* port/graphics/graphics_draw.c: the immediate drawing calls: begin, the vertex data registers, end.
-   Each vertex goes through the loaded vertex program when it ends (graphics_program.c), and at the
-   end the vertices go to the target layer as triangles (graphics_target_draw.c). Each call says above it
-   what its callers rely on: none reads a result. */
+   Each vertex goes through the loaded vertex program once it ends, or a block of them together
+   (graphics_program.c), and at the end the vertices go to the target layer as triangles
+   (graphics_target_draw.c). Each call says above it what its callers rely on: none reads a result. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -141,7 +141,8 @@ void WINAPI port_D3DDevice_End(void)
 }
 
 /* a vertex ends between begin and end: it goes through the vertex program
-   now, with the registers as they are */
+   with the registers as they are, at once or kept with those after it until a
+   block of them is there */
 void port_vertex_end(void)
 {
 	if (!port_graphics.in_begin || port_draw_passed == 2)

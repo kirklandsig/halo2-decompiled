@@ -8,6 +8,7 @@
    - when the game writes push words of its own between two vertex data
      calls, or before it sets the depth clip planes or clears the pixel
      shader;
+   - when vertex constants go past the last address;
    - when the game releases a texture or a palette a stage still has;
    - after thousands of textures, resets and devices: the video memory in
      use and the headers alive as before them;
@@ -49,6 +50,7 @@ PORT_GFX_EXPORT(D3DResource_Release, "_D3DResource_Release@4");
 PORT_GFX_EXPORT(D3DTexture_GetSurfaceLevel2, "_D3DTexture_GetSurfaceLevel2@8");
 PORT_GFX_EXPORT(D3DDevice_SetPixelShader, "_D3DDevice_SetPixelShader@4");
 PORT_GFX_EXPORT(D3DDevice_SetPixelShaderProgram, "_D3DDevice_SetPixelShaderProgram@4");
+PORT_GFX_EXPORT(D3DDevice_SetVertexShaderConstantFast, "_D3DDevice_SetVertexShaderConstantFast@12");
 PORT_GFX_EXPORT(D3DDevice_LoadVertexShaderProgram, "_D3DDevice_LoadVertexShaderProgram@8");
 PORT_GFX_EXPORT(D3DDevice_SelectVertexShaderDirect, "_D3DDevice_SelectVertexShaderDirect@8");
 PORT_GFX_EXPORT(D3DDevice_SetVertexShaderInputDirect, "_D3DDevice_SetVertexShaderInputDirect@12");
@@ -364,6 +366,18 @@ static void test_push_order(void)
 	port_push_counts(&read0, &passed);
 	test_check("the words written before the depth clip planes are set, or the pixel shader cleared, are read first",
 		good && read0 == read1 + 2);
+}
+
+static void test_constants_end(void)
+{
+	static float const four[4][4] = { { 1, 2, 3, 4 }, { 5, 6, 7, 8 }, { 9, 10, 11, 12 }, { 13, 14, 15, 16 } };
+	/* what lies behind the constants */
+	DWORD const *const program = port_graphics.vertex_program;
+	DWORD const address = port_graphics.vertex_program_address;
+	port_D3DDevice_SetVertexShaderConstantFast(94, four, 4);
+	test_check("of four vertex constants from address 94 on the two past the last one, 95, are left out",
+		!memcmp(port_graphics.vertex_constants[PORT_VERTEX_CONSTANTS - 2], four, 2 * sizeof(four[0])) &&
+		port_graphics.vertex_program == program && port_graphics.vertex_program_address == address);
 }
 
 static void test_pixel_shader(void)
@@ -731,6 +745,7 @@ int main(void)
 	test_triangles_room();
 	test_room();
 	test_push_order();
+	test_constants_end();
 	test_pixel_shader();
 	test_set_and_released();
 	test_hours();

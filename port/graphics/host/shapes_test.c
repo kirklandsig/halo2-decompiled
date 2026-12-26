@@ -20,7 +20,7 @@
 #define TEST_HEAD 28                     /* the file's head: a name, a version and a record's size */
 
 static char const *test_file;
-static unsigned long test_runs, test_records;
+static unsigned long test_records;
 
 /* This fread also handles reads from graphics_shapes.c. A nonzero
    read_most limits each read larger than the header, so failed_read
@@ -66,7 +66,6 @@ static int run(int const *add, int count, int *got, int room)
 		port_shapes_add(bytes);
 	}
 	port_shapes_close();
-	test_runs++;
 	test_records += (unsigned long)read;
 	return read;
 }
@@ -256,11 +255,12 @@ static void not_wanted(void)
 
 /* Build the list we expect to read before choosing this run's additions.
    Update the model with those additions for the next run. */
+enum { RANDOM_RUNS = 400 };
 static void random_runs(void)
 {
 	int count, i, n, good;
 	good = 1;
-	for (n = 1; n <= 400; n++)
+	for (n = 1; n <= RANDOM_RUNS; n++)
 	{
 		int add[64], added = 0, want[64], wanted = 0, room = 1 + (int)(test_next() % 70), used[64] = { 0 };
 		for (i = 0; i < 64; i++)
@@ -311,6 +311,6 @@ int main(void)
 	incomplete_or_zero_header();
 	not_wanted();
 	random_runs();
-	printf("random runs %lu, records read %lu\n", test_runs, test_records);
+	printf("random runs %d, records read in all %lu\n", RANDOM_RUNS, test_records);
 	return test_done();
 }

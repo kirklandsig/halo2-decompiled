@@ -799,7 +799,7 @@ class FrameTest:
     def same_notes(self):
         """the frame's notes with four drawing threads and with one: the same but for the threads' own lines, the times, and
         what goes by the machine's load"""
-        own = ("draws shared between the drawing threads", "time:",
+        own = ("draws that lie in more than one band of rows", "time:",
                "frames in which the device's calls took longer than the vertical blanks")
         threaded, alone = ([line for line in self.runs[mode].notes if not line.startswith(own) and "the blanks held back" not in line]
                            for mode in ("headless", "headless-one-thread"))

@@ -1082,7 +1082,7 @@ typedef void (*port_even_places)(void const *of, long column, long row, void *in
 static struct __attribute__((aligned(64))) port_wide_even
 {
 	int texels, stages;
-	int scaled;                      /* some stage steps another power of two: ROWS, below */
+	int scaled;                      /* some stage steps other than a texel a pixel, or lies off the grid: ROWS, below */
 	int plain;                       /* every stage reads its four parts, none a grey */
 	int moved;                       /* stage 2's place comes from a texel: modes 17 and 9 */
 	int given;                       /* some stage's places are off the grid: from PLACES */

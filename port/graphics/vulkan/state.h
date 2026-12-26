@@ -142,11 +142,12 @@ static int port_vk_in_flight;                     /* commands given and not wait
    lies in that buffer's part alone. A part is taken from its start again
    when its buffer comes round (port_vk_give): what was last recorded there
    the host device has finished by the time the buffer is recorded into
-   again (port_vk_begin waits for its fence, and lets the part's descriptor
-   sets go then). So a part that is used up in the middle of a frame does
-   not need the host device to finish everything: the commands recorded go
-   on without a wait and the other buffer, with its own part, takes the next
-   ones (port_vk_ring_turn; corner_pieces.h says where a frame is cut).
+   again (port_vk_begin waits for its fence). Its descriptor sets are kept, and
+   each is written again when its slot is used (draw_rings.h). So a part that
+   is used up in the middle of a frame does not need the host device to finish
+   everything: the commands recorded go on without a wait and the other
+   buffer, with its own part, takes the next ones (port_vk_ring_turn;
+   corner_pieces.h says where a frame is cut).
 
    With one part for both, each time it is full, every frame or two, the
    game stands until the card has drawn all it was given (port_vk_flush),

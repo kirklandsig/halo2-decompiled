@@ -458,8 +458,7 @@ static void draw_text_off_the_grid(void)
 		"check: the software path's frame, its blended glyph pixels at most one step apart where the host "
 		"device blends, none where the shaders blend themselves)",
 		g_checking && !port_vulkan_blending_shapes() ? most <= 1 : apart == 0);
-	D3DDevice_Swap(0);
-	g_frames++;
+	end_frame();
 }
 
 #endif

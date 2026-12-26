@@ -127,6 +127,7 @@ static void check_pixel_stage(void)
 		"where the host device blends, none where the shaders blend themselves; "
 		"no depth buffer a depth step apart (the test's depths come out exact)",
 		counts[PORT_VKP_FRAMES_ONE_STEP] == (g_checking && !blending_shapes ? 1u : 0u) &&
+			g_frame_a_step_apart == (g_checking && !blending_shapes ? 5 : 0) &&
 			counts[PORT_VKP_DEPTH_ONE_STEP] == 0);
 	printf("backend pixel stage: %lu draws (%lu in the depth buffer's pass alone), %lu left to the software "
 		"path, %lu texture images, %lu uploads, %lu pipelines; checked pixels one step apart %lu, "

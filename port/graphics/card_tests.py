@@ -46,7 +46,6 @@ LAYER_AT_ONCE = 3
 # families: the tests whose pictures must stay the headless device's there
 LEAST_TESTS = ("draw_test.cpp", "pixel_test.cpp", "twosided_test.cpp", "water_test.cpp")
 LEAST_TOLD = {"least": "card counts 0 computes 1", "families": "card counts 0 computes 1", "draws": "card counts 0 computes 0"}
-LEAST_BLENDS = ("pixel_test.cpp", "10")      # the frame of every blend
 LEAST_CARDS = {"least": {"WATCH_LEAST": "1"}, "families": {"WATCH_LEAST": "1", "WATCH_FAMILIES": "draws,both"},
                "draws": {"WATCH_LEAST": "1", "WATCH_FAMILIES": "draws"}}
 # a real card's driver open without its card, for its shaders' compiler and what it promises (host/vulkan_watch.c's
@@ -63,7 +62,8 @@ MADE_CARDS = {"green": {"WATCH_CARD": "green"}, "red": {"WATCH_CARD": "red"}, "b
               # and three phones' chips
               "power": {"WATCH_CARD": "power"}, "adreno": {"WATCH_CARD": "adreno"}, "mali": {"WATCH_CARD": "mali"}}
 MADE_TESTS = ("draw_test.cpp", "pixel_test.cpp", "twosided_test.cpp", "water_test.cpp")
-MADE_BLENDS = ("pixel_test.cpp", "10")       # the frame of every blend: a card with no ordered read blends by itself
+# the frame of every blend. A card with no ordered read blends by itself, and may round otherwise than the shaders
+EVERY_BLEND = ("pixel_test.cpp", "10")
 MADE_DEVICE = "watch"                        # prefix of every simulated card's name
 # Allow the software driver time to compile at the first draw. Simulate division by reciprocal
 # and keep exact shading on for the picture comparisons.
@@ -260,9 +260,16 @@ def run_cardless_test(objs, log, report):
     return 1 if wrong else 0
 
 
+def blends_apart(pictures):
+    """What is wrong with the frame of every blend, which is not held to the headless device's: the shaders make one picture
+    of it, and the cards that blend by themselves one more, the same for all, as one driver stands behind them"""
+    frames = set(line for (test, _), lines in pictures.items() for line in lines if (test, line.split()[1]) == EVERY_BLEND)
+    return ["the frame of every blend: %s" % ", ".join(sorted(frames))] if not 1 <= len(frames) <= 2 else []
+
+
 def run_least_test(objs, log, report):
     """LEAST_TESTS on each of LEAST_CARDS and on the headless device; returns 0 when every check passes, the pictures are
-    the same and the backend asked nothing of a card that the specification does not promise"""
+    the same (but for blends_apart's) and the backend asked nothing of a card that the specification does not promise"""
     folder = build_watch("least", log, report)
     built = {test: build_test(test, objs, log) for test in LEAST_TESTS}
     if folder is None or None in built.values():
@@ -286,7 +293,7 @@ def run_least_test(objs, log, report):
     jobs = [(test, card) for test in LEAST_TESTS for card in ["headless"] + list(LEAST_CARDS)]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         got = dict(zip(jobs, pool.map(one, jobs)))
-    wrong, good, pictures = [], 0, {}
+    wrong, good, compared, pictures = [], 0, 0, {}
     for (test, card), result in got.items():
         lines = result["output"].splitlines()
         backend = next((line for line in lines if line.startswith("backend vulkan")), None)
@@ -302,16 +309,16 @@ def run_least_test(objs, log, report):
         if test == "pixel_test.cpp" and card != "headless" and LEAST_TOLD[card] not in lines:
             wrong.append("%s, %s: not the queue or the counts this card has" % (test, card))
         pictures[test, card] = [line for line in lines if re.match(r"(frame|water|picture) \d+ .*[0-9a-f]{8}$", line)]
-        # Skip the blend frame in the checksum comparison. Hardware blending can round differently.
-        # With graphics checking on, draw_blends allows up to four steps per channel in that case.
-        both = [[line for line in pictures[test, c] if (test, line.split()[1]) != LEAST_BLENDS]
+        both = [[line for line in pictures[test, c] if (test, line.split()[1]) != EVERY_BLEND]
                 for c in (card, "headless")]
         if both[0] != both[1]:
             wrong.append("%s, %s: not the headless device's pictures" % (test, card))
+        compared += len(both[0]) if card != "headless" else 0
     if not all(pictures[test, "headless"] for test in LEAST_TESTS if test != "twosided_test.cpp"):
         wrong.append("a test named no picture")
+    wrong += blends_apart(pictures)
     report.append("the least card the specification allows: %d runs, %d checks pass, %d pictures compared, %d wrong" % (
-        len(got), good, sum(len(p) for (_, card), p in pictures.items() if card != "headless"), len(wrong)))
+        len(got), good, compared, len(wrong)))
     report.extend("  FAIL least card: %s" % line for line in wrong)
     return 1 if wrong else 0
 
@@ -430,7 +437,7 @@ def run_layer_test(objs, log, report):
 
 def run_made_test(objs, log, report):
     """MADE_TESTS on each of MADE_CARDS and on the headless device; returns 0 when every check passes, the pictures are
-    the same and the backend asked nothing of a card that the card does not promise"""
+    the same (but for blends_apart's) and the backend asked nothing of a card that the card does not promise"""
     title = "made-up cards of the big makers and of phones, and one with memory that is not coherent"
     folder = build_watch("made", log, report)
     built = {test: build_test(test, objs, log) for test in MADE_TESTS}
@@ -455,7 +462,7 @@ def run_made_test(objs, log, report):
     jobs = [(test, card) for test in MADE_TESTS for card in ["headless"] + list(MADE_CARDS)]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         got = dict(zip(jobs, pool.map(one, jobs)))
-    wrong, good, pictures = [], 0, {}
+    wrong, good, compared, pictures = [], 0, 0, {}
     for (test, card), result in got.items():
         lines = result["output"].splitlines()
         backend = next((line for line in lines if line.startswith("backend vulkan")), None)
@@ -471,16 +478,16 @@ def run_made_test(objs, log, report):
         if result["status"] != 0 or not result["done"] or not checks:
             wrong.append("%s, %s: ended with %s after %d checks" % (test, card, result["status"], len(checks)))
         pictures[test, card] = [line for line in lines if re.match(r"(frame|water|picture) \d+ .*[0-9a-f]{8}$", line)]
-        # Skip the blend frame in the checksum comparison. Hardware blending can round differently.
-        # With graphics checking on, draw_blends allows up to four steps per channel in that case.
-        both = [[line for line in pictures[test, c] if (test, line.split()[1]) != MADE_BLENDS]
+        both = [[line for line in pictures[test, c] if (test, line.split()[1]) != EVERY_BLEND]
                 for c in (card, "headless")]
         if both[0] != both[1]:
             wrong.append("%s, %s: not the headless device's pictures" % (test, card))
+        compared += len(both[0]) if card != "headless" else 0
     if not all(pictures[test, "headless"] for test in MADE_TESTS if test != "twosided_test.cpp"):
         wrong.append("a test named no picture")
+    wrong += blends_apart(pictures)
     report.append("%s: %d runs, %d checks pass, %d pictures compared, %d wrong" % (
-        title, len(got), good, sum(len(p) for (_, card), p in pictures.items() if card != "headless"), len(wrong)))
+        title, len(got), good, compared, len(wrong)))
     report.extend("  FAIL made card: %s" % line for line in wrong)
     return 1 if wrong else 0
 

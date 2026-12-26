@@ -137,7 +137,7 @@ static void port_vk_compared_tell(struct port_vulkan_image const *image, struct 
 	{
 		if (port_target_counts.frames_near++ < 8)
 			fprintf(stderr, "graphics: check: frame %lu: %lu pixels of the colour image are one step from the "
-				"device's memory in a byte (blended colours), first at %lu, %lu\n", frame, found->pixels, column, row);
+				"device's memory in a byte, first at %lu, %lu\n", frame, found->pixels, column, row);
 		return;
 	}
 	/* the same in more pixels */

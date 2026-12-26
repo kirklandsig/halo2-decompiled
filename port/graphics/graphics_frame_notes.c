@@ -470,7 +470,7 @@ static void port_frame_notes_pixels(struct port_notes *file)
 		unsigned long shared;
 		unsigned threads;
 		port_raster_thread_counts(&shared, &threads);
-		PORT_NOTE(file, "draws shared between the drawing threads (threads)\t%lu (%u)\n", shared, threads);
+		PORT_NOTE(file, "draws that lie in more than one band of rows (drawing threads)\t%lu (%u)\n", shared, threads);
 	}
 }
 
