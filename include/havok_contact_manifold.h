@@ -1,5 +1,5 @@
-/* A pair of bodies keeps up to four contacts between steps. The owner assigns an ID to each new
-   point and takes it back when the contact ends. */
+/* A contact manifold is the set of up to four contacts a pair of bodies keeps between steps.
+   The owner assigns an ID to each accepted point and takes it back when the contact ends. */
 
 #ifndef HAVOK_CONTACT_MANIFOLD_H
 #define HAVOK_CONTACT_MANIFOLD_H
@@ -46,7 +46,8 @@ struct s_havok_manifold_contact_request
 class c_havok_manifold_contact_owner
 {
 public:
-	virtual void slot_0() {}
+	/* This view never calls the contact manager's virtual destructor. */
+	virtual void unused_deleting_destructor() {}
 	virtual unsigned short add_contact(void const *body_a, void const *body_b,
 		void const *input, s_havok_manifold_contact_request *contact) { return 0; }
 	virtual void release_id(unsigned short id) {}

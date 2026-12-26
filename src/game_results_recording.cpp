@@ -32,8 +32,8 @@ enum
 	_damage_special_death = 1,
 	_damage_collision = 2,
 	_damage_melee_3 = 3,
-	_damage_medal_pair_first = 0xd,
-	_damage_medal_pair_second = 0xe,
+	_damage_sniper_medal_first = 0xd,
+	_damage_sniper_medal_second = 0xe,
 	_damage_melee_14 = 0x14,
 	_damage_sticky = 0x16,
 	_damage_melee_17 = 0x17,
@@ -90,7 +90,8 @@ void game_results_add_versus_statistic(long player_index, long statistic_index, 
 	}
 }
 
-// Damage category statistics run from kills (0) through headshots (6).
+// Adds to one of the player's counters for this damage category within the statistic limits.
+// The statistics run from kills (0) through headshots (6).
 // @retail 0x196e60
 void game_results_add_category_statistic(long player_index, long statistic_index, long damage_category, long delta)
 {
@@ -154,10 +155,10 @@ long game_results_category_from_damage_type(byte damage_code)
 	case 12:
 		category = 12;
 		break;
-	case _damage_medal_pair_first:
+	case _damage_sniper_medal_first:
 		category = 13;
 		break;
-	case _damage_medal_pair_second:
+	case _damage_sniper_medal_second:
 		category = 14;
 		break;
 

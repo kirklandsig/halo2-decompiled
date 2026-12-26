@@ -44,13 +44,13 @@ void first_person_models_request_resources(void)
 			if (shader_reference->shader_tag_index == NONE)
 				continue;
 			s_material_shader_data *shader =
-				((s_material_shader *)g_tag_instances[shader_reference->shader_tag_index & 0xffff].bytes)->data;
+				((s_material_shader *)g_tag_instances[shader_reference->shader_tag_index & k_tag_index_mask].bytes)->data;
 			for (long texture_slot = 0; texture_slot < shader->bitmap_count; ++texture_slot)
 			{
 				long const &bitmap_tag = shader->bitmaps[texture_slot].bitmap_tag_index;
 				if (bitmap_tag == NONE)
 					continue;
-				s_bitmap_tag *bitmap = g_tag_instances[bitmap_tag & 0xffff].group;
+				s_bitmap_tag *bitmap = g_tag_instances[bitmap_tag & k_tag_index_mask].bitmap;
 				for (long image_index = 0; image_index < bitmap->bitmap_count; ++image_index)
 				{
 					s_bitmap_predict_view *image = (s_bitmap_predict_view *)(bitmap->bitmaps + image_index);

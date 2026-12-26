@@ -6,6 +6,7 @@
 #include "havok_sweep_settings.h"
 #include "counted_reference_objects.h"
 
+// Sets both speeds to their defaults and leaves the child address null.
 // The caller must supply a child before creating a swept shape from these settings.
 // @retail 0x2dc030
 s_havok_sweep_settings::s_havok_sweep_settings()
@@ -30,12 +31,14 @@ public:
 };
 #undef c_havok_swept_shape_allocation_view
 
+// Returns a new swept shape that wraps info.child, which must not be null.
 // @retail 0x2dc060
 c_havok_swept_shape *__cdecl havok_swept_shape_create_from_settings(s_havok_swept_shape_description const &info)
 {
 	return new c_havok_swept_shape(info);
 }
 
+// Copies the shape's settings to out.
 // @retail 0x2dc0c0
 void __cdecl havok_swept_shape_export_settings(c_havok_swept_shape_values_view const *object, s_havok_swept_shape_values *out)
 {

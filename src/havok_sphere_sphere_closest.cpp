@@ -1,5 +1,7 @@
 // @flags /O2 /GL-
-// Closest point queries report a point on the second sphere when the gap between
+// The physics library keeps an agent for two spheres that may touch. This file makes the agent and has the
+// query for the closest points of two spheres, once for a pair with an agent and once without.
+// The query reports a point on the second sphere when the gap between
 // the surfaces is less than the tolerance. The normal points towards the first sphere.
 #include "havok_referenced_objects.h"
 #include "havok_timer_marks.h"
@@ -9,7 +11,7 @@
 #include "sphere_pair_agent.h"
 #include "havok_sphere_sphere_closest.h"
 
-// The agent starts without a contact index.
+// Makes the agent for two spheres. It starts without a contact index.
 // @retail 0x2ef970
 c_havok_sphere_pair_agent *__cdecl havok_sphere_sphere_agent_create(long first_side, long second_side, long collision_input, long contact_manager)
 {
@@ -38,10 +40,11 @@ struct s_havok_sphere_contact_point
 class c_havok_sphere_contact_collector
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual void add_contact(s_havok_sphere_contact_point const *contact) {}
 };
 
+// Finds the contact point of two spheres, or returns false if they are too far apart.
 // Comparing squared distances skips the square root for pairs outside the tolerance.
 // The first axis of the identity transform supplies the normal when the centres coincide.
 static __forceinline bool __cdecl havok_sphere_sphere_get_contact(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_contact_query_input const *input, s_havok_sphere_contact_point &contact)
@@ -80,6 +83,7 @@ static __forceinline bool __cdecl havok_sphere_sphere_get_contact(s_havok_sphere
 	return false;
 }
 
+// The closest-point query of a pair that has an agent.
 // @retail 0x2ef9a0
 void c_havok_sphere_pair_agent::get_closest_points(s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body, s_havok_contact_query_input const *input, c_havok_sphere_contact_collector *collector)
 {
@@ -92,6 +96,7 @@ void c_havok_sphere_pair_agent::get_closest_points(s_havok_sphere_contact_body c
 	havok_timer_try_append("Et");
 }
 
+// The same query for a pair without an agent.
 // @retail 0x2efb10
 void __cdecl havok_sphere_sphere_closest_points(s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body, s_havok_contact_query_input const *input, c_havok_sphere_contact_collector *collector)
 {

@@ -2146,7 +2146,7 @@ bool voice_game_has_sides(void)
 {
 	bool uses_teams = false;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		uses_teams = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
+		uses_teams = TEST_FIELD_BIT(g_current_game->variant_flags.teams_enabled);
 	bool is_juggernaut = voice_game_is_juggernaut();
 	if (uses_teams || is_juggernaut)
 		return true;

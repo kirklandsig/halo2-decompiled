@@ -1583,7 +1583,7 @@ void __stdcall vehicle_visit_animation_values(long vehicle_index, vehicle_animat
 				state->overlay_find_for_class(_string_id_current, _string_id_current, _animation_vehicle_braked_wheel_spin);
 			for (i = 0; i < (long)NUMBEROF(vehicle->acceleration_overlays); i++)
 			{
-				VEHICLE_ACCELERATION_OVERLAY(vehicle, i) = state->overlay_kind_get(i);
+				VEHICLE_ACCELERATION_OVERLAY(vehicle, i) = state->acceleration_overlay_get(i);
 			}
 		}
 

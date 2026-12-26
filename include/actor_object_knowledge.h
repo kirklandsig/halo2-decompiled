@@ -3,9 +3,13 @@
 #ifndef ACTOR_OBJECT_KNOWLEDGE_H
 #define ACTOR_OBJECT_KNOWLEDGE_H
 
-/* Use the listener's prop reference or pass NONE to look it up or create it. Only failure to
-   obtain a reference returns false. Copy a newer observation from source_prop_ref_index, or sample
-   the object if that index is NONE. A current or just-lost sighting takes precedence.
+/* Updates what the listener knows about an object. A prop is the record that a group of actors
+   shares for a known object or swarm. Each actor has its own reference to that record.
+   Pass the listener's reference or NONE to find or create it. The function returns false only
+   if it cannot obtain a reference. A true result can leave the observation unchanged.
+   A current or just-lost sighting takes precedence. For a prop the listener can remember,
+   the listener copies a newer observation from source_prop_ref_index. If that index is NONE,
+   it samples the object when the observation predates this tick.
    Only _knowledge_heard requests a heard notice. reference_actor_index is unused. */
 bool __stdcall actor_update_object_knowledge(
 	long actor_index, long object_index, long knowledge_type, long listener_prop_ref_index,

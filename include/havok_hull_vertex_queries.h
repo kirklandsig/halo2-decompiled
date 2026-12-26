@@ -1,4 +1,5 @@
-/* Support and indexed queries read the same four-vertex coordinate blocks. */
+/* A support query finds the vertex farthest along a direction. An indexed query retrieves
+   vertices by number. Both read blocks of four vertices with separate rows for x, y and z. */
 
 #ifndef HAVOK_HULL_VERTEX_QUERIES_H
 #define HAVOK_HULL_VERTEX_QUERIES_H
@@ -6,6 +7,7 @@
 #include <xmmintrin.h>
 #include "havok_shape_vertex_layout.h"
 
+#define k_havok_hull_vertex_block_size 4
 #define k_havok_hull_vertex_block_shift 2
 #define k_havok_hull_vertex_lane_mask 3
 

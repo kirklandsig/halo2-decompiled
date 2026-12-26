@@ -105,7 +105,7 @@ void actor_prepare_burst_aim(long actor_index, byte const *firing_pattern, byte 
 		real return_angle = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, -return_angle_bound, return_angle_bound) + origin_angle;
 		real length = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, length_low, length_high);
 
-		// The return can span twice the maximum starting error.
+		// The maximum error angle limits the starting radius. Twice that angle limits the return length.
 		if (radius > 0.0f && distance > 0.0f && (real)atan2(radius, distance) > pattern->maximum_error_angle)
 			radius = (real)tan(pattern->maximum_error_angle) * distance;
 		if (length > 0.0f && distance > 0.0f &&

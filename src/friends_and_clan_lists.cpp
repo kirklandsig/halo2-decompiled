@@ -46,6 +46,13 @@
 #include "settings_menu_rows.h"
 #include "screen_ids.h"
 
+/* The labels of the wait screen. */
+enum
+{
+	_online_task_label_title = 0,
+	_online_task_label_description = 2
+};
+
 enum
 {
 	/* the players who sent the user a clan invitation, whom the clan's list shows too */
@@ -60,8 +67,8 @@ enum
 	k_clan_display_name_length = 16
 };
 
-/* What the presence of a clan member adds to the flags of a friend: the friend request that was sent (bit 5) and all
-   from the sent game invitation (bit 8) up. */
+/* The flags that a friend's entry takes from a presence result, and a user on both lists from the clan entry:
+   all but k_friend_presence_flags, a received friend request and the received game invitations. */
 #define k_clan_presence_flags 0xffffff20
 
 /* An entry of the clan members list: a member of the user's clan, or a player who sent or received a clan
@@ -184,6 +191,7 @@ void online_task_screen_end(c_online_task_screen *screen, bool show_error)
 			k_window_channel_shared_window, screen->user_flags, 0, 0);
 }
 
+// Waits while the task runs, then closes the wait screen and shows a dialog on failure.
 // @retail 0x1a2ca7
 void __stdcall online_task_screen_end_with_error(c_online_task_screen *screen)
 {
@@ -267,12 +275,14 @@ void c_online_task_screen::load(void *parameters)
 	c_ui_widget::initialize();
 }
 
+// Returns the function that opens this screen.
 // @retail 0x1a2de1
 screen_load_proc c_online_task_screen::get_load_proc()
 {
 	return online_task_screen_load;
 }
 
+// Makes the wait screen and puts it in the window that the parameters name.
 // @retail 0x1a2de7
 c_ui_screen *__stdcall online_task_screen_load(s_screen_parameters *parameters)
 {
@@ -284,6 +294,7 @@ c_ui_screen *__stdcall online_task_screen_load(s_screen_parameters *parameters)
 	return screen;
 }
 
+// The screen starts without a task and without callbacks. Its caller sets them.
 // @retail 0x1a2e23
 c_online_task_screen::c_online_task_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(_screen_online_task, channel, window_slot, user_flags)
@@ -352,37 +363,43 @@ void c_online_task_screen::update_tree()
 	((c_widget *)this)->widget_update_tree();
 }
 
+// Writes one of the screen's strings into the title.
 // @retail 0x1a2fc5
 void c_online_task_screen::set_title(long string_handle)
 {
-	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, _online_task_label_title, false);
 
 	if (text)
 		text->widget_text_set_from_screen(string_handle);
 }
 
+// Writes one of the screen's strings into the description of the task.
 // @retail 0x1a2fe4
 void c_online_task_screen::set_description(long string_handle)
 {
-	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, _online_task_label_description,
+		false);
 
 	if (text)
 		text->widget_text_set_from_screen(string_handle);
 }
 
+// Writes a string of a separate block into the title.
 // @retail 0x1a3003
 void c_online_task_screen::set_title_from_block(long block_index, long string_index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 0, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, _online_task_label_title, false);
 
 	if (text)
 		widget_text_show_block_string(block_index, string_index, text);
 }
 
+// Writes a string of a separate block into the description of the task.
 // @retail 0x1a301f
 void c_online_task_screen::set_description_from_block(long block_index, long string_index)
 {
-	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
+	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, _online_task_label_description,
+		false);
 
 	if (text)
 		widget_text_show_block_string(block_index, string_index, text);
@@ -406,7 +423,7 @@ bool friends_list_is_ready()
 	return result;
 }
 
-// The list counts as ready whenever there is no cached clan record.
+// Tells whether the clan members list has been filled. It counts as ready whenever there is no cached clan record.
 // @retail 0x1a325a
 bool clan_members_list_is_ready()
 {
@@ -432,6 +449,7 @@ void clan_identity_cache_clear()
 	memset(&g_online_player_data.local_clan.info, 0, sizeof(s_local_clan_info));
 }
 
+// Tells whether a user is on the friends list. False for a zero ID or a missing list.
 // @retail 0x1a32ae
 bool friends_list_contains(XUID const *xuid)
 {
@@ -451,7 +469,7 @@ bool friends_list_contains(XUID const *xuid)
 	return result;
 }
 
-// This lookup includes clan invitation senders as well as members.
+// Tells whether a user is on the clan members list, which holds the senders of clan invitations too.
 // @retail 0x1a32fc
 bool clan_members_list_contains(XUID const *xuid)
 {
@@ -504,6 +522,7 @@ bool clan_user_is_only_leader(long controller_index, XUID const *clan_xuid)
 	return result;
 }
 
+// Writes the localized title of a game, or an empty string for an ID of 0.
 // @retail 0x1a353a
 void title_name_get(WCHAR *name, long name_length, DWORD title_id)
 {
@@ -603,12 +622,13 @@ void clan_members_list_add_empty_entry()
 	long player_index = record_pool_allocate(g_online_player_data.clan_members_list);
 	long reference_index;
 	s_friend_player *player =
-		(s_friend_player *)(g_online_player_data.clan_members_list->data + (player_index & 0xffff) * sizeof(s_friend_player));
+		(s_friend_player *)(g_online_player_data.clan_members_list->data +
+			(player_index & k_record_pool_index_mask) * sizeof(s_friend_player));
 
 	reference_index = record_pool_allocate(g_online_player_data.clan_member_reference_data);
 	s_friend_player_reference *reference =
 		(s_friend_player_reference *)(g_online_player_data.clan_member_reference_data->data +
-			(reference_index & 0xffff) * sizeof(s_friend_player_reference));
+			(reference_index & k_record_pool_index_mask) * sizeof(s_friend_player_reference));
 
 	player->user_id_low = 0;
 	player->user_id_high = 0;
@@ -780,7 +800,7 @@ void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *on_cl
 		iterator.iterator.data = g_online_player_data.friends_list;
 		while (list_item_iterator_next(&iterator) && !*on_friends_list)
 		{
-			s_friend_player *player = (s_friend_player *)iterator.item;
+			s_friend *player = (s_friend *)iterator.item;
 
 			*on_friends_list = xuid_equal(&player->xuid, xuid, false);
 			if (*on_friends_list)
@@ -860,7 +880,7 @@ void friends_lists_request_presence()
 			iterator.iterator.datum_index = NONE;
 			while (list_item_iterator_next(&iterator) && user_count < NUMBEROF(users))
 			{
-				s_friend_player *player = (s_friend_player *)iterator.item;
+				s_friend *player = (s_friend *)iterator.item;
 
 				if (player->xuid.qwUserID)
 					users[user_count++] = player->xuid;
@@ -879,11 +899,11 @@ void friends_lists_request_presence()
 			iterator.iterator.data = g_online_player_data.friends_list;
 			if (list_item_iterator_next(&iterator))
 			{
-				s_friend_player *player;
+				s_friend *player;
 
 				do
 				{
-					player = (s_friend_player *)iterator.item;
+					player = (s_friend *)iterator.item;
 					if (player->xuid.qwUserID)
 						break;
 				}
@@ -947,7 +967,7 @@ static inline XUID *message_entry_get_xuid(s_online_message_entry *entry)
 	XUID *xuid = NULL;
 
 	if (entry)
-		xuid = (XUID *)entry;
+		xuid = (XUID *)&entry->sender;
 	return xuid;
 }
 
@@ -981,13 +1001,15 @@ long clan_members_list_add_invite_senders(XUID const *excluded, long excluded_co
 				// Multiple invitations from one player share a row.
 				long player_index = record_pool_allocate(g_online_player_data.clan_members_list);
 				s_friend_player *player =
-					(s_friend_player *)(g_online_player_data.clan_members_list->data + (player_index & 0xffff) * sizeof(s_friend_player));
+					(s_friend_player *)(g_online_player_data.clan_members_list->data +
+						(player_index & k_record_pool_index_mask) * sizeof(s_friend_player));
 				long reference_index = record_pool_allocate(g_online_player_data.clan_member_reference_data);
 				s_online_player message_sender;
 				word name[k_clan_display_name_length];
 
 				((s_friend_player_reference *)(g_online_player_data.clan_member_reference_data->data +
-					(reference_index & 0xffff) * sizeof(s_friend_player_reference)))->player_index = player_index;
+					(reference_index & k_record_pool_index_mask) *
+						sizeof(s_friend_player_reference)))->player_index = player_index;
 
 				memset(&message_sender, 0, sizeof(message_sender));
 				message_sender.xuid = *message_entry_get_xuid(message);
@@ -1062,7 +1084,7 @@ void friends_list_update()
 				XONLINE_FRIEND *friend_record = &online_friends[i];
 				s_friend *friend_ =
 					(s_friend *)(g_online_player_data.friends_list->data +
-						(record_pool_allocate(g_online_player_data.friends_list) & 0xffff) * sizeof(s_friend));
+						(record_pool_allocate(g_online_player_data.friends_list) & k_record_pool_index_mask) * sizeof(s_friend));
 				s_online_friend copy;
 				word name[k_clan_display_name_length];
 
@@ -1099,7 +1121,7 @@ void friends_list_update()
 		/* the empty entry at the end */
 		long last_index = record_pool_allocate(g_online_player_data.friends_list);
 		s_friend *last =
-			(s_friend *)(g_online_player_data.friends_list->data + (last_index & 0xffff) * sizeof(s_friend));
+			(s_friend *)(g_online_player_data.friends_list->data + (last_index & k_record_pool_index_mask) * sizeof(s_friend));
 
 		last->user_id_low = 0;
 		last->user_id_high = 0;
@@ -1138,7 +1160,8 @@ void friends_lists_create(long controller_index)
 
 	/* the friends list with its empty entry */
 	long last_index = record_pool_allocate(g_online_player_data.friends_list);
-	s_friend *last = (s_friend *)(g_online_player_data.friends_list->data + (last_index & 0xffff) * sizeof(s_friend));
+	s_friend *last =
+		(s_friend *)(g_online_player_data.friends_list->data + (last_index & k_record_pool_index_mask) * sizeof(s_friend));
 
 	last->user_id_low = 0;
 	last->user_id_high = 0;
@@ -1196,7 +1219,7 @@ void friends_lists_create(long controller_index)
 	iterator = g_recent_players_file.newest_met_index;
 	while (player_configuration_cache_next_recent_player(&player, &iterator))
 	{
-		XUID const *xuid = (XUID const *)&player;
+		XUID const *xuid = (XUID const *)&player; /* player.identity, the ID and flags at the start of the record */
 
 		/* A player with an account that exists only on their console does not count. */
 		if (xuid->qwUserID && !XOnlineIsUserGuest(xuid->dwUserFlags) &&
@@ -1214,7 +1237,7 @@ typedef bool (__stdcall *t_compare_function)(const void *, const void *, const v
 static inline s_friend_player *clan_member_reference_get_player(void const *reference)
 {
 	return (s_friend_player *)(g_online_player_data.clan_members_list->data +
-		(((s_friend_player_reference const *)reference)->player_index & 0xffff) * sizeof(s_friend_player));
+		(((s_friend_player_reference const *)reference)->player_index & k_record_pool_index_mask) * sizeof(s_friend_player));
 }
 
 /* Returns true if a goes after b. The senders of clan invitations come first and those who got one last. For other
@@ -1314,8 +1337,10 @@ done:
 	return result;
 }
 
-/* Sorts the references to the clan members, without the last one, which is the empty entry. The salts are put
-   back in their places afterwards, so that the datum indices stay valid. */
+/* Sorts the references to the clan members, without the last one, which is the empty entry.
+   The clan menu finds a reference by its datum index: the number of its slot in the low 16 bits and, above it, the
+   salt, which the pool keeps in the first word of the slot and compares. The sort moves whole slots, so each slot
+   gets its own salt back afterwards. An index then still finds its slot, whichever player that now refers to. */
 // @retail 0x1a3a57
 void clan_members_sort()
 {
@@ -1396,11 +1421,13 @@ void clan_members_update()
 					{
 						long player_index = record_pool_allocate(g_online_player_data.clan_members_list);
 						s_friend_player *player =
-							(s_friend_player *)(g_online_player_data.clan_members_list->data + (player_index & 0xffff) * sizeof(s_friend_player));
+							(s_friend_player *)(g_online_player_data.clan_members_list->data +
+								(player_index & k_record_pool_index_mask) * sizeof(s_friend_player));
 						long reference_index = record_pool_allocate(g_online_player_data.clan_member_reference_data);
 
 						((s_friend_player_reference *)(g_online_player_data.clan_member_reference_data->data +
-							(reference_index & 0xffff) * sizeof(s_friend_player_reference)))->player_index = player_index;
+							(reference_index & k_record_pool_index_mask) *
+								sizeof(s_friend_player_reference)))->player_index = player_index;
 
 						clan_list_entry_set(player, (s_online_player const *)&member, i + added_count);
 						// Pending invitations show a gamertag without a rank.
@@ -1490,10 +1517,13 @@ void clan_members_update()
 		friends_lists_request_presence();
 }
 
-/* Updates presence on the friends and clan members lists. Shared entries combine the friend's flags with
-   k_clan_presence_flags from the clan entry and use the friend's session, title and state data. On just one list,
-   a pending friend request or clan invitation hides the online, voice, playing and joinable flags when the
-   presence results include the user. */
+/* Updates presence (who is online and what they play) on the friends and clan members lists.
+   A user in the results for both lists first gets the state flags of both results in each. A friend's entry then
+   takes only k_clan_presence_flags from its result. A clan entry takes all flags, the session, the title and the
+   state data. If the results include a user who is on just one list, a friend request or clan invitation that is
+   still open there hides the online, voice, playing and joinable flags.
+   Last, a user on both lists gets the same flags in both entries: the friend's, with k_clan_presence_flags from the
+   clan entry. The clan entry takes the friend's session, title and state data. */
 // @retail 0x1a3dfe
 void friends_lists_update_presence()
 {
@@ -1520,7 +1550,7 @@ void friends_lists_update_presence()
 			online_presence_get_latest(g_online_player_data.presence_task_index, k_clan_presence_group, clan_count,
 				clan_presences);
 
-		/* a user on both lists has the state of both */
+		/* a user in both groups of results has the state of both */
 		for (i = 0; i < friend_count; i++)
 		{
 			for (long j = 0; j < clan_count; j++)

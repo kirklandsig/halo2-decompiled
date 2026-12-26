@@ -32,13 +32,14 @@ __forceinline short flock_random_spawn_delay(short minimum, short maximum)
 		(maximum - minimum)) >> k_random_result_shift);
 }
 
-// Active flocks in the loaded BSP can spawn below the population limit.
-// Members get steering updates while active. More than three seconds of inactivity marks a member
-// for deletion on the next update.
+// Spawns, steers and removes the members of one flock for one tick. A flock outside the loaded section of the
+// level (structure BSP) only loses its activity mark.
+// Active flocks can spawn below the population limit. Members get steering updates while active. More than
+// three seconds of inactivity marks a member for deletion on the next update.
 // @retail 0x293b30
 void flock_update(long flock_index)
 {
-	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff];
+	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_index & k_record_pool_index_mask];
 	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_scenario;
 	if (flock->definition_index >= 0 && flock->definition_index < scenario->flock_count)
 	{
@@ -75,7 +76,7 @@ void flock_update(long flock_index)
 				s_flock_member_iterator member_iterator;
 				// Repeat the pool lookup to match the original's code.
 				member_iterator.next_object_index =
-					((s_flock *)g_ai_flock_pool->data)[flock_index & 0xffff].first_member_index;
+					((s_flock *)g_ai_flock_pool->data)[flock_index & k_record_pool_index_mask].first_member_index;
 				member_iterator.object_index = NONE;
 				s_flock_object *member_object;
 				while ((member_object = flock_member_iterator_next(&member_iterator)) != NULL)

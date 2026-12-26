@@ -102,11 +102,12 @@ public:
 		callback_ignore_three_arguments(first_body, second_body, input);
 	}
 
+	enum { k_destroy_free_memory_flag = 1 };
+
 	/* Destroy the agent and optionally free its memory. */
-	void slot0(int flags)
+	void destroy(int flags)
 	{
-		enum { k_free_agent_flag = 1 };
-		if (flags & k_free_agent_flag)
+		if (flags & k_destroy_free_memory_flag)
 			delete this;
 		else
 			this->~c_havok_sphere_pair_agent();

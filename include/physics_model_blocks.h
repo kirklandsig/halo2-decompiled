@@ -32,6 +32,10 @@ struct s_physics_model_material
 CHECK_SIZE(s_physics_model_material, 0xc);
 CHECK_OFFSET(s_physics_model_material, phantom_force_index, 8);
 
+/* s_havok_phantom_force_definition::flags. The phantom carries bipeds: the first contact makes its object the
+   carrier of a biped. */
+#define k_phantom_rule_sets_biped_carrier_flag 0x01000000
+
 /* What a phantom does to the bodies that overlap it. It accepts a range of body levels, and level 0 always. */
 struct s_havok_phantom_force_definition
 {

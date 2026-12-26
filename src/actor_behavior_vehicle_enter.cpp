@@ -123,7 +123,7 @@ static inline void slot_vehicle_select(s_slot *slot, long vehicle_index, real ne
 	selection->flags |= (long)k_entry_check_range_flag | (long)k_entry_may_switch_flag | (long)k_entry_has_vehicle_flag;
 }
 
-short __stdcall actor_behavior_vehicle_enter_evaluate(long actor_index, s_slot *slot, bool active);
+short __stdcall actor_behavior_vehicle_enter_evaluate(long actor_index, s_slot *slot, bool candidate_slot);
 long __stdcall actor_behavior_vehicle_enter_join(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_vehicle_enter_leave(long actor_index, s_slot *slot, s_slot_target_list *joint_data);
 bool __stdcall actor_behavior_vehicle_enter_move(long actor_index, s_slot *slot, long joint_address);
@@ -154,8 +154,8 @@ struct s_vehicle_tag_view
 	short type;
 };
 
-/* The joint state as this behavior uses it. object_index is the vehicle. With reserves_last_seat, the last
-   eligible seat is left to a member able to fire a powerful weapon. */
+/* Actors entering together share this record, called a joint. object_index is the vehicle.
+   With reserves_last_seat, the last eligible seat is left to a member able to fire a powerful weapon. */
 struct s_vehicle_entry_joint
 {
 	short salt;
@@ -370,7 +370,7 @@ bool vehicle_is_free_of_enemies(long actor_index, long object_index)
 			if (child->actor_index != NONE)
 				team = actor_get(child->actor_index)->team;
 			else if (child->player_index != NONE)
-				team = ((s_player_datum *)g_player_records->data)[child->player_index & 0xffff].team;
+				team = ((s_player_datum *)g_player_records->data)[child->player_index & k_record_pool_index_mask].team;
 			result = !game_is_team_hostile(team, actor->team);
 			if (!result)
 				break;
@@ -425,7 +425,7 @@ PRIVATE __forceinline void object_get_world_forward(long object_index, vector3f 
 bool vehicle_gun_can_face_prop(long object_index, long prop_ref_index)
 {
 	s_slot_object_view *object = object_get(object_index);
-	s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_tag_instances[object->tag_index & 0xffff].bytes;
+	s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
 	bool result = false;
 
 	if (prop_ref_index != NONE && tag->type == k_vehicle_type_without_driver_controls && object->parent_index == NONE)
@@ -572,7 +572,7 @@ short __stdcall actor_behavior_vehicle_crouch_trigger(long actor_index, s_slot *
 }
 
 // An unexpired, unscripted invitation gives priority three if the actor drives the invited vehicle or is
-// on foot with threat level below 10. An actor with a command script gets no priority here.
+// on foot with threat below the level for aimed fire. An actor with a command script gets no priority here.
 // @retail 0x1b9fc0
 short __stdcall actor_behavior_vehicle_enter_priority(long actor_index)
 {
@@ -764,7 +764,7 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 				if (node->type == _prop_vehicle_without_actor && node->state >= _prop_perceived && node->state <= _prop_just_lost)
 				{
 					s_slot_object_view *vehicle = object_get(node->object_index);
-					s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_tag_instances[vehicle->tag_index & 0xffff].bytes;
+					s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_tag_instances[vehicle->tag_index & k_tag_index_mask].bytes;
 					if (!TEST_FIELD_BIT(((s_object_common_datum *)vehicle)->body_depleted) &&
 						!TEST_FIELD_BIT(tag->flags.is_excluded_from_search) &&
 						vehicle->squad_index != NONE && actor_vehicle_has_free_seat(actor_index, node->object_index))
@@ -957,8 +957,9 @@ short __stdcall actor_behavior_vehicle_reentry_trigger(long actor_index, s_slot 
 	return result;
 }
 
-/* With at least two nonboarding seats, lists other clump members on foot and the vehicle's driver
-   for invitation. Closer actors score higher. Returns the number added. Can displace existing invitations. */
+/* Lists candidates to invite when the vehicle has at least two nonboarding seats. It searches the actor's
+   clump, a group of nearby teammates. Other members qualify if they are on foot or drive this vehicle.
+   Actors closer to the vehicle score higher. Returns the number added. Can displace existing invitations. */
 // @retail 0x1bb3a0
 short __stdcall actor_behavior_vehicle_enter_gather_candidates(long actor_index, long joint_index, long unused_behavior, long unused_request)
 {
@@ -1137,6 +1138,7 @@ bool actor_score_seat_approach(long actor_index, long object_index, short seat_i
 	{
 		point3f marker;
 		point3f entry_point;
+		// The animation chooser takes both output addresses as longs.
 		if (unit_choose_seat_entry_animation(actor->unit_index, seat_index, object_index, (long)&marker, (long)&entry_point) != NONE)
 		{
 			real bonus = 0.0f;
@@ -1145,9 +1147,9 @@ bool actor_score_seat_approach(long actor_index, long object_index, short seat_i
 			direction.i = marker.x - entry_point.x;
 			direction.j = marker.y - entry_point.y;
 			direction.k = 0.0f;
-			if (normalize2d((point2f *)&direction) == 0.0f)
+			if (normalize2d(&direction.xy) == 0.0f)
 				direction = actor->forward;
-			// A horizontal approach counts whichever end is closer.
+			// A horizontal approach compares just x and y and counts whichever end is closer.
 			real distance;
 			if (vertical)
 			{
@@ -1165,7 +1167,8 @@ bool actor_score_seat_approach(long actor_index, long object_index, short seat_i
 			// A weapon or the chance to drive outweighs distance.
 			s_slot_object_view *object = object_get(object_index);
 			if (object->type == _object_kind_vehicle && !ignore_steering_bonus && unit_seat_steers(object_index, seat_index) &&
-					TEST_FIELD_BIT(((s_vehicle_tag_view *)g_tag_instances[object->tag_index & 0xffff].bytes)->flags.supports_ai_driving))
+					TEST_FIELD_BIT(((s_vehicle_tag_view *)
+						g_tag_instances[object->tag_index & k_tag_index_mask].bytes)->flags.supports_ai_driving))
 				bonus = k_steering_seat_bonus;
 			real dot = actor->forward.i * direction.i + actor->forward.j * direction.j;
 			bool close = distance < k_seat_close_distance;
@@ -1390,7 +1393,7 @@ long __stdcall actor_behavior_vehicle_enter_join(long actor_index, s_slot *slot)
 					selection->object_index == NONE || selection->seat_index == NONE)
 					goto failed;
 				s_vehicle_tag_view *definition = (s_vehicle_tag_view *)
-					g_tag_instances[object_get(selection->object_index)->tag_index & 0xffff].bytes;
+					g_tag_instances[object_get(selection->object_index)->tag_index & k_tag_index_mask].bytes;
 				s_unit_seat_definition *seat = &definition->seats[selection->seat_index];
 				// Announce the role before claiming the seat for the walk to the vehicle.
 				if (actor->vehicle_index == NONE)
@@ -1423,9 +1426,12 @@ done:
 	return result;
 }
 
+// Updates squad membership and the actor's seat and crouch state on entry. Does nothing while AI is inactive.
 // A passenger with no driver skips squad changes. Other actors join a friendly vehicle squad. A driver
 // can claim an unassigned or hostile vehicle. It asks hostile AI riders to leave and brings the other AI
 // riders into its squad.
+// Even when squad changes are skipped, the actor can announce entry. It forgets its previous seat,
+// clears the crouch request and starts a ten-second exit delay.
 // @retail 0x1bb570
 void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
 {
@@ -1452,7 +1458,8 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
 			s_squad_datum *squad = NULL;
 			if (vehicle->squad_index != NONE)
 				// Keep the signed byte stride here to preserve the squad lookup.
-				squad = (s_squad_datum *)(g_squads->data + (vehicle->squad_index & 0xffff) * (long)sizeof(s_squad_datum));
+				squad = (s_squad_datum *)(g_squads->data +
+					(vehicle->squad_index & k_record_pool_index_mask) * (long)sizeof(s_squad_datum));
 			if (squad && !game_is_team_hostile(squad->team, actor->team))
 				actor_reassign_squad_membership(actor_index, vehicle->squad_index_low);
 			else if (driver)
@@ -1475,7 +1482,8 @@ void __stdcall ai_actor_vehicle_entered(long vehicle_index, long actor_index)
 				else
 				{
 					s_slot_object_view *unit = object_get(actor->unit_index);
-					s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_tag_instances[object_get(unit->parent_index)->tag_index & 0xffff].bytes;
+					s_vehicle_tag_view *definition = (s_vehicle_tag_view *)
+						g_tag_instances[object_get(unit->parent_index)->tag_index & k_tag_index_mask].bytes;
 					if (!TEST_FIELD_BIT(definition->seats[unit->seat_index].flags.is_boarding_seat))
 					{
 						unit_request_by_type(actor->unit_index, _unit_request_vehicle_exit);
@@ -1525,7 +1533,8 @@ event:
 			if (unit->seat_index != NONE)
 			{
 				/* This is the tag of the whole vehicle, even if the seat is on an attached unit. */
-				s_vehicle_tag_view *definition = (s_vehicle_tag_view *)g_tag_instances[vehicle->definition_index & 0xffff].bytes;
+				s_vehicle_tag_view *definition = (s_vehicle_tag_view *)
+					g_tag_instances[vehicle->definition_index & k_tag_index_mask].bytes;
 				if (!TEST_FIELD_BIT(definition->seats[unit->seat_index].flags.is_boarding_seat))
 					ai_dialogue_request_actor_line(_line_entered_vehicle, actor_index, 0, root_vehicle, NONE);
 			}

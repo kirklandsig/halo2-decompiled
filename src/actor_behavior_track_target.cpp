@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Tracking a target that is out of sight (behavior 0x24): the actor goes to where the target was last known
-   to be, or to a point picked to investigate, looks around there and calls out what it finds. */
+/* To track a target out of sight (behavior 0x24), the actor heads for its last known position
+   or a point chosen for investigation. It can call out after checking the area or abandoning the path. */
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -84,16 +84,18 @@ short __stdcall actor_behavior_tracking_priority(long actor_index)
 struct s_target_tracking_state
 {
 	bool is_finished;
-	bool unknown01; // Tracking clears this flag and never reads it.
+	bool unused_tracking_flag; // Tracking clears this flag and never reads it.
 	byte unknown02[8 - 2];
-	short unknown08; // Tracking sets this to zero and never reads it.
+	short unused_tracking_value; // Tracking sets this to zero and never reads it.
 	short remaining_ticks;
 	short duration_ticks;
 	byte unknown0e[0x34 - 0xe];
 };
 CHECK_SIZE(s_target_tracking_state, sizeof(s_slot) - sizeof(s_slot_header));
 
-// Ends when the place has been checked, with a call if the group allows one, or when the target is lost.
+// Ends tracking when the actor checks the destination, gives up on the path or loses the target
+// reference or tracking view. Checking the destination and giving up can both prompt a call
+// if the actor's clump, a group of nearby teammates, allows one.
 // @retail 0x1b2630
 short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -197,7 +199,8 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 				}
 			}
 		}
-		// Without an investigation point, follow the trail a short way beyond the last sighting.
+		// In last-known-position mode, follow the search direction beyond the observation's path
+		// position. The actor can learn that position without seeing the target.
 		search_mode = view->search_mode;
 		if (view->search_mode == _search_last_known_position)
 		{
@@ -213,7 +216,8 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 			{
 				real distance = trace.distance;
 
-				// Stop 0.3 units short of a blocking sector edge, and at most 1.2 units past the last sighting.
+				// Advance at most 1.2 units from the recorded path position, leaving 0.3 units
+				// clear of a blocking sector edge.
 				if (distance > k_search_advance_limit)
 					distance = k_search_advance_limit;
 				distance -= k_search_clearance;
@@ -269,7 +273,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 
 // Looks along the path while moving. At rest the actor aims at the target or investigation point.
 // The two tick counts used to limit this aim start equal and neither changes in this behavior.
-// When following the last sighting, the actor requests fire for a recently seen or greater threat.
+// In last-known-position mode, the actor requests fire at threat level "recently seen" or higher.
 // @retail 0x1b2bb0
 void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 {
@@ -330,10 +334,11 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 	}
 }
 
-// Requires a squad firing position near the intended destination. At the last sighting, a missing
-// sector or position fails the whole search. At an investigation point a missing position only fails this attempt.
-// The initial duration is three seconds at the last sighting, otherwise the character's search
-// duration or eight seconds by default.
+// Starts tracking if the actor has a tracking view and the squad has a firing position near the
+// destination. At the last known position, a missing sector or firing position ends the whole search.
+// At an investigation point a missing firing position fails only this attempt.
+// Tracking starts with three seconds for the last known position. For an investigation point it
+// uses the character's search duration or eight seconds by default.
 // @retail 0x1b23c0
 bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
 {
@@ -372,9 +377,9 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
 	// As in the original, tracking never decrements remaining_ticks, so elapsed aim time stays zero.
 	state->remaining_ticks = (short)ticks;
 	state->duration_ticks = (short)ticks;
-	state->unknown08 = 0;
+	state->unused_tracking_value = 0;
 	state->is_finished = false;
-	state->unknown01 = false;
+	state->unused_tracking_flag = false;
 	if (clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
 	{
 		if (view->search_mode == _search_last_known_position)

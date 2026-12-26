@@ -3,7 +3,9 @@
 // world description. Its broad phase bounds and collision settings stay in place.
 #include "havok_world_description_callbacks.h"
 
-/* The settings used here occupy the first 0x90 bytes of the description. */
+/* The world description as this file reads it, with the settings it uses in the first 0x90 bytes.
+   The solver velocity scale and both sleep test times are floats, as in havok_world_settings.h. They are
+   declared long here because the import copies their bits without conversion. */
 struct s_havok_world_settings_input
 {
 	__m128 gravity;
@@ -24,6 +26,7 @@ CHECK_OFFSET(s_havok_world_settings_input, strict_sleep_test_time, 0x88);
 CHECK_OFFSET(s_havok_world_settings_input, relaxed_sleep_test_time, 0x8c);
 CHECK_SIZE(s_havok_world_settings_input, 0x90);
 
+// Copies the settings from the description into the world and calculates the values that depend on them.
 // Each solver iteration takes an equal fraction of the step. The iteration count must be nonzero.
 // As in the world constructor, the friction scale is half the error scale.
 // @retail 0x30c330

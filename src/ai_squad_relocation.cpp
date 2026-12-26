@@ -41,8 +41,9 @@ __forceinline real point3d_distance_squared(point3f const *from, point3f const *
 	return dz * dz + dy * dy + dx * dx;
 }
 
-/* The original inlines path_point_get_world_position here. If the node is unavailable, use the stored coordinates,
-   just as in the distance test below. */
+/* Transforms a squad start from its node's coordinates to world coordinates. If the node is
+   unavailable, use the stored coordinates, just as in the distance test below.
+   The original inlines path_point_get_world_position here. */
 __forceinline void squad_start_get_world_position(s_path_node_position const *start_position, point3f *world_position)
 {
 	if (start_position->output_index != NONE)
@@ -69,7 +70,7 @@ void ai_relocate_disabled_units(long ai_index)
 		ai_squad_iterator_new_inline(&squad_iterator, ai_index);
 		while (ai_squad_iterator_next(&squad_iterator))
 		{
-			s_squad_placement_definition *squad = &g_scenario->squads[squad_iterator.squad_index & 0xffff];
+			s_squad_placement_definition *squad = &g_scenario->squads[squad_iterator.squad_index & k_ai_index_value_mask];
 			if (squad->count > 0)
 			{
 				long candidate_count = 0;
@@ -150,11 +151,12 @@ void ai_relocate_disabled_units(long ai_index)
 						point3f nearest_start;
 						squad_start_get_world_position(&squad->entries[start_index].position, &nearest_start);
 
-						/* The unit must leave its parent before it can move independently. */
-						s_handler_object_view *unit = handler_object_get(actor->unit_index);
-						if (((s_object_common_datum *)unit)->parent_index != NONE)
+						// The handler view omits the parent link in the common object record.
+						// The unit must leave its parent before it can move independently.
+						s_object_common_datum *unit = (s_object_common_datum *)handler_object_get(actor->unit_index);
+						if (unit->parent_index != NONE)
 						{
-							if ((1UL << unit->type) & k_object_unit_mask)
+							if ((1UL << unit->object_type) & k_object_unit_mask)
 								unit_push_off_parent(actor->unit_index);
 							else
 								object_detach_from_parent(actor->unit_index);

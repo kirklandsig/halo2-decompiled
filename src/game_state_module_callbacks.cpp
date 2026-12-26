@@ -9,6 +9,7 @@
 #include "havok_bsp_references.h"
 #include "base_definitions.h"
 #include <xtl.h>
+#include <float.h>
 #include <stddef.h>
 #include <string.h>
 #include <new>
@@ -56,11 +57,14 @@
 enum
 {
 	k_no_sound_rate_limit = 0xff,
+	k_d3d_resource_type_mask = 0x70000,
+	k_decal_unmasked_resource_type = 0x20000,
 	k_decal_vertex_page_count = 0x500,
 	k_decal_vertex_page_shift = 6,
 	k_decal_vertex_block_count = NUMBEROF(g_decal_vertex_block_owners.handles),
 	k_decal_vertex_cache_table_bytes = sizeof(s_page_cache_allocator) + sizeof(s_record_pool) +
-		k_decal_vertex_block_count * sizeof(s_physical_block) + ((k_decal_vertex_block_count + 31) >> 5) * sizeof(dword)
+		k_decal_vertex_block_count * sizeof(s_physical_block) +
+		((k_decal_vertex_block_count + k_page_cache_bitmap_word_mask) >> k_page_cache_bitmap_word_shift) * sizeof(dword)
 };
 
 // The load callback uses this view to reset the clock and ambiences of s_sound_system_view in sound_playback.cpp.
@@ -93,7 +97,7 @@ s_looping_sound_globals *g_object_looping_sound_globals;
 // @retail 0x43820
 void __stdcall decal_vertex_cache_on_block_delete(long index)
 {
-	dword *entry = g_decal_vertex_block_owners.handles + (index & 0xffff);
+	dword *entry = g_decal_vertex_block_owners.handles + (index & k_record_pool_index_mask);
 	if (*entry != NONE)
 	{
 		decal_delete_group(*entry);
@@ -105,7 +109,7 @@ void __stdcall decal_vertex_cache_on_block_delete(long index)
 // @retail 0x43850
 long __stdcall decal_vertex_cache_block_is_busy(long index)
 {
-	long head_decal_index = g_decal_vertex_block_owners.handles[index & 0xffff];
+	long head_decal_index = g_decal_vertex_block_owners.handles[index & k_record_pool_index_mask];
 	s_decal_datum *decal = (s_decal_datum *)((byte *)g_decals->data +
 		(head_decal_index & k_record_pool_index_mask) * (long)sizeof(s_decal_datum));
 	word flags = decal->flags;
@@ -285,13 +289,15 @@ void __stdcall simulation_before_save(dword flags)
 	}
 }
 
-/* the part for the processor, then the part for the graphics device */
+/* Makes both parts of the game state readable and writable. Write combining lets the processor
+   send several writes to video memory together. */
 static __forceinline void game_state_memory_set_protection(byte *base_address)
 {
 	XPhysicalProtect(base_address, k_game_state_cpu_bytes, PAGE_READWRITE);
 	XPhysicalProtect(base_address + k_game_state_cpu_bytes, k_game_state_video_bytes, PAGE_READWRITE | PAGE_WRITECOMBINE);
 }
 
+// Allows the load to overwrite the game state.
 // @retail 0x123b00
 void __stdcall game_state_memory_make_writable(dword flags)
 {
@@ -314,7 +320,8 @@ void __stdcall game_state_allocator_after_load(dword flags)
 }
 
 // Resets the sound clock and stops playback unless k_load_keep_sounds_flag allows it to continue.
-// That flag keeps music, loops with split sends and, with k_load_keep_cinematic_music_flag, cinematic music.
+// That flag keeps music and nonmusic loops whose sound class selects the split mix, which uses
+// separate front and rear effect levels. Cinematic music also needs k_load_keep_cinematic_music_flag.
 // @retail 0x1264c0
 void __stdcall sounds_after_load(dword flags)
 {
@@ -338,8 +345,10 @@ void __stdcall sounds_after_load(dword flags)
 
 			if (keep_sounds)
 			{
+				// For a sound tag, flags points to the definition. Calling sound_definition_get
+				// here could change how the original compiler assigns registers.
 				long sound_class =
-					((s_sound_definition *)g_tag_instances[playback->definition_index & 0xffff].flags)->sound_class_index;
+					((s_sound_definition *)g_tag_instances[playback->definition_index & k_tag_index_mask].flags)->sound_class_index;
 				bool music = (short)sound_class == _sound_class_music || (short)sound_class == _sound_class_cinematic_music;
 
 				if (music)
@@ -433,8 +442,9 @@ void __stdcall movie_stop_before_load(dword flags)
 	}
 }
 
-// Saves the structure BSP and local camera clusters unless _save_keep_camera_clusters_bit is set. In the same BSP, a player
-// who has spawned but has no unit can request resources around the saved cluster.
+// Saves the loaded part of the level (the structure BSP) and each local camera's cluster unless
+// _save_keep_camera_clusters_bit is set. In the same BSP, a player who has spawned but has no unit
+// can request resources around the saved cluster.
 // @retail 0x16eff0
 void __stdcall local_cameras_store_clusters(dword flags)
 {
@@ -454,7 +464,7 @@ void __stdcall local_cameras_store_clusters(dword flags)
 			{
 				s_location location;
 
-				location_find_for_position(&location, (point3f const *)&g_camera_observer_cameras[local_user].view);
+				location_find_for_position(&location, &g_camera_observer_cameras[local_user].view.position);
 				g_camera_observer_saved_clusters[local_user + 1] = location.cluster_index;
 			}
 		}
@@ -501,7 +511,8 @@ static __forceinline long record_pool_next_used_index(s_record_pool *array, long
 	return NONE;
 }
 
-// Unlike data_iterator_next_inlined, this leaves the cursor on the last record at the end.
+// Returns the next occupied record or NULL at the end. Unlike data_iterator_next_inlined,
+// it leaves the cursor on the last record when the search fails.
 static __forceinline s_record_pool_slot *record_pool_iterator_next_used(s_record_pool_iterator *iterator)
 {
 	s_record_pool *array = iterator->data;
@@ -533,7 +544,7 @@ void __stdcall decal_vertex_cache_restore_owners(dword flags)
 			s_decal_datum *decal = ELEMENT(g_decals, s_decal_datum, iterator.datum_index);
 
 			if (decal->first_index == iterator.datum_index)
-				g_decal_vertex_block_owners.handles[decal->vertex_block_index & 0xffff] = iterator.datum_index;
+				g_decal_vertex_block_owners.handles[decal->vertex_block_index & k_record_pool_index_mask] = iterator.datum_index;
 		}
 	}
 }
@@ -594,7 +605,7 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 				if (!(looping_sound_has_detached_track(tag_index) && keep_cinematic_music))
 				{
 					if ((bool)((loop_flags >> (long)_object_looping_sound_detached_in_cutscene_bit) & 1) ||
-						(((s_looping_sound_tag const *)g_tag_instances[tag_index & 0xffff].bytes)->flags & _looping_sound_plays_once_flag))
+						(((s_looping_sound_tag const *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->flags & _looping_sound_plays_once_flag))
 						record_pool_release(g_object_looping_sounds, loop_index);
 					else
 						looping_sound_set_active_instance(tag_index, loop_index);
@@ -611,10 +622,12 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 	iterator.unsigned_group_tag = _tag_code_sound;
 	while ((tag_datum = cache_list_find_next(&iterator)) != NONE)
 	{
-		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[tag_datum & 0xffff].flags;
+		// As in sounds_after_load, the direct cast avoids an extra inline call.
+		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[tag_datum & k_tag_index_mask].flags;
 
 		if ((byte)definition->rate_limit_index != k_no_sound_rate_limit)
 		{
+			// Byte arithmetic keeps the same address calculation for the null check and all three stores.
 			s_sound_rate_limit *entry = (s_sound_rate_limit *)((byte *)g_sound_globals_definition->rate_limits +
 				definition->rate_limit_index * (long)sizeof(s_sound_rate_limit));
 
@@ -634,8 +647,9 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 	sound_effect_tracks_restore();
 
 	// Sounds that continued across the revert get the new environment unless a script opted out.
+	// With FLT_MAX as elapsed time, ambient loops finish fading in this update.
 	if ((flags & k_load_keep_sounds_flag) && !g_object_looping_sound_globals->skip_environment_refresh)
-		sound_listener_update_environments(3.4028235e38f);
+		sound_listener_update_environments(FLT_MAX);
 	g_object_looping_sound_globals->skip_environment_refresh = 0;
 }
 
@@ -716,7 +730,7 @@ void decal_vertex_cache_initialize()
 	byte *resource = (byte *)VirtualAlloc(0, (long)sizeof(D3DResource), MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
 	if (!resource)
 		GetLastError();
-	*(long *)(resource + (long)offsetof(D3DResource, Common)) = 1;
+	*(long *)(resource + (long)offsetof(D3DResource, Common)) = k_vertex_buffer_one_reference;
 	g_decal_vertex_buffer = (D3DResource *)resource;
 
 	// The pages at the video end count toward the save layout checksum.
@@ -728,7 +742,7 @@ void decal_vertex_cache_initialize()
 	*(long *)(resource + (long)offsetof(D3DResource, Lock)) = 0;
 
 	// As in the original, Common is 1 here, so the address is always masked.
-	if ((*(long *)(resource + (long)offsetof(D3DResource, Common)) & 0x70000) != 0x20000)
+	if ((*(long *)(resource + (long)offsetof(D3DResource, Common)) & k_d3d_resource_type_mask) != k_decal_unmasked_resource_type)
 		buffer = (byte *)((dword)buffer & k_vertex_buffer_physical_address_mask);
 	c_data_allocator *allocator = g_game_state_allocator;
 	*(byte **)(resource + (long)offsetof(D3DResource, Data)) = buffer;

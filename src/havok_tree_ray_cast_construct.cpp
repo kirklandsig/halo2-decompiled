@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// A tree ray cast starts with no leaf filter and copies the filter from the incoming ray.
+// The constructor clears the leaf filter. The cast copies the filter from the incoming ray when it starts.
 // The search visits nearer cells first and either keeps the closest hit or reports hits to a callback.
 
 #include "havok_tree_shape.h"

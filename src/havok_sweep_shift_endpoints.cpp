@@ -30,7 +30,7 @@ __forceinline long havok_sweep_round_shift(float value)
 class c_havok_endpoint_shifter
 {
 public:
-	char unknown0[0x30];
+	char header_and_offsets[0x30]; // The object header, lower_offset and upper_offset.
 	float scale[4];
 	s_havok_sweep_box_owner *objects;
 	long object_count;
@@ -40,8 +40,9 @@ public:
 	void havok_sweep_shift_all_endpoints(__m128 const *offset, __m128 *applied, s_havok_clamped_owner_array *clamped);
 };
 
-// Clearing the low bit of each step preserves the distinction between lower and upper endpoints.
+// Shifts the endpoints on all three axes and appends the owner of each endpoint it clamps to clamped.
 // The applied offset reports the rounded steps in world units before individual endpoints are clamped.
+// Clearing the low bit of each step preserves the distinction between lower and upper endpoints.
 // Values 0 and 1 and values at or above 0xfffc stay fixed. The same owner can appear more than once.
 // @retail 0x2e1640
 void c_havok_endpoint_shifter::havok_sweep_shift_all_endpoints(__m128 const *offset, __m128 *applied, s_havok_clamped_owner_array *clamped)

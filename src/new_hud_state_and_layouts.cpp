@@ -926,7 +926,7 @@ void new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_we
 	record->target_fraction = status.target_fraction;
 	record->target_position = status.target_position;
 	*definition_out =
-		((s_weapon_definition *)g_tag_instances[object->definition_index & 0xffff].data)->hud_layout_index;
+		((s_weapon_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->hud_layout_index;
 }
 
 // Requests the visible widgets' bitmaps and characters in the current font. A pending request gives false.

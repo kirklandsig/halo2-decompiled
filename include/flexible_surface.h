@@ -7,8 +7,9 @@
 
 union vector3f;
 
-/* Takes one step regardless of elapsed time. Deletes cloth on a dead biped after more than
-   ten seconds without physics activity. */
+/* Advances each cloth one step regardless of elapsed time. After more than ten seconds
+   without physics activity on a dead biped, it deletes the first widget with the cloth's
+   handle. Other widget types have separate pools and can have the same handle. */
 void __stdcall cloths_update(real elapsed);
 
 /* Returns the new cloth index, or NONE if either index is NONE, the pool is full or the object

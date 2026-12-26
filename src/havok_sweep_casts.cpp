@@ -1,9 +1,23 @@
 // @flags /O2 /GL- /GX
 // Ray and box casts find possible collisions by crossing sorted endpoints in order of travel.
+// havok_sweep_cast_rays follows rays that share one origin. havok_sweep_cast_box follows a moving box,
+// whose leading and trailing faces cross endpoints separately.
 // A collector can shorten a cast after each hit.
 #include <float.h>
 #include "havok_sweep_search.h"
 #include <math.h>
+
+// A cast keeps one byte per box with one bit for each axis on which the box overlaps. The box cast uses the
+// low half. The ray cast keeps the overlaps of the shared origin there and those of the current ray in the
+// high half. Box zero owns the sentinels at the ends of the axes. Its bit lies above the axis bits, so that
+// reaching a sentinel passes the test for a full overlap and the cast can stop on that axis.
+enum
+{
+	k_havok_sweep_axis_bits = 0x07,
+	k_havok_sweep_sentinel_bit = 0x08,
+	k_havok_sweep_ray_axis_bits = 0x70,
+	k_havok_sweep_ray_sentinel_bit = 0x80
+};
 
 struct s_havok_byte_array
 {
@@ -47,6 +61,7 @@ struct s_havok_sweep_box_cast
 };
 
 // The collector returns a stopping fraction along the segment. A single box cast uses ray index zero.
+// The casts never call the first function, and no code here shows what it does.
 class c_havok_sweep_cast_collector
 {
 public:
@@ -61,10 +76,11 @@ union s_havok_vector_terms
 	unsigned long bits[4];
 };
 
-// All three axis bits must be set. An odd owner identifies a grid cell, which receives no hit.
+// Reports a box that overlaps the cast's starting box, and lowers *left to the collector's fraction if
+// that is shorter. All three axis bits must be set. An odd owner identifies a grid cell, which receives no hit.
 __forceinline void havok_sweep_report_initial_overlap(char const &flags, long const &owner, c_havok_sweep_cast_collector *collector, float *left)
 {
-	if (flags == 7 && (owner & 1) == 0)
+	if (flags == k_havok_sweep_axis_bits && (owner & k_havok_sweep_cell_flag) == 0)
 	{
 		float const distance = collector->add_box(owner, 0);
 		if (!(*left < distance))
@@ -74,7 +90,7 @@ __forceinline void havok_sweep_report_initial_overlap(char const &flags, long co
 	}
 }
 
-// Ties go to the axis with the higher index.
+// Returns the axis with the earliest crossing time. Ties go to the axis with the higher index.
 __forceinline int havok_sweep_cast_earliest_axis(float const *times)
 {
 	if (times[0] < times[1])
@@ -95,12 +111,12 @@ struct s_havok_sweep_ray_bundle
 	s_havok_sweep_axis const *axes;
 };
 
-// Both sets of axis bits are set for boxes containing the origin. Each ray gets the same initial
-// hits, excluding grid cells, but keeps its own shortest stopping fraction.
+// Reports a box that contains the shared origin to every ray's collector. Both sets of axis bits must be
+// set. A grid cell receives no hit. Each ray keeps its own shortest stopping fraction in left.
 __forceinline void havok_sweep_report_origin_box(char const &flags, long const &owner, s_havok_sweep_ray_bundle const *rays,
 	c_havok_sweep_cast_collector *collector, long collector_stride, s_havok_stack_long_array const &left)
 {
-	if (flags == 0x77 && (owner & 1) == 0)
+	if (flags == (k_havok_sweep_axis_bits | k_havok_sweep_ray_axis_bits) && (owner & k_havok_sweep_cell_flag) == 0)
 	{
 		c_havok_sweep_cast_collector *each = collector;
 		for (int r = 0; r < rays->count; r++)
@@ -231,8 +247,10 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 			word++;
 		}
 	}
-	// Box zero marks the sentinels. A crossing time of two puts that axis beyond the ray's end.
-	flags.data[0] = (char)0x88;
+	// The sentinel bit in the high half makes every sentinel crossing pass the hit test below, which then sets
+	// the axis to a crossing time of two, beyond the ray's end. The one in the low half restores it when the
+	// next ray copies the low half into the high half.
+	flags.data[0] = (char)(k_havok_sweep_sentinel_bit | k_havok_sweep_ray_sentinel_bit);
 
 	c_havok_sweep_cast_collector *collector = collectors;
 	for (int r = 0; r < rays->count; collector = (c_havok_sweep_cast_collector *)((char *)collector + collector_stride), r++)
@@ -297,7 +315,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 				s_havok_sweep_endpoint *p = position[axis];
 				unsigned long const id = p->id;
 				unsigned char const reached = bits[id] ^= mask;
-				if (reached >= 0x70)
+				if (reached >= k_havok_sweep_ray_axis_bits)
 				{
 					if (id == 0)
 					{
@@ -306,7 +324,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 					}
 					// All three axes now overlap at the crossing.
 					s_havok_sweep_box const *const element = &elements.data[id];
-					if ((element->owner & 1) == 0)
+					if ((element->owner & k_havok_sweep_cell_flag) == 0)
 					{
 						float const reported_fraction = collector->add_box(element->owner, r);
 						if (!(cutoff_fraction < reported_fraction))
@@ -363,8 +381,9 @@ __forceinline void havok_sweep_cast_swap_bounds(unsigned long &a, unsigned long 
 	b = kept;
 }
 
-// Reports initial overlaps, then checks all three axis bits at each leading face crossing
-// up to the collector's stopping fraction. A box can be reported again if its bits stay set.
+// Moves a box along a segment and reports the boxes it meets, up to the collector's stopping fraction.
+// Reports initial overlaps first, then checks all three axis bits at each leading face crossing.
+// A box can be reported again if its bits stay set.
 // @retail 0x2e4660
 void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_cast, c_havok_sweep_cast_collector *collector)
 {
@@ -476,6 +495,10 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 
 	// For negative motion, swap the ends so the high end always leads. An axis with negligible
 	// motion gets a crossing time of two, beyond the end of the cast.
+	// A face changes a box's axis bit where the low bit of the endpoint differs from the face's toggle.
+	// Going forward, the leading face enters boxes at lower endpoints and the trailing face leaves them at
+	// upper endpoints. Going backward, the leading face enters at upper endpoints and the trailing face
+	// leaves at lower ones.
 	s_havok_vector_terms inverse;
 	s_havok_vector_terms low_offset;
 	s_havok_vector_terms high_offset;
@@ -534,8 +557,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 	high_time[1] = (float)high_position[1]->value * inverse.terms[1] - high_offset.terms[1];
 	high_time[2] = (float)high_position[2]->value * inverse.terms[2] - high_offset.terms[2];
 	char *const bits = flags.data;
-	// Box zero marks the sentinels. Its flag is larger than any combination of axis bits.
-	bits[0] = 8;
+	bits[0] = (char)k_havok_sweep_sentinel_bit;
 
 	// The leading face enters boxes and the trailing face leaves them. Exits take priority on ties.
 	int low_axis = havok_sweep_cast_earliest_axis(low_time);
@@ -556,7 +578,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 				s_havok_sweep_endpoint *p = high_position[high_axis];
 				unsigned long const id = p->id;
 				unsigned char const reached = bits[id] ^= (char)(((p->value & 1) ^ (char)high_toggle[high_axis]) << high_axis);
-				if (reached >= 7)
+				if (reached >= k_havok_sweep_axis_bits)
 				{
 					if (id == 0)
 					{
@@ -566,7 +588,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 					}
 					// Only a full overlap can shorten the remaining cast.
 					s_havok_sweep_box const *const element = &elements.data[id];
-					if ((element->owner & 1) == 0)
+					if ((element->owner & k_havok_sweep_cell_flag) == 0)
 					{
 						float const reported_fraction = collector->add_box(element->owner, 0);
 						if (!(cutoff_fraction < reported_fraction))
@@ -600,7 +622,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 				p = low_position[low_axis];
 				unsigned long const id = p->id;
 				unsigned char const overlap_bits = bits[id] ^= (char)(((p->value & 1) ^ toggle) << low_axis);
-				if (overlap_bits > 8)
+				if (overlap_bits > k_havok_sweep_sentinel_bit)
 				{
 					*low_next = 2.0f;
 					low_axis = havok_sweep_cast_earliest_axis(low_time);

@@ -134,7 +134,8 @@ void dialog_ok_show(long channel, long dialog_id, long window_slot, short user_f
 	}
 }
 
-/* opens the ok/cancel dialog with a callback for the first choice only */
+/* Opens a two-choice dialog with a callback for the first choice only.
+   The second choice closes the dialog. OK and Cancel fill in for missing labels. */
 // @retail 0x19b590
 void dialog_choice_show_default(long channel, long window_slot, short user_flags, dialog_choice_callback first_chosen,
 	long dialog_id)

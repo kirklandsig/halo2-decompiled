@@ -33,7 +33,7 @@ public:
 	char unknown25[3];
 	long collision_filter;
 	void *owner;
-	s_havok_description_property_array pairs;
+	s_havok_description_property_array properties;  /* Settings looked up by key, as in s_havok_entity_property. */
 	union
 	{
 		c_havok_body_motion *motion;
@@ -42,8 +42,8 @@ public:
 	/* Motion changes set this for fixed bodies. */
 	bool is_immovable;
 	char unknown41[3];
-	/* Null outside a simulation island. */
-	void *group;
+	/* The island groups the bodies that sleep and wake together. Null outside an island. */
+	void *simulation_island;
 	unsigned char material_kind;
 	char unknown49[3];
 	/* Friction and restitution hold the bit patterns of floating-point coefficients. */
@@ -64,8 +64,9 @@ public:
 	/* Requests activation if the body belongs to an inactive island. */
 	void havok_body_activate_if_inactive();
 };
-CHECK_OFFSET(c_havok_rigid_body, pairs, 0x30);
+CHECK_OFFSET(c_havok_rigid_body, properties, 0x30);
 CHECK_OFFSET(c_havok_rigid_body, motion, 0x3c);
+CHECK_OFFSET(c_havok_rigid_body, simulation_island, 0x44);
 CHECK_OFFSET(c_havok_rigid_body, material_kind, 0x48);
 CHECK_OFFSET(c_havok_rigid_body, contact_report_delay, 0x5c);
 CHECK_OFFSET(c_havok_rigid_body, entity_listeners, 0x7c);

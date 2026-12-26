@@ -53,6 +53,8 @@ struct s_camera_pan_state
 	s_camera_velocity_profile profile;
 };
 
+/* The state of the animation mode: which animation of a graph moves the camera, since when, and the cutscene flag
+   that it is placed by, or NONE. */
 struct s_camera_animation_state
 {
 	long start_time;
@@ -61,8 +63,9 @@ struct s_camera_animation_state
 	short cutscene_flag_index;
 };
 
-/* The mode selects the point, pan or animation settings. The game loop advances
-   the field of view in seconds and counts down the ticks on a point or animation. */
+/* The scripted camera. Its mode selects the settings of a point, a pan or an animation at the end of the record.
+   The first-person mode uses none of these and looks through the eyes of the unit in object_index.
+   The game loop advances the field of view in seconds and counts down the ticks on a point or animation. */
 struct s_camera_scripting_storage
 {
 	bool is_enabled;

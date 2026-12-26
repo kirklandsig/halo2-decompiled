@@ -49,7 +49,7 @@ enum
 enum
 {
 	k_channel_is_paused_flag = 1,
-	k_channel_is_ending_flag = 2,  /* the next tick reaches the end */
+	k_channel_is_ending_flag = 2,  /* the next tick reaches the end, or set_frame_last ended the clip */
 	k_channel_has_looped_flag = 4,  /* on the last advance */
 	_channel_has_ended_bit = 3,
 	k_channel_has_ended_flag = 1 << _channel_has_ended_bit,
@@ -125,7 +125,8 @@ public:
 	void set_frame_ratio_and_advance(real ratio, s_animation_state *state,
 		animation_event_callback callback, long user);
 
-	/* Divide by the full frame count, so the last whole frame falls short of 1. Zero without a clip. */
+	/* Progress through the clip from 0 to 1, or zero without a clip. Divides by the full frame count,
+	   so the last whole frame falls short of 1. */
 	real get_frame_ratio() const;
 	/* Seconds at rate 1, or zero without a clip. */
 	__declspec(noinline) real get_duration() const;
@@ -151,8 +152,9 @@ public:
 
 	long graph_tag_index; /* NONE on an empty channel */
 	c_animation_in_graph animation_id;
-	/* The set or name used to find the clip. Indexed clips also keep the item index and the
-	   animation's index within that item, before variant selection. NONE if unused. */
+	/* The set or name used to find the clip. Indexed clips, the hit reactions, also keep the item index
+	   (the side of the hit) and the animation's index within that item, before variant selection.
+	   NONE if unused. */
 	long set_id;
 	char item_index;
 	char animation_index;
@@ -166,7 +168,7 @@ public:
 		{
 			word is_playing : 1;
 			word is_looping : 1;
-			word flags2 : 14;
+			word other_flags : 14; /* the rest of the playback flags above */
 		};
 	};
 	short triggered_events; /* the frame events of the last update, as bits (1 << type) */

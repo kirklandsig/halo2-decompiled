@@ -30,7 +30,7 @@ class c_havok_integrated_motion
 public:
 	virtual void slot_0() {}
 	virtual void integrate(void *step) {}
-	virtual void apply_accumulated(void *step, void *world_info) {}
+	virtual void apply_accumulated(void *step, void *gravity) {}
 };
 
 struct s_havok_integrated_entity

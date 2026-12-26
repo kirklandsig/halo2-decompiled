@@ -15,8 +15,11 @@ enum
 };
 
 /* Both teams share one incident count. A provocation can add one or three, or subtract one.
-   At incident_threshold the teams become hostile but remain allies. Each incident_decay_ticks ticks
-   the count falls by one. NONE disables the corresponding threshold or timer.
+   At incident_threshold the teams become hostile but remain allies.
+   The count falls by one when the decay timer expires after incident_decay_ticks ticks.
+   A counted provocation restarts the timer. While the count is positive, a hit on an allied
+   actor by a team allowed to provoke it also restarts the timer.
+   NONE disables the corresponding threshold or timer.
    The provokes flags tell which teams can cause incidents. */
 struct s_team_alliance
 {
@@ -77,10 +80,11 @@ void __fastcall game_allegiance_set(
 /* Ends a campaign alliance, so that the teams are enemies again. Returns false if they had none. */
 bool __fastcall game_allegiance_disband_team_alliance(short team_a, short team_b);
 
-/* Both teams share the incident count and last incident time. Counts a permitted act by team_a
-   against team_b only after more than 0.2 seconds, rounded to ticks, since the last counted act.
-   Types 0, 1 and 2 add one, add three and subtract one. Returns true at or above an enabled
-   threshold, even if the alliance was already broken. */
+/* Adjusts the incident count for a permitted act by team_a against team_b.
+   Both teams share the count and last incident time. An act is ignored unless more than
+   0.2 seconds, rounded to ticks, have passed since the last counted act.
+   Types 0, 1 and 2 add one, add three and subtract one. Returns true only if this act counts
+   and the result reaches or exceeds an enabled threshold, even if the alliance was already broken. */
 bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b, short incident_type);
 
 /* Postpones decay only for an alliance with incidents, enabled decay and permission for team_a

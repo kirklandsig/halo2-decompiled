@@ -3,19 +3,24 @@
 #include "havok_type_descriptor.h"
 #include "havok_rounded_shape_types.h"
 #include "havok_shape_user_value.h"
+#include "havok_sweep_settings.h"
 
+// A descriptor gives the size of the record from which such a shape is created. For a rounded shape that is
+// the user value and the radius, four bytes each. For the parent it is the user value alone.
 struct s_havok_rounded_shape_type
 {
     c_havok_type_descriptor fields;
 };
 
 s_havok_rounded_shape_type g_havok_rounded_shape_type = {
-    c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_parent_type, 0, 8, 0, 0, 0, 0)
+    c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_parent_type, 0,
+        (long)sizeof(s_havok_radius_description), 0, 0, 0, 0)
 };
 
 // Rounded shapes and multispheres share this parent between their descriptors and the base shape.
 struct s_havok_shape_base_type;
-c_havok_type_descriptor g_havok_rounded_shape_parent_type(0, (long)&g_havok_shape_base_type, 0, 4, 0, 0, 0, 0);
+c_havok_type_descriptor g_havok_rounded_shape_parent_type(0, (long)&g_havok_shape_base_type, 0,
+    (long)sizeof(s_havok_convex_description), 0, 0, 0, 0);
 
 // @retail 0x2df1c0
 s_havok_rounded_shape_type *c_havok_shape_descriptor_provider::havok_radius_shape_get_type()

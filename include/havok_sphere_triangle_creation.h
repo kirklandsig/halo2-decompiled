@@ -22,6 +22,14 @@ c_havok_triangle_sphere_agent *__cdecl havok_triangle_sphere_agent_create(
 	s_havok_sphere_query_triangle const **triangle_body, c_havok_transform_type_view **sphere_body,
 	s_havok_transform_factory_table **dispatcher, long contact_owner);
 
+/* What havok_sphere_triangle_get_contact returns. */
+enum
+{
+	_havok_sphere_triangle_miss = 0,
+	_havok_sphere_triangle_face = 1,
+	_havok_sphere_triangle_edge_or_corner = 2
+};
+
 /* Use the terms computed from the triangle's local corners in the same order. Return 0 without writing
    contact if the gap reaches or exceeds tolerance. Return 1 for a face projection, allowing a margin
    of 0.001 on each barycentric weight, or 2 for an edge or corner. The world point on the rounded

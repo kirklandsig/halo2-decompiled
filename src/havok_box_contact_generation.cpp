@@ -2,6 +2,7 @@
 // Havok finds where two boxes touch for the closest-point query and the update of the pair's contact manifold.
 // It tries faces and edge pairs in order of decreasing separation and can add contacts on the facing sides.
 // The manifold update calls havok_box_select_contact_feature and havok_box_expand_contact_manifold separately.
+#include "havok_matrix_compare.h"
 #include "havok_box_manifold_entry.h"
 #include "havok_box_contact_candidate.h"
 #include <xmmintrin.h>
@@ -9,24 +10,15 @@
 enum
 {
 	k_havok_box_edge_pair_count = 9,
-	k_havok_box_full_face_contact_count = 4,
 	k_havok_box_max_feature_tries = 8,
 	k_havok_box_corner_x_mask = 0x10,
 	k_havok_box_corner_y_mask = 0x20,
 	k_havok_box_corner_z_mask = 0x40
 };
 
-enum e_havok_box_contact_feature_result
-{
-	_havok_box_contact_feature_none = 0,
-	_havok_box_contact_feature_existing = 1,
-	_havok_box_contact_feature_new = 2
-};
-
 #define k_havok_box_second_face_axis_base 3
 #define k_havok_box_edge_pair_axis_base 6
 #define k_havok_box_xyz_mask 7
-#define k_havok_box_corner_bit_shift 4
 // Bit 14 (0x4000) marks an edge pair key; 0x400 is added before the 4-bit shift.
 #define k_havok_box_edge_key_flag_shifted 0x400
 // Moves a float's sign bit (bit 31) down to bit 11 (0x800).
@@ -85,7 +77,8 @@ void c_havok_box_contact_generator::havok_box_try_edge_contact(c_havok_box_featu
 	}
 }
 
-// Written this way to match the original's code. Every other input selects z.
+// Returns the axis to flip for a neighboring edge. Zero selects x, one selects y
+// and every other input selects z. Written this way to match the original's code.
 inline int havok_box_neighbor_flip_axis(int axis)
 {
 	if (axis == 0)
@@ -138,26 +131,33 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 	// box's frame so each local direction points toward the other box.
 	s_havok_box_contact_transform const *const first_frame = first_transform;
 	s_havok_box_contact_transform const *const second_frame = second_transform;
+	// The shuffles gather rows of each rotation so the products apply its inverse.
 	__m128 const first_x_axis = first_frame->rotation[0];
 	__m128 const first_z_axis = first_frame->rotation[2];
-	__m128 const first_xy_low = _mm_shuffle_ps(first_x_axis, first_frame->rotation[1], 0x44);
-	__m128 const first_z_low = _mm_shuffle_ps(first_z_axis, first_z_axis, 0x44);
+	__m128 const first_xy_low = _mm_shuffle_ps(first_x_axis, first_frame->rotation[1], _MM_SHUFFLE(1, 0, 1, 0));
+	__m128 const first_z_low = _mm_shuffle_ps(first_z_axis, first_z_axis, _MM_SHUFFLE(1, 0, 1, 0));
 	__m128 const second_x_axis = second_frame->rotation[0];
 	__m128 const second_z_axis = second_frame->rotation[2];
-	__m128 const second_xy_low = _mm_shuffle_ps(second_x_axis, second_frame->rotation[1], 0x44);
-	__m128 const second_z_low = _mm_shuffle_ps(second_z_axis, second_z_axis, 0x44);
+	__m128 const second_xy_low = _mm_shuffle_ps(second_x_axis, second_frame->rotation[1], _MM_SHUFFLE(1, 0, 1, 0));
+	__m128 const second_z_low = _mm_shuffle_ps(second_z_axis, second_z_axis, _MM_SHUFFLE(1, 0, 1, 0));
 	__m128 const normal = contacts->data[first_index].normal;
-	__m128 const normal_z = _mm_shuffle_ps(normal, normal, 0xaa);
-	__m128 const normal_y = _mm_shuffle_ps(normal, normal, 0x55);
-	__m128 const normal_x = _mm_shuffle_ps(normal, normal, 0x00);
+	__m128 const normal_z = _mm_shuffle_ps(normal, normal, k_havok_splat_z);
+	__m128 const normal_y = _mm_shuffle_ps(normal, normal, k_havok_splat_y);
+	__m128 const normal_x = _mm_shuffle_ps(normal, normal, k_havok_splat_x);
 	__m128 second_local_normal = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(_mm_shuffle_ps(second_xy_low, second_z_low, 0x88), normal_x),
-		_mm_mul_ps(_mm_shuffle_ps(second_xy_low, second_z_low, 0xdd), normal_y)),
-		_mm_mul_ps(_mm_shuffle_ps(_mm_shuffle_ps(second_x_axis, second_frame->rotation[1], 0xee), _mm_shuffle_ps(second_z_axis, second_z_axis, 0xee), 0x88), normal_z));
+		_mm_mul_ps(_mm_shuffle_ps(second_xy_low, second_z_low, _MM_SHUFFLE(2, 0, 2, 0)), normal_x),
+		_mm_mul_ps(_mm_shuffle_ps(second_xy_low, second_z_low, _MM_SHUFFLE(3, 1, 3, 1)), normal_y)),
+		_mm_mul_ps(_mm_shuffle_ps(
+			_mm_shuffle_ps(second_x_axis, second_frame->rotation[1], _MM_SHUFFLE(3, 2, 3, 2)),
+			_mm_shuffle_ps(second_z_axis, second_z_axis, _MM_SHUFFLE(3, 2, 3, 2)),
+			_MM_SHUFFLE(2, 0, 2, 0)), normal_z));
 	__m128 first_local_normal = _mm_xor_ps(_mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(_mm_shuffle_ps(first_xy_low, first_z_low, 0x88), normal_x),
-		_mm_mul_ps(_mm_shuffle_ps(first_xy_low, first_z_low, 0xdd), normal_y)),
-		_mm_mul_ps(_mm_shuffle_ps(_mm_shuffle_ps(first_x_axis, first_frame->rotation[1], 0xee), _mm_shuffle_ps(first_z_axis, first_z_axis, 0xee), 0x88), normal_z)), *(__m128 const *)g_havok_vector_sign_mask);
+		_mm_mul_ps(_mm_shuffle_ps(first_xy_low, first_z_low, _MM_SHUFFLE(2, 0, 2, 0)), normal_x),
+		_mm_mul_ps(_mm_shuffle_ps(first_xy_low, first_z_low, _MM_SHUFFLE(3, 1, 3, 1)), normal_y)),
+		_mm_mul_ps(_mm_shuffle_ps(
+			_mm_shuffle_ps(first_x_axis, first_frame->rotation[1], _MM_SHUFFLE(3, 2, 3, 2)),
+			_mm_shuffle_ps(first_z_axis, first_z_axis, _MM_SHUFFLE(3, 2, 3, 2)),
+			_MM_SHUFFLE(2, 0, 2, 0)), normal_z)), *(__m128 const *)g_havok_vector_sign_mask);
 	// Pick the face axis of each box most aligned with the normal and stop if either is too tilted.
 	__m128 first_size = _mm_and_ps(first_local_normal, *(__m128 const *)g_havok_vector_absolute_value_mask);
 	__m128 second_size = _mm_and_ps(second_local_normal, *(__m128 const *)g_havok_vector_absolute_value_mask);
@@ -225,7 +225,7 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 	// Test nearby corners on both facing faces; four face contacts complete the manifold.
 	havok_box_test_second_corners(table, key, (unsigned short)second_mask, distance);
 	havok_box_test_first_corners(table, second_key, (unsigned short)first_mask, distance);
-	if (table->face_contact_count >= k_havok_box_full_face_contact_count)
+	if (table->face_contact_count >= k_havok_box_complete_face_contacts)
 	{
 		table->full = true;
 		return;

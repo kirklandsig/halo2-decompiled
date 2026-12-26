@@ -41,7 +41,7 @@ struct c_havok_level_tree_shape : c_havok_tree_shape
 	virtual void *get_type_descriptor() { return &g_havok_tree_shape_type; }
 	/* The pointer overload has its own virtual slot. The inherited dword slot stays in place. */
 	virtual void add_referenced_object(void *) {}
-	virtual long shape_kind() { return k_havok_command_tree_kind; }
+	virtual long shape_kind() { return _havok_shape_type_mopp; }
 
 	/* Largest projection of a corner of the local bounds onto direction. */
 	virtual float reach(__m128 const &direction) const;
@@ -53,7 +53,9 @@ struct c_havok_level_tree_shape : c_havok_tree_shape
 	/* The callback receives hits as the search visits leaves and can shorten the ray. */
 	virtual void collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback);
 
-	/* The fourth component of the center gives the sphere radius. */
+	/* Adds keys for level shapes the sphere may touch to the caller's list. Filtering
+	   and instance expansion also apply to keys already there. The first three components
+	   of sphere give the center and the fourth gives the radius. */
 	virtual void query_sphere(const __m128 *sphere, s_surface_key_array *keys);
 
 	/* Search a transformed box given by its half extents and a distance tolerance. */

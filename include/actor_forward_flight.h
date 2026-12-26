@@ -5,7 +5,8 @@
 
 union vector3f;
 
-/* When idle or at a waypoint, replace path_offset with a vector two units straight ahead.
+/* Compute the facing and throttle for forward flight toward the next waypoint.
+   When idle or at a waypoint, replace path_offset with a vector two units straight ahead.
    Pass zero saves the previous turn and throttle. Each throttle component stays in [-1, 1].
    With vehicle settings, clear is_blocked_out even if clearance fails. Without them, leave path_offset
    and both flags unchanged and give zero throttle. */

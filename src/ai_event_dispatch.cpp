@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Routes shots, explosions and messages to actors. The delivery mode selects the recipients, and an
-   optional hearing test filters out actors that cannot hear the event. */
+/* Routes shots, explosions and messages to actors and handles physical contact with units.
+   Start at ai_event_dispatch near the end. The delivery mode selects the recipients.
+   An optional hearing test filters out actors that cannot hear the event.
+   Contact goes directly to ai_event_on_unit_contact. */
 
 #include "object_kinds.h"
 #include "object_datum.h"
@@ -34,8 +36,9 @@ enum { k_squad_deaf_bit = 1 };
 #define k_message_radius 30.0f
 #define k_stimulus_radius 40.0f
 
-/* Each bit marks a cluster that can hear events from g_ai_event_audible_source_cluster.
-   The mask is reused until the source cluster changes or ai.cpp resets the source index. */
+/* A cluster is a region of the map. Each bit marks one that can hear events from
+   g_ai_event_audible_source_cluster. The mask is reused until the source cluster changes
+   or ai.cpp resets the source index. */
 dword g_ai_event_audible_clusters[k_game_cluster_mask_words];
 
 // Cache the clusters reached by an unblocked sound path shorter than 40 units.
@@ -114,6 +117,7 @@ bool ai_event_apply_message(long actor_index, long source_index, s_ai_event_payl
 			result = true;
 			break;
 		case _ai_message_joint_invitation:
+			// The invitation header occupies the last 12 bytes of the message.
 			joint_on_invitation_event(actor_index, (s_joint_header const *)&message->target_index);
 			result = true;
 			break;
@@ -142,7 +146,7 @@ void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 			node->event_remaining_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
 		}
 		actor_update_object_knowledge(actor_index, object_index, _knowledge_contact, prop_ref_index, NONE, NONE);
-		s_prop_tracking_view *tracking = prop_view_get_from_node((s_prop_datum *)node);
+		s_prop_tracking_view *tracking = prop_view_get_from_node(node);
 		if (tracking)
 			tracking->extra_priority = k_prop_high_priority;
 		actor_look_at_contact(actor_index, prop_ref_index);
@@ -166,11 +170,12 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 	if (*prop_reference != NONE)
 		node = prop_ref_get(*prop_reference);
 	// Deaf squads ignore even messages that bypass the hearing test.
+	// Keep pool lookups written out for the original compiler. The low 16 bits select a slot.
 	bool blocked = false;
 	if (actor->squad_index != NONE)
 	{
 		s_squad_datum *squad = (s_squad_datum *)(g_squads->data +
-			(actor->squad_index & 0xffff) * sizeof(s_squad_datum));
+			(actor->squad_index & k_record_pool_index_mask) * sizeof(s_squad_datum));
 		blocked = (bool)(((dword)squad->signed_flags_low >> (long)k_squad_deaf_bit) & 1);
 	}
 	if (actor->is_awake && !blocked && actor->bsp_index == g_scenario_loaded_structure)
@@ -184,7 +189,7 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 			if (node)
 			{
 				s_actor_object_observation *observation = prop_state_get_from_ref(node);
-				s_prop_tracking_view *tracking = prop_view_get_from_node((s_prop_datum *)node);
+				s_prop_tracking_view *tracking = prop_view_get_from_node(node);
 				node->detection_level = _detection_high;
 				observation->has_fired_recently = true;
 				observation->has_perception_update = true;
@@ -213,8 +218,9 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 	}
 }
 
-// Delivers an event to awake members of a clump, optionally testing their hearing. If the clump has
-// a prop for the source, only actors with a reference to it qualify, and none if the prop is ignored.
+// Delivers an event to awake members of a clump, a group of actors that share targets.
+// If the clump has a record (prop) for the source, only actors linked to it qualify.
+// An ignored prop excludes everyone. Remaining listeners may still have to pass a hearing test.
 // Team incidents go straight to the allegiance system, before any hearing test.
 // @retail 0x1fbe00
 void __stdcall ai_event_notify_clump(long clump_index, long source_index, long object_index,
@@ -222,7 +228,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 {
 	s_clump *clump = clump_get_by_index(clump_index);
 	s_object_header_view *headers = (s_object_header_view *)g_object_headers->data;
-	s_object_common_datum *object = (s_object_common_datum *)headers[object_index & 0xffff].object;
+	s_object_common_datum *object = (s_object_common_datum *)headers[object_index & k_record_pool_index_mask].object;
 	if (event->stimulus_kind == _ai_stimulus_message && (event->data.message_type - (long)_ai_message_team_incident) == 0)
 	{
 		game_allegiance_apply_team_provocation(event->data.attacker_team, event->data.victim_team,
@@ -234,14 +240,15 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 	object_get_world_position(object_index, &position);
 	s_location const *location = &object->location;
 	if (object->parent_index != NONE)
-		location = &((s_object_common_datum *)headers[object_get_root(object_index) & 0xffff].object)->location;
+		location = &((s_object_common_datum *)headers[
+			object_get_root(object_index) & k_record_pool_index_mask].object)->location;
 
 	// A known but ignored source never falls back to a clump broadcast.
 	long prop_index = clump_find_object_prop(clump_index, object_index);
 	if (prop_index != NONE)
 	{
 		s_ai_prop *prop = (s_ai_prop *)(g_props->data +
-			(prop_index & 0xffff) * sizeof(s_ai_prop));
+			(prop_index & k_record_pool_index_mask) * sizeof(s_ai_prop));
 		if (!prop->ignored_flag)
 		{
 			long node_index = prop->first_node_index;
@@ -314,7 +321,8 @@ void __stdcall ai_event_dispatch(long actor_index, long source_object_index, sho
 	s_ai_unit_event *event)
 {
 	s_object_header_view *headers = (s_object_header_view *)g_object_headers->data;
-	s_slot_object_view *source_object = (s_slot_object_view *)headers[source_object_index & 0xffff].object;
+	s_slot_object_view *source_object =
+		(s_slot_object_view *)headers[source_object_index & k_record_pool_index_mask].object;
 	short team = NONE;
 	s_actor_view *actor = NULL;
 	point3f position;
@@ -323,7 +331,8 @@ void __stdcall ai_event_dispatch(long actor_index, long source_object_index, sho
 	object_get_world_position(source_object_index, &position);
 	s_location const *location = &((s_object_common_datum *)source_object)->location;
 	if (source_object->parent_index != NONE)
-		location = &((s_object_common_datum *)headers[object_get_root(source_object_index) & 0xffff].object)->location;
+		location = &((s_object_common_datum *)headers[
+			object_get_root(source_object_index) & k_record_pool_index_mask].object)->location;
 
 	// Identify the sender and record a player shot before testing listeners.
 	if (actor_index != NONE)
@@ -333,7 +342,8 @@ void __stdcall ai_event_dispatch(long actor_index, long source_object_index, sho
 	}
 	else if (source_object->type == _object_kind_biped && source_object->player_index != NONE)
 	{
-		s_player_datum *player = (s_player_datum *)(g_player_records->data + (source_object->player_index & 0xffff) * sizeof(s_player_datum));
+		s_player_datum *player = (s_player_datum *)(g_player_records->data +
+			(source_object->player_index & k_record_pool_index_mask) * sizeof(s_player_datum));
 		team = player->team;
 	}
 

@@ -1,4 +1,5 @@
-/* Both narrow phase passes borrow stack space for contacts. If the array grows,
+/* The narrow phase tests pairs of bodies whose bounds overlap for contacts. It borrows stack space for the contacts
+   both when it tests the bodies' current poses and when it searches for the time of contact. If the array grows,
    the base frees the replacement block after the derived destructor returns the stack space. */
 
 #ifndef HAVOK_CONTACT_STACK_STORAGE_H

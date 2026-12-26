@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Both motion types read the same solver records and use only the diagonal entries of inertia matrices.
-// Each routes the solver results to its own integration step.
+// Both advance the pose at the mean velocities. Diagonal inertia motion then takes the solver's
+// final velocities for the next step. Mean velocity motion keeps the means.
 #include "havok_diagonal_motion.h"
 
 // @retail 0x31a870

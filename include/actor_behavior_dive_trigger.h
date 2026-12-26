@@ -5,8 +5,9 @@
 
 struct s_slot;
 
-/* Checks a perceived, unattached hazard for imminent danger. A successful dive prompts a callout and may
-   return the retreat group. All other outcomes return NONE, including a dive without retreat. */
+/* Checks whether to dive away from a hazard. The actor must have noticed it but can have lost sight
+   of it. A hazard attached to the actor cannot prompt a dive. A successful dive prompts a callout
+   and may return the retreat group. All other outcomes return NONE, including a dive without retreat. */
 short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot);
 
 #endif

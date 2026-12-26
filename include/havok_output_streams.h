@@ -5,11 +5,12 @@
 
 #include "havok_text_stream.h"
 
-/* Tree queries get the first standard stream through slot_1. The error handler uses the second. */
+/* The owner of the standard text streams, c_havok_standard_streams, as the tree queries see it.
+   They call first_stream. The error handler uses the second stream. */
 class c_havok_output_stream_source
 {
 public:
-	virtual void slot_0() {}
+	virtual void destroy(unsigned int flags) {}
 	virtual c_havok_text_stream *first_stream() { return 0; }
 };
 

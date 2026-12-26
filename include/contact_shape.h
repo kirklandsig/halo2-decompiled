@@ -24,7 +24,7 @@ struct s_shape_material
 	byte flags; /* bit 0 excludes a convex child from contact with the fixed BSP body */
 };
 
-/* A collision surface (type 0x18) carries zero or a packed surface key. Other shapes carry
+/* A collision surface (_havok_shape_type_surface) carries zero or a packed surface key. Other shapes carry
    zero, a small number (1 to 16) or a pointer to their material. */
 union u_shape_user_data
 {
@@ -38,8 +38,8 @@ union u_shape_user_data
 	} surface;
 };
 
-/* The part of a physics shape shared by contact callbacks. Type 0x18 identifies a collision
-   polygon from a model or the level structure. */
+/* The part of a physics shape shared by contact callbacks. The type _havok_shape_type_surface identifies
+   a collision polygon from a model or the level structure. */
 class c_contact_shape_view
 {
 public:
@@ -82,8 +82,10 @@ struct s_contact_body_view
 	hkEntity *entity;
 };
 
-/* Returns the global material index from the model tag, or from the structure BSP if
-   the surface has no model tag. If both the tag and material indices are NONE, returns the default. */
+/* Returns the global material index of a collision surface. The caller has tested the type, since only
+   _havok_shape_type_surface has the fields read here, which lie beyond this view. The material comes from the
+   model tag, or from the structure BSP if the surface has no model tag. If both the tag and material indices
+   are NONE, returns the default. */
 static inline short contact_index_of_material(c_contact_shape_view const *shape)
 {
 	short index;

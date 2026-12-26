@@ -16,8 +16,10 @@ struct s_havok_collision_input
 	long config; /* Pointer to the pair cast's tolerance and iteration settings. */
 };
 
-/* Unlike s_havok_swapped_cast_query, this view passes the dispatcher pointer to child queries.
-   Both copy the float bits that s_havok_linear_cast_input uses for distance tests. */
+/* A linear cast supplies the query settings, displacement and distance limits.
+   Child queries take the address of header.dispatcher so they can look up the sphere handler
+   and pass it the full input. s_havok_swapped_cast_query stores the pointer as a word.
+   Both views copy the float bits that s_havok_linear_cast_input uses for distance tests. */
 struct s_havok_linear_cast_query
 {
 	s_havok_collision_input header;
@@ -37,7 +39,8 @@ public:
 	{
 	}
 
-	/* The flipped collector forwards each pair without copying back the caller's early_out flag. */
+	/* Reports overlapping pairs in the caller's body order. The flipped collector never copies
+	   back the caller's early_out flag, so the caller cannot stop the sphere loop. */
 	virtual void havok_multisphere_agent_penetrations(
 		s_havok_transform_agent_side const *other_body, s_havok_transform_agent_side const *multisphere_body,
 		void const *input, void *collector);
@@ -45,7 +48,8 @@ public:
 		s_havok_transform_agent_side const *other_body, s_havok_transform_agent_side const *multisphere_body,
 		void const *input, void *collector);
 
-	/* The base cast reuses the first stored agent for every sphere it tests. */
+	/* Casts the other body against the multisphere by moving the spheres along the reverse path.
+	   The base cast reuses the first stored agent for every sphere it tests. */
 	virtual void havok_multisphere_agent_linear_cast(
 		s_havok_transform_agent_side const *other_body, s_havok_transform_agent_side const *multisphere_body,
 		void const *input, void *collector, void *start_collector);
@@ -55,7 +59,8 @@ public:
 	virtual void is_swapped(bool *result) { *result = true; }
 };
 
-/* The pair collector reverses each hit without passing the stop flag back to the sphere loop. */
+/* Tests each sphere for overlap with the other body and reports pairs in the caller's order.
+   The pair collector reverses each hit without passing the stop flag back to the sphere loop. */
 void __cdecl havok_multisphere_query_penetrations_swapped(
 	s_havok_child_query_body const *other_body, s_havok_transform_agent_side const *multisphere_body,
 	s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector);

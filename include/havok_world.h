@@ -114,7 +114,7 @@ typedef s_havok_collision_query_settings s_havok_world_query_settings;
 /* The world sets the solver scales at creation and refreshes the timing for each simulation step. */
 struct s_havok_solver_step_parameters
 {
-	float field_0; // The solver never reads this initial 1.0.
+	float unused_solver_value; // The solver never reads this initial 1.0.
 	float error_scale;
 	float velocity_scale;
 
@@ -225,11 +225,7 @@ public:
 	/* Moving bodies and volumes count up from 1. Fixed bodies count down from 0xfffffff. */
 	long next_id;
 	long next_fixed_id;
-	union
-	{
-		c_havok_pair_dispatch_table *slots;
-		c_havok_pair_dispatch_table *helper;
-	};
+	c_havok_pair_dispatch_table *pair_dispatch_table;
 	union
 	{
 		c_havok_volume_pair_notifier *volume_pair_listener;

@@ -5,8 +5,9 @@
 
 union vector3f;
 
-/* path_offset points from the actor to the waypoint. Writes the facing, walking axis (0 forward,
-   1 backward, 2 right, 3 left) and throttle (positive i forward, positive j left).
+/* Chooses the biped's facing, walking axis and throttle for the next waypoint.
+   path_offset points from the actor to the waypoint. The walking axis is 0 forward,
+   1 backward, 2 right or 3 left. Positive throttle i moves forward and positive j moves left.
    Writes turning only when deciding whether to turn in place. Pass the actor's has_reached_waypoint
    as reached because the walking test reads it back. Vertical steps can leave it unchanged. */
 void __stdcall actor_update_biped_movement(

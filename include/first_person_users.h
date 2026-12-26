@@ -3,11 +3,14 @@
 #ifndef FIRST_PERSON_USERS_H
 #define FIRST_PERSON_USERS_H
 
-/* Which frame ends the delay returned by first_person_weapon_animation_ticks. */
+/* Selects the frame that ends the delay returned by first_person_weapon_animation_ticks.
+   Event type 4 marks when some unit actions can be interrupted. Drawing, putting away
+   and recovery use its first occurrence if it falls before the end of the animation.
+   Otherwise they use the end. */
 enum e_weapon_animation_timing
 {
 	_weapon_timing_full_length = 0,
-	_weapon_timing_event_four_or_end = 1,
+	_weapon_timing_interrupt_or_end = 1,
 	_weapon_timing_primary = 2,
 	_weapon_timing_primary_or_end = 3
 };
@@ -83,8 +86,9 @@ long __fastcall first_person_weapon_state_animation(short state);
 /* Changes only the active bit. Hiding a weapon keeps its object and node maps. */
 void __fastcall first_person_weapon_set_active(long user_index, long equipped_slot_index, bool active);
 
-/* Finds an animation that a weapon plays in the first person view of the player who holds it, or null.
-   If there is a sound, first_sound_tag_index_out receives its tag when supplied. Otherwise it stays unchanged. */
+/* Returns the weapon's first person animation for the player who holds it, or null.
+   Only the first sound event is checked. If it names a sound, its tag goes to
+   first_sound_tag_index_out when supplied. Otherwise the output stays unchanged. */
 s_animation const *__fastcall first_person_weapon_animation_get(
 	long weapon_index, long animation_name, long *first_sound_tag_index_out);
 
@@ -110,10 +114,11 @@ void __stdcall first_person_weapons_on_object_deleted(long weapon_index);
 /* Follows each local user's unit and weapon slots, and updates the first person weapons for a tick. */
 void __fastcall first_person_users_tick_all(void);
 
-/* Primary fire adds recoil. The standard draw and immediate removal rebuild both slots.
-   Later reload stages let the previous sound continue. For a local user, equipped_slot_index
-   selects the weapon (0 primary, 1 offhand) and weapon_index is ignored. With user_index NONE,
-   plays through weapon_play_holder_animation if weapon_index is supplied. */
+/* Plays the animation for a weapon state. For a local user, equipped_slot_index selects
+   the weapon (0 primary, 1 offhand) and weapon_index is ignored. Primary fire adds recoil.
+   The standard draw and immediate removal rebuild both slots. Later reload stages let
+   the previous sound continue. With user_index NONE, the function calls
+   weapon_play_holder_animation if weapon_index is supplied. */
 void __fastcall first_person_weapon_play_state(
 	long user_index, long weapon_index, long equipped_slot_index, long state);
 

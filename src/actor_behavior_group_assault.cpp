@@ -17,9 +17,9 @@ short __stdcall actor_behavior_group_assault_choose(long actor_index, short leve
 
 s_slot_child g_actor_behavior_group_assault_children_table[] =
 {
-	{_behavior_cover_melee, k_reconsider_child_flag, NONE, {0}, 0.f, 0, 0},
-	{_behavior_evade_trigger, k_reconsider_child_flag, NONE, {0}, 0.f, 0, 0},
-	{_behavior_take_cover, k_reconsider_child_flag, NONE, {0}, 0.f, 0, 0},
+	{_behavior_cover_melee, k_child_can_interrupt_flag, NONE, {0}, 0.f, 0, 0},
+	{_behavior_evade_trigger, k_child_can_interrupt_flag, NONE, {0}, 0.f, 0, 0},
+	{_behavior_take_cover, k_child_can_interrupt_flag, NONE, {0}, 0.f, 0, 0},
 	{_behavior_hold_position, 0, NONE, {0}, 0.f, 0, 0},
 };
 

@@ -13,9 +13,10 @@ extern s_slot_handler_2 g_actor_behavior_vehicle_halt;
 extern s_slot_handler_2 g_actor_behavior_vehicle_collect;
 extern s_slot_handler_2 g_actor_behavior_vehicle_combat;
 
-/* Returns 3 if the driver's clump has another member, no weapon seat is occupied and at least one weapon
-   seat is free and unreserved. Ignores boarding seats. Otherwise returns zero. The pickup start checks
-   whether another member is on foot. */
+/* Returns high priority (3) for a gunner pickup if the driver's clump has another member,
+   no weapon seat is occupied and at least one weapon seat is free and unreserved.
+   Otherwise returns zero. Boarding seats never count. A clump is a group of nearby teammates.
+   The pickup start checks whether another member is on foot. */
 short __stdcall actor_behavior_vehicle_collect_priority(long actor_index);
 
 #endif

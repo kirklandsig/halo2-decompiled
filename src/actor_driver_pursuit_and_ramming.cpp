@@ -3,6 +3,7 @@
 // Start at actor_behavior_vehicle_charge_evaluate, which decides when to switch from charging to ramming.
 
 #include "base_definitions.h"
+#include "tag_links.h"
 #include "slot_handler.h"
 #include "ai_actor.h"
 #include "vector_products.h"
@@ -49,6 +50,7 @@ enum
 #define k_charge_alignment_cosine 0.5f
 #define k_ram_trace_distance 3.5f
 
+// The ram behavior keeps its timers and heading in a slot, its own part of the actor's behavior stack.
 // Recovery starts when the drive ends. Until then recovery_ticks is NONE.
 struct s_vehicle_ram_slot
 {
@@ -64,10 +66,11 @@ struct s_vehicle_ram_slot
 CHECK_SIZE(s_vehicle_ram_slot, sizeof(s_slot));
 
 #define vehicle_definition(object_index) \
-	((s_vehicle_tag_definition *)g_tag_instances[ai_object_get(object_index)->definition_index & 0xffff].bytes)
+	((s_vehicle_tag_definition *)g_tag_instances[ai_object_get(object_index)->definition_index & k_tag_index_mask].bytes)
 
 // Gives a ram high priority if a ground driver perceives or has just lost sight of a target
 // outside a vehicle or in a vehicle of equal or lower hazard rank. Otherwise gives it no priority.
+// A prop reference links the driver to a known object or swarm and records whether it is in sight.
 // @retail 0x1ab3d0
 short __stdcall actor_behavior_vehicle_ram_priority(long actor_index)
 {
@@ -102,7 +105,10 @@ PRIVATE __forceinline vector3f *actor_target_lead_vector(vector3f const *target_
 	return direction_out;
 }
 
-// Aim ahead of the target unless that would send the driver backward. A ram needs a level heading.
+// Starts a ground driver's ram by saving a fixed horizontal heading and drive time.
+// Returns false for a flying driver, a missing target, a target neither perceived nor just lost,
+// or a heading with no usable horizontal component.
+// Aim half a second ahead. If that points backward, use the target's current position.
 // @retail 0x1ab4b0
 bool __stdcall actor_behavior_vehicle_ram_start(long actor_index, s_slot *slot)
 {
@@ -145,6 +151,8 @@ bool __stdcall actor_behavior_vehicle_ram_start(long actor_index, s_slot *slot)
 	return result;
 }
 
+// Keep the behavior running through the drive and recovery. End it when recovery expires.
+// A recovery time of zero ends the behavior as soon as the drive ends.
 // Recovery begins when the target reference is cleared or the drive timer runs out.
 // Losing sight alone leaves the committed heading in effect.
 // @retail 0x1ab690
@@ -317,6 +325,7 @@ bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real 
 	bool result = false;
 	s_tag_element *settings = actor_get_character_vehicle_entry(actor_index, unit->tag_index);
 	s_prop_node_view *prop = prop_node_get(prop_ref_index);
+	// The full observation includes the target's velocity.
 	s_actor_object_observation *state = (s_actor_object_observation *)prop_node_state(prop);
 	s_prop_view_fields *view = prop_node_view(prop);
 
@@ -378,8 +387,12 @@ short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 	return result;
 }
 
-// Continue while aligned and still able to close. Once the gap runs out, ram if allowed,
-// otherwise seek another firing position. Only a player on foot requires a difficulty roll.
+// Continue the charge, switch to a ram or reposition, or end without a replacement.
+// End without a replacement if the settings, target, tracking view or vehicle are missing,
+// or if the range, threat or facing test fails. Otherwise continue while there is room to close.
+// Below twice the clearance radius even a positive gap counts as no room.
+// With no room left, ram if allowed, otherwise seek another firing position.
+// Only a player on foot requires a difficulty roll.
 // @retail 0x1abda0
 short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -414,9 +427,9 @@ short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot 
 					(g_actor_behavior_handler_table[_behavior_vehicle_ram]->mask & g_actor_behavior_state_mask) ==
 						g_actor_behavior_state_mask &&
 					TEST_FIELD_BIT(SLOT_TYPE_BITS->can_ram) &&
-					actor_behavior_vehicle_ram_priority(actor_index) > 0 &&
+					actor_behavior_vehicle_ram_priority(actor_index) > k_actor_priority_none &&
 					(prop_node_state(prop)->vehicle_index != NONE ||
-						!((s_ai_prop *)g_props->data)[prop->prop_index & 0xffff].is_player_controlled ||
+						!((s_ai_prop *)g_props->data)[prop->prop_index & k_record_pool_index_mask].is_player_controlled ||
 						(random = random_draw_fraction(&g_random_seeds->deterministic_seed),
 							game_get_campaign_modifier(k_ram_player_on_foot_chance_row) > random)))
 				{
@@ -432,8 +445,9 @@ short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot 
 	return result;
 }
 
-// The driver stops ramming at the next evaluation if an edge blocks the way and either
-// carries k_edge_stops_ram_flag or requires a jump inside the arrival radius.
+// Checks the path ahead and always returns true. A blocking edge with k_edge_stops_ram_flag
+// or a required jump inside the arrival radius clears drive_ticks so the next evaluation
+// starts recovery.
 // @retail 0x1ab770
 bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 {
@@ -455,6 +469,7 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 			path_node_vector_from_world(actor->path_location.point.output_index, &actor->forward, &direction);
 			path_trace_sectors(pathfinding, &actor->path_location.point.point, actor->path_location.sector_index,
 				NONE, &direction, k_ram_trace_distance, NULL, &trace);
+			// The sector view names the edge in the path trace.
 			s_sector_trace_result *result = (s_sector_trace_result *)&trace;
 			if (result->blocked && result->edge_index != k_pathfinding_invalid_index)
 			{

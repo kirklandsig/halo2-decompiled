@@ -1007,7 +1007,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 						false, actor->vehicle_index != NONE, !is_target, is_target ? &actor->sight_blocker_index : NULL);
 					view->last_position_visibility = (short)last_position_sight;
 					view->last_position_detection = actor_rate_visual_detection((point3f const *)sample, actor_index,
-						&state->sight_point, NULL, _posture_2, (short)last_position_sight, true, NULL);
+						&state->sight_point, NULL, _posture_full_sight_range, (short)last_position_sight, true, NULL);
 				}
 				else
 				{

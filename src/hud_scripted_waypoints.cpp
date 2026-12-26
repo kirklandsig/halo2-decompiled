@@ -177,7 +177,7 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 				case _nav_point_target_object:
 				{
 					long target_index = point->target_index;
-					s_object_flags_10a *object = (s_object_flags_10a *)object_try_get(target_index, NONE);
+					s_object_vitality_flags *object = (s_object_vitality_flags *)object_try_get(target_index, NONE);
 					ignore_index = target_index;
 					if (!object || TEST_FIELD_BIT(object->body_depleted))
 					{

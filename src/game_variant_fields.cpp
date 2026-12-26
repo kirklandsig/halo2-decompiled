@@ -21,6 +21,7 @@ enum e_variant_field_type
 	_variant_real = 6
 };
 
+// Each callback gives the byte offset in s_game_variant and the type to read or write there.
 // A flag selects a bit. A numeric setting scales the stored number to get the menu value.
 union u_variant_field_parameter
 {
@@ -36,6 +37,7 @@ void __stdcall game_variant_time_limit_field(long *type, long *offset, u_variant
 void __stdcall game_variant_map_reset_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_tiebreaker_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_optional_team_field(long *type, long *offset, u_variant_field_parameter *parameter);
+// The effects of settings 0x0e and 0x0f on play are unknown.
 void __stdcall game_variant_setting_0e_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_setting_0f_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_living_players_field(long *type, long *offset, u_variant_field_parameter *parameter);
@@ -84,8 +86,8 @@ void __stdcall game_variant_sixth_vehicle_field(long *type, long *offset, u_vari
 void __stdcall game_variant_seventh_vehicle_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_weapon_set_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_shield_pickup_field(long *type, long *offset, u_variant_field_parameter *parameter);
-void __stdcall game_variant_single_pickup_field(long *type, long *offset, u_variant_field_parameter *parameter);
-void __stdcall game_variant_paired_pickups_field(long *type, long *offset, u_variant_field_parameter *parameter);
+void __stdcall game_variant_camouflage_pickup_field(long *type, long *offset, u_variant_field_parameter *parameter);
+void __stdcall game_variant_grenade_pickups_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_weapon_respawn_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_starting_grenades_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_primary_weapon_field(long *type, long *offset, u_variant_field_parameter *parameter);
@@ -145,8 +147,8 @@ t_variant_field_info g_game_variant_fields_table[k_variant_setting_count] =
 	// 0x50 through 0x5f
 	game_variant_fifth_vehicle_field, game_variant_sixth_vehicle_field,
 	game_variant_seventh_vehicle_field, game_variant_weapon_set_field,
-	game_variant_shield_pickup_field, game_variant_single_pickup_field,
-	game_variant_paired_pickups_field, game_variant_weapon_respawn_field,
+	game_variant_shield_pickup_field, game_variant_camouflage_pickup_field,
+	game_variant_grenade_pickups_field, game_variant_weapon_respawn_field,
 	game_variant_starting_grenades_field, game_variant_primary_weapon_field,
 	game_variant_living_players_field, game_variant_teams_field,
 	game_variant_touch_return_field, game_variant_team_limit_field,
@@ -215,7 +217,8 @@ void __stdcall game_variant_optional_team_field(long *type, long *offset, u_vari
 	parameter->bit = _variant_optional_team_bit;
 }
 
-// Locates menu_setting_0e, which accepts 0 through 2 and defaults to 0.
+// Locates menu setting 0x0e. Its effect on play is unknown.
+// Validation accepts 0 through 2. The default is 0.
 // @retail 0x236bbe
 void __stdcall game_variant_setting_0e_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -224,7 +227,8 @@ void __stdcall game_variant_setting_0e_field(long *type, long *offset, u_variant
 	parameter->scale = 1.0f;
 }
 
-// Locates menu_setting_0f, which accepts 0 through 16 and defaults to 16.
+// Locates menu setting 0x0f. Its effect on play is unknown.
+// Validation accepts 0 through 16. The default is 16.
 // @retail 0x236be5
 void __stdcall game_variant_setting_0f_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -323,6 +327,7 @@ void __stdcall game_variant_team_respawn_field(long *type, long *offset, u_varia
 	parameter->scale = 1.0f;
 }
 
+// Identifies the flag that lets teammates hurt each other.
 // @retail 0x236d7b
 void __stdcall game_variant_friendly_fire_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -569,7 +574,9 @@ void __stdcall game_variant_vehicle_respawn_field(long *type, long *offset, u_va
 	parameter->scale = 1.0f;
 }
 
-// Locates the vehicle choice for placement kind 1, with five alternatives plus default, random and none.
+// Locates the vehicle choice for map placements of kind 1, with five alternatives plus default, random and none.
+// The map assigns each vehicle placement a kind from 1 through 7. c_engine_equipment::choose uses
+// that kind to select one of the seven vehicle settings below.
 // @retail 0x237148
 void __stdcall game_variant_first_vehicle_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -650,22 +657,23 @@ void __stdcall game_variant_shield_pickup_field(long *type, long *offset, u_vari
 	parameter->bit = _variant_shield_pickup_bit;
 }
 
-// Identifies the flag that allows the first powerup in the list regardless of the shield setting.
+// Identifies the flag that allows camouflage pickups regardless of the shield setting.
+// Camouflage is the first powerup in the list.
 // @retail 0x2372a1
-void __stdcall game_variant_single_pickup_field(long *type, long *offset, u_variant_field_parameter *parameter)
+void __stdcall game_variant_camouflage_pickup_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
 	*type = _variant_dword_bit;
 	*offset = offsetof(s_game_variant, rule_flags);
-	parameter->bit = _variant_single_pickup_bit;
+	parameter->bit = _variant_camouflage_pickup_bit;
 }
 
-// Identifies the flag that enables or removes both pickups in the first map item group.
+// Identifies the flag that enables or removes both grenade pickups in the first map item group.
 // @retail 0x2372c2
-void __stdcall game_variant_paired_pickups_field(long *type, long *offset, u_variant_field_parameter *parameter)
+void __stdcall game_variant_grenade_pickups_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
 	*type = _variant_dword_bit;
 	*offset = offsetof(s_game_variant, rule_flags);
-	parameter->bit = _variant_paired_pickups_bit;
+	parameter->bit = _variant_grenade_pickups_bit;
 }
 
 // Locates the setting for normal, disabled, faster or slower weapon respawns.
@@ -677,6 +685,7 @@ void __stdcall game_variant_weapon_respawn_field(long *type, long *offset, u_var
 	parameter->scale = 1.0f;
 }
 
+// Identifies the flag that lets players keep their starting grenades.
 // @retail 0x23730a
 void __stdcall game_variant_starting_grenades_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -703,6 +712,7 @@ void __stdcall game_variant_secondary_weapon_field(long *type, long *offset, u_v
 	parameter->scale = 1.0f;
 }
 
+// Identifies the flag that enables teams.
 // @retail 0x237379
 void __stdcall game_variant_teams_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Flying actors take a direct route when possible. Otherwise they follow groups of flight points
-   linked to the firing area. Perches and landing sites need room for the arrival animation. */
+/* path_build_flight_route first tries a straight flight to the destination or to the start
+   of a perch or landing animation. If the way is blocked, path_find_firing_position_detour
+   looks for a route through flight points linked to the firing area. */
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -119,12 +120,12 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 			{
 				s_candidate_block *zone = &g_scenario->candidate_zones[(word)firing_position.block_or_type];
 				if (position_definition->area_index >= 0 && position_definition->area_index < zone->range_count &&
-				zone->structure_index == g_scenario_loaded_structure)
+					zone->structure_index == g_scenario_loaded_structure)
 				{
 					s_candidate_range *area_links = &zone->ranges[position_definition->area_index];
 					s_flight_group_directory *group_table = flight_block->flight_tables;
 					point3f marker_position;
-					path_point_get_world_position((s_path_node_position const *)position_definition, &marker_position);
+					path_point_get_world_position(&position_definition->point, &marker_position);
 
 					// Consider each linked group once, even if several points lead into the area.
 					dword visited_groups[k_flight_group_mask_words];
@@ -174,7 +175,11 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 								break;
 							}
 
-						// Search outwards in both directions. Each linked point becomes a possible exit.
+						// Walk both ways from the link nearest the destination. Pair each possible entry
+						// with the most recent linked point as its exit, initially the nearest link.
+						// A linked entry is its own exit. After improving the best route, stop at
+						// the first point past the outermost link in this direction. Otherwise keep
+						// testing entries to the end of the group.
 						short walk_step = 1;
 						short current_point = nearest_point;
 						for (short walk_index = 0; walk_index < k_walk_direction_count; ++walk_index)
@@ -324,13 +329,13 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 		}
 		s_firing_position_definition_view *position_definition = firing_position_resolve_reference(request->firing_position_reference);
 		vector3f relative_facing;
-		if (!path_node_vector_from_world(((s_path_node_position *)position_definition)->output_index,
+		if (!path_node_vector_from_world(position_definition->output_index,
 			&alignment_direction, &relative_facing))
 			goto use_requested_point;
-		if (!path_node_point_from_world(((s_path_node_position *)position_definition)->output_index,
+		if (!path_node_point_from_world(position_definition->output_index,
 			&animation_position, &final_point.point))
 			goto use_requested_point;
-		final_point.output_index = ((s_path_node_position *)position_definition)->output_index;
+		final_point.output_index = position_definition->output_index;
 		point3f approach_position;
 		/* The optional approach point lies 1.5 units from the animation start along the perch facing. */
 		approach_position.x = animation_position.x + facing.i * k_perch_approach_distance;
@@ -342,7 +347,7 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 			request->has_facing_override = true;
 			request->goal_facing = alignment_direction;
 		}
-		else if (path_node_point_from_world(((s_path_node_position *)position_definition)->output_index,
+		else if (path_node_point_from_world(position_definition->output_index,
 			&approach_position, &approach_point.point))
 		{
 			approach_point.output_index = final_point.output_index;
@@ -370,10 +375,10 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 		if (!path_align_animation_starts(actor_index, _animation_mode_flying, _animation_land, _animation_mode_flying, _animation_idle,
 			&marker_position, &alignment_direction, &animation_position, NULL, &facing, NULL))
 			goto use_requested_point;
-		if (!path_node_point_from_world(((s_path_node_position *)position_definition)->output_index,
+		if (!path_node_point_from_world(position_definition->output_index,
 			&animation_position, &final_point.point))
 			goto use_requested_point;
-		final_point.output_index = ((s_path_node_position *)position_definition)->output_index;
+		final_point.output_index = position_definition->output_index;
 		goto plan_route;
 	}
 use_requested_point:

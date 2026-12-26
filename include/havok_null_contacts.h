@@ -17,10 +17,11 @@ public:
 	/* Ignore the contact and return ID zero. */
 	virtual short havok_null_contact_manager_add(long body_a, long body_b, long input, long point);
 
-	/* Removal, contact processing and cleanup do nothing. The factory owns the manager. */
-	virtual void slot_2(long) {}
-	virtual void slot_3(long, long, long, long) {}
-	virtual void slot_4() {}
+	/* Removal, contact processing and cleanup do nothing. The factory owns the manager.
+	   c_havok_simple_contact_manager has the same three operations in the same order. */
+	virtual void remove(long) {}
+	virtual void processed(long, long, long, long) {}
+	virtual void cleanup() {}
 };
 
 /* The world installs this factory last so either body's request to ignore contacts wins. */

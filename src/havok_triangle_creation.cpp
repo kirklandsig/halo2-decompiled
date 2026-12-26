@@ -47,7 +47,7 @@ CHECK_SIZE(s_havok_triangle_creation_info, 0x40);
 class c_havok_allocated_triangle : public c_havok_rounded_shape_base
 {
 public:
-	HAVOK_REFERENCED_NEW(0x22)
+	HAVOK_REFERENCED_NEW(k_havok_shape_memory_tag)
 
 	__m128 corners[3];
 
@@ -65,9 +65,9 @@ public:
 	/* Bit 15 of the block size tells the destructor to release the triangle's registered name. */
 	virtual ~c_havok_allocated_triangle()
 	{
-		if (size_and_flags & 0x8000)
+		if (size_and_flags & k_havok_object_has_name_flag)
 		{
-			size_and_flags &= 0x7fff;
+			size_and_flags &= k_havok_object_size_mask;
 			part()->c_havok_object_base::set_name(0);
 		}
 	}
@@ -111,10 +111,13 @@ private:
 		return (c_triangle_shape *)(void *)this;
 	}
 #else
-	virtual void slot_1() {}
+	/* Holds the place of copy_name. Creation only stores the address of the table of methods, so the
+	   others are left out here. */
+	virtual void copy_name_slot() {}
 #endif
 };
 
+// Builds a triangle shape from a filled description.
 // @retail 0x2fcaf0
 c_havok_allocated_triangle *__cdecl havok_triangle_type_create(s_havok_triangle_creation_info const &info)
 {

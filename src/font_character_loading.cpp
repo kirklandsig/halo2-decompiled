@@ -41,11 +41,12 @@ enum
 	k_maximum_predicted_characters = 0x100,
 	k_character_hash_bucket_count = 0x400,
 	k_byte_alignment_bits = 0,
-	k_font_cache_protected_age = 1,
+	k_font_cache_protected_age = 1, /* a character or its pixels stay if last used this many frames ago or fewer */
 	k_font_pixels_page_shift = 4,
 	k_font_pixels_page_count = 0x780,
 	k_font_pixels_allocator_size = sizeof(s_page_cache_allocator) + sizeof(s_record_pool) +
-		k_maximum_cached_characters * sizeof(s_physical_block) + ((k_maximum_cached_characters + 31) >> 5) * sizeof(dword),
+		k_maximum_cached_characters * sizeof(s_physical_block) + ((k_maximum_cached_characters +
+			k_page_cache_bitmap_word_mask) >> k_page_cache_bitmap_word_shift) * sizeof(dword),
 	k_font_pixels_size = k_font_pixels_page_count << k_font_pixels_page_shift,
 
 	/* the greatest width and height of a character in pixels, and the greatest size of its compressed pixels */
@@ -87,8 +88,10 @@ s_page_cache_allocator *g_font_cache_pixel_allocator;
 byte *g_font_cache_pixel_buffer;
 long g_font_cache_frame_count;
 
-#define FONT_PIXELS(datum_index) (&((s_font_pixels *)g_font_cache_pixel_records->data)[(datum_index) & 0xffff])
-#define PHYSICAL_BLOCK(datum_index) (&((s_physical_block *)g_font_cache_pixel_allocator->blocks->data)[(datum_index) & 0xffff])
+#define FONT_PIXELS(datum_index) \
+	(&((s_font_pixels *)g_font_cache_pixel_records->data)[(datum_index) & k_record_pool_index_mask])
+#define PHYSICAL_BLOCK(datum_index) \
+	(&((s_physical_block *)g_font_cache_pixel_allocator->blocks->data)[(datum_index) & k_record_pool_index_mask])
 
 static __forceinline void async_wait(bool volatile *done)
 {
@@ -108,6 +111,7 @@ static inline void data_make_valid_inlined(s_record_pool *pool)
 	record_pool_release_all(pool);
 }
 
+/* Copies the data stored under key to destination. Returns false if the table does not have the key. */
 static inline bool hash_table_find_data(hash_table *table, void *key, void *destination)
 {
 	hash_node *node = hash_table_lookup_node(table, key);
@@ -272,8 +276,9 @@ s_font_character_header *font_cache_get_character_header(long font_slot, long ch
 	return result;
 }
 
-// Loads a character's pixels, waiting for them, and decodes them to 16 bit pixels at the destination.
-// Does not check the decoded pixel count.
+// Waits for a character's compressed pixels and decodes them to 16-bit pixels at the destination.
+// Returns false if they are unavailable. The console does not check how many pixels it writes. The PC version
+// returns false if the header's width and height or the decoded data give more than the caller has room for.
 // @retail 0x140960
 bool font_cache_character_copy_pixels(long datum_index, void *destination)
 {
@@ -303,7 +308,8 @@ bool font_cache_character_copy_pixels(long datum_index, void *destination)
 PRIVATE dword __stdcall font_cache_hash(const void *key);
 PRIVATE bool __stdcall font_cache_compare(const void *key_a, const void *key_b);
 
-// The lookup table and predictions can exist before the pixel buffer is allocated.
+// Creates the character records, the predictions and the lookup table. The pixels have a lifetime of their own:
+// font_cache_pixels_initialize allocates their buffer afterwards.
 // @retail 0x1409d0
 void font_cache_initialize(void)
 {
@@ -319,6 +325,7 @@ void font_cache_initialize(void)
 	data_make_valid_inlined(g_font_cache_predictions);
 }
 
+// Frees the lookup table, the predictions and the character records.
 // @retail 0x140aa0
 void font_cache_dispose(void)
 {
@@ -574,6 +581,7 @@ PRIVATE bool font_cache_character_update(long datum_index, bool wait)
 	return result;
 }
 
+// The lookup table's hash of an s_font_character_key.
 // @retail 0x141090
 PRIVATE dword __stdcall font_cache_hash(const void *key)
 {
@@ -582,6 +590,7 @@ PRIVATE dword __stdcall font_cache_hash(const void *key)
 	return character_key->file_index * 3 + character_key->character;
 }
 
+// Tells the lookup table whether two keys name the same character of the same font file.
 // @retail 0x1410b0
 PRIVATE bool __stdcall font_cache_compare(const void *key_a, const void *key_b)
 {
@@ -608,7 +617,8 @@ static __forceinline s_page_cache_allocator *font_pixels_memory_create(c_data_al
 	return physical;
 }
 
-// Each block of compressed pixels has a matching record that tracks its read task.
+// Allocates the buffer for compressed pixels, the allocator that hands out its pages and the pixel records.
+// Each block of the buffer has a matching record that tracks its read task.
 // @retail 0x1410d0
 void font_cache_pixels_initialize(void)
 {
@@ -752,6 +762,7 @@ PRIVATE bool font_cache_character_allocate_pixels(long datum_index, bool wait)
 	return result;
 }
 
+// Returns where a character's compressed pixels start in the buffer.
 // @retail 0x141450
 PRIVATE byte *font_cache_pixels_get_buffer(long pixels_index)
 {
@@ -760,7 +771,7 @@ PRIVATE byte *font_cache_pixels_get_buffer(long pixels_index)
 		(PHYSICAL_BLOCK(pixels_index)->offset << g_font_cache_pixel_allocator->page_shift);
 }
 
-// Queues the read even when the font file could not be opened.
+// Queues a read from a font file and returns its task. Queues it even when the file could not be opened.
 // @retail 0x141480
 PRIVATE long font_cache_read(long file_index, void *buffer, long size, dword offset, long priority, dword *bytes_read,
 	bool volatile *done)
@@ -778,8 +789,8 @@ PRIVATE long font_cache_read(long file_index, void *buffer, long size, dword off
 	return async_read_queue_task(file, buffer, size, offset, _async_category_fonts, read_priority, bytes_read, done);
 }
 
-// Returns true if the header and pixels are ready. Otherwise it requests a retry by font_cache_update
-// unless the character is already listed or the prediction pool is full.
+// Starts to load a character that text will need. Returns true if its header and pixels are ready. Otherwise
+// lists it for a retry by font_cache_update, unless it is already listed or the prediction pool is full.
 // @retail 0x1414d0
 bool font_cache_predict_character(s_font_prediction_argument font_slot, s_font_prediction_argument character)
 {
@@ -806,7 +817,7 @@ bool font_cache_predict_character(s_font_prediction_argument font_slot, s_font_p
 			long datum_index = record_pool_allocate(g_font_cache_predictions);
 			if (datum_index != NONE)
 			{
-				prediction = &((s_font_prediction *)g_font_cache_predictions->data)[datum_index & 0xffff];
+				prediction = &((s_font_prediction *)g_font_cache_predictions->data)[datum_index & k_record_pool_index_mask];
 				prediction->font_slot = font_slot;
 				prediction->character = character;
 			}

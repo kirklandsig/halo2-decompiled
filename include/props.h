@@ -91,7 +91,7 @@ enum
 
 enum
 {
-	_posture_2 = 2,
+	_posture_full_sight_range = 2,
 	k_fast_notice_tier = 2,
 	k_clump_prop_limit = 50,
 	k_actor_tracked_prop_limit = 8
@@ -125,10 +125,10 @@ enum
 	_prop_ally = 2,
 	_prop_projectile = 3,
 	_prop_vehicle_without_actor = 4,
-	_prop_kind_5 = 5,
+	_prop_kind_body_timing = 5,
 	_prop_enemy_body = 6,
 	_prop_ally_body = 7,
-	_prop_kind_8 = 8
+	_prop_kind_immediate_notice = 8
 };
 
 enum
@@ -490,7 +490,7 @@ struct s_actor_prop_view
 
 CHECK_SIZE(s_actor_prop_view, sizeof(s_actor_view));
 
-extern s_prop_type_entry g_ai_prop_types_table[_prop_kind_8 + 1];
+extern s_prop_type_entry g_ai_prop_types_table[_prop_kind_immediate_notice + 1];
 
 /* These four lookups assume a live index. They skip the salt and range checks of record_pool_lookup. */
 /* A macro and not a function, to match the original's code in actor_find_known_prop,

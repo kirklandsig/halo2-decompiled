@@ -9,7 +9,7 @@
 enum { PLAYERS = 2, WALKERS = 0, VEHICLES = 1, NOBODY_MOVES = -1000 };
 
 s_record_pool *g_player_records;
-s_index_table *g_local_player_assignments;
+s_local_player_assignments *g_local_player_assignments;
 s_loaded_scenario *g_scenario;
 s_object_search_marks g_object_search_marks;
 short g_scenario_loaded_structure;
@@ -68,7 +68,7 @@ static void port_test(void)
 	first_player = record_pool_allocate(g_player_records);
 	long second_player = record_pool_allocate(g_player_records);
 	globals.player_count = PLAYERS;
-	g_local_player_assignments = (s_index_table *)&globals;
+	g_local_player_assignments = (s_local_player_assignments *)&globals;
 	trigger.destination_flag_index = NONE;
 	trigger.regroup_flag_index = WALKERS;
 	trigger.alternate_flag_index = VEHICLES;

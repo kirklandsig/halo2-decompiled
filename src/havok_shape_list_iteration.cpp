@@ -17,7 +17,7 @@ int c_havok_shape_list::next(int index) const
 }
 
 // @retail 0x2fc1e0
-long c_havok_shape_list::slot_14(long index) const
+long c_havok_shape_list::child_collision_filter_key(long index) const
 {
 	return entries[index].collision_filter;
 }

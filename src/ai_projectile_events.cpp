@@ -19,19 +19,19 @@ enum { k_projectile_event_wrap_mask = k_ai_projectile_event_count - 1 };
 
 struct s_ai_projectile_event_search
 {
-	byte unknown00[0xc];
+	byte unused00[0xc];
 	real old_position_weight;
 	real new_position_weight;
-	byte unknown14[2];
+	byte unused14[2];
 	bool is_nearby_match;
 	bool can_notify;
 	long alert_cutoff_time;
 	short slot_index;
-	short unknown1e;
+	short unused1e;
 	long averaging_cutoff_time;
 	s_ai_projectile_event *selected_entry;
 	short reusable_slot_index;
-	short unknown2a;
+	short unused2a;
 	long expiration_cutoff_time;
 	long current_time;
 };

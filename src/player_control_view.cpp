@@ -155,7 +155,7 @@ void player_control_set_unit(long user_index, long unit_index)
 	}
 }
 
-#define PLAYER_CONTROL_UNIT_DEFINITION(index) ((s_unit_definition *)g_tag_instances[(index) & 0xffff].data)
+#define PLAYER_CONTROL_UNIT_DEFINITION(index) ((s_unit_definition *)g_tag_instances[(index) & 0xffff].bytes)
 
 // Finds what a local player looks from: its own unit's camera, or its seat's when it rides. The point is the
 // eye of its unit, or the vehicle's center of mass for a driver's seat with that flag.

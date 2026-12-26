@@ -24,6 +24,10 @@ enum
 	_collision_layer_vehicle_no_level = 14
 };
 
+/* Crates whose highest body level is at most this take the low collision layer and are no obstacle to actors.
+   Scenery needs a body above it to collide. */
+enum { k_maximum_low_body_level = 1 };
+
 struct s_havok_component;
 struct s_physics_model_owner;
 class c_havok_reference_counted;

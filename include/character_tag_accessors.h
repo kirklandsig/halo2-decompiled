@@ -1,6 +1,8 @@
-/* An actor's character tag (s_actor_datum::character_index) can inherit settings from a parent.
-   The accessors in src/character_tag_accessors.cpp check the parent when a block is empty or
-   when a weapon, grenade or vehicle has no matching entry in the child. */
+/* The settings in a character tag and how actors and squads look them up. Start at s_character_definition for the
+   layout of the tag that s_actor_datum::character_index selects. The lookups start at character_definition_get.
+   slot_handler.h declares the one for a vehicle definition, actor_get_character_vehicle_entry, and its settings.
+   A character can inherit settings from a parent. The accessors in src/character_tag_accessors.cpp check the parent
+   when a block is empty or when a weapon, grenade or vehicle has no matching entry in the child. */
 
 #ifndef CHARACTER_TAG_ACCESSORS_H
 #define CHARACTER_TAG_ACCESSORS_H

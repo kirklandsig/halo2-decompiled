@@ -6,10 +6,10 @@
 union vector3f;
 union vector2f;
 
-/* The components i, j and k give yaw, pitch and roll in radians. */
+/* Turns yaw, pitch and roll, the components i, j and k in radians, into forward and up vectors. */
 void __fastcall angles_get_forward_and_up(vector3f const *rotation, vector3f *forward, vector3f *up);
 
-/* The same for a yaw (i) and a pitch (j), with the third angle 0. */
+/* Turns yaw and pitch, the components i and j in radians, into forward and up vectors with zero roll. */
 void __fastcall yaw_pitch_get_forward_and_up(vector3f *forward, vector3f *up, vector2f const *rotation);
 
 #endif

@@ -19,12 +19,13 @@
 #include "havok_collision_listeners.h"
 #include "havok_component_insertion.h"
 
+// This view of c_havok_component_listener has its queue of bodies that fell asleep.
 struct s_havok_step_body_queue
 {
- byte field_0[8];
+ byte listener_interfaces[8]; // One for bodies that wake or fall asleep and one for contacts.
  c_havok_reference_counted **retained_entities;
  long retained_entity_count;
- long field_10;
+ long retained_entity_capacity;
  long last_released_index;
  byte is_collecting_deactivations;
 };

@@ -23,8 +23,9 @@ void collision_bsp_build_face_prism(long surface_index, s_collision_bsp_geometry
 	transform4x3f const *matrix, real height, real thickness,
 	long object_index, long bsp_key, s_collision_shape_collection *collection)
 {
-	s_collision_bsp_surface_view const *surface = &((s_bsp3d const *)source)->surfaces[surface_index];
+	s_collision_bsp_surface_view const *surface = &source->surfaces[surface_index];
 	point3f points[k_prism_vertex_limit];
+	// The vertex and plane queries take the level view of the same BSP.
 	short point_count = collision_bsp_get_surface_vertices((s_bsp3d const *)source, surface_index, points);
 	plane3f plane;
 	bsp3d_get_plane((s_bsp3d const *)source, surface->plane_index, &plane);

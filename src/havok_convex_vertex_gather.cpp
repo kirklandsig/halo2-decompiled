@@ -20,6 +20,7 @@ void c_convex_shape::get_first_vertex(__m128 *out) const
 	((c_shape_first_vector const *)this)->get_first_vertex(out);
 }
 
+// Copies the requested vertices to out in the order of the offsets.
 // Offsets start after the 16-byte shape header. The low bits of each vertex's fourth lane
 // carry its offset back to the search as a vertex ID.
 // @retail 0x2dddb0

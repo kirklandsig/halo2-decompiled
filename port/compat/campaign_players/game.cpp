@@ -35,7 +35,7 @@ bool scene, enemy_near, legendary;
 static byte headers[(MOST_PLAYERS + 1) * sizeof(s_object_header_datum)], records[MOST_PLAYERS * sizeof(s_player_datum)];
 static dword records_used[1];
 static byte player_globals[sizeof(s_players_globals)];
-s_index_table *g_local_player_assignments = (s_index_table *)player_globals;
+s_local_player_assignments *g_local_player_assignments = (s_local_player_assignments *)player_globals;
 s_record_pool *g_player_records, *g_object_headers;
 s_current_game *g_current_game;
 s_loaded_scenario *g_scenario;

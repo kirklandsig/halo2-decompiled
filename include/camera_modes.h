@@ -1,5 +1,7 @@
-/* Each local player has a camera mode, an update routine and a last view. The mode controls how the
-   view changes when the player enters a vehicle, dies or hands the camera to a script. */
+/* Chooses and runs the cameras of the local players. One control mode for all of them says who moves the cameras,
+   and the game only ever sets _camera_control_player. Each local player has an update routine, its state and its last
+   command to the camera observer, which moves the view. The routine changes as the player enters a vehicle or dies,
+   and when a script takes over all the cameras. */
 
 #ifndef CAMERA_MODES_H
 #define CAMERA_MODES_H
@@ -29,6 +31,7 @@ enum e_camera_seat_phase
 	_camera_seat_phase_getting_out
 };
 
+/* What a local player's camera shows (camera_get_view_type). */
 enum e_camera_view_type
 {
 	_camera_view_first_person = 0,

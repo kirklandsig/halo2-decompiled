@@ -35,8 +35,9 @@ struct s_havok_post_simulation_world
 	s_havok_post_simulation_listeners post_simulation_listeners;
 };
 
-// Listeners can clear their slots during a callback. The world closes the gaps before
-// looking up the final listener, preserving the order of the remaining entries.
+// Calls each post-simulation listener, then the final listener if one is set. Listeners can clear
+// their slots during a callback. The world closes the gaps before looking up the final listener,
+// preserving the order of the remaining entries.
 // @retail 0x318700
 void __cdecl havok_world_notify_post_simulation(s_havok_post_simulation_world *world, s_havok_post_simulation_event *step_timing)
 {
@@ -56,7 +57,8 @@ void __cdecl havok_world_notify_post_simulation(s_havok_post_simulation_world *w
 			world->post_simulation_listeners.remove_at_ordered(i);
 		}
 	}
-	// The final listener shares offset 0xc0 with the saved dynamic motion in a motion object.
+	// This reads c_havok_world::final_post_simulation_listener. A motion object keeps its saved dynamic
+	// motion at the same offset, 0xc0, and the original reads both fields with this one function.
 	c_havok_post_simulation_listener *last = (c_havok_post_simulation_listener *)((s_havok_saved_motion_slot *)world)->havok_get_saved_dynamic_motion();
 	if (last)
 	{

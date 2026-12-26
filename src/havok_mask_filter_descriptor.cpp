@@ -1,22 +1,23 @@
 // @flags /O2 /GL-
-// The BSP collision filter shares its type descriptor with the collision group filter.
+// The BSP collision filter shares its type descriptor with the collision group filter. The descriptor holds
+// the callbacks that create the filter and initialize, export and apply its settings.
 #include "descriptor_callbacks.h"
 #include "contact_rule_filter.h"
 #include "havok_world_object_dispatch.h"
 
 enum
 {
-	k_type_descriptor_callback_count = 6,
-	k_mask_filter_description_size = 0x84
+	k_mask_filter_description_size = sizeof(s_havok_mask_filter_settings)
 };
 
-extern descriptor_callback const g_havok_mask_filter_callback_table[k_type_descriptor_callback_count];
+extern descriptor_callback const g_havok_mask_filter_callback_table[k_havok_descriptor_callback_count];
 
 struct s_havok_mask_filter_descriptor
 {
 	c_havok_type_descriptor fields;
 };
 
+// The type has no name of its own. Its parent is the filter type, and its lists of items and members are empty.
 s_havok_mask_filter_descriptor g_havok_mask_filter_type =
 {
 	c_havok_type_descriptor(0, (long)&g_havok_filter_type, g_havok_mask_filter_callback_table,

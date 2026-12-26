@@ -3,6 +3,22 @@
 
 #include "havok_constraint_types.h"
 #include "havok_ragdoll_constraint.h"
+#include "havok_solver_rows.h"
+
+// The space for one step of the solver. The terms are the rows, the operations tell the solver how to use them.
+// The operations start with a header. Each angular limit has an operation with its range and one angular row.
+// Each pivot row has a one-word operation and one linear row.
+enum
+{
+	k_ragdoll_operation_bytes = k_havok_operation_header_size +
+		c_havok_ragdoll::k_limit_row_count * k_havok_angular_limit_operation_size +
+		c_havok_ragdoll::k_pivot_row_count * k_havok_plain_operation_size,
+	k_ragdoll_term_bytes = c_havok_ragdoll::k_limit_row_count * (long)sizeof(s_havok_angular_jacobian_row) +
+		c_havok_ragdoll::k_pivot_row_count * (long)sizeof(s_havok_linear_jacobian_row),
+	// Friction adds an operation with its limit and one angular row for each axis.
+	k_ragdoll_friction_operation_bytes = c_havok_ragdoll::k_friction_row_count * k_havok_friction_limit_operation_size,
+	k_ragdoll_friction_term_bytes = c_havok_ragdoll::k_friction_row_count * (long)sizeof(s_havok_angular_jacobian_row)
+};
 
 // Import replaces the priority, pivots, axes, limits and friction. The joint keeps its two bodies.
 // Friction changes leave the owner's solver totals unchanged.
@@ -39,18 +55,19 @@ void c_havok_ragdoll::import_description(s_havok_ragdoll_description const *desc
 	import_fields(description);
 }
 
-// Any nonzero friction reserves three extra results. The solver uses them only for positive friction.
+// Reports the space that the joint needs in the solver.
+// Any nonzero friction reserves three extra rows and results. The solver uses them only for positive friction.
 // @retail 0x312b30
 void c_havok_ragdoll::info(s_havok_constraint_info *output) const
 {
 	output->maximum_term_bytes = 0;
-	output->operation_bytes = 0x54;
-	output->term_bytes = 0xf0;
-	output->result_count = 6;
+	output->operation_bytes = k_ragdoll_operation_bytes;
+	output->term_bytes = k_ragdoll_term_bytes;
+	output->result_count = c_havok_ragdoll::k_frictionless_result_count;
 	if (friction != 0.0f)
 	{
-		output->operation_bytes = 0x6c;
-		output->term_bytes = 0x150;
+		output->operation_bytes = k_ragdoll_operation_bytes + k_ragdoll_friction_operation_bytes;
+		output->term_bytes = k_ragdoll_term_bytes + k_ragdoll_friction_term_bytes;
 		output->result_count = c_havok_ragdoll::k_result_count;
 	}
 }

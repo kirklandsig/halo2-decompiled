@@ -29,12 +29,14 @@ void *c_havok_observed_query_volume::get_type_descriptor()
 // The PC build supplies this empty slot because the physics world calls volumes through a common table.
 void callback_empty();
 
-void c_havok_observed_query_volume::slot_9()
+void c_havok_observed_query_volume::empty_overlap_callback()
 {
 	callback_empty();
 }
 #endif
 
+// This is another view of the same volume, with the same destruction listeners. Its overlap listeners are pointers
+// where c_havok_observed_query_volume has words, so it has a destructor of its own with the same loop.
 // After the callbacks, the two listener arrays free any storage they own.
 c_havok_overlap_volume::~c_havok_overlap_volume()
 {

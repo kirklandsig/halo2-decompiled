@@ -58,10 +58,12 @@ struct s_havok_angular_jacobian_row
 	__m128 b;
 };
 
-/* A row along an axis of the world. a and b tell how an impulse along it turns body A and body B, each in the body's
-   own coordinates. The fourth components: in linear the row's error, in a its mass, both as above. In b lies one
-   divided by the mass. Two rows that are solved together have a number of the pair there instead: the impulse on this
-   row is its own error times that number, and the other row's error times the number in the operation. */
+/* A row along an axis of the world, which linear holds. a and b tell how an impulse along it turns body A and body B,
+   each in the body's own coordinates. The fourth component of linear is the row's error and that of a its mass, both
+   as above. That of b is one divided by the mass.
+   When the solver takes two rows together, an impulse on one also changes the velocity along the other, so each
+   impulse depends on both errors. The fourth component of b is then the factor of the row's own error, and the
+   operation holds the factor of the other row's error. The impulse is the sum of the two products. */
 struct s_havok_linear_jacobian_row
 {
 	__m128 linear;
@@ -228,13 +230,13 @@ struct s_havok_angular_friction_input
 	long count;
 };
 
-/* result points at the row's result of the last step: the impulse, then the error that was left. */
+/* Friction resists sliding along axis at point, up to friction_limit. result is what the last step left. */
 struct s_havok_linear_friction_input
 {
 	__m128 point;
 	__m128 axis;
 	float friction_limit;
-	float const *result;
+	s_havok_friction_axis_result const *result;
 };
 
 struct s_havok_linear_axis_input

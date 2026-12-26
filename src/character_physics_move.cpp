@@ -40,8 +40,9 @@ enum
 #define k_lunge_countdown_seconds 0.3f
 #define k_capsule_clearance 0.001f
 
-// The sixth virtual function returns the shape kind. The simulation uses the same slots.
-class c_z_shape_view
+// A physics shape of any kind, of which this file needs only the kind (e_havok_shape_type). That is the sixth
+// virtual function, after five that are not called here.
+class c_shape_kind_view
 {
 public:
 	virtual void v0() = 0;
@@ -51,13 +52,6 @@ public:
 	virtual void v4() = 0;
 	virtual long shape_kind() = 0;
 };
-
-struct s_character_body_view
-{
-	byte unknown00[0xc];
-	c_z_shape_view *shape;
-};
-CHECK_OFFSET(s_character_body_view, shape, 0xc);
 
 // Each mode owns the storage immediately after the common header.
 #define MODE_STATE(type) ((type *)((byte *)state + (long)sizeof(s_character_motion_header)))
@@ -93,7 +87,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	switch (state->mode)
 	{
 	case _biped_physics_walking:
-		character_physics_step_walker(MODE_STATE(s_shape_state), output, (s_biped_movement_input const *)input);
+		character_physics_step_walker(MODE_STATE(s_walker_state), output, (s_biped_movement_input const *)input);
 		break;
 	case _biped_physics_flying:
 		character_physics_compute_flight_velocity(MODE_STATE(long), (s_motion_adjustment_result *)output,
@@ -123,19 +117,18 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 
 	// A crouching biped requests its standing shape when crouch is released.
 	// If the body or its swept shape's child already has that shape, no clearance test is needed.
-	c_z_shape_view *requested = movement_input->requested_shape;
+	c_shape_kind_view *requested = movement_input->requested_shape;
 	if (requested)
 	{
 		s_havok_component *component = havok_component_get(movement_input->component_index);
-		s_character_body_view *body = (s_character_body_view *)havok_component_rigid_body_get(
-			k_character_root_rigid_body_index, component);
-		c_z_shape_view *shape = body->shape;
+		hkRigidBody *body = havok_component_rigid_body_get(k_character_root_rigid_body_index, component);
+		c_shape_kind_view *shape = (c_shape_kind_view *)body->m_collision_shape;
 		bool matches_requested_shape;
 		if (shape->shape_kind() == _havok_shape_type_convex_sweep)
-			matches_requested_shape = body->shape == requested ||
-				(c_z_shape_view *)((c_havok_swept_shape *)body->shape)->child == requested;
+			matches_requested_shape = body->m_collision_shape == requested ||
+				(c_shape_kind_view *)((c_havok_swept_shape *)body->m_collision_shape)->child == requested;
 		else
-			matches_requested_shape = body->shape == requested;
+			matches_requested_shape = body->m_collision_shape == requested;
 		if (matches_requested_shape)
 			move->flags |= k_move_can_stand;
 		else if ((shape = movement_input->requested_shape)->shape_kind() == _havok_shape_type_capsule)
@@ -159,7 +152,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 		// A sphere needs no clearance test, even inside a transform.
 		else if ((shape = movement_input->requested_shape)->shape_kind() == _havok_shape_type_sphere ||
 			((shape = movement_input->requested_shape)->shape_kind() == _havok_shape_type_transform &&
-			(shape = (c_z_shape_view *)((c_physics_transform_shape *)movement_input->requested_shape)->child)->shape_kind() ==
+			(shape = (c_shape_kind_view *)((c_physics_transform_shape *)movement_input->requested_shape)->child)->shape_kind() ==
 				_havok_shape_type_sphere))
 			move->flags |= k_move_can_stand;
 		else

@@ -4,9 +4,9 @@
 #include "physics_allocator.h"
 #include "havok_contact_listener_free.h"
 
-// Gives the block back to the allocator, with the size that the object keeps and the usage tag 0xb.
+// Gives the block back to the allocator, with the size that the object keeps and the listener's usage tag.
 // @retail 0x2da9d0
 void __cdecl havok_contact_listener_free_block(s_havok_block_header *object)
 {
-	havok_allocator()->release(object, object->allocation_size, 0xb);
+	havok_allocator()->release(object, object->allocation_size, k_havok_contact_listener_allocation_tag);
 }

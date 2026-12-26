@@ -5,7 +5,9 @@
 
 struct s_havok_block_header;
 
-/* Gives the block back to the allocator, with the size that the object keeps and the usage tag 0xb. */
+enum { k_havok_contact_listener_allocation_tag = 0xb };
+
+/* Gives the block back to the allocator, with the size that the object keeps and the listener's usage tag. */
 void __cdecl havok_contact_listener_free_block(s_havok_block_header *object);
 
 #endif

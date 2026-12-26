@@ -92,7 +92,7 @@ enum
 	k_surface_mask_word_shift = 5,
 	k_surface_group_byte_shift = 8
 };
-CHECK_SIZE(s_slot_pair, 8);
+CHECK_SIZE(s_breakable_surface_slot, 8);
 
 enum
 {
@@ -1583,8 +1583,8 @@ bool c_breakable_surface_group_entity_definition::collect_state_changes(s_entity
 		// The instance precedes the surface number in each pair. The byte stride keeps the two group
 		// offsets separate to match the original's code.
 		long *surface_bit_index = (long *)((byte *)g_breakable_surface_slot_tables.slot_pairs
-			+ (group_index << k_surface_group_byte_shift) + (long)offsetof(s_slot_pair, breakable_index));
-		for (; i < k_surface_group_size; i++, surface_bit_index += (long)(sizeof(s_slot_pair) / sizeof(long)), index++)
+			+ (group_index << k_surface_group_byte_shift) + (long)offsetof(s_breakable_surface_slot, breakable_index));
+		for (; i < k_surface_group_size; i++, surface_bit_index += (long)(sizeof(s_breakable_surface_slot) / sizeof(long)), index++)
 		{
 			if (index != NONE && index < k_surface_slot_count)
 			{

@@ -250,8 +250,8 @@ void sound_update_cooldowns(void)
 			s_tag_header_globals *globals = g_globals_tag;
 			s_sound_definition *definition = (s_sound_definition *)g_tag_instances[index & 0xffff].bytes;
 			// Keep the class lookup here so the original compiler reads the two globals fields in order.
-			s_tag_header *sound_globals = globals->sound_globals_count ? globals->header_alt : NULL;
-			s_sound_tag_data *classes = g_tag_instances[*(long *)&sound_globals->datum_index & 0xffff].sound;
+			s_sound_globals_head *sound_globals = globals->sound_globals_count ? globals->sound_globals_head : NULL;
+			s_sound_tag_data *classes = g_tag_instances[*(long *)&sound_globals->sound_classes_tag_index & 0xffff].sound;
 			s_sound_class_settings *sound_class = (s_sound_class_settings *)(classes->class_definitions + definition->sound_class_index * sizeof(s_sound_class_settings));
 			if (TEST_FIELD_BIT(sound_class->uses_separate_history) && definition->pitch_range_count == 1)
 			{

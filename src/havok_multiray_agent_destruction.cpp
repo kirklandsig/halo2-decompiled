@@ -1,5 +1,7 @@
 // @flags /O2 /GL- /GX
-// Both shape orders use the same storage for ray contacts. The convex-first agent also reverses casts.
+// This file covers both multiray agent destructors and the convex-first cast.
+// Both orders use the same contact array. Its destructor in havok_multiray_agents.h
+// releases any storage the array owns.
 #include "havok_multiray_agents.h"
 #include "havok_referenced_objects.h"
 #include "havok_agent_queries.h"
@@ -11,6 +13,7 @@
 // @retail 0x2f9620 deleting c_havok_convex_multiray_agent
 // @retail 0x2f9650 destructor c_havok_convex_multiray_agent
 
+// Sweeps the convex body against the rays by moving the rays in the opposite direction.
 // The multiray agent expects the rays first. Reversing the direction preserves relative motion,
 // and the collectors return hits in the original body order.
 // @retail 0x2f9530

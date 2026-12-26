@@ -35,7 +35,7 @@ struct s_collision_damage_entry
 	vector3f cone_direction;
 	real remaining_vitality; /* fraction of shield or body left */
 	short material_index; /* contact material, initially NONE */
-	short shot_identifier; /* NONE when initialized */
+	short shot_identifier; /* damage_event_initialize sets this to NONE */
 	void const *material_response;
 	byte attack_category; /* _damage_collision */
 	byte unknown85[3];

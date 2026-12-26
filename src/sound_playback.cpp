@@ -1001,7 +1001,7 @@ CHECK_OFFSET(s_sound_mix_view, master_fade_times, 0x48);
 void sound_mix_apply(void)
 {
 	s_tag_header_globals *globals = g_globals_tag;
-	s_globals_sound_view *header = (s_globals_sound_view *)(globals->header ? globals->header_alt : NULL);
+	s_globals_sound_view *header = (s_globals_sound_view *)(globals->sound_globals_present ? globals->sound_globals_head : NULL);
 	long sound_mix_index = header->sound_mix_index;
 
 	if (sound_mix_index != NONE)
@@ -2351,7 +2351,7 @@ long sound_playback_start(long definition_index, s_looping_detail_request *reque
 void sound_system_reset_for_map(void)
 {
 	s_tag_header_globals *globals = g_globals_tag;
-	s_globals_sound_view *header = (s_globals_sound_view *)(globals->header ? globals->header_alt : NULL);
+	s_globals_sound_view *header = (s_globals_sound_view *)(globals->sound_globals_present ? globals->sound_globals_head : NULL);
 	long i;
 
 	g_sound_globals_definition = (s_sound_globals *)g_tag_instances[header->sound_globals_index & 0xffff].bytes;

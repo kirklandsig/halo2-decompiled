@@ -5,7 +5,13 @@
 #include "havok_sweep_batches.h"
 #include "havok_sweep_search.h"
 
-// The sort includes both ends of the range and orders entries by their lower x slot.
+enum
+{
+	// Set in the value of an open interval that still has to be tested against the current batch box.
+	k_havok_sweep_open_untested_flag = 2
+};
+
+// Orders entries by their lower x slot. The range includes both low and high.
 void __cdecl havok_sweep_sort_start_slots(s_havok_sweep_sort_entry *entries, int low, int high, c_havok_sweep_endpoint_search order);
 
 __forceinline void havok_sweep_append_open_interval(s_havok_long_array &array, long value)
@@ -18,7 +24,7 @@ __forceinline void havok_sweep_append_open_interval(s_havok_long_array &array, l
 	array.size++;
 }
 
-// The search returns -1 when the cell does not contain the box.
+// Returns the position of the box in the cell, or -1 if the box is absent.
 __forceinline long havok_sweep_batch_find_box(s_havok_sweep_grid_cell const *cell, unsigned short id)
 {
 	for (long index = 0; index < cell->boxes.size; index++)
@@ -31,19 +37,20 @@ __forceinline long havok_sweep_batch_find_box(s_havok_sweep_grid_cell const *cel
 	return -1;
 }
 
-// An odd owner encodes a byte offset into the grid cell array with the low bit set.
-// A cell overlap changes its box list instead of producing a pair.
+// Records one overlap that begins or ends. Two bodies give a pair. If the other box is a grid cell,
+// the cell's list gains or loses the box instead. An odd owner marks a cell. Without the low bit it is
+// the byte offset into the array of cells.
 __forceinline void havok_sweep_batch_record_overlap(c_havok_axis_sweep *sweep, s_havok_sweep_overlap_pair &pair, long other, unsigned short id,
 	s_havok_sweep_pair_array *pairs, s_havok_sweep_pair_change change)
 {
-	if ((other & 1) == 0)
+	if ((other & k_havok_sweep_cell_flag) == 0)
 	{
 		pair.second = other;
 		pairs->append(pair);
 	}
 	else
 	{
-		s_havok_sweep_grid_cell *cell = (s_havok_sweep_grid_cell *)((char *)sweep->cells + (other & ~1));
+		s_havok_sweep_grid_cell *cell = (s_havok_sweep_grid_cell *)((char *)sweep->cells + (other & ~k_havok_sweep_cell_flag));
 		if (change.starting)
 		{
 			cell->boxes.append(id);
@@ -56,8 +63,12 @@ __forceinline void havok_sweep_batch_record_overlap(c_havok_axis_sweep *sweep, s
 }
 
 // Reports overlaps that begin or end with the batch and updates grid cell membership.
-// Visits boxes in order of lower x slot and tests overlapping x intervals on y and z.
-// In the batch, value holds the slot. In the open list it holds a coordinate with a flag for untested intervals.
+// Visits the batch boxes in order of lower x slot. The open list holds the intervals that start before
+// the current box and still overlap it on x. A forward scan finds those that start inside it. Both
+// searches then test y and z.
+// In the batch, value holds the lower x slot. In the open list it is a coordinate, of which only bit 1
+// is read. It is set for an interval that still has to be tested against the current box. An earlier
+// batch box has met the current one in its own forward scan, so its entry has the bit clear.
 // @retail 0x2e2f70
 void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoint *endpoints, long count, s_havok_sweep_pair_array *pairs,
 	s_havok_sweep_pair_change change)
@@ -75,15 +86,15 @@ void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoin
 		long const id = endpoints->id;
 		s_havok_sweep_box const &box = elements.data[id];
 		s_havok_sweep_endpoint own = axes[0].data[box.slots[_havok_sweep_slot_lower_x]];
-		// Bit 1 marks open intervals whose lower endpoints the sweep passes between batch boxes.
+		// On the way to the next batch box, a lower endpoint opens an interval and an upper endpoint closes one.
 		if (cursor != box.slots[_havok_sweep_slot_lower_x])
 		{
 			do
 			{
 				s_havok_sweep_endpoint entry = axes[0].data[cursor];
-				if ((entry.value & 1) == 0)
+				if ((entry.value & k_havok_sweep_upper_flag) == 0)
 				{
-					entry.value |= 2;
+					entry.value |= (long)k_havok_sweep_open_untested_flag;
 					havok_sweep_append_open_interval(open, *(long *)&entry);
 				}
 				else
@@ -102,12 +113,11 @@ void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoin
 		}
 		s_havok_sweep_overlap_pair pair;
 		pair.first = (long *)box.owner;
-		// Earlier batch boxes have already tested this box, so their copies have bit 1 clear.
 		long const open_count = open.size;
 		for (long i = 0; i < open_count; i++)
 		{
 			s_havok_sweep_endpoint const &entry = *(s_havok_sweep_endpoint const *)&open.data[i];
-			if (entry.value & 2)
+			if (entry.value & k_havok_sweep_open_untested_flag)
 			{
 				s_havok_sweep_box const &other = elements.data[entry.id];
 				unsigned long apart;
@@ -122,7 +132,7 @@ void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoin
 		for (long k = ++cursor; k < box.slots[_havok_sweep_slot_upper_x]; k++)
 		{
 			s_havok_sweep_endpoint const &entry = axes[0].data[k];
-			if ((entry.value & 1) == 0)
+			if ((entry.value & k_havok_sweep_upper_flag) == 0)
 			{
 				s_havok_sweep_box const &other = elements.data[entry.id];
 				unsigned long apart;
@@ -133,7 +143,7 @@ void c_havok_sweep_batches::havok_sweep_report_batch_pairs(s_havok_sweep_endpoin
 				}
 			}
 		}
-		own.value &= ~2;
+		own.value &= ~(long)k_havok_sweep_open_untested_flag;
 		havok_sweep_append_open_interval(open, *(long *)&own);
 		endpoints++;
 	}

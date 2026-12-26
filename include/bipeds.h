@@ -6,14 +6,15 @@
 
 #include "base_definitions.h"
 
-/* A centered shape uses the lower sphere center as its origin. At spawn, a nonflying biped with
-   this shape moves one radius along the placement's up axis. */
+/* Bits of the definition's biped.physics.flags. A centered shape uses the lower sphere center as its origin.
+   At spawn, a nonflying biped with this shape moves one radius along the placement's up axis. */
 enum
 {
 	k_biped_centered_shape = 1,
 	_biped_align_to_surface_bit = 3
 };
 
+/* Bits of biped_flags in s_biped_record. A forced vehicle exit requests the hard landing. */
 enum
 {
 	_biped_sprinting_bit = 4,
@@ -37,23 +38,25 @@ extern s_biped_type_definition_view g_object_type_biped;
 /* Applies the unit settings in the scenario placement. */
 void __stdcall biped_place(long biped_object_index, byte const *placement);
 
-/* Resets the new biped as on physics detachment. Ignores placement and failed and always returns true. */
-bool __stdcall biped_on_create(long biped_object_index, long placement, long failed);
+/* Resets the new biped as on physics detachment. Ignores the other two arguments and always returns true. */
+bool __stdcall biped_on_create(long biped_object_index, long placement, long out_of_memory_address);
 
 /* Clears flags, landing, stun, crouch, melee target and ground. Restores the default physics mode
    and sets jump_ticks to 0x7f for a jump long ago. */
 void __stdcall biped_on_physics_detached(long biped_object_index);
 
-/* NONE clears the target. Otherwise an existing lunge ignores a new target. A player needs a clear
-   view to start a normal lunge. A fast lunge skips this check and can force a crouch. */
+/* Starts a melee lunge at the target, or clears the target for NONE. A biped already in a lunge ignores a
+   new target. A player needs a clear view of another biped to start a normal lunge at it. Other objects
+   count as seen. A fast lunge skips this check and can force a crouch. */
 void __fastcall biped_set_melee_target(long biped_object_index, long target_index, bool fast_lunge);
 
 /* Updates movement and animation and reports activity this tick. Does nothing and returns false
    without a physics component. */
 bool __stdcall biped_tick_movement_and_animation(long biped_object_index);
 
-/* After physics, checks for fatal falls, updates crouch, takeoff and ground contact, and starts
-   landing recovery. Always clears the external force flag. */
+/* After physics, updates crouch, takeoff and ground contact, and starts landing recovery. Requests the
+   dialogue of a long fall and kills a biped inside a kill volume. The movement tick, not this function,
+   checks for a fatal speed of descent. Always clears the external force flag. */
 void __stdcall biped_late_update(long biped_object_index);
 
 /* Marks an external force for this tick and returns the address of the biped's state flags. */
@@ -63,15 +66,17 @@ word *__fastcall biped_mark_external_force(long biped_object_index);
    Height follows crouch and is zero for a sphere. */
 void __stdcall biped_get_collision_capsule(long object_index, point3f *center, real *height, real *radius);
 
-/* Mode 0 uses the current eye, at standing height during a forced lunge crouch. Modes 1 and 2 use
-   standing and crouching eye height at origin. All three adjust for camera pitch and obstructions.
-   Mode 3 adds offsets along forward, horizontal left and world up to origin, in that order. */
+/* Writes the point that a biped aims from. Mode 0 uses the current eye, at standing height during a forced
+   lunge crouch. Modes 1 and 2 use standing and crouching eye height at origin. All three adjust for camera
+   pitch and obstructions. Mode 3 adds offsets along forward, horizontal left and world up to origin, in
+   that order. */
 void __stdcall biped_get_aim_origin(
 	point3f *point, long biped_object_index, short mode, point3f const *origin, vector3f const *forward,
 	real const *offsets);
 
-/* Uses the pelvis and head for the aim capsule, or their midpoint and a zero axis for a sphere.
-   Without both nodes, uses the upper half of the collision capsule. The radius is the tag's autoaim width. */
+/* Writes the capsule that aim assistance aims at: its bottom point, the vector to its top and its radius, the
+   tag's autoaim width. It runs from the pelvis to the head, or is their midpoint with a zero axis for a
+   sphere. Without both nodes it is the upper half of the collision capsule. */
 void __stdcall biped_get_autoaim_capsule(
 	point3f *bottom, vector3f *axis, long biped_object_index, real *radius);
 
@@ -91,16 +96,19 @@ void __fastcall biped_place_after_vehicle_exit(long biped_object_index, long veh
    A step is the distance traveled at 0.15 units per second for one tick. */
 bool __stdcall biped_get_lunge_height_offset(long biped_object_index, real *height_offset);
 
-/* If the biped kept its pose, blends it into the airborne death animation over 0.267 seconds.
-   Clears ragdoll mode before rebuilding the physics. The placement test requires both place
-   and a nonzero ragdoll mode after the rebuild. */
+/* Ends the biped's ragdoll and rebuilds its physics. If the biped kept its pose, blends it into the airborne
+   death animation over 0.267 seconds. place asks for a clear spot afterwards, but the search never runs: it
+   also needs a ragdoll mode, which has been cleared by then. */
 void __stdcall biped_exit_ragdoll(long biped_object_index, bool place);
 
-/* Caps the initial stun at 255 ticks. If the tag calls for a fall and the stun lasts more than one tick,
-   a biped outside ragdoll mode falls and gains up to half the duration at random. The byte can wrap. */
+/* Starts a stun that lasts for the tag's recovery time, at most 255 ticks. If the tag calls for a fall and
+   the stun lasts more than one tick, a biped outside fallen physics falls and gains up to half the duration
+   at random. The byte can wrap. */
 void __fastcall biped_start_stun(long biped_object_index);
 
 bool __fastcall biped_is_stunned(long biped_object_index);
+
+/* Ends the recovery from a landing. */
 void __fastcall biped_clear_landing(long biped_object_index);
 
 /* Lets a fallen body go when the platform that carries it is removed, and ends its ragdoll. */
@@ -111,15 +119,18 @@ void __fastcall biped_on_platform_removed(long biped_object_index);
    can substitute a saved launch velocity. Returns true on takeoff. */
 bool __stdcall biped_apply_takeoff_velocity(long biped_object_index);
 
-/* On entering fallen physics, saves the hit if given both a node and a direction. A knockdown freezes
-   the grounded death pose and blocks ragdoll activation. */
-void __stdcall biped_on_death(long biped_object_index, long hit_node_index, point3f const *hit_direction, bool knocked);
+/* Puts a dying biped into fallen physics and, on entering it, saves the hit if given both a node and a
+   direction. placed_dead means that the level places the biped as a corpse. That freezes the grounded death
+   pose and blocks ragdoll activation. */
+void __stdcall biped_on_death(long biped_object_index, long hit_node_index, point3f const *hit_direction, bool placed_dead);
 
-/* Only walkers with footstep effects play them. Uses the foot marker or object position and the ground
-   or water material. Without active physics an unattached walker probes down from above its root. */
+/* Plays the effect of a step, skid, pivot, jump or landing for a walker whose tag has footstep effects. Uses
+   the marker of the contact point or the object position, and the ground or water material. scale applies
+   only to the sounds. Without active physics an unattached walker probes down from above its root. */
 void __stdcall biped_play_footstep_effect(long biped_object_index, long effect, real scale, long contact_point_index);
 
-/* Takes the biped object index. Dead bipeds return to mode 3, flyers to mode 2 and walkers to mode 1. */
+/* Returns the physics mode that suits the biped's definition and state, without changing the biped:
+   _biped_physics_ragdoll for a dead one, otherwise _biped_physics_flying or _biped_physics_walking. */
 long __fastcall biped_get_default_physics_mode(long biped_index);
 
 /* Returns the nearer reachable target or NONE. When both are closer than 0.6 units, prefers the smaller

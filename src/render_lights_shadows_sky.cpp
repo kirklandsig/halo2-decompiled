@@ -2799,7 +2799,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
 	// A dead biped's shadow fades with time since its last activity.
 	if (result && kind == _object_kind_biped)
 	{
-		if (TEST_FIELD_BIT(((s_object_flags_10a *)object)->body_depleted))
+		if (TEST_FIELD_BIT(((s_object_vitality_flags *)object)->body_depleted))
 		{
 			real elapsed = (g_game_time_globals->game_time - object->last_active_time) * g_game_time_globals->seconds_per_tick - 2.0f;
 			alpha = 1.0f - elapsed;
@@ -2952,7 +2952,7 @@ void placement_submit_visible(void)
 				continue;
 			long cluster_position = ((signed char *)g_visibility_camera_query.indices)[section];
 			bool contained = false;
-			if (frustum_set_test_sphere((s_frustum_set_view *)g_visibility_camera_query.context, cluster_position,
+			if (frustum_set_test_sphere(g_visibility_camera_query.context, cluster_position,
 					&position, radius, &contained))
 			{
 				long distance_class = entry->distance_class;

@@ -707,7 +707,7 @@ bool ctf_marker_add_item_icon(s_marker_list *list, long object_index, s_color_bi
 	if (list->count < k_hud_marker_icon_capacity && object->slot != NONE)
 	{
 		s_current_game *options = g_current_game;
-		long return_seconds = options->divisor == 0 ? 1 : options->divisor;
+		long return_seconds = options->reset_time == 0 ? 1 : options->reset_time;
 		long fuse_seconds = options->bomb_fuse_time == 0 ? k_marker_default_fuse_seconds : options->bomb_fuse_time;
 		long remaining_seconds = NONE;
 
@@ -835,7 +835,7 @@ static inline bool ctf_game_has_teams()
 	bool result = false;
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = g_current_game->variant_flags.bit0;
+		result = g_current_game->variant_flags.teams_enabled;
 
 	return result;
 }
@@ -880,7 +880,7 @@ long c_game_engine_markers::get_type()
 // @retail 0x240160
 bool c_game_engine_markers::initialize_for_map()
 {
-	s_slot_table *table = (s_slot_table *)&g_multiplayer_match_state->stats;
+	s_slot_table *table = (s_slot_table *)&g_multiplayer_match_state->game_type_state;
 	long i;
 
 	memset(table, 0, sizeof(s_slot_table));
@@ -2693,7 +2693,7 @@ void __stdcall assault_on_site_ring_draw(void *submission)
 // @retail 0x244630
 void assault_queue_site_ring(long base_index, point3f const *position)
 {
-	s_multiplayer_globals *multiplayer_globals = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].data;
+	s_multiplayer_globals *multiplayer_globals = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
 	s_multiplayer_globals_data *globals_block = multiplayer_globals->data;
 	s_map_item_constants *constants = globals_block->constants;
 	render_queue_add_surface(0, constants->ring_material_index, NONE, k_site_ring_screen_size,

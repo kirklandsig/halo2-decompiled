@@ -12,10 +12,12 @@ enum
 	k_havok_property_size = 8
 };
 
-/* Both descriptions start with broad phase type 1. The volumes themselves use type 2.
+/* The two descriptions below are filled in to make a query volume: a box, or a shape in a place. The broad
+   phase, the search for pairs whose bounds overlap, tells a body (broadphase_type 1) from a query volume
+   (type 2). Both descriptions start with type 1, and the volumes made from them use type 2 all the same.
    The box ignores collision_shape.
-   For vehicle boxes, collision_filter holds the collision layer in the low 16 bits and the object slot plus one
-   in the high 16 bits. */
+   For vehicle volumes, collision_filter holds the collision layer in the low 16 bits and the object slot
+   plus one in the high 16 bits. */
 
 /* This view of c_contact_query_bounds_info in havok_bounds_description.h has the game's vectors and releases
    its own properties to match the original's code. */
@@ -26,7 +28,7 @@ struct c_contact_query_bounds_info_view
 	void *collision_shape;
 	byte broadphase_type;
 	byte pad09[3];
-	s_havok_array pairs;
+	s_havok_array properties;
 	byte unknown18[8];
 	hkVector4 minimum;
 	hkVector4 maximum;
@@ -35,9 +37,9 @@ struct c_contact_query_bounds_info_view
 	c_contact_query_bounds_info_view();
 	__forceinline ~c_contact_query_bounds_info_view()
 	{
-		if (!(pairs.capacity_and_flags & k_havok_array_unowned_flag))
-			g_havok_memory_allocator->release_block((long)pairs.data,
-				(pairs.capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size,
+		if (!(properties.capacity_and_flags & k_havok_array_unowned_flag))
+			g_havok_memory_allocator->release_block((long)properties.data,
+				(properties.capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size,
 				k_havok_array_block_tag);
 	}
 };
@@ -54,7 +56,7 @@ struct c_contact_query_transform_info_view
 	void *collision_shape;
 	byte broadphase_type;
 	byte pad09[3];
-	s_havok_array pairs;
+	s_havok_array properties;
 	byte unknown18[8];
 	hkTransform transform;
 
@@ -62,9 +64,9 @@ struct c_contact_query_transform_info_view
 	c_contact_query_transform_info_view();
 	__forceinline ~c_contact_query_transform_info_view()
 	{
-		if (!(pairs.capacity_and_flags & k_havok_array_unowned_flag))
-			g_havok_memory_allocator->release_block((long)pairs.data,
-				(pairs.capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size,
+		if (!(properties.capacity_and_flags & k_havok_array_unowned_flag))
+			g_havok_memory_allocator->release_block((long)properties.data,
+				(properties.capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size,
 				k_havok_array_block_tag);
 	}
 };

@@ -89,7 +89,7 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded_pos
 
 					for (point_index = 0; point_index < point_set->point_count; point_index++)
 					{
-						long position_reference = (point_set_index << 16) | (word)point_index;
+						long position_reference = (point_set_index << (long)k_high_word_shift) | (word)point_index;
 						s_scenario_script_point *script_point;
 						s_actor_point_target const *position_target;
 						point3f point;
@@ -272,6 +272,7 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 
 				if (state->has_facing)
 				{
+					// The saved point holds the direction the weapon should face.
 					alignment = dot3f((vector3f *)&state->facing, &actor->forward);
 				}
 				if (alignment > k_deployment_facing_threshold)
@@ -300,7 +301,7 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 				if (vehicle_index != NONE)
 				{
 					s_unit_definition *tag =
-						(s_unit_definition *)g_tag_instances[object_get(vehicle_index)->tag_index & 0xffff].bytes;
+						(s_unit_definition *)g_tag_instances[object_get(vehicle_index)->tag_index & k_tag_index_mask].bytes;
 					short seat_index;
 
 					// Only the first seat that controls the weapon is eligible.

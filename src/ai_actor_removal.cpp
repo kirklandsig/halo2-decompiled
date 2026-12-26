@@ -21,7 +21,8 @@ public:
 };
 #undef c_actor_removal_call_view
 
-/* Save the next link before the caller removes the current actor from the squad. */
+/* Returns the next actor in the squad or NULL at the end or while AI is inactive.
+   Saves the next link so the caller can remove the current actor from the squad. */
 PRIVATE inline s_actor_datum *ai_squad_actor_next(s_squad_actor_iterator *iterator)
 {
 	s_actor_datum *actor = NULL;

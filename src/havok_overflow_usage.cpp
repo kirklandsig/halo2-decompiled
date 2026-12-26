@@ -9,10 +9,10 @@
 /* havok_memory_pools.cpp creates this fixed buffer in physical memory. */
 c_havok_fixed_memory *g_havok_physical_pool;
 
-#define k_fixed_memory_entry_words 2
+#define k_fixed_memory_entry_words ((long)(sizeof(s_fixed_memory_entry) / sizeof(long)))
 
-/* The allocation table grows backward from the end of the buffer. The second word of each
-   8-byte entry gives the allocation size in bytes. */
+/* Adds up the sizes of the pool's live blocks. The table of entries grows backward from the end of the buffer.
+   entry_size steps from the size in one entry to the size in the one before it. */
 static long list_total(c_havok_fixed_memory *pool)
 {
 	long total = 0;
@@ -20,7 +20,7 @@ static long list_total(c_havok_fixed_memory *pool)
 
 	if (count > 0)
 	{
-		long *entry_size = (long *)((byte *)pool->m_buffer + pool->m_size) - 1;
+		long *entry_size = &((s_fixed_memory_entry *)((byte *)pool->m_buffer + pool->m_size))[-1].size;
 		do
 		{
 			total += *entry_size;

@@ -49,7 +49,7 @@ c_havok_overlap_listener::c_havok_overlap_listener(c_havok_boundary_world_view *
 {
     reference_count++;
     world = owner_world;
-    owner_world->havok_world_add_destruction_listener((c_havok_world_destruction_listener *)this);
+    owner_world->havok_world_add_destruction_listener((c_havok_world_removal_listener *)this);
     c_contact_query_bounds_info bounds;
     // The world's minimum and maximum corners start at byte offsets 0x210 and 0x220.
     real *world_fields = (real *)world;

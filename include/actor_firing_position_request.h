@@ -38,7 +38,7 @@ struct s_firing_position_candidate_view
 	};
 	short visibility_rating; /* Clear, partial or blocked as in ai_visibility_probes.h. */
 	byte unknown0a[2];
-	point3f position; /* World position of the path point. */
+	point3f position; /* Starts at the path point in world space. Cover scoring can move it to the peek point. */
 	real approach_length;
 	vector3f initial_travel_direction;
 	real target_path_distance;
@@ -70,8 +70,9 @@ CHECK_OFFSET(s_firing_position_candidate_view, cover_side, 0x5c);
 CHECK_OFFSET(s_firing_position_candidate_view, cover_point, 0x60);
 CHECK_OFFSET(s_firing_position_candidate_view, cover_normal, 0x6c);
 
-/* The behavior supplies the search rules. Preparation adds the target and route data in place.
-   Behaviors use s_firing_position_search. The scorer reads just the low byte of type in s_firing_position_search_context. */
+/* The behavior supplies the search rules through s_firing_position_search.
+   Preparation adds the target and route data in place. s_firing_position_search_context
+   sees the low byte of type. Cover scoring tests the full short for combat or inspection. */
 struct s_firing_position_request
 {
 	short type; /* Selects the scoring rules, from combat through the return after a search. */
@@ -160,6 +161,8 @@ struct s_firing_position_request
 	bool has_preferred_direction;
 	byte unknown669[3];
 	vector3f preferred_direction;
+	/* s_firing_position_search_context uses these bytes for character_minimum_range,
+	   can_stop and remaining_score_bonus, which bounds how much the score can still rise. */
 	byte score_limits[0x684 - 0x678];
 	long minimum_inspection_distance;
 	long preferred_inspection_distance;

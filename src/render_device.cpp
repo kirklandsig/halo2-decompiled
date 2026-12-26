@@ -747,7 +747,7 @@ bool texture_stage_try_tag_bitmap(long tag, short stage, short index)
 	bool result = false;
 	if (tag != NONE)
 	{
-		s_bitmap_tag *group = g_tag_instances[tag & 0xffff].group;
+		s_bitmap_tag *group = g_tag_instances[tag & 0xffff].bitmap;
 		if (group->bitmap_count > 0)
 		{
 			s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, (short)(index % group->bitmap_count));
@@ -769,7 +769,7 @@ void texture_stage_bind_typed_bitmap(short stage, long bitmap_type, long tag, sh
 {
 	if (tag != NONE)
 	{
-		s_bitmap_tag *group = g_tag_instances[tag & 0xffff].group;
+		s_bitmap_tag *group = g_tag_instances[tag & 0xffff].bitmap;
 		if (group->bitmap_count > 0)
 		{
 			s_bitmap_element *bitmap = bitmap_tag_get_bitmap(tag, (short)(index % group->bitmap_count));
@@ -800,7 +800,7 @@ bool texture_stage_try_typed_bitmap(short stage, long tag, long bitmap_type, sho
 	s_bitmap_element *bitmap;
 	if (tag != NONE)
 	{
-		s_bitmap_tag *group = g_tag_instances[tag & 0xffff].group;
+		s_bitmap_tag *group = g_tag_instances[tag & 0xffff].bitmap;
 		if (group->bitmap_count > 0)
 		{
 			bitmap = bitmap_tag_get_bitmap(tag, (short)(index % group->bitmap_count));
@@ -869,14 +869,14 @@ bool texture_stage_bind_tag_bitmap(long tag, short index, short stage, real leve
 	}
 	if (tag != NONE)
 	{
-		s_bitmap_tag *group = g_tag_instances[tag & 0xffff].group;
+		s_bitmap_tag *group = g_tag_instances[tag & 0xffff].bitmap;
 		_mm_prefetch((char const *)(group->bitmaps + index), _MM_HINT_T0);
 		_mm_prefetch((char const *)g_texture_stage_dimensions.width, _MM_HINT_T0);
 		if (index < 0 || index >= group->bitmap_count)
 		{
 			tag = render_globals_get()->default_bitmap.tag_index;
 			index = 0;
-			group = g_tag_instances[tag & 0xffff].group;
+			group = g_tag_instances[tag & 0xffff].bitmap;
 		}
 		if (group && group->bitmap_count > 0)
 		{
@@ -4713,7 +4713,7 @@ again:
 		texture_stage_bind_tag_bitmap(g_interface_draw_inputs.bitmap_tag, g_interface_draw_inputs.bitmap_index, stage, 0.0f);
 		if (g_interface_draw_inputs.bitmap_tag != NONE)
 		{
-			s_bitmap_tag *definition = g_tag_instances[g_interface_draw_inputs.bitmap_tag & 0xffff].group;
+			s_bitmap_tag *definition = g_tag_instances[g_interface_draw_inputs.bitmap_tag & 0xffff].bitmap;
 			long clamped = PIN(g_interface_draw_inputs.bitmap_index, 0, definition->bitmap_count - 1);
 			if (clamped == g_interface_draw_inputs.bitmap_index)
 			{
@@ -4826,7 +4826,7 @@ void shader_load_textures(s_render_reset_state *state, word const *range)
 			{
 				if (SHADER_STATE_TEXTURE_FIELD(state, (signed char)binding->texture, long, bitmap_tag) != NONE)
 				{
-					s_bitmap_tag *definition = g_tag_instances[SHADER_STATE_TEXTURE_FIELD(state, (signed char)binding->texture, long, bitmap_tag) & 0xffff].group;
+					s_bitmap_tag *definition = g_tag_instances[SHADER_STATE_TEXTURE_FIELD(state, (signed char)binding->texture, long, bitmap_tag) & 0xffff].bitmap;
 					if ((real)definition->bitmap_count > SHADER_STATE_TEXTURE_FIELD(state, (signed char)binding->texture, real, frame))
 					{
 						s_bitmap_element *bitmap = definition->bitmaps + floor_to_long_inline(SHADER_STATE_TEXTURE_FIELD(state, (signed char)binding->texture, real, frame));
@@ -4864,7 +4864,7 @@ void shader_load_textures(s_render_reset_state *state, word const *range)
 					if (SHADER_STATE_SLOT_FIELD(state, binding->stage, long, bitmap_tag) != location->bitmap_tag_index
 						|| SHADER_STATE_SLOT_FIELD(state, binding->stage, real, frame) != (real)g_shader_input_state.bitmap_index)
 					{
-						s_bitmap_tag *definition = g_tag_instances[location->bitmap_tag_index & 0xffff].group;
+						s_bitmap_tag *definition = g_tag_instances[location->bitmap_tag_index & 0xffff].bitmap;
 						s_bitmap_element *bitmap = &definition->bitmaps[g_shader_input_state.bitmap_index];
 						SHADER_STATE_SLOT_FIELD(state, binding->stage, real, detail_level) = k_shader_texture_unbound_level;
 						SHADER_STATE_SLOT_FIELD(state, binding->stage, long, bitmap_tag) = location->bitmap_tag_index;
@@ -6679,7 +6679,7 @@ bool __stdcall weather_layer_draw(void *context)
 	real first_layer_strength = WEATHER_VIEW_VALUES(real, view, fades)[0] * gain;
 	real second_layer_strength = WEATHER_VIEW_VALUES(real, view, fades)[1] * gain;
 	real third_layer_strength = WEATHER_VIEW_VALUES(real, view, fades)[2] * gain;
-	configuration.alternate_inputs = true;
+	configuration.use_texture_alpha = true;
 	configuration.layer_colors[0].red = 0.0f;
 	configuration.layer_colors[0].green = clamp_callback(first_layer_strength, 0.0f, 1.0f);
 	configuration.layer_colors[0].blue = 0.0f;
@@ -6858,7 +6858,7 @@ void __stdcall screen_effects_draw(bool show_lens_flares, bool draw_bloom)
 	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 	if (g_frame_storage.exposure)
 	{
-		g_frame_storage.exposure->curve.index = g_frame_storage.index;
+		g_frame_storage.exposure->curve.histogram_index = g_frame_storage.index;
 		exposure_update(g_frame_storage.exposure, g_exposure_histogram_table, 0);
 	}
 	s_exposure_state *state = g_frame_storage.exposure;

@@ -10,8 +10,12 @@
 
 enum
 {
-	k_havok_stack_state_words = 4,
+	/* The words of scratch_stack_state. */
+	k_havok_stack_cursor_index = 0,
+	k_havok_stack_free_index = 1,
+	k_havok_overflow_page_index = 2,
 	k_havok_overflow_payload_index = 3,
+	k_havok_stack_state_words = 4,
 	k_havok_page_storage_bytes = 0xf0340 - 0x330,
 	k_pool_page_limit = 0x76,
 	k_pool_page_size = 0x2000,
@@ -183,7 +187,13 @@ public:
 	byte unknown24[0x30 - 0x24];
 };
 
-struct s_fixed_memory_entry;
+/* The fixed allocator keeps one entry for each live block. The entries grow down from the end of the buffer.
+   Counted from that end, entry i is at [-1 - i]. */
+struct s_fixed_memory_entry
+{
+	long offset; /* Bytes from the start of the buffer. */
+	long size; /* Bytes requested. */
+};
 
 /* The startup and overflow pools reuse gaps between live blocks without moving the blocks. */
 class c_havok_fixed_memory : public c_havok_fixed_memory_base
@@ -231,8 +241,9 @@ extern c_havok_fixed_memory *g_havok_scratch_pool;
 extern bool g_havok_rebuilding_simulation;
 extern bool g_havok_cleanup_in_progress;
 
-/* The startup buffer begins immediately after its allocator in the shared block. Only this construction
-   writes the abstract allocator's table pointer, as in the original. */
+/* Builds the startup and runtime allocators in the shared block and selects the startup phase.
+   havok_memory_allocate_block must have made the block before. The startup buffer begins immediately after
+   its allocator. Only this construction writes the abstract allocator's table pointer, as in the original. */
 void __fastcall havok_memory_pools_initialize(void);
 
 /* Releases any overflow pools, destroys both main allocators and marks Havok memory inactive. */

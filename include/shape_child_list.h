@@ -102,7 +102,7 @@ public:
 
 	virtual void *get_type_descriptor();
 	/* The shape kind distinguishes a list from the other collections. */
-	virtual long slot_5() const { return _havok_shape_type_list; }
+	virtual long shape_kind() const { return _havok_shape_type_list; }
 
 	/* The list must contain at least one child. The bounds start with that child's box
 	   and expand to include the others. */
@@ -114,7 +114,7 @@ public:
 	virtual void const *make_shape(dword index, void *storage) const;
 
 	/* The collision filter for a child uses the same key as the shape. */
-	virtual long slot_14(long index) const;
+	virtual long child_collision_filter_key(long index) const;
 	virtual void const *havok_shape_list_get_child(long index) const;
 	virtual void slot_16(long unused) {}
 
@@ -125,10 +125,10 @@ public:
 /* The tag owns this list. Deleting it separately triggers a breakpoint. */
 struct c_physics_model_shape_list : c_havok_shape_list
 {
-	c_physics_model_shape_list() { reference_count = c_count_interface::k_tag_shape_reference_count; }
+	c_physics_model_shape_list() { reference_count = c_bsp_surface_collection::k_tag_shape_reference_count; }
 	c_physics_model_shape_list(s_list_child *list) : c_havok_shape_list(list)
 	{
-		reference_count = c_count_interface::k_tag_shape_reference_count;
+		reference_count = c_bsp_surface_collection::k_tag_shape_reference_count;
 	}
 	c_physics_model_shape_list(s_vehicle_sphere_set_child *list, long count);
 	virtual ~c_physics_model_shape_list();

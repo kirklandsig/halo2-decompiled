@@ -1,4 +1,6 @@
-/* The collision dispatcher uses this welding agent for a wrapped tree followed by a convex shape. */
+/* The collision dispatcher uses this welding agent for a wrapped tree followed by a convex shape.
+   Welding combines the contacts from the tree's convex parts and discards those hidden by another part's surface.
+   The welder expects the convex shape first, so the agent swaps the two bodies for its queries. */
 
 #ifndef HAVOK_REVERSED_WELDER_FACTORY_H
 #define HAVOK_REVERSED_WELDER_FACTORY_H

@@ -22,12 +22,6 @@
 
 enum
 {
-	_motion_kind_fixed = 7
-};
-
-enum
-{
-	k_physics_shape_list_size = 0x38,
 	k_maximum_swept_list_children = 32,
 	k_child_shape_buffer_quads = 16
 };
@@ -126,7 +120,8 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
 			}
 			child_count++;
 		}
-		void *list_block = ((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(k_physics_shape_list_size, 0x22);
+		void *list_block = ((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(
+			k_physics_shape_list_size, k_shape_list_allocation_tag);
 		((c_havok_reference_counted *)list_block)->allocation_size = k_physics_shape_list_size;
 		result = (c_extent_shape *)new (list_block) c_physics_shape_list((c_havok_reference_counted **)children, child_count);
 		// The list holds its own references. Bounding volumes were not made here, so there is none to drop.
@@ -173,7 +168,7 @@ s_havok_sweep_body_view *havok_component_enable_body_sweep(s_havok_sweep_body_vi
 	(void)&width_fraction;
 	s_havok_sweep_builder *const *component_reference = &component;
 	if (g_havok_swept_collision_enabled &&
-		body->movement_state->kind_code() != _motion_kind_fixed &&
+		body->movement_state->kind_code() != _havok_motion_kind_fixed &&
 		body->movement_state->kind_code() != _havok_motion_kind_keyframed)
 	{
 		c_extent_shape *original_shape = body->collision_shape;

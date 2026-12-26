@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): finds the axis-aligned bounds of a box that is turned and moved by a
 // transform.
+#include "havok_matrix_compare.h"
 #include <xmmintrin.h>
 #include "havok_box_transformed_bounds.h"
 #include "havok_query_transform.h"
@@ -36,10 +37,10 @@ void __cdecl havok_box_compute_transformed_bounds(void const *box_transform, con
 	__m128 const absolute_mask = *(__m128 const *)g_havok_vector_absolute_value_mask;
 	__m128 z_term = transform->columns[2];
 	__m128 const margin = _mm_set1_ps(tolerance);
-	__m128 product = _mm_shuffle_ps(extents, extents, 0xaa);
+	__m128 product = _mm_shuffle_ps(extents, extents, k_havok_splat_z);
 	product = _mm_mul_ps(product, z_term);
-	__m128 x_term = _mm_shuffle_ps(extents, extents, 0);
-	__m128 const extent_y = _mm_shuffle_ps(extents, extents, 0x55);
+	__m128 x_term = _mm_shuffle_ps(extents, extents, k_havok_splat_x);
+	__m128 const extent_y = _mm_shuffle_ps(extents, extents, k_havok_splat_y);
 	z_term = _mm_and_ps(product, absolute_mask);
 	z_term = _mm_add_ps(z_term, margin);
 	product = _mm_and_ps(_mm_mul_ps(extent_y, transform->columns[1]), absolute_mask);

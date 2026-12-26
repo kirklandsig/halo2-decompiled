@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "unit_record.h"
 #include "havok_component_query_volumes.h"
+#include "physics_model_body_assembly.h"
 #include <float.h>
 #include <new>
 #include "game_havok_world.h"
@@ -17,11 +18,12 @@
 #define k_vehicle_fixed_motion_bit 2
 #define k_vehicle_query_allow_when_disabled_bit 1
 #define k_collision_filter_group_shift 16
-#define _collision_layer_vehicle 0xc
 
 __declspec(noinline) void havok_component_object_matrix_get(s_havok_component *component, transform4x3f *result);
 
-// Each set holds up to eight friction point spheres. slot10 returns the number of sets.
+// The list of sphere sets that map loading builds at the start of a vehicle's s_vehicle_contact_geometry.
+// Each set holds up to eight friction point spheres, and child_count returns the number of sets. The slots
+// before it stand for the list's other functions and keep child_count in its place in the table.
 class c_havok_vehicle_shape_list
 {
 public:
@@ -73,7 +75,7 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 						transform4x3f matrix;
 						havok_component_object_matrix_get(component, &matrix);
 						info.collision_shape = shape;
-						info.collision_filter = ((component->object_index + 1) << k_collision_filter_group_shift) | _collision_layer_vehicle;
+						info.collision_filter = ((component->object_index + 1) << k_collision_filter_group_shift) | (long)_collision_layer_vehicle;
 						havok_transform_from_matrix((s_havok_transform *)&info.transform, &matrix);
 						component->query_shape_volume = (c_havok_placed_query_shape *)::new (
 							contact_query_allocate(sizeof(c_contact_query_transform_volume)))
@@ -94,7 +96,7 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 					c_contact_query_bounds_info info;
 					info.minimum.set(bounds.x.lo, bounds.y.lo, bounds.z.lo);
 					info.maximum.set(bounds.x.hi, bounds.y.hi, bounds.z.hi);
-					info.collision_filter = ((component->object_index + 1) << k_collision_filter_group_shift) | _collision_layer_vehicle;
+					info.collision_filter = ((component->object_index + 1) << k_collision_filter_group_shift) | (long)_collision_layer_vehicle;
 					component->query_bounds_volume = (long)new c_contact_query_bounds_volume(&info);
 				}
 			}
@@ -134,7 +136,7 @@ bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index
 	{
 		presence.found = false;
 		((c_havok_placed_query_shape *)volume)->query_shape_set_transform(pose);
-		((c_contact_query_dispatch *)volume)->query(&presence);
+		((c_contact_query_dispatch *)volume)->query_penetrations(&presence);
 		if (!presence.found)
 		{
 			*settled_steps = step_count - remaining_steps;

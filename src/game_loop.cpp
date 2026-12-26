@@ -136,13 +136,14 @@ void game_loop_run_ticks(long tick_count, real *elapsed_seconds)
 	}
 }
 
+// The player mask and facing angles in a tick's controls (s_simulation_tick_controls), for stirring the seed.
 // Each stride starts at facing_yaw, four bytes past the start of a player action.
 // The compiler walks the facing angles differently from the start of the action.
 struct s_game_input_view
 {
-	byte unknown00[8];
+	byte tick_header_bytes[offsetof(s_simulation_tick_controls, player_mask)];
 	dword player_mask;
-	byte unknown0c[4];
+	byte first_action_buttons_bytes[offsetof(s_player_action, facing_yaw)];
 	struct
 	{
 		real facing_yaw;
@@ -490,8 +491,8 @@ bool game_can_start_ragdoll(long lacks_ragdoll_priority)
 	return result;
 }
 
-/* Skips two whitespace-separated words in d:\launch.txt and the whitespace after them.
-   Wakes the script named by the following text up to a tab or line ending, if found. */
+/* Wakes the level's script that d:\launch.txt names, if the file and the script exist. The name follows two
+   whitespace-separated words, which are skipped, and runs up to a tab or line ending. */
 // @retail 0x138f10
 void game_launch_file_wake_script(void)
 {

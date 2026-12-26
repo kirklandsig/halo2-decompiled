@@ -63,7 +63,7 @@ public:
 	virtual void remove_body(void *body) = 0;
 
 	/* The base volume does nothing on this callback. */
-	virtual void slot_9();
+	virtual void empty_overlap_callback();
 #endif
 
 	HAVOK_REFERENCED_NEW(k_havok_volume_allocation_tag)

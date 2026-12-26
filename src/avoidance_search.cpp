@@ -27,8 +27,15 @@ enum
 {
 	k_maximum_avoidance_nodes = 64,
 	k_maximum_avoidance_obstacle_words = 2,
-	k_avoidance_side_count = 2,
 	k_avoidance_no_edge = 0xffff
+};
+
+// The side of an obstacle on which a detour passes, looking from the node toward the obstacle
+enum
+{
+	_avoidance_side_right = 0,
+	_avoidance_side_left = 1,
+	k_avoidance_side_count = 2
 };
 
 #define k_avoidance_maximum_distance 3.4028235e38f
@@ -57,9 +64,9 @@ struct s_avoidance_node
 	real distance;
 	short group;
 	short original_blocker;
-	bool side;
+	bool is_left_side;
 	byte unknown1d;
-	/* Each side records a node reached by skirting the goal's group from here. */
+	/* Each side (_avoidance_side_*) records a node reached by skirting the goal's group from here. */
 	short children[k_avoidance_side_count];
 	byte unknown22[2];
 	/* For detours, the cost includes the path so far and the straight-line distance left. */
@@ -186,9 +193,10 @@ void avoidance_mark_path(s_avoidance_search *search, short index, short blocking
 	}
 }
 
+// Scales the direction to unit length and returns its old length.
+// Leaves a very short direction alone and returns zero.
 // The inverse length comes first for x and last for y to match the original's code.
 // The shared vector helpers multiply the components in a different order.
-// Leave a very short direction alone and report zero length.
 static __forceinline real avoidance_normalize2d(point2f *direction)
 {
 	real distance = (real)sqrt(direction->x * direction->x + direction->y * direction->y);
@@ -217,7 +225,7 @@ static __forceinline real avoidance_cross2d(point2f const *direction, real other
    Returns NONE at 64 nodes or for a change of side around the same group. Around the goal's group,
    also rejects moves away from the goal or across the approach from the opposite side. */
 // @retail 0x2c3680
-short avoidance_add_node(s_avoidance_search *search, point2f const *point, bool side, long sector_index, short group,
+short avoidance_add_node(s_avoidance_search *search, point2f const *point, bool is_left_side, long sector_index, short group,
 	short original_blocker, real path_length, short parent)
 {
 	short result = NONE;
@@ -245,7 +253,7 @@ short avoidance_add_node(s_avoidance_search *search, point2f const *point, bool 
 					short *child;
 
 					reaches_goal_group = true;
-					sibling = node->children[!side];
+					sibling = node->children[!is_left_side];
 					if (sibling != NONE)
 					{
 						s_avoidance_node *other = &search->nodes[sibling];
@@ -261,7 +269,7 @@ short avoidance_add_node(s_avoidance_search *search, point2f const *point, bool 
 							}
 						}
 					}
-					child = &node->children[side];
+					child = &node->children[is_left_side];
 					if (*child == parent || *child == NONE)
 					{
 						*child = search->node_count;
@@ -269,7 +277,7 @@ short avoidance_add_node(s_avoidance_search *search, point2f const *point, bool 
 				}
 				break;
 			}
-			if (node->side != side)
+			if (node->is_left_side != is_left_side)
 			{
 				goto done;
 			}
@@ -292,7 +300,7 @@ short avoidance_add_node(s_avoidance_search *search, point2f const *point, bool 
 		node->blocking_group = NONE;
 		node->distance = distance;
 		node->group = group;
-		node->side = side;
+		node->is_left_side = is_left_side;
 		node->cost = node->distance + path_length;
 		node->parent = parent;
 		node->dead_end = false;
@@ -402,7 +410,7 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 	short added;
 
 	// Visit each obstacle at most once, even when both tangents run into it.
-	memset(visited, 0, ((search->obstacles->count + 31) >> k_bit_vector_dword_shift) * sizeof(dword));
+	memset(visited, 0, ((search->obstacles->count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * sizeof(dword));
 	avoidance_bit_set(visited, obstacle_index);
 	added = 0;
 	pending[0] = obstacle_index;
@@ -417,7 +425,7 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 
 		// Look past the tangent point by the combined radii of actor and obstacle.
 		obstacle_tangent_directions(&node->position, search->obstacles, current, search->radius,
-			&directions[0], &directions[1], &tangent_length);
+			&directions[_avoidance_side_right], &directions[_avoidance_side_left], &tangent_length);
 		if (search->radius > tangent_length)
 		{
 			tangent_length = search->radius;
@@ -596,7 +604,6 @@ bool avoidance_search(s_pathfinding_data const *pathfinding, s_avoidance_search 
 			s_avoidance_node *node = &search->nodes[search->fallback_index];
 			bool accept = state->destination_radius > 0.0f && state->destination_radius > node->distance;
 
-
 			// If the radius test fails, try the same test used for a hit near the goal.
 			if (!accept)
 			{
@@ -627,6 +634,8 @@ bool avoidance_search(s_pathfinding_data const *pathfinding, s_avoidance_search 
 	return search->goal_node_index != NONE;
 }
 
+// Storage that the caller of a path search can supply to keep the obstacles and the detour search of each step
+// (s_path_search_state.cache). The game supplies none. search_count counts the open steps of the last route.
 // A lock freezes the count. Each open step still uses its own obstacle list and search.
 struct s_avoidance_cache
 {
@@ -639,8 +648,9 @@ struct s_avoidance_cache
 };
 
 /* Replaces open-ground steps with detours and copies link steps unchanged. The output holds four
-   steps in all. Truncation clears complete but returns true. A failed search signals a blocked goal if it fails
-   on the last step and an obstacle expanded by the actor's radius contains the goal. */
+   steps in all. Truncation clears complete but returns true. A failed search returns false. On the last
+   input step it also signals a blocked goal if the goal lies strictly inside an obstacle expanded by the
+   actor's radius. A goal on the rim does not count. */
 // @retail 0x2c41b0
 bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state *state, short count,
 	s_actor_point_entry const *steps, bool force_avoidance, short *step_count_out,
@@ -678,7 +688,8 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 		*is_goal_blocked_out = false;
 	}
 
-	// All actors use the ignore priority. Actors on foot can jump and, when alert or forced, try other moves.
+	// Every actor ignores objects up to a priority limit, which the path settings take from the character's
+	// definition. Actors on foot can jump over others and, when alert or forced, try other moves.
 	if (actor)
 	{
 		collection_flags = k_obstacle_collect_ignore;

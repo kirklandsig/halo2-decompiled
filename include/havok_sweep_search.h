@@ -1,5 +1,6 @@
-/* The sweep finds boxes that overlap query bounds by scanning x and testing the remaining axes. The
-   search can report pairs of owners or collect the matching boxes for further queries. */
+/* The sweep's overlap search and the sorting of endpoints before a batch joins an axis.
+   havok_sweep_find_overlap_pairs is the search. It finds the boxes that overlap query bounds by scanning x
+   and testing the remaining axes, and reports pairs of owners or collects the boxes for further queries. */
 
 #ifndef HAVOK_SWEEP_SEARCH_H
 #define HAVOK_SWEEP_SEARCH_H
@@ -13,8 +14,7 @@ enum
 	k_havok_sweep_alignment_mask = (1 << k_havok_sweep_block_shift) - 1,
 	k_havok_sweep_words_per_block = 4,
 	k_havok_sweep_group_size = 4,
-	k_havok_sweep_group_mask = 0xf,
-	k_havok_sweep_cell_flag = 1
+	k_havok_sweep_group_mask = 0xf
 };
 
 enum

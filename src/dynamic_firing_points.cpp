@@ -31,16 +31,17 @@
 #include "collision_result.h"
 #include "structure_geometry.h"
 #include "bit_vector.h"
+#include "tag_links.h"
 
 enum
 {
 	_cover_pose_none = 0,
-	_cover_pose_1 = 1,
-	_cover_pose_2 = 2,
-	_cover_pose_3 = 3,
-	_marker_cover_2 = 0x100006c0,
-	_marker_cover_1 = 0x110006c1,
-	_marker_cover_3 = 0x0b0006c2,
+	_cover_pose_right = 1,
+	_cover_pose_left = 2,
+	_cover_pose_center = 3,
+	_marker_cover_left = 0x100006c0,
+	_marker_cover_right = 0x110006c1,
+	_marker_cover_center = 0x0b0006c2,
 	k_ring_count = 2,
 	k_ring_spoke_count = 8
 };
@@ -102,6 +103,7 @@ long dynamic_firing_points_allocate(long object_index, short type)
 	long sector_index = NONE;
 	s_path_node_position location;
 	vector3f up, forward;
+	// Both ground lookups use only the point part of s_location_view. The sector goes in a separate local.
 	path_find_root_ground_point(object_index, &sector_index, (s_location_view *)&location);
 	if (sector_index != NONE)
 	{
@@ -131,7 +133,7 @@ long dynamic_firing_points_allocate(long object_index, short type)
 long dynamic_firing_points_create_cover(long object_index)
 {
 	s_object_definition *tag =
-		(s_object_definition *)g_tag_instances[object_get(object_index)->tag_index & 0xffff].bytes;
+		(s_object_definition *)g_tag_instances[object_get(object_index)->tag_index & k_tag_index_mask].bytes;
 	long result = NONE;
 	if (tag->ai_properties.count > 0 &&
 		(((s_object_ai_properties *)tag->ai_properties.address)->flags_low & k_object_ai_allows_cover_flag))
@@ -210,17 +212,17 @@ bool dynamic_firing_points_project_marker(long record_index, s_object_marker con
 			real x, y, z;
 			switch (pose)
 			{
-			case _cover_pose_1:
+			case _cover_pose_right:
 				x = direction.i * k_cover_marker_side_offset + marker->matrix.position.x;
 				y = direction.j * k_cover_marker_side_offset + marker->matrix.position.y;
 				z = direction.k * k_cover_marker_side_offset + marker->matrix.position.z;
 				break;
-			case _cover_pose_2:
+			case _cover_pose_left:
 				x = marker->matrix.position.x - direction.i * k_cover_marker_side_offset;
 				y = marker->matrix.position.y - direction.j * k_cover_marker_side_offset;
 				z = marker->matrix.position.z - direction.k * k_cover_marker_side_offset;
 				break;
-			case _cover_pose_3:
+			case _cover_pose_center:
 				point = marker->matrix.position;
 				x = point.x;
 				y = point.y;
@@ -282,6 +284,7 @@ long dynamic_firing_points_find(long owner, short type)
 	return result;
 }
 
+// Counts the actor as a user of this set unless already attached. The caller releases any old set.
 // @retail 0x26dbd0
 void dynamic_firing_points_attach_actor(long record_index, long actor_index)
 {
@@ -405,7 +408,7 @@ bool dynamic_firing_points_add_marker(long record_index, s_path_node_position co
 			entry->flags |= k_firing_position_standing_flag;
 			long pose_index = pose;
 			dword flags = entry->flags;
-			if (pose_index > _cover_pose_none && pose_index <= _cover_pose_3)
+			if (pose_index > _cover_pose_none && pose_index <= _cover_pose_center)
 				entry->flags = (word)(flags | k_firing_position_cover_flag | k_firing_position_faces_up_flag);
 			record->marker_types[entry_index] = pose;
 		}
@@ -421,28 +424,28 @@ done:
 short __stdcall dynamic_firing_points_collect_markers(long object_index, s_object_marker *markers,
 	short *types, short capacity)
 {
-	short count = object_find_markers(object_index, _marker_cover_2, markers, capacity, false);
+	short count = object_find_markers(object_index, _marker_cover_left, markers, capacity, false);
 	if (types)
 	{
 		for (short i = 0; i < count; ++i)
-			types[i] = _cover_pose_2;
+			types[i] = _cover_pose_left;
 	}
 	if (count < capacity)
 	{
-		short added = object_find_markers(object_index, _marker_cover_1, markers + count, capacity - count, false);
+		short added = object_find_markers(object_index, _marker_cover_right, markers + count, capacity - count, false);
 		if (types)
 		{
 			for (short i = count; i < count + added; ++i)
-				types[i] = _cover_pose_1;
+				types[i] = _cover_pose_right;
 		}
 		count += added;
 		if (count < capacity)
 		{
-			added = object_find_markers(object_index, _marker_cover_3, markers + count, capacity - count, false);
+			added = object_find_markers(object_index, _marker_cover_center, markers + count, capacity - count, false);
 			if (types)
 			{
 				for (short i = count; i < count + added; ++i)
-					types[i] = _cover_pose_3;
+					types[i] = _cover_pose_center;
 			}
 			count += added;
 		}
@@ -504,6 +507,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 					structure = g_loaded_level_section;
 					if (structure->pathfinding_count > 0)
 						saved_pathfinding = structure->pathfinding;
+					// The probe takes a long pointer but writes a complete path point.
 					entry->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &world,
 						(long *)&entry->point, &collision);
 

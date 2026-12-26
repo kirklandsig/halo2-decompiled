@@ -1,4 +1,5 @@
-/* The broad phase puts the smaller object ID first in each pair and sorts both lists by ID.
+/* The broad phase finds pairs whose bounding boxes overlap. Before merging additions and
+   removals, it puts the smaller object ID first in each pair and sorts both lists by ID.
    The dispatcher skips pairs listed as both added and removed. Only additions pass through
    the filter before the listener for the two kinds is notified. */
 
@@ -33,8 +34,8 @@ struct s_havok_pair_key_order
 	}
 };
 
-/* Only new pairs go through this filter. The dispatcher passes the two collidables through slot_0
-   of c_havok_pair_filter_interface in placed_query_shape.h. The filter returns a record containing
+/* Only new pairs go through this filter. The dispatcher passes the two collidables through accept
+   of c_havok_pair_filter_interface in havok_overlap_dispatcher.h. The filter returns a record containing
    a bool to match the original's code. */
 class c_havok_broadphase_pair_filter
 {

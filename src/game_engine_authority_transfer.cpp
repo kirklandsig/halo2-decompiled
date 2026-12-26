@@ -22,7 +22,9 @@ static inline c_simulation_world_state *simulation_world_view_get(void)
 	return (c_simulation_world_state *)g_simulation_shared_game;
 }
 
-// World roles and game modes number the client and authority in opposite orders.
+// Returns true if this machine is the host or a client in a distributed simulation.
+// The state comes from the simulation world. World roles and game simulation modes
+// number the client and authority in opposite orders.
 static inline bool simulation_world_is_distributed(void)
 {
 	long state = simulation_world_view_get()->state;
@@ -80,7 +82,7 @@ static inline bool engine_has_teams(void)
 		// Keep the separate copy of the team rule for the original compiler.
 		bool teams;
 
-		result = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
+		result = TEST_FIELD_BIT(g_current_game->variant_flags.teams_enabled);
 		teams = result;
 	}
 	return result;

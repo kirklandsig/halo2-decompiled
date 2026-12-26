@@ -147,8 +147,10 @@ extern s_game_results g_game_results;
 extern s_game_results_player_records g_game_results_player_records;
 #endif
 
-/* Player views begin four bytes into entries. The last uses the four bytes after the last entry.
-   Pass a slot from 0 through 15, without the player identifier's high bits. */
+/* Returns a player's recorded results, from the active flag through the score. Pass a slot from 0 through 15,
+   without the player identifier's high bits. Each view begins four bytes into its entry and is as long as an
+   entry, so its standing and score lie in the first four bytes of the next entry. Those of the last player lie
+   in the four bytes after the last entry. */
 inline s_game_results_player_view *game_results_get_player_view(long index)
 {
 	return (s_game_results_player_view *)((byte *)g_game_results_player_records.entries

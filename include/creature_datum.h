@@ -46,14 +46,16 @@ struct s_creature_control_request
 		bool uses_move_animation; /* whole byte in s_creature_animation_request only */
 		struct
 		{
-			word animation_requested : 1;
-			word : 2;
+			word animation_requested : 1; /* takes priority over a movement animation */
+			word animation_option : 1; /* goes with the requested animation */
+			/* Lets a movement animation replace a request that still plays. Without one playing,
+			   movement animations need no permission. */
+			word allows_move_animation : 1;
 			word can_attack : 1;
-			word has_pending_velocity : 1;
+			word has_pending_velocity : 1; /* the swarm has prepared a launch */
 			word : 11;
 		};
-		word flags;   /* controller bits 0 and 1 request an animation and its option, 2 allows movement
-		                 animation, 3 allows attacks and 4 marks a pending launch velocity */
+		word flags;
 		byte flags_low;
 	};
 	char speed_mode; /* 1 scales the turn limit and acceleration by the definition's speed scale */

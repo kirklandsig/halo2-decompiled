@@ -103,7 +103,7 @@ void __stdcall shader_state_bind_textures(s_render_reset_state *state)
 			real bias = 0.0f;
 			if (!(fabs(entry->frame) < 0.0001f))
 			{
-				long count = g_tag_instances[entry->bitmap_tag & 0xffff].group->bitmap_count;
+				long count = g_tag_instances[entry->bitmap_tag & 0xffff].bitmap->bitmap_count;
 				bitmap = texture_floor((real)fmod(entry->frame, count));
 			}
 			if (!(entry->flags & 1))

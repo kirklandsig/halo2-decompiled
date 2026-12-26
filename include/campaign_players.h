@@ -57,7 +57,8 @@ void __fastcall campaign_release_kept_unit(long player_index);
 void __fastcall campaign_retry_placement();
 
 /* If rider_index is either script player's unit, reserves the other units outside the script pair.
-   Players already without a unit wait too, until a teammate is on foot. */
+   The respawn countdown then brings nobody back until a teammate is on foot, not even players who had no unit before.
+   An initial spawn can still go ahead. */
 void __fastcall campaign_players_wait_for_rider(long rider_index);
 
 /* True when no player has an unattached unit, even if nobody has a unit. */

@@ -114,7 +114,7 @@ struct s_actor_combat_view
 	vector3f launch_direction;
 	real projectile_error; /* Maximum spread angle in radians. Zero leaves spread to the weapon. */
 	real outgoing_damage_scale;
-	short grenade_attempt_ticks;
+	short grenade_attempt_ticks; /* Time left to request a throw. Success clears the timer. */
 	byte unknown7c6[0x810 - 0x7c6];
 	dword unit_commands;
 	byte unknown814[0x820 - 0x814];
@@ -150,7 +150,8 @@ struct s_combat_ramp
 CHECK_SIZE(s_combat_ramp, 0xc);
 CHECK_OFFSET(s_combat_ramp, final_blend, 4);
 
-/* Keeps the target during a burst and mirrors the trigger commands on the offhand weapon.
+/* Updates aim and fire each tick and mirrors the trigger commands on the offhand weapon.
+   A burst skips target selection. A seat jolt or a failed aim calculation can still clear the target.
    A blocked firing line extends the burst. Even a failed grenade attempt takes priority this tick. */
 void __stdcall actor_update_weapon_fire(long actor_index);
 

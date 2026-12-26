@@ -4,11 +4,12 @@
 
 #include "havok_text_stream.h"
 
+// The destination as this file sees it, a c_havok_stream_writer.
 class c_havok_character_sink
 {
 public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
+	virtual void destructor_slot() = 0;
+	virtual void status_slot() = 0;
 	virtual int write(const void *data, int size) = 0;
 };
 

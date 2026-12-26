@@ -12,7 +12,6 @@ struct s_render_frame_view;
 union point3f;
 union vector3f;
 struct s_light_transfer_definition;
-struct s_surface_size;
 struct point2f;
 struct color3f;
 struct s_coefficient_layout;
@@ -36,7 +35,7 @@ struct s_exposure_curve_state
 {
 	s_exposure_range range;
 	real *histogram;
-	long index;
+	long histogram_index;  /* View index, clamped to 0 or 1 when selecting the exposure curve. */
 };
 
 struct s_exposure_state
@@ -46,13 +45,15 @@ struct s_exposure_state
 };
 CHECK_SIZE(s_exposure_state, 0x24);
 CHECK_OFFSET(s_exposure_state, curve.histogram, 0x18);
-CHECK_OFFSET(s_exposure_state, curve.index, 0x1c);
+CHECK_OFFSET(s_exposure_state, curve.histogram_index, 0x1c);
 CHECK_OFFSET(s_exposure_state, frame_count, 0x20);
 
-/* Sets the frame mode, player view count (players) and split screen layout. A cutscene shares one
-   player view. Draws count views from source, including the interface. Mode zero on a view selects
-   a player or its object camera. Other modes select the interface.
-   Releases the physics scratch pool for the duration of the draw if it was in use. */
+/* Draws count views from source, including the interface. Sets the frame mode, player view count
+   (players) and split screen layout. A cutscene shares one player view. Mode zero on a view
+   selects a player or its object camera. Other modes select the interface.
+   Despite the const pointer, drawing can change the source views' far distances and exposure.
+   If the physics scratch pool is in use, drawing releases both overflow pools and restores
+   only the scratch pool. */
 void __fastcall draw_all_views(
 	long mode, long count, long players, long layout, s_render_frame_view const *source);
 
@@ -70,8 +71,10 @@ real *__fastcall table_entry_data(long handle);
 void __fastcall light_samples_update(void);
 
 /* Caches light in the space of up to two nodes per region. section_indices selects a section for
-   each region at this detail level. The center is unused. A repeat object or a full table (24 objects)
-   succeeds without adding an entry. Only a failed render memory allocation returns false. */
+   each region at this detail level. The center is unused. A full table (24 objects) skips new
+   objects and returns true. A repeat object normally keeps its entry and returns true.
+   In GAME_BUILD with full detail in split screen, a change of detail level discards the old
+   entry and lights the object again. Only a failed render memory allocation returns false. */
 bool __stdcall light_transfer_light_object(
 	s_coefficient_layout const *layout, long detail_level, long object_index,
 	s_render_model_matrix_set const *matrix_set, long region_count, byte const *section_indices,
@@ -85,13 +88,14 @@ void *__fastcall light_transfer_get_vertex_stream(
 /* Loads the region's light into the vertex shader. Does nothing for an uncached object or a
    region without lit nodes. */
 void __fastcall light_transfer_set_shader_constants(
-	long object_index, s_surface_size const *size, long region_index);
+	long object_index, s_coefficient_layout const *layout, long region_index);
 
 /* Interpolates RGB from point0 toward point1 and point2 by fraction0 and fraction1. Clamps each
-   channel to 0 through 1 and writes the light direction times 0.8 to scale_out. A node past the
-   last lit node selects node zero. Returns false if the object has no entry this frame. */
+   channel to 0 through 1 and writes the stored light direction times 0.8 to direction_out.
+   Animated and fallback lighting can leave an old direction in the entry.
+   A node past the last lit node selects node zero. Returns false if the object has no entry this frame. */
 bool __fastcall light_transfer_sample_triangle(
-	long object_index, long node_index, vector3f *scale_out, long region_index, s_sample_point const *point0,
+	long object_index, long node_index, vector3f *direction_out, long region_index, s_sample_point const *point0,
 	s_sample_point const *point1, s_sample_point const *point2, real fraction0, real fraction1,
 	vector3f *result);
 
@@ -115,11 +119,11 @@ void __stdcall render_target_copy_screen(long target, bool multiple);
 /* Copies the part of the screen around the crosshair, at the given scale, into a 64 by 64 texture. */
 void __fastcall crosshair_capture_draw(point2f const *scale);
 
-/* For each vertex callback, corner runs from 0 to 1 across bounds (left, right, top, bottom).
-   Mode zero asks for position and modes 1 to 4 for texture coordinates. The callback writes four
-   reals to attribute or returns false for an unused mode.
+/* Supplies the scaled position and the coordinates of four independently moving fog sheets.
 
-   The blend pass scales the position and moves the four sheet textures independently. */
+   In each vertex callback, corner runs from 0 to 1 across bounds (left, right, top, bottom).
+   Mode zero asks for position and modes 1 to 4 for texture coordinates. The callback writes four
+   reals to attribute or returns false for an unused mode. */
 bool __stdcall fog_sheets_blend_vertex(
 	long mode, real const *bounds, real const *corner, real *attribute, long unused);
 
@@ -173,10 +177,11 @@ bool __stdcall screen_transition_distort_begin(long context);
 /* Blends four samples of the alternate target, each at a different zoom, into the primary target. */
 bool __stdcall screen_transition_blur_begin(long context);
 
-/* Draws a tinted bitmap on the screen or a transition target. The optional rectangles give left,
-   right, top and bottom in pixels. By default the whole image is centered on the 640 by 480 screen,
-   shifted down by center_shift_y. Skips inactive transitions and nonpositive strengths, and caps
-   strength at 1. The alternate target requires distortion. */
+/* Draws a bitmap on the screen or a transition target. Either simple or preserve_alpha selects
+   a shader that scales the bitmap's alpha without the tint or transition fades.
+   The optional rectangles give left, right, top and bottom in pixels. By default the whole image
+   is centered on the 640 by 480 screen, shifted down by center_shift_y. Skips inactive transitions
+   and nonpositive strengths, and caps strength at 1. The alternate target requires distortion. */
 void __stdcall screen_transition_draw_bitmap(
 	long tag, long bitmap_index, real const *source, real const *destination, long center_shift_y,
 	color3f const *color, real strength, bool blend, bool inverse, bool alternate_target,

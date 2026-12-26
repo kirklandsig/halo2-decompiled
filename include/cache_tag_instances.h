@@ -1,4 +1,4 @@
-/* The lookup of a tag in the table of tags of the loaded map. */
+/* The lookup of a tag, a piece of game data such as a weapon or a sound, in the table of the loaded map. */
 
 #ifndef CACHE_TAG_INSTANCES_H
 #define CACHE_TAG_INSTANCES_H
@@ -6,7 +6,7 @@
 #include "layout_checks.h"
 #include "tag_links.h"
 
-/* The loader reads the tag group, full index and untyped address. In globals.h,
+/* The entry of one tag: its group (the kind of data), its full index, and where the data lies. In globals.h,
    s_tag_instance gives the same address a type for each reader. */
 struct s_cache_tag_instance
 {
@@ -19,8 +19,8 @@ struct s_cache_tag_instance
 CHECK_SIZE(s_cache_tag_instance, 0x10);
 CHECK_OFFSET(s_cache_tag_instance, datum_index, 4);
 
-/* Uses the signed low word as a slot in the loaded map. Returns null for an out-of-range slot
-   or if the stored tag index differs from the full index supplied. */
+/* Returns the entry of a tag in the loaded map. The low word of tag_index, read as a signed number, is the slot.
+   Returns null if the slot is out of range or its entry has another full index. */
 s_cache_tag_instance *__fastcall cache_tag_instance_get(long tag_index);
 
 #endif

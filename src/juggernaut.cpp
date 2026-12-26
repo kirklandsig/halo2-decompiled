@@ -193,7 +193,7 @@ void juggernaut_choose_random(long excluded_player_index)
 // @retail 0x1921d0
 bool c_juggernaut_engine::initialize_for_map()
 {
-	g_juggernaut_globals = (s_juggernaut_globals *)&g_multiplayer_match_state->stats;
+	g_juggernaut_globals = (s_juggernaut_globals *)&g_multiplayer_match_state->game_type_state;
 	memset(g_juggernaut_globals, 0, sizeof(s_juggernaut_globals));
 	return true;
 }
@@ -416,7 +416,7 @@ void c_juggernaut_engine::on_player_kill(long killer, long victim, bool, long)
 			game_engine_add_player_score(1, killer);
 			game_results_add_statistic(killer & k_record_pool_index_mask, NONE, _game_statistic_kills_as_juggernaut, 1);
 		}
-		else if (g_current_game->flags22c_bits.bit3 && killer != NONE && victim != NONE && killer != victim &&
+		else if (g_current_game->juggernaut_rules.bystander_kill_penalty && killer != NONE && victim != NONE && killer != victim &&
 			!juggernaut_is(killer) && !juggernaut_is(victim))
 		{
 			game_engine_add_player_score(-1, killer);
@@ -439,11 +439,11 @@ bool c_juggernaut_engine::player_has_bonus(long player_index, long bonus)
 	if (juggernaut_is((short)player_index))
 	{
 		if (bonus == _player_bonus_camouflage)
-			result = g_current_game->flags22c_bits.grants_combat_trait;
+			result = g_current_game->juggernaut_rules.camouflage;
 		else if (bonus == _player_bonus_extra_damage)
-			result = g_current_game->flags22c_bits.bit4;
+			result = g_current_game->juggernaut_rules.extra_damage;
 		else if (bonus == _player_bonus_damage_resistance)
-			result = g_current_game->flags22c_bits.juggernaut_resists_damage;
+			result = g_current_game->juggernaut_rules.damage_resistance;
 	}
 	else
 	{

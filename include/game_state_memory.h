@@ -23,10 +23,10 @@ enum
 
 struct s_saved_game_file_task_view;
 
-/* The game fills in the header at map start and updates the structure index on each BSP change.
+/* The game fills in the header at map start and updates the structure index when the loaded
+   part of the level (the structure BSP) changes.
    The menu reads the level and difficulty in session_options through s_saved_game_header.
-   A saved state contains pointers, so its address and allocation checksum must match the live state.
-   The campaign menu uses s_saved_game_header to read two fields inside session_options. */
+   A saved state contains pointers, so its address and allocation checksum must match the live state. */
 struct s_arena_header
 {
 	long checksum; /* CRC of the allocation sizes in order */
@@ -55,10 +55,10 @@ struct s_game_state_globals
 	short slot; /* selected checkpoint, 0 or 1 */
 	short unknown6;
 	s_arena_header saved_headers[k_checkpoint_slot_count];
-	dword time; /* game tick of the last save */
+	dword last_save_tick;
 	/* With both slots available, the fifth countdown begun less than eight game seconds after the save
 	   selects the older checkpoint. */
-	short counter;
+	short quick_revert_count;
 	byte *base_address;
 	long cpu_allocation_size; /* bytes reserved from the start */
 	long video_bytes_allocated; /* bytes reserved from the end */
@@ -107,19 +107,23 @@ void game_state_release_storage(void);
    Waits for any previous write and, if the texture cache cannot lend space for a copy, for this write too. */
 void __fastcall game_state_write_next_copy(void);
 
-/* Restores the selected checkpoint or requests a map restart if it is unavailable or incompatible.
+/* Restores the selected checkpoint or requests a map restart if any check before the read fails.
    Bit 0 of revert_flags keeps eligible sounds. Cinematic music also needs bit 1.
-   Once loading begins, reads repeat until the header matches. A short read with a matching header ends the loop. */
+   The console retries until the header matches. Even a short read can leave a matching header.
+   The port requires a complete read with a matching header. After five failures it requests the main menu. */
 void __fastcall game_state_restore_selected_save(dword revert_flags);
 
 /* Reads the saved game for this profile file index. A compatible header resets the network session.
-   If the running game and saved BSP match after the switch, rebinds local players and writes a checkpoint
-   even if the full read fails. */
+   If the running game and saved BSP match after the switch, the game rebinds local players and writes
+   a checkpoint. The console does this even if the subsequent full read fails. The port requires a
+   successful full read before checking the header. */
 void __fastcall game_state_load_from_profile(long profile_index);
 
-/* Appends .bin to name and looks in d:\core unless given an absolute drive path. A compatible header
-   starts the saved game locally if needed. Only that startup path falls back to the menu on failure.
-   Once the headers match, the load callbacks run even if the full read fails. */
+/* Restores a game from a core file. Appends .bin to name and looks in d:\core unless given an absolute
+   drive path. A compatible header starts the saved game locally if needed. Only that startup path
+   requests the main menu if startup, the BSP change or the header comparison fails.
+   If the full read then fails, the console still runs the load callbacks. The port skips them and
+   requests the main menu even if the game was already running. */
 void __fastcall game_state_restore_from_core_file(char const *name);
 
 /* Only in a solo campaign, tries to revert and saves the resulting state even if a restart was requested.

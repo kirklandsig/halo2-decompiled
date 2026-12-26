@@ -1,3 +1,7 @@
+/* A capsule's description holds its user value, radius and two endpoints. The callbacks of the capsule type copy
+   it out of a capsule or apply it to one. Applying it puts the radius in the fourth component of both endpoints
+   and leaves the shape's separate radius unchanged. */
+
 #ifndef HAVOK_CAPSULE_DESCRIPTION_H
 #define HAVOK_CAPSULE_DESCRIPTION_H
 
@@ -9,7 +13,7 @@
    defaults and s_havok_rounded_primitive_settings reads the endpoints as first and second. */
 struct s_havok_capsule_values : s_havok_shape_export_values
 {
-	char field_8[8];
+	char endpoint_alignment_padding[8];
 	__m128 endpoint_a;
 	__m128 endpoint_b;
 };

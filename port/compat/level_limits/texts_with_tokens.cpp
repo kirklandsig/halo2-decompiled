@@ -9,7 +9,7 @@
 enum { ROOM = k_engine_text_capacity };
 
 s_record_pool *g_player_records;
-s_index_table *g_local_player_assignments;
+s_local_player_assignments *g_local_player_assignments;
 s_current_game *g_current_game;
 s_multiplayer_match_state *g_multiplayer_match_state;
 c_game_engine_interface *g_game_engine_table[k_match_engine_table_size];
@@ -50,7 +50,7 @@ static bool is(word const *text, wchar_t const *wanted) { return !wcscmp(text, (
 static void port_test(void)
 {
 	static s_event event;
-	static s_index_table assignments;
+	static s_local_player_assignments assignments;
 	static s_current_game game;
 	static wchar_t long_text[ROOM];
 	static c_game_engine engine;                /* a game type without tokens of its own */
@@ -83,7 +83,7 @@ static void port_test(void)
 	limit_check(stays_in_its_room(), "one that a longer name makes too long stays in its room");
 	limit_check(wcslen(text) == ROOM - 1 && text[ROOM - 2] == 'a', "it is cut off behind the 255th letter");
 
-	is_team_game = game.variant_flags.bit0 = true;
+	is_team_game = game.variant_flags.teams_enabled = true;
 	limit_check(is(text_of(L"Others: #cause_team_opponent_score", NULL), L"Others: #cause_team_opponent_score"),
 		"a text without an event leaves the token of one");
 }

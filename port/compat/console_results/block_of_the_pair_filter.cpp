@@ -16,13 +16,13 @@ s_havok_collision_dispatcher::s_havok_collision_dispatcher(void *entry, c_havok_
 }
 
 c_havok_simulation_island::c_havok_simulation_island(long)
-	: dirty(false), is_awake(false), successful_check_count(0), can_add_pairs_directly(false)
+	: dirty(false), is_awake(false), successful_strict_check_count(0), can_add_pairs_directly(false)
 {
 }
 
 s_havok_world_object_description::s_havok_world_object_description() {}
 s_havok_entity_description::s_havok_entity_description() {}
-s_havok_body_description::s_havok_body_description() { pairs.capacity_and_flags = 0x80000000; }
+s_havok_body_description::s_havok_body_description() { properties.capacity_and_flags = 0x80000000; }
 c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *) {}
 void c_havok_pair_factory_setup::havok_world_register_contact_factories() {}
 hkEntity *hkWorld::entity_world_insert(hkEntity *entity) { return entity; }

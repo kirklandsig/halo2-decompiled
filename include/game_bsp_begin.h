@@ -1,4 +1,4 @@
-/* Starting the game subsystems for a newly loaded structure BSP. */
+/* Starts the game subsystems for the newly loaded section of the level (the structure BSP). */
 
 #ifndef GAME_BSP_BEGIN_H
 #define GAME_BSP_BEGIN_H

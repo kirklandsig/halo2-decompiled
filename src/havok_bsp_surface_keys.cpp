@@ -40,7 +40,6 @@
 #define k_collision_bsp_key_field_mask 0xff
 
 #define k_collision_surface_breakable_flag 8
-#define k_collision_surface_excluded_flag 0x10
 #define k_breakable_surface_structure_dwords 8
 #define k_object_header_pending_deletion_flag 0x10
 
@@ -56,7 +55,7 @@ struct c_shape_user_base : c_shape_counted_base
 	c_shape_user_base() : user_value(0) {}
 };
 
-// Missing surfaces use an empty shape with zero reach and no ray hits.
+// The child shape of a key that is not active. It has zero reach and no ray hits.
 struct c_havok_empty_shape : c_shape_user_base
 {
 	virtual ~c_havok_empty_shape();
@@ -69,8 +68,9 @@ struct c_havok_empty_shape : c_shape_user_base
 	virtual void get_bounds(long, long, long) {}
 	virtual real reach(long);
 	virtual void cast_ray(byte *, long, long);
-	virtual void slot_9(long a, long b, long c) { c_havok_empty_shape::get_bounds(a, b, c); }
-	virtual void slot_10(long a, long b, long c) { c_havok_empty_shape::get_bounds(a, b, c); }
+	virtual void collect_hit(long ray, long body, long collector) { c_havok_empty_shape::get_bounds(ray, body, collector); }
+	// The queries that shapes share end with collect_hit. The original's table has this empty function after them.
+	virtual void ignore_three_arguments(long a, long b, long c) { c_havok_empty_shape::get_bounds(a, b, c); }
 };
 
 // @retail 0x1efaf0 deleting
@@ -96,56 +96,25 @@ void c_havok_empty_shape::cast_ray(byte *answer, long, long)
 	*answer = 0;
 }
 
-/* The data of a tag. The definition of an object has its model at model_index, and a model has its collision
-   model at bsp_tag_index. */
-struct s_tag_ref_data
-{
-	byte unknown00[0xc];
-	long bsp_tag_index;
-	byte unknown10[0x38 - 0x10];
-	long model_index;
-};
-
-struct s_tag_data_instance
-{
-	byte unknown00[8];
-	s_tag_ref_data *data;
-	byte unknown0c[4];
-};
-
-struct s_model_object
-{
-	long tag_index;
-	byte unknown04[0x116 - 4];
-	short node_matrices_offset;
-	byte unknown118[2];
-	short region_permutations_offset;
-};
-
-struct s_model_object_header
-{
-	byte unknown00[8];
-	s_model_object *object;
-};
-
 // Finds the object's model, collision model, selected region permutations and node transforms. Leaves the lookup
 // untouched if either model is missing. The volatile read is there to match the original's code.
 // @retail 0x1efb40
 bool s_collision_model_lookup::initialize(long object_handle)
 {
-	s_model_object_header *headers = (s_model_object_header *)g_object_headers->data;
-	s_tag_data_instance *tags = (s_tag_data_instance *)g_tag_instances;
-	s_model_object *object = headers[object_handle & k_record_pool_index_mask].object;
-	s_tag_ref_data *definition = tags[object->tag_index & k_tag_index_mask].data;
+	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
+	s_tag_instance *tags = g_tag_instances;
+	s_object_common_datum *object = headers[object_handle & k_record_pool_index_mask].object;
+	s_object_definition *definition = (s_object_definition *)tags[object->definition_index & k_tag_index_mask].bytes;
 	bool result = false;
 
-	if (definition->model_index != NONE)
+	if (definition->model_tag_index != NONE)
 	{
-		s_tag_ref_data *model = tags[definition->model_index & k_tag_index_mask].data;
+		s_model_tag_view *model = (s_model_tag_view *)tags[definition->model_tag_index & k_tag_index_mask].bytes;
 
-		if (model->bsp_tag_index != NONE)
+		if (model->collision_model_index != NONE)
 		{
-			s_tag_ref_data *collision_model = tags[model->bsp_tag_index & k_tag_index_mask].data;
+			s_collision_model_regions_view *collision_model =
+				(s_collision_model_regions_view *)tags[model->collision_model_index & k_tag_index_mask].bytes;
 
 			void *permutations = (byte *)object + *(short volatile const *)&object->region_permutations_offset;
 			void *node_matrices = (byte *)object + object->node_matrices_offset;
@@ -153,7 +122,7 @@ bool s_collision_model_lookup::initialize(long object_handle)
 			region_permutations = permutations;
 			object_index = object_handle;
 			model_tag_data = model;
-			collision_model_definition = (s_collision_model_regions_view *)collision_model;
+			collision_model_definition = collision_model;
 			matrices_by_node = node_matrices;
 			result = true;
 		}
@@ -256,41 +225,43 @@ bool s_collision_model_walk::advance()
 
 /* Unsigned views of s_model_region_mapping and s_model_permutation_mapping.
    The collision iterator compares each index with 0xff before treating it as signed. */
-struct s_mix_item
+struct s_collision_permutation_mapping
 {
 	byte unknown00[5];
 	byte collision_index;
 	byte unknown06[2];
 };
 
-struct s_mix_entry
+struct s_collision_region_mapping
 {
 	byte unknown00[4];
 	byte collision_index;
 	byte unknown05[3];
 	long permutation_count;
-	s_mix_item *permutations;
+	s_collision_permutation_mapping *permutations;
 };
 
-struct s_mix_source
+/* The region mappings of s_model_tag_view. */
+struct s_model_collision_mappings
 {
 	byte unknown00[0x70];
-	long count;
-	s_mix_entry *entries;
+	long region_count;
+	s_collision_region_mapping *regions;
 };
 
-struct s_mix_values
+/* The permutation chosen for each region of the collision model. */
+struct s_collision_permutation_choices
 {
 	signed char values[k_model_region_limit];
 };
 
-/* Initialization writes the address and key of s_collision_model_walk as longs and can copy
-   all the region permutations in one assignment.
+/* The part of s_collision_model_walk that is set before the first step. Initialization writes its address and
+   key as longs and can copy all the region permutations in one assignment.
    The first call to advance supplies current_bsp. */
-struct s_mix_output
+struct s_collision_walk_start
 {
 	long collision_model;
-	s_mix_values region_permutations;
+	s_collision_permutation_choices region_permutations;
 	long bsp_key;
 };
 
@@ -298,7 +269,7 @@ struct s_mix_output
 // Unmapped regions are skipped. Without model_tag_data, region_permutations already refer to collision permutations.
 // Without region_permutations, the iterator starts with permutation zero in every region.
 // @retail 0x1efbd0
-void collision_model_bsp_iterator_initialize(dword collision_model, s_mix_output *iterator, s_mix_source *model_tag_data, signed char *region_permutations)
+void collision_model_bsp_iterator_initialize(dword collision_model, s_collision_walk_start *iterator, s_model_collision_mappings *model_tag_data, signed char *region_permutations)
 {
 	iterator->collision_model = collision_model;
 	iterator->bsp_key = NONE;
@@ -309,28 +280,28 @@ void collision_model_bsp_iterator_initialize(dword collision_model, s_mix_output
 	}
 	else if (!model_tag_data)
 	{
-		iterator->region_permutations = *(s_mix_values *)region_permutations;
+		iterator->region_permutations = *(s_collision_permutation_choices *)region_permutations;
 	}
 	else
 	{
 		long count = k_model_region_limit;
 		long i;
 
-		if (model_tag_data->count <= k_model_region_limit)
+		if (model_tag_data->region_count <= k_model_region_limit)
 		{
-			count = model_tag_data->count;
+			count = model_tag_data->region_count;
 		}
 
 		memset(&iterator->region_permutations, k_model_mapping_none, sizeof(iterator->region_permutations));
 
 		for (i = 0; i < count; i++)
 		{
-			s_mix_entry *region = &model_tag_data->entries[i];
+			s_collision_region_mapping *region = &model_tag_data->regions[i];
 			long permutation_index = region_permutations[i];
 
 			if (region->collision_index != k_model_mapping_none && permutation_index >= 0 && permutation_index < region->permutation_count)
 			{
-				s_mix_item *permutation = &region->permutations[permutation_index];
+				s_collision_permutation_mapping *permutation = &region->permutations[permutation_index];
 
 				if (permutation->collision_index != k_model_mapping_none)
 				{
@@ -350,21 +321,12 @@ void collision_model_bsp_iterator_initialize(dword collision_model, s_mix_output
    kind 5  one surface of an instance of the geometry; the 13 bits are the surface
    For scenery the 13 bits are the region of its model (5 bits) and above them the permutation (8 bits). */
 
-/* The structure's collision BSP supplies the list of surfaces. */
+/* The list of surfaces in the structure's collision BSP. s_bsp3d has the whole record. */
 struct s_surface_list
 {
-	byte field_0[0x28];
+	byte unknown00[0x28];
 	long count;
 	s_surface_flags *surfaces;
-};
-
-struct s_surface_object_header
-{
-	short salt;
-	byte flags;
-	byte type;
-	byte field_4[4];
-	s_model_object *object;
 };
 
 /* Tests whether the child of the level's shape named by the key is active. Whole instances always count.
@@ -419,8 +381,8 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 			}
 			else
 			{
-				s_surface_object_header *header =
-					&((s_surface_object_header *)g_object_headers->data)[scenery_object_index & k_record_pool_index_mask];
+				s_object_header_datum *header =
+					&((s_object_header_datum *)g_object_headers->data)[scenery_object_index & k_record_pool_index_mask];
 				if (header->flags & k_object_header_pending_deletion_flag)
 				{
 					result = false;
@@ -429,7 +391,7 @@ bool havok_surface_key_is_active(void const *owner, dword key)
 				{
 					long region = key_part & k_scenery_key_region_mask;
 					__assume(region < k_scenery_key_region_limit);
-					s_model_object *object = header->object;
+					s_object_common_datum *object = header->object;
 					signed char *region_permutations = (signed char *)object + object->region_permutations_offset;
 					__assume(region_permutations != NULL);
 					if (region_permutations[region] != ((key_part >> k_scenery_key_permutation_shift) & k_scenery_key_permutation_mask))
@@ -474,9 +436,12 @@ PRIVATE inline bool surface_object_has_physics(long object_index)
 	return object_model_bind_transforms(&info, object_index);
 }
 
-// Finds the next scenery permutation in the middle 13 key bits. NONE marks both ends of the search.
-// A physics permutation needs a first body with a level above 1. Without a physics model, the region and
-// permutation must both map to the collision model.
+// Returns the next scenery permutation that can supply a collision shape, whether or not the object shows it now.
+// position and the result hold the region and permutation as the middle 13 bits of a level key do. NONE starts
+// the search and marks its end.
+// With a physics model, the permutation's first body must have a level above k_maximum_low_body_level. The level
+// ranks how much of an obstacle a body is. Without a physics model, the region and the permutation must both map
+// to the collision model.
 // @retail 0x1ef500
 long havok_scenery_next_collision_permutation(long object_index, long position)
 {
@@ -516,7 +481,7 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
 						{
 							long body_index = permutation->body_indices[0];
 							s_physics_rigid_body *bodies = physics_model->rigid_bodies;
-							if (bodies[body_index].level > 1)
+							if (bodies[body_index].level > k_maximum_low_body_level)
 							{
 								result = region_index | (choice_index << k_scenery_key_permutation_shift);
 							}
@@ -529,8 +494,8 @@ long havok_scenery_next_collision_permutation(long object_index, long position)
 	}
 	else
 	{
-		s_model_object *object = ((s_model_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
-		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
+		s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 		for (; result == NONE && region_index < model->region_count; ++region_index)
 		{
@@ -560,8 +525,8 @@ long havok_scenery_count_collision_permutations(long object_index)
 	long count = 0;
 	if (scenery_has_collision_surfaces(object_index))
 	{
-		s_model_object *object = ((s_model_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
-		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
+		s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 		if (model->region_count > 0)
 		{

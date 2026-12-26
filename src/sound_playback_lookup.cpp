@@ -158,9 +158,9 @@ long sound_platform_playback_from_label(long label)
 		if (result == NONE)
 		{
 			s_tag_header_globals *globals = g_globals_tag;
-			if (globals->header && globals->header_alt)
+			if (globals->sound_globals_present && globals->sound_globals_head)
 			{
-				index = sound_find_platform_playback(((s_globals_tag_sounds *)globals->header_alt)->playback_tag_index, label);
+				index = sound_find_platform_playback(((s_globals_tag_sounds *)globals->sound_globals_head)->playback_tag_index, label);
 				if (index != NONE)
 				{
 					return (index & k_platform_playback_index_mask) | k_platform_playback_globals_handle;
@@ -196,9 +196,9 @@ void *sound_get_platform_playback(long tag_index, long handle)
 		case _platform_playback_of_globals:
 			{
 				s_tag_header_globals *globals = g_globals_tag;
-				if (globals->header && globals->header_alt)
+				if (globals->sound_globals_present && globals->sound_globals_head)
 				{
-					playback_tag_index = ((s_globals_tag_sounds *)globals->header_alt)->playback_tag_index;
+					playback_tag_index = ((s_globals_tag_sounds *)globals->sound_globals_head)->playback_tag_index;
 					if (playback_tag_index != NONE)
 					{
 						s_platform_playback_block *block = (s_platform_playback_block *)tag_get_data(playback_tag_index);

@@ -293,8 +293,8 @@ done:
 	return threshold_reached;
 }
 
-// Starts the time until the next incident expires again, because a unit of team_a hurt one of its ally
-// team_b.
+// Restarts the decay timer when a unit on team_a hurts an allied actor on team_b.
+// This can postpone the next decrease even if the hit adds no incident.
 // @retail 0x1df950
 void game_allegiance_restart_decay(short team_a, short team_b)
 {
@@ -396,9 +396,10 @@ PRIVATE __forceinline s_prop_datum *clump_next_node(s_iterator *iterator)
 	return node;
 }
 
-// Updates each clump's records of the other team's members (its props). Making or restoring an alliance
-// requests a voice line for each matching prop. Breaking or removing it makes those props hostile and
-// updates their target scores for actors tracking them.
+// Updates what each team knows about members of the other team when an alliance changes.
+// Nearby actors on one team form a clump and share records of known objects called props.
+// Making or restoring an alliance requests a voice line for each matching prop. Breaking or
+// removing it makes those props hostile and updates their target scores for actors tracking them.
 // @retail 0x1c9830
 void __stdcall ai_on_allegiance_changed(short team_a, short team_b, bool broken, bool removed)
 {

@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* Cluster partitions list the items in each cluster and the clusters each item touches.
+/* Cluster partitions list the items in each cluster and the clusters each item touches. The links from a cluster to
+   its items are in data_references, those from an item to its clusters in cluster_references.
    Objects and lights have separate partitions. */
 
 #include "cluster_marks_storage.h"
@@ -16,7 +17,7 @@ enum
 };
 
 // Removes an item from every cluster on its list and frees the links in both directions.
-// A cluster link with no item link survives removal, as in the original.
+// If a cluster lists the item but the item does not list that cluster, the cluster keeps its link, as in the original.
 // @retail 0x1cae40
 void cluster_partition_remove(s_cluster_partition *partition, long data_index, long *first_cluster_reference)
 {
@@ -31,7 +32,7 @@ void cluster_partition_remove(s_cluster_partition *partition, long data_index, l
 		long *link;
 		s_record_pool *data_references;
 
-		// The item link can be freed before searching the cluster list for its counterpart.
+		// Free the link from the item to the cluster, then look for the link from the cluster to the item.
 		record_pool_release(partition->cluster_references, reference_index);
 		link = &partition->cluster_first_data_references[cluster_index];
 		data_references = partition->data_references;

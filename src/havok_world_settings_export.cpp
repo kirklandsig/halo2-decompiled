@@ -4,6 +4,7 @@
 // The long fields used to copy floating-point settings preserve their bits without conversion.
 #include "havok_world_description_callbacks.h"
 
+// The settings for contacts and casts, as s_havok_collision_step_settings in havok_world_construction.cpp.
 struct s_havok_world_step_options
 {
 	char can_cache_separation;
@@ -11,19 +12,20 @@ struct s_havok_world_step_options
 	long contact_merge_distance;
 	long contact_slide_limit;
 	long weld_plane_tolerance;
-	long field_10;
+	long weld_alignment_limit;
 	char collision_step_flag;
 	char unknown15[3];
 	long linear_cast_tolerance;
 	long linear_cast_iteration_count;
 };
 
+// The fields of s_havok_collision_input_fields in havok_world.h. The margin is a float, copied as a word.
 struct s_havok_world_collision_input
 {
-	long field_0;
-	long field_4;
-	long collision_tolerance;
-	s_havok_world_step_options *detail;
+	long dispatcher;
+	long filter;
+	long contact_margin;
+	s_havok_world_step_options *step_settings;
 };
 
 // Export copies scalar floats as words except for the two penetration terms.
@@ -79,15 +81,15 @@ void c_havok_world_settings_reader::havok_world_get_description(s_havok_world_se
 	out->solver_error_scale = solver_error_scale;
 	out->solver_velocity_scale = solver_velocity_scale;
 	out->solver_iteration_count = solver_iteration_count;
-	out->contact_margin = collision_input->collision_tolerance;
-	out->contact_merge_distance = collision_input->detail->contact_merge_distance;
-	out->contact_slide_limit = collision_input->detail->contact_slide_limit;
-	out->weld_plane_tolerance = collision_input->detail->weld_plane_tolerance;
+	out->contact_margin = collision_input->contact_margin;
+	out->contact_merge_distance = collision_input->step_settings->contact_merge_distance;
+	out->contact_slide_limit = collision_input->step_settings->contact_slide_limit;
+	out->weld_plane_tolerance = collision_input->step_settings->weld_plane_tolerance;
 
-	out->can_cache_separation = collision_input->detail->can_cache_separation;
-	out->collision_step_flag = collision_input->detail->collision_step_flag;
-	out->cast_tolerance = collision_input->detail->linear_cast_tolerance;
-	out->cast_iteration_count = collision_input->detail->linear_cast_iteration_count;
+	out->can_cache_separation = collision_input->step_settings->can_cache_separation;
+	out->collision_step_flag = collision_input->step_settings->collision_step_flag;
+	out->cast_tolerance = collision_input->step_settings->linear_cast_tolerance;
+	out->cast_iteration_count = collision_input->step_settings->linear_cast_iteration_count;
 	out->uses_contact_threshold = uses_contact_threshold;
 	// Export the registration option at 0x23f, unset until threshold testing is first enabled.
 	// The current registration state is at 0x240.

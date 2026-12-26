@@ -1,5 +1,7 @@
 // @flags /O2 /GL- /GX
-// These routines set up the entity and notify listeners, constraints and actions before releasing its references.
+// The start and the end of a physics entity, and its registered name. The constructor and the destructor of
+// c_havok_physics_entity stand below the arrays that an entity is made of. The destructor notifies listeners,
+// constraints and actions before it releases the deactivator, the object that decides when the entity can sleep.
 #include "havok_shape_owner.h"
 #include "havok_motion_description.h"
 #include "havok_entity_registry.h"
@@ -9,11 +11,7 @@
 
 #define k_havok_inline_observer_count 1
 
-enum
-{
-	k_havok_destroy_free_storage_flag = 1
-};
-
+// The deactivator's virtual table starts with its deleting destructor.
 class c_havok_entity_owned_reference
 {
 public:
@@ -101,8 +99,9 @@ public:
 };
 #undef c_havok_physics_entity_view
 
-// The new entity starts outside any island. The description supplies the material kind and the number of
-// contact processing calls to skip between reports. Friction and restitution keep their defaults.
+// Sets up an entity from its description. It starts outside any simulation island.
+// The description supplies the material kind and the number of contact processing calls to skip between
+// reports. Friction and restitution keep their defaults.
 // @retail 0x30beb0
 c_havok_physics_entity::c_havok_physics_entity(s_havok_body_description const *description)
 	: c_havok_world_shape_owner(description)
@@ -116,6 +115,7 @@ c_havok_physics_entity::c_havok_physics_entity(s_havok_body_description const *d
 	island_index = NONE;
 }
 
+// Tells everything attached to the entity that it is being destroyed, then releases its deactivator.
 // Listeners receive the destruction event while the deactivator is still available.
 // A cached deactivator keeps one reference even after the entity releases its last one.
 // @retail 0x30bf50
@@ -141,6 +141,7 @@ c_havok_physics_entity::~c_havok_physics_entity()
 	}
 }
 
+// copy_name copies the entity's registered name to the buffer and returns its full length. set_name registers one.
 // Both methods use bit 15 of the entity's flags to track whether it has a name in the registry.
 // A null name removes the entry. A truncated copy has no terminator.
 unsigned int c_havok_physics_entity::copy_name(char *buffer, unsigned int size)

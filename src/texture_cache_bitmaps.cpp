@@ -704,7 +704,7 @@ void texture_cache_load_shared_data(void)
 	iterator.group_tag = _tag_code_bitmap;
 	while ((tag_index = cache_list_find_next(&iterator)) != NONE)
 	{
-		s_bitmap_tag *bitmap = g_tag_instances[tag_index & 0xffff].group;
+		s_bitmap_tag *bitmap = g_tag_instances[tag_index & 0xffff].bitmap;
 
 		for (short i = 0; i < bitmap->bitmap_count; i++)
 		{

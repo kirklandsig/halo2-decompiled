@@ -12,7 +12,8 @@ struct s_actor_object_observation;
 void __fastcall path_find_root_ground_point(long object_index, long *sector_out, s_location_view *location);
 
 /* Cache the ground contact until has_cached_location is cleared. Flyers use their vehicle or unit
-   position without a sector. Walkers in midair fall back to the actor position. */
+   position without a sector. On foot, an airborne biped or creature in walking mode
+   falls back to the actor position. */
 void __fastcall actor_update_path_location(long actor_index);
 
 /* Only a walking biped in midair must defer the update on foot. */
@@ -22,8 +23,10 @@ bool __fastcall actor_can_update_path_location(long actor_index);
    ground under the observed vehicle or the object itself. */
 void __fastcall path_get_target_location(long object_index, s_actor_object_observation *target);
 
-/* Follow a perceived or just-lost object. In midair keep a cached contact, but get a location
-   if none is cached. For other states, probe the remembered position only when uncached. */
+/* Update the cached path location of a perceived or just-lost object.
+   If its outermost parent (or the object itself) is an airborne biped or creature in
+   walking mode, keep the cached contact or get a location if none is cached. For other perception
+   states, probe the remembered position only when uncached. */
 void __stdcall prop_update_path_location(long prop_ref_index);
 
 #endif

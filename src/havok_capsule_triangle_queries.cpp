@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the contacts, the closest point and the overlap of a capsule and a
-// triangle, which has two sides and a radius of its own. The agent stores the triangle's measures.
+// Havok, the physics library, tests a capsule against both faces of a triangle with a radius of its own.
+// havok_capsule_triangle_find_contacts supplies up to three contacts for the update and up to two
+// candidates for the closest point and overlap tests. The pair's agent stores the triangle's measures.
 // The free functions compute them on each call. Each query marks its start and end when the timing
 // buffer has room.
 #include "havok_segment_closest_points.h"
@@ -19,21 +20,20 @@
 
 enum
 {
-	k_triangle_corner_count = 3,
-	k_triangle_edge_count = 3
-};
-
-enum
-{
 	_outside_edge_mode_closest = 0,
 	_outside_edge_mode_segments = 1
 };
+
+// The axis runs from fraction 0 to 1. The edge test allows 0.0001 beyond either end.
+#define k_capsule_axis_fraction_min (-0.0001f)
+#define k_capsule_axis_fraction_max 1.0001f
 
 #define k_inside_all_edges_mask 7
 #define k_below_plane_mask 8
 #define k_float_max 3.402823466e+38f
 #define k_degenerate_length_squared 1.4210854715202004e-14f
 
+// Each array fills one vector. XOR with the sign bits reverses all four components.
 static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
@@ -44,17 +44,18 @@ static const signed char g_havok_triangle_neighbor_table[5] = {2, 0, 1, 2, 0};
 inline __m128 havok_capsule_triangle_place_point(c_query_transform const *frame, __m128 const *point)
 {
 	__m128 local_point = *point;
-	__m128 z = _mm_add_ps(_mm_mul_ps(frame->axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), frame->position);
-	__m128 y = _mm_mul_ps(frame->axes[1], _mm_shuffle_ps(local_point, local_point, 0x55));
-	__m128 x = _mm_mul_ps(frame->axes[0], _mm_shuffle_ps(local_point, local_point, 0x00));
+	__m128 z = _mm_add_ps(_mm_mul_ps(frame->axes[2], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(2, 2, 2, 2))),
+		frame->position);
+	__m128 y = _mm_mul_ps(frame->axes[1], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(1, 1, 1, 1)));
+	__m128 x = _mm_mul_ps(frame->axes[0], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(0, 0, 0, 0)));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// where a body sits: two vectors, then its frame
+// A moving body supplies two positions. A placed query uses the same space for its bounds.
 struct s_havok_capsule_triangle_placement
 {
-	__m128 field_0;
-	__m128 field_10;
+	__m128 previous_position;
+	__m128 current_position;
 	c_query_transform frame;
 };
 
@@ -62,10 +63,10 @@ struct s_havok_capsule_triangle_placement
 struct s_havok_capsule_triangle_shape
 {
 	void const *table;
-	long field_4;
-	long field_8;
+	long reference_data; // size and flags followed by the reference count
+	long user_value;
 	float radius;
-	__m128 vertices[k_triangle_corner_count];
+	__m128 vertices[k_havok_triangle_corner_count];
 };
 
 // one side of a query: a shape, the key of the part concerned, where it sits, and the side it is a part of
@@ -81,7 +82,7 @@ struct s_havok_capsule_triangle_body
 class c_havok_capsule_triangle_overlap_collector
 {
 public:
-	virtual void slot_0() {}
+	virtual void unused_destructor_slot() {}
 	virtual void add_pair(void const *capsule_body, void const *triangle_body) {}
 };
 
@@ -91,25 +92,26 @@ struct s_havok_capsule_triangle_contact
 {
 	__m128 point;
 	__m128 normal;
-	void const *a;
-	void const *b;
+	void const *capsule_body;
+	void const *triangle_body;
 };
 
 // the cross product of two vectors' first three terms
 inline __m128 havok_capsule_triangle_cross(__m128 const &first, __m128 const &second)
 {
-	__m128 second_yzx = _mm_shuffle_ps(second, second, 0xc9);
-	__m128 first_zxy = _mm_shuffle_ps(first, first, 0xd2);
+	__m128 second_yzx = _mm_shuffle_ps(second, second, _MM_SHUFFLE(3, 0, 2, 1));
+	__m128 first_zxy = _mm_shuffle_ps(first, first, _MM_SHUFFLE(3, 1, 0, 2));
 	__m128 second_term = _mm_mul_ps(first_zxy, second_yzx);
-	__m128 second_zxy = _mm_shuffle_ps(second, second, 0xd2);
-	__m128 first_yzx = _mm_shuffle_ps(first, first, 0xc9);
+	__m128 second_zxy = _mm_shuffle_ps(second, second, _MM_SHUFFLE(3, 1, 0, 2));
+	__m128 first_yzx = _mm_shuffle_ps(first, first, _MM_SHUFFLE(3, 0, 2, 1));
 	return _mm_sub_ps(_mm_mul_ps(first_yzx, second_zxy), second_term);
 }
 
 // the sum of a vector's first three terms, in the first
 inline __m128 havok_capsule_triangle_sum_xyz(__m128 const &vector)
 {
-	return _mm_add_ss(_mm_shuffle_ps(vector, vector, 0xaa), _mm_add_ss(_mm_shuffle_ps(vector, vector, 0x55), vector));
+	return _mm_add_ss(_mm_shuffle_ps(vector, vector, _MM_SHUFFLE(2, 2, 2, 2)),
+		_mm_add_ss(_mm_shuffle_ps(vector, vector, _MM_SHUFFLE(1, 1, 1, 1)), vector));
 }
 
 // a vector of four copies of a float
@@ -169,8 +171,9 @@ struct s_havok_capsule_triangle_vector
 	}
 };
 
-// a contact found: its point, with the separation in the fourth term, its normal, and room for an id, which
-// is not set here
+// The segment search reads the same point and normal at the same stride through
+// s_havok_capsule_segment_contact. The fourth term of the point holds the separation.
+// The search leaves the ID unset.
 struct s_havok_capsule_triangle_candidate
 {
 	s_havok_capsule_triangle_vector point;
@@ -178,19 +181,18 @@ struct s_havok_capsule_triangle_candidate
 	unsigned short id;
 };
 
-struct s_havok_capsule_segment_contact;
-struct s_havok_capsule_segment_body;
-
-// Finds up to two contacts between capsule_body and triangle_body. Always supply three slots.
+// Finds up to two contacts, or up to three with edges_as_segments when both ends lie outside
+// the same edge. Every caller supplies three slots because the search sets all three separations.
 // Each point includes the triangle's radius.
 // The normal points out from the triangle and negative separation means overlap.
-// With edges_as_segments, there can be three contacts when both ends lie outside the same edge.
-__forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body, void const *triangle_body, void const *input, s_havok_triangle_measures const *measures, int edges_as_segments, s_havok_capsule_triangle_candidate *contacts)
+__forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body, void const *triangle_body,
+	void const *input, s_havok_triangle_measures const *measures, int edges_as_segments,
+	s_havok_capsule_triangle_candidate *contacts)
 {
 	s_havok_capsule_triangle_shape const *capsule = ((s_havok_capsule_triangle_body const *)capsule_body)->shape;
 	s_havok_capsule_triangle_shape const *triangle = ((s_havok_capsule_triangle_body const *)triangle_body)->shape;
 	__m128 ends[k_capsule_endpoint_count];
-	__m128 corners[k_triangle_corner_count];
+	__m128 corners[k_havok_triangle_corner_count];
 	__m128 direction;
 	// Transform both shapes into world space and build the triangle's edge and face planes.
 	{
@@ -208,7 +210,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 		__m128 const *corner = triangle->vertices;
 		c_query_transform const *frame = &((s_havok_capsule_triangle_body const *)triangle_body)->placement->frame;
 		__m128 *placed = corners;
-		for (int count = k_triangle_corner_count; count != 0; count--)
+		for (int count = k_havok_triangle_corner_count; count != 0; count--)
 		{
 			*placed = havok_capsule_triangle_place_point(frame, corner);
 			placed++;
@@ -224,6 +226,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 	heights[0] = _mm_sub_ps(ends[0], corners[0]);
 	heights[1] = _mm_sub_ps(ends[1], corners[0]);
 	{
+		// The four plane columns fit the three axes and translation of a transform.
 		c_query_transform const *frame = (c_query_transform const *)&planes;
 		__m128 *height = heights;
 		for (int count = k_capsule_endpoint_count; count != 0; count--)
@@ -297,7 +300,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 			__m128 change = _mm_sub_ps(heights[1], heights[0]);
 			float const rise_squared = change.m128_f32[3] * change.m128_f32[3];
 			float const height = heights[0].m128_f32[3];
-			for (int edge = 0; edge < k_triangle_edge_count; edge++)
+			for (int edge = 0; edge < k_havok_triangle_edge_count; edge++)
 			{
 				float scale = change.m128_f32[3];
 				float slope = change.m128_f32[edge];
@@ -310,7 +313,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 				if (distance_squared < (contact->point(3) + radius) * (contact->point(3) + radius))
 				{
 					float const at = -((slope * heights[0].m128_f32[edge]) + change.m128_f32[3] * height) * inverse;
-					if (at > -0.0001f && at < 1.0001f)
+					if (at > k_capsule_axis_fraction_min && at < k_capsule_axis_fraction_max)
 					{
 						__m128 plane;
 						havok_capsule_triangle_set_vector(plane,
@@ -344,7 +347,8 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 
 	// Normally each end gives a face contact or a search along the capsule axis for the nearest eligible
 	// edge. If both ends lie outside the same edge, the update tests each such edge as a rounded segment.
-	// Closest point and overlap queries keep one result among edges with at least one end outside.
+	// In that case the closest point and overlap queries make one search for both ends.
+	// The search keeps one result among edges with at least one end outside.
 	{
 		direction = _mm_sub_ps(ends[1], ends[0]);
 		int end = 0;
@@ -359,11 +363,12 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 				contacts[0].point(3) = tolerance;
 				contacts[1].point(3) = tolerance;
 				contacts[2].point(3) = tolerance;
-				__m128 segment[2];
-				vector_constructor_iterator(segment, sizeof(__m128), 2, havok_noop_constructor);
+				__m128 segment[k_capsule_endpoint_count];
+				// The original runs the empty constructor for each endpoint before filling it.
+				vector_constructor_iterator(segment, sizeof(__m128), k_capsule_endpoint_count, havok_noop_constructor);
 				int mask = signs[0] | signs[1];
 				int bit = 1;
-				for (int edge = 0; edge < k_triangle_edge_count; bit <<= 1, edge++)
+				for (int edge = 0; edge < k_havok_triangle_edge_count; bit <<= 1, edge++)
 				{
 					if (mask & bit)
 					{
@@ -405,7 +410,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 			{
 			edges:
 				int bit = 1;
-				for (int edge = 0; edge < k_triangle_edge_count; bit <<= 1, edge++)
+				for (int edge = 0; edge < k_havok_triangle_edge_count; bit <<= 1, edge++)
 				{
 					if (!outside.value)
 					{
@@ -428,7 +433,7 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 						continue;
 					}
 					// Skip contacts clamped to the other capsule endpoint when each end is handled separately.
-					if (clamped & (1 << end))
+					if (clamped & (k_first_segment_end_flag << end))
 					{
 						if (!outside.value)
 						{
@@ -508,7 +513,7 @@ struct s_havok_capsule_triangle_results
 class c_havok_capsule_triangle_contact_owner
 {
 public:
-	virtual void slot_0() {}
+	virtual void unused_destructor_slot() {}
 	virtual unsigned short add_contact(void const *capsule_body, void const *triangle_body, void const *input, s_havok_capsule_segment_contact *contact) { return 0; }
 	virtual void release_id(unsigned short id) {}
 };
@@ -517,7 +522,7 @@ public:
 // for none), and the triangle's measures.
 struct s_havok_capsule_triangle_agent_layout
 {
-	char unknown0[8];
+	char reference_header[8]; // virtual table pointer, size and flags, reference count
 	c_havok_capsule_triangle_contact_owner *owner;
 	unsigned short ids[k_capsule_triangle_contact_count];
 	s_havok_triangle_measures measures;
@@ -563,7 +568,7 @@ void c_havok_capsule_triangle_update::havok_capsule_triangle_agent_update(void c
 class c_havok_capsule_triangle_collector
 {
 public:
-	virtual void slot_0() {}
+	virtual void unused_destructor_slot() {}
 	virtual void add_contact(s_havok_capsule_triangle_contact const *contact) {}
 };
 
@@ -591,7 +596,7 @@ __forceinline bool havok_capsule_triangle_get_closest(void const *capsule_body, 
 	return false;
 }
 
-// The turn through a double is written this way to match the original's code.
+// Tests for negative separation. The turn through a double is written this way to match the original's code.
 inline bool havok_capsule_triangle_is_below_zero(float value)
 {
 	double const wide = value;
@@ -614,8 +619,8 @@ void c_havok_capsule_triangle_distance::havok_capsule_triangle_agent_closest(voi
 {
 	havok_timer_try_append("TtCapsuleTriangle");
 	s_havok_capsule_triangle_contact contact;
-	contact.a = capsule_body;
-	contact.b = triangle_body;
+	contact.capsule_body = capsule_body;
+	contact.triangle_body = triangle_body;
 	if (havok_capsule_triangle_get_closest(capsule_body, triangle_body, input,
 		&((s_havok_capsule_triangle_agent_layout const *)this)->measures, &contact))
 	{
@@ -624,7 +629,8 @@ void c_havok_capsule_triangle_distance::havok_capsule_triangle_agent_closest(voi
 	havok_timer_try_append("Et");
 }
 
-// The same without an agent: the triangle's measures are worked out here.
+// Reports the closer contact if its separation is below tolerance.
+// Without an agent, this query computes the triangle's measures on each call.
 // @retail 0x2f5960
 void __cdecl havok_capsule_triangle_closest_points(void const *capsule_body, void const *triangle_body, void const *input, void *collector)
 {
@@ -632,8 +638,8 @@ void __cdecl havok_capsule_triangle_closest_points(void const *capsule_body, voi
 	s_havok_triangle_measures measures;
 	havok_triangle_get_normalization_factors(((s_havok_capsule_triangle_body const *)triangle_body)->shape->vertices, &measures);
 	s_havok_capsule_triangle_contact contact;
-	contact.a = capsule_body;
-	contact.b = triangle_body;
+	contact.capsule_body = capsule_body;
+	contact.triangle_body = triangle_body;
 	if (havok_capsule_triangle_get_closest(capsule_body, triangle_body, input,
 		(s_havok_triangle_measures const *)&measures, &contact))
 	{
@@ -662,7 +668,8 @@ void c_havok_capsule_triangle_overlap::havok_capsule_triangle_agent_penetrations
 	havok_timer_try_append("Et");
 }
 
-// The same without an agent: the triangle's measures are worked out here.
+// Reports the pair if either contact has negative separation.
+// Without an agent, this query computes the triangle's measures on each call.
 // @retail 0x2f6db0
 void __cdecl havok_capsule_triangle_penetrations(void const *capsule_body, void const *triangle_body, void const *input, void *collector)
 {

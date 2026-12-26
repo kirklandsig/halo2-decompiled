@@ -1278,11 +1278,11 @@ static inline bool game_engine_carrier_barred_from_vehicles()
 
 	if (mode == _match_engine_capture_the_flag || mode == _match_engine_assault)
 	{
-		result = !g_current_game->flags22c_bits.bit4;
+		result = !g_current_game->flag_and_bomb_rules.carrier_can_use_vehicles;
 	}
 	else if (mode == _match_engine_oddball)
 	{
-		result = !g_current_game->flags22c_bits.bit0;
+		result = !g_current_game->oddball_rules.carrier_can_use_vehicles;
 	}
 	return result;
 }
@@ -1355,11 +1355,11 @@ bool game_engine_player_has_motion_sensor(long player_index)
 	{
 		if (g_current_game->engine_index == _match_engine_juggernaut && juggernaut_is((short)player_index))
 		{
-			result = g_current_game->flags22c_bits.bit0;
+			result = g_current_game->juggernaut_rules.motion_sensor;
 		}
 		else
 		{
-			result = g_current_game->variant_flags.bit1;
+			result = g_current_game->variant_flags.motion_sensor_enabled;
 		}
 	}
 	return result;
@@ -2546,7 +2546,7 @@ static __forceinline bool score_teams_enabled()
 
 	if (game_engine_get())
 	{
-		result = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
+		result = TEST_FIELD_BIT(g_current_game->variant_flags.teams_enabled);
 	}
 	return result;
 }
@@ -4386,8 +4386,8 @@ enum
 	_damage_special_death = 1,
 	_damage_collision = 2,
 	_damage_melee_3 = 3,
-	_damage_medal_pair_first = 0xd,
-	_damage_medal_pair_second = 0xe,
+	_damage_sniper_medal_first = 0xd,
+	_damage_sniper_medal_second = 0xe,
 	_damage_melee_14 = 0x14,
 	_damage_sticky = 0x16,
 	_damage_melee_17 = 0x17,
@@ -4561,7 +4561,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 				kill_award = _kill_award_stuck;
 			}
 			else
-				subtype = damage_type == _damage_medal_pair_first || damage_type == _damage_medal_pair_second ? _match_event_damage_pair : _match_event_kill;
+				subtype = damage_type == _damage_sniper_medal_first || damage_type == _damage_sniper_medal_second ? _match_event_damage_pair : _match_event_kill;
 			if (damage_modifier == _modifier_headshot)
 				kill_award = _kill_award_headshot;
 		}
@@ -4614,8 +4614,8 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 			game_results_add_medal(attacker_slot, _medal_streak_25, 1);
 
 		// A kill can also earn medals for the way the attacker struck.
-		if (damage_type == _damage_medal_pair_first || damage_type == _damage_medal_pair_second)
-			game_results_add_medal(attacker_slot, _medal_damage_pair, 1);
+		if (damage_type == _damage_sniper_medal_first || damage_type == _damage_sniper_medal_second)
+			game_results_add_medal(attacker_slot, _medal_sniper_kill, 1);
 		if (damage_type == _damage_collision || damage_modifier == _modifier_collision)
 			game_results_add_medal(attacker_slot, _medal_collision, 1);
 		if (damage_type == _damage_sticky && damage_modifier == _modifier_stealth_or_stuck)

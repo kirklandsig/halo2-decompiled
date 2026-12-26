@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // Lets scripts spawn, kill, move, order and query squads and actors, change teams and put actors into vehicles.
-// An AI index selects a squad, a squad group, an actor or a starting location. Scripts can also queue command
-// scripts, which direct the current actor's movement, targeting and animation.
+// An AI index selects a squad, a squad group, an actor or a starting location. Start with ai_actor_iterator_new
+// and ai_squad_iterator_new to see which actors or squads each selection yields.
+// Scripts can also queue command scripts, which direct the current actor's movement, targeting and animation.
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -123,7 +124,8 @@ inline s_object_common_datum *ai_script_object_get(long object_index)
 }
 
 // Returns the actor named by an AI index, or NONE. A starting location selects the first squad member
-// with the same starting location name. An actor reference supplies the pool index and gets its salt from the pool.
+// with the same starting location name. An actor reference supplies the pool index and gets the current
+// generation number (salt) from the pool.
 // @retail 0x272b70
 long ai_index_resolve_actor(long ai_index)
 {
@@ -496,8 +498,9 @@ void ai_set_target_priority_bonus(long list_index, bool give_bonus)
 	}
 }
 
-// Allows or prevents cleanup of selected actors. Only awake actors get a visibility check.
-// Only enabling cleanup flags their clumps for review.
+// Allows or prevents cleanup of selected actors. Actors in a clump share a list of targets.
+// Only enabling cleanup marks their clumps for review. Once player contact has lapsed,
+// clump_cull_marked_actors checks only awake actors for nearby players or players who can see them.
 // @retail 0x2738a0
 void ai_set_cleanup_eligibility(long ai_index, bool allow_cleanup)
 {
@@ -863,6 +866,8 @@ short ai_get_combatant_count(long ai_index)
 	return combatant_count;
 }
 
+// Reset the unit's controls or the swarm's orientations before the next activation.
+// The squad lookup returns s_actor_datum. The activity mode is in s_actor_view.
 inline void actor_reset_movement_controls(long actor_index)
 {
 	s_actor_view *actor = (s_actor_view *)actor_datum_get(actor_index);
@@ -873,7 +878,8 @@ inline void actor_reset_movement_controls(long actor_index)
 	actor->needs_reactivation = true;
 }
 
-// Only restart an inactive actor. An active actor keeps its current level of activity.
+// Stops or restarts an actor's thinking. Stopping also resets its movement controls.
+// Restarting raises an inactive actor to intermediate activity. An active actor keeps its current level.
 inline void actor_set_braindead(long actor_index, bool stop_thinking)
 {
 	s_actor_view *actor = (s_actor_view *)actor_datum_get(actor_index);
@@ -1177,8 +1183,8 @@ struct s_vehicle_load_candidate
 };
 CHECK_SIZE(s_vehicle_load_candidate, 0xc);
 
-// The loader sets individual bits of s_vehicle_entry_slot. Unlike s_cs_slot_4c in command_scripts.cpp,
-// it skips the range check during the approach.
+// The loader sets individual bits of s_vehicle_entry_slot. Unlike s_cs_vehicle_entry_slot in
+// command_scripts.cpp, it skips the range check during the approach.
 struct s_vehicle_enter_slot
 {
 	short type;
@@ -1544,6 +1550,7 @@ long ai_find_current_transport(long ai_index)
 	return vehicle_index;
 }
 
+// Enable or disable aggressive pursuit for each selected actor.
 // @retail 0x275b20
 void ai_set_aggressive_pursuit(long ai_index, bool enable)
 {
@@ -1918,21 +1925,6 @@ bool ai_request_cover_pose(long ai_index)
 	return result;
 }
 
-// The flock definition begins with the structure BSP it belongs to.
-struct s_scenario_flock_bsp
-{
-	short bsp_index;
-	byte unknown02[0x84 - 2];
-};
-
-CHECK_SIZE(s_scenario_flock_bsp, 0x84);
-
-struct s_scenario_flock_table
-{
-	byte unknown000[0x354];
-	s_scenario_flock_bsp *flocks;
-};
-
 /* Creates the flock with the given name if it belongs to the loaded level section. */
 // @retail 0x2763f0
 bool flock_create_by_name(long name)
@@ -1940,8 +1932,9 @@ bool flock_create_by_name(long name)
 	// The fallback value false stays on the stack during the flock lookup to match the original's code.
 	volatile bool result = false;
 	short definition_index = flock_definition_find(name);
+	// The flock view names the block at unknown350 in s_loaded_scenario.
 	if (definition_index != NONE &&
-		((s_scenario_flock_table *)g_scenario)->flocks[definition_index].bsp_index == g_scenario_loaded_structure)
+		((s_scenario_flocks_view *)g_scenario)->flocks[definition_index].bsp_index == g_scenario_loaded_structure)
 	{
 		return flock_create_from_definition(definition_index);
 	}
@@ -2083,23 +2076,7 @@ struct s_ai_script_joint
 	byte unknown0a[0x8c - 0xa];
 };
 
-// Each scene role is identified by its name.
-struct s_ai_script_scene_role
-{
-	long name;
-	byte unknown04[0x10 - 0x4];
-};
-
-struct s_ai_script_scene
-{
-	byte unknown00[0x10];
-	long role_count;
-	s_ai_script_scene_role *roles;
-};
-
 CHECK_SIZE(s_ai_script_joint, 0x8c);
-CHECK_SIZE(s_ai_script_scene_role, 0x10);
-CHECK_SIZE(s_ai_script_scene, 0x18);
 
 // Tries to hand the current command script to the first selected actor unless it is the current actor.
 // The transfer mode replaces the queue or puts the script at the front or back.
@@ -2141,7 +2118,7 @@ void joint_command_script_select_role(long role_name)
 
 				if (joint->scene_index >= 0 && joint->scene_index < scenario->ai_scene_count)
 				{
-					s_ai_script_scene *scene = &((s_ai_script_scene *)scenario->ai_scenes)[joint->scene_index];
+					s_ai_scene *scene = &scenario->ai_scenes[joint->scene_index];
 					short participant_index = NONE;
 
 					if (role_name != NONE)
@@ -2376,6 +2353,7 @@ void command_script_teleport_actor(long point_reference, long facing_point_refer
 			else
 			{
 				pose.forward.k = 0.0f;
+				// Ground units turn in the horizontal plane. Normalize only the first two components.
 				if (normalize2d((point2f *)&pose.forward) == 0.0f)
 				{
 					object_get_facing_vector(unit_index, &pose.forward);
@@ -2655,7 +2633,8 @@ PRIVATE __forceinline long vehicle_resolve_controlling_parent(long object_index)
 	return result;
 }
 
-// Give the best available seat to the nearest eligible actor on foot.
+// Assigns seats in the selected squads' vehicles and returns the number of successful entry orders.
+// Each round picks the best remaining seat and offers it to the nearest eligible actor on foot.
 // Gunners and passengers need a driver seat that is occupied, blocked or reserved.
 // @retail 0x274470
 short __stdcall ai_board_squad_vehicles(long ai_index)

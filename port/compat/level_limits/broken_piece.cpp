@@ -68,7 +68,7 @@ static void port_test(void)
 	piece.bsp.surfaces = surfaces;
 	level.instance_definitions = &piece;
 	level.instances = pieces;
-	*(void **)&level.entries = memory_before_a_wall(256);
+	*(void **)&level.collision_materials = memory_before_a_wall(256);
 	g_loaded_level_section = &level;
 	g_tag_instances = tags;
 	g_random_seeds = &seeds;

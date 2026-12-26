@@ -27,7 +27,8 @@ void __cdecl havok_tree_query_penetrations_swapped(void const *tree_body, void c
 	havok_tree_query_penetrations(other_body, tree_body, input, &swapped);
 }
 
-// The collector moves the point to the opposite surface and turns the normal towards the tree.
+// Finds closest points between the tree's children and the other body with the cached child agents.
+// The collector moves each point to the other body's surface and turns the normal towards the tree.
 // @retail 0x2eb230
 void c_havok_reversed_bounded_agent::get_closest_points(
 	void const *tree_body, void const *other_body, void const *input, void *collector)

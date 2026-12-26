@@ -136,7 +136,7 @@ public:
 	/* Notifies listeners even for an absent body. A box removes the first match and a placed
 	   shape removes the last. The last entry fills the gap. */
 	virtual void remove_body(void *entry) = 0;
-	virtual void slot_9();
+	virtual void empty_overlap_callback();
 	/* The world passes a bounds record, which begins with the two corners. */
 	void get_bounds(s_havok_query_volume_bounds *out) { get_bounds(&out->minimum); }
 #endif

@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // The physics world merges new overlaps into a list sorted by both object IDs. Each new pair can
 // wake an island, queue an island merge and acquire a collision agent.
+// All of it happens in havok_island_add_pair at the end of this file. It reads the old list at cursor and
+// writes the merged list at out. The records above it show just the fields that it needs.
 
 #include "havok_components.h"
 #include "havok_simulation_island.h"
@@ -17,6 +19,7 @@ enum
 
 #define k_island_merger_offset 0x1c
 
+// The start of a shape's virtual table. The merge asks only for the shape's type (e_havok_shape_type).
 class c_havok_pair_dispatch_shape
 {
 public:
@@ -28,6 +31,7 @@ public:
 	virtual long type() { return 0; }
 };
 
+// The start of a motion's virtual table. The merge asks only for the kind of motion (e_havok_motion_kind).
 class c_havok_pair_motion_type
 {
 public:
@@ -57,7 +61,7 @@ struct s_havok_overlap_pair_entity
 	bool fixed;
 	char unknown41[0x44 - 0x41];
 	s_havok_overlap_island_state *island;
-	signed char type;
+	signed char response_type; // Collision response type. It selects the contact manager factory.
 };
 
 struct s_havok_overlap_shape_link
@@ -69,7 +73,7 @@ struct s_havok_overlap_shape_link
 // The pair list points to the sort key inside each collidable object.
 struct s_havok_overlap_sort_key
 {
-	long field_0;
+	long sweep_box_index;
 	unsigned long id;
 	char unknown8[0x10 - 8];
 };
@@ -79,6 +83,7 @@ struct s_havok_overlap_collidable : s_havok_overlap_shape_link, s_havok_overlap_
 	s_havok_overlap_pair_entity *entity;
 };
 
+// The start of a contact manager's virtual table, as in c_havok_simple_contact_manager.
 class c_havok_pair_contact_manager
 {
 public:
@@ -86,13 +91,13 @@ public:
 	virtual void slot_1() {}
 	virtual void slot_2() {}
 	virtual void slot_3() {}
-	virtual void release() {}
+	virtual void cleanup() {}
 };
 
 class c_havok_pair_manager_factory
 {
 public:
-	virtual void slot_0() {}
+	virtual void destroy(unsigned int flags) {}
 	virtual c_havok_pair_contact_manager *create(s_havok_overlap_collidable *first, s_havok_overlap_collidable *second, void *dispatcher) { return 0; }
 };
 
@@ -121,7 +126,7 @@ struct s_havok_pair_collision_input
 class c_havok_overlap_pair_filter
 {
 public:
-	virtual void slot_0() {}
+	virtual void destroy(unsigned int flags) {}
 	virtual hkBool allows_contact_time_search(s_havok_overlap_collidable *first, s_havok_overlap_collidable *second) { return hkBool(); }
 };
 
@@ -174,8 +179,9 @@ inline t_havok_agent_constructor havok_dispatcher_get_agent_constructor(s_havok_
 	return tables->handlers[first][second];
 }
 
-// Merge into a temporary array in order of the two IDs. Leave a matching record at the cursor
-// so a later callback or the caller's final copy preserves its agent.
+// Merges one new pair into the temporary array, which stays in order of the first ID and then the second.
+// The callers supply the pairs of a sweep in that order too, so the cursor only moves forward.
+// A matching record stays at the cursor so a later callback or the caller's final copy preserves its agent.
 // @retail 0x316dd0
 void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair const *pair)
 {
@@ -224,7 +230,7 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 	}
 
 	// Create the contact manager and collision agent for the pair from the dispatch tables.
-	c_havok_pair_contact_manager *contact_manager = collision_input->tables->creators[first->type][second->type]->create(
+	c_havok_pair_contact_manager *contact_manager = collision_input->tables->creators[first->response_type][second->response_type]->create(
 		first_collidable, second_collidable, collision_input);
 	s_havok_pair_collision_input *dispatch = collision_input;
 	s_havok_pair_dispatch_tables *tables = dispatch->tables;
@@ -253,8 +259,8 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 	else
 	{
 		record->agent = 0;
-		// Release the manager if no agent takes ownership of it.
-		contact_manager->release();
+		// The manager cleans itself up if no agent takes ownership of it.
+		contact_manager->cleanup();
 	}
 	out++;
 }

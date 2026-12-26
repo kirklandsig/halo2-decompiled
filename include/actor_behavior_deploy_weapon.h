@@ -10,8 +10,8 @@ struct s_slot_handler_2;
 
 extern s_slot_handler_2 g_actor_behavior_deploy_weapon;
 
-/* The high 16 bits of reference select a scenario point set and the low 16 select a point in it.
-   Saves that point for deployment. NONE or an invalid reference leaves the request unchanged. */
+/* Saves a script point reference for weapon deployment. NONE or an invalid reference leaves the request
+   unchanged. The high 16 bits select a scenario point set and the low 16 select a point in it. */
 void __fastcall actor_deployment_set_script_point(s_deploy_weapon_slot_state *state, long reference);
 
 /* Clears the index at slot offset 0x10 to NONE if it matches index. Depending on the behavior this can

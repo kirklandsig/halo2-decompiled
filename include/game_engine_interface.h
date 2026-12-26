@@ -9,7 +9,6 @@
 #include "base_definitions.h"
 
 struct s_engine_settings;
-struct s_engine_settings;
 struct s_player_update;
 struct s_replicated_player_state;
 
@@ -40,7 +39,8 @@ public:
 	virtual void on_player_returned(long player_index) {}
 	virtual void on_player_index_changed(long old_player_index, long new_player_index) {}
 	virtual void on_player_team_changed(long player_index) {}
-	virtual void v33() {}
+	/* Slot 11 corresponds to p11 in c_game_engine. Its purpose is unknown. */
+	virtual void callback_11() {}
 
 	/* Called after the round becomes active and the host has tried to create the match entities. */
 	virtual void on_game_started() {}
@@ -87,14 +87,17 @@ public:
 	virtual long get_simulation_entity_type() { return _simulation_entity_slayer_globals; }
 	virtual void on_authority_transfer() {}
 
-	/* For each kind of state, initialize a baseline, collect requested changes and apply them on a client.
-	   Sizes are in bytes. build_shared_settings adds bits to changed. The mode and player builds
+	/* Each group initializes a baseline, collects requested changes and applies them on a client.
+	   The groups cover shared settings, the whole game mode and one player. Sizes are in bytes.
+	   initialize_mode_state receives the full mode update through s_stats *. Each mode treats
+	   its first bytes as s_engine_settings. initialize_player_state receives an s_player_update
+	   through real *. build_shared_settings adds bits to *changed. The mode and player builds
 	   replace the requested mask in *flags or *mask with the fields written. */
 	virtual void initialize_shared_settings(s_engine_settings *settings) {}
 	virtual void build_shared_settings(byte mask, dword *changed, s_engine_settings *settings) {}
 	virtual byte apply_shared_settings(byte mask, s_engine_settings *settings) { return 0; }
 
-	virtual void initialize_mode_state(long state_size, s_stats *stats) {}
+	virtual void initialize_mode_state(long state_size, s_game_type_state_prefix *state) {}
 	virtual void build_mode_update(dword *flags, long state_size, long update) {}
 	virtual bool apply_mode_update(dword flags, long state_size, long update) { return false; }
 

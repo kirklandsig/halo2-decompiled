@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* How the AI gives an actor control of a unit or swarm, assigns its squad and team and checks its weapons.
-   Also how an actor gives up control and forgets props, objects and places that are gone.
+   Actors in a group (clump) share records of known objects (props).
+   These functions also detach actors and clear references to props, objects and places that are gone.
    Start at actor_initialize_unit_controller and actor_create_with_swarm_support, at the end. */
 
 #include "object_kinds.h"
@@ -22,6 +23,7 @@
 #include "ai_actor_traversal.h"
 #include "ai_clumps.h"
 #include <string.h>
+#include <limits.h>
 
 #include "actor_unit_management.h"
 #include "actor_movement.h"
@@ -59,6 +61,7 @@ enum
 
 #define k_squad_identifier_mask 0xffff0000
 
+/* Read the melee bit as a byte. s_weapon_definition groups it with the other flags in a dword. */
 struct s_ai_weapon_definition
 {
 	byte unknown000[0x12f];
@@ -101,7 +104,8 @@ long actor_unit_offhand_weapon(long actor_index)
 	return result;
 }
 
-// Checks whether the actor has a weapon it can fire. A melee weapon or a restriction on the unit prevents firing.
+// Checks whether the actor can fire its active weapon. Melee weapons never qualify.
+// Only the actor's own unit can impose a firing restriction, even when a gunner uses another unit's weapon.
 // @retail 0x1e2030
 bool actor_can_fire(long actor_index)
 {
@@ -111,7 +115,8 @@ bool actor_can_fire(long actor_index)
 
 	if (weapon_index != NONE)
 	{
-		s_ai_weapon_definition *definition = (s_ai_weapon_definition *)g_tag_instances[ai_object_get(weapon_index)->definition_index & 0xffff].bytes;
+		s_ai_weapon_definition *definition = (s_ai_weapon_definition *)g_tag_instances[
+			ai_object_get(weapon_index)->definition_index & k_tag_index_mask].bytes;
 		result = !TEST_FIELD_BIT(definition->is_melee_weapon);
 		if (result && actor->unit_index != NONE && (ai_object_get(actor->unit_index)->ai_combat_flags & k_combat_restriction_no_firing))
 			result = false;
@@ -239,7 +244,7 @@ void actor_sample_object_motion(long object_index, s_actor_perception_origin *sa
 long actor_choose_character_variant(long tag_index)
 {
 	long result = 0;
-	s_character_definition *definition = (s_character_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_character_definition *definition = (s_character_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	if (definition->variant_count == 1)
 	{
 		result = definition->variants[0].model_variant_override;
@@ -265,7 +270,7 @@ long actor_choose_character_variant(long tag_index)
 
 		// The least common eligible variants enter the draw.
 		short choice_count = 0;
-		short minimum = 32767;
+		short minimum = SHRT_MAX;
 		for (short i = 0; i < definition->variant_count; i++)
 		{
 			s_actor_variant_entry *entry = &definition->variants[i];
@@ -288,9 +293,9 @@ long actor_choose_character_variant(long tag_index)
 		{
 			// Even a single surviving choice advances the seed when the tag lists several variants.
 			// The separate seed update keeps the draw in the original order.
-			dword seed = g_random_seeds->deterministic_seed * 0x19660d + 0x3c6ef35f;
+			dword seed = g_random_seeds->deterministic_seed * k_random_multiplier + k_random_increment;
 			g_random_seeds->deterministic_seed = seed;
-			short choice = (short)(((seed >> 16) * choice_count) >> 16);
+			short choice = (short)(((seed >> k_random_result_shift) * choice_count) >> k_random_result_shift);
 			result = definition->variants[tied_entry_indices[choice]].model_variant_override;
 		}
 	}
@@ -414,7 +419,7 @@ void actor_on_prop_removed(long actor_index, long prop_ref_index)
 	}
 }
 
-/* Keeps the loaded BSP but clears the leaf and cluster. */
+/* Keeps the loaded section of the level (BSP) but clears the leaf and cluster within it. */
 PRIVATE inline void location_make_empty(s_location *location)
 {
 	location->leaf_index = NONE;
@@ -470,9 +475,8 @@ void actor_clear_bsp_locations(long actor_index)
 	}
 }
 
-// Releases firing positions and moves the actor to another squad, or to the unassigned list for a squad_index
-// of -1. An actor that cannot
-// be active now also goes to that list; intended_squad_index keeps the squad it is to join later.
+// Releases firing positions and moves the actor to another squad, or to the unassigned list for NONE.
+// An actor that cannot activate yet waits on that list with its squad in intended_squad_index.
 // @retail 0x1e3400
 void actor_reassign_squad_membership(long actor_index, short squad_index)
 {
@@ -567,7 +571,8 @@ void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty)
 		{
 			s_actor_view *owner = actor_get(actor_index);
 			s_joint_invitation *memory = &owner->joint_invitations[memory_index];
-			joint_state *joint = (joint_state *)(g_joint_states->data + (memory->joint_index & 0xffff) * (long)sizeof(joint_state));
+			joint_state *joint = (joint_state *)(g_joint_states->data +
+				(memory->joint_index & k_record_pool_index_mask) * (long)sizeof(joint_state));
 			joint->participants[memory->participant_index].actor_index = NONE;
 			joint->participants[memory->participant_index].status = _participant_withdrawn;
 			owner->joint_invitations[memory_index].type = NONE;
@@ -674,9 +679,11 @@ void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty)
 /* The behavior_class selects a default team when neither squad nor unit supplies one. */
 extern short const g_actor_default_team_table[k_character_default_team_count];
 
-// Creates a unit controller and returns its actor index. It frees the unit's previous actor even if placement fails.
-// The squad's team takes precedence over the
-// unit's team, then the class default. start_inactive suppresses behavior ticks until activity resumes.
+// Creates a unit controller and returns its actor index, or NONE on failure.
+// If creation fails, the unit keeps its controller. Taking control frees the old actor before
+// placement, so failed placement leaves the unit without a controller.
+// The squad's team takes precedence over the unit's team, then the class default.
+// start_inactive suppresses behavior ticks until activity resumes.
 // @retail 0x1e0160
 long __stdcall actor_initialize_unit_controller(long character_index, long squad_index, long unit_index, bool start_inactive)
 {
@@ -687,7 +694,8 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 	bool const *inactive_reference = &start_inactive;
 	s_squad_datum *squad = NULL;
 	if (squad_index != NONE)
-		squad = (s_squad_datum *)(g_squads->data + (squad_index & 0xffff) * (long)sizeof(s_squad_datum));
+		squad = (s_squad_datum *)(g_squads->data +
+			(squad_index & k_record_pool_index_mask) * (long)sizeof(s_squad_datum));
 	if (*unit_reference != NONE && character_index != NONE)
 	{
 		actor_index = actor_create(character_index);
@@ -701,7 +709,8 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 			{
 				// A bare slot gets its identifier from the squad.
 				if (!(squad_index & k_squad_identifier_mask))
-					resolved_squad = (squad->identifier << 16) | (squad_index & 0xffff);
+					resolved_squad = (squad->identifier << k_record_pool_salt_shift) |
+						(squad_index & k_record_pool_index_mask);
 				squad_add_actor(actor_index, (short)resolved_squad, false);
 			}
 			s_unit_record *unit = (s_unit_record *)ai_object_get(*unit_reference);
@@ -711,7 +720,7 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 			if (resolved_squad != NONE)
 			{
 				s_squad_placement_definition *entry = (s_squad_placement_definition *)(g_scenario->squad_data +
-					(resolved_squad & 0xffff) * (long)sizeof(s_squad_placement_definition));
+					(resolved_squad & k_record_pool_index_mask) * (long)sizeof(s_squad_placement_definition));
 				if (entry)
 					entry_team = entry->team;
 			}
@@ -754,7 +763,8 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 	bool const *inactive_reference = &start_inactive;
 	s_squad_datum *squad = NULL;
 	if (squad_index != NONE)
-		squad = (s_squad_datum *)(g_squads->data + (squad_index & 0xffff) * (long)sizeof(s_squad_datum));
+		squad = (s_squad_datum *)(g_squads->data +
+			(squad_index & k_record_pool_index_mask) * (long)sizeof(s_squad_datum));
 	if ((*unit_reference != NONE || *swarm_reference != NONE) && character_index != NONE)
 	{
 		actor_index = actor_create(character_index);
@@ -771,7 +781,8 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 			{
 				// A bare slot gets its identifier from the squad.
 				if (!(squad_index & k_squad_identifier_mask))
-					squad_index = (squad->identifier << 16) | (squad_index & 0xffff);
+					squad_index = (squad->identifier << k_record_pool_salt_shift) |
+						(squad_index & k_record_pool_index_mask);
 				squad_add_actor(actor_index, (short)squad_index, false);
 			}
 			s_unit_record *unit = *unit_reference != NONE ? (s_unit_record *)ai_object_get(*unit_reference) : NULL;
@@ -781,7 +792,7 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 			if (squad_index != NONE)
 			{
 				s_squad_placement_definition *entry = (s_squad_placement_definition *)(g_scenario->squad_data +
-					((squad_index & 0xffff)) * (long)sizeof(s_squad_placement_definition));
+					((squad_index & k_record_pool_index_mask)) * (long)sizeof(s_squad_placement_definition));
 				if (entry)
 					entry_team = entry->team;
 			}

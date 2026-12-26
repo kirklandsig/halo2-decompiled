@@ -1,12 +1,15 @@
 // @flags /O2 /Ob1 /Gr
+// Looks up the main rigid body of an object's physics component, the one that supplies the object's pose.
 
 #include "base_definitions.h"
 #include "havok_component_main_body.h"
 #include "havok_components.h"
 
+// Declared noinline here and defined inline below to match the original's code.
 __declspec(noinline) short havok_component_main_body_index(const s_havok_component *component);
 
-// An index outside the component's rigid body array counts as NONE.
+// Returns the index of the component's main rigid body, or NONE if there is none or it falls outside the
+// rigid body array.
 // @retail 0x000b67a0
 inline short havok_component_main_body_index(const s_havok_component *component)
 {

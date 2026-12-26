@@ -3,7 +3,8 @@
 // a radius.
 #include "havok_allocated_capsule.h"
 
-// The fourth term of each end point also holds the radius.
+// Copies the description's user value, radius and two end points. The fourth term of each end point also
+// holds the radius.
 // @retail 0x2de750
 c_havok_allocated_capsule::c_havok_allocated_capsule(s_havok_rounded_primitive_settings const &info) : c_havok_rounded_shape_base(info)
 {

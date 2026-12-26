@@ -75,7 +75,7 @@ void render_draw_game_views(void)
 	{
 		// by its offset, to match the original's code
 		short local_player_count =
-			*(short const *)((byte const *)g_local_player_assignments + offsetof(s_index_table, user_count));
+			*(short const *)((byte const *)g_local_player_assignments + offsetof(s_local_player_assignments, user_count));
 		player_view_count = local_player_count < 1 ? 1 :
 			local_player_count > k_local_player_limit ? k_local_player_limit : local_player_count;
 	}

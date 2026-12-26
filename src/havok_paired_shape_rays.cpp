@@ -3,9 +3,6 @@
 
 #include "paired_shape.h"
 
-
-class c_havok_pair_ray_target;
-
 // The child query keeps the parent body, its placement and its shape key.
 class c_havok_pair_ray_body
 {
@@ -28,6 +25,7 @@ public:
 	}
 };
 
+// Only the two ray methods are called through this view of the shape.
 class c_havok_pair_ray_target
 {
 public:
@@ -39,8 +37,8 @@ public:
 	virtual void slot5() = 0;
 	virtual void slot6() = 0;
 	virtual void slot7() = 0;
-	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *a, s_havok_collection_ray_hit *b) = 0;
-	virtual void collect_hit(void const *a, const c_havok_pair_ray_body *query, void *c) = 0;
+	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) = 0;
+	virtual void collect_hit(void const *ray, const c_havok_pair_ray_body *query, void *collector) = 0;
 };
 
 // @retail 0x2fe1a0

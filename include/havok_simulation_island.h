@@ -1,5 +1,10 @@
-/* A simulation island groups bodies, actions, constraints and collision pairs. It tracks the
-   solver storage they need and receives changes to overlapping pairs through a second interface. */
+/* A simulation island groups bodies whose bounds overlap or that are joined, with their actions, constraints
+   and collision pairs, so that they are solved together and sleep together. It tracks the solver storage they
+   need and receives changes to overlapping pairs through a second interface.
+   c_havok_simulation_island is the whole island. The records above it are its arrays and its solver totals.
+   The classes below it are views that name only what one piece of code uses. Those for adding and removing
+   members start where the island starts. c_havok_overlap_pair_merger and c_havok_island_pair_cache start at
+   the second interface, 0x1c bytes into the island. */
 
 #ifndef HAVOK_SIMULATION_ISLAND_H
 #define HAVOK_SIMULATION_ISLAND_H
@@ -54,12 +59,12 @@ inline void havok_island_free_array(void *data, long size)
 		} \
 	};
 
-/* The merge, listener and time search views give these pointers their respective interfaces.
-   One cached overlap. The four words hold two endpoint addresses, the agent and the first-contact
-   search step. Zero starts at the base tolerance. Negative steps skip the time search. */
+/* Two bodies whose bounds overlap, with the collision agent that finds their contacts. search_step is where
+   the search for the time of their first contact starts: zero is the base tolerance and a negative step skips
+   the search. The code that merges, removes and searches the entries has views of its own with typed pointers. */
 struct s_havok_island_agent_entry
 {
-	void *first;
+	void *first; /* The two ends of the overlap. The island keeps its entries sorted by their object IDs. */
 	void *second;
 	void *agent;
 	long search_step;
@@ -193,15 +198,15 @@ public:
 	s_havok_island_state_flag is_awake;
 	char unknown2a[2];
 	/* The sixth unanimous strict vote permits sleep and resets the count. A failed vote leaves it intact. */
-	char successful_check_count;
+	char successful_strict_check_count;
 	char unknown2d[3];
 	/* Other islands queue new overlaps here after integration or waking, until this island finishes its sweep. */
 	s_havok_island_state_flag can_add_pairs_directly;
 	char unknown31[3];
 	/* Reset both as words to match the original code. c_havok_island_deactivation_timers
 	   accumulates seconds in these same fields as floats. */
-	long short_deactivation_time; /* Seconds accumulated for the strict test. */
-	long long_deactivation_time; /* Seconds accumulated for the relaxed test. */
+	long strict_elapsed_seconds; /* Seconds accumulated for the strict test. */
+	long relaxed_elapsed_seconds; /* Seconds accumulated for the relaxed test. */
 
 	s_havok_island_body_array bodies;
 	havok_island_actions actions;
@@ -232,20 +237,23 @@ CHECK_OFFSET(c_havok_simulation_island, cluster_change_time, 0xa8);
 CHECK_OFFSET(c_havok_simulation_island, needs_overflow_recovery, 0xae);
 CHECK_SIZE(c_havok_simulation_island, 0xb0);
 
-// Both pair callbacks receive the listener at offset 0x1c in the island.
+// The next two views start at the island's pair listener, at offset 0x1c, because both pair callbacks get that
+// address. An offset here is 0x1c less than in the whole island.
 struct s_havok_overlap_key_pair;
 struct s_havok_pair_filter_world;
 struct s_havok_pair_collision_input;
 struct s_havok_sorted_pair_record;
 
+// Adds a new overlap while the island merges its sorted agent entries.
 class c_havok_overlap_pair_merger
 {
 public:
-	long field_0;
+	long pair_listener_vtable;
 	s_havok_pair_filter_world *world;
 	char unknown8[0x50 - 8];
-	long old_record_count;
+	long old_record_count; // The size of the island's agents.
 	char unknown54[0x7c - 0x54];
+	// The island's pair_dispatch_state.
 	s_havok_pair_collision_input *collision_input;
 	s_havok_sorted_pair_record *cursor;
 	s_havok_sorted_pair_record *end;
@@ -269,16 +277,17 @@ struct s_havok_pair_agent_list
 	int size;
 };
 
-// During a merge, next points to the first unread record and written to the next output slot.
+// Removes an overlap that has ended. During a merge, next points to the first unread record and written to
+// the next output slot.
 class c_havok_island_pair_cache
 {
 public:
 	char unknown0[0xc];
-	bool needs_split;
+	bool dirty;
 	char unknownd[0x4c - 0xd];
-	s_havok_pair_agent_list records;
+	s_havok_pair_agent_list records; // The island's agents.
 	char unknown54[0x58 - 0x54];
-	s_havok_pending_pair_list pairs;
+	s_havok_pending_pair_list pairs; // The island's deferred_pairs.
 	char unknown60[0x80 - 0x60];
 	s_havok_pair_agent_record *next;
 	s_havok_pair_agent_record *end;
@@ -288,24 +297,26 @@ public:
 };
 
 CHECK_OFFSET(c_havok_overlap_pair_merger, cursor, 0x80);
+CHECK_OFFSET(c_havok_island_pair_cache, dirty, 0xc);
 CHECK_OFFSET(c_havok_island_pair_cache, next, 0x80);
 
 class c_havok_indexed_island_entity_view;
 
-// The world uses index to remove an empty island from its active or inactive list.
+// The island as the code that takes a body out of it sees it. Its virtual functions have the order of
+// c_havok_simulation_island. The world uses index to remove an empty island from its active or inactive list.
 class c_havok_entity_island
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3(c_havok_indexed_island_entity_view *entity, s_havok_constraint_info *amount) {}
-	virtual void slot_4(long change) {}
+	virtual void destructor_slot() {}
+	virtual void remove_constraint_slot() {}
+	virtual void add_constraint_usage_slot() {}
+	virtual void subtract_constraint_usage(c_havok_indexed_island_constraint *constraint, s_havok_constraint_info *amount) {}
+	virtual void add_motion_state_bytes(long change) {}
 
 	char unknown4[0x24 - 4];
-	long index;
+	long index; // The whole island calls it list_index.
 	bool dirty;
-	bool active;
+	bool active; // The whole island calls it is_awake.
 	char unknown2a[0x3c - 0x2a];
 	c_havok_indexed_island_entity_view **entities;
 	int entity_count;
@@ -340,25 +351,26 @@ HAVOK_GROWABLE_ARRAY(s_havok_island_action_array, s_havok_owned_island_action *)
 HAVOK_GROWABLE_ARRAY(s_havok_island_constraint_array, c_havok_owned_island_constraint *);
 HAVOK_GROWABLE_ARRAY(s_havok_island_pair_array, s_havok_overlap_pair);
 
-// The island takes ownership of each new member and queues pairs for its next sweep.
+// The island as the code that adds members to it sees it. Its virtual functions have the order of
+// c_havok_simulation_island. Each new member gets the island as its owner. Pairs wait for the next sweep.
 class c_havok_island_membership
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2(c_havok_owned_island_constraint *member, s_havok_constraint_info *description) {}
-	virtual void slot_3() {}
-	virtual void slot_4(long motion_state_bytes) {}
+	virtual void destructor_slot() {}
+	virtual void remove_constraint_slot() {}
+	virtual void add_constraint_usage(c_havok_owned_island_constraint *member, s_havok_constraint_info *description) {}
+	virtual void subtract_constraint_usage_slot() {}
+	virtual void add_motion_state_bytes(long motion_state_bytes) {}
 
 	char unknown4[0x29 - 4];
-	bool active;
+	bool active; // The whole island calls it is_awake.
 	char unknown2a[0x3c - 0x2a];
 	s_havok_island_entity_array bodies;
 	char unknown48[0x4c - 0x48];
 	s_havok_island_action_array actions;
 	s_havok_island_constraint_array constraints;
 	char unknown64[0x74 - 0x64];
-	s_havok_island_pair_array pairs;
+	s_havok_island_pair_array pairs; // The island's deferred_pairs.
 
 	void havok_island_queue_pair(s_havok_overlap_pair const *pair);
 	void havok_island_add_entity(s_havok_indexed_island_body *member);
@@ -403,18 +415,19 @@ struct s_havok_ordered_island_actions
 	}
 };
 
+// The island as the code that takes an action out of it sees it.
 class c_havok_island_action_remover
 {
 public:
-	char pad_0[0x28];
-	bool changed;
-	char pad_29[0x23];
-	s_havok_ordered_island_actions entries;
+	char unknown0[0x28];
+	bool dirty;
+	char unknown29[0x23];
+	s_havok_ordered_island_actions entries; // The island's actions.
 
 	void havok_island_remove_action(s_havok_detachable_island_action *entry);
 };
 
-CHECK_OFFSET(c_havok_island_action_remover, changed, 0x28);
+CHECK_OFFSET(c_havok_island_action_remover, dirty, 0x28);
 CHECK_OFFSET(c_havok_island_action_remover, entries, 0x4c);
 
 #endif

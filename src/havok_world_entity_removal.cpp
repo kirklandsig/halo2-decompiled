@@ -50,7 +50,7 @@ hkBool hkWorld::entity_world_remove(hkEntity *entity)
 	((c_havok_entity_remover *)this)->havok_broadphase_remove_entity((c_havok_indexed_island_entity *)entity);
 	havok_world_notify_entity_removed((s_havok_event_listener_groups *)this, entity);
 	havok_entity_notify_removed((c_havok_entity_listener_view *)entity);
-	((c_havok_island_entity_remover *)this)->havok_entity_detach_from_island((c_havok_indexed_island_entity *)entity);
+	((c_havok_world_island_membership *)this)->havok_entity_detach_from_island((c_havok_indexed_island_entity *)entity);
 	counted->reference_count--;
 	if (counted->reference_count == 0)
 	{

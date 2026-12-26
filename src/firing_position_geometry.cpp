@@ -14,6 +14,9 @@
 #include "vector_magnitudes.h"
 #include "vocalization_selection.h"
 
+// The end of the edge where the cover corner lies. The normal of the edge points away from the actor in cover, who has
+// the first vertex on the right and the second on the left. e_cover_side in firing_position_scoring.cpp has the same
+// values under those names.
 enum
 {
 	_cover_side_none = 0,
@@ -56,7 +59,7 @@ PRIVATE __forceinline s_pathfinding_edge const *pathfinding_get_edge(s_pathfindi
 }
 
 // Gives the edge's horizontal unit normal, a quarter turn clockwise from the direction of the first
-// vertex to the second as seen from above. Returns false if the edge has no horizontal extent.
+// vertex to the second as seen from above. Returns false if the edge is shorter than k_real_epsilon horizontally.
 // @retail 0x29d740
 bool pathfinding_get_edge_normal(s_pathfinding_data const *pathfinding, long edge_index, vector3f *normal)
 {

@@ -162,7 +162,7 @@ done:
 /* The group can try a grenade throw, retreat, rally if retreat is blocked, or wait. */
 s_slot_child g_actor_behavior_retreat_group_child_table[] =
 {
-	{_behavior_retreat_grenade, k_reconsider_child_flag, _group_start_timer, {0}, k_group_start_unused_delay, 0, 0},
+	{_behavior_retreat_grenade, k_child_can_interrupt_flag, _group_start_timer, {0}, k_group_start_unused_delay, 0, 0},
 	{_behavior_retreat, 0, NONE, {0}, 0.0f, 0, 0},
 	{_behavior_retreat_rally, 0, NONE, {0}, 0.0f, 0, 0},
 	{_behavior_retreat_wait, 0, NONE, {0}, 0.0f, 0, 0},

@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "tag_links.h"
 #include "object_datum.h"
 #include "device_control.h"
 #include "devices.h"
@@ -30,7 +31,6 @@ enum
 };
 
 #define k_scenario_control_usable_from_both_sides_flag 1
-#define k_control_usable_from_both_sides_flag 1
 // Placement bit 4 becomes bit 1 on the live control.
 #define k_scenario_control_bit4_flag 0x10
 #define k_control_bit1_flag 2
@@ -69,7 +69,7 @@ struct s_control_definition_view
 	long deny_effect_index;
 };
 
-#define CONTROL_DEFINITION_GET(index) ((s_control_definition_view *)g_tag_instances[(index) & 0xffff].bytes)
+#define CONTROL_DEFINITION_GET(index) ((s_control_definition_view *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 
 PRIVATE void control_activate(long control_index);
 

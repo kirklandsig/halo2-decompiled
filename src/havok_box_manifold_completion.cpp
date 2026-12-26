@@ -5,12 +5,9 @@
 
 enum
 {
-	k_havok_box_min_complete_contacts = 3,
-	k_havok_box_complete_face_contacts = 4
+	k_havok_box_min_complete_contacts = 3
 };
 
-#define k_havok_box_edge_axis_mask 0xf
-#define k_havok_box_corner_bit_shift 4
 #define k_havok_box_axis_x_flag_mask 1
 #define k_havok_box_axis_y_flag_mask 2
 #define k_havok_box_edge_counter_bits 2
@@ -116,9 +113,11 @@ inline int havok_box_manifold_face_axis(long flags)
 	return (axis_bits & k_havok_box_axis_y_flag_mask) ? _havok_box_axis_y : _havok_box_axis_z;
 }
 
-// Leaves the flag alone below three contacts. Otherwise the manifold is complete if at least four
-// contacts are on faces or no edge is counted exactly once. For each box, first_flags or second_flags
-// selects the axis closest to the contact normal (0x10 for x, 0x20 for y, 0x40 for z).
+// Sets done when the search has enough contacts. Fewer than three contacts leave it unchanged.
+// Otherwise the search is done if at least four contacts are on faces or no edge is
+// counted exactly once. In all other cases the test clears done.
+// first_flags and second_flags select each box's axis closest to the contact normal
+// (0x10 for x, 0x20 for y, 0x40 for z).
 // @retail 0x305790
 void c_havok_box_manifold_completion::havok_box_check_manifold_completion(c_havok_box_coverage_manifold *manifold, long first_flags, long second_flags)
 {

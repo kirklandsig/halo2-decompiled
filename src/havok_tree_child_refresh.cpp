@@ -1,7 +1,8 @@
 // @flags /O2 /GL- /GX
 // A change to the collision filter can enable or disable a child without changing which
 // bounds overlap. The tree agent keeps the same keys and updates the agent for each one.
-// When the agent rebuilds the list, it merges sorted keys into temporary storage.
+// The sort and the temporary array below serve the merge of old and new children,
+// havok_child_agents_rebuild in havok_tree_agent.cpp.
 #include "havok_bounded_pair_agent.h"
 #include "havok_tree_agent_filter.h"
 #include "havok_empty_agent_singleton.h"
@@ -52,7 +53,8 @@ void c_havok_bounded_pair_agent::havok_tree_agent_update_filter(s_havok_tree_typ
 	}
 }
 
-// The merge with the old agent list needs ascending keys. Both ends of the range are inclusive.
+// Sorts keys[low] to keys[high] in ascending order, as the merge with the old agent list needs.
+// Both ends of the range are inclusive.
 // @retail 0x2e9360
 void __cdecl havok_child_keys_sort_range(unsigned long *keys, int low, int high, s_havok_child_key_order order)
 {
@@ -73,6 +75,7 @@ void __cdecl havok_child_keys_sort_range(unsigned long *keys, int low, int high,
 		{
 			if (j != i)
 			{
+				// The alignment gives the function the stack frame of the original.
 				__declspec(align(16)) unsigned long swap = keys[j];
 				keys[j] = keys[i];
 				keys[i] = swap;
@@ -91,7 +94,8 @@ void __cdecl havok_child_keys_sort_range(unsigned long *keys, int low, int high,
 	}
 }
 
-// If the stack has too little space, allocator slot 9 supplies an overflow block.
+// Reserves size bytes on the allocator's temporary stack and returns the start of the block.
+// If the stack has too little space, allocate_stack_overflow supplies a block elsewhere.
 inline void *havok_stack_area_allocate(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;
@@ -106,21 +110,23 @@ inline void *havok_stack_area_allocate(long size)
 	return block;
 }
 
+// Reserves the temporary array of child agents in which the merge builds the new list.
 // The stack allocation rounds the space for 12-byte entries up to a multiple of 16 bytes.
-// The high bit keeps the base array from freeing the stack block.
+// The unowned flag keeps the base array from freeing the stack block.
 // @retail 0x2e93e0
 s_havok_stack_child_agents::s_havok_stack_child_agents(long capacity)
 {
-	void *block = havok_stack_area_allocate((capacity * sizeof(s_havok_child_agent_entry) + 15) & ~15);
+	void *block = havok_stack_area_allocate((capacity * sizeof(s_havok_child_agent_entry) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
 	data = (s_havok_child_agent_entry *)block;
-	capacity_and_flags = capacity | 0x80000000;
+	capacity_and_flags = capacity | k_havok_array_unowned_flag;
 	stack_block = (s_havok_child_agent_entry *)block;
 	stack_capacity = capacity;
 }
 
-// The original block still belongs to the stack even if the array has grown into a larger block.
+// Gives the block back to the allocator's stack. It belongs there even if the array has grown into
+// a larger block, which the base destructor frees.
 // @retail 0x2e9480
 s_havok_stack_child_agents::~s_havok_stack_child_agents()
 {
-	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(s_havok_child_agent_entry) + 15) & ~15);
+	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(s_havok_child_agent_entry) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
 }

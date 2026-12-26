@@ -4,11 +4,12 @@
 
 #include "havok_world_post_collision.h"
 
+// This event calls only the second virtual method.
 class c_havok_post_collision_listener
 {
 public:
-	virtual void slot0(void *world, void *value) = 0;
-	virtual void on_post_collision(void *world, void *value) = 0;
+	virtual void slot0(void *, void *) = 0;
+	virtual void on_post_collision(void *world, void *step_timing) = 0;
 };
 
 struct s_havok_post_collision_listeners
@@ -24,8 +25,8 @@ struct s_havok_post_collision_world
 	s_havok_post_collision_listeners post_collision_listeners;
 };
 
-// The last listener in the list runs first. Listeners can clear their slots during a callback,
-// so the world closes the gaps only after all callbacks finish.
+// Calls each post-collision listener. The last listener in the list runs first. Listeners can clear
+// their slots during a callback, so the world closes the gaps only after all callbacks finish.
 // @retail 0x3187a0
 void __cdecl havok_world_notify_post_collision(s_havok_post_collision_world *world, void *step_timing)
 {

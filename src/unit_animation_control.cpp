@@ -72,8 +72,8 @@
 // The category comes from the damage tag. The fallback table uses a separate index.
 enum
 {
-	_damage_category_3 = 3,
-	_damage_category_4 = 4,
+	_damage_category_single_incident_outside_combat = 3,
+	_damage_category_triple_incident_outside_combat = 4,
 	_damage_category_6 = 6,
 	_damage_category_7 = 7,
 	_damage_category_driver_credit = 9,
@@ -939,7 +939,7 @@ void unit_animation_find_overlays(long unit_index)
 		bool any_overlay = false;
 		for (long i = 0; i < (long)NUMBEROF(control->overlays); i++)
 		{
-			control->overlays[i] = state->overlay_kind_get(i);
+			control->overlays[i] = state->acceleration_overlay_get(i);
 			if (control->overlays[i].index != NONE)
 				any_overlay = true;
 		}
@@ -1073,7 +1073,7 @@ bool __stdcall unit_animation_base_change(long unit_index, long mode, long weapo
 		if (mode_changed)
 		{
 			unit_animation_refresh_channels(unit_index);
-			if (state->overlay_exists())
+			if (state->acceleration_overlay_exists())
 				control->has_ride_overlays = true;
 			else
 				control->has_ride_overlays = false;
@@ -2208,7 +2208,8 @@ bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real r
 			selection = _cry_special_death;
 		else if (category == _damage_category_ignore_difficulty)
 			selection = g_current_game->simulation_mode != _simulation_distributed_client;
-		else if (category == _damage_category_3 || category == _damage_category_4 || category == _damage_category_driver_credit)
+		else if (category == _damage_category_single_incident_outside_combat ||
+			category == _damage_category_triple_incident_outside_combat || category == _damage_category_driver_credit)
 			selection = _cry_death_categories_3_4_9;
 		else if (!was_alert_or_damaged && category == _damage_category_6)
 			selection = _cry_death_category_6;

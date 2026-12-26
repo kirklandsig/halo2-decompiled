@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* How an actor learns about an object that it does not perceive itself: from another actor, from a sound or
-   from the state of the object. */
+   from the state of the object. The listener's prop reference links it to the group's record of
+   that object or swarm. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -22,7 +23,8 @@ enum { k_reported_prop_priority = 2 };
 #define k_base_search_radius_double 1.5
 #define k_search_radius_growth 0.5
 
-// The listener's tracking lookup stays inline. The reporting actor uses prop_view_get_from_node.
+// Returns the listener's tracking view, or NULL if the listener has no tracking record.
+// This lookup stays inline. The reporting actor uses prop_view_get_from_node.
 PRIVATE __forceinline s_prop_tracking_view *prop_ref_tracking_view(s_prop_datum *prop_ref)
 {
 	s_prop_tracking_view *result = NULL;
@@ -81,7 +83,9 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 	{
 		if (prop_ref->state < _prop_perceived)
 		{
-			// First notice can allocate tracking and move the observation into the actor's own record.
+			// First notice samples the object even when another actor supplies a report.
+			// That sample can be newer than the report. First notice can also allocate tracking
+			// and move the observation into the actor's own record, so look up both again.
 			actor_notice_prop(actor_index, prop_ref_index, priority);
 			view = prop_ref_tracking_view(prop_ref);
 			state = prop_state_get_from_ref(prop_ref);

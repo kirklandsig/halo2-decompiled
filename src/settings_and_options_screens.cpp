@@ -205,7 +205,7 @@ void bitmap_widget_set_frame(c_ui_image *widget, short frame_index)
 
 	if (tag_index != NONE && frame_index >= 0)
 	{
-		s_bitmap_tag *tag = g_tag_instances[tag_index & 0xffff].group;
+		s_bitmap_tag *tag = g_tag_instances[tag_index & 0xffff].bitmap;
 
 		if (frame_index < tag->bitmap_count)
 			widget->frame_index = frame_index;
@@ -403,7 +403,7 @@ s_bitmap_element *bitmap_widget_get_bitmap(c_ui_image *widget)
 		result = widget->bitmap;
 	else
 	{
-		s_bitmap_tag *tag = g_tag_instances[widget->definition->tag_index & 0xffff].group;
+		s_bitmap_tag *tag = g_tag_instances[widget->definition->tag_index & 0xffff].bitmap;
 		short index = widget->frame_index;
 		if (index >= 0 && index < tag->bitmap_count)
 			result = &tag->bitmaps[index];
@@ -6156,7 +6156,7 @@ void c_ui_image::update_tree()
 		{
 			if (frame_duration > 0)
 			{
-				s_bitmap_tag *tag = g_tag_instances[block->tag_index & 0xffff].group;
+				s_bitmap_tag *tag = g_tag_instances[block->tag_index & 0xffff].bitmap;
 				frame_index = (elapsed / frame_duration) % tag->bitmap_count;
 			}
 			s_bitmap_element *data = bitmap_widget_get_bitmap(this);

@@ -416,7 +416,7 @@ bool __stdcall object_query_function_value(long object_index, long name, real *o
 		value = 0.0f;
 		break;
 	case _object_function_alive:
-		value = TEST_FIELD_BIT(((s_object_flags_10a *)object)->body_depleted) ? 0.0f : 1.0f;
+		value = TEST_FIELD_BIT(((s_object_vitality_flags *)object)->body_depleted) ? 0.0f : 1.0f;
 		break;
 
 	/* Heading is 0.5 along the scenario angle and 1 when the forward vector is nearly vertical. */

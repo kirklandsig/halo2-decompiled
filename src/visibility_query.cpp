@@ -185,7 +185,7 @@ void visibility_add_light(s_visibility_query *query, long light_index, long clus
 				real radius = light->radius;
 				char intersects = true;
 				if (query->query_type == _visibility_query_through_portals)
-					intersects = frustum_set_test_sphere((s_frustum_set_view *)query->context,
+					intersects = frustum_set_test_sphere(query->context,
 						cluster_slot, &center, radius, &visible);
 				else if (query->query_type == _visibility_query_in_sphere)
 					intersects = (char)points_are_within_distance(&query->center, &center, query->radius + radius);
@@ -221,7 +221,7 @@ bool visibility_sphere_check_against_query(s_visibility_query *query, point3f co
 	if (query->query_type == _visibility_query_through_portals)
 	{
 		if (!skip_frustum_test)
-			result = frustum_set_test_sphere((s_frustum_set_view *)query->context,
+			result = frustum_set_test_sphere(query->context,
 				cluster_slot, center, radius, contained);
 		else
 			result = true;

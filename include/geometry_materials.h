@@ -18,7 +18,8 @@ enum
 
 enum { k_material_template_reads_screen_flag = 1 };  /* its transparent passes read a copy of the screen */
 
-/* How a part is lit. The renderer leaves out parts of the types 0 and 5. */
+/* A lightmap stores lighting calculated in advance for a surface.
+   The renderer leaves out parts of the types 0 and 5. */
 enum e_geometry_part_type
 {
 	_geometry_part_not_drawn = 0,
@@ -186,7 +187,8 @@ CHECK_OFFSET(s_material_shader, ambient_light_boost, 0x48);
 
 struct s_shader_pass_tables;
 
-/* A template can draw two textures. Each mode chooses the render stage. NONE skips that shader. */
+/* A template can draw two textures. Each mode chooses the render stage. NONE in first_shader
+   or second_shader skips that shader. */
 struct s_material_shader_template
 {
 	byte unknown00[0xe];

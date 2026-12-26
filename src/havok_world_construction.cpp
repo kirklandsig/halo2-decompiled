@@ -30,10 +30,10 @@ struct s_havok_fixed_body_description : s_havok_body_description
 {
 	~s_havok_fixed_body_description()
 	{
-		if ((pairs.capacity_and_flags & 0x80000000) == 0)
+		if ((properties.capacity_and_flags & 0x80000000) == 0)
 		{
-			g_havok_block_allocator->release_block(pairs.data,
-				(pairs.capacity_and_flags & 0x7fffffff) * sizeof(s_havok_description_property), 0x12);
+			g_havok_block_allocator->release_block(properties.data,
+				(properties.capacity_and_flags & 0x7fffffff) * sizeof(s_havok_description_property), 0x12);
 		}
 	}
 };
@@ -162,13 +162,13 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	broadphase = havok_axis_sweep_create((long)&broadphase_minimum, (long)&broadphase_maximum, description.grid_subdivision_count);
 	pair_capacity = description.pair_capacity;
 	update_pair_capacity = pair_capacity / 2;
-	slots = new c_havok_pair_dispatch_table();
+	pair_dispatch_table = new c_havok_pair_dispatch_table();
 	volume_pair_listener = new c_havok_world_volume_listener();
 	// The 8 by 8 table starts with empty listeners. A body has type 1 and a volume has type 2.
 	// Slots 10, 17 and 18 cover both orders of a body and a volume, and pairs of volumes.
-	slots->havok_broadphase_set_pair_listener(10, volume_pair_listener);
-	slots->havok_broadphase_set_pair_listener(17, volume_pair_listener);
-	slots->havok_broadphase_set_pair_listener(18, volume_pair_listener);
+	pair_dispatch_table->havok_broadphase_set_pair_listener(10, volume_pair_listener);
+	pair_dispatch_table->havok_broadphase_set_pair_listener(17, volume_pair_listener);
+	pair_dispatch_table->havok_broadphase_set_pair_listener(18, volume_pair_listener);
 	c_havok_contact_constraint_factory *default_contact_factory = new c_havok_contact_constraint_factory(this);
 	// Each of the dispatcher's 64 response pairs takes a reference to the default contact factory.
 	dispatcher = new s_havok_world_collision_dispatcher(havok_get_empty_pair_agent, (c_havok_referenced_object *)default_contact_factory);
@@ -204,7 +204,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	// The simulation step takes a copy of the query input and shares its contact and cast settings.
 	step_collision_input = *(s_havok_collision_input_fields *)collision_input;
 	s_havok_solver_step_parameters &steps = solver_parameters;
-	steps.field_0 = 1.0f;
+	steps.unused_solver_value = 1.0f;
 	steps.error_scale = description.solver_error_scale;
 	steps.velocity_scale = description.solver_velocity_scale;
 	steps.friction_scale = description.solver_error_scale * 0.5f;

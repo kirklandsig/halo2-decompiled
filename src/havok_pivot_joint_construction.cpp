@@ -2,6 +2,7 @@
 // Ball sockets, springs and prismatic joints take their initial settings from joint descriptions.
 #include "havok_joint_types.h"
 
+// Builds a ball socket from the two body-local pivots in the description.
 // The solver results initialize before the constructor copies the pivots.
 // @retail 0x314270
 c_havok_ball_socket::c_havok_ball_socket(s_havok_ball_socket_description const *description)
@@ -11,6 +12,7 @@ c_havok_ball_socket::c_havok_ball_socket(s_havok_ball_socket_description const *
 	pivot_b = description->pivot_b;
 }
 
+// Copies both spring anchors and the distance between them at rest.
 // @retail 0x314b00
 c_havok_spring::c_havok_spring(s_havok_spring_description const *description)
 	: c_havok_rigid_constraint(description)
@@ -20,6 +22,7 @@ c_havok_spring::c_havok_spring(s_havok_spring_description const *description)
 	rest_length = description->rest_length;
 }
 
+// Builds a slider with the axes, travel limits and friction from the description.
 // @retail 0x314ef0
 c_havok_prismatic::c_havok_prismatic(s_havok_prismatic_description const *description)
 	: c_havok_rigid_constraint(description)

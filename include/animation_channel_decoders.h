@@ -76,7 +76,12 @@ CHECK_OFFSET(s_animation_keyframe_table, rotation_runs, 0x30);
 #define QUANTIZED_ROTATION_ROOT rsqrtps xmm0, xmm0
 #endif
 
-/* Normalize the weighted sum of two quantized rotations into a quaternionf. */
+/* Normalize the weighted sum of two quantized rotations into a quaternionf.
+   Both rotation macros unpack each signed component into the upper half of a 32-bit word.
+   Shifting right by 16 with the sign bit preserved gives its value for conversion to a real.
+   After squaring, shuffle 0x4e swaps the two halves. Adding gives alternating sums
+   i*i + k*k and j*j + w*w. Shuffle 0x11 reverses that pattern so the next addition
+   gives the squared length in every lane. */
 #define QUANTIZED_ROTATION_BLEND(a, b, t0, t1, result) \
 	__asm mov ecx, a \
 	__asm mov edx, b \

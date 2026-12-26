@@ -1,10 +1,13 @@
 /* Havok's search trees store splits, jumps, key changes and leaves in a byte stream. The surface tree of a level and
    the renderer's geometry tree share the commands. In the geometry tree a key is the offset of a leaf.
-   A diagonal split projects the cell onto two or three axes. */
+   A diagonal split tests a sum or difference of two or three coordinates against its limits. */
 
 #ifndef HAVOK_TREE_COMMANDS_H
 #define HAVOK_TREE_COMMANDS_H
 
+/* A cell spans 255 steps along an axis. The limits of a split are single bytes, so a split by two coordinates
+   stores half of each limit and a split by three stores a third. The parts of the span take account of the
+   coordinates that a split subtracts. */
 #define k_havok_grid_cell_span 0xff
 #define k_havok_grid_third_cell_span 0x55
 #define k_havok_grid_two_thirds_cell_span 0xaa
@@ -12,23 +15,33 @@
 enum
 {
 	k_havok_grid_axis_count = 3,
-	_havok_grid_axis_none = 999,
-	k_havok_leaf_shape_buffer_size = 0x100
+	_havok_grid_axis_none = 999, /* A diagonal split follows no single axis. */
+	k_havok_leaf_shape_buffer_size = 0x100 /* Bytes for a child shape that a collection builds on request. */
 };
 
+/* A command is one byte, followed by its operands. The number that ends a name means something else in each group. */
 enum e_havok_tree_command
 {
 	_havok_tree_command_stop = 0x00,
+
+	/* Move to a smaller cell. The number gives the bits of grid precision gained. */
 	_havok_tree_command_rescale_1 = 0x01,
 	_havok_tree_command_rescale_2 = 0x02,
 	_havok_tree_command_rescale_3 = 0x03,
 	_havok_tree_command_rescale_4 = 0x04,
+
+	/* Skip commands. The distance has this many bits. */
 	_havok_tree_command_jump_8 = 0x05,
 	_havok_tree_command_jump_16 = 0x06,
 	_havok_tree_command_jump_24 = 0x07,
+
+	/* Change the key base, to which each leaf below adds its offset. The operand has this many bits. */
 	_havok_tree_command_add_key_base_8 = 0x09,
 	_havok_tree_command_add_key_base_16 = 0x0a,
 	_havok_tree_command_set_key_base_32 = 0x0b,
+
+	/* Split the cell in two. Two byte limits tell where the first child ends and where the second begins.
+	   A byte after them gives the distance from the first child to the second. */
 	_havok_tree_command_split_x = 0x10,
 	_havok_tree_command_split_y = 0x11,
 	_havok_tree_command_split_z = 0x12,
@@ -42,18 +55,27 @@ enum e_havok_tree_command
 	_havok_tree_command_split_x_plus_y_minus_z = 0x1a,
 	_havok_tree_command_split_x_minus_y_plus_z = 0x1b,
 	_havok_tree_command_split_x_minus_y_minus_z = 0x1c,
+
+	/* One limit serves both children. */
 	_havok_tree_command_split_x_plane = 0x20,
 	_havok_tree_command_split_y_plane = 0x21,
 	_havok_tree_command_split_z_plane = 0x22,
+
+	/* Two limits, then a 16-bit distance to each child. */
 	_havok_tree_command_split_x_16 = 0x23,
 	_havok_tree_command_split_y_16 = 0x24,
 	_havok_tree_command_split_z_16 = 0x25,
+
+	/* Leave the branch if the query misses a slab along this axis. Limits of 8 bits count from the corner of
+	   the cell, limits of 24 bits from the corner of the tree. */
 	_havok_tree_command_clip_x_8 = 0x26,
 	_havok_tree_command_clip_y_8 = 0x27,
 	_havok_tree_command_clip_z_8 = 0x28,
 	_havok_tree_command_clip_x_24 = 0x29,
 	_havok_tree_command_clip_y_24 = 0x2a,
 	_havok_tree_command_clip_z_24 = 0x2b,
+
+	/* Reach a leaf. The command itself holds an offset up to 31. A larger one follows in one to four bytes. */
 	_havok_tree_command_leaf_0 = 0x30,
 	_havok_tree_command_leaf_1 = 0x31,
 	_havok_tree_command_leaf_2 = 0x32,
@@ -90,6 +112,8 @@ enum e_havok_tree_command
 	_havok_tree_command_leaf_word = 0x51,
 	_havok_tree_command_leaf_tribyte = 0x52,
 	_havok_tree_command_leaf_dword = 0x53,
+
+	/* Store a value of 8, 16 or 32 bits in one of four slots that the walk carries down the branch. */
 	_havok_tree_command_set_value_8_slot_0 = 0x60,
 	_havok_tree_command_set_value_8_slot_1 = 0x61,
 	_havok_tree_command_set_value_8_slot_2 = 0x62,

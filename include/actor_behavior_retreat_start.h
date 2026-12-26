@@ -9,8 +9,9 @@ struct s_slot;
 /* Returns 3 for a visible threat the actor can remember, otherwise zero. */
 short __stdcall actor_behavior_retreat_priority(long actor_index);
 
-/* Stops using search areas. Returns false without a threat prop or a saved threat actor. An initialized route
-   keeps its threat and minimum retreat time. */
+/* Starts a retreat if the actor has a threat prop or a saved threat actor. Otherwise returns false.
+   An initialized route keeps its threat and minimum retreat time. Even a failed start stops the actor
+   from using search areas. */
 bool __stdcall actor_behavior_retreat_start(long actor_index, s_slot *slot);
 
 #endif

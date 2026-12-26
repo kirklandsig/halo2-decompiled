@@ -5,6 +5,7 @@
 
 #include "globals.h"
 #include "havok_contact_array.h"
+#include "havok_contact_presence.h"
 
 struct s_batch_contact;
 
@@ -16,9 +17,9 @@ public:
 	virtual void collect(s_batch_contact const *) = 0;
 	static void operator delete(void *block)
 	{
-		g_havok_memory_allocator->release_block((long)block, sizeof(c_query_collector), 0x1a);
+		g_havok_memory_allocator->release_block((long)block, sizeof(c_query_collector), k_havok_query_callback_tag);
 	}
-	real maximum;
+	real maximum_distance; // Ground and closest point queries start with FLT_MAX.
 };
 
 // The capacity has its high bit set while the array uses the eight slots in the caller.
@@ -46,9 +47,10 @@ public:
 	   Explosion damage uses the closest point from these contacts to calculate falloff. */
 	virtual void collect(s_batch_contact const *contact)
 	{
+		// The writer sees the same entry array and the contact's two body pointers.
 		((c_havok_contact_array_writer *)this)->havok_contact_array_append((s_havok_found_contact const *)contact);
 	}
-	byte unknown08[8];
+	byte gap_before_entries[8]; // The array starts at 0x10 in both views.
 	// The closest point query has its own inline destructor for the entries.
 #ifdef HAVOK_DISTANCE_CONTACT_ENTRIES
 	s_query_collector_entries_view entries;

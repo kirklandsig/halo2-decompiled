@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Limits each fog layer, blends the layers by the viewer's depth and chooses how to draw them. */
+/* Limits each fog layer, blends the layers by the viewer's depth and chooses how to draw them.
+   fog_state_compute_for_view in fog_view_state.cpp calls the functions in this order: fog_state_validate_layers,
+   fog_state_blend_by_plane_depth, fog_state_validate_sheets, fog_state_choose_mode. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -34,7 +36,8 @@ struct s_fog_layer
 #define k_fog_fallback_fade_start 1023.0f
 #define k_fog_fallback_fade_end 1024.0f
 
-// Limits the colors, amounts and distances of the fog sheets, and clears them if they do not show.
+// Limits the colors, amounts and distances of the fog sheets (textures that drift over the view), and clears them
+// if they do not show.
 // Keeps the sheet tag.
 // @retail 0x130bb0
 void fog_state_validate_sheets(s_fog_state *fog)
@@ -296,7 +299,8 @@ void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_
 		// Blend toward the plane tag's sheet settings, keeping any sheet tag already chosen.
 		if (fog->plane_tag_index != NONE)
 		{
-			s_plane_fog_definition *tag = (s_plane_fog_definition *)g_tag_instances[fog->plane_tag_index & 0xffff].bytes;
+			s_plane_fog_definition *tag =
+				(s_plane_fog_definition *)g_tag_instances[fog->plane_tag_index & k_tag_index_mask].bytes;
 			if (tag->sheets_count > 0)
 			{
 				s_plane_fog_sheets *definition = tag->sheets;

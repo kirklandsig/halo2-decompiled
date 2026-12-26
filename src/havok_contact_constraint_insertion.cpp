@@ -3,10 +3,7 @@
 // its id and the solver space it needs.
 #include "havok_constraint_manager.h"
 
-#define k_contact_row_term_bytes 0x30
 #define k_added_contact_base_maximum_term_bytes 0xb0
-#define k_turning_friction_row_term_bytes 0x20
-#define k_solver_row_operation_bytes 4
 #define k_solver_flags_point_added 6
 
 // Adds one point at the end of the array, unset, and returns it. A full array at least doubles.
@@ -83,22 +80,24 @@ long s_havok_contact_constraint_prefix::add(s_havok_solver_contact_point **point
 	sizes.result_count = 0;
 	// The island needs the peak for the whole constraint after insertion. The other three
 	// fields count only the extra space. The 0xb0 includes the new point's 0x30 bytes.
-	sizes.maximum_term_bytes = property_count * k_contact_row_term_bytes + k_added_contact_base_maximum_term_bytes;
-	// Each point needs a row. The second also reserves a row for turning friction.
+	sizes.maximum_term_bytes = property_count * k_contact_linear_row_term_bytes + k_added_contact_base_maximum_term_bytes;
+	// Each point needs a row along its contact normal. The second also reserves a row for turning friction.
 	if (property_count == 1)
 	{
-		sizes.operation_bytes = k_solver_row_operation_bytes;
-		sizes.term_bytes = k_turning_friction_row_term_bytes;
+		sizes.operation_bytes = k_contact_row_operation_bytes;
+		sizes.term_bytes = k_contact_turning_row_term_bytes;
 		sizes.result_count = 1;
 	}
-	sizes.operation_bytes += k_solver_row_operation_bytes;
-	sizes.term_bytes += k_contact_row_term_bytes;
+	sizes.operation_bytes += k_contact_row_operation_bytes;
+	sizes.term_bytes += k_contact_linear_row_term_bytes;
 	++sizes.result_count;
 	owner->add(this, &sizes);
+
 	// havok_contact_build tests only mask 0x04 to recompute the radius for turning friction.
 	solver_data.flags |= k_solver_flags_point_added;
 	long index = points.size;
 	s_havok_solver_contact_point *added_point = havok_constraint_append_contact_point(points);
+	// The pointer, count and capacity at properties form the array used by the constraint.
 	s_havok_contact_property *added_property = havok_contact_properties_insert_space(
 		(contact_property_array *)&properties, index, 1);
 	added_property->impulse = 0;

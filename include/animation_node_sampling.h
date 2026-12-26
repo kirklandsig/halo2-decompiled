@@ -20,9 +20,15 @@ extern dword g_animation_combined_node_mask[k_animation_node_mask_words];
 dword const *__fastcall node_masks_combine(dword const *mask, dword const *other);
 
 /* Samples an animation of the graph at a frame position, cut to a whole frame unless interpolate is set.
-   Write, blend or overlay the pose in transforms (NULL node_mask selects all). Supply the node map
-   in inheritance to remap an inherited clip. NULL uses the same node indices in both poses.
-   Weights at or below k_animation_epsilon leave the pose untouched but still fetch the clip data. */
+
+   Both samplers apply the sample to the pose in transforms, an array aligned to 16 bytes. An overlay
+   applies its changes to that pose in proportion to weight. Any other clip blends the pose toward the
+   sample, and at full weight (above 0.9999) replaces it. Nodes and components that the clip does not
+   store keep their values. Weights at or below k_animation_epsilon leave the pose untouched but still
+   fetch the clip data.
+
+   A NULL node_mask selects all nodes. Supply the node map in inheritance to remap an inherited clip.
+   NULL uses the same node indices in both poses. */
 void __fastcall animation_graph_sample_frame(
 	s_graph_tag *graph, c_animation_in_graph animation_id, long node_count, real frame, real weight,
 	s_graph_inheritance *inheritance, dword const *node_mask, real_quaternion_transform *transforms,

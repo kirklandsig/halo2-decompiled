@@ -76,7 +76,9 @@ public:
 };
 #undef c_havok_penetration_hull_construction_view
 
+// Builds the initial penetration hull from four corners.
 // Each corner is the difference between a pair of support points, one from each shape.
+// A support point is a point farthest along a chosen direction.
 // @retail 0x309a50
 c_havok_penetration_hull::c_havok_penetration_hull(__m128 const *corner_0, __m128 const *corner_1, __m128 const *corner_2, __m128 const *corner_3)
 {

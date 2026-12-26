@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// When a body stops being fixed, the caller saves its constraints from the fixed island
-// so it can restore them on the body's new island.
+// When a body stops being fixed, the caller saves its constraints (its joints and contacts with other bodies)
+// from the fixed island so it can restore them on the body's new island. An island is a group of bodies that the
+// physics solves together. The fixed island holds all the bodies that never move.
 
 #include "havok_growable_array.h"
 #include "havok_simulation_island.h"
@@ -8,6 +9,11 @@
 
 class c_havok_indexed_island_entity;
 
+struct s_havok_solver_input;
+struct s_havok_solver_output;
+
+// This view of c_havok_constraint in havok_constraint_types.h needs only get_info, which is info there.
+// The empty slots stand for the methods before it and keep it in its place in the virtual table.
 class c_havok_removable_constraint
 {
 public:
@@ -19,8 +25,8 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
+	virtual long kind() { return 0; }
+	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output) {}
 	virtual void get_info(s_havok_constraint_info *info) {}
 
 	char unknown4[8];
@@ -31,12 +37,13 @@ public:
 // This typed list also reads the detached pointers in havok_constraint_stack_storage.h.
 HAVOK_GROWABLE_ARRAY(s_havok_removable_constraint_list, c_havok_removable_constraint *);
 
+// This view of c_havok_simulation_island in havok_simulation_island.h has the fixed island's constraints.
 class c_havok_world_constraint_list
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
+	virtual void remove_constraint(c_havok_removable_constraint *constraint) {}
+	virtual void add_constraint_usage(c_havok_removable_constraint *constraint, s_havok_constraint_info const *info) {}
 	virtual void subtract_constraint_usage(c_havok_removable_constraint *constraint, s_havok_constraint_info const *info) {}
 
 	char unknown4[0x58 - 4];

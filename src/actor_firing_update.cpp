@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-// Each tick the actor decides whether to start or continue a burst, updates
-// the aim point and sends trigger commands for both hands.
+// actor_update_weapon_fire decides what the actor fires each tick. Follow allow_fire through
+// the weapon and target checks. Losing permission resets firing_state to idle. Otherwise
+// the state and timer govern the burst. The final trigger commands also account for blocked
+// shots, held triggers and the weapon's firing rate.
 
 #include "actor_datum.h"
 #include "ai_team_sides.h"
@@ -9,6 +11,7 @@
 #include "weapon_definition.h"
 #include "object_kinds.h"
 #include "base_definitions.h"
+#include "tag_links.h"
 #include "globals.h"
 #include "hud_messages.h"
 #include "real_math_types.h"
@@ -87,7 +90,7 @@ enum
 
 static inline s_actor_combat_view *actor_combat_get(long actor_index)
 {
-	return (s_actor_combat_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_combat_view));
+	return (s_actor_combat_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_combat_view));
 }
 
 struct s_combat_unit_view
@@ -111,11 +114,12 @@ CHECK_OFFSET(s_combat_unit_view, crouch, 0x2c4);
 
 static inline s_combat_unit_view *combat_unit_get(long object_index)
 {
-	return (s_combat_unit_view *)((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
+	return (s_combat_unit_view *)((s_object_header_view *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 }
 
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= (1 << (bit))) : ((flags) &= ~(1 << (bit))))
 
+// Updates the actor's aim, firing state and trigger commands for this tick.
 // A pending grenade attempt takes priority over gunfire. During a burst the actor skips target
 // selection, but seat and unit flags or a failed aim calculation can still clear the target.
 // A blocked firing line extends the burst by one tick.
@@ -129,7 +133,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	s_weapon_definition *weapon_definition = NULL;
 	s_character_grenade_settings *grenade_settings = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
 	s_combat_unit_view *unit = NULL;
-	short next_state = NONE;
+	short next_state = NONE; /* NONE keeps the current state. _actor_firing_idle ends the sequence. */
 	bool allow_fire = false;
 	bool aim_off_target_or_linear = false;
 	bool target_changed = false;
@@ -186,7 +190,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	// A jolt in a sensitive seat can interrupt even a burst already in progress.
 	if (unit && unit->parent_index != NONE && unit->parent_seat_index != NONE &&
 		field_bit_test(((s_unit_seat_definition *)
-			((s_unit_definition *)g_tag_instances[combat_unit_get(unit->parent_index)->tag_index & 0xffff].bytes)->unit.seats.address)
+			((s_unit_definition *)g_tag_instances[combat_unit_get(unit->parent_index)->tag_index & k_tag_index_mask].bytes)->unit.seats.address)
 			[unit->parent_seat_index].flag_bits, _seat_interrupt_fire_on_acceleration_bit) &&
 		field_bit_test(combat_unit_get(actor->unit_index)->flags, _unit_acceleration_above_limit_bit))
 	{
@@ -195,7 +199,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	}
 	else if (actor->firing_state != _actor_firing_burst)
 	{
-		// Restart the clock for a new target type, a different prop or a point that moved more than 0.5 units.
+		// A prop is a known object or swarm. Restart the clock for a new target type, a different
+		// prop or a point that moved more than 0.5 units.
 		short target_type = _actor_target_none;
 
 		if (actor->wants_to_fire)
@@ -313,7 +318,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					long prop_ref_index = actor->target.target_prop_ref_index;
 					s_prop_datum *prop = prop_ref_get(prop_ref_index);
 					s_actor_object_observation *target_state = prop_state_get_from_ref(prop);
-					s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_datum *)prop);
+					s_prop_tracking_view *target_view = prop_view_get_from_node(prop);
 
 					actor->target_distance = prop->distance;
 					actor_get_prop_aim_point(actor_index, prop_ref_index, &aim_position, &actor->aim_position);
@@ -414,7 +419,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 			if (barrel->projectile_definition_index != NONE)
 			{
-				real radius = ((s_projectile_definition *)g_tag_instances[barrel->projectile_definition_index & 0xffff].bytes)->hazard_radius;
+				real radius = ((s_projectile_definition *)g_tag_instances[barrel->projectile_definition_index & k_tag_index_mask].bytes)->hazard_radius;
 
 				if (radius > 0.0f && actor_has_friend_near_point(actor_index, &aim_position,
 					0.0f, radius + k_projectile_safety_margin, NULL))
@@ -486,6 +491,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	}
 
 	// A skipped initial delay can start the burst on the same tick.
+	// actor_prepare_burst_aim takes the pattern and weapon settings as byte pointers.
 	if (next_state != NONE)
 	{
 		switch (next_state)
@@ -560,7 +566,8 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 				}
 			}
 
-			// Apply the burst sweep before checking minimum range.
+			// Apply the burst sweep before checking minimum range. The vector sum treats both points
+			// as offsets from the world origin.
 			vector3f_add(&actor->aim_offset_step, &actor->aim_offset, &actor->aim_offset);
 			vector3f_add((vector3f *)&actor->aim_point_base, &actor->aim_offset, (vector3f *)&actor->aim_point);
 			if (actor->second_barrel)

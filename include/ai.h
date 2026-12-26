@@ -1,4 +1,5 @@
 /* The AI keeps track of players, actors, squads and flocks on the map.
+   Nearby teammates form a clump and share records of known objects called props.
    It checks for friendly fire and threats that prevent a checkpoint or a cooperative respawn. */
 
 #ifndef AI_H
@@ -58,10 +59,12 @@ void __fastcall ai_players_reset(void);
 /* Gives a player a free record in the AI. It does so only in the campaign. */
 void __fastcall ai_player_add(long player_index);
 
-/* Return the slot for this player in g_ai_player_records or NONE. */
+/* Returns the player's slot in g_ai_player_records or NONE if no slot matches.
+   Passing NONE finds the first free slot. */
 short __fastcall ai_player_index_get(long player_index);
 
-/* Return the player's AI record or NULL if the player has none. */
+/* Returns the player's AI record or NULL if no record matches.
+   Passing NONE finds the first free record. */
 s_ai_player *__fastcall ai_player_get(long player_index);
 
 /* Cancel every player reservation for a seat in the deleted vehicle. */
@@ -101,7 +104,7 @@ void ai_dispose_from_old_map(void);
 /* Ask riders from outside bsp_index to dismount immediately from the player's mount. */
 void __fastcall ai_dismount_other_bsp_riders(long player_index, short bsp_index);
 
-/* Deletes the flocks when a structure BSP is left. */
+/* Deletes the flocks when the game leaves a section of the level (structure BSP). */
 void ai_clear_structure_flocks(void);
 
 /* Borrow one of two scratch buffers or return NULL if both are in use. */
@@ -123,7 +126,8 @@ void __fastcall ai_spawn_swarm_from_effect(
 	long character_index, long event_duration_ticks, long source_object_index, long node_index,
 	real minimum_speed, real maximum_speed, transform4x3f const *matrix);
 
-/* If an enemy blocks a checkpoint, writes its unit index and returns true. */
+/* Returns true if an enemy blocks a checkpoint and writes its unit index, which can be NONE
+   for a swarm. On failure, leaves the output unchanged. */
 bool __fastcall ai_has_checkpoint_threat(long *unit_index);
 
 /* Tells whether an enemy threatens a player, so that the other player cannot respawn there in a
@@ -147,8 +151,9 @@ short __stdcall ai_collect_friendly_fire_capsules(
    swarm root. Return the actor index or NONE on failure. */
 long __stdcall actor_create(long definition_index);
 
-/* Tells whether a shot from origin along direction (its full length) would pass all friends.
-   Skip excluded_object. If supplied, blocking_index gets the first blocker's prop reference or NONE.
+/* Tells whether a shot from origin along the full length of direction clears the friendly bipeds
+   collected by ai_collect_friendly_fire_capsules. Skips excluded_object.
+   If supplied, blocking_index gets the prop reference of the first blocker in collection order or NONE.
    A clump member can block the shot even when blocking_index receives NONE. */
 bool __fastcall ai_firing_line_is_clear(
 	long actor_index, long excluded_object, point3f const *origin, vector3f const *direction,

@@ -89,6 +89,7 @@ struct s_physics_model_joint_owner_view
 };
 #undef s_physics_model_joint_owner_view
 
+/* The component body that a node belongs to. NONE asks for the bodies of the model that have no node. */
 static __forceinline char rigid_body_list_get(s_list_rigid_bodies const *bodies, long node)
 {
 	return node == NONE ? bodies->unlisted : bodies->bodies[node];
@@ -213,8 +214,10 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 	return constraint;
 }
 
-// An intact joint needs a nonfixed first body and a different second body. For a world joint,
-// both the second node and its body mapping must be NONE.
+// Builds a constraint for each intact joint between two different bodies or between a body and the world.
+// The first body must be nonfixed. A joint without a second node is one to the world. It is skipped if a
+// component body has a model body without a node, since NONE then stands for that body.
+// If the first world joint holds the main body, the component is left without a main body.
 // @retail 0x1d77d0
 void __stdcall havok_component_build_constraints(s_havok_component *component, s_physics_model_owner *owner)
 {

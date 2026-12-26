@@ -1,5 +1,8 @@
 /* An effect plays a sequence of events at named markers. Events can push an object, create parts
-   such as lights and decals, draw beams and start particle systems that outlive the event. */
+   such as lights and decals, draw beams and start particle systems that outlive the event.
+   s_effect_parameters holds what the caller supplies and s_effect_definition what the tag says.
+   A running effect is an s_effect_datum, and each of its particle systems an s_particle_system_datum.
+   The interface to the two kinds of particle tag and the work on the pools follow at the end. */
 
 #ifndef EFFECTS_H
 #define EFFECTS_H
@@ -317,10 +320,11 @@ struct s_effect_definition
 	real distance_upper;
 };
 
-/* An effect finds an existing particle system by its definition address. A free slot holds 0 and NONE. */
+/* An effect finds an existing particle system by the address of its definition in the tag.
+   A free slot holds 0 and NONE. */
 struct s_effect_event_slot
 {
-	long source_block;
+	long definition_address;  /* of an s_effect_particle_system_definition */
 	long particle_system_index;
 };
 
@@ -449,7 +453,7 @@ struct s_particle_system_datum
 	void set_location(s_location const *location);
 
 	/* Returns the original system definition, or null for an unsupported source tag. */
-	struct s_effect_particle_system_definition *particle_system_lookup_source_block();
+	struct s_effect_particle_system_definition *find_definition();
 
 	/* Both flags multiply the packed colors. Multiplied alone uses color_a, tinted alone uses
 	   half of color_b and neither leaves the system color unchanged. */
@@ -492,8 +496,8 @@ public:
 	virtual bool dies_at_rest() { return false; }
 	virtual bool dies_on_surface() { return false; }
 	virtual bool dies_on_fog_plane() { return false; }
-	/* Reads flag12 of the particle or particle model tag. */
-	virtual bool v16() { return false; }
+	/* No caller asks for this flag of the particle or particle model tag, so its purpose is unknown. */
+	virtual bool has_flag12() { return false; }
 	virtual bool multiplied() { return false; }
 	virtual bool tinted() { return false; }
 	virtual real maximum_size() { return 0.0f; }
@@ -517,10 +521,10 @@ extern s_record_pool *g_particle_location_pool;
 #define DATUM(array, type, index) ((type *)((array)->data) + ((index) & k_record_pool_index_mask))
 
 /* The low 16 bits select the tag whose definition is read as type. */
-#define TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
+#define TAG_GET(type, index) ((type *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 
-/* Read the group word at the start of the tag entry. */
-#define TAG_GROUP(index) (*(dword *)&g_tag_instances[(short)(index)])
+/* The group code of a tag. The low 16 bits of the index are signed here, unlike in TAG_GET. */
+#define TAG_GROUP(index) (g_tag_instances[(short)(index)].group_tag)
 
 /* Returns the live record if the high 16 bits match its salt, or null for NONE or a stale index. */
 static inline byte *record_pool_lookup_checked(s_record_pool *data, long datum_index)

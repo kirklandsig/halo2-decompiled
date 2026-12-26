@@ -21,7 +21,7 @@ extern real const g_particle_emitter_angle_epsilon = k_real_epsilon;
 void s_particle_emitter_datum::particle_emitter_update_emission(real time_step, s_particle_system_datum *particle_system,
 	s_particle_emitter_definition *definition, s_particle_input_cache *inputs, transform4x3f const *source_transform, dword color)
 {
-	s_effect_particle_system_definition *source = particle_system->particle_system_lookup_source_block();
+	s_effect_particle_system_definition *source = particle_system->find_definition();
 	real position_scale = 1.f;
 	previous_position = position;
 	// Move the emitter with its source before applying its own offset and turn.
@@ -69,7 +69,7 @@ void s_particle_emitter_datum::particle_emitter_update_emission(real time_step, 
 		// Spread births over the step and, in world space, from the emitter's previous position.
 		// Without interpolation all births use the end transform and start at age zero.
 		if ((byte)particle_system_has_previous_emission(particle_system) &&
-			(byte)particle_definition_can_interpolate(particle_system->particle_system_lookup_source_block()))
+			(byte)particle_definition_can_interpolate(particle_system->find_definition()))
 		{
 			fraction_increment = 1.f / emission_accumulator;
 			step_fraction = 0.f;

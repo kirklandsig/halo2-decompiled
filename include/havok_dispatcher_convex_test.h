@@ -1,4 +1,5 @@
-/* The collision dispatcher selects a creation function for each ordered pair of shape types. */
+/* Identifies shape pairs that use the general convex agent by checking which creation function
+   the collision dispatcher selected for that order of the two shape types. */
 
 #ifndef HAVOK_DISPATCHER_CONVEX_TEST_H
 #define HAVOK_DISPATCHER_CONVEX_TEST_H
@@ -18,7 +19,7 @@ typedef void *(__cdecl *t_havok_pair_create_callback)(long first_side, long seco
 
 struct s_havok_pair_create_table
 {
-	char unknown0[k_dispatch_handler_offset];
+	char base_factories_and_masks[k_dispatch_handler_offset];
 	t_havok_pair_create_callback functions[k_dispatch_shape_count][k_dispatch_shape_count];
 };
 

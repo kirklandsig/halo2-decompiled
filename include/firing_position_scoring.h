@@ -14,7 +14,7 @@
 struct s_firing_position_source_record
 {
 	point3f position;
-	short output_index; /* NONE for world coordinates */
+	short output_index; /* Path node for the position, or NONE for world coordinates. */
 	union
 	{
 		struct
@@ -42,15 +42,23 @@ struct s_firing_position_geometry
 	real approach_length; /* Length of the route from the actor. */
 	vector3f initial_travel_direction;
 	real target_path_distance; /* Length of the route from the target. */
-	real path_clearance; /* How close the actor's route comes to the target or hazard. */
+	/* Ground routes record the closest sampled distance to the point the route tries
+	   to avoid (the target or hazard acting as a repeller), or zero without one.
+	   Flight uses the distance from the target point to the straight approach segment. */
+	real path_clearance;
 	real target_distance_squared;
-	vector3f target_path_direction; /* Initial heading along the route from the target. */
+	/* Initial heading along the route from the target. Flight and searches that request
+	   a direction without a target route use the straight bearing from the target.
+	   When a target route is requested, flight measures only points within 20 units. */
+	vector3f target_path_direction;
 	vector3f direct_target_direction; /* Straight from the target to the position. */
 };
 
-/* The search fills s_firing_position_candidate_view through a path point pointer. Scoring reads
-   the whole definition there and treats is_in_search_area as a byte. The search tries
-   valid, unflagged positions first. A flag disqualifies a position unless the request allows it. */
+/* The search and the scorer use two views of the same candidate. The search stores a path
+   point pointer in s_firing_position_candidate_view. Scoring reads the first 0x18 bytes
+   of the position definition through that pointer and treats is_in_search_area as a byte.
+   The search tries valid, unflagged positions first. A flag disqualifies a position unless
+   the request allows it. */
 struct s_firing_position_candidate
 {
 	s_firing_position_source_record *definition;
@@ -82,7 +90,9 @@ struct s_firing_position_candidate
 	real score;
 	bool is_perch;
 	bool skips_landing; /* Set for scenario positions without the standing flag, including some perches. */
-	bool has_on_foot_bonus; /* Preferred area, worth 4 points outside a vehicle. */
+	/* Worth 4 points outside a vehicle. Preferred areas qualify. The single-position
+	   suitability test gives this bonus to every scenario position. */
+	bool has_on_foot_bonus;
 	byte is_in_search_area;
 	short cover_side; /* 0 none, 1 right, 2 left, 3 center */
 	byte unknown5e[2];
@@ -174,7 +184,7 @@ struct s_firing_position_search_context
 			vector3f aim_offset;
 		};
 	};
-	byte flight_origin[0x618 - 0x60c];
+	byte flight_origin[0x618 - 0x60c]; /* World position (point3f) of the unit or its vehicle. */
 	bool has_point;
 	byte unknown619[3];
 	real target_distance;

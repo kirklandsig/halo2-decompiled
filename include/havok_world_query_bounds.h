@@ -9,7 +9,8 @@
 #include "layout_checks.h"
 
 /* This view of c_contact_query_bounds_info in havok_bounds_description.h has the game's vectors and releases
-   its own properties. It measures them by numbers where the view in havok_component_query_volumes.h uses names,
+   its own properties, unless the capacity is marked as storage that someone else owns. Each property takes
+   eight bytes. The view in havok_component_query_volumes.h has a name for that 8. The number stands here
    to match the original's code. */
 #define c_contact_query_world_bounds_info_view c_contact_query_bounds_info
 struct c_contact_query_world_bounds_info_view
@@ -18,7 +19,7 @@ struct c_contact_query_world_bounds_info_view
 	void *collision_shape;
 	byte broadphase_type;
 	byte unknown09[3];
-	s_havok_array pairs;
+	s_havok_array properties;
 	byte unknown18[8];
 	hkVector4 minimum;
 	hkVector4 maximum;
@@ -27,9 +28,9 @@ struct c_contact_query_world_bounds_info_view
 	c_contact_query_world_bounds_info_view();
 	__forceinline ~c_contact_query_world_bounds_info_view()
 	{
-		if (!(pairs.capacity_and_flags & 0x80000000))
-			g_havok_memory_allocator->release_block((long)pairs.data,
-				(pairs.capacity_and_flags & 0x7fffffff) * 8, 0x12);
+		if (!(properties.capacity_and_flags & k_havok_array_unowned_flag))
+			g_havok_memory_allocator->release_block((long)properties.data,
+				(properties.capacity_and_flags & k_havok_array_capacity_mask) * 8, k_havok_array_block_tag);
 	}
 };
 CHECK_OFFSET(c_contact_query_world_bounds_info_view, minimum, 0x20);

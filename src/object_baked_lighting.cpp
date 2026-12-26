@@ -51,9 +51,9 @@ void object_match_baked_lighting(long object_index)
 	s_object_common_datum *object = headers[header_index].object;
 	if (TEST_FIELD_BIT(g_tag_instances[object->definition_index & 0xffff].flags->uses_baked_lighting))
 	{
-		for (long i = 0; i < structure->count; i++)
+		for (long i = 0; i < structure->baked_lighting_count; i++)
 		{
-			s_match_entry const *entry = &structure->match_entries[i];
+			s_baked_lighting_entry const *entry = &structure->baked_lighting_entries[i];
 			bool match = true;
 			match &= entry->object_type == object->object_type;
 			match &= entry->placement_source == object->placement_source;

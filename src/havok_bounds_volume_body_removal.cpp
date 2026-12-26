@@ -1,9 +1,11 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): takes a body out of the list of bodies found in a box volume of the
-// physics world.
+// Havok removes a body from a box query volume's overlap list.
 
 #include "havok_bounds_volume.h"
 
+// This view of c_contact_query_bounds_volume exposes the removal listeners.
+// After the rest of the volume header and the box bounds, overlapping_bodies and count
+// are the data and size of the same c_query_body_list. Each body pointer occupies one long.
 class c_havok_bounds_volume_overlap_list : public c_havok_volume_overlap_list
 {
 public:
@@ -27,6 +29,7 @@ public:
 	}
 };
 CHECK_OFFSET(c_havok_bounds_volume_overlap_list, overlapping_bodies, 0x80);
+CHECK_OFFSET(c_havok_bounds_volume_overlap_list, count, 0x84);
 
 // Notifies listeners even if the body is absent. If present, only the first match is removed,
 // and the last entry takes its place.

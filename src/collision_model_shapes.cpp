@@ -3,15 +3,19 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "tag_links.h"
 #include "collision_model_shapes.h"
 #include "level_collision_shape.h"
 
 #define k_bsp_shape_storage_size 0x70
+
 // Builds shapes for each BSP tree with surfaces in every region and permutation of a collision model.
 // @retail 0x2122b0
 void collision_model_construct_shapes(long tag_index)
 {
-	s_collision_model_regions_view *model = (s_collision_model_regions_view *)g_tag_instances[tag_index & 0xffff].bytes;
+	// Each tag supplies raw bytes. The collision model view locates the region table.
+	s_collision_model_regions_view *model =
+		(s_collision_model_regions_view *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	for (long region_index = 0; region_index < model->region_count; region_index++)
 	{
 		s_collision_model_region *region = &model->regions[region_index];
@@ -20,8 +24,10 @@ void collision_model_construct_shapes(long tag_index)
 			s_permutation_physics_shapes *permutation = &region->permutations[permutation_index];
 			for (long bsp_index = 0; bsp_index < permutation->bsp_tree_count; bsp_index++)
 			{
+				// The data of the entry is reached from the start of the list in bytes, to match the original's code.
 				byte *bsp_entries = (byte *)permutation->bsps;
 
+				// The builder takes the address of the matching tree storage as a long.
 				collision_bsp_construct_shapes(
 					(long)(permutation->bsp_trees + bsp_index * k_bsp_shape_storage_size),
 					bsp_entries + bsp_index * k_collision_model_bsp_entry_size + k_collision_model_bsp_data_offset);

@@ -3,7 +3,8 @@
 #ifndef ACTORS_H
 #define ACTORS_H
 
-/* Only a change updates the flag. For a non-swarm actor it also updates the unit and resets the pursuit trigger. */
+/* Turns aggressive pursuit on or off. If the setting is unchanged, nothing happens.
+   For a non-swarm actor, a change also updates the unit's flag and clears has_handled_pursuit_action. */
 void __fastcall actor_set_aggressive_pursuit(long actor_index, bool enabled);
 
 #endif

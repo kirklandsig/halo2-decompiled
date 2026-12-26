@@ -23,8 +23,7 @@ enum
 	_search_timeout = 1,
 	_dialogue_announce_search = 0x2c,
 	_firing_position_after_search = 8,
-	k_after_search_states = 0x47f, // Alert states 0 through 6 on foot.
-	k_search_restart_index = 2 // needs_search_restart in s_prop_tracking_view.
+	k_after_search_states = 0x47f // Alert states 0 through 6 on foot.
 };
 
 #define k_default_investigation_seconds 8.0f
@@ -53,7 +52,7 @@ short __stdcall actor_behavior_search_priority(long actor_index)
 
 // Ends the search when time runs out. A search finished by a timeout or a child can send the actor
 // back to a firing position. The actor requests the search announcement only on the scheduled tick
-// and with the clump's approval.
+// and with the approval of its clump, the group of nearby actors on its team.
 // @retail 0x1b5aa0
 short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -109,6 +108,7 @@ bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot)
 			character->minimum_time, character->maximum_time);
 	state->duration_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * duration_seconds);
 	state->start_time = g_game_time_globals->game_time;
+	// The search clears this slot flag but never tests it.
 	state->unknown0c = false;
 	state->prop_ref_index = NONE;
 	actor->is_searching = true;
@@ -132,6 +132,7 @@ bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot)
 	return true;
 }
 
+// Stops searching and sharing sightings.
 // @retail 0x1b5dd0
 void __stdcall actor_behavior_search_stop(long actor_index, s_slot *slot)
 {
@@ -163,9 +164,10 @@ void __stdcall actor_behavior_after_search_control(long actor_index, s_slot *slo
 
 s_reference g_ai_area_reference_none = {NONE, NONE};
 
+// Returns the prop, the shared record that holds the group's search history for this target.
 inline s_ai_prop *prop_get_search_history(long prop_index)
 {
-	return (s_ai_prop *)(g_props->data + (prop_index & 0xffff) * sizeof(s_ai_prop));
+	return (s_ai_prop *)(g_props->data + (prop_index & k_record_pool_index_mask) * sizeof(s_ai_prop));
 }
 
 // Moves the area that is searched now, if any, into the history of the last five. Always returns true.
@@ -301,7 +303,8 @@ short __stdcall actor_behavior_search_choose(long actor_index, short level, t_sl
 
 	if (actor->prop_ref_index != NONE)
 	{
-		s_prop_view_fields *view = prop_node_view(prop_node_get(actor->prop_ref_index));
+		// The full tracking view names the individual search flags.
+		s_prop_tracking_view *view = (s_prop_tracking_view *)prop_node_view(prop_node_get(actor->prop_ref_index));
 
 		if (view && !view->is_search_complete)
 		{
@@ -310,9 +313,9 @@ short __stdcall actor_behavior_search_choose(long actor_index, short level, t_sl
 				state->prop_ref_index = actor->prop_ref_index;
 				state->header.child_index = NONE;
 			}
-			if (view->search_flags[k_search_restart_index])
+			if (view->needs_search_restart)
 			{
-				view->search_flags[k_search_restart_index] = 0;
+				view->needs_search_restart = false;
 				state->header.child_index = NONE;
 			}
 			// The console callback declares a bool, but the caller passes the full slot address.

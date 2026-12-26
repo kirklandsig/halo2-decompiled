@@ -1,5 +1,7 @@
 /* A moving object leaves a ribbon of points behind each matching marker. The contrail tag controls
-   how often points appear, how they move and how their width and color change with age. */
+   how often points appear, how they move and how their width and color change with age.
+   s_contrail_datum is a contrail in play, s_contrail_point_datum one of its points and
+   s_contrail_definition the tag. contrails_advance_frame does the work of each frame. */
 
 #ifndef CONTRAIL_POINTS_H
 #define CONTRAIL_POINTS_H
@@ -264,10 +266,11 @@ long __fastcall contrail_create_for_attachment(long object_index, short attachme
    coincide with their newest point. Detaching stops emission and leaves the existing points to age. */
 void __fastcall contrail_update(long contrail_index, bool detach, real dt);
 
-/* Emission and aging use the full dt in seconds. A change in emission adds a zero-scale point
-   to taper a ribbon whose width scales.
-   Scrolling and bitmap animation need a positive scroll rate and use only time left after attachment
-   updates. Detached contrails disappear when all ribbons are empty. */
+/* Advances all contrails by one frame of dt seconds: adds points, ages and moves them, and scrolls and animates
+   the bitmap. When the object's function switches a contrail on or off, a zero-scale point tapers a ribbon
+   whose width scales. Detaching adds no such point. Emission and aging use the full dt. Scrolling and bitmap
+   animation need a positive scroll rate and use only the time left after attachment updates. Detached contrails
+   disappear when all ribbons are empty. */
 void __fastcall contrails_advance_frame(real dt);
 
 /* Empties every ribbon without releasing the contrail itself. */

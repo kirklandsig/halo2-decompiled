@@ -3,6 +3,7 @@
 // tolerance on every side. The first three floats hold the centre and the fourth holds the radius.
 
 #include "sphere_set_shape.h"
+#include "havok_matrix_compare.h"
 #include "havok_shape_type_names.h"
 #include "havok_query_transform.h"
 
@@ -18,9 +19,10 @@ void c_sphere_set_shape::get_bounds(c_query_transform const *transform, float to
 	{
 		__m128 const local_centre = *sphere;
 		*centre = _mm_add_ps(_mm_add_ps(
-			_mm_mul_ps(transform->axes[0], _mm_shuffle_ps(local_centre, local_centre, 0x00)),
-			_mm_mul_ps(transform->axes[1], _mm_shuffle_ps(local_centre, local_centre, 0x55))),
-			_mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(local_centre, local_centre, 0xaa)), transform->position));
+			_mm_mul_ps(transform->axes[0], _mm_shuffle_ps(local_centre, local_centre, k_havok_splat_x)),
+			_mm_mul_ps(transform->axes[1], _mm_shuffle_ps(local_centre, local_centre, k_havok_splat_y))),
+			_mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(local_centre, local_centre, k_havok_splat_z)),
+				transform->position));
 		sphere++;
 		centre++;
 	}
@@ -28,7 +30,7 @@ void c_sphere_set_shape::get_bounds(c_query_transform const *transform, float to
 	__m128 upper = _mm_set1_ps(-k_havok_max_float);
 	for (int j = 0; j < sphere_count; j++)
 	{
-		__m128 const radius = _mm_shuffle_ps(spheres[j], spheres[j], 0xff);
+		__m128 const radius = _mm_shuffle_ps(spheres[j], spheres[j], k_havok_splat_w);
 		lower = _mm_min_ps(lower, _mm_sub_ps(centres[j], radius));
 		upper = _mm_max_ps(upper, _mm_add_ps(centres[j], radius));
 	}

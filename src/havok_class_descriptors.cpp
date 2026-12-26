@@ -1,7 +1,9 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): type descriptors of its classes, and the tables of callbacks that the
-// descriptors use to make objects from descriptions and to write objects back into descriptions. The
-// descriptors here are built at start-up and destroyed at exit.
+// Havok, the physics library, uses these descriptors to create objects from descriptions
+// and write objects back into descriptions. property_members shows how a type names its fields.
+// The comment above g_havok_type_descriptor_callback_table explains the six callbacks in order.
+// c_descriptor_registration builds the joint and deactivator descriptors. The descriptors here
+// are built at start-up and destroyed at exit.
 #include "havok_tagged_objects.h"
 #include "havok_paired_shape_export.h"
 #include "descriptor_callbacks.h"
@@ -83,6 +85,12 @@
 
 enum
 {
+	_havok_type_member_word32 = 8,
+	_havok_type_member_transform = 16
+};
+
+enum
+{
 	k_havok_property_key_offset = 0,
 	k_havok_property_value_offset = 4,
 	k_havok_property_description_size = 8,
@@ -99,13 +107,13 @@ enum
 	k_havok_prismatic_description_size = 0xa0
 };
 
-// A property is a key and a 32-bit value, 8 bytes together.
+// A property has a 32-bit key and a 32-bit value, 8 bytes together.
 static char const property_class_name[] = "Property";
 
 static s_havok_type_member const property_members[k_havok_property_member_count] =
 {
-	{ "key", 0, 8, 0, 0, k_havok_property_key_offset },
-	{ "value", 0, 8, 0, 0, k_havok_property_value_offset }
+	{ "key", 0, _havok_type_member_word32, 0, 0, k_havok_property_key_offset },
+	{ "value", 0, _havok_type_member_word32, 0, 0, k_havok_property_value_offset }
 };
 
 c_havok_type_descriptor g_havok_property_type((long)property_class_name, 0, 0,
@@ -125,7 +133,7 @@ CHECK_SIZE(s_havok_object_class_descriptor, 40);
 
 static s_havok_type_member const transform_members[k_havok_placed_shape_member_count] =
 {
-	{ "transform", 0, 16, 0, 0, k_havok_placed_shape_transform_offset }
+	{ "transform", 0, _havok_type_member_transform, 0, 0, k_havok_placed_shape_transform_offset }
 };
 
 s_havok_object_class_descriptor g_havok_world_object_type =
@@ -185,79 +193,17 @@ void *c_havok_physics_entity::get_type_descriptor()
 	return &g_havok_entity_type;
 }
 
-class c_havok_hull_description_source;
-class c_havok_allocated_box;
-class c_havok_swept_shape;
-class c_havok_collision_group_filter;
-class c_havok_world;
-class c_havok_rigid_body;
-struct c_contact_query_bounds_info;
-class c_contact_query_bounds_volume;
-struct c_contact_query_transform_info;
-class c_contact_query_transform_volume;
-struct c_havok_tree_shape;
 class c_havok_child_shape_wrapper;
 typedef c_havok_child_shape_wrapper c_havok_single_child_shape;
-struct s_havok_tree_shape_description;
-class c_havok_type_descriptor_values;
-class c_havok_swept_shape_values_view;
-struct c_havok_shape_user_value;
-class c_havok_tree_shape_source_view;
-class c_havok_mask_filter_view;
-class c_havok_shape_list_filters;
-class c_havok_shape_list_storage;
-class c_havok_shape_export_view;
-class c_havok_multisphere_array_owner;
-class c_havok_multisphere_source;
-class c_havok_paired_shape_source;
-class c_havok_box_description_source;
-class c_havok_bounds_volume_snapshot;
-class c_havok_box_volume_writer;
-class c_havok_world_settings_writer;
-class c_havok_body_motion_view;
-struct s_havok_convex_hull_description;
-struct s_havok_body_motion_description;
-struct s_havok_placed_shape_description;
-class c_havok_type_descriptor;
-struct s_havok_swept_shape_description;
 struct s_havok_child_wrapper_info;
-struct s_havok_paired_shape_info;
-struct s_havok_shape_list_info;
-class c_havok_world_settings_reader;
-struct s_havok_multisphere_description;
-struct s_havok_world_reference_source;
 struct c_pair_shape;
 typedef c_pair_shape s_havok_paired_shape;
-class c_havok_placed_query_shape;
-struct s_havok_object_pointer_array;
-class c_havok_allocated_sphere_set;
-struct s_havok_sphere_set_info;
-struct s_havok_rounded_primitive_settings;
-struct s_havok_world_settings_snapshot;
-class c_havok_referenced_object;
-struct s_havok_body_property_storage;
-struct s_havok_type_description;
-struct s_havok_type_description_words;
-struct s_havok_swept_shape_values;
-struct s_havok_sweep_settings;
-struct s_havok_tree_shape_values;
-struct s_havok_shape_list_settings;
-struct s_havok_shape_export_values;
-struct s_havok_triangle_description;
-struct s_havok_paired_shape_description;
-struct s_havok_box_description;
-struct s_havok_world_settings;
-struct s_havok_body_description;
-class c_havok_allocated_triangle;
-class c_havok_triangle_description_source;
-struct s_havok_triangle_creation_info;
-class c_havok_hull_description_storage;
-class c_havok_list_description_storage;
-struct s_havok_type_descriptor_settings;
+struct s_havok_paired_shape_info;
 
 c_havok_single_child_shape *__cdecl havok_child_wrapper_create(s_havok_child_wrapper_info const &);
 s_havok_paired_shape *__cdecl havok_paired_shape_create(s_havok_paired_shape_info const &);
 
+// Each descriptor stores the callbacks as generic function pointers. Each slot has its own signature.
 // The six callbacks of a type, in this order: create an object from a description, set a description to its
 // defaults, release what a description holds, fill a description from an object, set an object from a
 // description, and list the objects that an object refers to. callback_empty stands where nothing is to be
@@ -285,10 +231,6 @@ extern descriptor_callback const g_havok_swept_shape_callback_table[k_havok_desc
 	0
 };
 
-class c_havok_allocated_capsule;
-class c_havok_capsule_description_view;
-struct s_havok_capsule_values;
-
 // Applying a description to an existing capsule changes the radius stored in its end points
 // but leaves the radius in the rounded shape base alone.
 extern descriptor_callback const g_havok_capsule_callback_table[k_havok_descriptor_callback_count] =
@@ -301,9 +243,6 @@ extern descriptor_callback const g_havok_capsule_callback_table[k_havok_descript
 	0
 };
 
-class c_havok_allocated_sphere;
-class c_havok_sphere_source_view;
-
 // The sphere is the shape with only a radius, around the origin.
 extern descriptor_callback const g_havok_sphere_callback_table[k_havok_descriptor_callback_count] =
 {
@@ -314,11 +253,6 @@ extern descriptor_callback const g_havok_sphere_callback_table[k_havok_descripto
 	(descriptor_callback)havok_shape_apply_user_value,
 	0
 };
-
-class c_havok_transform_shape;
-struct s_havok_transform_shape_input;
-class c_havok_transform_shape_view;
-struct s_havok_transform_shape_values;
 
 // This shape places another shape, its child, by a transform.
 extern descriptor_callback const g_havok_transform_shape_callback_table[k_havok_descriptor_callback_count] =
@@ -477,21 +411,6 @@ public:
 		((c_havok_type_descriptor *)&storage)->c_havok_type_descriptor::~c_havok_type_descriptor();
 	}
 };
-
-class c_havok_motion_deactivator;
-class c_havok_ball_socket;
-class c_havok_hinge;
-class c_havok_limited_hinge;
-class c_havok_prismatic;
-class c_havok_ragdoll;
-class c_havok_spring;
-struct s_havok_spring_description;
-struct s_havok_ball_socket_description;
-struct s_havok_prismatic_description;
-struct s_havok_hinge_description;
-struct s_havok_limited_hinge_description;
-struct s_havok_ragdoll_description;
-struct s_havok_deactivation_settings;
 
 extern descriptor_callback const g_havok_ragdoll_callback_table[k_havok_descriptor_callback_count] =
 {

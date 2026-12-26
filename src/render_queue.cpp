@@ -1525,7 +1525,7 @@ bool __stdcall water_render(bool render, bool clear)
 					if (reference->bitmap_tag_index == NONE)
 						continue;
 					long bitmap_tag = reference->bitmap_tag_index;
-					s_bitmap_tag *definition = g_tag_instances[bitmap_tag & 0xffff].group;
+					s_bitmap_tag *definition = g_tag_instances[bitmap_tag & 0xffff].bitmap;
 					for (long j = 0; j < definition->bitmap_count; ++j)
 					{
 						s_bitmap_element *bitmap = definition->bitmaps + j;
@@ -1627,7 +1627,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 		{
 			s_light_transfer_definition *resource = model->light_transfer;
 			long key = VISIBLE_ENTRY_OBJECT(entry)->object_index;
-			light_transfer_set_shader_constants(key, (s_surface_size const *)resource, VISIBLE_ENTRY_REGION(entry->flags));
+			light_transfer_set_shader_constants(key, (s_coefficient_layout const *)resource, VISIBLE_ENTRY_REGION(entry->flags));
 			light_transfer = light_transfer_get_vertex_stream(key, resource, VISIBLE_ENTRY_SECTION(entry->flags));
 		}
 	}
@@ -1692,7 +1692,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 			long const &bitmap_tag = references->bitmaps[i].bitmap_tag_index;
 			if (bitmap_tag == NONE)
 				continue;
-			s_bitmap_tag *bitmap_definition = g_tag_instances[bitmap_tag & 0xffff].group;
+			s_bitmap_tag *bitmap_definition = g_tag_instances[bitmap_tag & 0xffff].bitmap;
 			for (long j = 0; j < bitmap_definition->bitmap_count; ++j)
 			{
 				s_bitmap_predict_view *bitmap = (s_bitmap_predict_view *)(bitmap_definition->bitmaps + j);

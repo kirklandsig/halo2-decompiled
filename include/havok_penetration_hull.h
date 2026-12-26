@@ -1,5 +1,8 @@
-/* The penetration search grows a hull of point differences. Each new vertex replaces
-   the faces visible from it with a fan of triangles along their boundary. */
+/* The penetration search grows a hull around the origin. Each vertex is a support point on the
+   first shape minus one on the second, both in the first shape's coordinates. A support point
+   lies farthest along a search direction. The two shapes use opposite directions.
+   The horizon is the loop of edges between faces visible from a new point and faces that stay.
+   c_havok_penetration_hull finds that loop and joins each edge to the point with a triangle. */
 
 #ifndef HAVOK_PENETRATION_HULL_H
 #define HAVOK_PENETRATION_HULL_H
@@ -29,7 +32,7 @@ struct s_havok_hull_fan_vertex
 	char unknown14[0xc];
 };
 
-// Each edge starts at vertex. Its twin runs the other way on the adjacent face.
+// A half-edge starts at vertex and belongs to one face. Its twin runs the other way on the adjacent face.
 struct s_havok_hull_half_edge
 {
 	s_havok_hull_fan_vertex const *vertex;
@@ -39,6 +42,8 @@ struct s_havok_hull_half_edge
 };
 
 // A zero mark means the face is unvisited. The horizon search saves the plane test result here.
+// above_low means the point's signed distance from this face exceeds the current lower bound.
+// The search replaces that face. A neighbor marked not_above_low stays and supplies the shared edge.
 struct s_havok_penetration_hull_face
 {
 	__m128 normal;
@@ -69,12 +74,13 @@ class c_havok_hull_clipping_plane
 {
 public:
 	__m128 direction;
-	long field_10;
+	long unused_face_distance;
 	__m128 const *origin;
 
 	int havok_hull_clip_projection_interval(__m128 const *point, float *low, float *high) const;
 };
 
+CHECK_OFFSET(c_havok_hull_clipping_plane, unused_face_distance, 0x10);
 CHECK_OFFSET(c_havok_hull_clipping_plane, origin, 0x14);
 
 // The nearest-face search compares only the signed distances in the face array.
@@ -138,7 +144,8 @@ CHECK_OFFSET(c_havok_penetration_hull_storage, free_records, 8);
 CHECK_OFFSET(c_havok_penetration_hull_storage, faces, 0x1b0);
 CHECK_OFFSET(c_havok_penetration_hull_storage, vertices, 0x2100);
 
-enum { k_penetration_hull_inline_vector_count = 0x6e };
+// Each vertex record takes two vectors of storage, so 110 vectors hold 55 vertices.
+enum { k_penetration_hull_inline_vector_count = 110 };
 
 /* The four simplex vertices form the initial tetrahedron. havok_hull_tetrahedron_initialization.cpp has the view
    whose arrays start with their embedded storage. */
@@ -152,11 +159,21 @@ public:
 		__m128 const *corner_2, __m128 const *corner_3);
 	void havok_hull_build_initial_tetrahedron();
 	void clear_marks();
+
+	// Walks toward the projection of the origin. Returns the first face revisited or the
+	// face where no edge qualifies for crossing.
 	s_havok_penetration_hull_face *havok_hull_walk_to_projection(s_havok_penetration_hull_face *start);
+
+	// On success returns zero and writes the edge count and a starting edge of the loop.
+	// The point must lie beyond the starting face's plane margin. The recursive search
+	// in havok_hull_collect_horizon_edges can discard faces even on failure.
 	int havok_hull_find_horizon(int *count, s_havok_hull_half_edge const **found,
 		s_havok_penetration_hull_face *face, __m128 const *point);
 	int havok_hull_collect_horizon_edges(int *count, s_havok_hull_half_edge const **found,
 		s_havok_penetration_hull_face *face, __m128 const *point);
+
+	// Adds one triangle per horizon edge and returns zero on success. A failed link
+	// leaves the new vertex and the allocated face slots in the hull.
 	int havok_hull_expand_with_vertex(long horizon_edge_count, s_havok_hull_half_edge *horizon,
 		__m128 const *position);
 	int havok_hull_link_horizon_fan(s_havok_hull_fan_faces const *new_faces, void const *unused,

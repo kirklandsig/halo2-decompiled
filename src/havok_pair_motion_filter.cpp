@@ -1,7 +1,9 @@
 // @flags /O2 /GL-
 // The pair filter checks whether either body is fixed or follows keyframed motion.
 #include "world_pair_filter.h"
+#include "havok_motion_kinds.h"
 
+// The start of a motion's virtual table. The filter asks only for the kind of motion (e_havok_motion_kind).
 class c_havok_filter_motion_source
 {
 public:
@@ -18,7 +20,7 @@ struct s_havok_pair_filter_entity
 {
 	char unknown0[0x3c];
 	c_havok_filter_motion_source *motion_state;
-	unsigned char is_stationary;
+	unsigned char fixed; // The body never moves, as in s_havok_pair_owner_entity.
 };
 
 struct s_havok_pair_filter_collidable
@@ -27,7 +29,8 @@ struct s_havok_pair_filter_collidable
 	s_havok_pair_filter_entity const *owner;
 };
 
-// Motion type 6 is keyframed. Forces do not change its motion even when the body is moving.
+// Returns 1 if either body is fixed or keyframed and 0 otherwise.
+// A keyframed body can move, but it follows a given path and forces do not change its motion.
 // @retail 0x319230
 s_havok_pair_filter_result c_havok_pair_motion_filter::havok_pair_has_immovable_body(s_havok_pair_filter_collidable const *a, s_havok_pair_filter_collidable const *b) const
 {
@@ -35,13 +38,14 @@ s_havok_pair_filter_result c_havok_pair_motion_filter::havok_pair_has_immovable_
 	// The extra references match the original's code.
 	s_havok_pair_filter_entity const *&first_owner = first;
 	s_havok_pair_filter_entity const *second = b->owner;
-	unsigned char first_stationary = first_owner->is_stationary;
-	unsigned char &first_stationary_ref = first_stationary;
-	if (first_stationary_ref || second->is_stationary)
+	unsigned char first_fixed = first_owner->fixed;
+	unsigned char &first_fixed_ref = first_fixed;
+	if (first_fixed_ref || second->fixed)
 	{
 		return s_havok_pair_filter_result(1);
 	}
-	if (first_owner->motion_state->kind() == 6 || second->motion_state->kind() == 6)
+	if (first_owner->motion_state->kind() == _havok_motion_kind_keyframed ||
+		second->motion_state->kind() == _havok_motion_kind_keyframed)
 	{
 		return s_havok_pair_filter_result(1);
 	}

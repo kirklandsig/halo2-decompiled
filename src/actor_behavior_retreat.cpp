@@ -28,7 +28,6 @@
 
 enum
 {
-	k_any_alert_on_foot_or_driving = 0xfff,
 	_firing_position_retreat = 1,
 	_aim_origin_alternate_head = 2,
 	k_retreat_fallback_line = 0xc,
@@ -73,7 +72,7 @@ void __stdcall actor_behavior_retreat_forget(long actor_index, s_slot *slot, boo
 }
 
 // All alert states qualify on foot or at the wheel. Passengers cannot retreat.
-long g_actor_behavior_retreat_mask = k_any_alert_on_foot_or_driving;
+long g_actor_behavior_retreat_mask = k_any_alert_on_foot_or_driver_mask;
 
 s_slot_handler_2 g_actor_behavior_retreat =
 {
@@ -95,17 +94,17 @@ bool actor_has_reached_retreat_position(long actor_index)
 {
 	bool result = false;
 	s_record_pool *actors = g_actors;
-	s_actor_view *actor = (s_actor_view *)(actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	s_actor_view *actor = (s_actor_view *)(actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 
 	if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none))
 	{
-		s_path_node_position *target = (s_path_node_position *)firing_position_resolve_reference(actor->claimed_firing_position);
+		s_firing_position_definition_view *target = firing_position_resolve_reference(actor->claimed_firing_position);
 
 		if (target)
 		{
 			// Arrival at a different goal does not count. The route status uses a second lookup
 			// in the actor pool to match the original's code.
-			if (((s_actor_view *)actors->data)[actor_index & 0xffff].route_status == k_route_arrived &&
+			if (((s_actor_view *)actors->data)[actor_index & k_record_pool_index_mask].route_status == k_route_arrived &&
 				(actor->goal_type == _goal_firing_position || actor->goal_type == _goal_perch ||
 					actor->goal_type == _goal_direct_firing_position) &&
 				REFERENCE_EQUAL(actor->goal_target, actor->claimed_firing_position))
@@ -118,7 +117,7 @@ bool actor_has_reached_retreat_position(long actor_index)
 			point3f point;
 			vector3f offset;
 
-			path_point_get_world_position(target, &point);
+			path_point_get_world_position(&target->point, &point);
 			vector3d_from_points3d(&actor->position, &point, &offset);
 			if (offset.j * offset.j + offset.i * offset.i + offset.k * offset.k < radius * radius)
 			{
@@ -199,13 +198,15 @@ void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
 {
 	// Keep the pool reads here so the compiler preserves the order of the timer updates.
-	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	s_actor_view *actor = (s_actor_view *)(g_actors->data +
+		(actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 	++((s_retreat_slot_state *)slot)->route.elapsed_ticks;
 	if (((s_retreat_slot_state *)slot)->route.forced_retreat_ticks > 0)
 		--((s_retreat_slot_state *)slot)->route.forced_retreat_ticks;
 
 	long unit_index = actor->unit_index;
-	s_unit_record *unit = (s_unit_record *)((s_object_header_view *)g_object_headers->data)[unit_index & 0xffff].object;
+	s_unit_record *unit = (s_unit_record *)((s_object_header_view *)g_object_headers->data)
+		[unit_index & k_record_pool_index_mask].object;
 	if (((s_unit_dialogue_state *)((byte *)unit + unit->dialogue_offset))->request.priority <= 0)
 	{
 		if (((s_retreat_slot_state *)slot)->route.dialogue_delay_ticks > 0)
@@ -216,7 +217,7 @@ void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
 				k_retreat_dialogue_priority, NULL);
 			dword *seed = &g_random_seeds->deterministic_seed;
 			*seed = k_random_multiplier * *seed + k_random_increment;
-			real random_fraction = (real)(*seed >> k_random_result_shift) * (1.f / 65535.f);
+			real random_fraction = (real)(*seed >> k_random_result_shift) * k_slot_random_scale;
 			((s_retreat_slot_state *)slot)->route.dialogue_delay_ticks = (short)real_to_long(
 				(k_minimum_retreat_line_delay + (k_maximum_retreat_line_delay - k_minimum_retreat_line_delay) *
 					random_fraction) * g_game_time_globals->ticks_per_second);
@@ -242,9 +243,9 @@ bool actor_retreat_position_is_exposed(long actor_index, s_actor_retreat_route *
 			observation = prop_state_get_from_ref((s_prop_datum *)threat_prop);
 			point3f retreat_point;
 			point3f aim_origin;
-			path_point_get_world_position((s_path_node_position const *)destination, &retreat_point);
+			path_point_get_world_position(&destination->point, &retreat_point);
 			// For a position on a moving object, looks up the cluster above its world point and discards the result, as in the original.
-			if (((s_path_node_position const *)destination)->output_index != NONE)
+			if (destination->output_index != NONE)
 				structure_find_cluster_above_point(g_loaded_level_section, &retreat_point);
 			actor_predict_aim_origin(actor->unit_index, _aim_origin_alternate_head, &retreat_point, NULL, NULL, &aim_origin);
 			long ignored_object_index = threat_prop->object_index;

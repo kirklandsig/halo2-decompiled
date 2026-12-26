@@ -546,7 +546,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 {
 	s_particle_motion_parameter *properties = definition->properties;
 	c_particle_tag_interface *tag_interface =
-		particle_get_tag_interface(system->particle_system_lookup_source_block()->tag_index);
+		particle_get_tag_interface(system->find_definition()->tag_index);
 	long next = first;
 	s_particle_input_cache cache;
 	cache.mask = 0;
@@ -684,10 +684,10 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 					// The effect, once until a sweep misses. A system that is only seen on first person weapons has none.
 					if (!(particle->flags & k_particle_touches_surface_flag))
 					{
-						if (system->particle_system_lookup_source_block()->location_mode != _effect_location_first_person &&
+						if (system->find_definition()->location_mode != _effect_location_first_person &&
 							tag_interface->impact_effect_index() != NONE)
 						{
-							long definition_index = system->particle_system_lookup_source_block()->tag_index;
+							long definition_index = system->find_definition()->tag_index;
 							long tag_index = tag_interface->impact_effect_index();
 							dword group = tag_interface->impact_effect_group();
 							if (tag_index != NONE)

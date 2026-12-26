@@ -72,7 +72,7 @@ public:
 	virtual long kind() { return k_havok_motion_deactivator_kind; }
 
 	/* Measure the local bounds and return the new squared radius, or -1 if the shape is null.
-	   With -1 and a positive angle limit, the rotation test always passes. */
+	   With -1 and a positive rotation distance limit, the rotation test always passes. */
 	float update_radius_squared(c_havok_deactivation_shape const *shape);
 
 	/* Transfer the limits and radius without copying the reference poses. */
@@ -100,10 +100,10 @@ CHECK_SIZE(c_havok_object_deactivator, 0x70);
 class c_havok_reference_counted;
 class c_havok_deactivator_kind;
 
-/* Collision listeners query the kind of the deactivator held by the body. */
+/* A rigid body seen as the holder of its deactivator. Collision listeners query the deactivator's kind. */
 struct s_havok_body_deactivator_slot
 {
-	byte field_0[0x54];
+	byte body_prefix[0x54]; /* The body's fields before the deactivator. */
 	union
 	{
 		c_havok_reference_counted *deactivator;

@@ -9,7 +9,8 @@
 struct s_havok_bounds_transform;
 struct s_havok_bounds;
 
-/* The reach query uses only the bounding box entry in a shape's table of functions. */
+/* The reach query uses only the bounding box entry in a shape's table of functions. The six slots before it
+   are placeholders for the methods that come first in every shape. */
 class c_havok_bounded_shape
 {
 public:
@@ -21,7 +22,7 @@ public:
 	virtual void slot_5() {}
 
 	/* The tolerance expands the transformed bounding box. A contact listener always returns a zero box. */
-	virtual void slot_6(
+	virtual void get_bounds(
 		s_havok_bounds_transform const &transform, float tolerance, s_havok_bounds &out) const {}
 
 	/* Returns the corner's dot product with direction. The direction need not have unit length. */

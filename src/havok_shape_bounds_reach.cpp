@@ -23,7 +23,7 @@ struct s_havok_bounds_transform
 		columns[0] = zero;
 		columns[1] = zero;
 		columns[2] = zero;
-		float *elements = (float *)columns;
+		float *elements = (float *)columns; // Elements 0, 5 and 10 are the diagonal of the rotation.
 		elements[0] = 1.0f;
 		elements[5] = 1.0f;
 		elements[10] = 1.0f;
@@ -31,22 +31,23 @@ struct s_havok_bounds_transform
 	}
 };
 
+// Gives an upper bound on the shape's reach along a direction, which need not be a unit vector.
 // The signs of the direction components select the farthest corner of the local box.
-// The result is its dot product with the direction, which need not be a unit vector.
+// The result is that corner's dot product with the direction.
 // @retail 0x2df220
 float c_havok_bounded_shape::havok_shape_reach_from_bounds(__m128 const &direction) const
 {
 	s_havok_bounds_transform identity;
 	identity.load_unit_columns();
 	s_havok_bounds bounds;
-	slot_6(identity, 0.0f, bounds);
+	get_bounds(identity, 0.0f, bounds);
 	__m128 const d = direction;
 	__m128 const lower = bounds.lower;
 	__m128 const upper = bounds.upper;
 	__m128 const center = _mm_mul_ps(havok_shape_reach_splat(0.5f), _mm_add_ps(upper, lower));
 	__m128 const extent = _mm_mul_ps(havok_shape_reach_splat(0.5f), _mm_sub_ps(upper, lower));
 	__m128 const corner = _mm_add_ps(_mm_xor_ps(extent, _mm_and_ps(d, *(__m128 const *)reach_sign_mask)), center);
-	__m128 const product = _mm_mul_ps(corner, d);
+	__m128 const product = _mm_mul_ps(corner, d); // The shuffles below add the products of y (0x55) and z (0xaa) to x.
 	float result;
 	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
 		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));

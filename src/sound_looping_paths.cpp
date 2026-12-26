@@ -369,7 +369,7 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 	// Suppress the background by the override amount and add its own loop last.
 	if (override_tag != NONE)
 	{
-		s_loop_path_override *definition = (s_loop_path_override *)g_tag_instances[override_tag & 0xffff].data;
+		s_loop_path_override *definition = (s_loop_path_override *)g_tag_instances[override_tag & 0xffff].bytes;
 		for (long i = 0; i < targets.count; i++)
 		{
 			s_decibels gain = loop_path_logarithmic(1.0f - definition->suppression);

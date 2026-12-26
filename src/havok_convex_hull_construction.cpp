@@ -1,6 +1,8 @@
 // @flags /O2 /GL- /GX
 // A convex hull stores its planes and packs its vertices in groups of four, with each coordinate
 // in a separate vector. The centre and half extents describe the box around the vertices.
+// After construction, the allocated shapes forward queries to c_convex_shape and
+// c_shape_array_members, which read the same fields in shapes stored in physics models.
 #include "allocated_hull_shape.h"
 #include "havok_point_array_bounds.h"
 #include "havok_rounded_shape_types.h"
@@ -53,6 +55,7 @@ void c_shape_arrays::havok_hull_set_vertices(float const *points, long stride_by
 	half_extents.scale(0.5f);
 }
 
+// Copies the description's planes and points. The base reads the user value and radius at the start.
 // @retail 0x2fdcf0
 c_shape_arrays::c_shape_arrays(void const *description) :
 	c_havok_rounded_shape_base(*(s_havok_rounded_primitive_settings const *)description)

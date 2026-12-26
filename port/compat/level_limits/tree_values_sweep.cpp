@@ -35,7 +35,7 @@ static void walk_along_sweep(void)
 	body[0] = (long)holder;
 	input.tree_body = (s_havok_sweep_target_body const *)body;
 	sweep.input = &input;
-	sweep.fraction = sweep.last_fraction = 1.0f;
+	sweep.hit_fraction = sweep.last_applied_fraction = 1.0f;
 	start.scale = 1.0f;
 	sweep.havok_grid_walk_sweep_cells(&start, (char const *)tree + 0x30, &segment);
 }

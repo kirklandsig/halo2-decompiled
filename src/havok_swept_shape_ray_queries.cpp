@@ -16,12 +16,12 @@ public:
 	__forceinline c_havok_child_shape_query(const s_havok_swept_ray_body *body)
 	{
 		parent = body;
-		placement = body->range.placement;
+		placement = body->key_placement.placement;
 	}
 
 	__forceinline void set_shape(c_havok_ray_target_shape *value)
 	{
-		key = parent->range.key;
+		key = parent->key_placement.key;
 		shape = value;
 	}
 };

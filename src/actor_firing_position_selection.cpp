@@ -21,7 +21,8 @@ enum
 {
 	_firing_position_search_combat = 0,
 	k_combat_preferred_flags = 2,
-	k_allow_perches_flag = 1
+	k_allow_perches_flag = 1,
+	_cover_side_none = 0
 };
 
 #define k_position_change_seconds 5.0f
@@ -36,6 +37,7 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 	s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
 	s_actor_object_observation *target_state = prop_state_get_from_ref((s_prop_datum *)prop);
 	s_reference previous_position = actor->claimed_firing_position;
+	// The first 32 bits of the crouch settings hold the perch permission.
 	dword *crouch_settings = (dword *)actor_get_character_crouch_settings(actor_index);
 	/* The flags of the state are cleared through this local to match the original's code. */
 	bool has_cover_markers = false;
@@ -87,7 +89,7 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 		bool has_usable_pose = false;
 		s_firing_position_definition_view *position_definition = firing_position_resolve_reference(chosen_position);
 		bool has_pose_goal = false;
-		if (candidate.cover_side != 0 &&
+		if (candidate.cover_side != _cover_side_none &&
 			position_definition->sector_index != NONE && position_definition->sector_index != k_invalid_sector_index)
 		{
 			has_pose_goal = actor_set_cover_pose_goal(&candidate, actor_index, chosen_position,
@@ -117,9 +119,10 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 			actor->can_pass_through = true;
 			real minimum_range;
 			long maximum_range;
-			/* Check minimum range from the position definition, even when a cover pose shifts the goal. */
+			/* Check minimum range from the position definition, even when a cover pose shifts the goal.
+			   The lookup writes the bits of each real through a long pointer. */
 			if (actor_lookup_engagement_limits(actor_index, (long *)&minimum_range, &maximum_range) &&
-				minimum_range > path_point_world_distance((s_path_node_position const *)position_definition, &target_state->position))
+				minimum_range > path_point_world_distance(&position_definition->point, &target_state->position))
 				state->is_inside_minimum_range = true;
 		}
 

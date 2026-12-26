@@ -9,14 +9,14 @@
 #include "shape_user_value.h"
 #include "allocated_shape_queries.h"
 #include "shape_child_list.h"
+#include "child_transform_sizes.h"
 #include "layout_checks.h"
 
 #define k_shape_list_inline_capacity 0x80000004
 
 enum
 {
-	k_shape_list_inline_child_count = 4,
-	k_shape_list_allocation_tag = 0x22
+	k_shape_list_inline_child_count = 4
 };
 
 /* The list retains the child shape. It copies the optional collision filter key without
@@ -143,8 +143,11 @@ public:
 	{
 		return list().c_havok_shape_list::make_shape(index, storage);
 	}
-	/* The same index selects the filter in slot 14 and the child in slot 15. */
-	virtual long slot_14(long index) const { return list().c_havok_shape_list::slot_14(index); }
+	/* The same index selects a child's filter key here and the child itself in slot_15. */
+	virtual long child_collision_filter_key(long index) const
+	{
+		return list().c_havok_shape_list::child_collision_filter_key(index);
+	}
 	virtual void const *slot_15(long index) const
 	{
 		return list().c_havok_shape_list::havok_shape_list_get_child(index);
@@ -158,6 +161,6 @@ private:
 CHECK_LAYOUT(offsetof(c_physics_shape_list, children) == offsetof(c_havok_shape_list_storage, pairs));
 CHECK_LAYOUT(offsetof(c_physics_shape_list, children.size) == offsetof(c_havok_shape_list, count));
 CHECK_LAYOUT(offsetof(c_physics_shape_list, children.embedded) == offsetof(c_havok_shape_list, inline_children));
-CHECK_SIZE(c_physics_shape_list, 0x38);
+CHECK_SIZE(c_physics_shape_list, k_physics_shape_list_size);
 
 #endif

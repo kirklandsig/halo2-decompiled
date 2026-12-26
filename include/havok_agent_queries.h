@@ -1,4 +1,8 @@
 /* Collision agents test two bodies for overlaps, closest points, hits along a path and lasting contacts.
+   Start with havok_create_pair_agent and c_havok_part_agent at the end of this file. The first makes the agent
+   for a pair of bodies and the second lists what an agent does. The classes before them are views of single
+   agents, each with only the queries and fields that its callers need: trees of child shapes first, then
+   transformed children and pairs of particular shapes.
    Each body supplies a shape, key, placement and parent. Reversed queries return hits in the caller's order. */
 
 #ifndef HAVOK_AGENT_QUERIES_H
@@ -22,7 +26,7 @@ enum { k_havok_tree_inline_key_count = 128 };
 struct s_havok_part_agent_entry
 {
 	long key;
-	long field_4;  /* Copied with the key when child entries move. */
+	long field_4;  /* No code here sets or reads it. Copies of the whole entry carry it along. */
 	c_havok_part_agent *agent;
 };
 
@@ -42,7 +46,7 @@ inline s_havok_part_agent_entry *havok_part_agents_end(s_havok_part_agent_array 
 class c_havok_part_agent_list
 {
 public:
-	char unknown0[0xc];
+	char agent_header[0xc];  /* Virtual table, block size, reference count and contact manager. */
 	s_havok_part_agent_array children;
 };
 
@@ -69,7 +73,9 @@ public:
 		void const *other_body, void const *tree_body, void const *input, s_havok_pair_agent_factory factory);
 };
 
-/* Report overlapping child pairs until the collector stops. Welders search the tree inside a wrapper. */
+/* Report overlapping child pairs until the collector stops. A welder is an agent for a tree inside a wrapper.
+   When it updates contacts, it drops redundant or hidden contacts between neighboring children. Its overlap
+   queries search the tree like the others. */
 class c_havok_tree_penetration_query
 {
 public:
@@ -120,7 +126,7 @@ public:
 class c_havok_transform_child_view
 {
 public:
-	char field_0[0xc];
+	char agent_header[0xc];  /* Virtual table, block size, reference count and contact manager. */
 	c_havok_transform_child_agent *child_agent;
 };
 
@@ -194,7 +200,7 @@ class c_havok_multisphere_contact_owner;
 class c_havok_multisphere_update_view
 {
 public:
-	char unknown0[8];
+	char reference_header[8];  /* Virtual table, block size and reference count. */
 	c_havok_multisphere_contact_owner *owner;
 	float terms[k_havok_triangle_term_count];
 	unsigned short indices[k_havok_multisphere_capacity];  /* Reverse sphere order, 0xffff for none. */
@@ -258,13 +264,13 @@ CHECK_SIZE(s_havok_multiray_contact_array, 0xc);
 class c_havok_multiray_update_view
 {
 public:
-	char unknown0[8];
+	char reference_header[8];  /* Virtual table, block size and reference count. */
 	c_havok_multiray_contact_owner *manager;
 	s_havok_multiray_contact_array entries;
 	s_havok_multiray_contact_entry inline_entries[k_havok_inline_ray_contacts];
 
 	void havok_multiray_convex_agent_update(
-		void const *multiray_body_arg, void const *convex_body_arg, void const *input, void *collector);
+		void const *multiray_body, void const *convex_body, void const *input, void *collector);
 	void havok_convex_multiray_agent_update(
 		void const *convex_body, void const *multiray_body, void const *input,
 		s_havok_collision_output *collector);
@@ -322,7 +328,7 @@ class c_havok_sphere_box_contact_owner;
 class c_havok_sphere_box_update
 {
 public:
-	char unknown0[8];
+	char reference_header[8];  /* Virtual table, block size and reference count. */
 	c_havok_sphere_box_contact_owner *owner;
 	unsigned short id;  /* 0xffff for no contact. */
 
@@ -343,7 +349,7 @@ class c_havok_convex_contact_welder
 {
 public:
 	void havok_convex_welder_update_contacts(
-		void const *first_body_, void const *container_body_, void const *input_, void *collector);
+		void const *first_body, void const *container_body, void const *input, void *collector);
 	void havok_reversed_convex_welder_update(
 		void const *wrapper_body, void const *convex_body, void const *input,
 		s_havok_collision_output *collector);
@@ -353,16 +359,21 @@ public:
 c_havok_part_agent *__cdecl havok_create_pair_agent(
 	void const *first_body, void const *second_body, void const *input, void *contact_manager);
 
-/* The agent of one child of a tree. Slot 2 finds closest points, slot 3 casts along a path and slot 4
-   processes contacts. */
+/* The agent of a pair of bodies, such as one child of a tree and the other body. The functions stand in
+   the order of c_havok_transform_agent (havok_transform_agent.h). The two that nobody calls through this
+   view take no arguments here. */
 class c_havok_part_agent
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector) {}
-	virtual void linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector) {}
-	virtual void process_contacts(void const *a, void const *b, void const *input, void *collector) {}
+	virtual void destructor_slot() {}
+	virtual void penetration_query_slot() {}
+	virtual void get_closest_points(
+		void const *first_body, void const *second_body, void const *input, void *collector) {}
+	/* The optional start collector receives contacts at the beginning of the cast. */
+	virtual void linear_cast(void const *first_body, void const *second_body, void const *input,
+		void *collector, void *start_collector) {}
+	virtual void process_contacts(
+		void const *first_body, void const *second_body, void const *input, void *collector) {}
 };
 
 #endif

@@ -9,8 +9,9 @@
 #include "object_queries.h"
 #include "ai_event_dispatch.h"
 
-// Report contact to each unit's actor; an actor reacts only if it has a prop reference
-// for the other unit. When the contacted unit has a driver, both reports use the driver.
+// Reports contact to each unit's actor. An actor reacts only if it already has a link
+// to its group's record of the other unit. This link is called a prop reference.
+// When the contacted unit has a driver, both reports use the driver.
 // @retail 0x1c9c00
 void ai_on_unit_contact(long object_index, long biped_index)
 {

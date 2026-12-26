@@ -8,9 +8,7 @@
 
 enum
 {
-	k_havok_response_type_count = 8,
 	k_havok_first_shape_type = 1,
-	k_havok_shape_type_count = 32,
 	k_havok_override_warning_buffer_size = 1024,
 	k_havok_override_warning_limit = 1000
 };
@@ -31,7 +29,7 @@ static inline void havok_contact_factory_replace_reference(c_havok_referenced_ob
 // @retail 0x2e5a20
 void c_havok_contact_factory_table::set_contact_factory_for_response_type(c_havok_referenced_object *factory, long response_type)
 {
-	for (int i = 0; i < k_havok_response_type_count; i++)
+	for (int i = 0; i < s_havok_collision_dispatcher::k_havok_response_type_count; i++)
 	{
 		havok_contact_factory_replace_reference(entry[i][response_type], factory);
 		havok_contact_factory_replace_reference(entry[response_type][i], factory);
@@ -40,9 +38,11 @@ void c_havok_contact_factory_table::set_contact_factory_for_response_type(c_havo
 
 #include "havok_string_operations.h"
 
-// Installs handlers for dependent types first, then for this pair. Each substitution and each wildcard
-// (-1 for types 1 through 31) adds one level. Records retain the originally registered types.
-// With checks enabled, a higher level writes a warning to a local buffer. Replacement still proceeds.
+// Installs handlers for this pair and for each shape type that can use either type's handlers as its
+// alternate. Those types come first, one call for each entry of alternate_types that names a type of the pair,
+// and each call looks for alternates in turn. Each substitution and each wildcard (-1 for types 1 through 31)
+// adds one level. Records retain the originally registered types. With checks enabled, a level above that of
+// the handlers already there writes a warning to a local buffer. Replacement still proceeds.
 // @retail 0x2e5a90
 void s_havok_collision_dispatcher::havok_agent_table_install_pair(s_havok_agent_callbacks const *handlers, long first_type, long second_type,
 	long registered_first_type, long registered_second_type, long level)

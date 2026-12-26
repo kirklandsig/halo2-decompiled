@@ -34,7 +34,9 @@ s_record_pool *g_contrails;
 void contrail_emit_at_markers(long contrail_index, short count, bool force_emission);
 void __stdcall contrail_age_and_move_points(long contrail_index, real dt);
 
-// Initial placement expands the location lookup here. Interpolated points call location_find_for_position.
+// Finds the leaf and cluster of the level that hold a point, and notes which structure is loaded. Without a
+// loaded structure all three are NONE. A point placed at a marker expands this lookup in place, while
+// interpolated points call location_find_for_position.
 static inline void contrail_location_from_point(s_location *location, point3f *point)
 {
 	long cluster_index;
@@ -108,7 +110,8 @@ void contrails_pools_make_invalid(void)
 	g_contrails->valid = false;
 }
 
-// At the end of the pool both iterator indices keep their last values.
+// Returns the next contrail in use and moves both iterator indices to it. At the end of the pool it returns null
+// and both indices keep their last values.
 PRIVATE __forceinline s_contrail_datum *contrail_iterator_next(s_record_pool_iterator *iterator)
 {
 	s_record_pool *pool = iterator->data;
@@ -655,6 +658,7 @@ void __stdcall contrail_age_and_move_points(long contrail_index, real dt)
 	}
 }
 
+// Frees all points of a contrail and leaves its ribbons empty. The contrail itself stays.
 // @retail 0x17c880
 void contrail_delete_points(long contrail_index)
 {

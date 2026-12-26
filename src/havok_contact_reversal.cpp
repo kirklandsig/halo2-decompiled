@@ -17,7 +17,8 @@ static inline __m128 havok_flip_broadcast_distance(float value)
 	return _mm_shuffle_ps(single, single, k_shuffle_broadcast_x);
 }
 
-// The fourth position component gives the distance along the normal to the other body's point.
+// Moves the contact point to the other body and forwards the hit with the bodies swapped.
+// The fourth position component gives the distance to move along the normal.
 // @retail 0x3018f0
 void c_havok_flip_point_collector::add(s_havok_collision_point const *hit)
 {
@@ -31,8 +32,9 @@ void c_havok_flip_point_collector::add(s_havok_collision_point const *hit)
 	early_out = collector->early_out;
 }
 
-// The fourth component scales the cast displacement. It holds the hit fraction for a sweep
-// and the signed separation for a contact reported at the start of the cast.
+// Moves the hit back into the original cast's frame and forwards it with the bodies swapped.
+// The fourth position component scales the original cast displacement. It holds the hit fraction
+// for a sweep and the signed separation for a contact reported at the start of the cast.
 // @retail 0x301970
 void c_havok_flip_cast_collector::add(s_havok_collision_point const *hit)
 {

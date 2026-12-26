@@ -5,7 +5,8 @@
 
 struct s_havok_collision_dispatcher;
 
-/* The dispatcher uses the reversed callbacks when the wrapper around the tree comes first. */
+/* Registers a welding agent factory and penetration, closest point and sweep queries for each body order.
+   The dispatcher uses the reversed callbacks when the wrapper around the tree comes first. */
 void __cdecl havok_convex_welder_register(s_havok_collision_dispatcher *table);
 
 #endif

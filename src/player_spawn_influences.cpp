@@ -406,7 +406,7 @@ void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *l
 			// Translate the map designators to the teams playing this round.
 			bool teams = game_engine_get() != NULL;
 			if (teams)
-				teams = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
+				teams = TEST_FIELD_BIT(g_current_game->variant_flags.teams_enabled);
 			if (teams && player->team != NONE)
 			{
 				bool accepted = false;

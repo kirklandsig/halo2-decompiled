@@ -107,7 +107,8 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
 	// With inlining off, spell out the pool lookups to avoid calls to the accessors.
-	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	s_actor_view *actor = (s_actor_view *)(g_actors->data +
+		(actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 	s_character_search_settings *character = (s_character_search_settings *)actor_get_character_search_settings(actor_index);
 	short result = g_actor_behavior_result_none;
 
@@ -118,8 +119,8 @@ short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot,
 		result = g_actor_behavior_result_continue;
 		if (g_game_time_globals->game_time - state->start_time > state->distance_check_delay_ticks)
 		{
-			s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data + (actor->prop_ref_index & 0xffff) *
-				sizeof(s_prop_node_view));
+			s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data +
+				(actor->prop_ref_index & k_record_pool_index_mask) * sizeof(s_prop_node_view));
 			s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)node);
 
 			if (view)
@@ -169,7 +170,8 @@ s_slot_handler_2 g_actor_behavior_suppressive_fire =
 static c_slot_mask_initializer actor_suppressive_fire_initialize_mask(g_actor_behavior_suppressive_fire.head.mask,
 	g_actor_behavior_suppress_mask);
 
-// Force the conversion inline and keep the stored point if its node has gone away.
+// Returns the saved aim point in world coordinates. If it has no path node or the conversion
+// fails, copies the stored coordinates instead. Keep the conversion inline.
 PRIVATE __forceinline point3f *actor_suppression_get_world_point(s_path_node_position const *source_point, point3f *world_point)
 {
 	if (source_point->output_index != NONE)

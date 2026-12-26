@@ -64,6 +64,8 @@ struct s_havok_shape_ray
 	dword filter;
 };
 
+#define k_initial_position_fourth_lane 1e30f
+
 struct s_havok_body_placement
 {
 	hkVector4 previous_position;
@@ -116,9 +118,9 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
 		body.placement = &placement;
 		c_collision_instance_query callback;
 		placement.previous_position.m_quad = _mm_setzero_ps();
-		placement.previous_position.m_quad.m128_f32[3] = 1e30f;
+		placement.previous_position.m_quad.m128_f32[3] = k_initial_position_fourth_lane;
 		placement.current_position.m_quad = _mm_setzero_ps();
-		placement.current_position.m_quad.m128_f32[3] = 1e30f;
+		placement.current_position.m_quad.m128_f32[3] = k_initial_position_fourth_lane;
 		placement.transform.m_rotation.m_col0.m_quad = _mm_setzero_ps();
 		placement.transform.m_rotation.m_col1.m_quad = _mm_setzero_ps();
 		placement.transform.m_rotation.m_col2.m_quad = _mm_setzero_ps();

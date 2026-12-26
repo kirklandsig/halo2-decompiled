@@ -1,4 +1,5 @@
-/* The scripted camera can move between points, play an animation or look through a unit's eyes. */
+/* The scripted camera can move between points, play an animation or look through a unit's eyes.
+   This file also declares the lookup of an object's root matrix, for cameras that follow the object. */
 
 #ifndef CAMERA_SCRIPTING_VIEW_H
 #define CAMERA_SCRIPTING_VIEW_H

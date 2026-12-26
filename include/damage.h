@@ -117,7 +117,7 @@ CHECK_OFFSET(s_falling_damage_settings, fatal_fall_speed, 0x5c);
 CHECK_OFFSET(s_falling_damage_settings, jump_speed, 0x64);
 CHECK_SIZE(s_falling_damage_settings, 0x68);
 
-/* damage.cpp defines the full event. Callers use local views to keep the material initializer
+/* damage_event.h defines the full event. Callers use local views to keep the material initializer
    and the original bool or byte access to the attack category at 0x84. */
 struct s_damage_event;
 struct s_damage_owner;
@@ -310,7 +310,8 @@ long __stdcall damage_apply_in_radius(s_damage_event *event, long ignore_object_
    gives g_surface_material_none. The caller supplies an in-range slot. */
 short *__fastcall object_lookup_model_material(long object_index, long model_material_index, short *material);
 
-/* Skips a depleted body or a missing default kill tag. The owner can be null.
+/* Kills the object outright with the default kill tag. Does nothing if the body is already depleted or
+   the tag is missing. The owner can be null.
    The game sets bit 11 on some unscored kills but does not test it here. */
 void __fastcall damage_apply_default_kill(
 	long object_index, s_damage_owner const *owner, bool suppress_reaction, bool unscored, bool kill_option_11);
@@ -352,8 +353,8 @@ void __fastcall object_restore_damage_state(long object_index);
    vitality to at least 0.25. Only the departing unit's region damage levels are cleared. */
 void __fastcall damage_on_vehicle_exit(long object_index, long vehicle_index);
 
-/* Replays a region stage reported by the host. Mode 1 plays only the effect during the delay.
-   Other modes destroy the permutation. */
+/* Replays a region stage reported by the host. The mode _damage_section_delay_effect (simulation_unit_events.h)
+   plays only the effect during the delay. Other modes destroy the permutation. */
 void __fastcall damage_apply_remote_permutation(
 	long region_index, long object_index, long permutation_index, long mode);
 

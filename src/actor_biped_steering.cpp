@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 // Steers an actor on foot toward its next path point by choosing a facing, walking axis and throttle.
 // The biped can walk in a different direction from the one it faces.
-// Climbs, jumps and perches can take over from ordinary steering.
+// Start at actor_update_biped_movement below the record layouts. It checks arrival and decides
+// whether the actor can walk. After it writes the walking controls, a perch approach, special
+// path step or obstacle can change them before the actor attempts a pending jump.
 
 #include "unit_request_dispatch.h"
 #include "string_handles.h"
@@ -208,11 +210,11 @@ struct s_movement_actor
 		{
 			byte unknown224;
 			bool is_pursuing_aggressively;
-			bool has_resolved_flinch;
+			bool has_handled_pursuit_action;
 			byte unknown227[0x229 - 0x227];
 			byte is_flying;
 			byte unknown22a[0x230 - 0x22a];
-		} kick;
+		} pursuit_and_flight;
 		byte unknown230[0x238 - 0x230];
 	} requests; /* pursuit, flinch and flight status */
 	struct
@@ -408,7 +410,8 @@ static inline void actor_path_jump_pending(s_actor_path_jump *jump, point2f cons
 	jump->vertical_jump_speed = speed;
 }
 
-/* The same as normalize3d, with the squares in locals of their own to match the original's code. */
+/* Normalizes the direction and returns the distance, or zero for a very short step.
+   This version of normalize3d keeps the squares in separate locals to match the original's code. */
 static __inline real normalize_travel_direction(vector3f *direction)
 {
 	real i2 = direction->i * direction->i;
@@ -477,15 +480,16 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 	}
 
 	/* Try the pursuit flinch once, even if the unit rejects it. */
-	if (actor->requests.kick.is_pursuing_aggressively && !actor->requests.kick.has_resolved_flinch &&
-		!movement_actor_unit_busy(actor) && !actor->input.unit.is_airborne && !actor->requests.kick.is_flying)
+	if (actor->requests.pursuit_and_flight.is_pursuing_aggressively &&
+		!actor->requests.pursuit_and_flight.has_handled_pursuit_action &&
+		!movement_actor_unit_busy(actor) && !actor->input.unit.is_airborne && !actor->requests.pursuit_and_flight.is_flying)
 	{
 		if (unit_action_get_pose_mode(actor->identity.unit.unit_index).value == _unit_pose_none)
 		{
 			if (unit_request_by_type(actor->identity.unit.unit_index, _unit_request_flinch))
 				unit_dialogue_request_entry(NONE, k_flinch_dialogue_fallback,
 					actor->identity.unit.unit_index, k_flinch_dialogue_priority, NULL);
-			actor->requests.kick.has_resolved_flinch = true;
+			actor->requests.pursuit_and_flight.has_handled_pursuit_action = true;
 		}
 	}
 
@@ -502,7 +506,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		}
 		else if ((actor->orders.move.goal_type == _goal_perch || actor->orders.move.goal_type == _goal_direct_firing_position ||
 			actor->orders.move.goal_type == _goal_direct_point) &&
-			!actor->requests.kick.is_flying && (movement->flags & k_movement_flight_flag))
+			!actor->requests.pursuit_and_flight.is_flying && (movement->flags & k_movement_flight_flag))
 		{
 			if (action->pose_mode == _unit_pose_perch)
 				unit_request_by_type(actor->identity.unit.unit_index, _unit_request_resume_flight);
@@ -588,7 +592,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 				// The primary slot lookup is written out to match the original's code.
 				long weapon_index = unit_inventory_weapon_index(actor->identity.unit.unit_index,
 					((s_unit_record const *)((s_object_header_view *)g_object_headers->data)
-						[actor->identity.unit.unit_index & 0xffff].object)->weapon_slots[_unit_hand_primary]);
+						[actor->identity.unit.unit_index & k_record_pool_index_mask].object)->weapon_slots[_unit_hand_primary]);
 				if (weapon_index != NONE)
 				{
 					s_character_retreat_settings const *retreat =
@@ -686,7 +690,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			actor->control.movement.state.is_moving = false;
 			actor->control.animation.flags.can_look_freely = false;
 		}
-		else if (actor->input.unit.is_airborne && !actor->requests.kick.is_flying)
+		else if (actor->input.unit.is_airborne && !actor->requests.pursuit_and_flight.is_flying)
 		{
 			actor->control.movement.state.is_moving = false;
 			actor->control.animation.flags.can_look_freely = true;
@@ -847,7 +851,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 						vector3f_assign(&direction, -forward->j, forward->i, forward->k);
 						break;
 					}
-					if (normalize2d((point2f *)&direction) > 0.0f)
+					if (normalize2d(&direction.xy) > 0.0f)
 					{
 						vector3f sector_direction;
 						path_node_vector_from_world(actor->input.path_location.point.output_index, &direction, &sector_direction);
@@ -865,7 +869,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 						// Prepare a jump when a jump-transition edge is within reach.
 						if (trace.has_jump_transition && movement->radius * k_jump_transition_radii > trace.jump_transition_distance &&
 							trace.jump_transition_distance > 0.0f)
-							actor_path_jump_pending(&actor->orders.jump, (point2f const *)&direction, k_edge_jump_speed);
+							actor_path_jump_pending(&actor->orders.jump, &direction.xy, k_edge_jump_speed);
 					}
 				}
 			}
@@ -938,17 +942,17 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 	*axis_out = axis;
 	*facing_out = facing;
 	*movement_out = throttle;
-	bool handled = actor_approach_perch(actor_index, facing_out, axis_out);
+	bool maneuver_handled = actor_approach_perch(actor_index, facing_out, axis_out);
 
 	/* Entering the destination sector counts as reaching a jump point. For a ledge, accepting the
 	   climb or jump request already counts as reaching it. */
 	s_movement_actor *current = (s_movement_actor *)actor_get(actor_index);
 	if (current->control.path.has_valid_path && current->control.path.route_status == k_route_following && !movement_actor_unit_busy(actor) &&
-		!handled && step->type != NONE)
+		!maneuver_handled && step->type != NONE)
 	{
 		pathfinding = pathfinding_get_current_block();
 		s_actor_path_surface *surface = NULL;
-		handled = true;
+		maneuver_handled = true;
 		if (step->surface_index != NONE && pathfinding)
 			surface = (s_actor_path_surface *)pathfinding->surfaces + step->surface_index;
 
@@ -1021,7 +1025,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			}
 			else
 			{
-				actor_path_jump_pending(&actor->orders.jump, (point2f const *)&travel_direction, k_default_jump_speed);
+				actor_path_jump_pending(&actor->orders.jump, &travel_direction.xy, k_default_jump_speed);
 				jump_accepted = true;
 			}
 			break;
@@ -1095,7 +1099,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		}
 	}
 
-	// Try the vault, climb, jump or leap chosen for the blocking object.
+	// A vault or climb can replace the previous maneuver. If none took over, try a jump or leap.
 	if (movement && actor->control.obstacle.object_index != NONE)
 	{
 		point3f target;
@@ -1104,11 +1108,13 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			!movement_actor_unit_busy(actor) && actor->control.movement.state.is_moving)
 		{
 			if (obstacle->obstacle_action == _obstacle_vault)
-				handled = actor_try_obstacle_transition(actor_index, _obstacle_vault, true, facing_out, axis_out, movement_out);
+				maneuver_handled = actor_try_obstacle_transition(actor_index, _obstacle_vault, true,
+					facing_out, axis_out, movement_out);
 			else if (obstacle->obstacle_action == _obstacle_climb)
-				handled = actor_try_obstacle_transition(actor_index, _obstacle_climb, false, facing_out, axis_out, movement_out);
+				maneuver_handled = actor_try_obstacle_transition(actor_index, _obstacle_climb, false,
+					facing_out, axis_out, movement_out);
 		}
-		if (!handled)
+		if (!maneuver_handled)
 		{
 			// Aim twice as far along the path as the center of the obstacle.
 			bool approached = false;
@@ -1129,7 +1135,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 							// Object size sets the jump mask. The forced jump keeps the character's speed.
 							short jump_bit = k_minimum_obstacle_jump_bit;
 							s_object_definition const *definition =
-								(s_object_definition const *)g_tag_instances[object->tag_index & 0xffff].bytes;
+								(s_object_definition const *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
 							if (definition->ai_properties.count > 0)
 							{
 								s_object_ai_properties const *properties =
@@ -1199,6 +1205,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			g_game_time_globals->ticks_per_second * k_goal_jump_interval_seconds)
 	{
 		point3f target;
+		// Add the offset component by component to get a world point.
 		vector3f_add(path_offset, (vector3f const *)&actor->input.position, (vector3f *)&target);
 		actor_try_jump_to_point(actor_index, NULL, &target, false);
 		actor->output.last_jump_attempt_time = g_game_time_globals->game_time;

@@ -1,6 +1,8 @@
 // @flags /O2 /GL- /GX
 // A physics world object holds a reference to its collision shape and owns its property array.
-// Destruction releases the shape first, then the array.
+// Destruction releases the shape first, then the array. The first four functions belong to the reference
+// object that every world object is built on. They cover its name, its type and the request to add another
+// object to it, which it ignores.
 #include "havok_shape_owner.h"
 #include "havok_world_object.h"
 #include "havok_reference.h"
@@ -10,14 +12,15 @@
 #include "havok_base_type_descriptor.h"
 #include "havok_class_descriptors.h"
 
-// The reference object uses the same flags and name registry as c_havok_object_base. Bit 15 marks a registered name.
-// The name lookup returns the full length. A name that fills the buffer leaves no terminator.
+// Copies the object's name into the buffer and returns the full length. A name that fills the buffer leaves
+// no terminator. The reference object uses the same flags and name registry as c_havok_object_base, where bit 15
+// marks a registered name.
 unsigned int c_reference_object::copy_name(char *buffer, unsigned int size)
 {
 	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);
 }
 
-// A null name removes the registry entry and clears the flag.
+// Registers a name for the object. A null name removes the registry entry and clears the flag.
 void c_reference_object::set_name(char const *name)
 {
 	((c_havok_object_base *)this)->c_havok_object_base::set_name(name);

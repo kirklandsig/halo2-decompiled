@@ -1,5 +1,7 @@
 /* A pair of convex shapes keeps its closest features, a separating plane and up to four contacts.
-   The agent uses the motion of both bodies to decide when to search again. */
+   havok_convex_query_cached_contact uses the motion of both bodies to decide when to search again.
+   A swept pair also updates each shape's sweep offset and discards the gap while either shape
+   sweeps and when the last sweep stops. */
 
 #ifndef HAVOK_CONVEX_PAIR_H
 #define HAVOK_CONVEX_PAIR_H
@@ -28,14 +30,17 @@ enum
 class c_havok_pair_support_shape
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	// Only type is called through this view. The first five names mark inherited virtual table positions.
+	virtual void destroy() {}
+	virtual void copy_name() {}
+	virtual void set_name() {}
+	virtual void get_type_descriptor() {}
+	virtual void add_referenced_object() {}
 	virtual long type() const { return 0; }
 
-	long size_and_reference_count; // Allocation size in the low half, reference count in the high half
+	// Bits 0 to 14 hold the allocation size in bytes, bit 15 marks a registered name
+	// and the high half holds the reference count.
+	long size_and_reference_count;
 	long user_value;
 	float radius;
 };
@@ -210,7 +215,7 @@ public:
 	char pad_30[0x70];
 	__m128 second_origin;
 	char pad_b0[0x80];
-	__m128 third_point;
+	__m128 closest_point_on_first_edge;
 
 	void havok_convex_extract_contact(void *unused, s_havok_separating_plane *plane,
 		s_havok_convex_contact *out) const;
@@ -218,7 +223,7 @@ public:
 
 CHECK_OFFSET(c_havok_convex_contact_builder, first_point, 0x20);
 CHECK_OFFSET(c_havok_convex_contact_builder, second_origin, 0xa0);
-CHECK_OFFSET(c_havok_convex_contact_builder, third_point, 0x130);
+CHECK_OFFSET(c_havok_convex_contact_builder, closest_point_on_first_edge, 0x130);
 CHECK_SIZE(c_havok_convex_contact_builder, 0x140);
 
 /* The collector receives the world point with the surface separation in its fourth lane. */
@@ -309,9 +314,12 @@ struct s_havok_convex_motion_input
 	bool const *keep_separation;
 };
 
-/* Skip the search while relative motion leaves a positive gap along the cached normal.
-   On a hit, keep the surface point in the second shape's frame. On a miss with no stored contacts,
-   the pair can cache the normal and gap after allowing for 1.1 times the contact tolerance. */
+/* Returns true if the search finds a surface gap strictly below tolerance.
+   The test subtracts relative travel along the cached normal and both rotational sweep distances
+   from the cached gap. Each previous position holds its body's sweep distance in the fourth lane.
+   A positive remainder skips the search. A hit saves the second surface point in its own frame.
+   On a miss with no stored contacts, the pair can cache the normal and gap after allowing
+   for 1.1 times the contact tolerance. */
 __forceinline s_havok_convex_contact_result havok_convex_query_cached_contact(c_havok_convex_pair_agent *pair,
 	s_havok_convex_query_body const *first_body, s_havok_convex_query_body const *second_body, void const *input_,
 	s_havok_convex_contact_candidate *out)
