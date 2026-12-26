@@ -100,6 +100,14 @@ void port_shader_depth_float(int on)
 	port_shader_float_depth = on != 0;
 }
 
+/* whether a shader tells the card that no depth it writes lies before the corners' (graphics_shader.h) */
+static int port_shader_nearest = 1;
+
+void port_shader_nearest_told(int on)
+{
+	port_shader_nearest = on != 0;
+}
+
 /* Return the id of the pixel's 24-bit depth as a float rounded to a whole number in [0, 16777215].
    Subtract half a pixel from FragCoord to get the column and row used by graphics_raster.c.
 
@@ -471,6 +479,9 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	PORT_OP(s, &s->head, OP_MODE, function, 7);                            /* OriginUpperLeft */
 	if (key->depth)
 		PORT_OP(s, &s->head, OP_MODE, function, 12);                       /* DepthReplacing */
+	/* The card may then leave out a pixel that is hidden even at its corners' depth, before its shader runs. */
+	if (key->depth == 2 && port_shader_nearest)
+		PORT_OP(s, &s->head, OP_MODE, function, 14);                       /* DepthGreater */
 	PORT_OP(s, &s->code, OP_FUNCTION, s->t_void, function, 0, s->t_function);
 	PORT_OP(s, &s->code, OP_LABEL, port_new_id(s));
 	port_const_f(s, 0.0f);                 /* (the zero already made for the texel reads) */

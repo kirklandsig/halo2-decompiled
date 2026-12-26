@@ -169,7 +169,7 @@ set.
 | **Finding a fault: the Vulkan drawing. On unless said; none changes a pixel (`graphics/`)** | | |
 | `HALO2_PORT_VULKAN_TEXTURE_FOURS`, `HALO2_PORT_VULKAN_FIXED_STATE`, `HALO2_PORT_VULKAN_TEXTURE_BYTES` | a texel kept with its three neighbours; a draw's texture states written into its shader; `1`: textures kept as bytes (off) | `1`, `1`, `0` |
 | `HALO2_PORT_VULKAN_FIRST_LANE` | the shaders' steps: a triangle's numbers read once for a group of pixels | `1` |
-| `HALO2_PORT_VULKAN_DEPTH_READ` | the shaders test the depth early | `1` |
+| `HALO2_PORT_VULKAN_DEPTH_READ` | hidden pixels are left out before their shader runs | `1` |
 | `HALO2_PORT_VULKAN_HOST_BLEND` | `1`: the card blends by its own rules (the picture may differ) |  |
 | `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | the tests' own: the parts and the size of the rings |  |
 | **The program's own notes, and the tools (`runtime/`, `compat/`, `winplay/`)** | | |

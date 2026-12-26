@@ -19,9 +19,12 @@
    host/fraction_test.c checks both conversions for every word. */
 #define PORT_DEPTH_STEP 0x1p-24f
 #define PORT_DEPTH_REST 0x1.000002p-24f
-/* The backend sets these three properties before building the first shader.
+/* The backend sets these four properties before building the first shader.
    on is 1 for a floating-point depth buffer. */
 void port_shader_depth_float(int on);
+/* on is 1 when a shader with the depth on w tells the card that it never writes a depth nearer than the corners'
+   (port_vk_nearest in vulkan/corners.h). It is 1 unless this is called. */
+void port_shader_nearest_told(int on);
 /* exact is 1 when the device is known to round division to the nearest float.
    Otherwise port_inverse corrects the device's result in the exact path. */
 void port_shader_divider(int exact);
