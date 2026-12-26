@@ -27,6 +27,13 @@ struct s_havok_type_descriptor_settings
 	long member_count;
 };
 
+/* Member types in s_havok_type_member. These two are certain from what they describe. */
+enum e_havok_type_member_type
+{
+	_havok_type_member_vector = 12,
+	_havok_type_member_array = 19 /* The array's header. element_type gives the type of its elements. */
+};
+
 /* A descriptor keeps one entry per field it describes. The offset counts bytes from the start
    of the creation record. For an array, element_type describes each element. */
 struct s_havok_type_member

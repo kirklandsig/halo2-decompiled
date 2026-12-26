@@ -1,5 +1,6 @@
-/* Collision agents for a multisphere and a triangle cache the triangle's barycentric terms
-   and keep a contact ID for each sphere. */
+/* Collision agents for a multisphere (up to eight spheres in one shape) and a triangle. They keep a contact ID
+   for each sphere and cache the triangle's barycentric terms, the edge and area measures that turn a point
+   into weights for the three corners. */
 
 #ifndef HAVOK_MULTISPHERE_TRIANGLE_H
 #define HAVOK_MULTISPHERE_TRIANGLE_H
@@ -66,7 +67,7 @@ protected:
 		c_havok_multisphere_triangle_agent::get_penetrations(multisphere_body, triangle_body, input,
 			collector);
 	}
-	void havok_multisphere_triangle_collect_contacts(void const *multisphere_body, void const *triangle_body,
+	void havok_multisphere_triangle_get_closest_points(void const *multisphere_body, void const *triangle_body,
 		void const *input, void *collector)
 	{
 		c_havok_multisphere_triangle_agent::get_closest_points(multisphere_body, triangle_body, input,

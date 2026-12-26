@@ -1,4 +1,5 @@
-/* Both factories use the triangle to prepare the barycentric terms for the pair's distance tests. */
+/* These factories create the collision agent for a multisphere and a triangle, in either body order.
+   The agent caches measures of the triangle's edges and area for its distance tests. */
 
 #ifndef HAVOK_MULTISPHERE_TRIANGLE_CREATION_H
 #define HAVOK_MULTISPHERE_TRIANGLE_CREATION_H

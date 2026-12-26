@@ -29,5 +29,5 @@ void __cdecl havok_triangle_multisphere_penetrations(void const *triangle_body, 
 void c_havok_triangle_multisphere_agent::get_closest_points(void const *triangle_body, void const *multisphere_body, void const *input, void *collector)
 {
 	c_havok_reversed_point_collector flipped(collector);
-	havok_multisphere_triangle_collect_contacts(multisphere_body, triangle_body, input, &flipped);
+	havok_multisphere_triangle_get_closest_points(multisphere_body, triangle_body, input, &flipped);
 }

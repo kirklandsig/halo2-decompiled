@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// Both factories use the triangle to prepare the barycentric terms for the pair's distance tests.
-// The triangle can be either body in the pair.
+// These factories create the collision agent for a multisphere and a triangle, in either body order.
+// The agent caches measures of the triangle's edges and area. Its distance tests use them to turn a point
+// into weights for the three corners.
 
 #include <xmmintrin.h>
 #include "havok_transform_agent.h"
@@ -8,6 +9,7 @@
 #include "havok_multisphere_triangle.h"
 #include "havok_multisphere_triangle_creation.h"
 
+// Creates the agent for a pair with the multisphere first.
 // @retail 0x2f7b20
 c_havok_multisphere_triangle_agent *__cdecl havok_multisphere_triangle_agent_create(
 	s_havok_transform_agent_side const *multisphere_body, s_havok_multisphere_triangle_corners const **triangle_body,
@@ -16,6 +18,7 @@ c_havok_multisphere_triangle_agent *__cdecl havok_multisphere_triangle_agent_cre
 	return new c_havok_multisphere_triangle_agent(triangle_body, manager);
 }
 
+// Creates the agent for a pair with the triangle first.
 // @retail 0x2f7bb0
 c_havok_triangle_multisphere_agent *__cdecl havok_triangle_multisphere_agent_create(
 	s_havok_multisphere_triangle_corners const **triangle_body, c_havok_transform_type_view **multisphere_body,

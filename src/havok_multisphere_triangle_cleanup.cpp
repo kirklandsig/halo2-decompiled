@@ -5,26 +5,32 @@
 #include "havok_shape_type_names.h"
 #include "havok_multisphere_triangle.h"
 
+// The start of a contact manager's virtual table. The cleanup calls only release_id.
 class c_havok_multisphere_cleanup_owner
 {
 public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
+	virtual void destroy(unsigned int flags) = 0;
+	virtual unsigned short add_contact(void const *multisphere_body, void const *triangle_body, void const *input,
+		void *contact) = 0;
 	virtual void release_id(unsigned short id) = 0;
 };
 
+// This view of c_havok_multisphere_triangle_agent gives the cleanup a typed contact manager.
 class c_havok_multisphere_cleanup_view
 {
 public:
 	virtual ~c_havok_multisphere_cleanup_view() {}
 
-	long field_4;
+	unsigned short size_and_flags;
+	unsigned short reference_count;
 	c_havok_multisphere_cleanup_owner *owner;
-	char unknown_c[0x1c - 0xc];
-	unsigned short indices[k_havok_multisphere_capacity];
+	float terms[k_havok_triangle_term_count];
+	unsigned short indices[k_havok_multisphere_capacity]; // Contact IDs, one for each sphere.
 
 	void havok_multisphere_triangle_agent_cleanup();
 };
+CHECK_LAYOUT(offsetof(c_havok_multisphere_cleanup_view, terms) == offsetof(c_havok_multisphere_triangle_agent, terms));
+CHECK_LAYOUT(offsetof(c_havok_multisphere_cleanup_view, indices) == offsetof(c_havok_multisphere_triangle_agent, indices));
 
 // Releases every contact ID the multisphere still holds against the triangle and deletes the agent.
 // @retail 0x2f7ae0

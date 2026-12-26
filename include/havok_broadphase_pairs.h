@@ -34,7 +34,7 @@ struct s_havok_pair_key_order
 	}
 };
 
-/* Only new pairs go through this filter. The dispatcher passes the two collidables through slot_0
+/* Only new pairs go through this filter. The dispatcher passes the two collidables through accept
    of c_havok_pair_filter_interface in havok_overlap_dispatcher.h. The filter returns a record containing
    a bool to match the original's code. */
 class c_havok_broadphase_pair_filter

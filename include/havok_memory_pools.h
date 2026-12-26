@@ -183,7 +183,13 @@ public:
 	byte unknown24[0x30 - 0x24];
 };
 
-struct s_fixed_memory_entry;
+/* The fixed allocator keeps one entry for each live block. The entries grow down from the end of the buffer.
+   Counted from that end, entry i is at [-1 - i]. */
+struct s_fixed_memory_entry
+{
+	long offset; /* Bytes from the start of the buffer. */
+	long size; /* Bytes requested. */
+};
 
 /* The startup and overflow pools reuse gaps between live blocks without moving the blocks. */
 class c_havok_fixed_memory : public c_havok_fixed_memory_base

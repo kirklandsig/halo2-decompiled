@@ -3,9 +3,11 @@
 #ifndef HAVOK_OBJECT_DESCRIPTION_CLEANUP_H
 #define HAVOK_OBJECT_DESCRIPTION_CLEANUP_H
 
+/* View of s_havok_world_object_description. The first 12 bytes hold its collision filter, shape and
+   broad phase type. */
 struct s_havok_body_property_storage
 {
-	unsigned char field_0[0xc];
+	unsigned char collision_settings[0xc];
 	void *properties;
 	long property_count;
 	unsigned long property_capacity_and_flags;

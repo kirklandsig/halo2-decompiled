@@ -19,9 +19,9 @@ public:
 	void tell_listeners(long value, bool flag)
 	{
 		s_havok_volume_removal_event event;
-		event.value = value;
+		event.body = value;
 		event.source = this;
-		event.flag = flag;
+		event.was_present = flag;
 		for (int i = listener_count - 1; i >= 0; i--)
 		{
 			c_havok_overlap_removal_listener *listener = listeners[i];

@@ -6,10 +6,11 @@
 
 class c_havok_collision_cache_island;
 
+// The pair list points to the broad phase entry inside each collidable object.
 class c_havok_pair_endpoint
 {
 public:
-	long field_0;
+	long sweep_box_index;
 	unsigned long id;
 };
 
@@ -33,6 +34,7 @@ public:
 	c_havok_collidable_island_link *owner;
 };
 
+// The start of a contact manager's virtual table, as in c_havok_simple_contact_manager.
 class c_havok_cached_pair_contact_manager
 {
 public:
@@ -43,6 +45,7 @@ public:
 	virtual void cleanup() {}
 };
 
+// The start of a collision agent's virtual table, as in c_shape_pair_queries.
 class c_havok_cached_pair_agent
 {
 public:
@@ -51,9 +54,10 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual void end() {}
+	virtual void cleanup() {}
 
-	long field_4;
+	unsigned short size_and_flags;
+	unsigned short reference_count;
 	c_havok_cached_pair_contact_manager *contact_manager;
 };
 
@@ -106,13 +110,14 @@ inline void havok_cached_agent_end(c_havok_cached_pair_agent *agent)
 	if (agent)
 	{
 		c_havok_cached_pair_contact_manager *owner = agent->contact_manager;
-		agent->end();
+		agent->cleanup();
 		owner->cleanup();
 	}
 }
 
-// Copy earlier records through to the output and skip the matching record, ending its agent.
-// If the unread records lack the pair, check both pending lists before searching the selected island's agents.
+// Forgets a pair whose bodies no longer overlap and ends its collision agent.
+// Records before the pair are copied to the output and the matching record is left out.
+// If the unread records lack the pair, both pending lists are checked before the selected island's agents.
 // @retail 0x316110
 void c_havok_island_pair_cache::havok_island_remove_pair(s_havok_cached_pair_key const *pair)
 {

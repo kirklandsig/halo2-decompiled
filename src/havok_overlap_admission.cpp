@@ -3,12 +3,13 @@
 
 #include "havok_overlap_listeners.h"
 
+// A listener rejects the body by setting rejected and admits it by clearing rejected.
 struct s_havok_overlap_admission_event
 {
 	c_havok_overlap_admission_query *source;
-	long value;
-	char flag;
-	int answer;
+	long body;
+	char already_present;
+	int rejected;
 };
 
 class c_havok_overlap_admission_listener
@@ -17,16 +18,17 @@ public:
 	virtual void ask(s_havok_overlap_admission_event *event) = 0;
 };
 
+// Asks every listener whether to reject the body and returns the final answer, nonzero to reject.
 // Only duplicates found by the caller's optional check start out rejected. Listeners run from last
 // to first and can each change the answer. The caller still skips any duplicate it found.
 // @retail 0x30af20
 int c_havok_overlap_admission_query::havok_volume_is_overlap_rejected(long body, s_havok_prior_overlap_flag already_present)
 {
 	s_havok_overlap_admission_event event;
-	event.value = body;
+	event.body = body;
 	event.source = this;
-	event.flag = already_present.value;
-	event.answer = already_present.value != 0;
+	event.already_present = already_present.value;
+	event.rejected = already_present.value != 0;
 	for (int i = listener_count - 1; i >= 0; i--)
 	{
 		c_havok_overlap_admission_listener *listener = listeners[i];
@@ -35,5 +37,5 @@ int c_havok_overlap_admission_query::havok_volume_is_overlap_rejected(long body,
 			listener->ask(&event);
 		}
 	}
-	return event.answer;
+	return event.rejected;
 }

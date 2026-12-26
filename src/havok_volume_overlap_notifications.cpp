@@ -10,9 +10,9 @@
 void c_havok_volume_overlap_list::havok_volume_notify_body_removal(long body, s_havok_overlap_membership_flag was_present)
 {
 	s_havok_volume_removal_event event;
-	event.value = body;
+	event.body = body;
 	event.source = this;
-	event.flag = was_present.value;
+	event.was_present = was_present.value;
 	for (int i = listener_count - 1; i >= 0; i--)
 	{
 		c_havok_overlap_removal_listener *listener = listeners[i];

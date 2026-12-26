@@ -18,13 +18,6 @@ enum
 	k_havok_startup_pool_total_size = 0x15040
 };
 
-/* The entries lie before the end of the buffer. Counted from that end, entry i is at [-1 - i]. */
-struct s_fixed_memory_entry
-{
-	long offset;
-	long size;
-};
-
 /* Places a block between offset and limit. Returns its address and fills in the entry if the entire block fits
    before the limit. Otherwise returns null and leaves the entry alone.
    An alignment of 2, 4, 8 or 16 rounds the offset up to a 16-byte boundary. An alignment of 1 leaves it alone. */

@@ -9,13 +9,14 @@
 #include "havok_agent_queries.h"
 #include "havok_multisphere_triangle_geometry.h"
 
+// Moves a local point into world space. Each shuffle copies one coordinate to all four components.
 // Only x, y and z enter the transform. The radius stays in the original sphere vector.
 inline __m128 havok_multisphere_update_place_point(c_query_transform const *transform, __m128 const *point)
 {
 	__m128 local_point = *point;
-	__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), transform->position);
-	__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(local_point, local_point, 0x55));
-	__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(local_point, local_point, 0x00));
+	__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(2, 2, 2, 2))), transform->position);
+	__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(1, 1, 1, 1)));
+	__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(local_point, local_point, _MM_SHUFFLE(0, 0, 0, 0)));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
@@ -38,11 +39,12 @@ struct s_havok_multisphere_results
 	s_havok_multisphere_kept_contacts *contacts;
 };
 
+// The pair's contact manager assigns IDs and takes them back when contacts are lost.
 class c_havok_multisphere_contact_owner
 {
 public:
-	virtual void slot_0() {}
-	virtual unsigned short add_contact(void const *a, void const *b, void const *input, s_havok_multisphere_kept_contact *contact) { return 0; }
+	virtual void destroy(unsigned int flags) {}
+	virtual unsigned short add_contact(void const *multisphere_body, void const *triangle_body, void const *input, s_havok_multisphere_kept_contact *contact) { return 0; }
 	virtual void release_id(unsigned short id) {}
 };
 

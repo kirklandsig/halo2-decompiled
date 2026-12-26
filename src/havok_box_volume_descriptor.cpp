@@ -7,7 +7,6 @@
 
 enum
 {
-	_havok_type_member_vector = 12,
 	k_havok_box_volume_member_count = 2
 };
 
