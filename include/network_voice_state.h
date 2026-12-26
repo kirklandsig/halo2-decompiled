@@ -71,13 +71,13 @@ struct s_voice_globals
 	long passive_recipient_limit;   /* machines in a lobby */
 	long mode;                      /* an e_voice_mode */
 	long session_kind;              /* the session whose members hear each other, an e_network_session_kind */
-	long type;                      /* voice service chosen for this memory stage, e_voice_pool_mode */
+	long stage_pool_mode;           /* what the current memory stage allows, e_voice_pool_mode */
 	long pool_mode;                 /* mode for the voice engine, e_voice_pool_mode */
 	long previous_player_mask;      /* one bit per occupied slot */
 	long previous_player_ids[k_voice_player_slots * k_voice_identity_words];
-	s_loop_allocator *pool;         /* chat pool for the current memory stage */
-	s_loop_allocator *pool2;        /* temporary menu pool for voice mail */
-	bool use_pool2;                 /* directs both allocation and release to the menu pool */
+	s_loop_allocator *chat_pool;    /* NULL in a memory stage without full chat */
+	s_loop_allocator *menu_pool;    /* for voice mail while the online menu is open */
+	bool use_menu_pool;             /* directs both allocation and release to the menu pool */
 	byte unknownED;
 	word voice_enabled_mask;        /* local players able to talk and remote players registered as talkers */
 	word mute_masks[k_voice_player_slots];         /* each listener's bits name the players they muted */

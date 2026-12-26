@@ -3,7 +3,8 @@
 #ifndef NETWORK_VOICE_MAIL_H
 #define NETWORK_VOICE_MAIL_H
 
-/* Use controller ports 0 through 3. Return false when voice is unavailable. */
+/* Returns true while the port plays or records voice mail. The ports are 0 through 3. Returns false when voice
+   is unavailable. */
 bool __stdcall voice_mail_is_active(long port);
 
 #endif

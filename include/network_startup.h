@@ -3,8 +3,9 @@
 #ifndef NETWORK_STARTUP_H
 #define NETWORK_STARTUP_H
 
-/* A failed startup calls network_shut_down_subsystems with the running flag still clear. Shutdown skips
-   its cleanup in that case. */
+/* Sets up the packet link, message handlers, channel observer and network sessions. Does nothing if they are
+   already running. A failed startup calls network_shut_down_subsystems with the running flag still clear.
+   Shutdown skips its cleanup in that case. */
 void network_create_subsystems(void);
 
 #endif

@@ -43,7 +43,9 @@ enum e_sent_packet_flags
 	_sent_packet_processed_flag = 0x10
 };
 
-/* What the acknowledgement stream tells the connection about a packet. */
+/* What happened to a packet. get_next_event returns one of the first five to the connection. An acknowledgement
+   after a loss only updates the round trip time. acknowledgement_stream_retire_oldest gives the last value for a
+   packet that it removes. */
 enum e_packet_event
 {
 	_packet_event_none,
@@ -213,10 +215,11 @@ public:
 	/* Smooth the round trip and its deviation on delivery. Increase the backoff on loss. Times are milliseconds. */
 	void update_round_trip(long event_type, long round_trip_time, long sequence, long now);
 
-	/* sequence gives the low eight bits of the newest packet the peer received. Bit 0 of missing_bits
-	   marks its predecessor missing. Return _packet_read_rejected for a report too far behind the send
-	   window, otherwise _packet_read_done. A complete report covering the newest send sets
-	   is_send_window_clear if all sends have been processed. */
+	/* Applies the peer's report to the send window. sequence gives the low eight bits of the upper bound of the
+	   peer's receive window, which counts as received. The peer can move that bound past packets that never
+	   arrived. Bit 0 of missing_bits marks its predecessor missing. Return _packet_read_rejected for a report
+	   too far behind the send window, otherwise _packet_read_done. A complete report covering the newest send
+	   sets is_send_window_clear if all sends have been processed. */
 	long apply_acknowledgements(long sequence, long bit_count, dword const *missing_bits, bool complete);
 
 	bool m_active;
@@ -262,15 +265,17 @@ void __fastcall message_stream_reset(s_network_stream_header *header);
 bool __stdcall message_stream_read_message(
 	s_network_stream_header *header, long *message_type, long *message_size, void *message_data);
 
-/* The low eight bits of the scaled clock seed the send window. The receive window stays invalid until a
-   packet from the peer establishes its starting sequence. */
+/* Forgets all packets in both directions. The low eight bits of the scaled clock seed the send window. The
+   receive window stays invalid until a packet from the peer establishes its starting sequence. */
 void __fastcall acknowledgement_stream_reset(s_network_stream_header *header);
 
 /* Count size bytes against the outstanding total for a sequence in the send window. */
 void __fastcall acknowledgement_stream_set_message_size(
 	c_network_acknowledgement_stream *stream, long sequence, long size);
 
-/* A lost packet can retire on a late acknowledgement or once its age reaches the current timeout plus the
+/* Takes the oldest packet out of the send window if the stream is done with it. Returns true with its sequence
+   and _packet_event_forgotten, or false with _packet_event_none and sequence left alone.
+   A lost packet can retire on a late acknowledgement or once its age reaches the current timeout plus the
    extra retention time. Forced retirement skips the wait but still requires the connection to have
    processed the packet. */
 bool __stdcall acknowledgement_stream_retire_oldest(

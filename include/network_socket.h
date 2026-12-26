@@ -124,7 +124,8 @@ short __fastcall transport_endpoint_send(s_transport_endpoint *endpoint, void co
 bool __fastcall transport_endpoint_begin_connection(
 	s_transport_endpoint *endpoint, s_network_address_and_port const *address);
 
-/* A successful poll with connected still false means the connection is in progress. */
+/* Checks a connection attempt without waiting. Returns false if the attempt or the check itself failed.
+   After a true result, connected tells whether the connection is open or still in progress. */
 bool __fastcall transport_endpoint_test_connection(s_transport_endpoint *endpoint, bool *connected);
 
 #endif

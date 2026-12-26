@@ -81,7 +81,7 @@ long __stdcall transport_endpoint_option_name(short option)
 	}
 }
 
-// An unavailable option reads as zero, the same as an option that is turned off.
+// Reads an option of the endpoint's socket. An unavailable option reads as zero, the same as one that is turned off.
 // @retail 0xb4e00
 long transport_endpoint_get_option(s_transport_endpoint *endpoint, short option)
 {
@@ -122,6 +122,7 @@ bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option,
 	return result;
 }
 
+// Opens the endpoint's socket and binds it to a local address.
 // The packet link uses this to bind each socket to a local port before sending or receiving packets.
 // A failed bind leaves the socket open.
 // @retail 0xb4ed0
@@ -144,7 +145,7 @@ bool transport_endpoint_open_at_local_address(s_transport_endpoint *endpoint, s_
 	return result;
 }
 
-// Closing a connected socket shuts down both directions first. Even with transport stopped,
+// Closes the endpoint's socket. A connected one shuts down both directions first. Even with transport stopped,
 // the endpoint drops its socket handle and clears its flags.
 // @retail 0xb4f50
 void transport_endpoint_close(s_transport_endpoint *endpoint)
@@ -193,7 +194,7 @@ bool transport_address_to_socket_address(
 	return result;
 }
 
-// A read returns the byte count or an e_transport_result.
+// Reads bytes from the connected peer. Returns the byte count or an e_transport_result.
 // A zero-byte read clears the connection flags. A stopped transport or disconnected endpoint
 // also returns zero, but leaves the flags alone.
 // @retail 0xb4fa0
@@ -215,7 +216,7 @@ short transport_endpoint_receive(s_transport_endpoint *endpoint, void *buffer, s
 // Keep the connected send out of line in the original compiler.
 __declspec(noinline) short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length);
 
-// A send returns the byte count or an e_transport_result.
+// Sends bytes to the connected peer. Returns the byte count or an e_transport_result.
 // A stopped transport or disconnected endpoint returns zero without sending.
 // @retail 0xb5000
 short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length)
@@ -246,7 +247,8 @@ short transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer
 	return result;
 }
 
-// The address length selects the format. An unknown length clears the destination address.
+// Converts a socket address and port from network byte order to a transport address.
+// The address length selects the format. An unknown length clears the destination and returns false.
 // @retail 0xb5560
 bool socket_address_to_transport_address(
 	s_socket_address const *socket_address, long sockaddr_length, s_network_address_and_port *address)
@@ -274,8 +276,9 @@ bool socket_address_to_transport_address(
 	return result;
 }
 
-// A packet read returns the byte count and clears the sender's address if its length is unknown.
-// A stopped transport returns _transport_result_error. A nonblocking read with no packet returns _transport_result_would_block.
+// Reads one packet and its sender's address. Returns the byte count or an e_transport_result, and clears the address
+// if its length is unknown. A stopped transport returns _transport_result_error. A nonblocking read with no packet
+// returns _transport_result_would_block.
 // @retail 0xb5060
 short transport_endpoint_receive_from(
 	s_transport_endpoint *endpoint, void *buffer, short length, s_network_address_and_port *address)
@@ -302,7 +305,7 @@ short transport_endpoint_receive_from(
 	return result;
 }
 
-// A packet send returns the byte count or an e_transport_result.
+// Sends one packet to an address. Returns the byte count or an e_transport_result.
 // @retail 0xb5110
 short transport_endpoint_send_to(
 	s_transport_endpoint *endpoint, void const *buffer, short length, s_network_address_and_port const *address)
@@ -373,7 +376,9 @@ done:
 	return result;
 }
 
-// A successful poll with connected still false means the connection is in progress.
+// Checks without waiting whether the connection from transport_endpoint_begin_connection is open yet.
+// Returns false if the attempt or the check itself failed. After a true result, connected tells whether
+// the connection is open or still in progress.
 // @retail 0xb52b0
 bool transport_endpoint_test_connection(s_transport_endpoint *endpoint, bool *connected)
 {
@@ -404,6 +409,7 @@ bool transport_endpoint_test_connection(s_transport_endpoint *endpoint, bool *co
 	return result;
 }
 
+// Opens a socket for the endpoint's protocol and the family of the address. An endpoint that has a socket keeps it.
 // A nonzero receive buffer size sets the endpoint's blocking flag, even when reusing an open socket.
 // @retail 0xb53e0
 bool transport_endpoint_open_for_type(s_transport_endpoint *endpoint, s_network_address_and_port const *address)

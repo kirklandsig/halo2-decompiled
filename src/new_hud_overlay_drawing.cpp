@@ -9,6 +9,7 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "bitmap_sequences.h"
+#include "tag_links.h"
 #include "new_hud_overlay_drawing.h"
 #include "new_hud_state_and_layouts.h"
 #include "new_hud_player_style.h"
@@ -68,7 +69,7 @@ void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *widget, long lo
 	}
 	if (widget->bitmap_tag_index != NONE)
 	{
-		s_bitmap_tag const *tag = (s_bitmap_tag const *)g_tag_instances[widget->bitmap_tag_index & 0xffff].bytes;
+		s_bitmap_tag const *tag = (s_bitmap_tag const *)g_tag_instances[widget->bitmap_tag_index & k_tag_index_mask].bytes;
 		if (sequence_index >= 0 && sequence_index < tag->sequence_count)
 		{
 			s_bitmap_sequence const *sequence = &tag->sequences[sequence_index];
