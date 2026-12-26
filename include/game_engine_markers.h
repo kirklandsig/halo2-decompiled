@@ -149,7 +149,7 @@ public:
 	/* The new host checks each item slot and marks carried or displaced items as away from home. */
 	virtual void on_authority_transfer();
 	/* Starts a client update with no active timers or planters. All three calls ignore state_size. */
-	virtual void initialize_mode_state(long state_size, s_stats *update_address);
+	virtual void initialize_mode_state(long state_size, s_engine_settings *update_address);
 	/* Replaces the requested mask with the fields that changed. */
 	virtual void build_mode_update(dword *flags, long state_size, long update_address);
 	/* Converts planter slots back into player indices, using NONE for empty slots. Applies the

@@ -46,7 +46,6 @@ enum
 	k_player_respawn_hold_flag = 1 << k_player_respawn_hold_bit,
 	k_player_connected_flag = 1,
 	k_marker_activity_damaged = 3,
-	k_betrayer_changed = 0x40,
 	_scores_changed_bit = 5,
 	k_scores_changed = 1 << _scores_changed_bit,
 	k_aim_fade_ticks = 256,

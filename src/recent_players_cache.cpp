@@ -27,7 +27,6 @@ enum
 
 	k_cache_save_interval_ms = 10000,
 	k_player_refresh_interval = 72, // Six-minute units.
-	k_offline_account_mark_shift = 48,
 	k_unknown_player_level = 0xff,
 	k_unknown_player_color = 10,
 

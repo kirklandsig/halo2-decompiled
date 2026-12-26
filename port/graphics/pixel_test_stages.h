@@ -77,7 +77,7 @@ static D3DTexture *make_texture_of_levels(void)
 	return levels;
 }
 
-/* light_transfer_set_section_offsets's modes (0x2621, mappings 0x11): a flat texture on stage 0 whose texel is a
+/* fullscreen_passes.cpp's modes (0x2621, mappings 0x11): a flat texture on stage 0 whose texel is a
    vector, a dot product on stage 1, and stage 2's flat texture read at stage 1's and stage 2's products, shown */
 static void dot_product_program(void)
 {
@@ -357,7 +357,7 @@ static void test_dot_product_modes(D3DCubeTexture *cube)
 	float const others[4][4] = { { 0.5f, 0.5f, 0, 1 }, { 9, 0.875f, 9, 0 }, { 9, 0.125f, 9, 0 }, { 0, 0, 0, 0 } };
 	coordinate_quad(54, 280, 64, 290, others);
 	expect_rectangle(54, 280, 64, 290, 0xffffffffu, cube_texel(6, 3, 0));
-	TEST_CHECK("pixel", "light_transfer_set_section_offsets's texture modes (0x2621, mappings 0x11): stage 2's texture "
+	TEST_CHECK("pixel", "fullscreen_passes.cpp's texture modes (0x2621, mappings 0x11): stage 2's texture "
 		"is read at the two dot products of stage 1's and stage 2's coordinates with stage 0's texel as a signed "
 		"vector",
 		drawn_as_expected("dot products, flat"));

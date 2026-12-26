@@ -1180,7 +1180,7 @@ real shader_input_get_scalar(long selector)
 	case 34: result = g_frame_storage.plane_viewer_depth; break;
 	case 37: result = object_get_biped_transparency(g_shader_input_context->object_index); break;
 	case 39:
-		if (g_render_view_storage.view_context.fog_sheet_index != NONE && g_render_view_storage.view_context.sheet_end_distance > g_render_view_storage.view_context.sheet_start_distance)
+		if (g_render_view_storage.view_context.sheets_tag_index != NONE && g_render_view_storage.view_context.sheet_end_distance > g_render_view_storage.view_context.sheet_start_distance)
 			result = 0.0f - (1.0f / (g_render_view_storage.view_context.sheet_end_distance - g_render_view_storage.view_context.sheet_start_distance)) * g_render_view_storage.view_context.sheet_start_distance;
 		else
 			result = 0.0f;
@@ -1955,7 +1955,7 @@ void sky_queue_light_flares()
 			axes.left.k = forward.j * g_real_math_up3d->i - forward.i * g_real_math_up3d->j;
 			axes.up = *g_real_math_up3d;
 			vector3f_rotate_into_axes(&axes, &local, &local);
-			if (1.0f > g_render_view_storage.view_context.sky_fog_opacity)
+			if (1.0f > g_render_view_storage.view_context.flat_amount)
 			{
 				g_render_shader_state_dirty = true;
 				shader_state_reset((s_render_reset_state *)g_reset_storage.data);
@@ -1968,7 +1968,7 @@ void sky_queue_light_flares()
 				marker.matrix.forward.k = 0.0f - local.k;
 				vector3f_get_any_perpendicular(&marker.matrix.forward, &marker.matrix.up);
 				vector3f_normalize_get_length(&marker.matrix.up);
-				lens_flare_queue_for_view(entry->lens_flare_index, false, _visibility_slot_sky_flare, 0, i, &marker.matrix.position, &marker.matrix.forward, (color3f const *)&g_color_argb_white->red, 1.0f - g_render_view_storage.view_context.sky_fog_opacity, 1.0f, 1.0f);
+				lens_flare_queue_for_view(entry->lens_flare_index, false, _visibility_slot_sky_flare, 0, i, &marker.matrix.position, &marker.matrix.forward, (color3f const *)&g_color_argb_white->red, 1.0f - g_render_view_storage.view_context.flat_amount, 1.0f, 1.0f);
 			}
 		}
 	}
@@ -3766,9 +3766,9 @@ enum
 // The fog sheets lie over transparent objects unless they were drawn early.
 PRIVATE __forceinline bool transparent_fog_pass_is_enabled()
 {
-	if (g_render_view_storage.view_context.fog_sheet_index != NONE && !g_render_view_storage.view_context.draws_sheets_early)
+	if (g_render_view_storage.view_context.sheets_tag_index != NONE && !g_render_view_storage.view_context.draws_sheets_early)
 	{
-		real maximum = g_render_view_storage.view_context.minimum_sheet_opacity > g_render_view_storage.view_context.maximum_sheet_opacity ? g_render_view_storage.view_context.minimum_sheet_opacity : g_render_view_storage.view_context.maximum_sheet_opacity;
+		real maximum = g_render_view_storage.view_context.minimum_sheet_amount > g_render_view_storage.view_context.maximum_sheet_amount ? g_render_view_storage.view_context.minimum_sheet_amount : g_render_view_storage.view_context.maximum_sheet_amount;
 		return maximum > 0.0f;
 	}
 	return false;

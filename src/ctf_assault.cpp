@@ -20,6 +20,7 @@
 #include "map_marker_lists.h"
 #include "multiplayer_mode_classes.h"
 #include "game_engine_interface.h"
+#include "game_engine_globals_update.h"
 #include "game_engine_events.h"
 #include "engine_object_definition.h"
 
@@ -67,7 +68,6 @@ enum
 	k_hud_marker_style_count = 2,
 	_objective_slot_neutral = 8,
 	k_marker_search_capacity = 8,
-	k_marker_icon_limit = 2,
 	k_bomb_effect_marker_count = 5,
 	k_site_ring_vertex_count = 32,
 	k_marker_default_fuse_seconds = 5,
@@ -184,7 +184,6 @@ enum e_objective_marker_mode
 #define k_goal_minimum_radius 0.5f
 #define k_goal_lower_margin 0.1f
 #define k_goal_upper_margin 0.9f
-#define k_marker_default_maximum_lift 0.1f
 #define k_bomb_marker_base_height 0.1f
 #define k_flag_marker_base_height 0.8f
 #define k_bomb_target_distance_squared 0.09f
@@ -335,10 +334,11 @@ c_game_engine_markers g_ctf_assault_engine;
 /* Startup copies this pointer into g_game_engine_table. */
 c_game_engine *g_game_engine_ctf_assault = &g_ctf_assault_engine;
 
-/* The client update in s_ctf_globals_update. The host copies the nine bomb placers in triples. */
+/* The client update in s_ctf_globals_update. The host copies the nine bomb placers in triples
+   and uses a signed swap timer. The bitstream reads one slot at a time. */
 struct s_marker_update
 {
-	byte unknown00[0x24];
+	s_engine_settings globals;
 	long defensive_team;
 	long flag_swap_timer;
 	short flag_reset_timers[k_objective_slot_count];
@@ -704,7 +704,7 @@ bool ctf_build_goal_marker(s_marker_list *list, point3f const *position)
 {
 	list->never_fades = 1;
 	list->has_border = 0;
-	list->label_index = 1;
+	list->label_index = (int)k_hud_marker_label_index;
 	list->position = *position;
 	list->base_height = 0.0f;
 	list->maximum_lift = k_marker_default_maximum_lift;
@@ -730,7 +730,7 @@ bool ctf_marker_add_item_icon(s_marker_list *list, long object_index, point3f co
 {
 	s_slot_object *object = ((s_slot_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 
-	if (list->count < k_marker_icon_limit && object->slot != NONE)
+	if (list->count < k_hud_marker_icon_capacity && object->slot != NONE)
 	{
 		s_current_game *options = g_current_game;
 		long return_seconds = options->divisor == 0 ? 1 : options->divisor;
@@ -1886,7 +1886,7 @@ void c_game_engine_markers::on_authority_transfer()
 
 // Fills a client's update with the state at the start of a game.
 // @retail 0x243390
-void c_game_engine_markers::initialize_mode_state(long state_size, s_stats *update_address)
+void c_game_engine_markers::initialize_mode_state(long state_size, s_engine_settings *update_address)
 {
 	s_marker_update *update = (s_marker_update *)update_address;
 
@@ -2459,7 +2459,7 @@ bool ctf_build_objective_marker(s_marker_list *list, long object_index, point3f 
 {
 	list->never_fades = 1;
 	list->has_border = 0;
-	list->label_index = 1;
+	list->label_index = (int)k_hud_marker_label_index;
 	item_get_carried_position(object_index, &list->position);
 	if (ctf_options()->engine_type == _match_engine_assault)
 	{

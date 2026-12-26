@@ -1649,7 +1649,7 @@ static inline long wait_in_ticks(long seconds)
 static __forceinline void announce_player_unit(short type, long actor_index, short slot)
 {
 	long player_index = g_ai_player_records[slot].player_index;
-	s_player_datum *player = (s_player_datum *)event_player_get(player_index);
+	s_player_datum *player = event_player_get(player_index);
 	ai_dialogue_request_actor_line(type, actor_index, NULL, player->unit_index, NONE);
 }
 

@@ -8,6 +8,7 @@
 #include <string.h>
 #include <math.h>
 #include "base_definitions.h"
+#include "player_update_fields.h"
 #include "globals.h"
 #include "marker_search.h"
 #include "game_engine_interface.h"
@@ -42,19 +43,8 @@
 
 enum
 {
-	k_death_marker_changed = 1,
-	k_speed_changed = 2,
-	k_waypoint_changed = 4,
-	k_teleporter_block_changed = 8,
-	k_connection_statistics_changed = 0x10,
-	k_lives_changed = 0x20,
-	k_respawn_seconds_changed = 0x80,
-	k_vehicle_ban_changed = 0x100,
-	k_player_active_changed = 0x200,
-	k_respawn_hold_changed = 0x400,
 	k_player_blocking_teleporter_flag = 1 << _teleporter_player_blocking_teleporter_bit,
 	k_player_vehicle_ban_flag = 0x800,
-	k_connection_statistics_words = 8,
 	k_connection_statistics_longs = k_connection_statistics_words * sizeof(word) / sizeof(long)
 };
 
@@ -72,8 +62,6 @@ enum
 
 enum
 {
-	k_maximum_balls = 3,
-	_weapon_objective_ball = 2,
 	_scenario_marker_oddball_spawn = 4,
 	_oddball_event_player_ready = 0,
 	_oddball_event_picked_up = 2,
@@ -81,8 +69,6 @@ enum
 	_carrier_speed_normal = 1,
 	_carrier_speed_fast = 2,
 	_ball_marker_hidden = 3,
-	k_marker_icon_limit = 2,
-	k_hud_marker_label_index = 1,
 	k_ball_marker_icon = 5,
 	k_first_alternate_style_model = 1,
 	k_second_alternate_style_model = 3,
@@ -92,28 +78,12 @@ enum
 #define k_invalid_death_height 500.0f
 #define k_death_position_epsilon 0.0001f
 #define k_ball_marker_height 0.1f
-#define k_marker_default_maximum_lift 0.1f
 #define k_ball_home_radius_squared 0.25f
 #define k_carrier_speed_fast_multiplier 1.25f
 #define k_carrier_speed_slow_multiplier 0.75f
 
-// The team designators map the nine bases on the map to teams, or NONE for unused bases.
-struct s_engine_settings
-{
-	word teams_in_play;
-	word assigned_teams;
-	word selectable_teams;
-	word playing_teams;
-	word participating_teams;
-	s_team_designator_map team_designators;
-	byte round_state;
-	byte is_game_finished;
-	word current_round;
-	word round_time;
-	word unknown22;
-};
-
-/* The state of one player, as it is sent to the other machines. The speed multiplier is a real copied as a long. */
+/* The receiver reads the flags of s_replicated_player_state as bytes and copies the speed
+   as a long. The codec reads individual statistics through s_game_engine_player_update. */
 struct s_player_update
 {
 	byte waypoint_action;
@@ -122,7 +92,7 @@ struct s_player_update
 	point3f death_position;
 	union
 	{
-		long speed_multiplier;
+		long speed_scale_bits;
 		real speed_scale;
 	};
 	byte is_blocking_teleporter;
@@ -137,23 +107,12 @@ struct s_player_update
 	word connection_statistics[k_connection_statistics_words];
 };
 
-CHECK_SIZE(s_engine_settings, 0x24);
 CHECK_SIZE(s_player_update, 0x38);
 CHECK_OFFSET(s_player_update, speed_scale, 0x14);
 CHECK_OFFSET(s_player_update, betrayer_slot_index, 0x1c);
 CHECK_OFFSET(s_player_update, connection_statistics, 0x26);
 
-// The ball game uses the match's mode-specific storage for home markers and scoring timers.
-struct s_game_engine_data
-{
-	byte unknown00[0xc];
-	long home_marker_indices[k_maximum_balls];
-	char next_point_ticks[k_maximum_balls];
-};
-CHECK_OFFSET(s_game_engine_data, home_marker_indices, 0xc);
-CHECK_OFFSET(s_game_engine_data, next_point_ticks, 0x18);
-
-s_game_engine_data *g_oddball_game_state;
+s_oddball_state *g_oddball_game_state;
 /* The death position that stands for none. */
 point3f g_game_engine_invalid_death_position = { 0.0f, 0.0f, k_invalid_death_height };
 
@@ -192,7 +151,7 @@ static inline bool game_engine_teams_are_hostile(short team, short other_team)
 // @retail 0x2bcf10
 bool marker_list_add_point(s_marker_list *list, s_color_bits const *color)
 {
-	if (list->count < k_marker_icon_limit)
+	if (list->count < k_hud_marker_icon_capacity)
 	{
 		list->never_fades = true;
 		list->items[list->count].kind = k_ball_marker_icon;
@@ -259,7 +218,7 @@ void ball_marker_color(long ball_index, s_color_bits *color)
 
 				if (local_player_index != NONE)
 				{
-					// Keep the viewer lookup here to preserve the order of the HUD color loads.
+					// Keep the viewer lookup here to match the original's code.
 					s_player_datum *viewer = PLAYER_DATUM_AT(local_player_index);
 
 					if (viewer->settings.representation_byte == k_first_alternate_style_model ||
@@ -455,9 +414,9 @@ void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_se
 	}
 	if (mask & k_match_update_game_finished)
 	{
-		if ((bool)settings->is_game_finished != match->has_finished)
+		if ((bool)settings->game_finished != match->has_finished)
 		{
-			settings->is_game_finished = match->has_finished != 0;
+			settings->game_finished = match->has_finished != 0;
 			*changed |= k_match_update_game_finished;
 		}
 	}
@@ -471,9 +430,9 @@ void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_se
 	}
 	if (mask & k_match_update_round_clock)
 	{
-		if (settings->round_time != match->round_time)
+		if (settings->round_timer != match->round_time)
 		{
-			settings->round_time = match->round_time;
+			settings->round_timer = match->round_time;
 			*changed |= k_match_update_round_clock;
 		}
 	}
@@ -510,7 +469,7 @@ bool c_game_engine::apply_shared_settings(byte mask, s_engine_settings *settings
 	if (mask & k_match_update_round_number)
 		match->current_round_index = settings->current_round;
 	if (mask & k_match_update_round_clock)
-		match->round_time = settings->round_time;
+		match->round_time = settings->round_timer;
 	return true;
 }
 
@@ -525,7 +484,7 @@ bool c_game_engine::apply_player_update(short player_slot, dword mask, long stat
 	if (player)
 	{
 		// Restart the death marker even when the host repeats the same position.
-		if (mask & k_death_marker_changed)
+		if (mask & k_player_update_death_marker_flag)
 		{
 			player->respawn_ticks = update->respawn_ticks;
 			g_multiplayer_match_state->players[slot].death_marker_duration_ticks = (word)update->respawn_ticks;
@@ -541,25 +500,25 @@ bool c_game_engine::apply_player_update(short player_slot, dword mask, long stat
 			else
 				g_multiplayer_match_state->players[slot].has_death_marker = 1;
 		}
-		if (mask & k_speed_changed)
-			*(long *)&player->speed_scale = update->speed_multiplier;
-		if (mask & k_waypoint_changed)
+		if (mask & k_player_update_speed_flag)
+			*(long *)&player->speed_scale = update->speed_scale_bits;
+		if (mask & k_player_update_waypoint_flag)
 			g_multiplayer_match_state->players[slot].waypoint_action = update->waypoint_action;
-		if (mask & k_teleporter_block_changed)
+		if (mask & k_player_update_teleporter_flag)
 		{
 			if (update->is_blocking_teleporter)
 				player->flags_word |= (long)k_player_blocking_teleporter_flag;
 			else
 				player->flags_word &= ~(long)k_player_blocking_teleporter_flag;
 		}
-		if (mask & k_connection_statistics_changed)
+		if (mask & k_player_update_statistics_flag)
 			memcpy(&g_multiplayer_match_state->connection_statistics[slot * (long)k_connection_statistics_longs],
 				update->connection_statistics, sizeof(update->connection_statistics));
-		if (mask & k_lives_changed)
+		if (mask & k_player_update_lives_flag)
 			player->remaining_life_count = update->remaining_life_count;
 
 		// Only the slot travels over the network. Rebuild the index with the local identifier.
-		if (mask & k_betrayer_changed)
+		if (mask & k_player_update_betrayer_flag)
 		{
 			long betrayer_slot = update->betrayer_slot_index;
 			s_player_datum *betrayer = player_try_get(betrayer_slot);
@@ -574,23 +533,23 @@ bool c_game_engine::apply_player_update(short player_slot, dword mask, long stat
 			}
 			player->betrayer_player_index = betrayer_index;
 		}
-		if (mask & k_respawn_seconds_changed)
+		if (mask & k_player_update_respawn_seconds_flag)
 			player->respawn_seconds = update->respawn_seconds;
-		if (mask & k_vehicle_ban_changed)
+		if (mask & k_player_update_vehicle_ban_flag)
 		{
 			if (update->has_vehicle_entry_ban)
 				player->flags_word |= (long)k_player_vehicle_ban_flag;
 			else
 				player->flags_word &= ~(long)k_player_vehicle_ban_flag;
 		}
-		if (mask & k_player_active_changed)
+		if (mask & k_player_update_active_flag)
 		{
 			if (update->is_active_in_game)
 				player->flags_word |= (long)k_player_connected_flag;
 			else
 				player->flags_word &= ~(long)k_player_connected_flag;
 		}
-		if (mask & k_respawn_hold_changed)
+		if (mask & k_player_update_sitting_out_flag)
 		{
 			if (update->is_sitting_out)
 				player->flags_word |= (long)k_player_respawn_hold_flag;
@@ -662,8 +621,8 @@ bool c_ball_possession_engine::initialize_for_map()
 {
 	s_stats *stats = &g_multiplayer_match_state->stats;
 	memset(stats, 0, sizeof(s_stats));
-	g_oddball_game_state = (s_game_engine_data *)stats;
-	long *home_markers = (long *)((byte *)stats + (long)offsetof(s_game_engine_data, home_marker_indices));
+	g_oddball_game_state = (s_oddball_state *)stats;
+	long *home_markers = (long *)((byte *)stats + (long)offsetof(s_oddball_state, home_marker_indices));
 	home_markers[0] = NONE;
 	home_markers[1] = NONE;
 	home_markers[2] = NONE;
@@ -829,7 +788,8 @@ void c_oddball_hill_engine_base::format_score_column_label(long buffer)
 
 // Draws the markers of the balls and, in team games, of the teammates on the HUD of a local player. In marker
 // mode 0 a ball has a marker unless a teammate carries it, in mode 1 only while nobody does, and in the other
-// modes never. Except in mode 3, the marker of a teammate who carries a ball gets an icon for the ball.
+// modes never. Modes 0 through 2 add a ball icon to a teammate's marker if that teammate carries
+// a ball. Mode 3 hides the icon.
 // @retail 0x2bc6e0
 void c_ball_possession_engine::draw_player_hud(long local_user_index)
 {

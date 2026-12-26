@@ -6,6 +6,7 @@
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
+#include "player_update_fields.h"
 #include "player_datum.h"
 #include "camera_storage.h"
 #include "globals.h"
@@ -372,7 +373,7 @@ void game_engine_record_betrayer(long player_index, long betrayer_player_index)
 
 			if (slot != NONE)
 			{
-				simulation_entity_mark_changed(slot, k_betrayer_changed);
+				simulation_entity_mark_changed(slot, k_player_update_betrayer_flag);
 			}
 		}
 	}

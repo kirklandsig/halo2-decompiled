@@ -10,9 +10,9 @@
 
 // Fills an update with the state at the start of a game.
 // @retail 0x2bcdd0
-void c_game_engine_shared_updates::initialize_mode_state(long state_size, s_stats *update)
+void c_game_engine_shared_updates::initialize_mode_state(long state_size, s_engine_settings *update)
 {
-	memset(update, 0, sizeof(s_stats));
+	memset(update, 0, sizeof(s_engine_settings));
 	((c_game_engine_interface *)this)->initialize_shared_settings(update);
 }
 

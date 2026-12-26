@@ -293,7 +293,7 @@ void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_
 				fog->plane_start_distance = 0.0f;
 			}
 		}
-		// Start blending toward the plane tag's sheets at its depth threshold.
+		// Blend toward the plane tag's sheet settings, keeping any sheet tag already chosen.
 		if (fog->plane_tag_index != NONE)
 		{
 			s_plane_fog_definition *tag = (s_plane_fog_definition *)g_tag_instances[fog->plane_tag_index & 0xffff].bytes;

@@ -267,7 +267,7 @@ s_event_response *game_engine_event_find_response(s_event *event, long player_in
 // @retail 0x19de80
 void game_engine_event_notify_player(s_event *event, long player_index)
 {
-	s_event_player *player = event_player_get(player_index);
+	s_player_datum *player = event_player_get(player_index);
 	s_event_response *response;
 
 	if (player_index == event->cause_player_index &&
@@ -322,6 +322,7 @@ void game_engine_event_format_text(word const *string, long size, word *buffer, 
 			destination += written;
 			remaining -= written;
 			source = end;
+			// An empty final substitution skips past the terminator, as in the original.
 			if (!written)
 				source++;
 		}
@@ -448,7 +449,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 		if (player_index != NONE)
 		{
-			s_event_player *player = event_player_get(player_index);
+			s_player_datum *player = event_player_get(player_index);
 			if (player->team != NONE)
 			{
 				long team = player->team;
@@ -478,7 +479,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 		if (player_index != NONE)
 		{
-			s_event_player *player = event_player_get(player_index);
+			s_player_datum *player = event_player_get(player_index);
 			count = unicode_string_vsnprintf(destination, remaining, L"%d", player->respawn_seconds);
 			if (count < 0)
 				count = remaining;
@@ -489,7 +490,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 		long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 		if (player_index != NONE)
 		{
-			long lives = event_player_get(player_index)->lives;
+			long lives = event_player_get(player_index)->remaining_life_count;
 			count = unicode_string_vsnprintf(destination, remaining, L"%d", lives);
 			if (count < 0)
 				count = remaining;
@@ -565,11 +566,11 @@ void game_engine_event_play_sound(s_event_response *response, s_event *event)
 // @retail 0x19e890
 void game_engine_event_present_response(long player_index, s_event_response *response, s_event *event)
 {
-	s_event_player *player = event_player_get(player_index);
+	s_player_datum *player = event_player_get(player_index);
 	s_event_globals *globals = ((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
 	s_event *const *event_reference = &event; /* Keep this indirection for the game-over test, to match the original's code. */
 
-	if (player->local_index != NONE && (!g_current_game->finish_countdown_started ||
+	if (player->user_index != NONE && (!g_current_game->finish_countdown_started ||
 		(*event_reference)->type == _match_event_group && event->subtype == _match_event_game_over))
 	{
 		// Plural responses also format a second form so the HUD can pick one for the count.
@@ -588,11 +589,11 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 				plural_string[0] = 0;
 				localized_text_copy(globals->strings, response->plural_string_id, plural_string);
 				game_engine_event_format_text(plural_string, k_engine_text_capacity, plural_text, event);
-				hud_message_add_count(player->local_index, text, plural_text, event->display_count);
+				hud_message_add_count(player->user_index, text, plural_text, event->display_count);
 			}
 			else
 			{
-				hud_message_queue_text(player->local_index, text);
+				hud_message_queue_text(player->user_index, text);
 			}
 		}
 
@@ -606,7 +607,7 @@ void game_engine_event_present_response(long player_index, s_event_response *res
 			string[0] = 0;
 			localized_text_copy(globals->strings, response->timer_string_id, string);
 			game_engine_event_format_text(string, k_engine_text_capacity, text, event);
-			hud_set_timed_event_text(player->local_index, text, game_seconds_to_ticks_round((real)seconds));
+			hud_set_timed_event_text(player->user_index, text, game_seconds_to_ticks_round((real)seconds));
 		}
 
 		game_engine_event_play_sound(response, event);
@@ -619,6 +620,7 @@ void s_event_name_buffer::game_engine_event_player_name(long player_index)
 {
 	word substituted_name[k_engine_text_capacity];
 
+	// As in the original, the copy relies on a terminator within the player's 32-character name.
 	wcsncpy(text, event_player_get(player_index)->name, k_event_text_limit);
 	text[k_event_text_limit] = 0;
 	wcsncpy(substituted_name, text, k_event_text_limit);

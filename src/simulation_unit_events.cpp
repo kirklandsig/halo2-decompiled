@@ -13,6 +13,7 @@
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
+#include "player_update_fields.h"
 #include "weapon_definition.h"
 #include "unit_record.h"
 #include "x87_round.h"
@@ -62,23 +63,6 @@ enum
 #define k_fixed_creation_relevance -1.0f
 #define k_melee_scale_factor 255.0f
 #define k_aim_component_tolerance 0.0001f
-
-// The player update has one presence bit per field, in this order.
-enum
-{
-	k_player_death_marker_field,
-	k_player_speed_field,
-	k_player_waypoint_field,
-	k_player_teleporter_field,
-	k_player_statistics_field,
-	k_player_lives_field,
-	k_player_betrayer_field,
-	k_player_respawn_seconds_field,
-	k_player_vehicle_ban_field,
-	k_player_active_field,
-	k_player_sitting_out_field,
-	k_player_update_field_count
-};
 
 enum
 {
@@ -152,7 +136,9 @@ enum
 	k_surface_position_bits = 13
 };
 
-/* Bit 0 covers the death marker position and its lifetime in ticks (respawn_ticks).
+/* The codec reads the death position as bytes, respawn_seconds as signed and the statistics
+   one by one. The host builds s_replicated_player_state and the client applies s_player_update.
+   Bit 0 covers the death marker position and its lifetime in ticks (respawn_ticks).
    Bit 1 sets the speed multiplier from 0 to 2. Bit 2 carries the three-bit waypoint action.
    Bits 3 and 4 cover teleporter blocking and connection statistics. Bit 5 gives the remaining lives
    or -1. Bit 6 identifies the last betrayer or NONE. Bit 7 gives the displayed respawn time.
@@ -163,13 +149,13 @@ struct s_game_engine_player_update
 	byte unknown01[3];
 	long respawn_ticks;
 	byte death_position[12];
-	real speed_multiplier;
+	real speed_scale;
 	bool is_blocking_teleporter;
 	byte unknown19;
 	short remaining_life_count;
 	long betrayer_slot_index;
 	short respawn_seconds;
-	bool is_vehicle_entry_banned;
+	bool has_vehicle_entry_ban;
 	bool is_active_in_game;
 	bool is_sitting_out;
 	byte unknown25;
@@ -185,7 +171,7 @@ struct s_game_engine_player_update
 	} connection_statistics;
 };
 CHECK_SIZE(s_game_engine_player_update, 0x38);
-CHECK_OFFSET(s_game_engine_player_update, speed_multiplier, 0x14);
+CHECK_OFFSET(s_game_engine_player_update, speed_scale, 0x14);
 CHECK_OFFSET(s_game_engine_player_update, connection_statistics, 0x26);
 
 c_breakable_surface_group_entity_definition g_simulation_entity_breakable_surface_group;
@@ -467,10 +453,10 @@ bool c_game_engine_player_entity_definition::v16(s_game_engine_player_update *fi
 {
 	bool result = false;
 
-	if (fabs(second->speed_multiplier - first->speed_multiplier) < k_speed_multiplier_step)
+	if (fabs(second->speed_scale - first->speed_scale) < k_speed_multiplier_step)
 		result = true;
-	second->speed_multiplier = 0.0f;
-	first->speed_multiplier = 0.0f;
+	second->speed_scale = 0.0f;
+	first->speed_scale = 0.0f;
 	return result;
 }
 
@@ -1382,7 +1368,7 @@ bool c_game_engine_player_entity_definition::v14(long is_creation, long requeste
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, k_player_speed_field, "speed-multiplier-exists"))
 		{
-			bitstream_write_number(stream, real_to_long(update->speed_multiplier * k_speed_multiplier_scale), k_speed_multiplier_bits);
+			bitstream_write_number(stream, real_to_long(update->speed_scale * k_speed_multiplier_scale), k_speed_multiplier_bits);
 		}
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, k_player_waypoint_field, "waypoint-action-exists"))
@@ -1420,7 +1406,7 @@ bool c_game_engine_player_entity_definition::v14(long is_creation, long requeste
 			stream_write_checked(stream, (word)update->respawn_seconds, k_respawn_seconds_bits);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, k_player_vehicle_ban_field, "vehicle-entrance-ban-exists"))
-			bitstream_write_flag(stream, update->is_vehicle_entry_banned);
+			bitstream_write_flag(stream, update->has_vehicle_entry_ban);
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, k_player_active_field, "active-in-game-exists"))
 			bitstream_write_flag(stream, update->is_active_in_game);
@@ -1448,7 +1434,7 @@ bool c_game_engine_player_entity_definition::v15(long is_creation, dword *flags,
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->speed_multiplier = event_dequantize_real(bitstream_read_number(stream, k_speed_multiplier_bits),
+		update->speed_scale = event_dequantize_real(bitstream_read_number(stream, k_speed_multiplier_bits),
 			k_speed_multiplier_maximum, 0.0f, k_maximum_speed_multiplier);
 		update_flags |= 1 << k_player_speed_field;
 	}
@@ -1495,7 +1481,7 @@ bool c_game_engine_player_entity_definition::v15(long is_creation, dword *flags,
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->is_vehicle_entry_banned = bitstream_read_flag(stream);
+		update->has_vehicle_entry_ban = bitstream_read_flag(stream);
 		update_flags |= 1 << k_player_vehicle_ban_field;
 	}
 	if (bitstream_read_flag(stream))

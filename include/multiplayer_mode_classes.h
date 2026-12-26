@@ -10,7 +10,6 @@
 
 struct s_engine_settings;
 struct s_player_update;
-struct s_stats;
 struct s_replicated_player_state;
 
 /* The default rules occupy the same 51 slots as the interface used by the callers. */
@@ -85,7 +84,7 @@ public:
 	/* The game finished bit in mask starts the finish countdown regardless of the value sent. */
 	virtual bool apply_shared_settings(byte mask, s_engine_settings *settings);
 
-	virtual void initialize_mode_state(long state_size, s_stats *stats) {}
+	virtual void initialize_mode_state(long state_size, s_engine_settings *update) {}
 	virtual void build_mode_update(dword *flags, long state_size, long update) {}
 	virtual bool apply_mode_update(dword flags, long state_size, long update) { return false; }
 
@@ -107,7 +106,7 @@ public:
 class c_game_engine_shared_updates : public c_game_engine
 {
 public:
-	virtual void initialize_mode_state(long state_size, s_stats *stats);
+	virtual void initialize_mode_state(long state_size, s_engine_settings *update);
 	virtual void build_mode_update(dword *flags, long state_size, long update);
 	virtual bool apply_mode_update(dword flags, long state_size, long update);
 };
@@ -185,7 +184,7 @@ public:
 	virtual void on_player_kill(long killer_index, long victim_index, bool betrayal, long award);
 	virtual void add_spawn_influences(long player_index, long list_pointer);
 	virtual bool player_has_bonus(long player_index, long bonus_type);
-	virtual void initialize_mode_state(long state_size, s_stats *state_pointer);
+	virtual void initialize_mode_state(long state_size, s_engine_settings *state_pointer);
 	virtual void build_mode_update(dword *flags, long state_size, long update_address);
 
 	/* Rebuild the boundary only when the hill index changes. */

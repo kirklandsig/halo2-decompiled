@@ -5,6 +5,7 @@
    If incident decay is enabled, peace returns when the last incident expires. */
 
 #include "base_definitions.h"
+#include "bit_vector.h"
 #include "globals.h"
 #include "game_state_memory.h"
 #include <string.h>
@@ -48,10 +49,10 @@ void game_allegiance_globals_allocate(void)
 void game_allegiances_reset_for_map(void)
 {
 	memset(g_game_allegiance_globals, 0, sizeof(s_game_allegiance_globals));
-	for (short team = 0; team < k_maximum_game_teams; team++)
+	for (short team = 0; team < k_allegiance_team_count; team++)
 	{
-		long bit = team * k_maximum_game_teams + team;
-		g_game_allegiance_globals->peace_bits[bit >> 5] |= 1 << (bit & 31);
+		long bit = team * k_allegiance_team_count + team;
+		g_game_allegiance_globals->peace_bits[bit >> k_bit_vector_dword_shift] |= 1 << (bit & k_bit_vector_dword_mask);
 	}
 }
 
@@ -87,9 +88,9 @@ bool game_is_team_hostile(short team_a, short team_b)
 
 	if (mode == _game_state_campaign)
 	{
-		if (team_a >= 0 && team_a < k_maximum_game_teams && team_b >= 0 && team_b < k_maximum_game_teams)
+		if (team_a >= 0 && team_a < k_allegiance_team_count && team_b >= 0 && team_b < k_allegiance_team_count)
 		{
-			long bit = team_a * k_maximum_game_teams + team_b;
+			long bit = team_a * k_allegiance_team_count + team_b;
 			result = !bit_vector_has_bit(g_game_allegiance_globals->peace_bits, bit);
 		}
 	}
@@ -117,9 +118,9 @@ bool game_has_team_alliance(short team_a, short team_b)
 
 	if (mode == _game_state_campaign)
 	{
-		if (team_a >= 0 && team_a < k_maximum_game_teams && team_b >= 0 && team_b < k_maximum_game_teams)
+		if (team_a >= 0 && team_a < k_allegiance_team_count && team_b >= 0 && team_b < k_allegiance_team_count)
 		{
-			long bit = team_a * k_maximum_game_teams + team_b;
+			long bit = team_a * k_allegiance_team_count + team_b;
 			result = bit_vector_has_bit(g_game_allegiance_globals->ally_bits, bit);
 		}
 	}
@@ -144,10 +145,10 @@ bool game_allegiance_has_hostile_allies(short team_a, short team_b)
 		return false;
 
 	if (g_current_game->game_type == _game_state_campaign &&
-		team_a >= 0 && team_a < k_maximum_game_teams && team_b >= 0 && team_b < k_maximum_game_teams)
+		team_a >= 0 && team_a < k_allegiance_team_count && team_b >= 0 && team_b < k_allegiance_team_count)
 	{
-		if (!bit_vector_has_bit(g_game_allegiance_globals->ally_bits, team_a * k_maximum_game_teams + team_b) ||
-			bit_vector_has_bit(g_game_allegiance_globals->peace_bits, team_a * k_maximum_game_teams + team_b))
+		if (!bit_vector_has_bit(g_game_allegiance_globals->ally_bits, team_a * k_allegiance_team_count + team_b) ||
+			bit_vector_has_bit(g_game_allegiance_globals->peace_bits, team_a * k_allegiance_team_count + team_b))
 			return false;
 		result = true;
 	}
@@ -319,9 +320,9 @@ void game_allegiance_restart_decay(short team_a, short team_b)
 PRIVATE void bit_vector_assign_bit(dword *vector, long bit, bool enabled)
 {
 	if (enabled)
-		vector[bit >> 5] |= 1 << (bit & 31);
+		vector[bit >> k_bit_vector_dword_shift] |= 1 << (bit & k_bit_vector_dword_mask);
 	else
-		vector[bit >> 5] &= ~(1 << (bit & 31));
+		vector[bit >> k_bit_vector_dword_shift] &= ~(1 << (bit & k_bit_vector_dword_mask));
 }
 
 // Breaks, restores or removes an alliance: sets its bits in both directions and tells the actors.
@@ -332,16 +333,16 @@ PRIVATE void __stdcall game_allegiance_apply_change(s_team_alliance *allegiance,
 		return;
 
 	allegiance->broken = broken;
-	if (allegiance->team_a < k_maximum_game_teams && allegiance->team_b < k_maximum_game_teams)
+	if (allegiance->team_a < k_allegiance_team_count && allegiance->team_b < k_allegiance_team_count)
 	{
 		bit_vector_assign_bit(g_game_allegiance_globals->ally_bits,
-			allegiance->team_a * k_maximum_game_teams + allegiance->team_b, !removed);
+			allegiance->team_a * k_allegiance_team_count + allegiance->team_b, !removed);
 		bit_vector_assign_bit(g_game_allegiance_globals->ally_bits,
-			allegiance->team_b * k_maximum_game_teams + allegiance->team_a, !removed);
+			allegiance->team_b * k_allegiance_team_count + allegiance->team_a, !removed);
 		bit_vector_assign_bit(g_game_allegiance_globals->peace_bits,
-			allegiance->team_a * k_maximum_game_teams + allegiance->team_b, !broken);
+			allegiance->team_a * k_allegiance_team_count + allegiance->team_b, !broken);
 		bit_vector_assign_bit(g_game_allegiance_globals->peace_bits,
-			allegiance->team_b * k_maximum_game_teams + allegiance->team_a, !broken);
+			allegiance->team_b * k_allegiance_team_count + allegiance->team_a, !broken);
 	}
 	allegiance->changed = true;
 	ai_on_allegiance_changed(allegiance->team_a, allegiance->team_b, broken, removed);

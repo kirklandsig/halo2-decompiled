@@ -64,12 +64,7 @@ enum
 	k_territory_extra_fields = 1 + k_variant_player_limit,
 	k_territory_field_count = k_match_update_field_count + k_territory_extra_fields,
 	k_territory_update_mask = (1 << k_territory_field_count) - 1,
-	k_territory_extra_mask = k_territory_update_mask & ~k_match_update_mask,
-
-	_juggernaut_players_bit = k_match_update_field_count,
-	k_juggernaut_field_count,
-	k_juggernaut_extra_fields = k_juggernaut_field_count - k_match_update_field_count,
-	k_juggernaut_players_flag = 1 << _juggernaut_players_bit
+	k_territory_extra_mask = k_territory_update_mask & ~k_match_update_mask
 };
 
 // Widths on the wire. A player, team, hill or territory index includes a code for NONE.
@@ -188,8 +183,7 @@ public:
 	virtual const char *get_name();
 	virtual long get_state_size()
 	{
-		// s_game_engine_globals_update plus two bytes of padding.
-		return 0x24;
+		return (long)sizeof(s_engine_settings);
 	}
 	virtual long get_update_field_count()
 	{
@@ -351,7 +345,8 @@ c_game_engine_statborg_entity_definition g_simulation_entity_statborg;
 // Each game mode starts with the shared settings. Flags and bombs have one slot per team
 // plus the neutral slot. The reset timers count seconds until return or detonation.
 // The arming timers hold the bomb charge in ticks. NONE means no timer or no planter.
-// Weapon flags use the bits of s_slot_flags. Bomb placers are player slots without the salt.
+// Weapon flags use the bits of s_slot_flags. The codec reads an unsigned swap timer and nine
+// planter slots without salts. s_marker_update in ctf_assault.cpp groups them in three triples.
 struct s_ctf_globals_update
 {
 	s_game_engine_globals_update globals;
@@ -366,41 +361,33 @@ struct s_ctf_globals_update
 	byte unknown80[4];
 };
 
-/* King of the Hill: the number of the hill and a bit for each player in it */
+/* The codec reads the occupant mask as unsigned. The hill rules use a signed short
+   in s_hill_state_update. */
 struct s_king_globals_update
 {
 	s_game_engine_globals_update globals;
 	word unknown22;
-	short hill_id;
-	word players_in_hill;
+	short hill_index;
+	word occupant_mask;
 };
 
 /* A territory's holder is a player slot even in a team game. Each player also has a current territory
-   and a HUD progress value from 0 to 63 for neutralizing or capturing it. */
+   and a HUD progress value from 0 to 63 for neutralizing or capturing it. The codec adds
+   one to the signed index so NONE becomes zero. s_territories_state_update stores bytes. */
 struct s_territories_globals_update
 {
 	s_game_engine_globals_update globals;
 	word unknown22;
-	long owner_indices[k_maximum_territories];
-	char player_territory_indices[k_variant_player_limit];
-	byte capture_progress[k_variant_player_limit];
+	long holder_slots[k_maximum_territories];
+	char current_territory[k_variant_player_limit];
+	byte hud_progress[k_variant_player_limit];
 };
 
-/* Juggernaut: a bit for each player who is a juggernaut */
-struct s_juggernaut_globals_update
-{
-	s_game_engine_globals_update globals;
-	word unknown22;
-	word juggernaut_bitvector;
-};
-
-CHECK_SIZE(s_game_engine_globals_update, 0x22);
 CHECK_OFFSET(s_ctf_globals_update, defensive_team, 0x24);
 CHECK_OFFSET(s_ctf_globals_update, bomb_placers, 0x5c);
 CHECK_SIZE(s_ctf_globals_update, 0x84);
 CHECK_SIZE(s_king_globals_update, 0x28);
 CHECK_SIZE(s_territories_globals_update, 0x64);
-CHECK_SIZE(s_juggernaut_globals_update, 0x26);
 
 // Slayer sends just the shared settings.
 
@@ -741,10 +728,10 @@ bool c_king_globals_entity_definition::write_update(long is_creation, long reque
 		if (writer.space)
 		{
 			if (flags_writer_begin(&writer, _hill_index_bit, "hill-id-exists"))
-				stream_write_checked(stream, update->hill_id + 1, k_hill_index_bits);
+				stream_write_checked(stream, update->hill_index + 1, k_hill_index_bits);
 			flags_writer_end(&writer);
 			if (flags_writer_begin(&writer, _hill_occupants_bit, "players-in-hill-exists"))
-				stream_write_checked(stream, update->players_in_hill, k_player_mask_bits);
+				stream_write_checked(stream, update->occupant_mask, k_player_mask_bits);
 			flags_writer_end(&writer);
 			*(dword *)written_flags |= writer.written;
 			result = true;
@@ -763,12 +750,12 @@ bool c_king_globals_entity_definition::read_update(long is_creation, dword *flag
 	bool valid = game_engine_globals_read_update(this, &update->globals, stream, &read) ? true : false;
 	if (bitstream_read_flag(stream))
 	{
-		update->hill_id = (short)(bitstream_read_number(stream, k_hill_index_bits) - 1);
+		update->hill_index = (short)(bitstream_read_number(stream, k_hill_index_bits) - 1);
 		read |= k_hill_index_update_flag;
 	}
 	if (bitstream_read_flag(stream))
 	{
-		update->players_in_hill = (word)bitstream_read_number(stream, k_player_mask_bits);
+		update->occupant_mask = (word)bitstream_read_number(stream, k_player_mask_bits);
 		read |= k_hill_occupants_update_flag;
 	}
 	bool result;
@@ -850,15 +837,15 @@ bool c_territories_globals_entity_definition::write_update(long is_creation, lon
 			if (flags_writer_begin(&writer, _territory_holders_bit, "territory-controller-indices-exist"))
 			{
 				for (long territory = 0; territory < k_maximum_territories; territory++)
-					stream_write_checked(stream, update->owner_indices[territory] + 1, k_territory_owner_bits);
+					stream_write_checked(stream, update->holder_slots[territory] + 1, k_territory_owner_bits);
 			}
 			flags_writer_end(&writer);
 			for (long player = 0; player < k_variant_player_limit; player++)
 			{
 				if (flags_writer_begin(&writer, player + (long)_first_territory_player_bit, "territory-player-exist"))
 				{
-					stream_write_checked(stream, update->player_territory_indices[player] + 1, k_territory_index_bits);
-					stream_write_checked(stream, update->capture_progress[player], k_capture_progress_bits);
+					stream_write_checked(stream, update->current_territory[player] + 1, k_territory_index_bits);
+					stream_write_checked(stream, update->hud_progress[player], k_capture_progress_bits);
 				}
 				flags_writer_end(&writer);
 			}
@@ -883,7 +870,7 @@ bool c_territories_globals_entity_definition::read_update(long is_creation, dwor
 		long territory = 0;
 		do
 		{
-			update->owner_indices[territory] = bitstream_read_number(stream, k_territory_owner_bits) - 1;
+			update->holder_slots[territory] = bitstream_read_number(stream, k_territory_owner_bits) - 1;
 			territory++;
 		}
 		while (territory < k_maximum_territories);
@@ -893,8 +880,8 @@ bool c_territories_globals_entity_definition::read_update(long is_creation, dwor
 	{
 		if (stream_read_bit(stream))
 		{
-			update->player_territory_indices[player] = (char)(bitstream_read_number(stream, k_territory_index_bits) - 1);
-			update->capture_progress[player] = (byte)bitstream_read_number(stream, k_capture_progress_bits);
+			update->current_territory[player] = (char)(bitstream_read_number(stream, k_territory_index_bits) - 1);
+			update->hud_progress[player] = (byte)bitstream_read_number(stream, k_capture_progress_bits);
 			read |= 1 << (player + (long)_first_territory_player_bit);
 		}
 	}
@@ -931,7 +918,7 @@ const char *c_juggernaut_globals_entity_definition::get_name()
 // @retail 0x9a9e0
 long c_juggernaut_globals_entity_definition::get_state_size()
 {
-	return sizeof(s_juggernaut_globals_update);
+	return sizeof(s_juggernaut_update);
 }
 
 // Estimates the smallest requested part including 6 flag bits. With no shared part requested,
@@ -950,7 +937,7 @@ void c_juggernaut_globals_entity_definition::estimate_update_bits(long entity, d
 bool c_juggernaut_globals_entity_definition::write_update(long is_creation, long requested_flags,
 	long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
-	s_juggernaut_globals_update const *update = (s_juggernaut_globals_update const *)state;
+	s_juggernaut_update const *update = (s_juggernaut_update const *)state;
 	s_bitstream *stream = (s_bitstream *)output_stream;
 	bool result = false;
 	if (game_engine_globals_write_update(this, reserved_bits + k_juggernaut_extra_fields, requested_flags & k_match_update_mask,
@@ -962,7 +949,7 @@ bool c_juggernaut_globals_entity_definition::write_update(long is_creation, long
 		if (writer.space)
 		{
 			if (flags_writer_begin(&writer, _juggernaut_players_bit, "juggernaut-bitvector-exists"))
-				stream_write_checked(stream, update->juggernaut_bitvector, k_player_mask_bits);
+				stream_write_checked(stream, update->players, k_player_mask_bits);
 			flags_writer_end(&writer);
 			*(dword *)written_flags |= writer.written;
 			result = true;
@@ -976,12 +963,12 @@ bool c_juggernaut_globals_entity_definition::write_update(long is_creation, long
 bool c_juggernaut_globals_entity_definition::read_update(long is_creation, dword *flags,
 	long state_size, void *state, s_bitstream *stream)
 {
-	s_juggernaut_globals_update *update = (s_juggernaut_globals_update *)state;
+	s_juggernaut_update *update = (s_juggernaut_update *)state;
 	dword read = 0;
 	bool valid = game_engine_globals_read_update(this, &update->globals, stream, &read) != 0;
 	if (bitstream_read_flag(stream))
 	{
-		update->juggernaut_bitvector = (word)bitstream_read_number(stream, k_player_mask_bits);
+		update->players = (word)bitstream_read_number(stream, k_player_mask_bits);
 		read |= k_juggernaut_players_flag;
 	}
 	bool result;
@@ -1008,7 +995,8 @@ void c_juggernaut_globals_entity_definition::describe_update(long request, dword
 
 // Statistics updates put the player rows first, followed by the team rows.
 
-// Players and teams send the same nine columns, ending with betrayal assists.
+// The bitstream handles each row as a record of nine scores ending with betrayal assists.
+// s_score_update_packet in multiplayer_score_tracking.cpp indexes the same columns directly.
 struct s_statborg_statistics
 {
 	short values[k_replicated_score_columns];

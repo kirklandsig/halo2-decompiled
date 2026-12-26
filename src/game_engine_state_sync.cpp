@@ -72,7 +72,7 @@ bool game_engine_globals_write_update(c_game_engine_entity_definition const *def
 			for (long designator = 0; designator < s_game_engine_globals::k_team_designator_count; designator++)
 			{
 				if (update->assigned_teams & (1 << designator))
-					stream_write_checked(stream, update->team_indices[designator], k_team_index_bits);
+					stream_write_checked(stream, update->team_designators[designator], k_team_index_bits);
 			}
 		}
 		flags_writer_end(&writer);
@@ -130,15 +130,15 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 		{
 			if (update->assigned_teams & (1 << designator))
 			{
-				update->team_indices[designator] = (short)bitstream_read_number(stream, k_team_index_bits);
-				if (valid && update->team_indices[designator] >= 0 && update->team_indices[designator] < k_variant_team_limit)
+				update->team_designators[designator] = (short)bitstream_read_number(stream, k_team_index_bits);
+				if (valid && update->team_designators[designator] >= 0 && update->team_designators[designator] < k_variant_team_limit)
 					valid = true;
 				else
 					valid = false;
 			}
 			else
 			{
-				update->team_indices[designator] = NONE;
+				update->team_designators[designator] = NONE;
 			}
 		}
 		mask = 1 << (long)_match_teams_bit;

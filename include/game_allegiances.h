@@ -1,4 +1,5 @@
-/* Campaign allies can turn hostile after repeated incidents and make peace as incidents expire. */
+/* Campaign allies can turn hostile after repeated incidents and make peace as incidents expire.
+   A broken alliance still counts as an alliance, but the teams are hostile. */
 
 #ifndef GAME_ALLEGIANCES_H
 #define GAME_ALLEGIANCES_H
@@ -8,9 +9,9 @@
 
 enum
 {
-	k_maximum_game_teams = 16,
+	k_allegiance_team_count = 16,
 	k_maximum_game_allegiances = 8,
-	k_allegiance_word_count = k_maximum_game_teams * k_maximum_game_teams / 32
+	k_allegiance_word_count = k_allegiance_team_count * k_allegiance_team_count / 32
 };
 
 /* Both teams share one incident count. A provocation can add one or three, or subtract one.
@@ -42,6 +43,7 @@ struct s_game_allegiance_globals
 };
 CHECK_OFFSET(s_game_allegiance_globals, ally_bits, 0xa4);
 CHECK_OFFSET(s_game_allegiance_globals, peace_bits, 0xc4);
+CHECK_SIZE(s_game_allegiance_globals, 0xe4);
 
 extern s_game_allegiance_globals *g_game_allegiance_globals;
 

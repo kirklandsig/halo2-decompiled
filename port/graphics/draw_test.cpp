@@ -97,7 +97,7 @@ static void vertex(float x, float y, DWORD color, bool whole_vertex = true)
 		(240.0f - y) / 240.0f, 0.5f, 1.0f);
 }
 
-/* a rectangle as a list of quads, corner after corner (light_transfer_set_section_offsets's
+/* a rectangle as a list of quads, corner after corner (fullscreen_passes.cpp's
    quads) */
 static void quad(float x0, float y0, float x1, float y1, DWORD color)
 {

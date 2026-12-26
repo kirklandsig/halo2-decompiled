@@ -16,7 +16,6 @@
 
 enum
 {
-	k_player_marker_label = 1,
 	k_player_marker_icon = 3,
 	k_death_marker_icon = 4,
 	k_split_screen_marker_font = 5,
@@ -84,7 +83,7 @@ bool player_marker_build(long player_index, s_marker_list *list)
 	list->base_height = k_head_marker_lift;
 	list->never_fades = false;
 	list->has_border = false;
-	list->label_index = k_player_marker_label;
+	list->label_index = k_hud_marker_label_index;
 	list->maximum_lift = 0.0f;
 	list->screen_height_offset = (real)height;
 	list->ignored_object_index = player->unit_index;

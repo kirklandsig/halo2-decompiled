@@ -3,26 +3,13 @@
 // requested fields with that copy to decide which updates to send to clients.
 
 #include "base_definitions.h"
+#include "player_update_fields.h"
 #include "globals.h"
 #include "multiplayer_mode_classes.h"
 #include "simulation_world_and_updates.h"
 
-// The field order is the one used by the player update writer in simulation_unit_events.cpp.
-enum
-{
-	k_player_update_death_marker_flag = 1,
-	k_player_update_speed_flag = 2,
-	k_player_update_waypoint_flag = 4,
-	k_player_update_teleporter_flag = 8,
-	k_player_update_statistics_flag = 0x10,
-	k_player_update_lives_flag = 0x20,
-	k_player_update_betrayer_flag = 0x40,
-	k_player_update_respawn_seconds_flag = 0x80,
-	k_player_update_vehicle_ban_flag = 0x100,
-	k_player_update_active_flag = 0x200,
-	k_player_update_sitting_out_flag = 0x400
-};
-
+/* The host compares bool flags and a real speed. The receiver's s_player_update copies
+   the speed bits and reads byte flags. s_game_engine_player_update encodes individual statistics. */
 struct s_replicated_player_state
 {
 	byte waypoint_action;
@@ -39,7 +26,7 @@ struct s_replicated_player_state
 	bool is_active_in_game;
 	bool is_sitting_out;
 	byte unknown25;
-	word connection_statistics[8];
+	word connection_statistics[k_connection_statistics_words];
 };
 
 CHECK_SIZE(s_replicated_player_state, 0x38);

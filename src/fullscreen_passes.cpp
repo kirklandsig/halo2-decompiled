@@ -27,6 +27,7 @@
 #include "split_screen_detail.h"
 #include "camera_storage.h"
 #include "frame_storage.h"
+#include "exposure_state.h"
 #include "reset_storage.h"
 #include "light_coefficients_storage.h"
 #include "globals.h"
@@ -63,6 +64,7 @@
 #include "flexible_surface.h"
 #include "color_packing.h"
 #include "new_hud_anchors.h"
+#include "hud_widgets.h"
 #include "render_pass_states.h"
 #include "matrix_products.h"
 #include "spherical_harmonics.h"
@@ -102,10 +104,8 @@ enum
 {
 	k_nibble_table_size = 16,
 	k_light_transfer_object_limit = 24,
-	k_light_transfer_max_sections = 16,
-	k_light_transfer_max_nodes_per_section = 2,
+	k_light_transfer_max_nodes_per_region = 2,
 	k_spherical_harmonics_order = 3,
-	k_spherical_harmonics_coefficient_count = 9,
 	k_exposure_sample_height = 48,
 	k_exposure_histogram_max_bin = 255,
 	k_exposure_curve_size = 64,
@@ -171,9 +171,11 @@ void render_context_initialize(s_shader_input_context *context)
 	context->lighting.unknown50 = NONE;
 }
 
+/* s_render_frame_view with the visibility camera fields in place. render_world_view
+   copies the frame camera as bytes and keeps a pointer to the exposure state. */
 struct s_render_player_view
 {
-	long mode, player_index, local_user_index;
+	long is_interface_view, view_index, local_player_index;
 	point3f position;
 	vector3f forward, up;
 	byte unknown30[4];
@@ -181,13 +183,16 @@ struct s_render_player_view
 	byte unknown38[0x4c - 0x38];
 	real near_distance, far_distance;
 	byte unknown54[0x80 - 0x54];
-	byte camera[sizeof(s_camera_storage)];
-	byte lighting[0x24];
+	byte frame_camera[sizeof(s_camera_storage)];
+	byte exposure[sizeof(s_exposure_state)];
 };
-void render_world_view(s_render_camera_viewport const *view, long cluster, long player,
+CHECK_SIZE(s_render_player_view, 0x118);
+CHECK_OFFSET(s_render_player_view, exposure, 0xf4);
+
+void render_world_view(s_render_camera_viewport const *view, long cluster, long view_index,
 	byte const *camera, bool enabled, long leaf, bool invalid, vector3f const *clip_bounds,
 	long frame_mode, long local_user_index, long controller_index, byte kind, long sky_index,
-	byte const *fog_state, bool unknown1, long unknown2, byte const *lighting,
+	byte const *fog_state, bool unknown1, long unknown2, byte const *exposure,
 	long unknown3, s_screen_fade_result const *screen_fade);
 struct s_default_color_view
 {
@@ -211,14 +216,14 @@ void render_player_view(s_render_player_view *view, bool enabled)
 	memcpy(&screen_fade.color, g_color_argb_black, sizeof(screen_fade.color));
 	location.controller_index = NONE;
 	screen_fade.amount = 0.0f;
-	screen_fade.type = 0;
-	g_render_cache_view_index = view->player_index;
-	location.cluster = g_render_last_cluster_indices[view->player_index];
-	location.leaf = g_render_last_leaf_indices[view->player_index];
+	screen_fade.type = (int)_screen_flash_off;
+	g_render_cache_view_index = view->view_index;
+	location.cluster = g_render_last_cluster_indices[view->view_index];
+	location.leaf = g_render_last_leaf_indices[view->view_index];
 	if (camera_find_cluster(&view->position, &location.cluster, &location.leaf))
 	{
-		g_render_last_cluster_indices[view->player_index] = location.cluster;
-		g_render_last_leaf_indices[view->player_index] = location.leaf;
+		g_render_last_cluster_indices[view->view_index] = location.cluster;
+		g_render_last_leaf_indices[view->view_index] = location.leaf;
 		location.invalid = false;
 	}
 	else
@@ -244,17 +249,17 @@ void render_player_view(s_render_player_view *view, bool enabled)
 			view->far_distance = distance;
 	}
 	render_camera_get_clip_bounds((s_render_camera_viewport const *)&view->position, sky_and_clip_bounds.bounds);
-	if (view->local_user_index != NONE)
+	if (view->local_player_index != NONE)
 	{
-		long player = player_get_index(view->local_user_index);
+		long player = player_get_index(view->local_player_index);
 		location.controller_index = PLAYER_DATUM_AT(player)->controller_index;
-		screen_fade_evaluate(view->local_user_index, &screen_fade);
+		screen_fade_evaluate(view->local_player_index, &screen_fade);
 	}
 	double const minimum_view_angle = 0.0001;
 	if (view->vertical_field_of_view > (real)minimum_view_angle)
-		render_world_view((s_render_camera_viewport const *)&view->position, location.cluster, view->player_index,
-			view->camera, enabled, location.leaf, location.invalid, &sky_and_clip_bounds.color, 0, view->local_user_index,
-			location.controller_index, kind, sky_index, fog_state, false, NONE, view->lighting, 0, &screen_fade);
+		render_world_view((s_render_camera_viewport const *)&view->position, location.cluster, view->view_index,
+			view->frame_camera, enabled, location.leaf, location.invalid, &sky_and_clip_bounds.color, 0, view->local_player_index,
+			location.controller_index, kind, sky_index, fog_state, false, NONE, view->exposure, 0, &screen_fade);
 }
 
 long render_target_get_screen_copy(void);
@@ -269,7 +274,7 @@ bool render_object_camera_view(s_render_player_view const *source)
 {
 	bool result = false;
 	transform4x3f matrix;
-	if (!source->mode && object_camera_get_transform(&matrix))
+	if (!source->is_interface_view && object_camera_get_transform(&matrix))
 	{
 		result = true;
 		if (!(g_render_object_camera_view_initialized & k_object_camera_initialized_flag))
@@ -279,12 +284,12 @@ bool render_object_camera_view(s_render_player_view const *source)
 		}
 		g_render_object_camera_player_view.position = matrix.position;
 		g_render_object_camera_player_view.forward = matrix.forward;
-		g_render_object_camera_player_view.local_user_index = NONE;
+		g_render_object_camera_player_view.local_player_index = NONE;
 		g_render_object_camera_player_view.up = matrix.up;
 		real field_of_view_degrees = *(real const *)(g_object_camera + 10);
 		if (field_of_view_degrees != 0.0f)
 			g_render_object_camera_player_view.vertical_field_of_view = field_of_view_degrees * k_radians_per_degree;
-		memcpy(g_render_object_camera_player_view.camera, &g_render_object_camera_player_view.position, sizeof(g_render_object_camera_player_view.camera));
+		memcpy(g_render_object_camera_player_view.frame_camera, &g_render_object_camera_player_view.position, sizeof(g_render_object_camera_player_view.frame_camera));
 		render_player_view(&g_render_object_camera_player_view, true);
 		if (!g_object_camera_replaces_view)
 		{
@@ -350,15 +355,15 @@ struct s_bucket_source
 };
 
 /* An object that is lit in this frame: its index (key) and the handle of its lighting in the render memory.
-   For each section of its model, data_offset is the place of the lighting in reals and data_count the
+   For each model region, data_offset gives the lighting offset in reals and data_count the
    number of nodes, at most two. Static samples store the last sampled light direction in scale. */
 struct s_table_entry
 {
 	long key;
 	long detail_level;
 	long data_handle;
-	long data_offset[k_light_transfer_max_sections];
-	byte data_count[k_light_transfer_max_sections];
+	long data_offset[k_model_region_limit];
+	byte data_count[k_model_region_limit];
 	vector3f scale;
 };
 
@@ -382,41 +387,13 @@ static inline bool structure_has_matching_samples(void)
 		structure->lighting->checksum == g_loaded_level_section->checksum;
 }
 
-/* A light sample: the light at a position as nine coefficients for each color, and the axis and angle that it
-   turns by in each frame. */
-struct s_structure_light_sample
-{
-	point3f position;
-	real red[k_spherical_harmonics_coefficient_count];
-	real green[k_spherical_harmonics_coefficient_count];
-	real blue[k_spherical_harmonics_coefficient_count];
-	byte unknown78[0x1c];
-	vector3f axis;
-	real angle;
-	vector3f direction;
-	byte unknownb0[0x2c];
-};
-
-CHECK_SIZE(s_structure_light_sample, 0xdc);
-CHECK_OFFSET(s_structure_light_sample, axis, 0x94);
-CHECK_OFFSET(s_structure_light_sample, angle, 0xa0);
-
-struct s_structure_light_samples_view
-{
-	byte unknown00[0x38];
-	long count;
-	s_structure_light_sample *samples;
-};
-
-CHECK_OFFSET(s_structure_light_samples_view, samples, 0x3c);
-
 // Clears the list of lit objects and rotates each light sample by its angle for this frame.
 // A positive cycle length in the baked lighting makes all objects share the current light.
 // A single sample supplies it directly. Otherwise the phase selects two adjacent samples to blend.
 // @retail 0x22850
 void light_samples_update(void)
 {
-    for (long entry_index = 0; entry_index < 24; ++entry_index)
+    for (long entry_index = 0; entry_index < (int)k_light_transfer_object_limit; ++entry_index)
     {
         s_table_entry *entry = &g_light_transfer_objects[entry_index];
         entry->data_handle = NONE;
@@ -427,22 +404,22 @@ void light_samples_update(void)
     }
     g_light_transfer_entry_count = 0;
     if (!structure_has_matching_samples()) return;
-    s_structure_light_samples_view const *source = (s_structure_light_samples_view const *)g_level_baked_lighting->bsp;
-    long count = source->count;
+    s_light_sample_structure const *source = (s_light_sample_structure const *)g_level_baked_lighting->bsp;
+    long count = source->samples.count;
     if (count <= 0) return;
     for (long i = 0; i < count; ++i)
     {
-        s_structure_light_sample *sample = &source->samples[i];
+        s_structure_light_sample *sample = &source->samples.entries[i];
         if (sample->angle != 0.0f)
         {
             matrix3x3 rotation;
             axis_rotation_from_sine_cosine(&sample->axis, sinf(sample->angle), cosf(sample->angle), &rotation);
-            real result[9];
-            spherical_harmonics_rotate(result, (real const *)&rotation, sample->red, 3);
+            real result[k_light_sample_coefficient_count];
+            spherical_harmonics_rotate(result, (real const *)&rotation, sample->red, (int)k_spherical_harmonics_order);
             memcpy(sample->red, result, sizeof(result));
-            spherical_harmonics_rotate(result, (real const *)&rotation, sample->green, 3);
+            spherical_harmonics_rotate(result, (real const *)&rotation, sample->green, (int)k_spherical_harmonics_order);
             memcpy(sample->green, result, sizeof(result));
-            spherical_harmonics_rotate(result, (real const *)&rotation, sample->blue, 3);
+            spherical_harmonics_rotate(result, (real const *)&rotation, sample->blue, (int)k_spherical_harmonics_order);
             memcpy(sample->blue, result, sizeof(result));
         }
     }
@@ -458,7 +435,7 @@ void light_samples_update(void)
             g_light_samples_phase = 0.0f;
         if (count == 1)
         {
-            s_structure_light_sample const *samples = source->samples;
+            s_structure_light_sample const *samples = source->samples.entries;
             memcpy(g_light_coefficients_storage.red, samples->red, sizeof(g_light_coefficients_storage.red));
             memcpy(g_light_coefficients_storage.green, samples->green, sizeof(g_light_coefficients_storage.green));
             memcpy(g_light_coefficients_storage.blue, samples->blue, sizeof(g_light_coefficients_storage.blue));
@@ -468,8 +445,8 @@ void light_samples_update(void)
             real step = 1.0f / (count - 1);
             long index = (long)(g_light_samples_phase / step);
             real fraction = (g_light_samples_phase - index * step) / step;
-            s_structure_light_sample const *first = &source->samples[index];
-            s_structure_light_sample const *second = &source->samples[index + 1];
+            s_structure_light_sample const *first = &source->samples.entries[index];
+            s_structure_light_sample const *second = &source->samples.entries[index + 1];
             spherical_harmonics_interpolate(first->red, second->red, 3, fraction, g_light_coefficients_storage.red);
             spherical_harmonics_interpolate(first->green, second->green, 3, fraction, g_light_coefficients_storage.green);
             spherical_harmonics_interpolate(first->blue, second->blue, 3, fraction, g_light_coefficients_storage.blue);
@@ -510,11 +487,11 @@ void draw_all_views(long mode, long count, long players, long layout, s_render_f
 	for (long i = 0; i < count; i++)
 	{
 		s_render_player_view *view = (s_render_player_view *)source + i;
-		if (!view->mode)
+		if (!view->is_interface_view)
 		{
 			if (!render_object_camera_view(view) || !g_object_camera_replaces_view)
 			{
-				visibility_slots_begin_view(view->player_index);
+				visibility_slots_begin_view(view->view_index);
 				render_player_view(view, false);
 				g_visibility_test_storage.player_index = NONE;
 				*(vector3f *)((byte *)&g_reset_storage + (long)offsetof(s_reset_storage, last_view_forward)) =
@@ -547,9 +524,9 @@ void render_memory_initialize(void)
 	g_render_memory_arena.initialized = true;
 }
 
-// Gives each section its offset and its number of lit nodes, at most two, and returns the total.
+// Gives each region its offset and its number of lit nodes, at most two, and returns the total.
 // @retail 0x23540
-long light_transfer_set_section_offsets(
+long light_transfer_set_region_offsets(
 	short count,
 	s_bucket_source const *source,
 	s_table_entry *entry,
@@ -560,8 +537,8 @@ long light_transfer_set_section_offsets(
 	{
 		entry->data_offset[i] = total * multiplier;
 		long node_count = source->entries[i].value;
-		if (node_count > k_light_transfer_max_nodes_per_section)
-			node_count = k_light_transfer_max_nodes_per_section;
+		if (node_count > k_light_transfer_max_nodes_per_region)
+			node_count = k_light_transfer_max_nodes_per_region;
 		total += node_count;
 		entry->data_count[i] = (byte)node_count;
 	}
@@ -960,7 +937,7 @@ real *table_entry_data(
 	return (real *)base;
 }
 
-// Loads the lighting worked out for a section of an object into the vertex shader.
+// Loads the lighting for one region of an object into the vertex shader.
 // @retail 0x24040
 void light_transfer_set_shader_constants(
 	long object_index,
@@ -976,8 +953,8 @@ void light_transfer_set_shader_constants(
 	long total = (size->count * 3 + 4) * size->width;
 	byte stored = g_light_transfer_objects[entry_index].data_count[region_index];
 	long count;
-	if (stored > k_light_transfer_max_nodes_per_section)
-		count = k_light_transfer_max_nodes_per_section;
+	if (stored > k_light_transfer_max_nodes_per_region)
+		count = k_light_transfer_max_nodes_per_region;
 	else
 	{
 		count = stored;
@@ -1145,12 +1122,6 @@ void light_transfer_apply_coefficients(
 	}
 }
 
-struct s_exposure_range
-{
-	real low, high, average;
-	real smoothed_low, smoothed_high, smoothed_average;
-};
-
 /* Moves a smoothed value 16 percent of the way to a new one. Both branches are the same in the original. */
 PRIVATE __forceinline real histogram_blend(real previous, real value)
 {
@@ -1265,12 +1236,12 @@ bool __stdcall fog_sheets_depth_vertex(long mode, real const *bounds, real const
 	case _screen_quad_second_texture:
 		if (g_filter_kernel_storage.cuts_sheets_separately)
 		{
-			real end = g_frame_storage.bounds.hi;
-			real begin = g_frame_storage.bounds.lo;
-			real scale = 1.0f / (k_real_epsilon > end - begin ? k_real_epsilon : g_frame_storage.bounds.hi - g_frame_storage.bounds.lo);
+			real end = g_frame_storage.sheet_distances.hi;
+			real begin = g_frame_storage.sheet_distances.lo;
+			real scale = 1.0f / (k_real_epsilon > end - begin ? k_real_epsilon : g_frame_storage.sheet_distances.hi - g_frame_storage.sheet_distances.lo);
 			attribute[0] = g_frame_storage.camera.far_distance * scale;
 			attribute[1] = 0.0f;
-			attribute[2] = 0.0f - g_frame_storage.bounds.lo * scale;
+			attribute[2] = 0.0f - g_frame_storage.sheet_distances.lo * scale;
 			attribute[3] = 0.0f;
 			return true;
 		}
@@ -1283,12 +1254,12 @@ bool __stdcall fog_sheets_depth_vertex(long mode, real const *bounds, real const
 		return true;
 	case _screen_quad_third_texture:
 		{
-			real end = g_frame_storage.bounds.hi;
-			real begin = g_frame_storage.bounds.lo;
-			real scale = 1.0f / (k_real_epsilon > end - begin ? k_real_epsilon : g_frame_storage.bounds.hi - g_frame_storage.bounds.lo);
+			real end = g_frame_storage.sheet_distances.hi;
+			real begin = g_frame_storage.sheet_distances.lo;
+			real scale = 1.0f / (k_real_epsilon > end - begin ? k_real_epsilon : g_frame_storage.sheet_distances.hi - g_frame_storage.sheet_distances.lo);
 			attribute[0] = g_frame_storage.camera.far_distance * scale;
 			attribute[1] = 0.0f;
-			attribute[2] = 0.0f - g_frame_storage.bounds.lo * scale;
+			attribute[2] = 0.0f - g_frame_storage.sheet_distances.lo * scale;
 			attribute[3] = 0.0f;
 			return true;
 		}
@@ -1374,7 +1345,7 @@ bool pixel_shader_apply(D3DPIXELSHADERDEF const *program);
 bool __stdcall fog_flat_begin(void *context)
 {
 	g_fullscreen_pass_depth = g_render_far_depth;
-	if (g_frame_storage.alpha > 0.0f)
+	if (g_frame_storage.flat_amount > 0.0f)
 	{
 		surface_select_with_viewport((short)g_render_main_target_index, 0, true);
 		device_state_write_cached(D3DRS_COLORWRITEENABLE, k_color_write_all);
@@ -1392,7 +1363,7 @@ bool __stdcall fog_flat_begin(void *context)
 		device_state_write_cached(D3DRS_ZBIAS, 0);
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSCombinerCount = 0x11001;
-		g_render_pixel_shader_definition.PSFinalCombinerConstant0 = pack_alpha_and_color3f(g_frame_storage.alpha, &g_frame_storage.color);
+		g_render_pixel_shader_definition.PSFinalCombinerConstant0 = pack_alpha_and_color3f(g_frame_storage.flat_amount, &g_frame_storage.flat_color);
 		g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0x1200000;
 		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1100;
 		pixel_shader_apply(&g_render_pixel_shader_definition);
@@ -1904,7 +1875,7 @@ bool __stdcall crosshair_capture_vertex(long mode, real const *bounds,
 			real width = (real)((short)g_frame_storage.right - (short)g_frame_storage.left) * g_crosshair_capture_scale.x * 0.5f;
 			real height = (real)((short)g_frame_storage.bottom - (short)g_frame_storage.top) * g_crosshair_capture_scale.y * 0.5f;
 			point2f center;
-			new_hud_get_anchor_position(4, &center);
+			new_hud_get_anchor_position((int)_hud_anchor_center, &center);
 			out[0] = (center.x - width) * (1.0f - t[0]) + (center.x + width) * t[0];
 			out[1] = (center.y - height) * (1.0f - t[1]) + (center.y + height) * t[1];
 			return true;
@@ -1974,7 +1945,7 @@ bool __stdcall fog_sheets_blend_begin(void *context)
 {
 	/* Select the half-size target and bind the four fog sheet bitmaps with wrap and linear filtering. */
 	surface_select_with_viewport(_render_target_fog_sheets, 0, false);
-	byte *definition = g_tag_instances[g_frame_storage.tag_index & 0xffff].bytes;
+	byte *definition = g_tag_instances[g_frame_storage.sheets_tag_index & 0xffff].bytes;
 	for (long stage = 0; stage < 4; ++stage)
 	{
 		real const &index_bits = g_filter_kernel_storage.rows[stage + 1][0];
@@ -2047,12 +2018,6 @@ bool __stdcall fog_sheets_blend_begin(void *context)
 	return true;
 }
 
-struct s_exposure_curve_state
-{
-	s_exposure_range range;
-	real *histogram;
-	long index;
-};
 byte g_exposure_curve_table[2][3][k_exposure_histogram_bin_count];
 extern long g_render_player_view_count;
 
@@ -2291,12 +2256,6 @@ void screen_grid_draw_radial(long target, real const *weights, long blend, dword
 	screen_grid_draw(NULL, bounds, chosen, NULL, k_radial_grid_columns, k_radial_grid_rows, (long)&parameters);
 }
 
-struct s_exposure_state
-{
-	s_exposure_curve_state curve;
-	dword frame_count;
-};
-
 /* Has the graphics device call exposure_histogram_read_back once it has drawn everything up to this point. */
 static __forceinline void histogram_callback_insert(s_exposure_state *state)
 {
@@ -2304,8 +2263,9 @@ static __forceinline void histogram_callback_insert(s_exposure_state *state)
 }
 
 __declspec(noinline) void exposure_update(s_exposure_state *state, real *histogram, short mode);
-// Modes 1 to 3 request a brightness measurement every eighth frame. Mode 2 rebuilds the curve every
-// frame, modes 1 and 3 every eighth frame. Other modes reset the range and rebuild the curve.
+// The frame renderer passes mode 0. Modes 1 to 3 request a brightness measurement every eighth frame.
+// Mode 2 rebuilds the curve every frame, modes 1 and 3 every eighth frame. Other modes reset
+// the range and rebuild the curve.
 // @retail 0x245c0
 void exposure_update(s_exposure_state *state, real *histogram, short mode)
 {
@@ -2603,7 +2563,7 @@ static inline real basis_determinant(matrix3x3 const *basis)
 }
 
 // Caches lighting in node space for up to 24 objects per frame. A full table skips the object and returns
-// true. Only a failed render memory allocation returns false. Each section uses up to two node positions
+// true. Only a failed render memory allocation returns false. Each region uses up to two node positions
 // to sample the light. The center parameter is unused.
 // @retail 0x23690
 bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, long detail_level, long object_index,
@@ -2652,7 +2612,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 				1.0f, 1.0f, 1.0f, red, green, blue);
 		}
 
-		/* Locate the detail level's transfer coefficients and allocate frame memory for all sections. */
+		/* Locate the detail level's transfer coefficients and allocate frame memory for all regions. */
 		real const *coefficients = layout->data;
 		long level = MIN(k_light_transfer_max_detail_level - detail_level, layout->level_count - 1);
 		s_coefficient_level const *const &level_record = &layout->levels[level];
@@ -2661,7 +2621,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 		coefficients += offset;
 		long stride = layout->groups * (layout->columns * 3 + 4);
 		s_bucket_source const *buckets = (s_bucket_source const *)matrix_set;
-		long total = light_transfer_set_section_offsets(region_count, buckets,
+		long total = light_transfer_set_region_offsets(region_count, buckets,
 			&g_light_transfer_objects[g_light_transfer_entry_count], stride);
 		long bytes = total * stride * sizeof(real);
 		if (!bytes)
@@ -2669,7 +2629,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 		long handle = render_memory_allocate(bytes);
 		if (handle != NONE)
 		{
-			/* Sample and rotate the light into node space for up to two nodes per section. */
+			/* Sample and rotate the light into node space for up to two nodes per region. */
 			real *output = table_entry_data(handle);
 			g_light_transfer_objects[g_light_transfer_entry_count].data_handle = handle;
 			long bucket = 0;
@@ -3606,7 +3566,7 @@ bool __stdcall fog_sheets_depth_begin(void *context)
 		sheets->maximum_sheet_amount = g_frame_storage.maximum_sheet_amount;
 		sheets->sheet_color = g_frame_storage.sheet_color;
 		sheets->separate = save_coverage;
-		bool filtered = depth_ramp_set_pixel_shader(configuration, g_frame_storage.bounds.lo, g_frame_storage.bounds.hi, _depth_ramp_fog_sheets,
+		bool filtered = depth_ramp_set_pixel_shader(configuration, g_frame_storage.sheet_distances.lo, g_frame_storage.sheet_distances.hi, _depth_ramp_fog_sheets,
 			false, false, true, false, &g_fullscreen_pass_depth);
 		if (filtered)
 		{
@@ -3753,16 +3713,16 @@ extern long g_render_world_view_count, g_render_view_stack_top, g_geometry_cache
 // Sets the state of a view, puts its frame on the view stack and runs all the passes that draw the world and
 // the player's interface. While a movie plays, only the movie is drawn.
 // @retail 0x2ba10
-void render_world_view(s_render_camera_viewport const *view, long cluster, long player,
+void render_world_view(s_render_camera_viewport const *view, long cluster, long view_index,
 	byte const *camera, bool enabled, long leaf, bool invalid, vector3f const *clip_bounds,
 	long frame_mode, long local_user_index, long controller_index, byte kind, long sky_index,
-	byte const *fog_state, bool unknown1, long unknown2, byte const *lighting,
+	byte const *fog_state, bool unknown1, long unknown2, byte const *exposure,
 	long unknown3, s_screen_fade_result const *screen_fade)
 {
 	/* Populate the view context, camera and projection, then update view-dependent models and lights. */
 	if (!camera)
 		camera = (byte const *)view;
-	g_render_view_storage.view_context.player_index = player;
+	g_render_view_storage.view_context.player_index = view_index;
 	g_render_view_storage.view_context.cluster = cluster;
 	g_render_view_storage.view_context.leaf = leaf;
 	g_render_view_storage.view_context.invalid = invalid;
@@ -3771,7 +3731,7 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
 	++*(dword *)&g_render_world_view_count; /* This form matches the original's code. */
 	g_render_view_storage.view_context.kind = kind;
 	g_render_view_storage.view_context.sky_index = sky_index;
-	memcpy(&g_render_view_storage.view_context.mode, fog_state, sizeof(s_fog_state));
+	memcpy(&g_render_view_storage.view_context.fog_mode, fog_state, sizeof(s_fog_state));
 	*(byte *)&g_render_view_storage.is_interface_scene = 0; /* This form matches the original's code. */
 	memcpy(&g_render_view_storage.camera.position, view, sizeof(s_camera_storage));
 	view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera.position, (box2f const *)clip_bounds, (byte *)&g_render_view_storage.projection.camera);
@@ -3786,7 +3746,7 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
 	view_compute_projection_matrices((s_view_camera_fields const *)frame.view, (box2f const *)clip_bounds, frame.projection);
 	frame.mode = (short)frame_mode;
 	frame.flag06 = unknown1;
-	frame.index = (short)player;
+	frame.index = (short)view_index;
 	frame.unknown04 = (word)unknown2;
 	frame.clear_color = *(point3f const *)&((s_fog_state const *)fog_state)->background_color;
 	frame.scaled = enabled;
@@ -3794,7 +3754,7 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
 	memcpy(frame.fog_state, g_render_view_storage.view_context.frame_records, sizeof(frame.fog_state));
 	frame.effects.sets_fog = true;
 	memcpy(&frame.effects.flash_blend_mode, screen_fade, sizeof(*screen_fade));
-	frame.effects.exposure = (s_exposure_state *)lighting;
+	frame.effects.exposure = (s_exposure_state *)exposure;
 	*(byte *)&frame.effects.unknown28 = (byte)unknown3;
 	long saved_index = ++g_render_view_stack_top;
 	g_saved_frames_storage.frames[saved_index] = frame;
@@ -3812,8 +3772,8 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
 	/* Build visibility and draw the scene, HUD, screen flash and windows for this view. */
 	g_geometry_cache_missing_structure_count = 0;
 	g_effect_beam_queue_count = 0;
-	render_context_initialize((s_shader_input_context *)&g_function_context_storage.entry);
-	g_function_context_storage.callback = (void *)effect_beam_on_shader_input;
+	render_context_initialize((s_shader_input_context *)&g_function_context_storage.beam_index);
+	g_function_context_storage.read_function_value = (void *)effect_beam_on_shader_input;
 	first_person_geometry_reset();
 	render_view_build_visibility(local_user_index);
 	render_view_draw_scene(enabled);

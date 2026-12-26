@@ -506,12 +506,6 @@ bool text_character_is_colored_icon(utf32 codepoint)
 	return result;
 }
 
-struct s_font_cache_flags
-{
-	dword wait : 1;
-	dword create : 1;
-};
-
 struct s_text_line_measurement
 {
 	real width;

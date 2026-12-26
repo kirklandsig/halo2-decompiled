@@ -17,6 +17,7 @@
 #include "unit_player_and_surface_entities.h"
 #include "view_context_storage.h"
 #include "base_definitions.h"
+#include "player_update_fields.h"
 #include "unit_weapon_views.h"
 #include "camera_storage.h"
 #include "game_state_memory.h"
@@ -24,6 +25,7 @@
 #include "game_subsystem_callbacks.h"
 #include "game_engine_interface.h"
 #include "game_engine_shared_rules.h"
+#include "game_engine_globals_update.h"
 #include "game_results_snapshot.h"
 #include "game_engine_events.h"
 #include "slot_handler.h"
@@ -216,19 +218,6 @@ enum
 	k_respawn_first_notice_seconds = 3,
 	k_respawn_second_notice_seconds = 2,
 	k_rounds_won_counter = 6
-};
-
-enum
-{
-	k_death_marker_changed = 1,
-	k_connection_changed = 0x10,
-	k_lives_changed = 0x20,
-	k_respawn_seconds_changed = 0x80,
-	k_vehicle_ban_changed = 0x100,
-	k_player_left_changed = 0x200,
-	k_respawn_hold_changed = 0x400,
-	k_all_player_updates = 0x7ff,
-	k_teams_changed = 1
 };
 
 enum
@@ -681,7 +670,7 @@ void game_engine_assign_team_designators(void)
 	players_reapply_configurations();
 	if (game_engine_get() && game_engine_multiplayer_state()->globals_entity_index != NONE)
 	{
-		simulation_entity_mark_changed(game_engine_multiplayer_state()->globals_entity_index, k_teams_changed);
+		simulation_entity_mark_changed(game_engine_multiplayer_state()->globals_entity_index, k_match_update_teams);
 	}
 }
 
@@ -747,7 +736,7 @@ void game_engine_choose_teams_in_play(void)
 	globals->teams_in_play = teams;
 	if (game_engine_get() && globals->globals_entity_index != NONE)
 	{
-		simulation_entity_mark_changed(globals->globals_entity_index, k_teams_changed);
+		simulation_entity_mark_changed(globals->globals_entity_index, k_match_update_teams);
 	}
 }
 
@@ -849,7 +838,7 @@ void game_engine_update_teams_with_players(void)
 		globals->participating_teams |= teams_with_player_records;
 		if (game_engine_get() && globals->globals_entity_index != NONE)
 		{
-			simulation_entity_mark_changed(globals->globals_entity_index, k_teams_changed);
+			simulation_entity_mark_changed(globals->globals_entity_index, k_match_update_teams);
 		}
 		game_results_mark_active_teams();
 		for (team = 0; team < k_variant_team_limit; team++)
@@ -1980,7 +1969,7 @@ void player_block_vehicle_entry(long player_index)
 		s_engine_player *player = engine_player_get(player_index);
 		player->flags |= k_player_vehicle_ban_flag;
 		player->vehicle_entry_ban_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * k_vehicle_ban_seconds);
-		game_engine_player_mark_dirty((short)player_index, k_vehicle_ban_changed);
+		game_engine_player_mark_dirty((short)player_index, k_player_update_vehicle_ban_flag);
 	}
 }
 
@@ -1999,7 +1988,7 @@ void game_engine_reset_respawn_times(void)
 
 		iterator.player->respawn_ticks = 0;
 		game_engine_multiplayer_state()->players[absolute_index].has_death_marker = 0;
-		game_engine_player_mark_dirty((short)absolute_index, k_death_marker_changed);
+		game_engine_player_mark_dirty((short)absolute_index, k_player_update_death_marker_flag);
 	}
 }
 
@@ -2266,7 +2255,7 @@ void game_engine_refresh_connection_statistics(void)
 		{
 			for (long i = 0; i < k_variant_player_limit; i++)
 			{
-				game_engine_player_mark_dirty((short)i, k_connection_changed);
+				game_engine_player_mark_dirty((short)i, k_player_update_statistics_flag);
 			}
 			globals->update_time = time->game_time;
 		}
@@ -3048,7 +3037,7 @@ void game_engine_on_player_left(long player_index)
 			game_engine_event_dispatch(&event);
 		}
 		game_results_rearrange_players();
-		game_engine_player_mark_dirty((short)player_index, k_player_left_changed);
+		game_engine_player_mark_dirty((short)player_index, k_player_update_active_flag);
 	}
 }
 
@@ -3235,7 +3224,7 @@ bool game_engine_update_player_respawn(long player_index)
 				player->respawn_ticks--;
 				player->respawn_seconds = player->respawn_ticks / g_game_time_globals->ticks_per_second;
 				player->respawn_seconds = player->respawn_seconds < 0 ? 0 : player->respawn_seconds > k_maximum_respawn_seconds ? k_maximum_respawn_seconds : player->respawn_seconds;
-				game_engine_player_mark_changed((short)player_index, k_respawn_seconds_changed);
+				game_engine_player_mark_changed((short)player_index, k_player_update_respawn_seconds_flag);
 			}
 			result = player->respawn_ticks == 0;
 			if (result)
@@ -3498,7 +3487,7 @@ void game_engine_update_respawn_holds(void)
 					player->flags |= k_player_respawn_hold_flag;
 				else
 					player->flags &= ~k_player_respawn_hold_flag;
-				game_engine_player_mark_dirty((short)player_index, k_respawn_hold_changed);
+				game_engine_player_mark_dirty((short)player_index, k_player_update_sitting_out_flag);
 			}
 		}
 	}
@@ -3594,7 +3583,7 @@ void game_engine_on_player_joined(dword player_index)
 			s_engine_player *player = engine_player_get(player_index);
 			long lives = engine_options()->starting_life_count;
 			player->remaining_life_count = (short)(lives ? lives : NONE);
-			game_engine_player_mark_dirty((short)index, k_lives_changed);
+			game_engine_player_mark_dirty((short)index, k_player_update_lives_flag);
 		}
 		s_engine_player *player = engine_player_get(player_index);
 		if (player->local_index != NONE)
@@ -4469,7 +4458,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 	if (g_current_game->game_type == _game_state_multiplayer && g_current_game->simulation_mode != _simulation_distributed_client && game_engine_is_round_active() && victim->remaining_life_count != NONE)
 	{
 		victim->remaining_life_count = (short)MAX(victim->remaining_life_count - 1, 0);
-		game_engine_player_mark_changed((short)victim_index, k_lives_changed);
+		game_engine_player_mark_changed((short)victim_index, k_player_update_lives_flag);
 	}
 
 	// The penalty sets the earliest respawn. The individual delay adds the variant's interval.
@@ -4523,7 +4512,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 	{
 		long player_entity = game_engine_multiplayer_state()->slots[(short)victim_index];
 		if (player_entity != NONE)
-			simulation_entity_mark_changed(player_entity, k_death_marker_changed);
+			simulation_entity_mark_changed(player_entity, k_player_update_death_marker_flag);
 	}
 
 	// Choose the general announcement and the award for the game type.
@@ -5131,7 +5120,7 @@ void __stdcall game_engine_update_player_timers(long player_index)
 			if (g_current_game->simulation_mode != _simulation_distributed_client)
 			{
 				player->betrayer_player_index = NONE;
-				game_engine_player_mark_changed((short)player_index, k_betrayer_changed);
+				game_engine_player_mark_changed((short)player_index, k_player_update_betrayer_flag);
 			}
 		}
 		else if (player->alive_ticks < k_alive_timer_limit)

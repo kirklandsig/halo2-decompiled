@@ -488,11 +488,12 @@ void game_engine_accumulate_round_scores(s_statborg_columns *table)
 	} while (team < k_variant_team_limit);
 }
 
-// Only the first nine fields of each player row travel with the team scores.
+// s_statborg_data in game_engine_entity_definitions.cpp sends nine columns per row.
+// Keep the two-dimensional arrays here to match the original's code when applying scores.
 struct s_score_update_packet
 {
-	short values[k_variant_player_limit][k_replicated_score_columns];
-	short team_values[k_variant_team_limit][k_replicated_score_columns];
+	short players[k_variant_player_limit][k_replicated_score_columns];
+	short teams[k_variant_team_limit][k_replicated_score_columns];
 };
 CHECK_SIZE(s_score_update_packet, 0x1b0);
 
@@ -567,7 +568,7 @@ void __stdcall game_engine_build_statistics_update(void *statistics_state, long 
 		dword selected = 1u << i;
 		if (selected & *mask)
 		{
-			if (!update_player_score_row(packet->values[i], table->values[i]))
+			if (!update_player_score_row(packet->players[i], table->values[i]))
 				changed |= selected;
 			else
 				changed &= ~selected;
@@ -581,7 +582,7 @@ void __stdcall game_engine_build_statistics_update(void *statistics_state, long 
 	{
 		if (*mask & (1 << (team + k_variant_player_limit)))
 		{
-			short *destination = packet->team_values[team] + k_betrayal_assists_field;
+			short *destination = packet->teams[team] + k_betrayal_assists_field;
 			bool same = true;
 			if (destination[-8] != source[-2])
 			{
@@ -653,7 +654,7 @@ bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long 
 			{
 				if (column == k_betrayals_field || column == k_betrayal_assists_field)
 				{
-					long count = packet->values[i][column] - row[column];
+					long count = packet->players[i][column] - row[column];
 					if (count > 0)
 					{
 						long player_index = NONE;
@@ -682,7 +683,7 @@ bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long 
 						}
 					}
 				}
-				row[column] = packet->values[i][column];
+				row[column] = packet->players[i][column];
 			}
 		}
 	}
@@ -692,7 +693,7 @@ bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long 
 		{
 			short *destination = &table->team_values[team][0];
 			for (long column = 0; column < k_replicated_score_columns; column++)
-				destination[column] = packet->team_values[team][column];
+				destination[column] = packet->teams[team][column];
 		}
 	}
 	return true;

@@ -822,31 +822,10 @@ inline real segment_get_point_fraction(const point3f *a, const point3f *c, const
 }
 
 
-struct s_light_sample
-{
-	point3f position;
-	real red[9], green[9], blue[9];
-	byte unknown78[0x2c];
-	vector3f direction;
-	byte unknownb0[0x2c];
-};
-
-struct s_light_sample_source
-{
-	long count;
-	s_light_sample *entries;
-};
-
-struct s_light_sample_structure
-{
-	byte unknown00[0x38];
-	s_light_sample_source samples;
-};
-
 bool g_light_samples_animated;
 s_light_coefficients_storage g_light_coefficients_storage;
 
-PRIVATE __forceinline void copy_light_sample(s_light_sample const *sample, byte order, real *red, real *green, real *blue, vector3f *direction)
+PRIVATE __forceinline void copy_light_sample(s_structure_light_sample const *sample, byte order, real *red, real *green, real *blue, vector3f *direction)
 {
 	long bytes = order * order * sizeof(real);
 	memcpy(red, sample->red, bytes);
@@ -889,7 +868,7 @@ void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *sour
 			real other_distance = 1048576.0f;
 			vector3f delta;
 			vector3d_from_points3d(&source->entries[nearest].position, position, &delta);
-			s_light_sample const *first = &source->entries[nearest];
+			s_structure_light_sample const *first = &source->entries[nearest];
 			long opposite = NONE;
 			for (long i = 0; i < count; ++i)
 			{
@@ -915,7 +894,7 @@ void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *sour
 					}
 				}
 			}
-			s_light_sample const *second = opposite != NONE ? &source->entries[opposite] : NULL;
+			s_structure_light_sample const *second = opposite != NONE ? &source->entries[opposite] : NULL;
 			if (second)
 			{
 				real fraction = segment_get_point_fraction(&first->position, position, &second->position);

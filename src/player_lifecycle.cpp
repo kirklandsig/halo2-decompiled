@@ -9,6 +9,7 @@
 #include "object_placement_data.h"
 #include "player_action.h"
 #include "base_definitions.h"
+#include "player_update_fields.h"
 #include "player_datum.h"
 #include "unit_record.h"
 #include "globals.h"
@@ -123,15 +124,6 @@ enum
 	k_can_request_boot_high = k_can_request_boot >> 8,
 	k_vehicle_ban_high = 8,
 	k_teleport_effect_high = k_player_teleport_effect >> 8
-};
-
-// Changes sent to the other machines.
-enum
-{
-	k_teleporter_block_changed = 8,
-	k_vehicle_ban_changed = 0x100,
-	k_player_connection_changed = 0x200,
-	k_all_player_updates = 0x7ff
 };
 
 enum
@@ -629,7 +621,7 @@ static inline void player_connection_changed(long player_index)
 
 		if (slot != NONE)
 		{
-			simulation_entity_mark_changed(slot, k_player_connection_changed);
+			simulation_entity_mark_changed(slot, k_player_update_active_flag);
 		}
 	}
 }
@@ -2673,7 +2665,7 @@ void players_late_update(void)
 			{
 				long slot = game_engine_multiplayer_state()->slots[(short)index];
 				if (slot != NONE)
-					simulation_entity_mark_changed(slot, k_teleporter_block_changed);
+					simulation_entity_mark_changed(slot, k_player_update_teleporter_flag);
 			}
 			long user = player_get(index)->user_index;
 			if (user != NONE)
@@ -2698,7 +2690,7 @@ void players_late_update(void)
 				{
 					long slot = game_engine_multiplayer_state()->slots[(short)index];
 					if (slot != NONE)
-						simulation_entity_mark_changed(slot, k_vehicle_ban_changed);
+						simulation_entity_mark_changed(slot, k_player_update_vehicle_ban_flag);
 				}
 			}
 		}

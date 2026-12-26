@@ -31,9 +31,9 @@ void __fastcall score_row_draw_icon(s_text_widget_a const *widget);
 bool __fastcall view_project_sphere(const s_view *view, const point3f *point, s_bounds3d *bounds, real radius);
 
 /* Builds the corners, bounds, planes and edge directions of the frustum behind a rectangle of a camera.
-   identifier is the camera index. The rectangle is at depth 1. Returns false for an empty rectangle. */
+   The rectangle is at depth 1. Returns false for an empty rectangle. */
 bool __fastcall frustum_build_from_camera(
-	s_frustum_camera_view const *camera, long identifier, box2f const *rectangle, s_view_frustum *result);
+	s_frustum_camera_view const *camera, long camera_index, box2f const *rectangle, s_view_frustum *result);
 
 /* Projects eight pyramid edges if source->plane_index is NONE, otherwise twelve edges of the volume
    cut by that portal plane. Requires two surviving segments and bounds

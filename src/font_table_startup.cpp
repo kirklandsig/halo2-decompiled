@@ -52,8 +52,9 @@ static inline char *string_next_token(char *string, char const *delimiters, char
 	return token;
 }
 
-/* The first 11 names fill the table slots. Identical names share a file index. Only 10 distinct files
-   fit in the header storage, and the loop assumes the table respects that limit.
+/* The first 11 names fill the table slots. Unlike the copy to the utility drive, this lookup
+   compares the original spellings. Only 10 files fit in the header storage. An eleventh
+   distinct name goes past it, as in the original.
    A failed copy reports a disc error and requests a map unload. Loading still proceeds from the utility drive. */
 // @retail 0x121fc0
 void fonts_initialize(void)

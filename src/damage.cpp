@@ -2696,9 +2696,9 @@ PRIVATE inline bool damage_teams_hostile(short team_a, short team_b)
 {
 	bool result = true;
 
-	if (team_a >= 0 && team_a < k_maximum_game_teams && team_b >= 0 && team_b < k_maximum_game_teams)
+	if (team_a >= 0 && team_a < k_allegiance_team_count && team_b >= 0 && team_b < k_allegiance_team_count)
 		result = !bit_vector_has_bit(g_game_allegiance_globals->peace_bits, team_a *
-			k_maximum_game_teams + team_b);
+			k_allegiance_team_count + team_b);
 	return result;
 }
 

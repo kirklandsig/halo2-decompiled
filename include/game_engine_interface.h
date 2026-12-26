@@ -7,7 +7,7 @@
 #include "simulation_types.h"
 #include "base_definitions.h"
 
-struct s_stats;
+struct s_engine_settings;
 struct s_event;
 
 /* The match selects one entry by engine_index. Each game type handles its own objectives and scoring. */
@@ -79,7 +79,7 @@ public:
 	/* For each kind of state, initialize a baseline, collect requested changes and apply them on a client.
 	   Sizes are in bytes. build_shared_settings adds bits to changed. The mode and player builds
 	   replace the requested mask at flags_address with the fields written. */
-	virtual void initialize_shared_settings(s_stats *settings) {}
+	virtual void initialize_shared_settings(s_engine_settings *settings) {}
 	virtual long build_shared_settings(long mask, long *changed, long settings_address) { return 0; }
 	virtual byte apply_shared_settings(long mask, long settings_address) { return 0; }
 

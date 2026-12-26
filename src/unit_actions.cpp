@@ -2796,10 +2796,10 @@ bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *reques
 								vehicle_seat_request_opening(vehicle_index, seat->boarding_target_seat, false, false);
 								if (unit->controlling_player != NONE)
 								{
-									s_event_player *player = event_player_get(unit->controlling_player);
+									s_player_datum *player = event_player_get(unit->controlling_player);
 
-									if (player->local_index != NONE)
-										player_control_point_view(player->local_index, &vehicle->facing_goal);
+									if (player->user_index != NONE)
+										player_control_point_view(player->user_index, &vehicle->facing_goal);
 								}
 							}
 							result = true;

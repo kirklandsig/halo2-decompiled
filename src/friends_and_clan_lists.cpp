@@ -49,7 +49,7 @@ enum
 	/* the players who sent the user a clan invitation, whom the clan's list shows too */
 	k_clan_invite_sender_limit = 20,
 
-	/* The last row offers to add a friend, invite a player to the clan or start a clan. */
+	/* Each list reserves its last row for an empty entry. */
 	k_friends_list_capacity = MAX_FRIENDS + 1,
 	k_clan_members_list_capacity = k_clan_maximum_members + k_clan_invite_sender_limit + 1,
 
@@ -73,7 +73,8 @@ struct s_friend_player : s_friend
 /* s_online_player::flags */
 enum { k_clan_member_has_incoming_invite_flag = 1 << 0 };
 
-/* A view of XONLINE_TEAM_MEMBER after online_team_member_get_details has turned privileges into a rank. */
+/* online_team_member_get_details replaces privileges with rank. The list reads the packed
+   XONLINE_TEAM_MEMBER here. The menus use the aligned s_clan_membership in player_slot_online_status.h. */
 #pragma pack(push, 1)
 struct s_online_player
 {
@@ -99,6 +100,7 @@ struct s_online_player
 	byte unknown8a[0x92 - 0x8a];
 };
 #pragma pack(pop)
+CHECK_SIZE(s_online_player, k_clan_roster_entry_size);
 
 /* An entry of player_clan_map: a user and the clan. */
 struct s_player_clan_map_entry
@@ -564,20 +566,20 @@ void friends_list_reset(bool dispose)
 		online_task_close(g_online_player_data.clan_members_task_index);
 		g_online_player_data.clan_members_task_index = NONE;
 	}
-	if (g_online_player_data.task_index_e0 != NONE)
+	if (g_online_player_data.task_index_28 != NONE)
 	{
-		online_task_close(g_online_player_data.task_index_e0);
-		g_online_player_data.task_index_e0 = NONE;
+		online_task_close(g_online_player_data.task_index_28);
+		g_online_player_data.task_index_28 = NONE;
 	}
-	if (g_online_player_data.task_index_e4 != NONE)
+	if (g_online_player_data.task_index_2c != NONE)
 	{
-		online_task_close(g_online_player_data.task_index_e4);
-		g_online_player_data.task_index_e4 = NONE;
+		online_task_close(g_online_player_data.task_index_2c);
+		g_online_player_data.task_index_2c = NONE;
 	}
-	if (g_online_player_data.task_index_e8 != NONE)
+	if (g_online_player_data.task_index_30 != NONE)
 	{
-		online_task_close(g_online_player_data.task_index_e8);
-		g_online_player_data.task_index_e8 = NONE;
+		online_task_close(g_online_player_data.task_index_30);
+		g_online_player_data.task_index_30 = NONE;
 	}
 	memset(&g_online_player_data.first_friend_id, 0, sizeof(g_online_player_data.first_friend_id));
 	memset(&g_online_player_data.first_clan_list_user_id, 0, sizeof(g_online_player_data.first_clan_list_user_id));
@@ -1181,7 +1183,7 @@ void friends_lists_create(long controller_index)
 
 		/* A player with an account that exists only on their console does not count. */
 		if (xuid->qwUserID && !XOnlineIsUserGuest(xuid->dwUserFlags) &&
-			(xuid->qwUserID >> 48) != k_offline_account_mark &&
+			(xuid->qwUserID >> (int)k_offline_account_mark_shift) != k_offline_account_mark &&
 			player.name[0])
 		{
 			g_online_player_data.recent_player_xuid = *xuid;

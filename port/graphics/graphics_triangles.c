@@ -1009,7 +1009,7 @@ unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const 
 		break;
 	case D3DPT_QUADLIST:
 		/* a quad's four corners in order: two triangles over its first
-		   corner's diagonal (the game's quads, light_transfer_set_section_offsets's, are
+		   corner's diagonal (the quads in fullscreen_passes.cpp are
 		   rectangles given corner after corner) */
 		for (i = 0; i + 3 < count && made + 1 < room; i += 4)
 		{

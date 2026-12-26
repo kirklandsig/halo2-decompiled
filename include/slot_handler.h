@@ -659,9 +659,9 @@ static inline bool team_is_enemy(short team_a, short team_b)
 
 	if (mode == _game_state_campaign)
 	{
-		if (team_a >= 0 && team_a < k_maximum_game_teams && team_b >= 0 && team_b < k_maximum_game_teams)
+		if (team_a >= 0 && team_a < k_allegiance_team_count && team_b >= 0 && team_b < k_allegiance_team_count)
 		{
-			long bit = team_a * k_maximum_game_teams + team_b;
+			long bit = team_a * k_allegiance_team_count + team_b;
 			result = !bit_vector_has_bit(g_game_allegiance_globals->peace_bits, bit);
 		}
 	}

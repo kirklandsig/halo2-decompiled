@@ -24,10 +24,10 @@ long ai_team_get_side(short team)
 
 		if (game_type == _game_state_campaign)
 		{
-			if (team < 0 || team >= k_maximum_game_teams)
+			if (team < 0 || team >= k_allegiance_team_count)
 				return _ai_side_other;
 			ally = bit_vector_has_bit(g_game_allegiance_globals->ally_bits,
-				team * k_maximum_game_teams + k_ai_player_team);
+				team * k_allegiance_team_count + k_ai_player_team);
 		}
 		else if (game_type == _game_state_multiplayer)
 		{

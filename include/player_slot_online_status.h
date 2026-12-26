@@ -13,8 +13,8 @@ struct s_player_clan_roster_entry
 	byte data[k_clan_roster_entry_size];
 };
 
-/* The menus read the member ID and rank from the same record. Four-byte alignment rounds
-   this view up to 0x94 bytes. Only the roster entry itself is copied. */
+/* The menus read the ID and rank of the packed s_online_player in friends_and_clan_lists.cpp.
+   Four-byte alignment rounds this view up to 0x94 bytes. Only the roster entry itself is copied. */
 #pragma pack(push, 4)
 struct s_clan_membership
 {

@@ -7,13 +7,9 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "data_array.h"
+#include "game_loop.h"
+#include "player_datum.h"
 #include "game_engine_event_responses.h"
-
-enum
-{
-	k_event_player_name_length = 0x10,
-	k_event_player_index_mask = 0xffff
-};
 
 /* Each group selects a block of responses in the multiplayer globals. Groups 5 and 7 have no
    lookup case. k_game_event_group_count includes those gaps. */
@@ -45,25 +41,8 @@ struct s_event
 	long display_count;  /* added to the HUD message count, which selects the plural above one */
 	short territory_index;  /* territory 0 to 7 or NONE in Territories. Other groups decode this as zero. */
 };
-
-/* The parts of s_player_datum the announcer reads from the player array. The name here covers
-   the first 16 characters of the name in the player settings. */
-struct s_event_player
-{
-	short identifier;
-	word flags;
-	byte unknown04[0x28 - 0x4];
-	short local_index;  /* local user, or NONE on another machine */
-	byte unknown2a[0x44 - 0x2a];
-	word name[k_event_player_name_length];
-	byte unknown64[0xc0 - 0x64];
-	char team;  /* NONE for no team */
-	byte unknownc1[0x170 - 0xc1];
-	long respawn_seconds;
-	byte unknown174[0x1ac - 0x174];
-	short lives;  /* remaining lives, or NONE for unlimited lives */
-	byte unknown1ae[0x21c - 0x1ae];
-};
+CHECK_OFFSET(s_event, territory_index, 0x20);
+CHECK_SIZE(s_event, 0x24);
 
 /* Records the affected player and that player's current team. */
 void game_engine_event_set_effect_player(s_event *event, long player_index);
@@ -77,10 +56,10 @@ void simulation_event_send_game_engine(s_event *event);
 void game_engine_event_dispatch(s_event *event);
 
 /* Requires a valid player. The lookup uses the slot without checking its identifier. */
-static inline s_event_player *event_player_get(long player_index)
+static inline s_player_datum *event_player_get(long player_index)
 {
-	return (s_event_player *)(g_player_records->data +
-		(player_index & k_event_player_index_mask) * sizeof(s_event_player));
+	return (s_player_datum *)(g_player_records->data +
+		(player_index & k_player_slot_mask) * sizeof(s_player_datum));
 }
 
 /* Inline copies of game_engine_event_initialize, game_engine_event_set_effect_player and
@@ -107,7 +86,6 @@ inline void game_engine_event_set_effect_player_inline(s_event *event, long play
 /* A distributed client gets its announcements from the host. */
 inline void game_engine_event_send_inline(s_event *event)
 {
-	enum { _simulation_distributed_client = 4 };
 	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
 		simulation_event_send_game_engine(event);

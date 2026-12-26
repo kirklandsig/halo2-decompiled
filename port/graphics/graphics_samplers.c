@@ -38,7 +38,7 @@
      the levels before it, each half the size of the one before and never
      below one texel, or one block of four for a compressed bitmap).
      texture_stage_set_sampler_flags sets the mip filter with the other two (1 point or 2
-     linear), render_filter_depth_of_field and light_transfer_set_section_offsets's draws set it to 0 (no
+     linear), render_filter_depth_of_field and fullscreen_passes.cpp's draws set it to 0 (no
      levels), and the level bias and the largest level are 0 wherever the
      code gives a value (shader_state_apply_samplers passes a material's own).
 

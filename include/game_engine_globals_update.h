@@ -26,7 +26,9 @@ enum
 
 class c_game_engine_entity_definition;
 
-/* The host assigns map bases to teams. Only teams in play can be selectable, only selectable teams
+/* The bitstream reads signed round values and encodes a clock of NONE as zero.
+   The enclosing mode update supplies the two bytes after this record.
+   The host assigns map bases to teams. Only teams in play can be selectable, only selectable teams
    can have participated and only participating teams can still have players. */
 struct s_game_engine_globals_update
 {
@@ -35,12 +37,51 @@ struct s_game_engine_globals_update
 	word selectable_teams;
 	word playing_teams;
 	word participating_teams;
-	short team_indices[s_game_engine_globals::k_team_designator_count];  /* team at each base, or NONE */
+	short team_designators[s_game_engine_globals::k_team_designator_count];  /* team at each base, or NONE */
 	byte round_state;  /* e_match_round_state */
 	bool game_finished;  /* Receiving this field starts the finish countdown even when its value is false. */
 	short current_round;  /* zero-based */
 	short round_timer;    /* seconds remaining, or elapsed in an untimed round. NONE is sent as zero. */
 };
+
+CHECK_SIZE(s_game_engine_globals_update, 0x22);
+
+/* The engine copies the same fields as s_game_engine_globals_update with unsigned round
+   values and clears the two trailing bytes as part of the update. */
+struct s_engine_settings
+{
+	word teams_in_play;
+	word assigned_teams;
+	word selectable_teams;
+	word playing_teams;
+	word participating_teams;
+	s_team_designator_map team_designators;
+	byte round_state;
+	byte game_finished;
+	word current_round;
+	word round_timer;
+	word unknown22;
+};
+
+CHECK_SIZE(s_engine_settings, 0x24);
+CHECK_OFFSET(s_engine_settings, unknown22, sizeof(s_game_engine_globals_update));
+
+enum
+{
+	_juggernaut_players_bit = k_match_update_field_count,
+	k_juggernaut_field_count,
+	k_juggernaut_extra_fields = k_juggernaut_field_count - k_match_update_field_count,
+	k_juggernaut_players_flag = 1 << _juggernaut_players_bit
+};
+
+/* The player mask follows the shared game state. Clients rebuild the team mask locally. */
+struct s_juggernaut_update
+{
+	s_game_engine_globals_update globals;
+	word unknown22;
+	word players;
+};
+CHECK_SIZE(s_juggernaut_update, 0x26);
 
 /* Leaves reserve_bits free and adds the flags of the groups that fit to written.
    Returns false if there is no room even for the presence bits. */

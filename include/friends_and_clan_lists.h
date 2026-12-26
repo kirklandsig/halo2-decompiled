@@ -40,9 +40,9 @@ struct s_online_player_data_globals
 	/* Network time in milliseconds when the last clan member lookup started. Zero initially without a clan. */
 	long clan_members_time;
 	/* friends_list_reset closes these three tasks, but nothing starts them. */
-	long task_index_e0;
-	long task_index_e4;
-	long task_index_e8;
+	long task_index_28;
+	long task_index_2c;
+	long task_index_30;
 	/* Presence updates keep the first nonzero ID from each list. The clan list can include senders
 	   of invitations. The recent player is the newest eligible online user with a name, excluding
 	   guests. Only friends_and_clan_lists.cpp uses these IDs. */
@@ -71,7 +71,7 @@ struct s_friend_clan_id
 
 /* Both lists end with an empty entry whose ID is zero. The menu shows the gamertag and may add a clan
    name or rank. status_flags combines the flags from online_friend_state_get_flags and online presence
-   (e_friend_flag_bit). */
+   (e_friend_flag_bit). The Y menu reads just the account ID through s_friend_list_entry. */
 struct s_friend
 {
 	byte salt[2];
@@ -89,7 +89,7 @@ struct s_friend
 	union
 	{
 		char gamertag[XONLINE_GAMERTAG_SIZE];
-		bool has_gamertag;
+		bool has_gamertag; /* Clearing this byte empties the gamertag. */
 	};
 	union
 	{

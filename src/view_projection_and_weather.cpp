@@ -855,14 +855,14 @@ PRIVATE __forceinline void vector4f_set(real *vector, real first, real second, r
 // @retail 0x27aa0 standard
 void layered_fog_update(void)
 {
-	if (g_frame_storage.tag_index == NONE || !g_frame_storage.tag_index)
+	if (g_frame_storage.sheets_tag_index == NONE || !g_frame_storage.sheets_tag_index)
 		return;
 	// Read the previous view before choosing which view receives this wind update.
 	real time = (real)g_frame_parameters.time;
 	s_layered_fog_state *state = g_layered_fog_view_states + g_layered_fog_view_index;
 	s_layered_fog_sheet *records = (s_layered_fog_sheet *)g_filter_kernel_storage.rows + k_first_fog_sheet_row;
 	s_layered_fog_definition const *definition =
-		(s_layered_fog_definition const *)g_tag_instances[g_frame_storage.tag_index & k_tag_index_mask].bytes;
+		(s_layered_fog_definition const *)g_tag_instances[g_frame_storage.sheets_tag_index & k_tag_index_mask].bytes;
 	s_bitmap_tag *bitmap = g_tag_instances[definition->bitmap_index & k_tag_index_mask].group;
 	g_layered_fog_view_index = g_frame_storage.index;
 	if (g_frame_storage.scaled)
@@ -893,7 +893,7 @@ void layered_fog_update(void)
 
 	// Combine wind and camera motion in the coordinates of the new view.
 	vector3f motion;
-	layered_fog_update_wind(g_frame_storage.tag_index, time, &motion);
+	layered_fog_update_wind(g_frame_storage.sheets_tag_index, time, &motion);
 	// The original load order depends on reading the first component by byte address.
 	identity.position.x = *(real *)((byte const *)definition + (long)offsetof(s_layered_fog_definition, offset.i)) + motion.i;
 	identity.position.y = definition->offset.j + motion.j;
@@ -905,7 +905,7 @@ void layered_fog_update(void)
 	*previous = *(transform4x3f *)g_frame_storage.projection;
 
 	// Use the far distance to set the texture scale for the whole stack.
-	real_bounds const *bounds = &g_frame_storage.bounds;
+	real_bounds const *bounds = &g_frame_storage.sheet_distances;
 	if (!(bounds->hi > bounds->lo))
 		return;
 	real step = (bounds->hi - bounds->lo) * k_layered_fog_step_fraction;

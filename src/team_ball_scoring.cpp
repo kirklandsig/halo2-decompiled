@@ -33,8 +33,6 @@
 
 enum
 {
-	k_maximum_balls = 3,
-	_weapon_objective_ball = 2,
 	_player_bonus_camouflage = 1,
 	_player_bonus_extra_damage = 2,
 	_player_bonus_damage_resistance = 3,
@@ -51,21 +49,6 @@ enum
 #define k_ball_return_seconds 40
 #define k_ball_tally_announce_interval 5
 
-// Each ball has its own home marker, scoring streak and return timer.
-struct s_oddball_state
-{
-	byte unknown00[0xc];
-	long home_marker_indices[k_maximum_balls]; /* the home markers, or NONE */
-	// Pickup starts a one-second timer. Dropping the ball sets it to NONE.
-	char next_point_ticks[k_maximum_balls];
-	char point_tallies[k_maximum_balls]; // Scoring intervals since pickup.
-	// Only a loose ball away from home advances this timer.
-	short ticks_away[k_maximum_balls];
-};
-CHECK_OFFSET(s_oddball_state, home_marker_indices, 0xc);
-CHECK_OFFSET(s_oddball_state, next_point_ticks, 0x18);
-CHECK_SIZE(s_oddball_state, 0x24);
-
 c_ball_possession_engine g_ball_possession_engine_object;
 // The game engine table uses this pointer at startup.
 c_game_engine *g_ball_possession_mode_engine = &g_ball_possession_engine_object;
@@ -78,7 +61,7 @@ __declspec(noinline) bool oddball_get_home_position(point3f *position, long ball
 bool oddball_get_home_position(point3f *position, long ball_index)
 {
 	bool marker_found_flag = false;
-	long marker_index = ((s_oddball_state *)g_oddball_game_state)->home_marker_indices[ball_index];
+	long marker_index = g_oddball_game_state->home_marker_indices[ball_index];
 
 	if (marker_index != NONE)
 	{
@@ -235,15 +218,15 @@ void __stdcall oddball_update_ball(long ball_index)
 		item_get_carried_position(entry->object_index, &position);
 		if (entry->carrier_player_index == NONE && ball_is_away_from_home(ball_index))
 		{
-			dword ticks = ((s_oddball_state *)g_oddball_game_state)->ticks_away[ball_index] + 1;
+			dword ticks = g_oddball_game_state->ticks_away[ball_index] + 1;
 
 			if (ticks > maximum_away_ticks)
 				ticks = maximum_away_ticks;
-			((s_oddball_state *)g_oddball_game_state)->ticks_away[ball_index] = (short)ticks;
+			g_oddball_game_state->ticks_away[ball_index] = (short)ticks;
 		}
 		else
 		{
-			((s_oddball_state *)g_oddball_game_state)->ticks_away[ball_index] = 0;
+			g_oddball_game_state->ticks_away[ball_index] = 0;
 		}
 
 		// Return an uncarried ball in clusters once the timeout expires or it falls below the kill plane.
@@ -252,7 +235,7 @@ void __stdcall oddball_update_ball(long ball_index)
 		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[current->definition_index & 0xffff].bytes;
 
 		if (definition->objective_type == _weapon_objective_ball && !(object->item_flags & k_item_carried) &&
-			((dword)((s_oddball_state *)g_oddball_game_state)->ticks_away[ball_index] >= maximum_away_ticks ||
+			((dword)g_oddball_game_state->ticks_away[ball_index] >= maximum_away_ticks ||
 				item_is_below_kill_plane(entry->object_index)) &&
 			object->parent_index == NONE && (bool)((object->flags >> (long)_object_in_clusters_bit) & 1))
 		{
@@ -267,9 +250,9 @@ void __stdcall oddball_update_ball(long ball_index)
 		/* The repeated state reads and timer pointers match the original's code. */
 		if (entry->carrier_player_index != NONE)
 		{
-			if (((s_oddball_state *)g_oddball_game_state)->next_point_ticks[ball_index] != NONE)
+			if (g_oddball_game_state->next_point_ticks[ball_index] != NONE)
 			{
-				char *timer = &((s_oddball_state *)g_oddball_game_state)->next_point_ticks[ball_index];
+				char *timer = &g_oddball_game_state->next_point_ticks[ball_index];
 
 				(*timer)--;
 				if (*timer <= 0)
@@ -277,16 +260,16 @@ void __stdcall oddball_update_ball(long ball_index)
 					game_results_record_objective_holder(entry->carrier_player_index, _result_objective_ball,
 						entry->objective_slot);
 					oddball_award_carrier_point(entry->carrier_player_index);
-					char *restart_timer = &((s_oddball_state *)g_oddball_game_state)->next_point_ticks[ball_index];
+					char *restart_timer = &g_oddball_game_state->next_point_ticks[ball_index];
 					*restart_timer = (char)g_game_time_globals->ticks_per_second;
-					((s_oddball_state *)g_oddball_game_state)->point_tallies[ball_index]++;
+					g_oddball_game_state->point_tallies[ball_index]++;
 
 					/* A successful award also increments _statistic_ball_time in oddball_award_carrier_point. */
 					game_results_add_player_counter(entry->carrier_player_index, game_engine_is_team_game(),
 						_statistic_ball_time, 1);
 
 					// Announce a streak only while possession is uninterrupted.
-					if (((s_oddball_state *)g_oddball_game_state)->point_tallies[ball_index] % k_ball_tally_announce_interval == 0)
+					if (g_oddball_game_state->point_tallies[ball_index] % k_ball_tally_announce_interval == 0)
 					{
 						s_event event;
 
@@ -300,7 +283,7 @@ void __stdcall oddball_update_ball(long ball_index)
 		}
 		else
 		{
-			((s_oddball_state *)g_oddball_game_state)->point_tallies[ball_index] = 0;
+			g_oddball_game_state->point_tallies[ball_index] = 0;
 		}
 	}
 }

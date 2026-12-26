@@ -1326,12 +1326,12 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 			tag = render_globals_get()->default_material.tag_index;
 			pass = 0;
 			s_shader_input_context *object = VISIBLE_ENTRY_OBJECT(source);
-			if (object && g_render_view_storage.view_context.fog_sheet_index != NONE &&
+			if (object && g_render_view_storage.view_context.sheets_tag_index != NONE &&
 				!g_render_view_storage.view_context.draws_sheets_early &&
-				(g_render_view_storage.view_context.minimum_sheet_opacity >
-					g_render_view_storage.view_context.maximum_sheet_opacity ?
-					g_render_view_storage.view_context.minimum_sheet_opacity :
-					g_render_view_storage.view_context.maximum_sheet_opacity) > 0.0f &&
+				(g_render_view_storage.view_context.minimum_sheet_amount >
+					g_render_view_storage.view_context.maximum_sheet_amount ?
+					g_render_view_storage.view_context.minimum_sheet_amount :
+					g_render_view_storage.view_context.maximum_sheet_amount) > 0.0f &&
 				object->camouflage < k_visible_entry_full_camouflage)
 				mode = 0;
 		}
@@ -1339,7 +1339,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 	}
 	case _render_mode_fog:
 	{
-		bool enabled = g_render_view_storage.view_context.uses_layered_planar_fog && !g_transparent_objects_rendering && !g_first_person_rendering;
+		bool enabled = g_render_view_storage.view_context.draws_layers_with_plane && !g_transparent_objects_rendering && !g_first_person_rendering;
 		dword bits = source->render_flags;
 		if ((bits >> _visible_entry_is_in_planar_fog_bit) & 1)
 		{

@@ -262,7 +262,7 @@ void shader_external_vector_get(long selector, vector3f *out)
 	/* The fog sheet uses this direction and the offset from scalar input 39.
 	   Both are zero unless the sheet has a positive distance range. */
 	case _shader_vector_fog_sheet_direction:
-		if (g_render_view_storage.view_context.fog_sheet_index != NONE &&
+		if (g_render_view_storage.view_context.sheets_tag_index != NONE &&
 			g_render_view_storage.view_context.sheet_end_distance > g_render_view_storage.view_context.sheet_start_distance)
 		{
 			real inverse_range = 1.0f / (g_render_view_storage.view_context.sheet_end_distance -

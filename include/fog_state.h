@@ -19,8 +19,8 @@ enum e_fog_mode
 	_fog_mode_plane_as_second_layer = 5,
 };
 
-/* The renderer copies this view's fog into g_frame_storage. Amounts range from 0 to 1.
-   Distances are in world units. The third layer has no distance range. */
+/* s_view_context_storage and s_frame_storage show the fields each pass reads from this copy.
+   Amounts range from 0 to 1 and distances are in world units. The third layer has no distance range. */
 struct s_fog_state
 {
 	long fog_mode;
