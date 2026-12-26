@@ -68,11 +68,11 @@ void game_state_count_quick_reverts(void)
 {
 	if (g_game_state_globals.has_selected_save && g_game_state_globals.has_previous_save)
 	{
-		dword ticks_since_save = g_game_time_globals->game_time - g_game_state_globals.time;
+		dword ticks_since_save = g_game_time_globals->game_time - g_game_state_globals.last_save_tick;
 
 		if ((real)ticks_since_save * g_game_time_globals->seconds_per_tick < k_quick_revert_seconds)
 		{
-			if (++g_game_state_globals.counter >= k_quick_reverts_before_switch)
+			if (++g_game_state_globals.quick_revert_count >= k_quick_reverts_before_switch)
 			{
 				// Retire the newer checkpoint so the next revert cannot switch back to it.
 				g_game_state_globals.slot = (g_game_state_globals.slot + 1) % (long)k_checkpoint_slot_count;
@@ -82,5 +82,5 @@ void game_state_count_quick_reverts(void)
 			return;
 		}
 	}
-	g_game_state_globals.counter = 0;
+	g_game_state_globals.quick_revert_count = 0;
 }

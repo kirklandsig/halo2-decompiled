@@ -1,4 +1,5 @@
-/* The geometry cache reads blocks from map files on demand and fixes up their pointers after each read. */
+/* The geometry cache reads blocks from map files on demand. The first call to
+   geometry_cache_block_acquire that sees a completed read fixes up the block's pointers. */
 
 #ifndef GEOMETRY_CACHE_BLOCKS_H
 #define GEOMETRY_CACHE_BLOCKS_H

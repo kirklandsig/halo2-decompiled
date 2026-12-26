@@ -1,5 +1,6 @@
 /* The rules saved with a multiplayer game variant, the defaults for each game type and the checks
-   applied to saved and network games. */
+   applied to saved and network games. s_game_variant holds the rules for one game.
+   variant_defaults_initialize fills it with the defaults for the chosen game type. */
 
 #ifndef GAME_VARIANT_VALIDATION_H
 #define GAME_VARIANT_VALIDATION_H
@@ -47,8 +48,8 @@ enum e_variant_rule_bit
 	_variant_team_switching_bit = 6,
 	_variant_friendly_fire_bit = 7,
 	_variant_shield_pickup_bit = 8,
-	_variant_single_pickup_bit = 9,
-	_variant_paired_pickups_bit = 10,
+	_variant_camouflage_pickup_bit = 9,
+	_variant_grenade_pickups_bit = 10,
 	_variant_starting_grenades_bit = 11,
 	_variant_damage_boost_bit = 12,
 	_variant_damage_resistance_bit = 13,
@@ -296,7 +297,7 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 	if (g_globals_tag && g_globals_tag->index != NONE)
 	{
 		s_multiplayer_globals_element *elements =
-			((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->universal;
+			((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes)->universal;
 
 		if (elements->string_list_tag_index != NONE)
 		{

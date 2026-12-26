@@ -17,8 +17,10 @@ bool __fastcall game_state_profile_begin_header_read(
 bool __fastcall game_state_profile_read_header(
 	long profile_index, void *header, long header_size, long total_size);
 
-/* Reads a whole saved game state and waits for it. */
-#if GAME_BUILD /* The port tells whether all of it came and has its signature. The console tells nobody. */
+/* Reads the whole saved game state and waits for completion. The port returns true only if the read
+   succeeds and the signature matches. The console returns no status. Neither undoes writes to state
+   if the signature check fails. */
+#if GAME_BUILD
 bool __fastcall game_state_profile_read(long profile_index, void *state, long size);
 #else
 void __fastcall game_state_profile_read(long profile_index, void *state, long size);
