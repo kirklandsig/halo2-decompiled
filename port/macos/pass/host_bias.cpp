@@ -251,9 +251,11 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
                         call->removeRetAttr(Attribute::SExt);
                         operand(at, call->getCalledOperandUse(), 0x10000);
                     }
-                    /* a system function, or one reached through a pointer, does not pass through this pass */
+                    /* a system function, or one reached through a pointer, does not pass through this pass. A library's
+                       handle is no address: the system mixes two into it, and its upper half may well be zero */
+                    bool handle = direct && (direct->getName() == "dlsym" || direct->getName() == "dlclose");
                     if (!direct || (direct->isDeclaration() && !direct->getName().starts_with("port_")))
-                        for (unsigned i = 0; i < call->arg_size(); ++i)
+                        for (unsigned i = handle ? 1 : 0; i < call->arg_size(); ++i)
                             operand(at, call->getArgOperandUse(i), 0x10000);
                 }
             }
