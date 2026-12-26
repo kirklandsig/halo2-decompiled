@@ -655,8 +655,8 @@ bool network_session_build_game_roster(c_network_game_session *session)
 			session->set_game_roster(&machines, (s_game_roster_players *)players);
 			if (session_state_is_live(session) && session->selected_difficulty != NONE)
 			{
-				session->set_max_player_count(2);
-				session_set_machine_limit(session, 1);
+				session->set_max_player_count(k_console_campaign_player_limit);
+				session_set_machine_limit(session, k_console_campaign_machine_limit);
 			}
 		}
 		result = true;

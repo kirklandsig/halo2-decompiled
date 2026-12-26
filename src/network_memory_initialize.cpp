@@ -171,6 +171,8 @@ public:
 
 #undef WORLD_BINDING_OFFSET
 
+// Construct the two objects in s_simulation_distribution. Disposal needs only their virtual
+// tables, exposed by s_simulation_distribution_dispatchers.
 struct s_simulation_distribution_storage
 {
 	byte peers_and_event_senders[offsetof(s_simulation_distribution, replicated_entries)];

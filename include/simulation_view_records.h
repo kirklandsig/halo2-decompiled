@@ -418,7 +418,8 @@ struct s_event_distribution
 };
 
 /* A distributed world tracks event senders and replicated entities. The entity table records
-   which machines know each entity (replication_entity_channel.h). */
+   which machines know each entity (replication_entity_channel.h). Initialization constructs the objects
+   in s_simulation_distribution_storage. Disposal uses just their tables in s_simulation_distribution_dispatchers. */
 struct s_simulation_distribution
 {
 	byte entities[0x2048];            /* an s_replication_entity_table */

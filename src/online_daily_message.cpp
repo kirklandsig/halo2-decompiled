@@ -23,23 +23,8 @@
 
 enum
 {
-	k_daily_message_length = 256,
-	k_daily_message_maximum_lines = 32,
 	k_daily_message_version = 1,
 	k_daily_message_request_capacity = 0x8000
-};
-
-/* one text, with the zero at the end */
-struct s_name_buffer
-{
-	wchar_t name[k_daily_message_length];
-};
-
-/* the list of lines behind the message */
-struct s_name_list
-{
-	long count;
-	s_name_buffer names[k_daily_message_maximum_lines];
 };
 
 /* The downloaded data, unpacked. */
@@ -170,7 +155,7 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 					message_of_the_day_seek(&file, sizeof(s_name_buffer), true);
 					if (file_ref_read(&file, sizeof(list), &list, true))
 					{
-						if (list.count <= k_daily_message_maximum_lines)
+						if (list.count <= k_name_list_capacity)
 						{
 							short choice_count = (short)list.count;
 							g_random_seeds->seed = g_random_seeds->seed * 0x19660d + 0x3c6ef35f;
@@ -182,7 +167,7 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 				}
 				else
 				{
-					wchar_t message[k_daily_message_length] = { 0 };
+					wchar_t message[k_name_buffer_length] = { 0 };
 					if (file_ref_read(&file, sizeof(message), message, true))
 					{
 						name_buffer_set(output, message);

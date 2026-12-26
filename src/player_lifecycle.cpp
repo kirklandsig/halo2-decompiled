@@ -621,7 +621,7 @@ static inline void player_connection_changed(long player_index)
 
 		if (slot != NONE)
 		{
-			simulation_entity_mark_changed(slot, k_player_update_active_flag);
+			simulation_entity_mark_changed(slot, k_player_update_connected_flag);
 		}
 	}
 }

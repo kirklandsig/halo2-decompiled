@@ -24,8 +24,6 @@
 
 #define k_milliseconds_per_second 1000
 
-struct s_match_player_list;
-
 /* The network clock measures both waits in milliseconds. */
 static inline long network_session_time_since(long time)
 {
@@ -222,7 +220,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 							balanced = true;
 						}
 						if (balanced)
-							matchmaking_assign_teams(state, hopper_index, (s_match_player_list const *)&ratings, team_indices);
+							matchmaking_assign_teams(state, hopper_index, &ratings, team_indices);
 						else
 						{
 							ready = false;

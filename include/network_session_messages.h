@@ -195,6 +195,14 @@ struct s_network_message_mode_acknowledge
 };
 CHECK_SIZE(s_network_message_mode_acknowledge, 0x10);
 
+// Player requests carry the two halves of the user ID followed by the user's flags.
+enum e_session_xuid_word
+{
+	_xuid_low,
+	_xuid_high,
+	_xuid_flags
+};
+
 /* A peer asks the host to add a local player. The XUID holds the user's online ID and flags.
    Here and in s_network_message_player_properties, the low word of voice_flags holds the mask
    of players this player has muted. The high word holds the voice flags. */
@@ -237,7 +245,8 @@ struct s_network_message_player_properties
 };
 CHECK_SIZE(s_network_message_player_properties, 0xa4);
 
-/* A peer reports its name, map progress, connection quality and online status to the host. */
+/* A peer sends its s_session_parameters as one block. The codec in network_messages_membership.cpp
+   uses s_message_peer_properties to pack the individual fields. */
 struct s_network_message_peer_properties
 {
 	s_session_id session_id;

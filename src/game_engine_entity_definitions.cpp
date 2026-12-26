@@ -974,7 +974,8 @@ void c_juggernaut_globals_entity_definition::describe_update(long request, dword
 
 // Statistics updates put the player rows first, followed by the team rows.
 
-// The bitstream handles each row as a record of nine scores ending with betrayal assists.
+// The bitstream handles each row as a record of nine scores ending with betrayal assists, which the
+// writer needs to match the original's code.
 // s_score_update_packet in multiplayer_score_tracking.cpp indexes the same columns directly.
 struct s_statborg_statistics
 {

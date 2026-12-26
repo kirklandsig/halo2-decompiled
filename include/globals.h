@@ -501,7 +501,8 @@ struct s_statborg_player_lookup
 CHECK_SIZE(s_statborg_player_lookup, 0x20);
 CHECK_OFFSET(s_statborg_player_lookup, player, 4);
 
-/* The match keeps the player and team rows together. Only the shared counters travel in score updates. */
+/* The match keeps the player and team rows together. Only the shared counters travel in score updates.
+   s_statborg_columns in multiplayer_score_tracking.cpp indexes these rows by column. */
 struct s_statborg
 {
 	bool valid;

@@ -99,12 +99,12 @@ enum
 struct s_statborg_columns
 {
 	long header;
-	short values[k_variant_player_limit][k_player_score_columns];
-	short team_values[k_variant_team_limit][k_replicated_score_columns];
+	short players[k_variant_player_limit][k_player_score_columns];
+	short teams[k_variant_team_limit][k_replicated_score_columns];
 };
 CHECK_SIZE(s_statborg_columns, sizeof(s_statborg));
-CHECK_OFFSET(s_statborg_columns, values, offsetof(s_statborg, players));
-CHECK_OFFSET(s_statborg_columns, team_values, offsetof(s_statborg, teams));
+CHECK_OFFSET(s_statborg_columns, players, offsetof(s_statborg, players));
+CHECK_OFFSET(s_statborg_columns, teams, offsetof(s_statborg, teams));
 
 // The game records the cause of death and ends both of the victim's streaks.
 // A suicide takes precedence over a betrayal when both flags are set.
@@ -415,12 +415,12 @@ void game_engine_add_player_statistic(long player_index, long counter, s_statbor
 	long column, long delta, bool by_team)
 {
 	long index = player_index & 0xffff;
-	((s_statborg_columns *)statistics)->values[index][column] = (short)CLAMP_TO_RANGE(
-		((s_statborg_columns *)statistics)->values[index][column] + (short)delta, -k_statistic_limit, k_statistic_limit);
+	((s_statborg_columns *)statistics)->players[index][column] = (short)CLAMP_TO_RANGE(
+		((s_statborg_columns *)statistics)->players[index][column] + (short)delta, -k_statistic_limit, k_statistic_limit);
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 		simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << index);
 	if (counter != NONE)
-		game_results_set_statistic(index, NONE, counter, ((s_statborg_columns *)statistics)->values[index][column]);
+		game_results_set_statistic(index, NONE, counter, ((s_statborg_columns *)statistics)->players[index][column]);
 	if (by_team && game_engine_is_team_variant())
 	{
 		s_player_datum *player = (s_player_datum *)datum_get_absolute_inlined(g_player_records, index);
@@ -435,7 +435,7 @@ void game_engine_clear_player_statistic(long player_index, long column, s_statbo
 {
 	s_statborg_columns *const *table_reference = &table;
 	long index = player_index & 0xffff;
-	(*table_reference)->values[index][column] = 0;
+	(*table_reference)->players[index][column] = 0;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 		simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << index);
 }
@@ -446,7 +446,7 @@ void game_engine_reset_player_statistics(long player_index, s_statborg_columns *
 {
 	s_statborg_columns *const *table_reference = &table;
 	long index = player_index & 0xffff;
-	memset((*table_reference)->values[index], 0, sizeof(table->values[index]));
+	memset((*table_reference)->players[index], 0, sizeof(table->players[index]));
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 		simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << index);
 }
@@ -459,7 +459,7 @@ void game_engine_accumulate_round_scores(s_statborg_columns *table)
 	s_statborg_columns *const *table_reference = &table;
 	for (long i = 0; i < k_variant_player_limit; i++)
 	{
-		short *row = (*table_reference)->values[i];
+		short *row = (*table_reference)->players[i];
 		row[k_kill_streak_field] = 0;
 		*(long *)&row[k_last_kill_time_field] = 0;
 		row[k_kill_chain_field] = 0;
@@ -475,7 +475,7 @@ void game_engine_accumulate_round_scores(s_statborg_columns *table)
 	long team = 0;
 	do
 	{
-		short *row = (*table_reference)->team_values[team];
+		short *row = (*table_reference)->teams[team];
 		if (row[k_round_score_field] != 0)
 		{
 			row[k_total_score_field] += row[k_round_score_field];
@@ -568,7 +568,7 @@ void __stdcall game_engine_build_statistics_update(void *statistics_state, long 
 		dword selected = 1u << i;
 		if (selected & *mask)
 		{
-			if (!update_player_score_row(packet->players[i], table->values[i]))
+			if (!update_player_score_row(packet->players[i], table->players[i]))
 				changed |= selected;
 			else
 				changed &= ~selected;
@@ -577,7 +577,7 @@ void __stdcall game_engine_build_statistics_update(void *statistics_state, long 
 
 	// Keep the two pointer bases for the compiler. The round score is two columns before kills
 	// in the source and eight columns before betrayal assists in the destination.
-	short const *source = table->team_values[0] + k_kills_field;
+	short const *source = table->teams[0] + k_kills_field;
 	for (long team = 0; team < k_variant_team_limit; source += k_replicated_score_columns, team++)
 	{
 		if (*mask & (1 << (team + k_variant_player_limit)))
@@ -647,7 +647,7 @@ bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long 
 	s_score_update_packet *packet = (s_score_update_packet *)packet_data;
 	for (long i = 0; i < k_variant_player_limit; i++)
 	{
-		short *row = table->values[i];
+		short *row = table->players[i];
 		if (mask & (1 << i))
 		{
 			for (long column = 0; column < k_replicated_score_columns; column++)
@@ -691,7 +691,7 @@ bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long 
 	{
 		if (mask & (1 << (team + k_variant_player_limit)))
 		{
-			short *destination = &table->team_values[team][0];
+			short *destination = &table->teams[team][0];
 			for (long column = 0; column < k_replicated_score_columns; column++)
 				destination[column] = packet->teams[team][column];
 		}
@@ -769,9 +769,9 @@ void game_engine_swap_player_statistics(long first_slot, s_statborg_columns *tab
 	short temporary[k_player_score_columns];
 	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
-		memcpy(temporary, table->values[first_slot], sizeof(temporary));
-		memcpy(table->values[first_slot], table->values[*second_reference], sizeof(temporary));
-		memcpy(table->values[*second_reference], temporary, sizeof(temporary));
+		memcpy(temporary, table->players[first_slot], sizeof(temporary));
+		memcpy(table->players[first_slot], table->players[*second_reference], sizeof(temporary));
+		memcpy(table->players[*second_reference], temporary, sizeof(temporary));
 		if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 			simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << first_slot);
 		if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
@@ -827,7 +827,7 @@ void game_engine_record_betrayal_assist(long victim_index, long player_index, s_
 		if (((s_player_datum *)g_player_records->data)[index].user_index != NONE)
 			player_betrayal_record_assist(player_index);
 		game_engine_record_betrayer(victim_index, player_index);
-		short *entry = &(*table_reference)->values[index][k_betrayal_assists_field];
+		short *entry = &(*table_reference)->players[index][k_betrayal_assists_field];
 		long total = *entry + 1;
 		if (total < -k_statistic_limit)
 			total = -k_statistic_limit;
@@ -1000,7 +1000,7 @@ bool __stdcall player_hint_draw_background(s_hint_screen_bounds const *bounds)
 // @retail 0x1e9df0
 void game_engine_add_team_statistic(long team, s_statborg *statistics, long column, long counter, short volatile delta)
 {
-	short *entry = &((s_statborg_columns *)statistics)->team_values[team][column];
+	short *entry = &((s_statborg_columns *)statistics)->teams[team][column];
 	long total = *entry + delta;
 	if (total < -k_statistic_limit)
 		total = -k_statistic_limit;

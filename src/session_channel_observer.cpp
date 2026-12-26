@@ -2756,7 +2756,7 @@ void s_network_observer::channel_advance_connection(long channel_index)
 			// Retries need a willing owner, as does the first attempt after a disconnect.
 			for (long i = 0; i < MAXIMUM_OBSERVER_OWNERS; i++)
 				if ((channel->owner_mask & (1 << i)) &&
-					observer->owners[i].active->channel_may_send(channel_index,
+					observer->owners[i].active->channel_may_retry_connection(channel_index,
 						(channel->flags >> (long)_network_observer_channel_was_connected_bit) & 1))
 					owner_allows_retry = true;
 			if (!owner_allows_retry)

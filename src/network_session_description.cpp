@@ -26,7 +26,7 @@ enum
 	k_clock_kind_bits = 2,
 	k_description_team_bits = 5,           /* a team plus one */
 	k_session_team_mask_bits = k_session_description_maximum_teams,
-	k_optional_data_bits = 96,
+	k_optional_data_bits = k_session_description_optional_bytes * k_stream_bits_per_byte,
 
 	k_description_name_bytes = 32          /* a name in UTF-8, always sent whole */
 };
@@ -126,7 +126,7 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 {
 	s_session_description *description = (s_session_description *)session;
 	description->version = (word)bitstream_read_number(stream, k_description_version_bits);
-	description->unlisted = (short)bitstream_read_number(stream, k_description_unlisted_bits);
+	description->unlisted = (short)bitstream_read_number(stream, k_description_local_key_bits);
 	description->protocol = bitstream_read_number(stream, k_description_protocol_bits);
 	description->build = bitstream_read_number(stream, k_description_build_bits) - 1;
 	description->compatible_build = bitstream_read_number(stream, k_description_build_bits) - 1;
@@ -216,7 +216,7 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 
 	/* Which kind of session it is, and how to reach it. */
 	stream_write_checked(stream, description->version, k_description_version_bits);
-	stream_write_checked(stream, description->unlisted, k_description_unlisted_bits);
+	stream_write_checked(stream, description->unlisted, k_description_local_key_bits);
 	stream_write_checked(stream, description->protocol, k_description_protocol_bits);
 	stream_write_checked(stream, description->build + 1, k_description_build_bits);
 	stream_write_checked(stream, description->compatible_build + 1, k_description_build_bits);

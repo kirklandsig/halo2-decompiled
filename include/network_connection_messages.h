@@ -86,7 +86,8 @@ struct s_network_message_search_reply
 CHECK_SIZE(s_network_message_search_reply, 0x720);
 
 /* Each machine gives a new connection its next sequence number, skipping NONE. Retries use the same
-   number so a reply to an earlier connection with the same machine can be recognized. */
+   number so a reply to an earlier connection with the same machine can be recognized.
+   link_connection.cpp sends the signed local sequence. The codec reads all 32 bits as a dword. */
 struct s_network_message_connect_request
 {
 	dword sequence;

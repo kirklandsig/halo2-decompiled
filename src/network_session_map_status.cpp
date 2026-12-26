@@ -84,7 +84,7 @@ void network_session_interface_update_map_status(void)
 		{
 			if (game_loop_running() && g_current_game->campaign_id == campaign_id &&
 				g_current_game->map_id == map_id &&
-				!strncmp((char const *)scenario_path, g_current_game->map_path, 0x104))
+				!strncmp((char const *)scenario_path, g_current_game->map_path, (int)k_map_path_length))
 			{
 				status = _map_load_status_in_game;
 				progress = 1.0f;

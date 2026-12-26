@@ -45,18 +45,17 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 	if (g_session_lifecycle_state.initialized)
 	{
 		c_network_game_session *current = (c_network_game_session *)g_session_lifecycle_state.party_session;
-		long state = current->state;
-		if (state)
+		long link_state = current->state;
+		if (link_state)
 		{
-			// The second read of party_session matches the original code. The state tested here is the party's link
-			// state.
+			// The second read of party_session matches the original code.
 			c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.party_session;
 			const long *type = &current->network_type;
 			if (*type)
 			{
-				if (state > _network_session_state_leaving_join)
+				if (link_state > _network_session_state_leaving_join)
 				{
-					if (state <= _network_session_state_host_transition)
+					if (link_state <= _network_session_state_host_transition)
 					{
 						long campaign_id = NONE;
 						long map_id = NONE;
@@ -132,10 +131,10 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 							_party_purpose_matchmaking : _party_purpose_own_game;
 
 						// The browser reports the session manager's activity, such as matchmaking or playing.
-						short state = _session_manager_state_none;
+						short manager_state = _session_manager_state_none;
 						if (g_session_lifecycle_state.initialized)
-							state = (short)g_session_lifecycle_state.state;
-						output->state = state;
+							manager_state = (short)g_session_lifecycle_state.state;
+						output->state = manager_state;
 						output->engine_type = *(long *)(variant + offsetof(s_game_variant, engine_type));
 						output->campaign_id = campaign_id;
 						short difficulty = NONE;
@@ -145,7 +144,7 @@ bool __stdcall network_session_build_browser_summary(s_session_description *outp
 						output->map_id = map_id;
 						output->teams = (variant[k_game_variant_rule_flags_offset] & k_variant_teams_flag) != 0;
 						if (g_current_game && g_current_game->is_running && g_current_game->game_type == _game_state_multiplayer &&
-							state == _session_manager_state_in_game)
+							manager_state == _session_manager_state_in_game)
 						{
 							include_scores = true;
 							game_engine_get_clock_for_summary(&output->clock_kind, &output->clock_seconds);

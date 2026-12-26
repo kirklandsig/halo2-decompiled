@@ -56,7 +56,8 @@ struct s_membership_player_change
 	dword user_identity[sizeof(XUID) / sizeof(dword)];
 	short member_index;
 	short local_user_index;  /* slot on the member machine, 0 through 3 */
-	byte has_property_update;  /* send the controller, both sets of properties and the voice flags */
+	/* Even an addition omits the controller, properties and voice flags when the controller is NONE. */
+	byte has_property_update;
 	byte unknown15[3];
 	long controller_index;
 	byte requested_properties[sizeof(s_player_properties)];

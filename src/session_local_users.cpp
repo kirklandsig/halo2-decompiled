@@ -57,7 +57,7 @@ long network_session_interface_player_limit(void)
 		c_network_game_session *session = (c_network_game_session *)g_session_lifecycle_state.party_session;
 		if (session->state != _network_session_state_none)
 			network_session_choose_best_host(session->host_member_index,
-				(const s_member_quality_collection *)((byte *)session +
+				(const s_network_session_membership *)((byte *)session +
 					offsetof(c_network_game_session, membership_version)), 0, 0, 0, &result);
 	}
 	return result;
@@ -1556,7 +1556,7 @@ long network_session_check_hopper_eligibility(c_network_game_session *session, l
 	// Collect both clan failures now. Only a clan playlist uses them.
 	missing_clan = false;
 	s_network_session_membership *membership = (s_network_session_membership *)&session->membership_version;
-	same_clan = session_players_share_group((const s_message_identities *)membership, 0, &missing_clan, &different_clans);
+	same_clan = session_players_share_group(membership, 0, &missing_clan, &different_clans);
 	s_matchmaking_hopper *hopper = matchmaking_hopper_get(hopper_index);
 	result = _hopper_party_eligible;
 	if (!hopper)
@@ -1655,7 +1655,7 @@ long network_session_check_hopper_eligibility(c_network_game_session *session, l
 		// A clan match needs a host for the full roster. The call replaces the host index with its player limit.
 		if (hopper_type == _matchmaking_hopper_type_teams_party_of_team)
 		{
-			network_session_choose_best_host(host_index_or_capacity, (const s_member_quality_collection *)membership,
+			network_session_choose_best_host(host_index_or_capacity, membership,
 				0, 0, 0, &host_index_or_capacity);
 			long match_capacity;
 			switch (hopper->type)

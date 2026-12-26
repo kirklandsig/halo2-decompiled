@@ -520,11 +520,6 @@ void new_hud_allocate_state(void)
 	new_hud_clear_all_drawn_statuses();
 }
 
-struct s_name_buffer
-{
-	wchar_t name[256];
-};
-
 // Reads the local or rival score, variant name or clock from the status being loaded or drawn. text_token is the
 // character that stands for it in a text. A missing status or any other character gives an empty string.
 // @retail 0x13934d

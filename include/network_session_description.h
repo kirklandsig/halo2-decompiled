@@ -23,7 +23,7 @@ enum
 
 	/* Bit widths shared with the matchmaking probe reply in s_session_description_payload. */
 	k_description_version_bits = 8,
-	k_description_unlisted_bits = 2,
+	k_description_local_key_bits = 2,
 	k_description_protocol_bits = 3,
 	k_description_build_bits = 16              /* a build number plus one */
 };
@@ -40,7 +40,8 @@ enum e_session_clock_kind
 
 struct s_bitstream;
 
-/* The user ID (XUID) with which a session's player record begins. */
+/* The browser's XUID list starts at 0xbe, so each ID has word alignment.
+   Matchmaking uses dwords in s_message_identity. */
 struct s_session_player_identifier
 {
 	word words[sizeof(XUID) / sizeof(word)];
@@ -136,6 +137,9 @@ CHECK_OFFSET(s_session_description, teams_byte, 0xb0);
 
 /* Check settings and roster size. Each slot count has its own limit, with no check on their sum. */
 bool session_description_valid(const s_session_description *description);
+
+/* Pack the browser listing for a search or probe reply. */
+void __stdcall session_description_encode(s_bitstream *stream, void *session);
 
 /* Unpack a listing. The second player count must cover the first. Only scores in both team masks
    are stored. Reject bad counts, stream overflow or invalid settings, but ignore appearance errors. */

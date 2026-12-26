@@ -1331,7 +1331,7 @@ void c_game_engine_markers::on_round_state_changed(long round_state)
 }
 
 // @retail 0x242000
-bool c_game_engine_markers::v4(long selector)
+bool c_game_engine_markers::accepts_selector(long selector)
 {
 	bool result = false;
 

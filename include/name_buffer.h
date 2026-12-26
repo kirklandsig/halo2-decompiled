@@ -5,8 +5,23 @@
 
 #include <stddef.h>
 
-struct s_name_buffer;
-struct s_name_list;
+enum
+{
+	k_name_buffer_length = 256,
+	k_name_buffer_maximum_characters = k_name_buffer_length - 1,
+	k_name_list_capacity = 32
+};
+
+struct s_name_buffer
+{
+	wchar_t name[k_name_buffer_length];
+};
+
+struct s_name_list
+{
+	long count;
+	s_name_buffer names[k_name_list_capacity];
+};
 
 /* A name can use up to 255 wide characters. The last slot always holds a terminator. */
 void __fastcall name_buffer_set(s_name_buffer *buffer, const wchar_t *name);

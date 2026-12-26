@@ -43,8 +43,6 @@ enum
 	_game_statistic_games_won = 4
 };
 
-#define k_datum_index_mask 0xffff
-#define k_datum_salt_shift 16
 #define k_fade_to_black_per_second 1.0f
 #define k_clear_fade_per_second 3.0f
 #define k_earliest_fade_clear_seconds 1.5f
@@ -217,7 +215,7 @@ void game_engine_apply_round_state()
 				iterator.datum_index = NONE;
 				while (player_iterator_next((long *)&iterator))
 				{
-					long slot = iterator.datum_index & k_datum_index_mask;
+					long slot = iterator.datum_index & k_record_pool_index_mask;
 					long lives = options->lives_per_round;
 					// Unlimited lives use zero in the variant and NONE for players.
 					iterator.player->remaining_life_count = (short)(lives ? lives : NONE);
@@ -342,9 +340,9 @@ void game_engine_record_final_scores()
 				if (salt && team != NONE)
 				{
 					// Departed players still get a score and standing.
-					long player_index = (salt << k_datum_salt_shift) | slot;
+					long player_index = (salt << k_record_pool_salt_shift) | slot;
 					s_statborg *statistics = transition_statistics(globals);
-					short score = statistics->players[player_index & k_datum_index_mask].total_score;
+					short score = statistics->players[player_index & k_record_pool_index_mask].total_score;
 					bool use_totals = g_current_game->finish_countdown_started;
 					long standing = game_engine_get_player_rank(player_index, NONE, use_totals != 0) / 2;
 					game_results_set_player_score(slot, score, (short)standing);
@@ -388,9 +386,9 @@ void game_engine_record_final_scores()
 				short salt = player->identifier;
 				if (salt && player->team != NONE)
 				{
-					long player_index = (salt << k_datum_salt_shift) | slot;
+					long player_index = (salt << k_record_pool_salt_shift) | slot;
 					s_statborg *statistics = transition_statistics(globals);
-					short score = statistics->players[player_index & k_datum_index_mask].total_score;
+					short score = statistics->players[player_index & k_record_pool_index_mask].total_score;
 					bool use_totals = g_current_game->finish_countdown_started;
 					long standing = game_engine_get_player_rank(player_index, NONE, use_totals != 0) / 2;
 					game_results_set_player_score(slot, score, (short)standing);

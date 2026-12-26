@@ -112,7 +112,6 @@ enum
 	k_milliseconds_per_minute = 60000,
 	k_introduction_map_id = 0x69,
 	k_session_player_slot_mask = 0xffff,
-	k_console_campaign_player_limit = 2,
 	k_countdown_step_seconds = 1,
 	k_minimum_teams = 1,
 	k_system_link_mode_offset = _lobby_mode_system_link_custom_game - _lobby_mode_local_custom_game,
@@ -1218,7 +1217,7 @@ long session_matchmaking_get_stage(void)
 		return _matchmaking_stage_none;
 	}
 	long result;
-	switch (network_session_manager_matchmaking_stage())
+	switch (network_session_manager_matchmaking_step())
 	{
 	case _matchmaking_step_none:
 		return _matchmaking_stage_none;

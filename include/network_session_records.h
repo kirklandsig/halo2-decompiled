@@ -35,6 +35,10 @@ enum e_network_session_slot
 #define MAXIMUM_PLAYERS_PER_SESSION 16
 #define MAXIMUM_PLAYERS_PER_MACHINE 4
 
+/* A console campaign keeps both players on one machine. */
+#define k_console_campaign_player_limit 2
+#define k_console_campaign_machine_limit 1
+
 /* How this machine takes part in the session. A peer goes from joining to established.
    A machine that opens a session starts as its host. */
 enum e_network_session_state
@@ -232,6 +236,7 @@ enum
 	k_member_identity_words = sizeof(XNADDR) / sizeof(dword),
 	k_join_nonce_words = sizeof(__int64) / sizeof(long),
 	k_hopper_status_columns = 4,            /* the decoder checks four playlists per row */
+	k_hopper_status_rows = k_matchmaking_hopper_count / k_hopper_status_columns,
 	k_session_scenario_path_length = 0x80,  /* bytes including the terminator */
 	k_session_replicated_name_length = 32,  /* wide characters including the terminator */
 	k_session_summary_size = 0x308,         /* s_session_summary in network_session_summary.h */
@@ -283,7 +288,8 @@ CHECK_SIZE(s_session_member_identity, 0x24);
 CHECK_OFFSET(s_session_member_identity, machine, 0xa);
 CHECK_OFFSET(s_session_member_identity, online_address_data, 0x10);
 
-/* Each machine reports its names, map progress and connection quality to the host. */
+/* Each machine reports its names, map progress and connection quality to the host.
+   The codec reads the bandwidths as unsigned and checks playlists by row in s_message_peer_properties. */
 struct s_session_parameters
 {
 	wchar_t name[k_member_name_length];              /* machine name */
@@ -360,7 +366,7 @@ struct s_session_parameters_update
 	union
 	{
 		byte hopper_map_status[k_matchmaking_hopper_count * sizeof(long)];
-		long map_status[k_matchmaking_hopper_count / k_hopper_status_columns][k_hopper_status_columns];
+		long map_status[k_hopper_status_rows][k_hopper_status_columns];
 	};
 
 	union
@@ -709,13 +715,13 @@ public:
 	bool channel_is_host_or_local(long channel_index);
 	bool channel_is_trusted(long channel_index);
 
-	/* Requires a member slot. Force lets the host send to a machine without players.
-	   A departing peer cannot send even with force set. */
-	bool channel_may_send(long channel_index, bool force);
+	/* Requires a member slot. Force lets the host retry a machine without players.
+	   A departing peer cannot retry even with force set. */
+	bool channel_may_retry_connection(long channel_index, bool force);
 
 	/* Announce a connection to the host. On loss, the host clears the peer's saved versions
-	   and a peer losing the host resets refusals and clock requests. Ignores remote_index. */
-	void channel_connection_changed(long channel_index, long remote_index, bool connected);
+	   and a peer losing the host resets refusals and clock requests. Ignores local_sequence. */
+	void channel_connection_changed(long channel_index, long local_sequence, bool connected);
 
 	/* Searches initialized slots even before the roster arrives. Returns NONE for no match. */
 	long find_member_by_channel(long channel_index);

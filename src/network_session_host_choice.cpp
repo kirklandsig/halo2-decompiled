@@ -11,9 +11,10 @@
 
 inline long count_bits(dword value);
 
+#define k_required_host_score_lead 0.3f
+
 // member_count selects the bandwidth cap.
 // The score combines capped bandwidth with the trimmed mean round-trip time.
-// The first member needs a lead of more than 0.3 points.
 static __forceinline bool session_member_score_order(const s_session_member *first,
 	const s_session_member *second, long member_count)
 	{
@@ -30,7 +31,7 @@ static __forceinline bool session_member_score_order(const s_session_member *fir
 			score += (real)pow(delta, g_network_configuration.host_latency_exponent);
 		else
 			score -= (real)pow(-delta, g_network_configuration.host_latency_exponent);
-		return score > 0.3f;
+		return score > k_required_host_score_lead;
 	}
 
 // The member with more bits set in its reachability mask wins. Ties favor fewer local players.

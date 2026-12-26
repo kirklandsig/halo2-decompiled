@@ -1158,7 +1158,7 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 	s_session_owner *owner = state->owner;
 	c_network_game_session *party = owner->party_session;
 	long host_index = party->host_member_index;
-	s_member_quality_collection *members = (s_member_quality_collection *)&party->membership_version;
+	s_network_session_membership *members = (s_network_session_membership *)&party->membership_version;
 	s_matchmaking_setup *setup = (s_matchmaking_setup *)state;
 	matchmaking_clear_stop_request(party);
 
@@ -1233,7 +1233,7 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 	// The group that all of its players share, and the bandwidth of the best host.
 	if (state->status == _matchmaking_status_running)
 	{
-		setup->has_common_group = session_players_share_group((const s_message_identities *)members,
+		setup->has_common_group = session_players_share_group(members,
 			(s_message_identity *)setup->common_group_id, NULL, NULL);
 		network_session_choose_best_host(host_index, members, NULL, &setup->host_downstream_bandwidth,
 			&setup->host_upstream_bandwidth, NULL);
@@ -1246,7 +1246,7 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 // Tells the menus what the party does. From gathering on, a match with a round ID has all its players.
 // session_matchmaking_get_stage maps these values to the stages of the menu.
 // @retail 0x70570
-long matchmaking_get_stage(c_session_state_matchmaking *state)
+long matchmaking_get_step(c_session_state_matchmaking *state)
 {
 	long result = _matchmaking_step_none;
 	c_network_game_session *match = state->owner->match_session;
@@ -1634,7 +1634,7 @@ void matchmaking_start(c_session_state_matchmaking *state)
 	if (party->state && party->has_session_key)
 		party_id = (const s_session_id *)&party->session_id_low;
 	summary.machine_ids[0] = *party_id;
-	session_players_share_group((const s_message_identities *)&party->membership_version,
+	session_players_share_group((const s_network_session_membership *)&party->membership_version,
 		(s_message_identity *)&summary.machine_group_ids[0], NULL, NULL);
 	state->status = _matchmaking_status_inactive;
 	if (party->is_session_host())
@@ -1705,18 +1705,6 @@ bool matchmaking_update_role_choice(c_session_state_matchmaking *state)
 	return result;
 }
 
-/* The beginning of an s_matchmaking_ratings, which lists the players that the teams are made of. */
-struct s_match_player_list
-{
-	byte unknown00[12];
-	long count;
-	byte unknown10[4];
-	byte identities[MAXIMUM_PLAYERS_PER_SESSION][sizeof(XUID)];
-	long hopper_levels[MAXIMUM_PLAYERS_PER_SESSION];
-	long hopper_ratings[MAXIMUM_PLAYERS_PER_SESSION];
-	long adjusted_levels[MAXIMUM_PLAYERS_PER_SESSION];
-};
-
 /* An s_player_properties. Its members set how the original copies it. */
 struct s_match_player_properties
 {
@@ -1738,7 +1726,7 @@ struct s_match_player_properties
 // Each player gets the hopper index. Players absent from the list get NONE for the team, levels and rating.
 // @retail 0x71ff0
 void matchmaking_assign_teams(c_session_state_matchmaking *state, long hopper_index,
-	const s_match_player_list *list, const long *team_indices)
+	const s_matchmaking_ratings *list, const long *team_indices)
 {
 	c_network_game_session *match = state->owner->match_session;
 	for (long player = 0; player < MAXIMUM_PLAYERS_PER_SESSION; player++)
@@ -1749,9 +1737,9 @@ void matchmaking_assign_teams(c_session_state_matchmaking *state, long hopper_in
 			long hopper_level = NONE;
 			long hopper_rating = NONE;
 			long team_index = NONE;
-			for (long i = 0; i < list->count; i++)
+			for (long i = 0; i < list->player_count; i++)
 			{
-				if (!memcmp(&match->players[player].user_id, list->identities[i], sizeof(XUID)))
+				if (!memcmp(&match->players[player].user_id, list->identities[i].words, sizeof(XUID)))
 				{
 					team_index = team_indices[i];
 					adjusted_level = list->adjusted_levels[i];

@@ -45,9 +45,9 @@ bool __stdcall network_session_handle_player_add(
 				memset(&refuse, 0, sizeof(refuse));
 				refuse.session_id = *(s_session_id *)&session->session_id_low;
 				refuse.slot = message->slot;
-				refuse.identity[0] = identity[0];
-				refuse.identity[1] = identity[1];
-				refuse.identity[2] = identity[2];
+				refuse.identity[_xuid_low] = identity[_xuid_low];
+				refuse.identity[_xuid_high] = identity[_xuid_high];
+				refuse.identity[_xuid_flags] = identity[_xuid_flags];
 				s_network_session_member_state *member_state = &session->member_states[member_index];
 				if (member_state->has_channel)
 					network_observer_send_message(session->observer, session->owner_index,

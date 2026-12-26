@@ -4,6 +4,7 @@
    If the host disappears, the peers compare which machines they can reach to elect a replacement. */
 
 #include "network_membership_update.h"
+#include "network_session_messages.h"
 #include "session_parameters_update.h"
 #include "base_definitions.h"
 #include <xtl.h>
@@ -22,11 +23,8 @@
    A separate presence bit leaves the full range of each level and rating available. */
 enum
 {
-	k_summary_count_bits = 5,
-	k_summary_level_bits = 7,
-	k_summary_rating_bits = 30,
-	k_summary_level_maximum = (1 << k_summary_level_bits) - 1,
-	k_summary_rating_maximum = (1 << k_summary_rating_bits) - 1
+	k_summary_level_maximum = (1 << k_hopper_level_bits) - 1,
+	k_summary_rating_maximum = (1 << k_hopper_rating_bits) - 1
 };
 
 static inline long network_clock_now(void)
@@ -625,7 +623,7 @@ void session_parameters_build_update(const s_session_parameters *parameters, con
 // @retail 0x63690
 void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *stream)
 {
-	stream_write_checked(stream, summary->machine_count, k_summary_count_bits);
+	stream_write_checked(stream, summary->machine_count, k_session_count_bits);
 	for (long i = 0; i < summary->machine_count; i++)
 	{
 		bitstream_write_buffer(stream, &summary->machine_ids[i], sizeof(s_session_id) * k_stream_bits_per_byte);
@@ -636,17 +634,17 @@ void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *s
 		bitstream_write_buffer(stream, &summary->machine_times[i], sizeof(long) * k_stream_bits_per_byte);
 	}
 
-	stream_write_checked(stream, summary->player_count, k_summary_count_bits);
+	stream_write_checked(stream, summary->player_count, k_session_count_bits);
 	for (long j = 0; j < summary->player_count; j++)
 	{
 		bitstream_write_buffer(stream, &summary->player_users[j], sizeof(XUID) * k_stream_bits_per_byte);
-		stream_write_checked(stream, summary->machine_indices[j], k_summary_count_bits);
+		stream_write_checked(stream, summary->machine_indices[j], k_session_count_bits);
 		stream_write_bit(stream, summary->hopper_levels[j] != NONE);
 		if (summary->hopper_levels[j] != NONE)
-			stream_write_checked(stream, summary->hopper_levels[j], k_summary_level_bits);
+			stream_write_checked(stream, summary->hopper_levels[j], k_hopper_level_bits);
 		stream_write_bit(stream, summary->hopper_ratings[j] != NONE);
 		if (summary->hopper_ratings[j] != NONE)
-			stream_write_checked(stream, summary->hopper_ratings[j], k_summary_rating_bits);
+			stream_write_checked(stream, summary->hopper_ratings[j], k_hopper_rating_bits);
 	}
 }
 
@@ -655,7 +653,7 @@ void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *s
 // @retail 0x63980
 byte session_summary_decode(s_bitstream *stream, s_session_summary *summary)
 {
-	summary->machine_count = bitstream_read_number(stream, k_summary_count_bits);
+	summary->machine_count = bitstream_read_number(stream, k_session_count_bits);
 	for (long i = 0; i < summary->machine_count; i++)
 	{
 		bitstream_read_buffer(stream, &summary->machine_ids[i], sizeof(s_session_id) * k_stream_bits_per_byte);
@@ -666,17 +664,17 @@ byte session_summary_decode(s_bitstream *stream, s_session_summary *summary)
 		bitstream_read_buffer(stream, &summary->machine_times[i], sizeof(long) * k_stream_bits_per_byte);
 	}
 
-	summary->player_count = bitstream_read_number(stream, k_summary_count_bits);
+	summary->player_count = bitstream_read_number(stream, k_session_count_bits);
 	for (long j = 0; j < summary->player_count; j++)
 	{
 		bitstream_read_buffer(stream, &summary->player_users[j], sizeof(XUID) * k_stream_bits_per_byte);
-		summary->machine_indices[j] = bitstream_read_number(stream, k_summary_count_bits);
+		summary->machine_indices[j] = bitstream_read_number(stream, k_session_count_bits);
 		if (stream_read_bit(stream))
-			summary->hopper_levels[j] = bitstream_read_number(stream, k_summary_level_bits);
+			summary->hopper_levels[j] = bitstream_read_number(stream, k_hopper_level_bits);
 		else
 			summary->hopper_levels[j] = NONE;
 		if (stream_read_bit(stream))
-			summary->hopper_ratings[j] = bitstream_read_number(stream, k_summary_rating_bits);
+			summary->hopper_ratings[j] = bitstream_read_number(stream, k_hopper_rating_bits);
 		else
 			summary->hopper_ratings[j] = NONE;
 	}

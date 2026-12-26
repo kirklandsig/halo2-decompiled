@@ -6,6 +6,7 @@
 #include "player_update_fields.h"
 #include "globals.h"
 #include "multiplayer_mode_classes.h"
+#include "game_engine_shared_rules.h"
 #include "simulation_world_and_updates.h"
 
 /* The host compares bool flags and a real speed. The receiver's s_player_update copies
@@ -23,8 +24,8 @@ struct s_replicated_player_state
 	long betrayer_slot_index;
 	word respawn_seconds;
 	bool has_vehicle_entry_ban;
-	bool is_active_in_game;
-	bool is_sitting_out;
+	bool connected;
+	bool respawn_held;
 	byte unknown25;
 	word connection_statistics[k_connection_statistics_words];
 };
@@ -36,11 +37,11 @@ CHECK_OFFSET(s_replicated_player_state, connection_statistics, 0x26);
 struct s_player_update_source
 {
 	short salt;
-	word is_active_in_game : 1;
+	word connected : 1;
 	word : 10;
 	word has_vehicle_entry_ban : 1;
 	word : 2;
-	word is_sitting_out : 1;
+	word respawn_held : 1;
 	word : 1;
 	byte unknown04[0x16c - 4];
 	long death_warning_ticks;
@@ -83,7 +84,7 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 		bool blocks_teleporter = player->death_warning_ticks > 0;
 		short lives_left = player->remaining_life_count;
 		// Only the slot travels with the update. The client supplies its own record identifier.
-		long betrayer_slot = player->betrayer_player_index == NONE ? NONE : player->betrayer_player_index & 0xffff;
+		long betrayer_slot = player->betrayer_player_index == NONE ? NONE : player->betrayer_player_index & k_record_pool_index_mask;
 
 		// Send the marker lifetime separately from the countdown displayed in seconds.
 		if (*mask & k_player_update_death_marker_flag)
@@ -121,7 +122,7 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 			}
 		}
 
-		// Report changes to respawning, vehicle access and participation.
+		// Report changes to respawning, vehicle access and connection status.
 		if ((*mask & k_player_update_lives_flag) && state->remaining_life_count != lives_left)
 		{
 			state->remaining_life_count = lives_left;
@@ -142,15 +143,15 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 			state->has_vehicle_entry_ban = player->has_vehicle_entry_ban;
 			written_mask |= k_player_update_vehicle_ban_flag;
 		}
-		if ((*mask & k_player_update_active_flag) && state->is_active_in_game != player->is_active_in_game)
+		if ((*mask & k_player_update_connected_flag) && state->connected != player->connected)
 		{
-			state->is_active_in_game = player->is_active_in_game;
-			written_mask |= k_player_update_active_flag;
+			state->connected = player->connected;
+			written_mask |= k_player_update_connected_flag;
 		}
-		if ((*mask & k_player_update_sitting_out_flag) && state->is_sitting_out != player->is_sitting_out)
+		if ((*mask & k_player_update_respawn_hold_flag) && state->respawn_held != player->respawn_held)
 		{
-			state->is_sitting_out = player->is_sitting_out;
-			written_mask |= k_player_update_sitting_out_flag;
+			state->respawn_held = player->respawn_held;
+			written_mask |= k_player_update_respawn_hold_flag;
 		}
 	}
 	*mask = written_mask;

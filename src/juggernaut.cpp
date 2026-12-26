@@ -74,7 +74,7 @@ public:
 	virtual void on_player_joined(long player_index);
 	virtual void on_player_ready(long player_index);
 	virtual void on_player_left(long player_index);
-	virtual bool v4(long selector);
+	virtual bool accepts_selector(long selector);
 	virtual void draw_player_hud(long local_index);
 	virtual void update_player(long player_index);
 	virtual void update();
@@ -232,8 +232,8 @@ void c_juggernaut_engine::on_player_left(long player_datum_index)
 	}
 }
 
-/* Slot 34 accepts only 1, just as c_kill_scoring_engine::v4 does. */
-bool c_juggernaut_engine::v4(long selector)
+/* Slot 34 accepts only 1, just as c_kill_scoring_engine::accepts_selector does. */
+bool c_juggernaut_engine::accepts_selector(long selector)
 {
 	bool result = false;
 

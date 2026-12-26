@@ -3028,7 +3028,7 @@ void game_engine_on_player_left(long player_index)
 			game_engine_event_dispatch(&event);
 		}
 		game_results_rearrange_players();
-		game_engine_player_mark_dirty((short)player_index, k_player_update_active_flag);
+		game_engine_player_mark_dirty((short)player_index, k_player_update_connected_flag);
 	}
 }
 
@@ -3478,7 +3478,7 @@ void game_engine_update_respawn_holds(void)
 					player->flags |= k_player_respawn_hold_flag;
 				else
 					player->flags &= ~k_player_respawn_hold_flag;
-				game_engine_player_mark_dirty((short)player_index, k_player_update_sitting_out_flag);
+				game_engine_player_mark_dirty((short)player_index, k_player_update_respawn_hold_flag);
 			}
 		}
 	}

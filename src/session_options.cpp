@@ -22,7 +22,6 @@ enum
 	_session_options_no_roster_required_4 = 4,
 	_session_options_no_roster_required_5 = 5,
 	k_session_options_type_count = 6,
-	k_console_campaign_player_limit = 2,
 	k_local_machine_mask = 1,
 	k_local_player_id_fill = 0xff,
 	k_option_sets_to_compare = 2,

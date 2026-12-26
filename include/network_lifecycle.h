@@ -141,10 +141,10 @@ public:
 	virtual bool slot1(long channel_index) { return true; }
 
 	/* The watcher always leaves retries to the other owners. The observer sets force when reconnecting. */
-	virtual bool channel_may_send(long channel_index, long force);
+	virtual bool channel_may_retry_connection(long channel_index, long force);
 
 	/* Ignore connection changes and closures. The watcher supplies no member index. */
-	virtual void slot3(long channel_index, long local_sequence, long connected) {}
+	virtual void channel_connection_changed(long channel_index, long local_sequence, long connected) {}
 	virtual void slot4(long channel_index) {}
 	virtual long slot5(long channel_index) { return NONE; }
 
