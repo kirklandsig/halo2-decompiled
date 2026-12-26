@@ -556,7 +556,7 @@ static inline s_cache_block *geometry_cache_block_get(long index)
 }
 
 /* Tells the allocator whether a block must stay in the cache. Blocks used this frame or still loading
-   stay, as do recently used linked blocks whose resources the graphics device still uses.
+   stay, as do recently used linked blocks whose resources the graphics device reports as busy.
    The repeated lookup matches the original's code. */
 // @retail 0x12e210
 bool __stdcall geometry_cache_block_busy(long block_index)

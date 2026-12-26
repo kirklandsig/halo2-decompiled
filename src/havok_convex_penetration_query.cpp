@@ -170,8 +170,8 @@ __forceinline __m128 havok_penetration_blend_triangle(__m128 const *points, floa
 }
 
 // Finds the contact direction, point and penetration distance for two convex shapes.
-// A full hull can return a discarded face's distance. The search fails if the hull exhausts its retries
-// or the simplex cannot grow. A stalled simplex can leave the output untouched.
+// A full hull can return the negative of a discarded face's distance. The search fails if the hull exhausts
+// its retries. A stalled simplex can succeed with zero depth or fail and leave the output untouched.
 // @retail 0x309b50
 long c_havok_convex_penetration_query::havok_convex_query_penetration(long result_address)
 {

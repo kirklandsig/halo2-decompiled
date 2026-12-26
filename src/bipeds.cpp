@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The biped object type, its definition g_object_type_biped and its larger callbacks for movement, animation,
+/* Defines the biped object type g_object_type_biped and its larger callbacks for movement, animation,
    jumping and landing, falls, melee lunges, ragdolls and ground contact.
    Start at biped_tick_movement_and_animation and, for contacts after physics, biped_late_update.
-   The short callbacks are in biped_object_callbacks.cpp. The physics of lunges and fallen bodies is in
+   Several short callbacks are in biped_object_callbacks.cpp. The physics of lunges and fallen bodies is in
    biped_lunge_and_ragdoll.cpp. */
 #include "tag_groups.h"
 #include "collision_flags.h"
@@ -3439,9 +3439,9 @@ bool __stdcall biped_update_stun_recovery(long biped_object_index)
 	return result;
 }
 
-/* Chooses the biped's movement animation. Sets the mode for flight or vertical animation and replaces
-   idle with the set for the requested direction. With a direction, passes on the separate permission
-   to interrupt the current set with idle. */
+/* Chooses the biped's movement animation unless it is making a hard landing. Sets the mode for flight
+   if available or for vertical animation. For an idle request with a direction, selects the directional
+   set and passes on the separate permission to interrupt the current set with idle. */
 // @retail 0xe2e90
 void __stdcall biped_choose_movement_animation(long biped_object_index, long *mode_name, long *state_name, long direction,
 	byte may_interrupt, byte *may_interrupt_out)
@@ -3616,8 +3616,8 @@ void __stdcall biped_track_touching_object(long biped_object_index, long object_
 }
 
 /* Requests dialogue for an actor in a long fall. Counts consecutive ticks when the ground probe misses
-   or the predicted landing speed is high enough on descent. Once the count reaches the threshold,
-   the actor normally requests a line each tick. */
+   or the biped is not rising and the predicted landing speed is high enough. Once the count reaches
+   the threshold, the actor normally requests a line each tick. */
 // @retail 0xe30c0
 void biped_check_long_fall(long biped_object_index)
 {
@@ -3934,8 +3934,8 @@ void __stdcall biped_request_vehicle_airborne_dialogue(long biped_object_index)
 }
 
 /* Chooses the animation for a fallen biped. A stored pose can blend into the airborne death animation.
-   A ragdoll or a biped without that action uses the grounded set. A surviving stunned biped can
-   request crouched idle. */
+   When no pose transition takes precedence, a ragdoll or a biped without that action requests the
+   grounded set. A surviving stunned biped can request crouched idle. */
 // @retail 0xe3c90
 bool __stdcall biped_update_ragdoll_animation(long biped_object_index, long *animation_request,
 	s_biped_movement_input *movement_input)
@@ -4407,8 +4407,8 @@ static inline long biped_contact_point_name(s_biped_definition const *definition
 }
 
 // Plays a walking biped's movement effect using the material of the ground or water.
-// While physics is active the effect plays at a contact marker or the origin.
-// Outside the physics world an unattached walker samples the ground below its root node.
+// While physics is active the effect plays slightly along the ground normal from a contact marker or the origin.
+// Outside the physics world an unattached walker probes downward from just above its root node.
 // @retail 0xe4d90
 void __stdcall biped_play_footstep_effect(long biped_object_index, long effect, real scale, long contact_point_index)
 {

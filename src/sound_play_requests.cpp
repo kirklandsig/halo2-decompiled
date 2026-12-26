@@ -372,7 +372,8 @@ struct s_tag_header_globals_sound_view
 
 // Plays a sound at a world position or without a position for the local player's unit and its attachments.
 // An active first-person or follow camera allows the latter unless the definition keeps the sound positioned.
-// The signed distance along the listener's left axis selects a pair of stereo gains.
+// If the sound globals tag is present, the signed distance along the listener's left axis selects a pair of stereo
+// gains.
 // @retail 0x189400
 long sound_play_relative_to_camera(s_sound_position const *position, long object_index, long tag_index, real scale)
 {
@@ -505,7 +506,8 @@ long sound_play_on_marker(long object_index, long marker_name, s_sound_label_pla
 }
 
 // Plays a sound using the marker's current position without following the marker.
-// sound_play_relative_to_camera uses that position in the world or to choose stereo gains for the local player.
+// sound_play_relative_to_camera uses that position in the world or, if the sound globals tag is present,
+// to choose stereo gains for the local player.
 // Only the tag and scale come from play.
 // @retail 0x189210
 long sound_play_at_marker_position(long object_index, s_sound_label_play const *play, long marker_name)

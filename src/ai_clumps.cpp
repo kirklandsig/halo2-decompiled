@@ -2089,7 +2089,7 @@ void clump_on_object_deleted(long object_index)
 }
 
 // Updates the clump's props with the units' targeting flags and the latest shared observations.
-// For noticed props with shared observations, such as bodies, the clump updates the sighting for all members.
+// For noticed props with shared observations, such as bodies, the clump updates its shared sighting.
 // @retail 0x26a210
 void clump_refresh_prop_states(long clump_index)
 {

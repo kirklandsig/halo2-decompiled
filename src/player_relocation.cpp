@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Regroups players after a BSP switch or a respawn. A unit that cannot be placed
-   can wait out of sight for the next attempt. Start at player_teleport_near_target, at the end. */
+   can wait out of sight for the next attempt. Start at player_relocate_on_bsp_switch and player_teleport_biped. */
 
 #include <math.h>
 #include "game_loop.h"
@@ -214,9 +214,9 @@ static inline void transform_offset_point(transform4x3f const *frame, real scale
 	point->z = frame->up.k * z + frame->left.k * y + frame->forward.k * x + frame->position.z;
 }
 
-// Tries to move the player's root object to a clear spot around an attached target's root or at the
-// supplied position otherwise. A spot inside a switch volume for the current BSP counts as failure.
-// A failed move reserves the unit for respawn unless the port can retry with it.
+// Tries to move the player's root object to a clear spot around an attached target's root or near the
+// supplied position otherwise. The move fails if the unit's bounds center is inside a switch volume for the current
+// BSP. A failed move reserves the unit for respawn unless the port can retry with it.
 // @retail 0x14e200
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect)
 {

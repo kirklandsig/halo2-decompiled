@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* Map changes replace the string list for save labels, and the main menu rebuilds the built-in file list
-   starting with the default profile. Shutdown waits for storage to finish before dropping the file cache. */
+/* Map unload clears the string list for save labels, and the main menu sets it when supplied and rebuilds
+   the built-in file list starting with the default profile. Shutdown checks the storage idle flag before
+   dropping the file cache. */
 
 #include "base_definitions.h"
 #include "saved_game_storage.h"

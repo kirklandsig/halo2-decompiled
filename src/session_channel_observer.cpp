@@ -1239,8 +1239,8 @@ void network_observer_reset_bandwidth(s_network_observer *observer)
 	} while (--channels_left);
 }
 
-/* Measures the quality of the connection to the remote machine using the first owner's
-   available session credentials. The channel keeps the measurements but discards the
+/* Measures the quality of the connection to the remote machine using the session credentials
+   of the first owner with a key. The channel keeps the measurements but discards the
    pointer to reply data that belongs to the lookup. */
 // @retail 0x77480
 void network_observer_channel_probe(s_network_observer *observer, long channel_index)
@@ -2829,7 +2829,7 @@ static __forceinline bool transport_address_is_own_machine(const s_network_addre
 }
 
 // Accepts an incoming handshake on a channel with an owner for the remote machine or refuses the request.
-// A refusal echoes the request sequence. Otherwise the connection itself replies.
+// A refusal echoes the request sequence. The connection replies only to the first handshake on a message stream.
 // @retail 0x785d0
 void __stdcall network_observer_answer_connect_request(void *observer_pointer, s_network_address_and_port const *address, void const *message)
 {

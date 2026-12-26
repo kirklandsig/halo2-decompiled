@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 // The level's physics shape uses keys to identify surfaces, geometry instances and scenery.
 // These routines enumerate children, check which are active and walk an object's collision BSPs.
-// Start at c_havok_level_surface_collection::next_key near the end.
+// Start at havok_surface_key_is_active for the activity test.
 #include "object_kinds.h"
 #include "havok_shape_type_names.h"
 #include <string.h>

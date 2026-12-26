@@ -17,8 +17,8 @@
 #include "session_search_results.h"
 
 // The party host searches for a match and asks the first qualifying session to reserve places.
-// Every machine leaves the previous match before joining another. A timeout or a finished search
-// with no selection sends the party back to the choice of hosting or searching.
+// Every machine leaves the previous match before joining another. A timeout or a search that ends
+// normally with no selection sends the party back to the choice of hosting or searching.
 // @retail 0x70ea0
 bool matchmaking_update_search(c_session_state_matchmaking *state)
 {

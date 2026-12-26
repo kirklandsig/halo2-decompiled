@@ -237,7 +237,7 @@ void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *de
 	}
 }
 
-// Creates a team with the user as its first member and grants that member every privilege.
+// Requests a new team with the user as its first member and every privilege granted to that member.
 // @retail 0xabe60
 long online_team_create(long controller_index, XONLINE_TEAM_PROPERTIES const *properties)
 {

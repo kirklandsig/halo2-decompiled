@@ -1,5 +1,5 @@
 // @flags /O1 /Oi /Gr
-/* The window manager opens the legal notice and the main menu during sign-in.
+/* The window manager can open the legal notice before sign-in and the main menu after sign-in.
    The menu routes each choice to the right screen for the player's profile
    and connection, and remembers the last item selected.
    Start at legalese_open or main_menu_open, then c_main_menu_list::handle_item for the menu choices. */
@@ -435,7 +435,8 @@ void c_main_menu_list::handle_item(s_controller_reference **controller, long *it
 }
 
 /* Reopens the initial screen after sign-out, skipping the Xbox Live menu.
-   One remaining player gets the main menu. Otherwise the game shows Press Start. */
+   One remaining player gets the main menu. Otherwise the game shows Press Start unless
+   no players remain and online play requires a legal notice that has not yet appeared. */
 // @retail 0x230c7d
 void __stdcall main_menu_screen_sign_out_done(long player, bool succeeded_immediately)
 {

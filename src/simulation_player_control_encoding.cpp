@@ -78,7 +78,7 @@ struct s_player_motion_state;
 __declspec(noinline) bool motion_state_is_valid(s_player_motion_state const *state);
 
 // Reads the simulation entity identifier, position, axes and velocities of a player's object from the stream.
-// Returns false for invalid motion. The caller checks stream overflow separately.
+// Returns false for invalid motion. Neither this function nor its caller checks stream overflow separately.
 // @retail 0xab960
 bool simulation_read_player_motion(s_bitstream *stream, s_player_object_motion *state)
 {

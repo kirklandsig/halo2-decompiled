@@ -449,8 +449,8 @@ void list_move_selection(c_widget *widget, char direction)
 	}
 }
 
-/* Assigns datum to the focused widget and fills the neighboring rows with the records on either side.
-   The focused widget keeps its place. A dynamic screen also rebuilds the selected pane. */
+/* Assigns datum to the focused widget and fills the neighboring rows with the records on either side. The focused
+   widget keeps its place. A dynamic screen also rebuilds the selected pane if the focused datum is not NONE. */
 // @retail 0x24c461
 void c_ui_item_list::assign_items(long datum)
 {

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // Computes the position and size of each sprite that sprite_strip_draw uses in segment mode.
-// Each sprite covers the segment between two neighboring points of the strip.
+// Each sprite corresponds to the segment between two neighboring points of the strip.
 
 #include "projection_storage.h"
 #include "base_definitions.h"

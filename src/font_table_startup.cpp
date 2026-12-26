@@ -52,8 +52,8 @@ static inline char *string_next_token(char *string, char const *delimiters, char
 	return token;
 }
 
-/* Reads the font table and loads a header once for each distinct spelling in its slots. The header storage
-   has room for fewer files than there are slots. Another call clears the slots without refilling them.
+/* Reads the font table and loads a header once for each distinct spelling that fits in the header storage.
+   The port uses the first font for an extra file. Another call clears the slots without refilling them.
    A failed copy reports a disc error and requests a map unload. Loading still proceeds from the utility drive. */
 // @retail 0x121fc0
 void fonts_initialize(void)

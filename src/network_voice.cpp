@@ -1957,7 +1957,7 @@ bool voice_member_has_channel(long member_index)
 	return result;
 }
 
-// Tells if this machine sends voice directly to a member.
+// Tells if a member is a direct voice route target for this machine.
 // The relay treats every member as a target. Other machines check their local players' routes.
 // @retail 0x54890
 bool voice_member_is_route_target(long member)
@@ -2212,9 +2212,9 @@ bool voice_player_is_alive(long player_index)
 	return result;
 }
 
-// Returns the mask of players who can hear a player in a running game.
-// Dead players talk to other dead players on their side. Live players reach nearby and radio listeners.
-// The recipient masks come from the global settings.
+// Returns the mask of potential listeners for a player in a running game.
+// Dead players reach other dead players on their side, or all other dead players in games without sides.
+// Live players reach nearby and radio listeners. The recipient masks come from the global settings.
 // @retail 0x56bd0
 long voice_player_settings_get_game_recipients(s_voice_player_settings *settings, long player)
 {
@@ -2592,8 +2592,8 @@ static __forceinline long voice_route_drop_if_muted(long talker, long playback)
 }
 
 // Chooses how a listener hears a talker from the voice route and the controller's output setting.
-// Either player can mute the conversation. Otherwise the voice plays on the headset, evenly on the
-// speakers or from the talker's position.
+// Either player can mute the conversation. Any local player's mute also blocks speaker playback.
+// The result selects silence, the headset, even speaker playback or sound from the talker's position.
 // @retail 0x57d60
 long voice_route_apply_port_state(long route, long listener, long talker)
 {

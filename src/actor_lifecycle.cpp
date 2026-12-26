@@ -119,7 +119,7 @@ void actor_reset_unit_controls(long actor_index)
 	actor->animation_mode = _animation_mode_default;
 }
 
-// Returns how close the actor must come to its destination to count as arrived. An override takes precedence
+// Returns the radius used to test arrival at the actor's destination. An override takes precedence
 // over the vehicle or character settings. A flying unit can have a vehicle entry of its own.
 // @retail 0x1e3920
 real actor_get_arrival_radius(long actor_index)
@@ -272,7 +272,7 @@ __forceinline void actor_point_iterator_initialize(s_record_pool_iterator *itera
 	}
 }
 
-// Starts a search for actors within a radius, filtering clumps by hostility toward the given team.
+// Sets up a search for actors within a radius with a choice of clump filter by hostility toward the given team.
 // @retail 0x1e4770
 void actor_radius_iterator_initialize(s_actor_point_request *request, short team, const point3f *point, short filter, real radius)
 {
@@ -306,7 +306,7 @@ void actor_record_impulse(long actor_index, const vector3f *direction, real magn
 	}
 }
 
-// Writes a unit vector along the actor's movement or, if stationary, toward its path destination.
+// Writes a unit vector along the actor's movement or, if stationary, toward its movement goal's destination.
 // Returns false for a swarm or when there is no direction to give.
 // @retail 0x1e3370
 bool actor_get_movement_direction(long actor_index, void *direction_out)
@@ -768,7 +768,7 @@ void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker
 	}
 }
 
-// Has the actor comment on a weapon trade with a player by comparing the combat strength of the two weapons.
+// Requests a comment on a weapon trade with a player by comparing the combat strength of the two weapons.
 // An empty hand counts as zero.
 // @retail 0x1e18f0
 void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long player_index, long new_weapon)

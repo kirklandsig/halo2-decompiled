@@ -78,9 +78,9 @@ inline void command_script_set_look(bool enable, short target_type, long target_
 	}
 }
 
-// Orders the actor to follow the object and resumes the script when it comes within the acquisition radius.
-// While waiting, the actor is asked to face the object and lower its weapon. NONE selects the nearest player
-// in range instead. The volatile writes match the original's code.
+// Sets an order to follow the object and let the script resume when it comes within the acquisition radius.
+// While waiting, the order requests that the actor face the object and lower its weapon. NONE selects the nearest
+// player in range instead. The volatile writes match the original's code.
 // @retail 0x276c00
 void command_script_start_object_follow(long object_index, real stop_distance, real acquisition_radius, real follow_radius)
 {

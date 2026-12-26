@@ -1090,7 +1090,7 @@ bool session_search_menu_has_result(long index)
 }
 
 // Gets the session description for a search result. The browser ignores a description with an impossible
-// number of players. An online result can appear before the host replies.
+// number of players. The lookup can return an online description before the host replies.
 // @retail 0x199bbf
 byte *session_search_menu_get_description(long index)
 {
@@ -1162,8 +1162,8 @@ void session_search_menu_join(long index)
 }
 
 // Starts an attempt to join a friend's session with all local session users. An invitation allows a private session.
-// The attempt ends an online round without statistics. If nobody is signed in, only the requesting controller
-// can answer the shared failure dialog.
+// The attempt marks an online round to end early without statistics. If nobody is signed in, only the requesting
+// controller can answer the shared failure dialog.
 // @retail 0x199c94
 void session_lobby_join_target(const void *friend_record, long controller, bool is_invited)
 {

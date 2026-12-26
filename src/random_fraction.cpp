@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* Draws a random fraction from a seed for callers such as actor behavior and projectile creation.
+/* Draws a random fraction from a seed for callers such as actor behavior and projectile impacts.
    Like random_next_real in real_math_types.h, it can return both 0 and 1.
    It is marked inline to match the original's code in its callers. */
 

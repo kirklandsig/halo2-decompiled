@@ -400,8 +400,8 @@ void objects_finish_tick()
 	objects_collect_garbage();
 }
 
-// Activates registered objects in active clusters, including clusters that stayed active.
-// Outside those clusters it deactivates active objects or marks them for deletion, except for client copies.
+// Activates registered objects that pass the active cluster test, including those in clusters that stayed active.
+// It deactivates active objects that fail the test or marks them for deletion, except for client copies.
 // @retail 0xb6df0
 void __stdcall objects_update_active_clusters(dword const *previous, dword const *current, long count)
 {

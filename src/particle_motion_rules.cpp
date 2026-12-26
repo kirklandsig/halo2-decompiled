@@ -537,9 +537,9 @@ real g_particle_collision_sweep_fraction = g_particle_immediate_impact_fraction;
 /* The collision test looks as many steps ahead as this, from one step behind the particle. */
 #define k_particle_collision_sweep_steps 12.0f
 
-// Tests for collisions along each moving particle's path. A hit in the first sixth of the sweep causes a bounce
-// or death and can start an impact effect. A later hit is tested again next update. A miss skips the next
-// k_particle_collision_test_interval eligible updates.
+// Tests for collisions along each moving particle's path. A hit in the first sixth of the sweep applies bounce
+// and friction and can start an impact effect or mark the particle dead. A later hit is tested again next update.
+// A miss skips the next k_particle_collision_test_interval eligible updates.
 // @retail 0x2b9060
 void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definition, s_particle_system_datum *system,
 	long first, real step_seconds, long collision_mode)

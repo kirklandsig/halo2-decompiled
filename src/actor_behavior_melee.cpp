@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Actors run up to their targets and strike them or leap at them. Three triggers enable aggressive pursuit.
-   Start at actor_behavior_melee_move and actor_behavior_leap_melee_move in the second half of the file. */
+   Start at actor_behavior_melee_move and actor_behavior_leap_melee_move. */
 
 #include "unit_request_dispatch.h"
 #include "string_handles.h"

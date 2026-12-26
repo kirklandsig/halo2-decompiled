@@ -11,7 +11,7 @@
 #include "effects.h"
 #include "x87_round.h"
 
-// Tests whether an unattached walker or ragdoll with active physics has been airborne long enough.
+// Tests whether an unattached walker or ragdoll that is not at rest has been airborne long enough.
 // The movement tick counts consecutive ticks without support. On a forced launch, biped_mark_airborne
 // sets the counter directly to the threshold.
 // @retail 0xe4050

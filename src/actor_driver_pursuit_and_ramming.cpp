@@ -67,7 +67,7 @@ CHECK_SIZE(s_vehicle_ram_slot, sizeof(s_slot));
 	((s_vehicle_tag_definition *)g_tag_instances[ai_object_get(object_index)->definition_index & 0xffff].bytes)
 
 // Gives a ram high priority if a ground driver perceives or has just lost sight of a target
-// on foot or in a vehicle of equal or lower hazard rank. Otherwise gives it no priority.
+// outside a vehicle or in a vehicle of equal or lower hazard rank. Otherwise gives it no priority.
 // @retail 0x1ab3d0
 short __stdcall actor_behavior_vehicle_ram_priority(long actor_index)
 {
@@ -235,7 +235,7 @@ void __stdcall actor_behavior_vehicle_charge_stop(long actor_index, s_slot *slot
 
 // Sets the charge's movement goal to the target when path updates are allowed.
 // Returns false without a target or if setting the goal fails. In the latter case the driver
-// holds position and disables further path updates for this tick.
+// tries to hold position and disables further path updates for this tick.
 // @retail 0x1abfa0
 bool __stdcall actor_behavior_vehicle_charge_move(long actor_index, s_slot *slot)
 {
@@ -342,8 +342,8 @@ bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real 
 	return result;
 }
 
-// Rates a charge against a reachable target by visibility, range, room to close, facing and cooldown.
-// A ground driver never charges a flying target.
+// Rates a charge against a target not marked unreachable by visibility, range, room to close, facing and cooldown.
+// A flying target rules out starting a charge for a ground driver.
 // @retail 0x1abbc0
 short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 {

@@ -1675,8 +1675,8 @@ void __stdcall weapon_clear_triggers_and_magazines(long weapon_index)
 	object_wake_with_parents(weapon_index);
 }
 
-// Drains the battery of a weapon that wears by hitting units, in campaign only.
-// Hits on units with certain default teams cost a quarter of the usual drain.
+// Drains the battery of a weapon that wears by killing units, in campaign only.
+// Kills of units with certain default teams cost a quarter of the usual drain.
 // @retail 0x101c80
 void weapon_drain_battery_on_hit(long weapon_index, long unit_index)
 {
@@ -2322,8 +2322,8 @@ PRIVATE __forceinline void weapon_trigger_hold(s_weapon *weapon, long ticks, lon
 }
 
 // Reads the trigger pull and reports a press, hold or release. A reversal after a sufficient rise
-// signals a press, and one after a sufficient fall signals a release. Reading the pull saves it
-// as the previous sample and clears it.
+// signals a press unless a press or hold was already detected. A reversal after a sufficient fall
+// signals a release. Reading the pull saves it as the previous sample and clears it.
 // @retail 0x1027b0
 void weapon_trigger_read_pull(long weapon_index, long trigger_index, bool *pressed, bool *held, bool *released)
 {

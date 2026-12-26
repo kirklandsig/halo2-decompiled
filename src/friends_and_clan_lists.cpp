@@ -1,7 +1,7 @@
 // @flags /O1 /Ob1 /Oi /arch:SSE /Gr
-/* The wait screen that is shown while an online task runs, and the lists behind the online menus: the user's
+/* Shows the wait screen while an online task runs and maintains the lists behind the online menus: the user's
    friends, and the members of the user's clan together with the players who sent or received a clan invitation.
-   Online tasks fill the lists and keep the presence of everyone on them up to date.
+   Online tasks fill the lists and update presence for the users included in the presence request.
    For the lists, start at friends_lists_update, at the end. */
 
 #include "transport_and_player_cache.h"
@@ -1492,7 +1492,8 @@ void clan_members_update()
 
 /* Updates presence on the friends and clan members lists. Shared entries combine the friend's flags with
    k_clan_presence_flags from the clan entry and use the friend's session, title and state data. On just one list,
-   a pending friend request or clan invitation hides the online, voice, playing and joinable flags. */
+   a pending friend request or clan invitation hides the online, voice, playing and joinable flags when the
+   presence results include the user. */
 // @retail 0x1a3dfe
 void friends_lists_update_presence()
 {

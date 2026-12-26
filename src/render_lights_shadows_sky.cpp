@@ -524,7 +524,8 @@ bool split_screen_has_full_detail()
 #endif
 
 // Sets the level of detail and enables or disables drawing passes according to the number of views.
-// Split screen reduces detail and disables shadows, glow, placements and the extra passes before and after lights.
+// Split screen reduces object detail and disables shadows, the bloom mask, placements and the passes
+// _render_mode_before_lights and _render_mode_after_lights.
 // @retail 0x2c490
 void render_set_split_screen_detail(long view_count)
 {

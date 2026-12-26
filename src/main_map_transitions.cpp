@@ -165,8 +165,9 @@ void main_restart_current_map(void)
 		main_recover_from_map_failure();
 }
 
-// Carries out the pending map load or unload and clears the request.
+// Handles the pending map load or unload and clears the request.
 // Connection error dialogs delay both operations. Only a load waits for saved game requests.
+// An unload does nothing if only the texture cache is active.
 // Clearing the request also cancels an unload requested during the load.
 // @retail 0x18e810
 void main_perform_pending_map_change(void)

@@ -667,7 +667,7 @@ void vehicle_set_player_entry_allowed(long unit_index, bool allowed)
 }
 
 // Controls whether the unit takes damage from units outside the players' team in campaign.
-// Damage without an owner still counts.
+// The gunner supplies the attacking unit's team if present. Damage without an owner still counts.
 // @retail 0x11b460
 void unit_set_only_hurt_by_player_team(long unit_index, bool only_player_team)
 {

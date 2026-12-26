@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The cache of names, appearances and highest levels of local players, players met recently and players
-   requested by a screen. It is saved in a file and exchanged with the online statistics.
+/* The cache holds names, appearances and highest levels of local players, players met recently and players
+   requested by a screen. It is saved in a file and supplies requests to read and write online statistics.
    Start at player_configuration_cache_update_player and player_configuration_cache_get_player near the end. */
 
 #include "transport_and_player_cache.h"

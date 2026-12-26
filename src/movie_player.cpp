@@ -227,7 +227,8 @@ void bink_playback_shutdown(void)
 	}
 }
 
-/* Reserves aligned space for the frame texture at the top of the block shared with the decoder.
+/* Reserves space for the frame texture at the top of the block shared with the decoder.
+   The padding calculation does not guarantee an aligned address.
    The caller must make sure the texture and its padding fit. */
 // @retail 0x156620
 void *__stdcall bink_texture_allocate(long size, long alignment)
@@ -359,7 +360,7 @@ void bink_decode_frame(void)
 }
 
 // Checks whether the next frame is due and ends playback on a permitted skip or a finished movie.
-// Skipping requires k_movie_flag_skippable and, with k_movie_flag_allow_during_map_copy, the loader's permission.
+// Skipping requires k_movie_flag_skippable and, with k_movie_flag_allow_during_map_copy, can_skip set to true.
 // Unless k_movie_flag_keep_open is set, the last frame marks the movie for closing on the next poll.
 // @retail 0x155f80
 void bink_playback_poll_frame_and_skip(bool synchronous)

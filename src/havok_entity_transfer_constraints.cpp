@@ -112,7 +112,8 @@ public:
 
 // Detaches the entity from the broad phase and its island for reinsertion, or queues removal if the world is locked.
 // Immediate detachment finishes pending island merges, keeps the world's reference and skips removal notifications.
-// Queued removal returns false and later runs the usual notifications and reference release.
+// Queued removal returns false and later runs the usual removal only if the entity still belongs to an island.
+// The queue releases its reference either way.
 // @retail 0x30f8d0
 s_havok_entity_removal_result c_havok_entity_remover::havok_world_detach_entity(c_havok_indexed_island_entity *entity)
 {

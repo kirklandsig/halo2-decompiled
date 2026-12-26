@@ -118,7 +118,7 @@ void c_unit_type::v12(long data_size, s_entity_info *info, long observers, s_bit
 }
 
 // Builds the initial state of a unit. It starts unarmed and on foot, aims forward and gets grenades
-// from its definition.
+// from its definition if the grenade type is valid and the count is nonnegative.
 // @retail 0x9d360
 bool c_unit_type::v19(long data_size, long info, long state_size, s_entity_data *state)
 {
@@ -386,8 +386,8 @@ static __forceinline void stream_append_bit(s_bitstream *stream, bool value)
 #pragma inline_depth(1)
 
 // Writes as much of the requested unit update as fits and adds the groups written to written_flags.
-// Writes the common object fields first and defers the seat assignment until the receiver knows
-// the vehicle entity. Can succeed without writing any requested group.
+// Writes the common object fields first. When observers are supplied, defers the seat assignment until
+// the receiver knows the vehicle entity. Can succeed without writing any requested group.
 // @retail 0x9dfc0
 bool c_unit_type::v14(long is_creation, long requested_flags, dword *written_flags, long state_size,
 	long state, long observers, long output_stream, long reserved_bits)

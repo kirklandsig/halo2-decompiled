@@ -230,7 +230,7 @@ bool game_allegiance_disband_team_alliance(short team_a, short team_b)
 	return result;
 }
 
-// Counts an act by team_a against team_b toward breaking their alliance. More than a fifth of a second,
+// Adjusts the alliance's incident count for an act by team_a against team_b. More than a fifth of a second,
 // rounded to ticks, must pass between incidents in either direction. Returns true if the count reaches
 // or exceeds the enabled threshold, even if peace was already broken.
 // @retail 0x1df820

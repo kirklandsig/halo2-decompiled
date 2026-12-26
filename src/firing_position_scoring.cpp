@@ -1,9 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* The rules by which an actor chooses among firing positions. Start at firing_position_score_candidates
    and firing_position_finalize_candidate near the end. Each table selects rules by search type.
-   The first scores or flags candidates before sorting. The second tests visibility and flight access
-   one candidate at a time in rank order. With no candidate, its rules tell the search whether it can
-   stop early and how many points a candidate can still earn. */
+   The first scores or flags candidates before sorting. The second uses the visibility rating and tests
+   flight access one candidate at a time in rank order. With no candidate, its rules tell the search whether
+   it can stop early and how many points a candidate can still earn. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"

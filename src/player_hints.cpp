@@ -260,7 +260,7 @@ void player_hint_track_interaction(s_hint_interaction_state *state, s_player_act
 
 // Saves the local player's last two actions and tracks interaction attempts and weapon switches for hints.
 // Outside a seat, each request for a primary slot other than the desired slot counts as a switch,
-// even while a switch is underway. A pause between requests resets the count.
+// even while a switch is underway. Two seconds without another request reset the count.
 // @retail 0x1e6b00
 void player_hint_record_action(long player_index, s_player_action *source)
 {
@@ -440,8 +440,8 @@ void player_hint_state_load_profiles()
 	}
 }
 
-// Chooses the local player's control hint and updates hint timers and progress each tick.
-// An eligible hint with a lower index can interrupt the current hint.
+// Chooses the local player's control hint and updates hint timers and progress each tick when hints are enabled
+// and the campaign difficulty permits them. An eligible hint with a lower index can interrupt the current hint.
 // A priority toggle request wins the tick it starts, then competes normally.
 // @retail 0x1e6bd0
 void player_hint_update(long player_index)

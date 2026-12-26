@@ -237,7 +237,7 @@ bool game_state_header_fits_build(s_arena_header const *header)
 	return result;
 }
 
-// Checks whether the two game state headers describe the same map, structure BSP and session.
+// Checks whether the two game state headers describe the same map and structure BSP with compatible session options.
 // Checks only the first header against the current build.
 // @retail 0x124590
 bool game_state_headers_match(s_arena_header const *header, s_arena_header const *other)
@@ -360,7 +360,8 @@ void game_state_load_from_profile(long profile_index)
 
 // Restores the game state from a core file, starting its game if necessary. A compatible header resets
 // the network session. Only the startup path requests the main menu if startup, the BSP change or the
-// header comparison fails. Once the headers match, the load callbacks run even if the full read fails.
+// header comparison fails. If the full read fails, the port requests the main menu and skips the load
+// callbacks. The console runs the callbacks even if the full read fails.
 // @retail 0x124380
 void game_state_restore_from_core_file(char const *name)
 {

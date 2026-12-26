@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok finds where two boxes touch for the closest-point query and the update of the pair's contact manifold.
 // It tries faces and edge pairs in order of decreasing separation and can add contacts on the facing sides.
-// Start at havok_box_select_contact_feature, at the end.
+// The manifold update calls havok_box_select_contact_feature and havok_box_expand_contact_manifold separately.
 #include "havok_box_manifold_entry.h"
 #include "havok_box_contact_candidate.h"
 #include <xmmintrin.h>

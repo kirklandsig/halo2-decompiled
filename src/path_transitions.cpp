@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The parts of a path an actor does not walk. Checks the limits of jumps, climbs and vaults, chooses object
-   markers for vaults, leaps and climbs, and places the actor for the start of an animation.
+   markers for vaults, leaps and climbs, and finds where the actor's unit starts an animation.
    Start at path_build_transition_endpoints, at the end, for where each move starts and ends. */
 #include "string_handles.h"
 #include "base_definitions.h"

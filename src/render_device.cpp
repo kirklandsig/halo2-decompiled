@@ -5095,7 +5095,8 @@ enum
 /* One of the four variants of a pass, read by its offset to match the original's code */
 #define SCREEN_EFFECT_VARIANT(pass, field) (((signed char const *)(pass))[offsetof(s_screen_effect_pass, field)])
 
-// Draws a screen effect. Each usable pass draws the grid in strips with its shader, then applies its blurs.
+// Draws a screen effect. Each usable pass draws the grid in strips with its shader, then applies the blurs
+// whose required weights are nonzero.
 // Saves all four weights even without a tag. The first two weights select the shader variant.
 // The while loops match the original's code.
 // @retail 0x2d140
@@ -6065,7 +6066,7 @@ PRIVATE __forceinline void text_convert_escapes(word const *text, dword *out)
 }
 
 // Replaces a string's escapes and draws it with the given clip, scale and tint. The style supplies the shadow.
-// If supplied, position receives the final x and baseline.
+// If supplied, position receives the final x and baseline when text layout runs.
 // @retail 0x1fa50
 void text_draw_string(short_rectangle2d const *bounds, word const *string, void const *clip,
 	void const *position, long line_gap, real scale, long color, void const *shadow)

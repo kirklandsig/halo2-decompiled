@@ -555,8 +555,8 @@ void *actor_get_idle_animation_settings(long actor_index)
 	return result;
 }
 
-// Returns the firing patterns of the actor's character for a weapon tag, or NULL.
-// Firing patterns have their own weapon table and can come from a different parent than the weapon settings.
+// Returns the entry containing the firing pattern list for a weapon tag in the actor's character or its parents,
+// or NULL. Firing patterns have their own weapon table and can come from a different parent than the weapon settings.
 // @retail 0x1e5300
 void *actor_get_character_firing_pattern_settings(long actor_index, long weapon_tag_index)
 {

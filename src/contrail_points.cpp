@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // A contrail leaves a ribbon of points behind each of a moving object's attachment markers.
-// The points move and age through the states in the contrail tag. contrail_rendering.cpp draws the ribbons.
-// Start at contrails_advance_frame.
+// The points move and age through the states in the contrail tag. contrail_rendering.cpp queues the ribbons for
+// drawing. Start at contrails_advance_frame.
 
 #include "base_definitions.h"
 #include "globals.h"

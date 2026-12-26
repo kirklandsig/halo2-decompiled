@@ -77,7 +77,8 @@ long sound_random_range(short lower, short upper)
 
 /* Chooses the next permutation of a sound with a single pitch range, otherwise sets both indices to NONE.
    With several choices it updates the separate history if present, otherwise picks uniformly.
-   all_used reports whether any pick filled the mask or there was only one choice. */
+   all_used reports whether any pick filled the mask or there was only one choice.
+   With 32 choices and separate history, every pick sets all_used. */
 // @retail 0x20b140
 void sound_choose_permutation(long definition_index, s_sound_permutation_choice *reference, bool *all_used)
 {

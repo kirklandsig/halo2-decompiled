@@ -140,7 +140,8 @@ void online_friends_remove(DWORD controller_index, const XONLINE_FRIEND *friend_
 		XOnlineFriendsRemove(controller_index, &copy);
 }
 
-// Answers a friend request. Any answer other than yes or no blocks the sender.
+// Answers a friend request while connected. Any answer other than yes or no asks the service
+// to block further friend requests from the sender.
 // Of the friend's state only the flag for a received request is sent.
 // @retail 0x8ce40
 void online_friends_answer_request(DWORD controller_index, const XONLINE_FRIEND *friend_record, long answer)
@@ -287,7 +288,8 @@ void online_friends_game_invite(DWORD controller_index, XONLINE_FRIEND *friend_r
 	}
 }
 
-// Answers a game invitation from an online friend. Here _game_invite_answer_never only removes the invitation.
+// Answers a game invitation from an online friend. Here _game_invite_answer_never asks the service
+// only to remove the invitation.
 // @retail 0x8d050
 void online_friends_answer_game_invite(DWORD controller_index, const XONLINE_FRIEND *friend_record, long answer)
 {
@@ -302,7 +304,7 @@ void online_friends_answer_game_invite(DWORD controller_index, const XONLINE_FRI
 }
 
 // Answers a game invitation even from a player outside the friends list. Here _game_invite_answer_never
-// blocks future invitations from the sender. Opens a wait screen if the task starts.
+// asks the service to block future invitations from the sender. Opens a wait screen if the task starts.
 // @retail 0x8d0b0
 void online_game_invite_answer(DWORD controller_index, const XONLINE_FRIEND *invite, long answer)
 {

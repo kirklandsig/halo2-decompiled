@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* The session client handles incoming join requests and builds the game roster. The manager sets up
+/* The session client handles incoming join requests. The host builds the game roster. The manager sets up
    matchmaking, handles lost connections and moves players to another session, alone or with their party.
    For a party transfer, start at session_state_joining_update_with_party, at the end. */
 
@@ -873,7 +873,7 @@ finish_lookup_update:
 
 // Starts a connection to the target session for the entire party or the saved local players.
 // The manager closes any previous joining session first. If the connection cannot start,
-// the host returns the party to the lobby.
+// this machine returns the party to the lobby only if it hosts a live party.
 // @retail 0x6fe90 standard
 bool __stdcall session_state_joining_connect(c_session_state_joining *state, bool all_players, bool reserve)
 {

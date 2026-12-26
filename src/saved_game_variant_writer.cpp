@@ -14,7 +14,8 @@
 
 #define k_saving_variant_title 0x13000714
 
-// Saves a copy of the variant through a standalone progress screen or a batch that owns the request.
+// Saves a copy of the variant through a standalone progress screen or a batch.
+// The batch owns the request only if it has a free slot.
 // Falls back to a synchronous save if allocation fails or a standalone write fails to start.
 // Synchronous fallback can reset the caller's variant to Slayer defaults.
 // @retail 0x215367

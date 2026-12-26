@@ -66,7 +66,8 @@ CHECK_OFFSET(s_object_region_state, damage_level, 2);
 
 // Finds the direction to aim a weapon barrel at the target. Falling shots use a time scale that varies
 // with distance. Other shots on foot start at the actor's horizontal position and the supplied origin's height.
-// A barrel with a projectile reports success even if the solver falls back to the minimum-speed arc.
+// With character weapon settings, a barrel with a projectile reports success even if the solver falls back
+// to the minimum-speed arc.
 // @retail 0x1ffbd0
 bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_index,
 	point3f const *origin, point3f const *target, bool high_arc, vector3f *direction,

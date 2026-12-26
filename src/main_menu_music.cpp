@@ -78,7 +78,7 @@ void main_menu_music_stop(s_main_menu_music *music)
 	}
 }
 
-/* Starts or stops the menu music as requested, allowing time between changes.
+/* Creates the menu's looping sound or requests that it stop, allowing time between changes.
    Brief visits to other screens can leave music playing. A failed start still counts as a change. */
 // @retail 0x235b9c
 void main_menu_music_update_playing(s_main_menu_music *music)

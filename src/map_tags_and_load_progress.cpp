@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The map loader reads the tag index from the cache and uses it to find tags by group and to
-   load each structure BSP and its lightmap. Copy progress includes the shared maps a level needs.
+/* The map loader reads the tag index from the cache and uses it to find tags by group.
+   It updates the index when it loads a structure BSP and its optional lightmap.
+   Copy progress includes the shared maps a level needs.
    Start at cache_files_load_map for tags or map_load_get_progress near the end for copy progress. */
 
 #include "base_definitions.h"

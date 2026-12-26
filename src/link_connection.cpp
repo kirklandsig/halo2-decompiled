@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* A connection exchanges sequence numbers with another machine, then shares each packet among its streams
-   and simulation clients. The owner controls when to send and how much data fits. A timeout or a client
+/* A connection exchanges sequence numbers with another machine and shares packets among its streams
+   and established simulation clients. The owner controls when to send and how much data fits. A timeout or a client
    request can close the connection. Start at link_connection_update, at the end. */
 
 #include "base_definitions.h"
@@ -147,7 +147,7 @@ bool link_connection_flags_valid(dword flags)
 }
 
 /* Closes the connection, removes its route and records the reason.
-   Only an established connection tells the peer why it closed, and replacement suppresses that notice. */
+   Only an established connection queues a notice of the reason for the peer, and replacement suppresses that notice. */
 // @retail 0x88650
 void link_connection_close(s_link_connection *connection, long reason)
 {
@@ -323,8 +323,9 @@ void link_connection_send_acknowledge(s_link_connection *connection, bool first_
 	}
 }
 
-// Records the peer's sequence number on the first handshake and answers the connection request.
-// A connection with a message stream waits for a packet acknowledgement before becoming established.
+// Records the peer's sequence number on the first handshake and queues a reply.
+// A connection with a message stream queues the reply only on the first handshake
+// and waits for a packet acknowledgement before becoming established.
 // @retail 0x88360
 void link_connection_establish(s_link_connection *connection, long remote_sequence)
 {

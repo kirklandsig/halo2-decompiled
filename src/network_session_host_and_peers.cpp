@@ -290,7 +290,8 @@ void network_session_member_state_dispose(c_network_game_session *session, long 
 
 #undef MEMBER_FLAG_BEFORE_ACK
 
-// Releases the session key and clears the session ID. The session stops answering connection quality probes first.
+// Releases the session key and clears the session ID. If connection quality probes are available,
+// the session stops answering them first.
 // @retail 0x5fb60
 void network_session_release_key(c_network_game_session *session)
 {
@@ -326,7 +327,7 @@ void network_session_set_key(c_network_game_session *session, long uses_local_ad
 		XNetQosListen((XNKID *)&session->session_id_low, 0, 0, 0, XNET_QOS_LISTEN_ENABLE);
 }
 
-// Creates a new session ID and key. The old key is released even if creation fails.
+// Sets up a session ID and key, using zeros for local addresses. The old key is released even if creation fails.
 // @retail 0x5fa30
 bool network_session_create_key(c_network_game_session *session, long uses_local_addresses, long network_type)
 {
@@ -807,7 +808,7 @@ bool network_session_player_add(c_network_game_session *session, long slot,
 	return result;
 }
 
-// Updates a local player's requested settings, controller and voice flags.
+// Updates a local player's requested settings, controller and voice flags or asks the host to do so.
 // The settings assigned by the host stay untouched.
 // @retail 0x5a9c0
 bool network_session_player_set_properties(c_network_game_session *session,
@@ -3694,7 +3695,7 @@ bool __stdcall network_session_join(c_network_game_session *session, long networ
 }
 
 // Checks an incoming join request and passes it to the listener if it qualifies.
-// The host replies immediately if a check fails or there is no listener.
+// The host queues a refusal if a check fails or tries to admit the machine itself if there is no listener.
 // The handler returns true even when it refuses the join.
 // @retail 0x63080
 bool __stdcall network_session_handle_join_request(c_network_game_session *session,

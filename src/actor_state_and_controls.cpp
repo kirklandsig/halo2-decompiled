@@ -317,8 +317,8 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
 }
 
 // Applies the squad's orders for camouflage, close approach, vehicle avoidance and alertness.
-// The actor releases its firing positions and requests a vehicle exit if avoiding vehicles without a command script.
-// Clearing the order leaves alertness unchanged.
+// The actor releases its firing positions regardless of the order. If its unit is in a vehicle and the actor
+// avoids vehicles without a command script, it requests an exit. Clearing the order leaves alertness unchanged.
 // @retail 0x1e4570
 void actor_apply_squad_orders(long actor_index, s_scenario_order const *order)
 {

@@ -122,7 +122,7 @@ void animation_cache_memory_dispose(void)
 }
 
 // Returns the index of the queued request for a resource, or NONE. Once the resource has a block,
-// callers follow its load record and skip the request queue.
+// the search skips the request queue and returns NONE.
 // @retail 0x123680
 long animation_cache_find_request(s_cache_resource *resource)
 {
@@ -195,7 +195,7 @@ void animation_cache_request_resource(s_cache_resource *resource, bool urgent)
 }
 
 // Returns the resource's data, starting the read if necessary and waiting for it to finish.
-// Removes any queued request for the resource. A short read still returns the block.
+// Removes any queued request if the resource has no block yet. A short read still returns the block.
 // @retail 0x1237e0
 void *animation_cache_get_resource(s_cache_resource *resource, long name)
 {
@@ -440,7 +440,7 @@ void animation_cache_load_begin(s_animation_cache_load *load, long name, long pr
 		g_animation_cache_physical_memory->time - g_animation_cache_priorities[priority].age;
 }
 
-// Waits for an unfinished read, raising it to immediate priority. Returns true only if it had to wait.
+// Waits for an unfinished read after requesting immediate priority. Returns true if it calls the wait function.
 // @retail 0x1237a0
 bool animation_cache_load_wait(s_animation_cache_load *load)
 {

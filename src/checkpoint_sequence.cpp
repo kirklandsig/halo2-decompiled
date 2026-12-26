@@ -167,7 +167,7 @@ bool checkpoint_can_save(void)
 	return result;
 }
 
-// Advances a pending checkpoint request until it saves, times out or is canceled. Ordinary requests need
+// Advances a pending checkpoint request until it requests a save, times out or is canceled. Ordinary requests need
 // consecutive safe checks. Forced and cutscene requests skip those checks. During a cutscene only a
 // cutscene save can proceed. Other requests wait without changing their start time.
 // @retail 0x226050

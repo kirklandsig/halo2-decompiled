@@ -110,7 +110,7 @@ void game_loop_frame_update(real seconds)
 }
 
 // Runs the ticks of a frame until a request to the main loop stops them or all have run.
-// Subtracts skipped ticks from the frame time, or clears it if none ran.
+// If a request cuts the run short, subtracts skipped ticks from the frame time or clears it if none ran.
 // @retail 0x137f70
 void game_loop_run_ticks(long tick_count, real *elapsed_seconds)
 {
@@ -211,7 +211,8 @@ static __forceinline bool game_loop_tick_end(s_simulation_block_data *block)
 }
 
 // Applies the next simulation update and runs the game subsystems if the tick is running.
-// Even a stopped simulation applies updates. The authority distributes them. Only running ticks advance the clock.
+// Even a stopped simulation applies updates. The synchronous authority distributes the update.
+// The distributed authority distributes player and actor controls. Only running ticks advance the clock.
 // @retail 0x137fe0 standard
 void game_loop_tick(void)
 {
@@ -525,7 +526,7 @@ void game_launch_file_wake_script(void)
 // The pragma disables inlining from here on to match the original's code.
 #pragma inline_depth(0)
 
-// Builds the mask of clusters visible to all players or just the local players.
+// Builds the mask of clusters visible to any player or, for the local mask, any local player.
 // The main menu needs a local camera and a loaded structure. A cutscene can add the scripted camera to either mask.
 // @retail 0x138b30
 void game_visible_clusters_get(dword *clusters, bool local_only, long unused)

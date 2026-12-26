@@ -55,7 +55,7 @@ void __stdcall biped_offset_spawn_by_radius(s_object_placement_data *placement)
 	}
 }
 
-// Removes the biped from the active ragdoll count if its ragdoll is still awake.
+// Removes the biped from the active ragdoll count if its ragdoll is still in active mode.
 // Freezing a ragdoll already removes it from the count.
 // @retail 0xdc550
 void __stdcall biped_on_remove(long biped_index)

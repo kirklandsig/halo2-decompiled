@@ -932,8 +932,8 @@ void first_person_users_tick_all(void)
 
 void first_person_weapon_set_animation(long user_index, long equipped_slot_index, long animation_name, bool fade_previous_sound);
 
-// Plays the weapon state's animation in the local user's slot or on the weapon for other holders.
-// Primary fire adds recoil. The standard draw and immediate removal rebuild both slots.
+// Plays the weapon state's animation in the local user's slot or on the weapon for other player-controlled holders.
+// For a local user, primary fire adds recoil. The standard draw and immediate removal rebuild both slots.
 // Later reload stages let the previous sound continue.
 // @retail 0x168896
 void first_person_weapon_play_state(long user_index, long weapon_index, long equipped_slot_index, long state)
@@ -2021,7 +2021,8 @@ void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *a
 	}
 }
 
-// Builds the first person models for drawing and returns their count.
+// Builds the first person models for drawing and returns a count that includes the arms slot
+// even when there is too little room to build the arms.
 // The arms come first, then the active weapons and finally the body if visible.
 // The user's world matrix comes from the camera with the weapon adjustment undone.
 // @retail 0x165f16

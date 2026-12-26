@@ -34,8 +34,8 @@ static inline void sound_cache_page_touch(s_sound_cache_allocator *allocator, lo
 	((s_sound_cache_page *)allocator->pages->data)[index & k_record_pool_index_mask].last_used = allocator->time;
 }
 
-/* Returns a chunk's cache status, optionally loading it by its sound tag index, waiting for the read or
-   locking the entry. Any access refreshes the entry's age. A chunk can be locked while still loading.
+/* Returns a chunk's cache status, optionally requesting a load if given a sound tag index, waiting for the read or
+   locking the entry. Each acquisition refreshes the entry's age. A chunk can be locked while still loading.
    Even a short read sets _sound_cache_read_finished_flag on acquisition. */
 // @retail 0x218850 standard
 dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk, dword flags)

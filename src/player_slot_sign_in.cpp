@@ -146,8 +146,9 @@ void s_player_slot_profile::show_dialog(player_sign_in_callback callback, long d
 		dialog_callback_sign_out_player, dialog_id);
 }
 
-/* Starts online sign-in for the slot unless an open dialog leaves the request pending.
-   Stops voice and opens a waiting screen for the logon, or reports failure if the task cannot start. */
+/* Tries to start online sign-in for the slot unless an open dialog leaves the request pending.
+   Stops voice and opens a waiting screen for the logon, or reports failure to the callback if one is set
+   and the task cannot start. */
 // @retail 0x24b824
 void s_player_slot_profile::sign_in_live()
 {
@@ -181,9 +182,10 @@ void s_player_slot_profile::sign_in_failed()
 	}
 }
 
-/* Signs the slot out locally or removes its online user. An open dialog blocks online sign-out.
-   Signing out the last active slot while logged on signs everyone out. Otherwise, if removing the
-   online user yields no task, the profile stays cleared and voice and the callback remain stopped. */
+/* Signs the slot out locally or requests removal of its online user. An open dialog blocks online sign-out.
+   Signing out the last active online slot while logged on signs everyone out if no other slot is active.
+   Otherwise, if removing the online user yields no task, the profile stays cleared, voice stays stopped
+   and the callback is not called. */
 // @retail 0x24b779
 void s_player_slot_profile::sign_out()
 {

@@ -279,7 +279,7 @@ void game_results_append_event(const s_game_results_event_words *sample)
 }
 
 // Records a kill with the killer, victim, both positions, damage category and time.
-// Stores player slots but uses full player indices to find each player's current or previous unit.
+// Stores player slots and passes full player indices to the position lookup, which uses only the slot bits.
 // Skips the kill if either position is unavailable.
 // @retail 0x197160
 void game_results_record_kill(long killer_index, long victim_index, byte damage_code)

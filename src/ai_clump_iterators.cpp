@@ -83,7 +83,7 @@ bool biped_can_update_ground_location(long object_index)
 }
 
 // Tells whether pathfinding can update the location of the root object.
-// Only a biped or creature in walking mode keeps its last location while airborne.
+// Returns false only for an airborne biped or creature in walking mode.
 // @retail 0x26be90
 bool path_can_update_root_location(long object_index)
 {

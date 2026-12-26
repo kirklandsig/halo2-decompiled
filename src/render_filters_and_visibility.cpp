@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Shared drawing code for render states, texture stages, pixel shaders, immediate drawing, structure light
    samples, lens flare and water visibility tests, and filters for views and shadows. For visibility tests
-   start at visibility_slots_draw. For blur, bloom and depth of field start at render_filter_blur near the end. */
+   start at visibility_slots_draw. For blur, bloom and depth of field start at render_filter_blur,
+   render_filter_bloom and render_filter_depth_of_field near the end. */
 
 #include "lightmap_object_lookup.h"
 #include "render_state_cache.h"

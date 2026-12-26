@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* The script interpreter looks up built-in functions here and converts their results for callers.
    Verbose evaluation formats values as text. Scripts can also wake sleeping threads here.
-   Start at hs_thread_return_value, near the end. */
+   The function hs_thread_return_value handles results near the end of the file. */
 
 #include "base_definitions.h"
 #include "globals.h"

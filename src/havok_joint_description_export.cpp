@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /GL-
-// Hinge and ragdoll joints export their current pivots, axes and any limits for the game to save.
+// Hinge and ragdoll joints export their current pivots, axes and any limits into descriptions.
 // This file also handles changes to ragdoll friction and releases constraint storage.
 #include "havok_joint_descriptions.h"
 #include "havok_contact_constraint_sizes.h"

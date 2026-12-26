@@ -90,7 +90,7 @@ __forceinline long path_count_placed_objects(s_path_object_counts const *counts)
 
 // Fills objects with the indices of placed scenery, then machines, each in scenario order.
 // Missing objects and BSP instances have slots set to NONE. Returns the slot count even if it exceeds
-// maximum_count. An out-of-range slot ends the walk for that object type.
+// maximum_count. A slot at or above maximum_count ends the walk for that object type.
 // @retail 0x2960e0
 long path_collect_placed_objects(s_path_object_counts *counts, long *objects, long maximum_count)
 {
@@ -320,9 +320,9 @@ void ai_assault_schedule_dialogue(bool ending_assault);
 
 #define ASSAULT_STATE ((s_ai_assault_state *)g_ai_assault_state)
 
-// Starts and ends the group assault and delivers its callouts. A run of casualties starts the assault.
+// Starts and ends the group assault and requests its callouts. A run of casualties starts the assault.
 // The AI globals tag limits its duration and how long its members can lose sight of their targets.
-// Read the shared state at each use so the compiler reloads it across dialogue calls.
+// Reads the shared state at each use so the compiler reloads it across dialogue calls.
 // @retail 0x2959c0
 void ai_assault_update()
 {
@@ -496,8 +496,8 @@ __forceinline short ai_assault_find_score(real const *scores, real cutoff)
 }
 
 // Picks eligible actors to announce the start or end of the assault and staggers their calls.
-// Favors nearby targets. At the end of the assault, targets outside the perceived and just-lost
-// states earn a bonus.
+// Favors nearby targets. At the end of the assault, targets within range that are outside the
+// perceived and just-lost states earn a bonus.
 // @retail 0x295bd0
 void ai_assault_schedule_dialogue(bool ending_assault)
 {

@@ -206,8 +206,8 @@ void main_request_profile_save(void)
 	}
 }
 
-// Writes the checkpoint to the next slot if the game is still running and clears the save request.
-// Every active local campaign player gets the completion message even if the write never starts or fails.
+// Starts writing the checkpoint to the next slot if the game is still running and clears the save request.
+// It requests the completion message for every active local campaign player even if the write never starts or fails.
 // @retail 0x12bb20
 void main_perform_checkpoint_save(void)
 {

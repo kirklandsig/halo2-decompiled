@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The session shares game rules and player profiles with other machines. Matchmaking rates
    the parties, chooses a host and packs the results into a description for searching players.
-   The transport caches addresses, opens secure connections and manages the pool of quality of service probes. */
+   The transport caches addresses, requests secure connections and manages the pool of quality of service probes. */
 
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
@@ -441,7 +441,7 @@ enum
 };
 
 // Reads and validates the player's colors, model and emblem. A zero color or model code decodes to NONE.
-// The emblem indices and flags use their stored values. The caller checks for stream overflow.
+// The emblem indices and flags use their stored values. The enclosing decoder checks for stream overflow.
 // @retail 0x7efa0
 bool player_appearance_decode(s_bitstream *stream, s_player_appearance *appearance)
 {
@@ -708,7 +708,7 @@ bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *add
 	return g_transport_and_bandwidth_globals.has_own_address;
 }
 
-// Chooses a host and sets the player limit from its upload estimate, subject to the configured minimum.
+// Chooses a host candidate and calculates the player limit from its upload estimate, subject to the configured minimum.
 // The current host is the default. A replacement must reach every member, meet both bandwidth minimums
 // and improve on the best upload rate by the configured margin.
 // @retail 0x7e100
@@ -814,8 +814,8 @@ void matchmaking_session_encode(s_bitstream *stream, const s_session_description
 	}
 
 // Reads the game variant and validates a copy of its settings. An inactive type clears the variant.
-// An unrecognized type fails the read. For active variants the caller clears fields absent from the stream,
-// including reserved_zero. The caller checks for stream overflow.
+// An unrecognized type fails the read. The message buffer starts cleared, so fields absent from the stream,
+// including reserved_zero, stay zero for active variants. The caller checks for stream overflow.
 // @retail 0x7d520
 bool game_variant_decode(s_bitstream *stream, void *variant_data)
 {

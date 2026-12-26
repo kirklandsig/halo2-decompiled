@@ -317,7 +317,8 @@ void simulation_world_distribute_actor_controls(c_simulation_world_state *world,
 }
 
 // Queues controls for the players in the mask in each client's view except the player's own.
-// Skips players without units. Preparing controls clears the dry-fire flags it reports.
+// Prepares controls for players without units but does not queue them.
+// Preparing controls clears the dry-fire flags it reports.
 // @retail 0x69a00
 void simulation_world_distribute_player_controls(c_simulation_world_state *world, dword mask, const byte *input)
 {

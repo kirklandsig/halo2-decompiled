@@ -298,7 +298,7 @@ void __stdcall game_state_memory_make_writable(dword flags)
 	game_state_memory_set_protection(game_state_globals.base_address);
 }
 
-// Records the loaded tick for hs_game_is_at_loaded_tick and resumes play unpaused.
+// Records the loaded tick for hs_game_is_at_loaded_tick and clears the game clock's pause flag.
 // @retail 0x124620
 void __stdcall game_state_time_after_load(dword flags)
 {
@@ -567,6 +567,7 @@ void __stdcall object_looping_sounds_before_load(dword flags)
 }
 
 // Restores looping sounds, volumes and effect tracks after a load. Discards loops tied to old physics contacts.
+// When keeping cinematic music, it leaves active loops with music or cinematic music tracks alone.
 // Other active loops can reclaim their tags unless they play once or were started detached during a cutscene.
 // @retail 0x188ac0
 void __stdcall object_looping_sounds_after_load(dword flags)

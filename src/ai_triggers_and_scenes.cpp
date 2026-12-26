@@ -450,7 +450,8 @@ void __stdcall ai_scene_enumerate_assignments(s_ai_scene *scene, s_ai_scene_assi
 extern void *g_ai_scene_started_flags;
 
 // Tries to start the named scene with the highest scoring cast found before the search limit.
-// Only the first trigger group determines eligibility. The scene counts as started only if its joint script starts.
+// Checks only the first trigger group and rejects previously started scenes unless they are repeatable.
+// The scene counts as started only if its joint script starts.
 // @retail 0x291b40
 bool ai_scene_try_start(long name, short command_script_index, long first_ai_index, long second_ai_index, long third_ai_index)
 {

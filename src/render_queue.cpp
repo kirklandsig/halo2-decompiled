@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Ob1 /Gr
 /* The render queues hold visible parts of models and of the level, placed objects and other surfaces
-   with their materials. Each pass collects, sorts and draws the records of its stage. Start at render_mode_draw_queue.
+   with their materials. Passes that use a queue collect, sort and draw the records of their stage.
+   Start at render_mode_draw_queue.
    The file also builds the camera for visibility searches, draws the water plane and requests textures ahead of use. */
 
 #include "tag_groups.h"

@@ -166,7 +166,7 @@ void oddball_spawn_ball(long ball_index)
 	}
 }
 
-// Adds two influences on the choice of player spawn points around each ball.
+// Tries to add two influences on the choice of player spawn points around each ball.
 // Both use the center of the ball's bounds. The map can override each weight separately.
 // @retail 0x2bcd50
 void c_ball_possession_engine::add_spawn_influences(long player_index, long list_pointer)

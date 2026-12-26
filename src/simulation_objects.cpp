@@ -569,7 +569,7 @@ bool simulation_unit_is_local_on_client(long unit_or_player_index, long fallback
 }
 
 // Tells whether a motion correction must skip steering a biped. A death animation or a hit on a lethal
-// region rules out steering. Body depletion alone rules it out only when the biped is on the ground.
+// region rules out steering. Body depletion alone rules it out only when biped_is_airborne returns false.
 // @retail 0xaa970
 bool biped_skips_steering(long object_index)
 {
@@ -715,7 +715,7 @@ void game_engine_globals_create_entity()
 	}
 }
 
-// Creates and announces the simulation entity for a group of breakable surfaces on the host.
+// Creates the simulation entity for a group of breakable surfaces on the host and queues it for replication.
 // @retail 0xa8e90
 void breakable_surface_group_create_entity(long slot)
 {

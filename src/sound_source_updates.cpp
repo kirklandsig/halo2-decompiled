@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Where sounds play: the callbacks that keep a sound on its object or around the listener, the locations of
    looping sounds and the clusters within earshot. The callback tables are in sound_source_callbacks.cpp.
-   For the animation of a unit making a sound, start at sound_animation_follow_time. */
+   For the animation of a unit making a sound, start at sound_source_on_voice_update or
+   sound_impulse_update_unit_animations. Both call sound_animation_follow_time. */
 
 #include "looping_sound_tag_lookup.h"
 #include "base_definitions.h"
@@ -363,7 +364,7 @@ void __stdcall sound_source_on_voice_update(long object_index, long marker_addre
 /* The pragma keeps the calls below out of line, to match the original's code. */
 #pragma inline_depth(0)
 // Updates unit animations for active impulse sounds, measuring playback time from the starting game tick.
-// Frees the slot when the unit is gone or more than ten ticks have passed since the sound ended.
+// Frees the slot when the unit is gone or elapsed time exceeds the calculated sound duration by more than ten ticks.
 // @retail 0x18bf90
 void sound_impulse_update_unit_animations(void)
 {

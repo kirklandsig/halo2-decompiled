@@ -1042,8 +1042,8 @@ void objects_leave_structure_bsp()
 	g_object_globals->structure_loaded = 0;
 }
 
-// Links the object to the clusters its sphere reaches or to the whole map, and updates its activity.
-// The first valid cluster triggers physics attachment for the object and its children.
+// Links the object to up to 256 clusters selected by its sphere or by a mask covering the whole map,
+// and updates its activity. The first valid cluster triggers physics attachment for the object and its children.
 // An object outside the active clusters can be marked for deletion.
 // @retail 0xb8600
 void __stdcall object_add_to_clusters(long object_index, long supplied_location)

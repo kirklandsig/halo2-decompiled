@@ -1094,8 +1094,8 @@ void c_postgame_team_standings_list::fill_row(c_ui_widget *item, long row)
 }
 
 /* Writes the player's name, place, score and the two statistics that postgame_statistics_build_rows chose
-   for the game type. Only Slayer's average life is written as minutes and seconds. The equal branches for
-   each game type are written this way to match the original's code. */
+   for the game type. Of those two statistics, only Slayer's average life is written as minutes and seconds.
+   The equal branches for each game type are written this way to match the original's code. */
 // @retail 0x2342e9
 void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 {

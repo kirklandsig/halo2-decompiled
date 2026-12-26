@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Local cameras blend between commands and use their positions to predict which resources to load.
-// Cluster visibility and tag references guide requests for geometry, lighting, textures and sounds.
-// Start at camera_observer_update_all, at the end.
+// Cluster visibility and tag references guide requests for geometry, lighting and textures and checks for cached
+// sounds. Start at camera_observer_update_all, at the end.
 
 #include "base_definitions.h"
 #include "bitmap_sequences.h"
@@ -267,8 +267,8 @@ dword *cluster_get_closed_door_visibility(s_cluster_visibility_bits_view const *
 }
 
 /* Finds the clusters visible from the starting cluster with doors in their current positions.
-   When available, the closed-door row supplies the initial view. Open doors reveal more clusters
-   within the starting cluster's ordinary visibility row. */
+   For a cluster marked as having doors, the closed-door row supplies the initial view when available.
+   Open doors reveal more clusters within the starting cluster's ordinary visibility row. */
 // @retail 0x16de20
 void cluster_get_visible_clusters(short start_cluster, s_cluster_visibility_bits_view const *table, dword *output)
 {
@@ -539,8 +539,9 @@ bool lightmap_request_instance_bitmap(long instance_index)
 	return result;
 }
 
-// Requests a render model's geometry and reports whether all the requested sections are loaded.
-// With bitmaps disabled, requests only the first detail level of each permutation. Otherwise requests all sections.
+// Requests a render model's geometry and reports whether all the requested sections were already linked to cache
+// blocks. With bitmaps disabled, requests only the first detail level of each permutation. Otherwise requests all
+// sections.
 // @retail 0x16e950
 bool render_model_request_geometry(long tag_index, short mode)
 {
@@ -1101,8 +1102,8 @@ PRIVATE inline void camera_observer_transform_point(transform4x3f const *matrix,
 #define k_maximum_carried_blend_seconds 2.0f
 
 // Sets the local camera's target view and blend times from the new command.
-// Carries over unused blend time unless the blend resets. When the camera changes which object
-// it follows, converts the view and its motion to the new frame of reference.
+// Carries over up to two seconds of unused blend time if it exceeds the new duration and the blend does not reset.
+// When the camera changes which object it follows, converts the view and its motion to the new frame of reference.
 // @retail 0x16f570
 void __stdcall camera_observer_accept_command(long user_index)
 {
@@ -1344,7 +1345,8 @@ static inline void camera_observer_find_location(s_location *location, point3f *
 
 /* Updates each local view and, outside cutscenes, predicts resources from its final position.
    A reset requests all resources of potentially visible clusters. Later frames skip bitmaps and request
-   the camera's cluster and potentially visible unseen neighbors of clusters seen in the last draw. */
+   the camera's cluster and potentially visible unseen clusters reached through portals starting
+   from clusters seen in the last draw. */
 // @retail 0x16f280
 void __stdcall camera_observer_update_all(real elapsed_seconds)
 {

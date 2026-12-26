@@ -866,7 +866,7 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 	return result;
 }
 
-// Chooses a launch speed and tries to jump to the target. The lowest jump class on the link sets the speed,
+// Chooses a launch speed and tries to jump to the target. The lowest jump class on the link sets the initial speed,
 // up to the character's limit. A forced jump or one without a mask starts at the character's own speed.
 // Low jumps can succeed without queuing a jump.
 // @retail 0x1f8160

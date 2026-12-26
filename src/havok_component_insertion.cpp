@@ -22,8 +22,8 @@
 byte *g_havok_component_listener;
 
 // Adds the component's query volumes, bodies and joints to the physics world. Insertion can evict other objects.
-// Each body gets wake and sleep notifications. Copying the object's velocities to nonfixed bodies leaves
-// queued sleep requests intact and skips angular velocity when rotation is locked.
+// Each body gets a listener for wake and sleep notifications. Copying the object's velocities to nonfixed bodies
+// leaves queued sleep requests intact and skips angular velocity when rotation is locked.
 // @retail 0x1d1540
 void havok_component_add_to_world(s_havok_component *component)
 {

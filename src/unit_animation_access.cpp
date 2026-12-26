@@ -382,7 +382,7 @@ bool unit_animation_state_finished(s_animation_state *state)
 	return result;
 }
 
-/* Gets the time in ticks and travel distance to the primary event and to the end of an animation.
+/* Gets the time in ticks and sums movement values to the primary event and to the end of an animation.
    Tries an overlay in the current stance if the base lookup fails. Without a primary event,
    event_ticks is NONE and event_distance is zero. */
 // @retail 0x10fa80

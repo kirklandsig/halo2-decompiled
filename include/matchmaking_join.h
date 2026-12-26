@@ -6,9 +6,9 @@
 class c_session_state;
 class c_session_state_matchmaking;
 
-/* A live party must have a destination. Each machine closes any other match before joining with its own
-   players. A machine already in the destination skips the join. The leader reserves places for the whole
-   party, so followers leave their levels and ratings at NONE. */
+/* When the party is live and has a destination, each machine closes any other match before requesting
+   to join with its own players. A machine already in the destination skips the join. The leader requests
+   places for the whole party, so followers leave their levels and ratings at NONE. */
 void __fastcall matchmaking_follow_leader(c_session_state *context);
 
 /* Returns true on entering the match or its postgame screen, or when the party host requests the start

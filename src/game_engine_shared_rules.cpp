@@ -1530,7 +1530,7 @@ long c_engine_equipment::choose_two_way_vehicle(long default_tag, char choice, l
 	return result;
 }
 
-// Picks the vehicle for the fourth kind of placement. Both explicit choices use the same vehicle.
+// Picks the vehicle for the fourth kind of vehicle placement. Both explicit choices use the same vehicle.
 // The random option retries until that vehicle is available.
 // @retail 0x15a310
 long c_engine_equipment::choose_single_vehicle(long default_tag, char choice, long *variant)
@@ -2754,8 +2754,9 @@ enum
 	_team_score_highest = 2
 };
 
-// Updates the team's score and ends the round if an increase reaches the score to win.
-// A team can score directly or use its lowest or highest player score. Only increases count in the latter two modes.
+// Updates the team's score and requests the end of the round outside distributed client mode if an increase
+// reaches the score to win. A team can score directly or use its lowest or highest player score.
+// Only increases count in the latter two modes.
 // @retail 0x15b650
 void __stdcall game_engine_add_team_score(long team, long delta)
 {
@@ -2834,9 +2835,9 @@ static __forceinline void game_results_set_player_counter(long player, long stat
 	}
 }
 
-// Credits the winner, if any, and requests the end of the round. Reaching the round or win limit,
-// playing the last possible round or passing true for finish_game also starts the end-of-game countdown
-// outside distributed client mode.
+// Credits the winner, if any, and requests the end of the round outside distributed client mode.
+// Reaching the round or win limit, playing the last possible round or passing true for finish_game
+// also starts the end-of-game countdown outside distributed client mode.
 // @retail 0x15b3a0
 void game_engine_win_round(long player_or_team, bool finish_game)
 {
@@ -5312,7 +5313,7 @@ void __stdcall player_name_draw_label(c_text_string const *text, real alpha, poi
 	text_style_clear();
 }
 
-// Updates the round clock, announces the time left and ends the round when the time is up.
+// Updates the round clock, announces the time left and requests the end of the round when the time is up.
 // Does nothing on distributed clients.
 // @retail 0x15be20
 void game_engine_update_round_clock()

@@ -107,7 +107,7 @@ void actor_record_path_failure(long actor_index)
 }
 
 // Marks the actor as arrived and checks whether it has reached its firing position.
-// Arrival becomes a path failure if a flying biped cannot start the required perch or landing pose.
+// Arrival becomes a path failure if the required perch or landing target is missing or the request fails.
 // @retail 0x1f8780
 void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 {
@@ -409,7 +409,7 @@ static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *
 	return true;
 }
 
-// Plans a path to the actor's movement goal, reusing a search if supplied.
+// Plans a path to the actor's movement goal, reusing a supplied search for sector or flight routes.
 // Passengers give up their goals and return false. Other actors can return true without needing to move.
 // @retail 0x1f8a70
 bool __stdcall actor_plan_path(long actor_index, long existing_search)

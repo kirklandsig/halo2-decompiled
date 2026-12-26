@@ -472,7 +472,8 @@ public:
 };
 #undef c_wma_codec_release_view
 
-// Shuts down the sound driver. It stops playback before releasing the streams, voices, sound device and WMA decoder.
+// Shuts down the sound driver. It stops all channels before releasing the streams, voices and sound device.
+// Stopping a WMA channel releases its decoder.
 // @retail 0x21eae0
 void sound_driver_dispose(void)
 {

@@ -380,7 +380,7 @@ CHECK_SIZE(s_graph_pair_iterator, 0x14);
 CHECK_OFFSET(s_graph_pair_iterator, index, 0x8);
 CHECK_OFFSET(s_graph_pair_iterator, step, 0xa);
 
-// Resets the marker pair iterator to just before its first pair. The caller then supplies the mode
+// Resets the marker pair iterator to just before its first pair. The animation state then supplies the mode
 // and weapon class. The target marker belongs to the target object or weapon.
 // @retail 0x1dd7a0
 void animation_marker_pair_iterator_reset(long *iterator)

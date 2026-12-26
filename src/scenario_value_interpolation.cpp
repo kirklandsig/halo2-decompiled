@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // A scenario can vary a named value over time, feed it into another ramp or use it to scale the output.
-// Scripts start ramps with interpolator_start. The game advances them each frame in interpolators_update.
+// Scripts start ramps with interpolator_start. The game advances them in interpolators_update
+// on frames with positive elapsed game time.
 // Successful lookups, even reads, select the next ramp to toggle.
 
 #include "base_definitions.h"

@@ -22,9 +22,9 @@ enum { _dialogue_dive = 0x24 };
 #define k_urgent_explosion_seconds 0.66f
 #define k_imminent_impact_seconds 0.25f
 
-// Tries to make an actor on foot dive out of the path of an unattached hazard.
-// Urgency can justify a dive that leaves the actor in danger. A successful dive requests a callout
-// and returns no replacement behavior unless it starts a retreat.
+// Tries to make an actor on foot dive out of the path of a hazard that is not attached to the actor.
+// Urgency can justify a dive that leaves the actor in danger. A successful dive request prompts a callout
+// request and returns no replacement behavior unless it proposes a retreat.
 // @retail 0x1a8c30
 short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
 {

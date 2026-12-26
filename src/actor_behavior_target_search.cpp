@@ -52,7 +52,8 @@ short __stdcall actor_behavior_search_priority(long actor_index)
 }
 
 // Ends the search when time runs out. A search finished by a timeout or a child can send the actor
-// back to a firing position. The actor requests a callout only on the scheduled tick and with the clump's approval.
+// back to a firing position. The actor requests the search announcement only on the scheduled tick
+// and with the clump's approval.
 // @retail 0x1b5aa0
 short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {

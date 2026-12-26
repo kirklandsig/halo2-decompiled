@@ -446,8 +446,8 @@ void camera_get_follow_view(long unit_index, point3f *position, vector3f *forwar
 }
 
 // Builds the following camera command from the player's view angles and the camera track.
-// Pitch selects the track point that supplies the distance and offset. Changes to the target,
-// offset and orientation blend on separate timers.
+// Pitch selects the track point that supplies the distance and offset. Target changes use the
+// common blend timer. Offset and orientation can use separate timers.
 // @retail 0x23cbb0
 void __stdcall camera_follow_update(void *state, void *input, s_observer_command *output)
 {

@@ -422,7 +422,8 @@ bool object_definition_request_with_bitmaps(long definition_index)
 	return result;
 }
 
-// Requests an object definition's predicted resources except bitmaps and returns whether they are ready.
+// Checks whether an object definition's predicted resources except bitmaps are ready.
+// It requests missing geometry and vertex colors but only checks the sound cache.
 // For models it requests only the first detail level of each permutation.
 // @retail 0xbbe90
 bool object_definition_request_without_bitmaps(long definition_index)

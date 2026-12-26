@@ -1484,8 +1484,8 @@ static inline real squared_length_kij(vector3f const *vector)
 }
 
 // Returns the repeller's weight for the segment's cost, falling from full weight at the center to zero
-// at the radius. distance_out gets the distance, or FLT_MAX at or beyond the radius. The end is a world
-// point and the projection has the same reversed sign as in path_repeller_sample_segment.
+// at the radius. distance_out gets the distance, or FLT_MAX at or beyond the radius. It treats the end as
+// a world point and the projection has the same reversed sign as in path_repeller_sample_segment.
 // @retail 0x272810
 PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path_node_position const *start,
 	point3f const *end, real *distance_out)

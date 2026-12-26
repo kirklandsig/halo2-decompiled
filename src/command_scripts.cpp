@@ -2257,8 +2257,9 @@ static inline real distance_squared(point3f const *a, point3f const *b)
 }
 
 // Advances one participant's order for a tick, updating timers and controls while the order is ongoing.
-// A path failure without retries counts as done. For a jump by angle, the actor runs forward during the
-// run-up and briefly after requesting the jump, stopping the run early once airborne.
+// A path failure without retries counts as done unless the actor still needs to turn. For a jump by angle,
+// the actor runs forward during the run-up and briefly after requesting the jump, stopping the run early
+// once airborne.
 // @retail 0x259430
 short __stdcall command_script_update_order(long actor_index, long object_index, s_cs_state *state, long cs_index)
 {

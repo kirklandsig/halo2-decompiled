@@ -513,7 +513,8 @@ void c_squad_browser_list::update_tree()
 struct s_network_address_and_port;
 bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *address);
 
-/* Rebuilds the squad browser list from search replies, leaving out this machine's own reply.
+/* Rebuilds the squad browser list from search replies, leaving out this machine's own reply
+   when it can compare the host address with its own.
    A change in the number of rows or a missing record makes the browser reassign the visible rows
    and try to restore focus by row. */
 // @retail 0x252ed8
@@ -1058,8 +1059,8 @@ void session_lobby_ask_to_leave(long controller)
 	}
 }
 
-// Asks the leader to confirm leaving when only one other machine can take over.
-// With more than one possible successor, the leader chooses one but stays in the party.
+// Asks the leader to confirm leaving when the party has only one other machine.
+// With more than one other machine, the leader chooses a successor but stays in the party.
 // @retail 0x2512f8
 void session_lobby_leader_ask_to_leave(long controller, bool has_one_successor)
 {
@@ -2046,7 +2047,7 @@ enum
 };
 
 // Handles the leader's choice to start the countdown or open settings while the party is in the lobby.
-// Opening settings interrupts the countdown and tells the other players the leader is editing.
+// Opening settings requests a countdown interruption and an update to the leader's editing status.
 // @retail 0x250fb3
 void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **controller, long *item)
 {
@@ -2085,7 +2086,8 @@ void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **contro
 
 // Handles the lobby controls for choosing teams, changing the countdown, leaving, viewing results and signing in.
 // B or Back cancels a pending team choice before it can stop the countdown or leave the lobby.
-// In the lobby, A or Start on a free controller opens the sign-in if the party has room and the game is not starting.
+// In the lobby, A or Start on a free controller requests sign-in if fewer than 16 players are in the party
+// and the game is not starting.
 // @retail 0x250b1e
 bool c_session_lobby_screen::handle_event(s_widget_event *event)
 {

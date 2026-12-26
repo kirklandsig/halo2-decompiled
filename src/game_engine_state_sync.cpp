@@ -55,7 +55,8 @@ void game_engine_globals_describe_update(c_game_engine_entity_definition const *
 }
 
 // Writes the requested match settings that fit in the packet and adds their flags to *written.
-// Leaves reserve_bits free and returns false if there is no room even for the presence bits.
+// Returns false if the presence bits and reserve_bits do not fit. Each field must leave one extra bit free
+// beyond the remaining presence bits and reserve_bits.
 // @retail 0xa4ab0
 bool game_engine_globals_write_update(c_game_engine_entity_definition const *definition, long reserve_bits,
 	dword requested, dword *written, s_game_engine_globals_update const *update, s_bitstream *stream)

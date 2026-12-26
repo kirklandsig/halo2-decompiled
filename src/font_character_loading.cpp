@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* The character cache for text layout and drawing. Start at font_cache_get_character for lookup by font
-   file and character code. Background reads fetch the header offset, the header and the pixels in turn.
+/* Caches characters for text layout and drawing. Start at font_cache_get_character_header for lookup by font
+   table slot and character code. Background reads fetch the header offset, the header and the pixels in turn.
    The pixels stay compressed in a buffer where old ones make room for new ones. */
 
 #include "font_loading_storage.h"
@@ -330,7 +330,7 @@ void font_cache_dispose(void)
 	}
 }
 
-// Returns the cached character index or NONE. Font table slots that name the same file share one entry per character.
+// Returns the cached character index or NONE. Font table slots with the same file index share one entry per character.
 // @retail 0x140b20
 PRIVATE long font_cache_find_character(long file_index, long character)
 {

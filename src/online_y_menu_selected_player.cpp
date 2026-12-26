@@ -1,7 +1,8 @@
 // @flags /O1 /Oi /Gr
 /* The online Y menu shows actions for the selected player. For online friends and clan members it can
-   also show their current game, the players in it and the score. Start at y_menu_load_with_messages
-   for the choice of screen and c_y_menu_player_selected_screen::update_tree for the details. */
+   also show their current game, the players in it and the score. Start at y_menu_select_friend or
+   y_menu_select_clan_member for the choice of screen and c_y_menu_player_selected_screen::update_tree
+   for the details. */
 
 #include "string_handles.h"
 #include "network_session_description.h"

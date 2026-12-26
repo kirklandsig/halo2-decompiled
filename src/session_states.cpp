@@ -154,7 +154,7 @@ bool c_session_state_none::update()
 	return false;
 }
 
-// Follows the party's mode to run the lobby countdown or move the manager out of pre-game.
+// Follows the party's mode to run the lobby countdown or ask the manager to leave pre-game.
 // The party leader advances the countdown and the host acts when it expires.
 // To follow a game that is starting, this machine needs the map ready or already running.
 // @retail 0x6e1e0
@@ -291,9 +291,9 @@ void c_session_state_start_game::enter(long previous_state, long data_size, long
 	has_attempted_handoff = 0;
 }
 
-// Handles the end of the game and changes of map. On a normal finish the host moves to post-game.
-// If the simulation halts, the host returns to the lobby and peers leave the party.
-// A change of campaign or map within the same game ID launches the new map.
+// Handles the end of the game and changes of map. On a normal finish the host sets the party's mode to post-game.
+// If the simulation halts, the host sets the party's mode to lobby and peers begin leaving the party.
+// A change of campaign or map within the same game ID triggers an attempt to launch the new map.
 // @retail 0x6ea20
 bool c_session_state_in_game::update()
 {
@@ -754,9 +754,9 @@ bool c_session_client::session_client_player_may_join(long user_address)
 	return result;
 }
 
-// Checks requests to join the match and queues valid ones unless the machine is already in the queue.
+// Checks requests to join the match and tries to queue valid ones unless the machine is already in the queue.
 // For reservations, the client also ignores parties already on the roster and refuses new parties with
-// any listed player. Invalid requests and requests the client cannot queue get a refusal.
+// any listed player. The client queues a refusal for invalid requests and requests it cannot queue.
 // @retail 0x6dae0
 void c_session_client::session_client_receive_join_request(long address, s_session_join_request *request)
 {
@@ -1759,7 +1759,7 @@ void matchmaking_assign_teams(c_session_state_matchmaking *state, long hopper_in
 
 // Counts down to the start of the match once the roster and host are ready.
 // The countdown restarts if either stops being ready. The host rounds the displayed seconds up.
-// At zero it starts play if matchmaking is still running.
+// At zero the host sets the match's mode to in-game if matchmaking is still running.
 // @retail 0x72700
 bool c_session_state_start_match::update()
 {

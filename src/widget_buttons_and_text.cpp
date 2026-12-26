@@ -424,7 +424,7 @@ long c_menu_push_button::get_image_frame()
 }
 
 /* Sets the widget's text when the font cache has the characters ready. Until then the old text stays.
-   If the font itself is unavailable, the readiness check succeeds without examining the characters. */
+   If the font itself is unavailable, the readiness check succeeds without checking the glyph cache. */
 // @retail 0x253af2
 void widget_text_set_cached_string(c_ui_widget *widget, word *string)
 {

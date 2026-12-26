@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Capture the Flag and Assault share rules for carrying, dropping and returning flags and bombs.
-   The engine tracks scores, sends objective updates to clients and draws HUD markers and bomb site rings.
+   The engine tracks scores, builds objective updates for clients and draws HUD markers and bomb site rings.
    Start at c_game_engine_markers::update for the rules that run each tick.
    This file also builds collision markers and upright capsules. */
 

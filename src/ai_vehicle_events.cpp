@@ -134,7 +134,8 @@ void ai_player_vehicle_exited(long player_index, long vehicle_index, long seat_i
 }
 
 // Remembers the seat and vehicle when an actor gets out and checks whether to change squads.
-// The actor returns to its former squad if the character requires it or a former squad foot area is near.
+// Skips the squad check for an unattached vehicle of the type without driver controls.
+// Tries to return the actor to its former squad if the character requires it or a former squad foot area is near.
 // Otherwise a nearby foot area of the vehicle's squad keeps membership unchanged, or a squad search is scheduled.
 // @retail 0x1bba70
 void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_index)
